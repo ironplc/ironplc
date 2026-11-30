@@ -6,6 +6,7 @@
 mod common;
 
 mod adr;
+mod array_type_initializers;
 mod case;
 mod conditional_return;
 mod configuration_globals;
