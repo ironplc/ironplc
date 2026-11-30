@@ -1791,8 +1791,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     fn visit_function(&mut self, node: &dsl::textual::Function) -> Result<Self::Value, Diagnostic> {
         self.visit_id(&node.name)?;
 
+        // The analyzer writes an input the call omits into the call, which
+        // the program did not write, so it is left out.
+        let written = node.param_assignment.iter().filter(|param| {
+            !param
+                .input_expr()
+                .is_some_and(dsl::textual::Expr::is_omitted_input)
+        });
         self.write_ws("(");
-        visit_comma_separated!(self, node.param_assignment.iter(), ParamAssignmentKind);
+        visit_comma_separated!(self, written, ParamAssignmentKind);
         self.write_ws(")");
 
         Ok(())

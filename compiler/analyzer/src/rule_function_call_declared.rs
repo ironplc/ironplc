@@ -3,8 +3,10 @@
 //!
 //! A positional call supplies every input and `VAR_IN_OUT`. A formal call of
 //! a user-defined function may omit a `VAR_INPUT`, which starts from its
-//! initial value, but not a `VAR_IN_OUT`. A call of a standard function
-//! supplies every input it declares (see `specs/design/call-binding.md`).
+//! initial value, but not a `VAR_IN_OUT`. A formal call of a standard
+//! function may omit an input, which takes the default of the type the call
+//! gives it, but not one the call gives no type (see
+//! `specs/design/call-binding.md`).
 //!
 //! ## Passes
 //!
@@ -100,6 +102,41 @@ impl RuleFunctionCallDeclared<'_> {
             );
         }
     }
+
+    /// Reports each input the formal call `node` of the standard function
+    /// `signature` omits that has no type (P4018): no input the call
+    /// supplies says which type its default is of, as in `MAX()`.
+    ///
+    /// Returns `false`, reporting nothing, for a call whose arguments do not
+    /// bind, which keeps them as written: its argument count is judged.
+    fn check_untyped_omitted_inputs(
+        &mut self,
+        node: &Function,
+        signature: &FunctionSignature,
+    ) -> bool {
+        let inputs = node.inputs().count();
+        let parameters = CallParameters::of_function(signature, inputs);
+        if bind(&parameters, &node.param_assignment).is_err() {
+            return false;
+        }
+        for arg in &node.param_assignment {
+            let ParamAssignmentKind::NamedInput(input) = arg else {
+                continue;
+            };
+            if input.expr.is_omitted_input() && input.expr.expr_type.is_none() {
+                self.diagnostics.push(
+                    Diagnostic::problem(
+                        Problem::FunctionCallWrongArgCount,
+                        Label::span(node.name.span(), "Function call"),
+                    )
+                    .with_context("function", &node.name.original().to_string())
+                    .with_context_id("missing input", &input.name)
+                    .with_help(UNTYPED_OMITTED_INPUT_HELP),
+                );
+            }
+        }
+        true
+    }
 }
 
 impl DiagnosticVisitor for RuleFunctionCallDeclared<'_> {
@@ -135,11 +172,15 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
                     .filter(|p| matches!(p, ParamAssignmentKind::PositionalInput(_)))
                     .count();
 
-                // Count named input arguments
+                // Count the named input arguments the call supplies: the
+                // binding pass writes an input a call of a standard function
+                // omits into the call, as an omitted input.
                 let call_named_count = node
                     .param_assignment
                     .iter()
-                    .filter(|p| matches!(p, ParamAssignmentKind::NamedInput(_)))
+                    .filter(|p| {
+                        matches!(p, ParamAssignmentKind::NamedInput(input) if !input.expr.is_omitted_input())
+                    })
                     .count();
 
                 // A call is either formal or non-formal. With both, the
@@ -157,12 +198,16 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
                     return node.recurse_visit(self);
                 }
 
-                // A formal call of a user-defined function may omit a
-                // `VAR_INPUT`, which then takes its initial value (IEC
-                // 61131-3:2003 2.5.1.1, table 19 a); ed.3 6.6.1.7.1), so only
-                // an omitted `VAR_IN_OUT` is a missing argument.
+                // A formal call may omit a `VAR_INPUT`, which then takes its
+                // initial value (IEC 61131-3:2003 2.5.1.1, table 19 a); ed.3
+                // 6.6.1.7.1). For a user-defined function only an omitted
+                // `VAR_IN_OUT` is a missing argument; for a standard
+                // function, only an omitted input the call gives no type.
                 if call_input_count == 0 && !signature.is_stdlib() {
                     self.check_omitted_in_outs(node, signature);
+                    return node.recurse_visit(self);
+                }
+                if call_input_count == 0 && self.check_untyped_omitted_inputs(node, signature) {
                     return node.recurse_visit(self);
                 }
 
@@ -200,6 +245,11 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
         node.recurse_visit(self)
     }
 }
+
+/// The help for an input a call of a standard function omits whose type no
+/// input the call supplies gives (REQ-CB-analyzer-062).
+const UNTYPED_OMITTED_INPUT_HELP: &str = "An omitted input takes the default of its type, \
+and no input the call supplies gives it one. Supply the input, or an input of the same type.";
 
 /// The help for a call of the two-input `CONCAT` with more inputs: how to
 /// write the call in this dialect, and the dialects that take it as written
@@ -359,18 +409,62 @@ END_PROGRAM";
         assert_eq!(vec!["missing in-out=a", "missing in-out=b"], missing);
     }
 
-    rule_err!(
-        /// A standard function's inputs are passed by position, so a formal
-        /// call of one still supplies every input it declares.
-        #[spec_test(REQ_CB_analyzer_059)]
-        apply_when_standard_function_formal_call_omits_input_then_wrong_arg_count,
-        "
+    /// A formal call of a standard function may omit an input the call gives
+    /// a type, which takes that type's default, and is P4018 once for each
+    /// input it omits that no input it supplies gives a type.
+    #[spec_test(REQ_CB_analyzer_062)]
+    #[rstest]
+    #[case::issue_2643("r := LIMIT(IN := b, MX := 5);", 0)]
+    #[case::extensible_declared_input("r := ADD(IN1 := b);", 0)]
+    #[case::selector("r := MUX(IN0 := b, IN1 := 5);", 0)]
+    #[case::max_of_nothing("r := MAX();", 2)]
+    #[case::selector_only("r := SEL(G := TRUE);", 2)]
+    #[case::limit_of_nothing("r := LIMIT();", 3)]
+    #[case::shift_count_only("w := SHL(N := 2);", 1)]
+    #[case::length_of_nothing("r := LEN();", 1)]
+    fn apply_when_standard_function_formal_call_omits_input_then_wrong_arg_count_for_each_without_type(
+        #[case] call: &str,
+        #[case] count: usize,
+    ) {
+        let program = format!(
+            "
+PROGRAM main
+VAR r : INT; b : INT; w : WORD; END_VAR
+    {call}
+END_PROGRAM"
+        );
+        let diagnostics = rule_diagnostics(apply, &program, &CompilerOptions::default());
+        assert_eq!(count, diagnostics.len(), "{call}: {diagnostics:?}");
+        for diagnostic in &diagnostics {
+            assert_eq!(Problem::FunctionCallWrongArgCount.code(), diagnostic.code);
+            assert!(
+                diagnostic
+                    .described
+                    .iter()
+                    .any(|context| context.starts_with("missing input=")),
+                "{call}: {diagnostic:?}"
+            );
+        }
+    }
+
+    /// A formal call of a standard function whose arguments do not bind is
+    /// judged by the count of the inputs it supplies, as before.
+    #[test]
+    fn apply_when_standard_function_formal_call_does_not_bind_then_count_of_supplied_inputs() {
+        let program = "
 PROGRAM main
 VAR r : INT; b : INT; END_VAR
-    r := LIMIT(IN := b, MX := 5);
-END_PROGRAM",
-        [Problem::FunctionCallWrongArgCount]
-    );
+    r := LIMIT(IN := b, NOPE := 5);
+END_PROGRAM";
+        let diagnostics = rule_diagnostics(apply, program, &CompilerOptions::default());
+        assert_eq!(1, diagnostics.len(), "{diagnostics:?}");
+        let described = &diagnostics[0].described;
+        assert!(
+            described.contains(&"expected=3".to_string()),
+            "{described:?}"
+        );
+        assert!(described.contains(&"actual=2".to_string()), "{described:?}");
+    }
 
     rule_ok!(
         apply_when_abs_called_then_ok,

@@ -281,6 +281,8 @@ pub(crate) struct CallParameters {
     /// Whether a positional argument binds to a `VAR_IN_OUT` as well as to a
     /// `VAR_INPUT`: true for a function, false for a function block or method.
     positional_in_outs: bool,
+    /// See [`Self::writes_omitted_inputs`].
+    writes_omitted_inputs: bool,
 }
 
 impl CallParameters {
@@ -305,6 +307,7 @@ impl CallParameters {
         CallParameters {
             parameters,
             positional_in_outs: false,
+            writes_omitted_inputs: false,
         }
     }
 
@@ -338,6 +341,7 @@ impl CallParameters {
         CallParameters {
             parameters,
             positional_in_outs: false,
+            writes_omitted_inputs: false,
         }
     }
 
@@ -375,6 +379,7 @@ impl CallParameters {
         CallParameters {
             parameters: inputs.chain(outputs).collect(),
             positional_in_outs: true,
+            writes_omitted_inputs: signature.is_stdlib(),
         }
     }
 
@@ -392,6 +397,16 @@ impl CallParameters {
             parameter.section == ParameterSection::Input
                 || (in_outs && parameter.section == ParameterSection::InOut)
         })
+    }
+
+    /// Whether the normal form of a call lists each `VAR_INPUT` the call
+    /// omits, as an [`ExprKind::OmittedInput`], rather than leaving it out:
+    /// true for a standard function, whose every later stage reads the inputs
+    /// by position.
+    ///
+    /// [`ExprKind::OmittedInput`]: ironplc_dsl::textual::ExprKind::OmittedInput
+    pub(crate) fn writes_omitted_inputs(&self) -> bool {
+        self.writes_omitted_inputs
     }
 
     /// The parameter a named input `name := ...` binds to: a `VAR_INPUT` or

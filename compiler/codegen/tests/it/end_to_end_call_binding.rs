@@ -245,6 +245,64 @@ END_PROGRAM
     );
 }
 
+/// The issue's own program (#2643): the omitted `MN` is 0.
+#[spec_test(REQ_CB_codegen_052)]
+fn end_to_end_when_standard_function_input_omitted_then_takes_default_of_its_type() {
+    let source = "
+PROGRAM main
+VAR a : INT; b : INT := 9; c : INT := -3; d : INT; END_VAR
+a := LIMIT(IN := b, MX := 5);
+d := LIMIT(MX := 5, IN := c);
+END_PROGRAM
+";
+    assert_run_with(
+        source,
+        &CompilerOptions::default(),
+        &[("a", 5i64), ("d", 0i64)],
+    );
+}
+
+/// An omitted selector is `FALSE` or 0, so it selects the first input, an
+/// omitted declared input of an extensible function is 0, and an omitted
+/// integer such as a shift's count or a length is an integer 0.
+#[spec_test(REQ_CB_codegen_052)]
+fn end_to_end_when_selector_extensible_or_integer_input_omitted_then_zero_or_false() {
+    let source = "
+PROGRAM main
+VAR
+    sel_first : DINT; sel_true : DINT; mux_first : DINT;
+    sum : DINT; product : DINT; largest : DINT;
+    shifted : WORD; w : WORD := 16#0F;
+    joined : INT; left : INT; s : STRING := 'abc';
+END_VAR
+sel_first := SEL(IN1 := 7);
+sel_true := SEL(G := TRUE, IN1 := 7);
+mux_first := MUX(IN0 := 4, IN1 := 6);
+sum := ADD(IN1 := 3);
+product := MUL(IN1 := 3);
+largest := MAX(IN1 := -2);
+shifted := SHL(IN := w);
+joined := LEN(CONCAT(IN1 := s));
+left := LEN(LEFT(IN := s));
+END_PROGRAM
+";
+    assert_run_with(
+        source,
+        &CompilerOptions::default(),
+        &[
+            ("sel_first", 0i64),
+            ("sel_true", 7i64),
+            ("mux_first", 4i64),
+            ("sum", 3i64),
+            ("product", 0i64),
+            ("largest", 0i64),
+            ("shifted", 15i64),
+            ("joined", 3i64),
+            ("left", 0i64),
+        ],
+    );
+}
+
 /// A block whose method joins its two inputs as tens and ones.
 const JOINER: &str = "
 FUNCTION_BLOCK Joiner

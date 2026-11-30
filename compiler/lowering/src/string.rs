@@ -153,6 +153,7 @@ impl Lowering<'_> {
             | AstExprKind::LateBound(_)
             | AstExprKind::Ref(_)
             | AstExprKind::ImplicitConversion(_)
+            | AstExprKind::OmittedInput(_)
             | AstExprKind::Null(_) => return Ok(None),
         };
         Ok(u32::try_from(length).ok())
@@ -404,6 +405,7 @@ impl Lowering<'_> {
             | AstExprKind::LateBound(_)
             | AstExprKind::Ref(_)
             | AstExprKind::ImplicitConversion(_)
+            | AstExprKind::OmittedInput(_)
             | AstExprKind::Null(_) => Err(Unlowered::NotYet),
         }
     }

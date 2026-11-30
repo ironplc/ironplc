@@ -392,7 +392,8 @@ impl RuleRefTo<'_> {
             | ExprKind::LateBound(_)
             | ExprKind::Deref(_)
             | ExprKind::ImplicitConversion(_)
-            | ExprKind::CallOutput(_) => self
+            | ExprKind::CallOutput(_)
+            | ExprKind::OmittedInput(_) => self
                 .value_type_id(expr)
                 .is_some_and(|id| !self.is_reference_id(id)),
         }

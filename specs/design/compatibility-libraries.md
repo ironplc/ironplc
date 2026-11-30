@@ -277,6 +277,9 @@ the prefix takes no part in finding the type. It is checked instead.
   activated compatibility library, by its manifest `name`, or a project loaded
   alongside, by its project name (`REQ-CL-sources-009`). Any other prefix is
   reported, including one before a type no library declares.
+- **REQ-CL-analyzer-009** A library prefix that names the library the file
+  writing it belongs to is reported, even though that library declares the
+  type.
 
 Decided by Garret Fick:
 
@@ -289,6 +292,12 @@ Decided by Garret Fick:
 - A type IronPLC provides itself, such as `TON`, belongs to no library, so
   `Tc2_Standard.TON` is reported even though TwinCAT accepts it, until a library
   of that name exists.
+- A prefix may not name the file's own library or project, because TwinCAT
+  rejects a project's own name as a prefix (`Good.FB_Local` inside the project
+  `Good`). The prefix is not also required to name a library the project
+  references: names stay flat, so a type from a loaded project that is not
+  referenced resolves without a prefix too, and only the reference itself
+  could tell the two apart.
 
 A declaration names the type it declares without a prefix, and a prefix is one
 name: `A.B.T` is not a library prefix.

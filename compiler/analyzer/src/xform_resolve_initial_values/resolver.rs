@@ -220,7 +220,7 @@ impl<'a> Resolver<'a> {
     /// The value a variable of the type `id` starts with when its
     /// declaration states none. Every part of it is synthesized: none of it
     /// is written where the variable is declared.
-    fn type_default(&mut self, id: TypeId) -> Option<Value> {
+    pub(super) fn type_default(&mut self, id: TypeId) -> Option<Value> {
         if let Some(value) = self.defaults.get(&id) {
             return value.clone();
         }

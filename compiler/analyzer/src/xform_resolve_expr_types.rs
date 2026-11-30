@@ -29,6 +29,8 @@ use crate::value_type::operand_type_name;
 use crate::variable_type;
 use ironplc_parser::options::CompilerOptions;
 
+mod omitted_input;
+
 /// Returns the library with every expression's type, and the unqualified
 /// enumerated values whose type is ambiguous (`P2043`).
 pub fn apply(
@@ -282,6 +284,9 @@ impl ExprTypeResolver<'_> {
             // keeps.
             ExprKind::ImplicitConversion(_) => None,
             ExprKind::CallOutput(output) => self.call_output_type(output).map(ExprType::Concrete),
+            // An input a call omits has the type its parameter has in the
+            // call, which the call gives it (`omitted_input`).
+            ExprKind::OmittedInput(_) => None,
         }
     }
 
@@ -630,6 +635,12 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
                 self.type_from_context(&mut compare.right, left);
                 self.type_from_context(&mut compare.left, right);
             }
+        }
+
+        // An input a call of a standard function omits has the type its
+        // parameter has in the call, which the call's own type depends on.
+        if let ExprKind::Function(f) = &mut expr.kind {
+            self.type_omitted_inputs(f);
         }
 
         // Then determine type based on the (now-folded) kind

@@ -174,6 +174,10 @@ impl Lowering<'_> {
             // stored (`fb_call.rs`).
             AstExprKind::CallOutput(output) => self.call_output(frame, output, span),
             AstExprKind::MethodCall(call) => self.method_call_expr(frame, expr, call),
+            // The initial value pass replaced an input a call of a standard
+            // function omits with its type's default; one of an array, a
+            // structure or a function block type is not lowered yet.
+            AstExprKind::OmittedInput(_) => Err(Unlowered::NotYet),
         }
     }
 
@@ -220,7 +224,8 @@ impl Lowering<'_> {
             | AstExprKind::LateBound(_)
             | AstExprKind::Null(_)
             | AstExprKind::ImplicitConversion(_)
-            | AstExprKind::CallOutput(_) => return Err(Unlowered::NotYet),
+            | AstExprKind::CallOutput(_)
+            | AstExprKind::OmittedInput(_) => return Err(Unlowered::NotYet),
         };
         Ok(self.program.deref(reference, span)?)
     }
