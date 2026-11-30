@@ -747,6 +747,11 @@ impl Hash for TypeName {
 
 impl fmt::Display for TypeName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The category of an untyped literal has a name no source text
+        // writes; a diagnostic shows it as the category it matches as.
+        if let Ok(GenericTypeName::UnsignedIntLiteral) = GenericTypeName::try_from(&self.id) {
+            return f.write_str(GenericTypeName::UnsignedIntLiteral.as_str());
+        }
         write!(f, "{}", self.id)
     }
 }
@@ -1279,10 +1284,29 @@ pub enum GenericTypeName {
     AnyString,
     /// Matches date/time types (DATE, TIME_OF_DAY, DATE_AND_TIME)
     AnyDate,
+    /// The category of an unsigned integer literal written without a type
+    /// prefix, such as `16#A5`, `2#1010` or `165`.
+    ///
+    /// This is not an IEC 61131-3 generic type, and no declaration can name
+    /// it: its name ([`GenericTypeName::UNSIGNED_INT_LITERAL_NAME`]) is not
+    /// an identifier. It exists so that an untyped literal can be told apart
+    /// from an integer whose type its context picks, such as the result of
+    /// `TRUNC`, which is `ANY_INT`. It matches what `ANY_INT` matches, and is
+    /// shown as `ANY_INT`.
+    UnsignedIntLiteral,
 }
 
 impl GenericTypeName {
-    /// Returns the string representation of the generic type name.
+    /// The name of [`GenericTypeName::UnsignedIntLiteral`] in a [`TypeName`]
+    /// or an [`Id`]. It contains spaces, so no source text names it.
+    pub const UNSIGNED_INT_LITERAL_NAME: &'static str = "unsigned integer literal";
+
+    /// Returns the generic type name as a diagnostic shows it.
+    ///
+    /// This is the name a [`TypeName`] or an [`Id`] holds for every IEC
+    /// 61131-3 generic type. [`GenericTypeName::UnsignedIntLiteral`] is shown
+    /// as `ANY_INT` but named [`GenericTypeName::UNSIGNED_INT_LITERAL_NAME`]
+    /// (see [`GenericTypeName::name`]).
     pub fn as_str(&self) -> &'static str {
         match self {
             GenericTypeName::Any => "ANY",
@@ -1295,6 +1319,16 @@ impl GenericTypeName {
             GenericTypeName::AnyBit => "ANY_BIT",
             GenericTypeName::AnyString => "ANY_STRING",
             GenericTypeName::AnyDate => "ANY_DATE",
+            GenericTypeName::UnsignedIntLiteral => "ANY_INT",
+        }
+    }
+
+    /// Returns the name a [`TypeName`] or an [`Id`] holds for this generic
+    /// type: the name [`GenericTypeName::try_from`] reads back.
+    pub fn name(&self) -> &'static str {
+        match self {
+            GenericTypeName::UnsignedIntLiteral => GenericTypeName::UNSIGNED_INT_LITERAL_NAME,
+            other => other.as_str(),
         }
     }
 
@@ -1346,7 +1380,7 @@ impl GenericTypeName {
                     ElementaryTypeName::REAL | ElementaryTypeName::LREAL
                 )
             }
-            GenericTypeName::AnyInt => {
+            GenericTypeName::AnyInt | GenericTypeName::UnsignedIntLiteral => {
                 matches!(
                     elementary,
                     ElementaryTypeName::SINT
@@ -1389,13 +1423,13 @@ impl GenericTypeName {
 
 impl From<GenericTypeName> for Id {
     fn from(value: GenericTypeName) -> Id {
-        Id::from(value.as_str())
+        Id::from(value.name())
     }
 }
 
 impl From<GenericTypeName> for TypeName {
     fn from(value: GenericTypeName) -> TypeName {
-        TypeName::from(value.as_str())
+        TypeName::from(value.name())
     }
 }
 
@@ -1413,6 +1447,7 @@ impl TryFrom<&Id> for GenericTypeName {
             "any_bit" => Ok(GenericTypeName::AnyBit),
             "any_string" => Ok(GenericTypeName::AnyString),
             "any_date" => Ok(GenericTypeName::AnyDate),
+            GenericTypeName::UNSIGNED_INT_LITERAL_NAME => Ok(GenericTypeName::UnsignedIntLiteral),
             _ => Err(()),
         }
     }
@@ -3497,6 +3532,36 @@ mod tests {
         assert_eq!(GenericTypeName::AnyBit.as_str(), "ANY_BIT");
         assert_eq!(GenericTypeName::AnyString.as_str(), "ANY_STRING");
         assert_eq!(GenericTypeName::AnyDate.as_str(), "ANY_DATE");
+        assert_eq!(GenericTypeName::UnsignedIntLiteral.as_str(), "ANY_INT");
+    }
+
+    #[test]
+    fn generic_type_name_when_unsigned_int_literal_then_name_reads_back_but_not_as_any_int() {
+        let name: TypeName = GenericTypeName::UnsignedIntLiteral.into();
+
+        assert_eq!(
+            GenericTypeName::try_from(&name.id),
+            Ok(GenericTypeName::UnsignedIntLiteral)
+        );
+        assert_ne!(name, TypeName::from("ANY_INT"));
+    }
+
+    #[test]
+    fn display_when_unsigned_int_literal_type_name_then_any_int() {
+        let name: TypeName = GenericTypeName::UnsignedIntLiteral.into();
+
+        assert_eq!(name.to_string(), "ANY_INT");
+    }
+
+    #[test]
+    fn generic_type_name_is_compatible_with_when_unsigned_int_literal_then_matches_any_int() {
+        let literal = GenericTypeName::UnsignedIntLiteral;
+
+        assert!(literal.is_compatible_with(&ElementaryTypeName::SINT));
+        assert!(literal.is_compatible_with(&ElementaryTypeName::ULINT));
+        assert!(!literal.is_compatible_with(&ElementaryTypeName::REAL));
+        assert!(!literal.is_compatible_with(&ElementaryTypeName::BYTE));
+        assert!(!literal.is_compatible_with(&ElementaryTypeName::BOOL));
     }
 
     #[test]

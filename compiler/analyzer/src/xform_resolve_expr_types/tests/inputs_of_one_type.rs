@@ -53,7 +53,10 @@ fn apply_when_no_input_type_accepts_every_other_then_first_concrete_input_type(
 
 #[test]
 fn apply_when_inputs_all_untyped_literals_then_literal_category() {
-    assert_eq!(call_type("MAX(1, 2)"), Some("ANY_INT".to_string()));
+    assert_eq!(
+        call_type("MAX(1, 2)"),
+        Some("UNSIGNED INTEGER LITERAL".to_string())
+    );
 }
 
 #[spec_test(REQ_IC_analyzer_072)]

@@ -13,6 +13,11 @@
 //! `ANY_NUM`, ...) that standard-library signatures use, untyped-literal
 //! inference (ADR-0028), lossless widening (ADR-0029), and the flag-gated
 //! cross-family widening (ADR-0031).
+//!
+//! An unsigned integer literal written without a prefix has a category of
+//! its own, [`GenericTypeName::UnsignedIntLiteral`], so that it can be told
+//! from an integer whose type its context picks (`ANY_INT`, such as the
+//! result of `TRUNC`). The relation judges the two alike.
 
 use ironplc_dsl::common::*;
 use ironplc_dsl::time::TemporalWidth;
@@ -48,7 +53,7 @@ pub(crate) fn are_types_compatible(
             }
             // Bare integer literals (ANY_INT) can be inferred as REAL/LREAL.
             // See ADR-0028 for rationale.
-            if generic == GenericTypeName::AnyInt
+            if is_integer_category(&generic)
                 && matches!(
                     elementary,
                     ElementaryTypeName::REAL | ElementaryTypeName::LREAL
@@ -60,7 +65,7 @@ pub(crate) fn are_types_compatible(
             // requires --allow-int-literal-to-bit-string. This is literal
             // typing, not widening. See ADR-0031.
             if options.allow_int_literal_to_bit_string
-                && generic == GenericTypeName::AnyInt
+                && is_integer_category(&generic)
                 && matches!(
                     elementary,
                     ElementaryTypeName::BYTE
@@ -208,20 +213,32 @@ fn generic_actual_satisfies(
     }
     match expected {
         Any | AnyElementary => true,
-        AnyMagnitude => matches!(actual, AnyInt | AnyReal | AnyNum | AnyMagnitude),
-        AnyNum => matches!(actual, AnyInt | AnyReal | AnyNum),
+        AnyMagnitude => {
+            is_integer_category(actual) || matches!(actual, AnyReal | AnyNum | AnyMagnitude)
+        }
+        AnyNum => is_integer_category(actual) || matches!(actual, AnyReal | AnyNum),
         // Integer literals infer as real (ADR-0028).
-        AnyReal => matches!(actual, AnyReal | AnyInt),
-        AnyInt => matches!(actual, AnyInt),
+        AnyReal => is_integer_category(actual) || matches!(actual, AnyReal),
+        AnyInt | UnsignedIntLiteral => is_integer_category(actual),
         // Integer literals to bit-string require their own flag (ADR-0031).
         AnyBit => {
             matches!(actual, AnyBit)
-                || (options.allow_int_literal_to_bit_string && *actual == AnyInt)
+                || (options.allow_int_literal_to_bit_string && is_integer_category(actual))
         }
         AnyString => matches!(actual, AnyString),
         AnyDate => matches!(actual, AnyDate),
         AnyDerived => false,
     }
+}
+
+/// Returns true for the categories of an integer whose type its context
+/// picks: `ANY_INT`, and the category of an unsigned integer literal written
+/// without a prefix, which is judged as `ANY_INT`.
+fn is_integer_category(generic: &GenericTypeName) -> bool {
+    matches!(
+        generic,
+        GenericTypeName::AnyInt | GenericTypeName::UnsignedIntLiteral
+    )
 }
 
 /// Returns true if the type name is one [`are_types_compatible`] can judge: an

@@ -188,8 +188,9 @@ END_VAR
 END_FUNCTION_BLOCK",
     "INT"
 )]
-// In 5 + 10, both are ANY_INT, so the result is ANY_INT.
-#[case::binary_op_two_literals_resolves_any_int(
+// In 5 + 10, both are untyped unsigned literals, so the result has their
+// category.
+#[case::binary_op_two_literals_resolves_unsigned_int_literal(
     "
 FUNCTION_BLOCK FB_TEST
 VAR
@@ -197,7 +198,7 @@ VAR
 END_VAR
     result := 5 + 10;
 END_FUNCTION_BLOCK",
-    "ANY_INT"
+    "UNSIGNED INTEGER LITERAL"
 )]
 #[case::real_literal_without_type_resolves_any_real(
     "
@@ -245,7 +246,7 @@ END_VAR
 END_FUNCTION_BLOCK",
     "WSTRING"
 )]
-#[case::untyped_integer_literal_resolves_any_int(
+#[case::untyped_integer_literal_resolves_unsigned_int_literal(
     "
 FUNCTION_BLOCK FB_TEST
 VAR
@@ -253,7 +254,7 @@ VAR
 END_VAR
     y := 42;
 END_FUNCTION_BLOCK",
-    "ANY_INT"
+    "UNSIGNED INTEGER LITERAL"
 )]
 #[case::time_literal(
     "

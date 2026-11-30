@@ -121,10 +121,10 @@ impl RuleCaseLabelType<'_> {
                 (is_selectable(representation) && !representation.is_enumeration())
                     .then(|| value_type::describe(types, *id))
             }
-            // An untyped integer literal is `ANY_INT`.
-            ExprType::Literal(GenericTypeName::AnyInt) => {
-                Some(GenericTypeName::AnyInt.as_str().to_string())
-            }
+            // An untyped integer literal is shown as `ANY_INT`.
+            ExprType::Literal(
+                generic @ (GenericTypeName::AnyInt | GenericTypeName::UnsignedIntLiteral),
+            ) => Some(generic.as_str().to_string()),
             ExprType::Literal(_) | ExprType::Null | ExprType::Error => None,
         }
     }
