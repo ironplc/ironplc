@@ -4,7 +4,9 @@
 //! A positional call supplies every input and `VAR_IN_OUT`. A formal call of
 //! a user-defined function may omit a `VAR_INPUT`, which starts from its
 //! initial value, but not a `VAR_IN_OUT`. A call of a standard function
-//! supplies every input it declares (see `specs/design/call-binding.md`).
+//! supplies every input it declares: its normal form lists an input the call
+//! omits as an omitted input, which is not counted as supplied (see
+//! `specs/design/call-binding.md`).
 //!
 //! ## Passes
 //!
@@ -135,11 +137,15 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
                     .filter(|p| matches!(p, ParamAssignmentKind::PositionalInput(_)))
                     .count();
 
-                // Count named input arguments
+                // Count the named input arguments the call supplies: the
+                // binding pass writes an input a call of a standard function
+                // omits into the call, as an omitted input.
                 let call_named_count = node
                     .param_assignment
                     .iter()
-                    .filter(|p| matches!(p, ParamAssignmentKind::NamedInput(_)))
+                    .filter(|p| {
+                        matches!(p, ParamAssignmentKind::NamedInput(input) if !input.expr.is_omitted_input())
+                    })
                     .count();
 
                 // A call is either formal or non-formal. With both, the
@@ -371,6 +377,26 @@ VAR r : INT; b : INT; END_VAR
 END_PROGRAM",
         [Problem::FunctionCallWrongArgCount]
     );
+
+    /// The binding pass lists the input a call of a standard function omits,
+    /// and the count is of the inputs the call supplies.
+    #[spec_test(REQ_CB_analyzer_059)]
+    #[test]
+    fn apply_when_standard_function_formal_call_omits_input_then_actual_counts_supplied_inputs() {
+        let program = "
+PROGRAM main
+VAR r : INT; b : INT; END_VAR
+    r := LIMIT(MX := 5, IN := b);
+END_PROGRAM";
+        let diagnostics = rule_diagnostics(apply, program, &CompilerOptions::default());
+        assert_eq!(1, diagnostics.len(), "{diagnostics:?}");
+        let described = &diagnostics[0].described;
+        assert!(
+            described.contains(&"expected=3".to_string()),
+            "{described:?}"
+        );
+        assert!(described.contains(&"actual=2".to_string()), "{described:?}");
+    }
 
     rule_ok!(
         apply_when_abs_called_then_ok,

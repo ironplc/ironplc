@@ -112,8 +112,19 @@ function, function block and method call whose arguments bind:
 - one named input for each `VAR_INPUT` or `VAR_IN_OUT` the call supplies, in
   the order the callee declares them, a positional argument named after the
   input it binds to;
+- for a call of a standard function, also one named input for each
+  `VAR_INPUT` the call omits, at its place in that order, whose value is an
+  omitted input (`ExprKind::OmittedInput`);
 - then one output assignment for each `VAR_OUTPUT` the call reads, in
   declaration order, keeping its negation.
+
+Every stage after the binding pass reads a standard function's inputs by
+position: the type resolver, the rules, the recording pass and lowering all
+take the first input as the first parameter. A standard function's normal
+form therefore lists every input the function declares, so that an input the
+call omits cannot shift the ones after it. An omitted input is not source
+syntax and appears nowhere else. Its name and value have synthesized spans,
+so a renderer that shows the program as written leaves it out.
 
 An output assignment also records the value the call stores in its target
 (`Output::value`): the output the call leaves, `ExprKind::CallOutput(q)`,
@@ -229,6 +240,8 @@ parameter of the function is P4023.
 **REQ-CB-analyzer-035** A call the implicit conversion pass builds is in
 normal form.
 
+**REQ-CB-analyzer-060** A formal call of a standard function whose arguments bind is written with one named input for each input the function declares, in declaration order, an input the call omits as an omitted input: `LIMIT(MX := 5, IN := t)` binds as `LIMIT(MN := <omitted>, IN := t, MX := 5)`, `SEL(IN1 := t)` as `SEL(G := <omitted>, IN0 := <omitted>, IN1 := t)`, and `ADD(IN1 := t)` as `ADD(IN1 := t, IN2 := <omitted>)`. Binding the normal form again leaves it unchanged.
+
 **REQ-CB-analyzer-036** Each output assignment of a function block call whose
 arguments bind records the value the call stores in its target, written
 where the output is named: the call output `q`, of the type `inst.q` has, for
@@ -318,9 +331,11 @@ gives it "exactly the same number of arguments" as the function declares.
 The rule is the same for a standard function: the table's own example,
 `LIMIT(EN := COND, IN := B, MX := 5, ENO => TEMPL)`, gives the omitted `MN` its
 default of 0. A call of one here still supplies every input it declares, so
-`LIMIT(IN := b, MX := 5)` is P4018, though the standard accepts it: lowering
-passes a standard function's inputs by position, and an input of a generic
-type has no initial value until the call's type is known.
+`LIMIT(IN := b, MX := 5)` is P4018, though the standard accepts it. Its normal
+form lists the omitted input ([Normal form](#normal-form)), and
+`rule_function_call_declared` counts only the inputs the call supplies. An
+input of a generic type has no initial value until the call's type is known,
+and an omitted input has no type yet.
 
 **REQ-CB-analyzer-050** An input a function block call omits is absent from
 its normal form.

@@ -256,6 +256,10 @@ An output assignment of a function block call stores a value the analyzer record
 
 **REQ-ETR-plc2plc-007** An output assignment is written with the comment of the value it stores after the output's name: `f(q (* REAL -> LREAL *) => out)`, and `f(NOT done (* BOOL *) => flag)` for a negated output.
 
+A call of a standard function lists an input for each input the function declares, including one the call omits, whose value the analyzer wrote (see [Call Binding](call-binding.md)). The program wrote nothing for it, so it is not rendered.
+
+**REQ-ETR-plc2plc-008** A function call is rendered without the inputs the analyzer wrote for the ones it omits: `LIMIT(IN := v, MX := 5)` is written with its `IN` and `MX` and no `MN`.
+
 **REQ-ETR-analyzer-001** `value_type::spelling` writes an elementary type in upper case, any other named type by its declared name, and an anonymous type by its shape: `DINT`, `Color`, `ARRAY[1..2] OF DINT`.
 
 The output is the analyzed program rather than the source: declarations are

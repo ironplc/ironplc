@@ -21,10 +21,12 @@
 //! does not supply is absent: an omitted function block input keeps its value
 //! from the previous call, an omitted input of a user-defined function starts
 //! from its initial value, and a method call must supply every input
-//! ([`Binding::omitted`]).
+//! ([`Binding::omitted`]). A standard function's inputs are read by position,
+//! so its normal form lists every input it declares, one the call omits as an
+//! [`ExprKind::OmittedInput`] ([`CallParameters::writes_omitted_inputs`]).
 
-use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::{NamedInput, Output, ParamAssignmentKind};
+use ironplc_dsl::core::{Id, SourceSpan};
+use ironplc_dsl::textual::{Expr, NamedInput, Output, ParamAssignmentKind};
 
 use crate::callee_resolution::{CallParameter, CallParameters, ParameterSection};
 
@@ -46,13 +48,11 @@ pub(crate) enum BindProblem<'a> {
     Duplicate(&'a Id),
 }
 
-/// Which argument binds to which parameter, in normal order: each argument's
-/// index in the call, inputs and `VAR_IN_OUT` in declaration order, then
-/// outputs in declaration order.
+/// Which argument binds to which parameter: for each parameter the call was
+/// bound to, in declaration order, the index in the call of the argument that
+/// binds to it, if one does.
 pub(crate) struct Binding {
-    arguments: Vec<usize>,
-    /// The position of each input and `VAR_IN_OUT` no argument binds to.
-    omitted: Vec<usize>,
+    bound: Vec<Option<usize>>,
 }
 
 impl Binding {
@@ -60,10 +60,11 @@ impl Binding {
     /// the call was bound to, that no argument binds to, in declaration
     /// order.
     pub(crate) fn omitted<'p>(&self, parameters: &'p CallParameters) -> Vec<&'p CallParameter> {
-        let declared: Vec<_> = parameters.iter().collect();
-        self.omitted
+        parameters
             .iter()
-            .map(|&position| declared[position])
+            .zip(&self.bound)
+            .filter(|(parameter, at)| parameter.section != ParameterSection::Output && at.is_none())
+            .map(|(parameter, _)| parameter)
             .collect()
     }
 }
@@ -149,29 +150,7 @@ pub(crate) fn bind<'a>(
     if !problems.is_empty() {
         return Err(problems);
     }
-
-    let in_order = |outputs: bool| {
-        declared
-            .iter()
-            .zip(&bound)
-            .filter(move |(parameter, _)| {
-                (parameter.section == ParameterSection::Output) == outputs
-            })
-            .filter_map(|(_, at)| *at)
-            .collect::<Vec<_>>()
-    };
-    let mut arguments = in_order(false);
-    arguments.extend(in_order(true));
-    let omitted = declared
-        .iter()
-        .zip(&bound)
-        .enumerate()
-        .filter(|(_, (parameter, at))| {
-            parameter.section != ParameterSection::Output && at.is_none()
-        })
-        .map(|(position, _)| position)
-        .collect();
-    Ok(Binding { arguments, omitted })
+    Ok(Binding { bound })
 }
 
 /// `args`, the arguments of a call to a callee with `parameters`, in normal
@@ -205,11 +184,34 @@ pub(crate) fn normal_form(
             other => other,
         }));
     }
-    Ok(binding
-        .arguments
-        .into_iter()
-        .filter_map(|at| named_args[at].take())
-        .collect())
+    // The inputs and in-outs in declaration order, then the outputs.
+    let mut normal = Vec::with_capacity(binding.bound.len());
+    for outputs in [false, true] {
+        for (parameter, at) in parameters.iter().zip(&binding.bound) {
+            if (parameter.section == ParameterSection::Output) != outputs {
+                continue;
+            }
+            match at {
+                Some(at) => normal.extend(named_args[*at].take()),
+                None if parameter.section == ParameterSection::Input
+                    && parameters.writes_omitted_inputs() =>
+                {
+                    normal.push(omitted_input(&parameter.name));
+                }
+                None => {}
+            }
+        }
+    }
+    Ok(normal)
+}
+
+/// The named input that stands for the input `name` a call omits: the
+/// program wrote neither the name nor the value.
+fn omitted_input(name: &Id) -> ParamAssignmentKind {
+    ParamAssignmentKind::NamedInput(NamedInput {
+        name: name.clone().with_position(SourceSpan::synthesized()),
+        expr: Expr::omitted_input(),
+    })
 }
 
 #[cfg(test)]

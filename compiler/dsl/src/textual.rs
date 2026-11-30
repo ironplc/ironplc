@@ -636,6 +636,18 @@ impl Expr {
         }
     }
 
+    /// The value of an input the enclosing call omits
+    /// ([`ExprKind::OmittedInput`]), at a synthesized span.
+    pub fn omitted_input() -> Expr {
+        Expr::new(ExprKind::OmittedInput(SourceSpan::synthesized()))
+    }
+
+    /// Whether this is the value of an input the enclosing call omits
+    /// ([`ExprKind::OmittedInput`]).
+    pub fn is_omitted_input(&self) -> bool {
+        matches!(self.kind, ExprKind::OmittedInput(_))
+    }
+
     /// Returns this expression, recording `span` as where it was written.
     ///
     /// The parser calls this wherever the expression is written with tokens
@@ -707,7 +719,7 @@ impl Located for ExprKind {
             ExprKind::Deref(expr) => expr.span(),
             ExprKind::ImplicitConversion(conversion) => conversion.value.span(),
             ExprKind::CallOutput(output) => output.span(),
-            ExprKind::Null(span) => span.clone(),
+            ExprKind::OmittedInput(span) | ExprKind::Null(span) => span.clone(),
         }
     }
 }
@@ -741,6 +753,15 @@ pub enum ExprKind {
     /// an output assignment ([`Output::value`]), and nowhere else. A backend
     /// reads it from wherever the call it compiles leaves that output.
     CallOutput(Id),
+    /// The value of an input that the enclosing call of a standard function
+    /// does not supply.
+    ///
+    /// The parser never produces one: the analyzer writes it as the value of
+    /// each input a formal call of a standard function omits, and nowhere
+    /// else, so that the call lists one input for each input the function
+    /// declares, in declaration order. The span is synthesized: the program
+    /// did not write it.
+    OmittedInput(SourceSpan),
     Null(SourceSpan),
 }
 
@@ -818,6 +839,8 @@ impl fmt::Display for ExprKind {
             ExprKind::ImplicitConversion(conversion) => write!(f, "{}", conversion.value),
             // Not source syntax: it is written as the output it reads.
             ExprKind::CallOutput(output) => write!(f, "{output}"),
+            // Not source syntax, and the program wrote nothing for it.
+            ExprKind::OmittedInput(_) => write!(f, "<omitted>"),
             ExprKind::Null(_) => write!(f, "NULL"),
         }
     }
