@@ -330,12 +330,37 @@ gives it "exactly the same number of arguments" as the function declares.
 
 The rule is the same for a standard function: the table's own example,
 `LIMIT(EN := COND, IN := B, MX := 5, ENO => TEMPL)`, gives the omitted `MN` its
-default of 0. A call of one here still supplies every input it declares, so
-`LIMIT(IN := b, MX := 5)` is P4018, though the standard accepts it. Its normal
-form lists the omitted input ([Normal form](#normal-form)), and
-`rule_function_call_declared` counts only the inputs the call supplies. An
-input of a generic type has no initial value until the call's type is known,
-and an omitted input has no type yet.
+default of 0. A standard function declares no initial values, so an input a
+formal call of one omits takes the default of the type it has in the call, as
+a variable of that type starts with ([Initial Values](initial-values.md)): 0,
+`FALSE`, `''`, `T#0s`. The normal form lists the omitted input ([Normal
+form](#normal-form)), and the analyzer gives it its type, then its value:
+
+1. An input of a named type has that type: `SEL`'s `G` is a `BOOL`.
+2. An input of a generic category has the type the inputs the call supplies
+   with it have, the type every one of them widens to, as the call computes
+   at. They are the inputs of a function of several inputs of one type, all
+   the inputs of the function form of an operator, and otherwise the inputs
+   of the same category: `LIMIT(IN := i, MX := 5)` on an `INT` gives `MN` the
+   type `INT`, `ADD(IN1 := t)` on a `TIME` gives `IN2` the type `TIME`, and
+   `FIND(IN1 := s)` gives `IN2` the type of `s`.
+3. With no such input supplied, an input of a numeric category that the
+   call's own type is not computed from is an untyped literal of its
+   category, which takes the type its context gives a `0` written there:
+   `MUX`'s selector `K`, `SHL`'s `N`, `LEFT`'s `L`, `TRUNC`'s `IN`.
+4. Any other input has no type, and the call is P4018: no input it supplies
+   says which type the default is of. `MAX()`, `LIMIT()`, `SEL(G := TRUE)`,
+   `SHL(N := 2)` and `LEN()` are P4018.
+
+An extensible function's declared inputs are inputs like any other, so
+`ADD(IN1 := a)` is `a + 0`; a further input numbered past a gap still names
+no parameter (REQ-CB-analyzer-033). The type resolver types each omitted
+input before it types the call, from the inputs the call supplies, so the
+call computes at the type it would with those inputs alone. The initial value
+pass, run on lowering's copy of the library, replaces each omitted input with
+its type's default, and lowering lowers it as the constant it is. An omitted
+input of an array, a structure or a function block type, which only `SEL` and
+`MUX` take, is not lowered yet (P9999).
 
 **REQ-CB-analyzer-050** An input a function block call omits is absent from
 its normal form.
@@ -348,14 +373,19 @@ one for each, and nothing is reported for a call whose arguments do not bind.
 **REQ-CB-analyzer-058** A formal call of a user-defined function that omits a
 `VAR_IN_OUT` is P4018, one for each.
 
-**REQ-CB-analyzer-059** A positional call of a function, and a call of a
-standard function, that supplies fewer inputs than the function declares is
-P4018.
+**REQ-CB-analyzer-059** A positional call of a function that supplies fewer
+inputs than the function declares is P4018.
+
+**REQ-CB-analyzer-061** An input a formal call of a standard function omits has the type its parameter has in the call: `G` of `SEL(IN1 := i)` a `BOOL`; `MN` of `LIMIT(IN := i, MX := 5)` on an `INT` an `INT`, and the call an `INT`; `IN2` of `ADD(IN1 := t)` on a `TIME` a `TIME`; `IN2` of `FIND(IN1 := s)` a `STRING`; `K` of `MUX(IN0 := i, IN1 := j)` an untyped integer literal; `IN2` of `MAX()` none.
+
+**REQ-CB-analyzer-062** A formal call of a standard function that omits an input is P4018, once for each, when the input has no type, and is not P4018 otherwise: `LIMIT(IN := b, MX := 5)`, `ADD(IN1 := a)` and `MUX(IN0 := i, IN1 := j)` are not P4018, `MAX()` and `SEL(G := TRUE)` are twice, and `LIMIT()` three times.
 
 **REQ-CB-codegen-050** An input a function block call omits keeps the value
 the previous call gave it.
 
 **REQ-CB-codegen-051** An input a function call omits starts from its initial value: with `x : INT; k : INT := 3; off : INT := -1`, `SCALE := x * k + off` is 11 for `SCALE(x := 4)`, -1 for `SCALE(k := 5)`, whose `x` starts from `INT`'s 0, and -1 for `SCALE()`.
+
+**REQ-CB-codegen-052** An input a call of a standard function omits takes the default of its type: with `b` 9 and `c` -3, `LIMIT(IN := b, MX := 5)` is 5 and `LIMIT(MX := 5, IN := c)` 0; `SEL(IN1 := 7)` is 0 and `SEL(G := TRUE, IN1 := 7)` 7; `MUX(IN0 := 4, IN1 := 6)` is 4; `ADD(IN1 := 3)` is 3, `MUL(IN1 := 3)` 0 and `MAX(IN1 := -2)` 0; `SHL(IN := w)` is `w`; and `LEN(CONCAT(IN1 := s))` is the length of `s` and `LEN(LEFT(IN := s))` 0.
 
 ### Outputs
 

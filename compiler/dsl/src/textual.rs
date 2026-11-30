@@ -759,8 +759,10 @@ pub enum ExprKind {
     /// The parser never produces one: the analyzer writes it as the value of
     /// each input a formal call of a standard function omits, and nowhere
     /// else, so that the call lists one input for each input the function
-    /// declares, in declaration order. The span is synthesized: the program
-    /// did not write it.
+    /// declares, in declaration order. Its type is the one the input has in
+    /// the call, and its value that type's default, which the analyzer
+    /// writes in its place before lowering. The span is synthesized: the
+    /// program did not write it.
     OmittedInput(SourceSpan),
     Null(SourceSpan),
 }
