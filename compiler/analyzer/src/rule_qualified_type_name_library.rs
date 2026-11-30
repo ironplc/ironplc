@@ -8,6 +8,11 @@
 //! says which file it is in, and so which library. Names compare ignoring
 //! case, as TwinCAT compares them.
 //!
+//! A prefix may not name the library the file writing it belongs to, even
+//! though that library declares the type: TwinCAT rejects a project's own
+//! name as a prefix (`Good.FB_Local` inside the project `Good`), so inside a
+//! library its own types are written without one (`REQ-CL-analyzer-009`).
+//!
 //! A type that no library declares has no prefix to name: a type IronPLC
 //! provides itself (`TON`, so `Tc2_Standard.TON` is reported), and one
 //! declared in a source that belongs to no library. A type that is not
@@ -37,6 +42,13 @@
 //! VAR
 //!     mode : Nonsense.E_Blink;   (* no library named Nonsense *)
 //!     t : Tc2_Standard.TON;      (* TON is in no library *)
+//! END_VAR
+//! END_PROGRAM
+//!
+//! (* another file of the project BROTLib *)
+//! PROGRAM blink
+//! VAR
+//!     mode : BROTLib.E_Blink;    (* BROTLib is this file's own library *)
 //! END_VAR
 //! END_PROGRAM
 //! ```
@@ -107,6 +119,14 @@ impl RuleQualifiedTypeNameLibrary<'_> {
         let file = self.declared_in.get(&name.id)?;
         self.context.library_files().library_of(file)
     }
+
+    /// Whether `prefix` names the library of the file it is written in.
+    fn names_own_library(&self, prefix: &Id) -> bool {
+        self.context
+            .library_files()
+            .library_of(&prefix.span.file_id)
+            == Some(prefix)
+    }
 }
 
 impl DiagnosticVisitor for RuleQualifiedTypeNameLibrary<'_> {
@@ -137,6 +157,15 @@ impl Visitor<Infallible> for RuleQualifiedTypeNameLibrary<'_> {
                         diagnostic = diagnostic.with_context_id("library", library);
                     }
                     self.diagnostics.push(diagnostic);
+                } else if self.names_own_library(prefix) {
+                    self.diagnostics.push(
+                        Diagnostic::problem(
+                            Problem::QualifiedTypeNameOwnLibrary,
+                            Label::span(prefix.span.clone(), "The library this file belongs to"),
+                        )
+                        .with_context_id("prefix", prefix)
+                        .with_context_id("type", &node.id),
+                    );
                 }
             }
         }

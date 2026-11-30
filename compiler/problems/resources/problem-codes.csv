@@ -174,4 +174,5 @@ P4102,OmittedCallArgumentNotAllowed,Call argument with no value requires choosin
 P4103,TrailingCallCommaNotAllowed,Trailing comma in a call's argument list requires choosing a dialect or --allow-trailing-call-comma flag
 P4104,DottedEnumValueNotAllowed,Type.value enumerated value requires choosing a dialect or --allow-dotted-enum-value flag
 P2046,QualifiedTypeNameLibraryMismatch,Library prefix on a type name does not name the library or project that declares the type
+P2047,QualifiedTypeNameOwnLibrary,Library prefix on a type name names the library or project the name is written in
 P4105,QualifiedTypeNameNotAllowed,Library prefix on a type name requires choosing a dialect or --allow-qualified-type-names flag

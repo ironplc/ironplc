@@ -68,7 +68,9 @@ activated compatibility library, or a project loaded alongside the one being
 compiled. Names compare ignoring case. A prefix needs
 ``--allow-qualified-type-names``, which the ``codesys`` and ``twincat``
 dialects enable; a prefix that names another library, or none, is
-:doc:`P2046 </reference/compiler/problems/P2046>`.
+:doc:`P2046 </reference/compiler/problems/P2046>`. A project does not write its
+own name before its own types: that prefix is
+:doc:`P2047 </reference/compiler/problems/P2047>`.
 
 The bundled libraries declare no types, so a prefix that names one of them
 never resolves a type. A type IronPLC provides itself, such as ``TON``,

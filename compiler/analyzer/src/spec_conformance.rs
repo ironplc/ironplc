@@ -454,3 +454,45 @@ fn analyzer_spec_req_cl_008_type_prefix_names_declaring_library() {
         [Problem::QualifiedTypeNameLibraryMismatch.code()]
     );
 }
+
+/// REQ-CL-analyzer-009: A library prefix that names the library the file
+/// writing it belongs to is reported, even though that library declares the
+/// type.
+#[spec_test(REQ_CL_analyzer_009)]
+fn analyzer_spec_req_cl_009_type_prefix_naming_own_library_reported() {
+    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let library_file = FileId::from_string("BROTLib/POUs.st");
+    let library = parse_program(
+        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK",
+        &library_file,
+        &options,
+    )
+    .unwrap();
+    let user_file = FileId::from_string("App/main.st");
+    let codes_for = |user_library: &str| {
+        let user = parse_program(
+            "PROGRAM main VAR b : BROTLib.FB_Blinker; END_VAR END_PROGRAM",
+            &user_file,
+            &options,
+        )
+        .unwrap();
+        let mut files = crate::LibraryFiles::new();
+        files.insert(library_file.clone(), "BROTLib");
+        files.insert(user_file.clone(), user_library);
+        let (_lib, ctx) =
+            crate::stages::analyze_with_library_files(&[&library, &user], &files, &options)
+                .unwrap();
+        ctx.diagnostics()
+            .iter()
+            .map(|d| d.code.clone())
+            .collect::<Vec<_>>()
+    };
+
+    // Written in another project, the prefix names the declaring library.
+    assert!(codes_for("App").is_empty());
+    // Written in a file of `BROTLib` itself, it names the file's own library.
+    assert_eq!(
+        codes_for("BROTLib"),
+        [Problem::QualifiedTypeNameOwnLibrary.code()]
+    );
+}

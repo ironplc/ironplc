@@ -24,7 +24,10 @@ one being compiled, named by its project name. The prefix is reported when:
 
 A prefix needs the ``--allow-qualified-type-names`` flag, which the
 ``codesys`` and ``twincat`` dialects enable
-(:doc:`P4105 </reference/compiler/problems/P4105>`).
+(:doc:`P4105 </reference/compiler/problems/P4105>`). A prefix that names the
+project the name is written in is
+:doc:`P2047 </reference/compiler/problems/P2047>`, even when that project
+declares the type.
 
 Example
 -------
