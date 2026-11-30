@@ -4,7 +4,8 @@
 use crate::semantic_context::SemanticContext;
 use crate::semantic_type::SemanticType;
 use crate::test_helpers::parse_and_resolve_types_with_options;
-use ironplc_dsl::common::{GenericTypeName, Library, TypeName};
+use ironplc_dsl::common::{GenericTypeName, IntegerLiteral, Library, SignedInteger, TypeName};
+use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::textual::{Assignment, ExprType};
 use ironplc_dsl::visitor::Visitor;
 use ironplc_parser::options::{CompilerOptions, Dialect};
@@ -126,8 +127,41 @@ fn apply_when_arithmetic_then_concrete_operand_type() {
 }
 
 #[test]
-fn apply_when_untyped_integer_literal_then_literal_any_int() {
+fn apply_when_untyped_unsigned_integer_literal_then_unsigned_int_literal_category() {
     let (library, _) = resolve("n := 5;");
+
+    assert_eq!(
+        first_assigned_type(&library),
+        Some(ExprType::Literal(GenericTypeName::UnsignedIntLiteral))
+    );
+}
+
+#[test]
+fn apply_when_untyped_based_integer_literal_then_unsigned_int_literal_category() {
+    let (library, _) = resolve("n := 16#A5;");
+
+    assert_eq!(
+        first_assigned_type(&library),
+        Some(ExprType::Literal(GenericTypeName::UnsignedIntLiteral))
+    );
+}
+
+#[test]
+fn untyped_integer_category_when_negative_literal_then_any_int() {
+    let literal = IntegerLiteral {
+        value: SignedInteger::new("-5", SourceSpan::default()).unwrap(),
+        data_type: None,
+    };
+
+    assert_eq!(
+        super::super::untyped_integer_category(&literal),
+        GenericTypeName::AnyInt
+    );
+}
+
+#[test]
+fn apply_when_trunc_of_real_then_literal_any_int() {
+    let (library, _) = resolve("n := TRUNC(1.5);");
 
     assert_eq!(
         first_assigned_type(&library),

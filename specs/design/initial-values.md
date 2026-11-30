@@ -205,6 +205,16 @@ and written back as the initializer; it is not kept anywhere else.
 
 **REQ-IV-analyzer-042** A reference starts at `NULL` unless its initializer names a variable (`REF(x)`), which it then refers to.
 
+### Omitted inputs of standard functions
+
+An input a call of a standard function omits takes the default of the type
+it has in the call, the value a variable of that type starts with when its
+declaration states none (see [Call Binding](call-binding.md)). The pass
+writes that value in its place, so lowering reads it as it reads any
+constant.
+
+**REQ-IV-analyzer-045** An input a call of a standard function omits is replaced by the default of the type the analyzer gave it: `MN` of `LIMIT(IN := i, MX := 5)` on an `INT` by `0`, `IN2` of `ADD(IN1 := t)` on a `TIME` by a zero duration, and `IN2` of `CONCAT(IN1 := s)` by `''`; one of a type with a declared default by that default; and one of a structure type is left as it is.
+
 ### Re-initialization
 
 **REQ-IV-analyzer-050** The `VAR`, `VAR_TEMP` and `VAR_OUTPUT` declarations of a function or method, and its result, and the `VAR_TEMP` declarations of a program or function block, are flagged (`reset_on_call`) to start again on every call, a program's once each scan; a program's and a function block's other variables, its outputs included, and a function's inputs, are not.

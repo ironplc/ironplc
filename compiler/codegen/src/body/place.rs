@@ -25,8 +25,10 @@ use crate::access::{Access, Field, Index, Named};
 use crate::compile::{CompileContext, OpWidth, Signedness, VarTypeInfo};
 use crate::compile_place::Place;
 use crate::compile_string_place::StringPlace;
+use crate::compile_struct::walk_struct_chain;
 use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
+use ironplc_container::SlotIndex;
 
 /// A subscript of a lowered place.
 #[derive(Clone, Copy)]
@@ -224,6 +226,21 @@ pub(super) fn field_path(
             Access::Index(_) | Access::Deref(_) => return None,
         }
     }
+}
+
+/// The structure `place` is a field of, through fields only, as this
+/// backend's layout keeps it as a structure, the slot the field starts at
+/// from the start of the structure, and the field's type: `r.tl` is `r`, the
+/// slot of `tl` in it, and `tl`'s type. `None` for any other place.
+pub(super) fn struct_field(
+    lowering: &Program,
+    ctx: &CompileContext,
+    place: &LoweredPlace,
+) -> Option<(Named, SlotIndex, TypeId)> {
+    let Access::Field(field) = access(lowering, ctx, place)? else {
+        return None;
+    };
+    walk_struct_chain(lowering.types(), ctx, &field, 0).ok()
 }
 
 /// The reference variable `place` is what it refers to, `p^`, as this

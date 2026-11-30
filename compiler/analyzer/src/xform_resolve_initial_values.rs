@@ -48,6 +48,11 @@
 //! p : P := ([x := 10,] [y := 7,] z := 4);
 //! ```
 //!
+//! An input a call of a standard function omits
+//! ([`ExprKind::OmittedInput`]) starts from the default of the type the call
+//! gives it, as a variable of that type does, and the pass writes that value
+//! in its place.
+//!
 //! A function's or method's result, which the program declares only by its
 //! return type, gets a [`VarDecl`] of its own
 //! ([`FunctionDeclaration::result`]) with its initializer made the same way.
@@ -85,6 +90,7 @@ use std::convert::Infallible;
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::Id;
 use ironplc_dsl::fold::Fold;
+use ironplc_dsl::textual::{Expr, ExprKind, ExprType};
 use ironplc_dsl::type_id::TypeId;
 
 use crate::semantic_context::SemanticContext;
@@ -219,6 +225,33 @@ impl InitialValueFolder<'_> {
 }
 
 impl Fold<Infallible> for InitialValueFolder<'_> {
+    /// An input a call of a standard function omits takes the value a
+    /// variable of the type the call gives it starts with: a literal, an
+    /// enumerated value or `NULL`. One of an array, a structure or a function
+    /// block type has no expression to write, and is left as it is.
+    fn fold_expr(&mut self, node: Expr) -> Result<Expr, Infallible> {
+        let node = node.recurse_fold(self)?;
+        if !node.is_omitted_input() {
+            return Ok(node);
+        }
+        let Some(id) = node.expr_type.as_ref().and_then(ExprType::type_id) else {
+            return Ok(node);
+        };
+        let kind = match self.resolver.type_default(id) {
+            Some(Value::Constant(constant)) => ExprKind::Const(constant),
+            Some(Value::Enumerated(value)) => ExprKind::EnumeratedValue(value),
+            Some(Value::Reference(ReferenceInitialValue::Null(span))) => ExprKind::Null(span),
+            Some(
+                Value::Reference(ReferenceInitialValue::Ref(_))
+                | Value::Expression(_)
+                | Value::Array(_)
+                | Value::Structure(_),
+            )
+            | None => return Ok(node),
+        };
+        Ok(Expr { kind, ..node })
+    }
+
     fn fold_var_decl(&mut self, node: VarDecl) -> Result<VarDecl, Infallible> {
         let initializer = self.resolver.declaration(&node).and_then(|value| {
             value::complete(&node.initializer, value.clone()).or_else(|| self.retyped(&node, value))

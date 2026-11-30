@@ -174,8 +174,9 @@ impl Lowering<'_> {
             // stored (`fb_call.rs`).
             AstExprKind::CallOutput(output) => self.call_output(frame, output, span),
             AstExprKind::MethodCall(call) => self.method_call_expr(frame, expr, call),
-            // The analyzer reports a standard function call that omits an
-            // input (P4018), so none reaches lowering.
+            // The initial value pass replaced an input a call of a standard
+            // function omits with its type's default; one of an array, a
+            // structure or a function block type is not lowered yet.
             AstExprKind::OmittedInput(_) => Err(Unlowered::NotYet),
         }
     }

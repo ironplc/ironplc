@@ -116,7 +116,7 @@ on each expression from its operands' types:
 
 | Expression | Type |
 |---|---|
-| Untyped literal (`5`, `1.5`) | `Literal(ANY_INT)`, `Literal(ANY_REAL)` |
+| Untyped literal (`5`, `16#A5`, `1.5`) | `Literal(UnsignedIntLiteral)` for an unsigned integer literal, which is judged and shown as `ANY_INT`; `Literal(ANY_INT)` for a signed one; `Literal(ANY_REAL)` for a real |
 | Typed literal, string, time, boolean | the elementary type |
 | Variable | its declaration's `type_id`; an element or field, the element's or field's type; an element of a reference to an array, the referenced array's element type |
 | Arithmetic operator | the result of the overload that applies (see [Arithmetic Operator Overloads](arithmetic-operator-overloads.md)), else the concrete operand's type |

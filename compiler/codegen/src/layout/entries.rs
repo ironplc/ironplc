@@ -3,7 +3,7 @@
 //! its fields and elements are reached, and the capacity of each string it
 //! holds, which sizes the temporary buffers.
 
-use ironplc_container::{ArrayDescriptor, VarIndex};
+use ironplc_container::{ArrayDescriptor, SlotIndex, VarIndex};
 use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
 
 use super::descriptors::Slots;
@@ -29,6 +29,11 @@ pub(super) fn structure(
         scratch_var_index,
         string_array_descs: slots.string_arrays.into_iter().collect(),
         element_strings: element_strings(slots.element_strings),
+        field_regions: slots
+            .field_regions
+            .into_iter()
+            .map(|((slot, ty), desc_index)| ((SlotIndex::new(slot), ty), desc_index))
+            .collect(),
     }
 }
 

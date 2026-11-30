@@ -23,7 +23,9 @@
 //! from its initial value, and a method call must supply every input
 //! ([`Binding::omitted`]). A standard function's inputs are read by position,
 //! so its normal form lists every input it declares, one the call omits as an
-//! [`ExprKind::OmittedInput`] ([`CallParameters::writes_omitted_inputs`]).
+//! [`ExprKind::OmittedInput`](ironplc_dsl::textual::ExprKind::OmittedInput)
+//! ([`CallParameters::writes_omitted_inputs`]),
+//! which takes the default of the type it has in the call.
 
 use ironplc_dsl::core::{Id, SourceSpan};
 use ironplc_dsl::textual::{Expr, NamedInput, Output, ParamAssignmentKind};
