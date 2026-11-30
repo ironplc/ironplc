@@ -114,12 +114,14 @@ fn compile_when_copy_of_external_lowered_then_compiles(#[case] statement: &str) 
 }
 
 /// A copy that is not a region copy is not emitted from the lowered program,
-/// so it is not supported yet (P9999): an element target, a block's output as
-/// the source, and a method's own instance into a field of the block that
-/// holds one, which has storage of its own (REQ-LOW-codegen-196).
+/// so it is not supported yet (P9999): an element of an array of structures
+/// that an element of another holds, a block's output as the source, and a
+/// method's own instance into a field of the block that holds one, which has
+/// storage of its own (REQ-LOW-codegen-196).
 #[rstest]
-#[case::element_target(
-    "PROGRAM main VAR arr : ARRAY[1..2] OF S; one : S; END_VAR arr[1] := one; END_PROGRAM"
+#[case::element_of_element_target(
+    "TYPE Q : STRUCT ps : ARRAY[1..2] OF S; END_STRUCT; END_TYPE
+     PROGRAM main VAR qs : ARRAY[1..2] OF Q; one : S; END_VAR qs[1].ps[2] := one; END_PROGRAM"
 )]
 #[case::block_output_source(
     "FUNCTION_BLOCK B VAR_OUTPUT p : S; END_VAR p.n := 1; END_FUNCTION_BLOCK

@@ -15,8 +15,15 @@
 //! into it through the structure's scratch slot, which first takes that
 //! offset, since `COPY_REGION` names its destination by a slot. It is sized
 //! by the descriptor the structure's declaration registers for the field
-//! (REQ-LOW-codegen-204). A field of an element of an array, `ps[i].tl`, is
-//! not supported yet.
+//! (REQ-LOW-codegen-204).
+//!
+//! An element of an array of structures, `ps[i]`, and a structure or array
+//! field of one, `ps[i].tl`, is a region the same way, at the position its
+//! subscripts give: its offset is computed from the flat index of the
+//! subscripts, which is first checked to lie in the array, as an `Index` is
+//! checked (REQ-LOW-codegen-099), and a copy into it goes through the scratch
+//! slot of the array's variable (REQ-LOW-codegen-205). An element of an array
+//! that an element of another holds, `qs[i].ps[j]`, is not supported yet.
 //!
 //! A `Copy` to what a reference variable refers to, `p^ := z`, copies `z`
 //! into it with `COPY_REGION_DEREF`, through the reference, sized by the
@@ -43,21 +50,25 @@ use ironplc_ir::lowered::{Place as LoweredPlace, TypeKind};
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
 
-use super::place::{instance_slot, referenced_by, struct_field, variable_name};
-use super::stored;
+use super::place::{
+    instance_slot, referenced_by, struct_element, struct_field, variable_name, LoweredSubscript,
+};
+use super::{stored, subscripts_can_emit};
 use crate::compile::{CompileContext, DEFAULT_OP_TYPE};
+use crate::compile_array::emit_flat_index;
+use crate::compile_array_struct::ElementRegion;
 use crate::compile_expr::emit_load_var;
 use crate::emit::Emitter;
 
 /// Where an aggregate's data region is found, and the descriptor that sizes
 /// it.
-struct Region {
-    start: Start,
+struct Region<'l> {
+    start: Start<'l>,
     desc_index: u16,
 }
 
 /// Where the first byte of a [`Region`] is.
-enum Start {
+enum Start<'l> {
     /// At the data offset the slot holds: a whole variable.
     Slot(VarIndex),
     /// `byte_offset` bytes past the data offset the slot `structure` holds:
@@ -69,43 +80,108 @@ enum Start {
         byte_offset: i32,
         scratch: VarIndex,
     },
+    /// At the position the subscripts of an element of an array of
+    /// structures give, in the element or a field of it. A copy into it
+    /// stores its offset in the scratch slot of the array's variable, as for
+    /// a field.
+    Element(ElementRegion<LoweredSubscript<'l>>),
 }
 
-impl Region {
+impl Region<'_> {
     /// Pushes the data offset of the region. An aggregate value has no
     /// operation type, so its slot is loaded at the default slot type; a
     /// field's offset is the 32-bit sum of the structure's and the field's
     /// own within it.
-    fn emit_offset(&self, emitter: &mut Emitter, ctx: &mut CompileContext) {
-        match self.start {
-            Start::Slot(var_index) => emit_load_var(emitter, var_index, DEFAULT_OP_TYPE),
+    fn emit_offset(
+        &self,
+        emitter: &mut Emitter,
+        ctx: &mut CompileContext,
+    ) -> Result<(), Diagnostic> {
+        match &self.start {
+            Start::Slot(var_index) => emit_load_var(emitter, *var_index, DEFAULT_OP_TYPE),
             Start::Field {
                 structure,
                 byte_offset,
                 ..
             } => {
-                emitter.emit_load_var_i32(structure);
-                let offset = ctx.add_i32_constant(byte_offset);
+                emitter.emit_load_var_i32(*structure);
+                let offset = ctx.add_i32_constant(*byte_offset);
                 emitter.emit_load_const_i32(offset);
                 emitter.emit_add_i32();
             }
+            Start::Element(element) => emit_element_offset(emitter, ctx, element)?,
         }
+        Ok(())
     }
 
     /// Emits the copy into the region of the structure or array whose
     /// region's offset is on the stack, sized by the descriptor `src_desc`:
-    /// `COPY_REGION`, through the scratch slot for a field.
-    fn emit_copy_into(&self, emitter: &mut Emitter, ctx: &mut CompileContext, src_desc: u16) {
-        let slot = match self.start {
-            Start::Slot(var_index) => var_index,
+    /// `COPY_REGION`, through the scratch slot for a field or an element.
+    fn emit_copy_into(
+        &self,
+        emitter: &mut Emitter,
+        ctx: &mut CompileContext,
+        src_desc: u16,
+    ) -> Result<(), Diagnostic> {
+        let slot = match &self.start {
+            Start::Slot(var_index) => *var_index,
             Start::Field { scratch, .. } => {
-                self.emit_offset(emitter, ctx);
-                emitter.emit_store_var_i32(scratch);
-                scratch
+                self.emit_offset(emitter, ctx)?;
+                emitter.emit_store_var_i32(*scratch);
+                *scratch
+            }
+            Start::Element(element) => {
+                self.emit_offset(emitter, ctx)?;
+                emitter.emit_store_var_i64(element.scratch_var_index);
+                element.scratch_var_index
             }
         };
         emitter.emit_copy_region(slot, self.desc_index, src_desc);
+        Ok(())
     }
+}
+
+/// Pushes the data offset of `element`, an element of an array of structures
+/// or a field of one, in 64-bit arithmetic, as an element's flat index is
+/// computed: the slot the element starts at, from the start of the array,
+/// which is first checked to lie in the array, as a byte offset, plus the
+/// data offset of the array's variable and the offset of element 0's copy of
+/// the value in it.
+///
+/// `COPY_REGION` keeps the copy inside the data region but not inside the
+/// array, so the slot is checked with `LOAD_ARRAY`, whose value is dropped:
+/// `LOAD_ARRAY` traps `ArrayIndexOutOfBounds` for a slot outside the
+/// descriptor that sizes the whole array, which an element in it never
+/// starts outside. That is the check on the element's flat position that an
+/// `Index` makes (REQ-LOW-codegen-099). The slot it loads is no further from
+/// the start of the variable's region than the array is long, so it is in
+/// the region.
+fn emit_element_offset(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    element: &ElementRegion<LoweredSubscript<'_>>,
+) -> Result<(), Diagnostic> {
+    emit_flat_index(
+        emitter,
+        ctx,
+        &element.subscripts,
+        &element.dimensions,
+        &element.span,
+    )?;
+    emitter.emit_dup();
+    emitter.emit_load_array(element.var_index, element.array_desc);
+    emitter.emit_pop();
+    let slot_bytes = ctx.add_i64_constant(8);
+    emitter.emit_load_const_i64(slot_bytes);
+    emitter.emit_mul_i64();
+    emitter.emit_load_var_i64(element.var_index);
+    emitter.emit_add_i64();
+    if element.slot_offset != 0 {
+        let offset = ctx.add_i64_constant(i64::from(element.slot_offset) * 8);
+        emitter.emit_load_const_i64(offset);
+        emitter.emit_add_i64();
+    }
+    Ok(())
 }
 
 /// The aggregate the reference in `ref_slot` refers to, and the descriptor
@@ -150,12 +226,12 @@ pub(super) fn emit_copy(
     }
     if let Some(dst) = referenced(lowering, ctx, dst) {
         let src = region(lowering, ctx, src).ok_or_else(|| no_region(span))?;
-        src.emit_offset(emitter, ctx);
+        src.emit_offset(emitter, ctx)?;
         emitter.emit_copy_region_deref(dst.ref_slot, dst.desc_index, src.desc_index);
         return Ok(());
     }
     let src = region(lowering, ctx, src).ok_or_else(|| no_region(span))?;
-    src.emit_offset(emitter, ctx);
+    src.emit_offset(emitter, ctx)?;
     emit_copy_from_stack(emitter, ctx, lowering, dst, src.desc_index, span)
 }
 
@@ -191,8 +267,7 @@ pub(super) fn emit_copy_from_stack(
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
     let dst = region(lowering, ctx, dst).ok_or_else(|| no_region(span))?;
-    dst.emit_copy_into(emitter, ctx, src_desc);
-    Ok(())
+    dst.emit_copy_into(emitter, ctx, src_desc)
 }
 
 /// Pushes the data offset of `src`, the source of a copy into a field of an
@@ -211,8 +286,7 @@ pub(super) fn emit_source(
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
     if let Some(region) = region(lowering, ctx, src) {
-        region.emit_offset(emitter, ctx);
-        return Ok(());
+        return region.emit_offset(emitter, ctx);
     }
     if let Some(var_index) = instance(lowering, ctx, src) {
         emit_load_var(emitter, var_index, DEFAULT_OP_TYPE);
@@ -251,12 +325,17 @@ pub(super) fn has_region(lowering: &Program, ctx: &CompileContext, place: &Lower
 
 /// The data region of `place`, when it is a whole variable or a field of the
 /// current instance that this backend keeps as a structure, an array, or an
-/// array of structures, or a structure or array field of such a structure. A
-/// `REF_TO ARRAY` parameter's slot holds a variable index, not a region, so
-/// it has none.
-fn region(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) -> Option<Region> {
+/// array of structures; a structure or array field of such a structure; or
+/// an element of such an array of structures, or a structure or array field
+/// of one. A `REF_TO ARRAY` parameter's slot holds a variable index, not a
+/// region, so it has none.
+fn region<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<Region<'l>> {
     let Some(name) = stored(lowering, ctx, place) else {
-        return field_region(lowering, ctx, place);
+        return field_region(lowering, ctx, place).or_else(|| element_region(lowering, ctx, place));
     };
     let whole = |var_index, desc_index| Region {
         start: Start::Slot(var_index),
@@ -280,8 +359,12 @@ fn region(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) -> Opt
 /// `r.tl`. A structure's fields are laid out in its own region, so the
 /// field's region is the run of it the field takes, sized by the descriptor
 /// the structure's declaration registers for the field. A field of an
-/// element of an array, `ps[i].tl`, has none.
-fn field_region(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) -> Option<Region> {
+/// element of an array, `ps[i].tl`, is [`element_region`]'s.
+fn field_region<'l>(
+    lowering: &Program,
+    ctx: &CompileContext,
+    place: &LoweredPlace,
+) -> Option<Region<'l>> {
     let (structure, slot, ty) = struct_field(lowering, ctx, place)?;
     let info = ctx.struct_var(&structure)?;
     let desc_index = *info.regions.get(&ty)?;
@@ -292,6 +375,29 @@ fn field_region(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) 
             scratch: info.scratch_var_index?,
         },
         desc_index,
+    })
+}
+
+/// The data region of `place`, when it is an element of an array of
+/// structures this backend keeps as a variable or as a field of a structure
+/// it keeps as a region, or a structure or array field of such an element,
+/// to any depth of structure fields: `ps[i]`, `ps[i].tl` and `r.ps[i]`. An
+/// element of an array of structures is a run of the array's slots, at the
+/// position its subscripts give, sized by the descriptor the declaration of
+/// the array's variable registers for its type. A place with a subscript
+/// this backend does not emit has none.
+fn element_region<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<Region<'l>> {
+    if !subscripts_can_emit(lowering, ctx, place) {
+        return None;
+    }
+    let element = struct_element(lowering, ctx, place)?;
+    Some(Region {
+        desc_index: element.desc_index,
+        start: Start::Element(element),
     })
 }
 

@@ -715,13 +715,6 @@ END_PROGRAM
 // Each of these is accepted by `ironplcc check` and rejected by codegen, so
 // the assertion is on the compile result rather than on run values.
 
-/// Compiles `source` with default options and asserts codegen rejects it
-/// with the not-implemented problem code (P9999) -- a capability we intend to
-/// support but have not built yet.
-fn assert_codegen_rejects(source: &str, what: &str) {
-    assert_codegen_rejects_with(source, what, "P9999");
-}
-
 /// Compiles `source` with default options and asserts codegen rejects it with
 /// `expected_code`.
 fn assert_codegen_rejects_with(source: &str, what: &str, expected_code: &str) {
@@ -754,27 +747,5 @@ END_PROGRAM
 ",
         "an array of structures over the slot limit",
         "P9997",
-    );
-}
-
-#[test]
-fn compile_when_top_level_array_of_struct_element_assigned_whole_then_not_implemented() {
-    assert_codegen_rejects(
-        "
-TYPE Item : STRUCT
-  a : DINT;
-  b : DINT;
-END_STRUCT;
-END_TYPE
-
-PROGRAM main
-  VAR
-    arr : ARRAY[1..3] OF Item;
-    one : Item;
-  END_VAR
-  arr[1] := one;
-END_PROGRAM
-",
-        "a whole-element assignment",
     );
 }

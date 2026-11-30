@@ -58,6 +58,7 @@ pub(super) fn struct_array(
         dimensions: dimensions.clone(),
         scratch_var_index,
         element_strings: element_strings(slots.element_strings),
+        regions: slots.regions.into_iter().collect(),
     })
 }
 

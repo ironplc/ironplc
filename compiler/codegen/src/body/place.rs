@@ -23,6 +23,7 @@ use super::expr::emit_expr;
 use super::{constant, instance_field, op_type, stored_field, stored_variable};
 use crate::access::{Access, Field, Index, Named};
 use crate::compile::{CompileContext, OpWidth, Signedness, VarTypeInfo};
+use crate::compile_array_struct::{element_region, ElementRegion};
 use crate::compile_place::Place;
 use crate::compile_string_place::StringPlace;
 use crate::compile_struct::walk_struct_chain;
@@ -241,6 +242,17 @@ pub(super) fn struct_field(
         return None;
     };
     walk_struct_chain(lowering.types(), ctx, &field, 0).ok()
+}
+
+/// The element of an array of structures `place` is, or the structure or
+/// array field of one, through fields only, as this backend's layout keeps
+/// the array: `ps[i]` and `ps[i].tl`. `None` for any other place.
+pub(super) fn struct_element<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<ElementRegion<LoweredSubscript<'l>>> {
+    element_region(lowering.types(), ctx, &access(lowering, ctx, place)?)
 }
 
 /// The reference variable `place` is what it refers to, `p^`, as this
