@@ -713,6 +713,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         self.visit_array_specification_kind(&node.spec)?;
 
+        if !node.init.is_empty() {
+            self.write_ws(":=");
+            self.write_elements(&node.init)?;
+        }
+
         Ok(())
     }
 
