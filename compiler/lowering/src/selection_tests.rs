@@ -4,7 +4,7 @@
 //! Each test that checks a requirement of `specs/design/lowered-program.md`
 //! names it.
 
-use crate::test_support::lower;
+use crate::test_support::{lower, lower_whole};
 
 /// One lowered statement printed on `lines`.
 fn lines(lines: &[&str]) -> String {
@@ -364,4 +364,50 @@ fn lower_statement_when_min_or_max_of_strings_inside_expression_then_unsupported
         "main",
     );
     assert_eq!(outcome.statements, ["unsupported"; 2]);
+}
+
+/// REQ-LOW-lowering-211: an input of a structure type that `SEL` omits is
+/// stored, by the arm that selects it, field by field as its type's default.
+/// When another input is reached through a computed subscript, the other
+/// inputs are stored in temporaries first, and the omitted one, which has no
+/// effect and cannot trap, is not.
+#[test]
+fn lower_program_when_sel_omits_structure_input_then_arm_stores_its_default() {
+    let program = lower_whole(
+        "TYPE Point : STRUCT x : DINT := 1; y : DINT := 2; END_STRUCT; END_TYPE
+         PROGRAM main VAR g : BOOL; i : DINT; pts : ARRAY[1..2] OF Point; p : Point; END_VAR
+            p := SEL(G := g, IN1 := pts[i]);
+         END_PROGRAM
+         CONFIGURATION config
+           RESOURCE res ON PLC
+             TASK t(INTERVAL := T#10ms, PRIORITY := 1);
+             PROGRAM inst WITH t : main;
+           END_RESOURCE
+         END_CONFIGURATION",
+    );
+    let pous = program.pous();
+    let main = pous
+        .ids()
+        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == "main"))
+        .expect("the program declares main");
+    let statement: Vec<String> = program
+        .statement(main, 0)
+        .expect("main has a statement")
+        .expect("the statement lowers")
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        statement.join("\n"),
+        lines(&[
+            "assign v2 (read bool v0^.f0)",
+            "copy v3 v0^.f2[(read i32s v0^.f1)]",
+            "if (read bool v2)",
+            "  copy v0^.f3 v3",
+            "else",
+            "  assign v0^.f3.f0 (const i32s 1)",
+            "  assign v0^.f3.f1 (const i32s 2)",
+            "end",
+        ])
+    );
 }
