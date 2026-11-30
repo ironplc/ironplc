@@ -5,15 +5,16 @@ use ironplc_parser::options::CompilerOptions;
 
 use crate::common::{bc, compile_analyzed, parse, Snapshot};
 
-/// A statement lowering does not support yet, a structure copied into an
-/// element of an array of structures, is a P9999.
+/// A statement the bytecode backend does not emit yet, a structure output of
+/// a function block copied to a structure, is a P9999.
 #[test]
 fn compile_when_statement_unsupported_then_not_implemented() {
     let source = "
 TYPE P : STRUCT x : DINT; END_STRUCT; END_TYPE
+FUNCTION_BLOCK B VAR_OUTPUT p : P; END_VAR p.x := 1; END_FUNCTION_BLOCK
 PROGRAM main
-  VAR arr : ARRAY[1..2] OF P; one : P; END_VAR
-  arr[1] := one;
+  VAR f : B; r : P; END_VAR
+  r := f.p;
 END_PROGRAM
 ";
     let options = CompilerOptions::default();

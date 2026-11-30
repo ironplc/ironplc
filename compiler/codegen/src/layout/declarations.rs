@@ -17,8 +17,8 @@
 //!    method, laid out as a function is, with a result slot whether it
 //!    returns one or not.
 //!
-//! A structure with a structure or array field, and an array of structures
-//! with a string field, take a scratch slot after their own.
+//! A structure with a structure or array field, and an array of structures,
+//! take a scratch slot after their own.
 //!
 //! Each slot that holds one value is operated at its type, the one a
 //! `VAR_IN_OUT` or `VAR_OUTPUT` of a function or method refers to for one
@@ -701,9 +701,9 @@ pub(crate) fn globals(lowering: &Program) -> Vec<(VarId, bool)> {
 }
 
 /// Whether a variable of the type `ty` takes a scratch slot: a structure
-/// with a field that is a structure or an array, which a string access, or a
-/// copy into a field of its own, reaches through the scratch slot; or an
-/// array of structures with a string field.
+/// with a field that is a structure or an array, or an array of structures,
+/// which a string access, or a copy into a field or an element, reaches
+/// through the scratch slot.
 fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
     match types.kind(ty) {
         Some(TypeKind::Structure { fields }) => fields.iter().any(|field| {
@@ -712,7 +712,9 @@ fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
                 Some(TypeKind::Structure { .. } | TypeKind::Array { .. })
             )
         }),
-        Some(TypeKind::Array { element, .. }) => has_string_field(types, *element),
+        Some(TypeKind::Array { element, .. }) => {
+            matches!(types.kind(*element), Some(TypeKind::Structure { .. }))
+        }
         Some(
             TypeKind::Bool
             | TypeKind::Integer { .. }
@@ -727,16 +729,6 @@ fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
             | TypeKind::Reference { .. },
         )
         | None => false,
-    }
-}
-
-/// Whether `ty` is a structure with a field that is a string.
-fn has_string_field(types: &TypeTable, ty: TypeId) -> bool {
-    match types.kind(ty) {
-        Some(TypeKind::Structure { fields }) => fields
-            .iter()
-            .any(|field| matches!(types.kind(field.ty), Some(TypeKind::String(_)))),
-        _ => false,
     }
 }
 

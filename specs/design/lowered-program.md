@@ -1621,8 +1621,8 @@ by the function's descriptor for its result. The temporary has no storage of
 its own: it is the structure the function's body writes, which that
 backend's layout keeps as the function's variable of the function's name, so
 the body's `result^` is that variable. A target that is a field of a
-structure is copied into as REQ-LOW-codegen-204 says; one that is an
-element of an array is not supported yet (P9999).
+structure is copied into as REQ-LOW-codegen-204 says, and one that is an
+element of an array of structures as REQ-LOW-codegen-205 says.
 
 A function or method may also declare `VAR_OUTPUT`, which a call assigns to a
 place with `=>`. An output is passed the same way as a result: the argument is
@@ -2201,9 +2201,23 @@ and `q := r.br`, with `COPY_REGION`. The field is the run of the
 structure's region it takes: its offset is the structure's plus the
 field's, and the destination is named by the structure's scratch slot,
 which first takes the field's offset. The field is sized by the descriptor
-of its type, which the structure's declaration registers. A field of an
-element of an array of structures, `ps[i].tl`, is not supported yet
-(P9999).
+of its type, which the structure's declaration registers.
+
+**REQ-LOW-codegen-205** The bytecode backend copies a whole array or
+structure into or out of an element of an array of structures its layout
+keeps as a variable, or as a field of a structure it keeps as a region, or
+into or out of a structure or array field of such an element, to any depth
+of structure fields, `ps[i] := q`, `q := ps[i]` and `ps[i].tl := q`, with
+`COPY_REGION`. The element is the run of the array's slots its subscripts
+give: the flat index of the subscripts, counted in slots, is first checked
+to lie in the array, so a subscript outside it traps as an `Index` does
+(REQ-LOW-codegen-099) before anything is copied; its offset is then the
+array variable's plus the element's and the field's, and the destination
+is named by the scratch slot of the array's variable, which first takes
+that offset. The value is sized by the descriptor of its type, which the
+declaration of the array's variable registers. An element of an array of
+structures that an element of another holds, `qs[i].ps[j]`, is not
+supported yet (P9999).
 
 **REQ-LOW-codegen-089** An `Intrinsic` means what the IEC 61131-3 standard
 function means, with these choices where the standard leaves room: the count
