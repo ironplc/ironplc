@@ -17,8 +17,8 @@
 //!    method, laid out as a function is, with a result slot whether it
 //!    returns one or not.
 //!
-//! A structure whose fields hold strings in arrays, and an array of
-//! structures with a string field, take a scratch slot after their own.
+//! A structure with a structure or array field, and an array of structures
+//! with a string field, take a scratch slot after their own.
 //!
 //! Each slot that holds one value is operated at its type, the one a
 //! `VAR_IN_OUT` or `VAR_OUTPUT` of a function or method refers to for one
@@ -701,17 +701,17 @@ pub(crate) fn globals(lowering: &Program) -> Vec<(VarId, bool)> {
 }
 
 /// Whether a variable of the type `ty` takes a scratch slot: a structure
-/// with a field that is an array of strings, or that holds an array of
-/// structures with a string field; or an array of structures with a string
-/// field.
+/// with a field that is a structure or an array, which a string access, or a
+/// copy into a field of its own, reaches through the scratch slot; or an
+/// array of structures with a string field.
 fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
     match types.kind(ty) {
-        Some(TypeKind::Structure { fields }) => {
-            fields
-                .iter()
-                .any(|field| is_array_of_strings(types, field.ty))
-                || holds_element_strings(types, fields)
-        }
+        Some(TypeKind::Structure { fields }) => fields.iter().any(|field| {
+            matches!(
+                types.kind(field.ty),
+                Some(TypeKind::Structure { .. } | TypeKind::Array { .. })
+            )
+        }),
         Some(TypeKind::Array { element, .. }) => has_string_field(types, *element),
         Some(
             TypeKind::Bool
@@ -728,26 +728,6 @@ fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
         )
         | None => false,
     }
-}
-
-/// Whether `ty` is an array of strings.
-fn is_array_of_strings(types: &TypeTable, ty: TypeId) -> bool {
-    match types.kind(ty) {
-        Some(TypeKind::Array { element, .. }) => {
-            matches!(types.kind(*element), Some(TypeKind::String(_)))
-        }
-        _ => false,
-    }
-}
-
-/// Whether the structure fields `fields`, or a structure among them, hold
-/// an array of structures with a string field.
-fn holds_element_strings(types: &TypeTable, fields: &[Field]) -> bool {
-    fields.iter().any(|field| match types.kind(field.ty) {
-        Some(TypeKind::Structure { fields }) => holds_element_strings(types, fields),
-        Some(TypeKind::Array { element, .. }) => has_string_field(types, *element),
-        _ => false,
-    })
 }
 
 /// Whether `ty` is a structure with a field that is a string.

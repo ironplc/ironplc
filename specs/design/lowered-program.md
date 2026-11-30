@@ -1620,8 +1620,9 @@ stack, the stores of the outputs, then `COPY_REGION` into the target, sized
 by the function's descriptor for its result. The temporary has no storage of
 its own: it is the structure the function's body writes, which that
 backend's layout keeps as the function's variable of the function's name, so
-the body's `result^` is that variable. A target that is an element of an
-array or a field of a structure is not supported yet (P9999).
+the body's `result^` is that variable. A target that is a field of a
+structure is copied into as REQ-LOW-codegen-204 says; one that is an
+element of an array is not supported yet (P9999).
 
 A function or method may also declare `VAR_OUTPUT`, which a call assigns to a
 place with `=>`. An output is passed the same way as a result: the argument is
@@ -2192,6 +2193,17 @@ structure into the one a reference refers to, `p^ := z`, with
 `COPY_REGION_DEREF` through the reference `p` holds. The destination is sized
 by the descriptor of the array or structure type `p` refers to, which `p`'s
 declaration registers.
+
+**REQ-LOW-codegen-204** The bytecode backend copies a whole array or
+structure into or out of a structure or array field, to any depth of
+structure fields, of a structure its layout keeps as a region, `r.tl := q`
+and `q := r.br`, with `COPY_REGION`. The field is the run of the
+structure's region it takes: its offset is the structure's plus the
+field's, and the destination is named by the structure's scratch slot,
+which first takes the field's offset. The field is sized by the descriptor
+of its type, which the structure's declaration registers. A field of an
+element of an array of structures, `ps[i].tl`, is not supported yet
+(P9999).
 
 **REQ-LOW-codegen-089** An `Intrinsic` means what the IEC 61131-3 standard
 function means, with these choices where the standard leaves room: the count
