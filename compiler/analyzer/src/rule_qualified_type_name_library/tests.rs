@@ -1,6 +1,7 @@
 //! Tests for `rule_qualified_type_name_library`. Each program is several
 //! source files, some of which belong to a library: `brot.st` to the
-//! project `BROTLib`, `math.st` to the library `Tc2_Math`.
+//! project `BROTLib`, `math.st` to the library `Tc2_Math`, and `main.st` to
+//! none unless a test puts it in one.
 
 use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
@@ -33,6 +34,12 @@ fn options() -> CompilerOptions {
 /// The diagnostics the rule reports for `main`, analyzed with the files
 /// above.
 fn diagnostics_of(main: &str) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
+    diagnostics_in(None, main)
+}
+
+/// As [`diagnostics_of`], with `main.st` belonging to the library or
+/// project `library`.
+fn diagnostics_in(library: Option<&str>, main: &str) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
     let sources: Vec<_> = [
         ("brot.st", BROT),
         ("math.st", MATH),
@@ -45,6 +52,9 @@ fn diagnostics_of(main: &str) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
     let mut files = LibraryFiles::new();
     files.insert(FileId::from_string("brot.st"), "BROTLib");
     files.insert(FileId::from_string("math.st"), "Tc2_Math");
+    if let Some(library) = library {
+        files.insert(FileId::from_string("main.st"), library);
+    }
 
     let inputs: Vec<_> = sources.iter().collect();
     let (library, context) = resolve_types(&inputs, &options()).unwrap();
@@ -120,4 +130,53 @@ fn apply_when_prefix_names_other_library_then_label_on_prefix_and_names_declarin
         format!("{diagnostics:?}").contains("BROTLib"),
         "the diagnostic must name the declaring library: {diagnostics:?}"
     );
+}
+
+fn codes_in(library: &str, main: &str) -> Vec<String> {
+    diagnostics_in(Some(library), main)
+        .into_iter()
+        .map(|diagnostic| diagnostic.code)
+        .collect()
+}
+
+#[rstest]
+// The project `App` writes its own name before a type it declares.
+#[case::own_project(
+    "App",
+    "TYPE E_App : (a, b); END_TYPE PROGRAM main VAR e : App.E_App; END_VAR END_PROGRAM"
+)]
+#[case::own_project_in_other_case(
+    "App",
+    "TYPE E_App : (a, b); END_TYPE PROGRAM main VAR e : app.E_App; END_VAR END_PROGRAM"
+)]
+// Another file of `BROTLib` writes `BROTLib` before a type `brot.st` declares.
+#[case::other_file_of_own_library("BROTLib", &in_variable("mode : BROTLib.E_Blink;"))]
+#[case::own_library_dotted_value("BROTLib", &in_variable("mode : E_Blink := BROTLib.E_Blink.slow;"))]
+fn apply_when_prefix_names_files_own_library_then_own_library(
+    #[case] library: &str,
+    #[case] main: &str,
+) {
+    assert_eq!(
+        codes_in(library, main),
+        codes(&[Problem::QualifiedTypeNameOwnLibrary])
+    );
+}
+
+// A project may still name another project it uses.
+#[test]
+fn apply_when_project_prefixes_type_of_other_project_then_ok() {
+    assert_eq!(
+        codes_in("App", &in_variable("mode : BROTLib.E_Blink;")),
+        codes(&[])
+    );
+}
+
+#[test]
+fn apply_when_prefix_names_own_library_then_label_on_prefix() {
+    let main = in_variable("mode : BROTLib.E_Blink;");
+    let diagnostics = diagnostics_in(Some("BROTLib"), &main);
+
+    assert_eq!(diagnostics.len(), 1);
+    let location = &diagnostics[0].primary.location;
+    assert_eq!(&main[location.start..location.end], "BROTLib");
 }
