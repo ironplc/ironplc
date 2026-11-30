@@ -6,9 +6,17 @@
 //! stack to the region of the destination, sizing both from their array
 //! descriptors. The backend emits a `Copy` between whole variables, and
 //! fields of the current instance, that this backend's layout keeps as
-//! aggregate regions. A whole array of structures is copied by storing the
-//! source's slot, so the target becomes an alias of the source
-//! (REQ-LOW-codegen-165).
+//! aggregate regions, an array of structures included, which is copied by
+//! value (REQ-LOW-codegen-165).
+//!
+//! A structure or array field of such a structure, `r.tl`, is a run of the
+//! structure's own region, at a fixed offset in it, so it is a region too:
+//! a copy pushes its offset, the structure's plus the field's, and copies
+//! into it through the structure's scratch slot, which first takes that
+//! offset, since `COPY_REGION` names its destination by a slot. It is sized
+//! by the descriptor the structure's declaration registers for the field
+//! (REQ-LOW-codegen-204). A field of an element of an array, `ps[i].tl`, is
+//! not supported yet.
 //!
 //! A `Copy` to what a reference variable refers to, `p^ := z`, copies `z`
 //! into it with `COPY_REGION_DEREF`, through the reference, sized by the
@@ -35,7 +43,7 @@ use ironplc_ir::lowered::{Place as LoweredPlace, TypeKind};
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
 
-use super::place::{instance_slot, referenced_by, variable_name};
+use super::place::{instance_slot, referenced_by, struct_field, variable_name};
 use super::stored;
 use crate::compile::{CompileContext, DEFAULT_OP_TYPE};
 use crate::compile_expr::emit_load_var;
@@ -44,8 +52,60 @@ use crate::emit::Emitter;
 /// Where an aggregate's data region is found, and the descriptor that sizes
 /// it.
 struct Region {
-    var_index: VarIndex,
+    start: Start,
     desc_index: u16,
+}
+
+/// Where the first byte of a [`Region`] is.
+enum Start {
+    /// At the data offset the slot holds: a whole variable.
+    Slot(VarIndex),
+    /// `byte_offset` bytes past the data offset the slot `structure` holds:
+    /// a field of that structure. `COPY_REGION` names the destination by a
+    /// slot that holds its data offset, so a copy into the field first
+    /// stores the field's offset in `scratch`, the structure's scratch slot.
+    Field {
+        structure: VarIndex,
+        byte_offset: i32,
+        scratch: VarIndex,
+    },
+}
+
+impl Region {
+    /// Pushes the data offset of the region. An aggregate value has no
+    /// operation type, so its slot is loaded at the default slot type; a
+    /// field's offset is the 32-bit sum of the structure's and the field's
+    /// own within it.
+    fn emit_offset(&self, emitter: &mut Emitter, ctx: &mut CompileContext) {
+        match self.start {
+            Start::Slot(var_index) => emit_load_var(emitter, var_index, DEFAULT_OP_TYPE),
+            Start::Field {
+                structure,
+                byte_offset,
+                ..
+            } => {
+                emitter.emit_load_var_i32(structure);
+                let offset = ctx.add_i32_constant(byte_offset);
+                emitter.emit_load_const_i32(offset);
+                emitter.emit_add_i32();
+            }
+        }
+    }
+
+    /// Emits the copy into the region of the structure or array whose
+    /// region's offset is on the stack, sized by the descriptor `src_desc`:
+    /// `COPY_REGION`, through the scratch slot for a field.
+    fn emit_copy_into(&self, emitter: &mut Emitter, ctx: &mut CompileContext, src_desc: u16) {
+        let slot = match self.start {
+            Start::Slot(var_index) => var_index,
+            Start::Field { scratch, .. } => {
+                self.emit_offset(emitter, ctx);
+                emitter.emit_store_var_i32(scratch);
+                scratch
+            }
+        };
+        emitter.emit_copy_region(slot, self.desc_index, src_desc);
+    }
 }
 
 /// The aggregate the reference in `ref_slot` refers to, and the descriptor
@@ -90,20 +150,18 @@ pub(super) fn emit_copy(
     }
     if let Some(dst) = referenced(lowering, ctx, dst) {
         let src = region(lowering, ctx, src).ok_or_else(|| no_region(span))?;
-        emit_offset(emitter, &src);
+        src.emit_offset(emitter, ctx);
         emitter.emit_copy_region_deref(dst.ref_slot, dst.desc_index, src.desc_index);
         return Ok(());
     }
-    let (Some(dst), Some(src)) = (region(lowering, ctx, dst), region(lowering, ctx, src)) else {
-        return Err(no_region(span));
-    };
-    emit_offset(emitter, &src);
-    emitter.emit_copy_region(dst.var_index, dst.desc_index, src.desc_index);
-    Ok(())
+    let src = region(lowering, ctx, src).ok_or_else(|| no_region(span))?;
+    src.emit_offset(emitter, ctx);
+    emit_copy_from_stack(emitter, ctx, lowering, dst, src.desc_index, span)
 }
 
 /// Whether this backend copies a structure or an array into `dst`: a whole
-/// variable or a field of the current instance that it keeps as a region.
+/// variable or a field of the current instance that it keeps as a region,
+/// or a structure or array field of such a structure.
 pub(super) fn reaches_region(lowering: &Program, ctx: &CompileContext, dst: &LoweredPlace) -> bool {
     region(lowering, ctx, dst).is_some()
 }
@@ -126,16 +184,14 @@ pub(super) fn reaches_argument(
 /// is on the stack, sized by the descriptor `src_desc`: `COPY_REGION`.
 pub(super) fn emit_copy_from_stack(
     emitter: &mut Emitter,
-    ctx: &CompileContext,
+    ctx: &mut CompileContext,
     lowering: &Program,
     dst: &LoweredPlace,
     src_desc: u16,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let Some(dst) = region(lowering, ctx, dst) else {
-        return Err(no_region(span));
-    };
-    emitter.emit_copy_region(dst.var_index, dst.desc_index, src_desc);
+    let dst = region(lowering, ctx, dst).ok_or_else(|| no_region(span))?;
+    dst.emit_copy_into(emitter, ctx, src_desc);
     Ok(())
 }
 
@@ -155,7 +211,7 @@ pub(super) fn emit_source(
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
     if let Some(region) = region(lowering, ctx, src) {
-        emit_offset(emitter, &region);
+        region.emit_offset(emitter, ctx);
         return Ok(());
     }
     if let Some(var_index) = instance(lowering, ctx, src) {
@@ -165,12 +221,6 @@ pub(super) fn emit_source(
     instance_slot(lowering, ctx, src)
         .ok_or_else(|| no_region(span))?
         .emit_load(emitter, ctx)
-}
-
-/// Pushes the data offset of `region`. An aggregate value has no operation
-/// type, so its slot is loaded at the default slot type.
-fn emit_offset(emitter: &mut Emitter, region: &Region) {
-    emit_load_var(emitter, region.var_index, DEFAULT_OP_TYPE);
 }
 
 /// The internal error for a copy `can_emit` should have rejected.
@@ -201,29 +251,47 @@ pub(super) fn has_region(lowering: &Program, ctx: &CompileContext, place: &Lower
 
 /// The data region of `place`, when it is a whole variable or a field of the
 /// current instance that this backend keeps as a structure, an array, or an
-/// array of structures. A `REF_TO ARRAY` parameter's slot holds a variable
-/// index, not a region, so it has none.
+/// array of structures, or a structure or array field of such a structure. A
+/// `REF_TO ARRAY` parameter's slot holds a variable index, not a region, so
+/// it has none.
 fn region(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) -> Option<Region> {
-    let name = stored(lowering, ctx, place)?;
+    let Some(name) = stored(lowering, ctx, place) else {
+        return field_region(lowering, ctx, place);
+    };
+    let whole = |var_index, desc_index| Region {
+        start: Start::Slot(var_index),
+        desc_index,
+    };
     if let Some(info) = ctx.struct_var(&name) {
-        return Some(Region {
-            var_index: info.var_index,
-            desc_index: info.desc_index,
-        });
+        return Some(whole(info.var_index, info.desc_index));
     }
     // An array of structures: its descriptor covers the whole array, string
     // fields included, so `COPY_REGION` copies it by value, and the target
     // is no alias of the source.
     if let Some(info) = ctx.struct_array_var(&name) {
-        return Some(Region {
-            var_index: info.var_index,
-            desc_index: info.desc_index,
-        });
+        return Some(whole(info.var_index, info.desc_index));
     }
     let info = ctx.array_var(&name).filter(|info| !info.is_ref)?;
+    Some(whole(info.var_index, info.desc_index))
+}
+
+/// The data region of `place`, when it is a structure or array field, to any
+/// depth of structure fields, of a structure this backend keeps as a region:
+/// `r.tl`. A structure's fields are laid out in its own region, so the
+/// field's region is the run of it the field takes, sized by the descriptor
+/// the structure's declaration registers for the field. A field of an
+/// element of an array, `ps[i].tl`, has none.
+fn field_region(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) -> Option<Region> {
+    let (structure, slot, ty) = struct_field(lowering, ctx, place)?;
+    let info = ctx.struct_var(&structure)?;
+    let desc_index = *info.field_regions.get(&(slot, ty))?;
     Some(Region {
-        var_index: info.var_index,
-        desc_index: info.desc_index,
+        start: Start::Field {
+            structure: info.var_index,
+            byte_offset: i32::try_from(slot.raw().checked_mul(8)?).ok()?,
+            scratch: info.scratch_var_index?,
+        },
+        desc_index,
     })
 }
 

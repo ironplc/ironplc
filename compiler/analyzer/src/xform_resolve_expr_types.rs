@@ -557,7 +557,7 @@ impl ExprTypeResolver<'_> {
                         let tn: TypeName = elem.into();
                         tn
                     })
-                    .unwrap_or_else(|| TypeName::from("ANY_INT")),
+                    .unwrap_or_else(|| untyped_integer_category(lit).into()),
             ),
             ConstantKind::RealLiteral(lit) => Some(
                 lit.data_type
@@ -706,6 +706,21 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
             }
         }
         node.recurse_fold(self)
+    }
+}
+
+/// The category of `literal`, an integer literal written without a type
+/// prefix.
+///
+/// An unsigned literal (`16#A5`, `165`) has a category of its own, so that
+/// it can be told from an integer whose type its context picks, such as the
+/// result of `TRUNC`. A signed one (`-1`) is `ANY_INT`. Both are judged as
+/// `ANY_INT` (see `type_compat`).
+fn untyped_integer_category(literal: &IntegerLiteral) -> GenericTypeName {
+    if literal.value.is_neg {
+        GenericTypeName::AnyInt
+    } else {
+        GenericTypeName::UnsignedIntLiteral
     }
 }
 

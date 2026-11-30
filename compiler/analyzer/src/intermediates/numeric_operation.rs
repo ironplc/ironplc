@@ -147,9 +147,10 @@ fn operation_signedness_of(representation: &SemanticType) -> Option<Signedness> 
 /// has.
 pub fn literal_default_type(generic: &GenericTypeName) -> Option<ElementaryTypeName> {
     match generic {
-        GenericTypeName::AnyInt | GenericTypeName::AnyNum | GenericTypeName::AnyMagnitude => {
-            Some(ElementaryTypeName::DINT)
-        }
+        GenericTypeName::AnyInt
+        | GenericTypeName::UnsignedIntLiteral
+        | GenericTypeName::AnyNum
+        | GenericTypeName::AnyMagnitude => Some(ElementaryTypeName::DINT),
         GenericTypeName::AnyReal => Some(ElementaryTypeName::REAL),
         GenericTypeName::Any
         | GenericTypeName::AnyDerived
