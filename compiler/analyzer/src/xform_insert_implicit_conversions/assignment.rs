@@ -310,8 +310,9 @@ impl ImplicitConversions<'_> {
                 | ConstantKind::Boolean(_)
                 | ConstantKind::CharacterString(_) => false,
             },
-            // A late-bound name is read at its context's type.
-            ExprKind::LateBound(_) => false,
+            // A late-bound name is read at its context's type, and an input
+            // a call omits is the value of the type the call passes it as.
+            ExprKind::LateBound(_) | ExprKind::OmittedInput(_) => false,
             // Not a number: an enumeration's ordinal, or a reference.
             ExprKind::EnumeratedValue(_) | ExprKind::Ref(_) | ExprKind::Null(_) => false,
         }

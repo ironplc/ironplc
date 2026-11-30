@@ -97,6 +97,23 @@ fn write_to_string_with_types_when_output_assigned_then_comment_after_output() {
     );
 }
 
+#[spec_test(REQ_ETR_plc2plc_008)]
+fn write_to_string_with_types_when_call_omits_input_then_omitted_input_not_written() {
+    let (library, rendered) =
+        analyze_and_render_with_types(&program("v := LIMIT(IN := v, MX := 5);"), &edition3());
+    let call = rendered
+        .lines()
+        .find(|line| line.contains("LIMIT"))
+        .map(str::trim)
+        .unwrap_or_else(|| panic!("no call of LIMIT in {rendered}"));
+    assert!(
+        call.starts_with("v := LIMIT ( IN := v (* INT *) , MX := 5"),
+        "expected only the written inputs: {call}"
+    );
+    assert!(!call.contains("MN"), "expected no MN: {call}");
+    assert_annotated_reparses_as_plain(&library, &rendered, &edition3());
+}
+
 #[spec_test(REQ_ETR_plc2plc_003)]
 fn write_to_string_with_types_when_literal_enumerated_value_or_null_then_only_they_are_constant() {
     assert_eq!(

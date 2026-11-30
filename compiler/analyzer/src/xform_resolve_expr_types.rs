@@ -282,6 +282,8 @@ impl ExprTypeResolver<'_> {
             // keeps.
             ExprKind::ImplicitConversion(_) => None,
             ExprKind::CallOutput(output) => self.call_output_type(output).map(ExprType::Concrete),
+            // An input a call omits has no value of its own to give it a type.
+            ExprKind::OmittedInput(_) => None,
         }
     }
 

@@ -29,7 +29,8 @@
 //!
 //! An input the analyzer left without a type, or whose type its parameter
 //! does not accept, ends the check of its call: the rule that failed to type
-//! it, or the argument type check (P4026), has already said why.
+//! it, or the argument type check (P4026), has already said why. An input
+//! the call omits takes no part: it has no type of its own.
 //!
 //! An input of an array, structure or function block type, which `SEL` and
 //! `MUX` select between as they do any type, is not one the relation knows.
@@ -143,9 +144,12 @@ impl RuleFunctionInputsCommonType<'_> {
         if shape.result != OneTypeResult::Common {
             return;
         }
+        // The inputs of the function's type the call supplies: one it omits
+        // takes whatever type the others agree on.
         let selected: Vec<_> = signature
             .inputs_of(&call.param_assignment)
             .skip(shape.first)
+            .filter(|(_, input)| !input.is_omitted_input())
             .collect();
         // `SEL` and `MUX` select between inputs of any type; another
         // function's parameters accept no aggregate (P4026).
@@ -181,10 +185,7 @@ impl RuleFunctionInputsCommonType<'_> {
         // name the relation knows its type by. An input without a type, or
         // of a type its parameter does not accept, is another rule's.
         let mut inputs = Vec::new();
-        for (parameter, input) in signature
-            .inputs_of(&call.param_assignment)
-            .skip(shape.first)
-        {
+        for (parameter, input) in selected {
             let Some(name) = input
                 .expr_type
                 .as_ref()
