@@ -124,10 +124,14 @@
    to a bit-string. See :doc:`/explanation/type-conversions`. This is an
    extension supported by CODESYS, TwinCAT, and RuSTy.
 
-``--allow-int-literal-to-bit-string``
-   Allow a bare integer literal where a bit-string type is expected. For
-   example, passing ``0`` where a ``BYTE`` parameter is expected. This is
-   an extension supported by CODESYS, TwinCAT, and RuSTy.
+``--allow-untyped-int-to-bit-string``
+   Allow an integer whose width its context decides where a bit-string type
+   is expected. Such an integer is the result of ``TRUNC``, ``BCD_TO_INT`` or
+   ``SIZEOF``, or of an arithmetic operation on literals. For example,
+   ``w := TRUNC(r)`` where ``w`` is a ``WORD``. An integer literal such as
+   ``16#A5`` is accepted as a bit string without this flag. See
+   :doc:`/explanation/type-conversions`. This is an extension; the
+   ``codesys``, ``twincat`` and ``rusty`` dialects enable it.
 
 ``--allow-bit-string-arithmetic``
    Allow the arithmetic operators ``+``, ``-``, ``*`` and ``/`` (and

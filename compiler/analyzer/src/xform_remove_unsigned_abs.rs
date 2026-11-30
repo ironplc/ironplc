@@ -64,7 +64,7 @@ impl UnsignedAbsRemover<'_> {
         };
         let input = arg.input_expr()?;
         if let ExprKind::Const(ConstantKind::IntegerLiteral(literal)) = &input.kind {
-            return Some(absolute_literal(literal, input, node));
+            return Some(absolute_literal(literal, node));
         }
         let unsigned = self
             .type_environment
@@ -74,18 +74,20 @@ impl UnsignedAbsRemover<'_> {
     }
 }
 
-/// The absolute value of `literal`, the argument `input` of the `ABS` call
-/// `call`: the literal without its sign, of the type `input` has.
+/// The absolute value of `literal`, the argument of the `ABS` call `call`:
+/// the literal without its sign, of the type the call has.
 ///
-/// The constant stands where the call stood, so it takes the call's span: a
-/// diagnostic that `ABS(SINT#-128)` is not a `SINT` points at the call.
-fn absolute_literal(literal: &IntegerLiteral, input: &Expr, call: &Expr) -> Expr {
+/// The constant stands where the call stood, so it takes the call's span and
+/// its type: a diagnostic that `ABS(SINT#-128)` is not a `SINT` points at the
+/// call, and `ABS(5)` is the integer `5`, not the untyped literal `5`, which
+/// may also stand for a bit string (ADR-0067).
+fn absolute_literal(literal: &IntegerLiteral, call: &Expr) -> Expr {
     let mut literal = literal.clone();
     literal.value.is_neg = false;
     literal.value.value.span = call.span.clone();
     Expr {
         kind: ExprKind::Const(ConstantKind::IntegerLiteral(literal)),
-        expr_type: input.expr_type.clone(),
+        expr_type: call.expr_type.clone(),
         span: call.span.clone(),
     }
 }

@@ -143,8 +143,9 @@ fn operation_signedness_of(representation: &SemanticType) -> Option<Signedness> 
 
 /// The elementary type an untyped literal of the category `generic` is
 /// operated at when nothing gives it a type: `DINT` for an integer and
-/// `REAL` for a real (ADR-0028). `None` for a category no untyped literal
-/// has.
+/// `REAL` for a real (ADR-0028), and for a bitwise operation on literals
+/// `DWORD`, the bit string as wide as that `DINT` (ADR-0067). `None` for a
+/// category no untyped literal has.
 pub fn literal_default_type(generic: &GenericTypeName) -> Option<ElementaryTypeName> {
     match generic {
         GenericTypeName::AnyInt
@@ -152,6 +153,7 @@ pub fn literal_default_type(generic: &GenericTypeName) -> Option<ElementaryTypeN
         | GenericTypeName::AnyNum
         | GenericTypeName::AnyMagnitude => Some(ElementaryTypeName::DINT),
         GenericTypeName::AnyReal => Some(ElementaryTypeName::REAL),
+        GenericTypeName::UntypedBitString => Some(ElementaryTypeName::DWORD),
         GenericTypeName::Any
         | GenericTypeName::AnyDerived
         | GenericTypeName::AnyElementary

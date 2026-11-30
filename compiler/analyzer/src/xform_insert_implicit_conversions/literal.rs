@@ -87,7 +87,7 @@ impl ImplicitConversions<'_> {
                     self.type_literals(&mut binary.right, at);
                 }
             }
-            ExprKind::Compare(compare) => self.type_compare_literals(compare, context),
+            ExprKind::Compare(compare) => self.type_compare_literals(compare, own, context),
             ExprKind::Function(func) => {
                 // A function of several inputs of one type converts its
                 // inputs to its own type, which a context may have settled
@@ -126,7 +126,14 @@ impl ImplicitConversions<'_> {
         }
     }
 
-    fn type_compare_literals(&self, compare: &mut CompareExpr, context: Option<TypeId>) {
+    /// Types the literals of the operands of `compare`, whose own type is
+    /// `own`, compiled at `context`.
+    fn type_compare_literals(
+        &self,
+        compare: &mut CompareExpr,
+        own: Option<TypeId>,
+        context: Option<TypeId>,
+    ) {
         let at = if compare.op.is_comparison() {
             // A comparison compares at the type of its left operand, else of
             // its right one; the comparison pass gave both that type.
@@ -135,9 +142,13 @@ impl ImplicitConversions<'_> {
                 .or(context)
         } else {
             // A logical or bitwise operator operates at the type of a
-            // concrete operand, else at the left one's default type.
+            // concrete operand, else at its own type, which its context gave
+            // it when both operands are untyped (`b := 16#0F AND 16#F0` on a
+            // `BYTE` operates at `BYTE`), else at the left one's default
+            // type.
             concrete(&compare.left)
                 .or_else(|| concrete(&compare.right))
+                .or(own)
                 .or_else(|| self.own_or_default(&compare.left))
                 .or(context)
         };
@@ -265,11 +276,10 @@ impl ImplicitConversions<'_> {
                         .for_each(|arg| self.type_literals(arg, at));
                 }
                 // `BCD_TO_INT` decodes the bit string it is given, at its
-                // width. A dialect may let an untyped integer literal stand
-                // for one (`--allow-int-literal-to-bit-string`), and the
-                // literal is then the bit string as wide as the `DINT` it
-                // defaults to (ADR-0028): `BCD_TO_INT(16#12)` decodes a
-                // `DWORD`.
+                // width. An untyped integer literal stands for one
+                // (ADR-0067), and is then the bit string as wide as the
+                // `DINT` it defaults to (ADR-0028): `BCD_TO_INT(16#12)`
+                // decodes a `DWORD`.
                 BuiltinFunction::BcdToInt => inputs.into_iter().for_each(|arg| {
                     let at = match &arg.expr_type {
                         Some(ExprType::Literal(generic))
