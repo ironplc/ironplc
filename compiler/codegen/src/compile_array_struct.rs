@@ -9,7 +9,7 @@
 //! Separated from `compile_array.rs`, whose arrays hold one value per slot, to
 //! keep module sizes within the 1000-line guideline.
 
-use crate::access::{Access, Field, Named};
+use crate::access::{Access, Field, Index, Named};
 use ironplc_ir::{Diagnostic, Label};
 use ironplc_ir::{Id, Located, SourceSpan};
 
@@ -18,7 +18,9 @@ use ironplc_container::{SlotIndex, VarIndex};
 use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
 
 use super::compile::CompileContext;
-use super::compile_array::{dimensions_of_bounds, ResolvedAccess, StructStringElement};
+use super::compile_array::{
+    dimensions_of_bounds, DimensionInfo, ResolvedAccess, StructStringElement,
+};
 
 /// Metadata for a top-level `ARRAY OF <struct>` variable.
 ///
@@ -119,13 +121,17 @@ pub(crate) fn resolve_struct_array_element_field<'ctx, S: Clone>(
     structured: &Field<S>,
     field_subscripts: Vec<S>,
 ) -> Result<ResolvedAccess<'ctx, S>, Diagnostic> {
-    let (element, fields) = element_field_chain(structured).ok_or_else(|| {
+    let not_on_element = || {
         Diagnostic::internal_error_at(Label::span(
             structured.field.span(),
             "Structure field access is not on an array element",
         ))
-    })?;
-    let array = locate_array_of_struct(types, ctx, element)?;
+    };
+    let (element, fields) = element_field_chain(structured).ok_or_else(not_on_element)?;
+    let Access::Index(array_var) = element.record.as_ref() else {
+        return Err(not_on_element());
+    };
+    let array = locate_array_of_struct(types, ctx, array_var, element.field.span())?;
     struct_array_element_field(types, array, &fields, field_subscripts)
 }
 
@@ -164,23 +170,17 @@ struct LocatedArrayOfStruct<'ctx, S> {
     span: SourceSpan,
 }
 
-/// Locates the array of structures that the record of `structured` indexes.
+/// Locates the array of structures that `array_var`, an element of it,
+/// indexes. A problem with the access is reported at `span`.
 ///
 /// The array itself is either a field of a structure or a variable in its own
 /// right.
 fn locate_array_of_struct<'ctx, S: Clone>(
     types: &TypeTable,
     ctx: &'ctx CompileContext,
-    structured: &Field<S>,
+    array_var: &Index<S>,
+    span: SourceSpan,
 ) -> Result<LocatedArrayOfStruct<'ctx, S>, Diagnostic> {
-    // Every caller checks that `record` is an array subscript.
-    let Access::Index(array_var) = structured.record.as_ref() else {
-        return Err(Diagnostic::internal_error_at(Label::span(
-            structured.field.span(),
-            "Structure field access is not on an array element",
-        )));
-    };
-
     // Collect subscript groups innermost-first, then reverse -- the same
     // walk `resolve_access` performs for plain array chains.
     let mut levels: Vec<&[S]> = Vec::new();
@@ -217,7 +217,7 @@ fn locate_array_of_struct<'ctx, S: Clone>(
 
             let struct_info = ctx.struct_var(&root_name).ok_or_else(|| {
                 Diagnostic::not_implemented(Label::span(
-                    structured.field.span(),
+                    span,
                     format!("Variable '{}' is not a structure", root_name),
                 ))
             })?;
@@ -344,13 +344,7 @@ fn struct_array_element_field<'ctx, S>(
         return string_element_field(&region, slot_offset, &array_dims, element_subscripts, field);
     }
 
-    // Scale strides so the emitted flat index counts slots, not elements.
-    let mut dimensions = dimensions_of_bounds(&array_dims);
-    for dim in &mut dimensions {
-        dim.stride = dim.stride.checked_mul(element_slots).ok_or_else(|| {
-            Diagnostic::not_supported(Label::span(array_span.clone(), "Array too large"))
-        })?;
-    }
+    let mut dimensions = slot_dimensions(&array_dims, element_slots, array_span)?;
     let mut subscripts = element_subscripts;
 
     // `a[i].values[j]` -- the selected field is itself an array, so its own
@@ -417,6 +411,24 @@ fn struct_array_element_field<'ctx, S>(
         subscripts,
         type_info,
     })
+}
+
+/// The dimensions of an array whose elements take `element_slots` slots
+/// each, of the bounds `array_dims`, with each stride scaled so that the flat
+/// index `emit_flat_index` emits counts slots, not elements. The bounds stay
+/// in element units.
+fn slot_dimensions(
+    array_dims: &[(i32, i32)],
+    element_slots: u32,
+    array_span: &SourceSpan,
+) -> Result<Vec<DimensionInfo>, Diagnostic> {
+    let mut dimensions = dimensions_of_bounds(array_dims);
+    for dim in &mut dimensions {
+        dim.stride = dim.stride.checked_mul(element_slots).ok_or_else(|| {
+            Diagnostic::not_supported(Label::span(array_span.clone(), "Array too large"))
+        })?;
+    }
+    Ok(dimensions)
 }
 
 /// Builds the access for a STRING field of an array-of-struct element,
