@@ -284,7 +284,7 @@ fn region(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) -> Opt
 fn field_region(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) -> Option<Region> {
     let (structure, slot, ty) = struct_field(lowering, ctx, place)?;
     let info = ctx.struct_var(&structure)?;
-    let desc_index = *info.field_regions.get(&(slot, ty))?;
+    let desc_index = *info.regions.get(&ty)?;
     Some(Region {
         start: Start::Field {
             structure: info.var_index,

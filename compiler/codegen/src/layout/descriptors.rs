@@ -56,11 +56,10 @@ pub(super) struct Slots {
     /// holds, or is: the slot of the field in the first element, from the
     /// start of the flat array, and its strided descriptor.
     pub(super) element_strings: Vec<(u32, u16)>,
-    /// Each structure or array field a structure holds, to any depth of
-    /// structures: the slot the field starts at, from the start of the
-    /// structure, and its type; and the descriptor that sizes the whole
-    /// field.
-    pub(super) field_regions: Vec<((u32, TypeId), u16)>,
+    /// The type of each structure or array field a structure holds, to any
+    /// depth of structures, and the descriptor that sizes a whole value of
+    /// it.
+    pub(super) regions: Vec<(TypeId, u16)>,
 }
 
 /// The array descriptors added so far, by index.
@@ -111,7 +110,7 @@ impl<'a> Descriptors<'a> {
                             desc_index,
                             string_arrays: Vec::new(),
                             element_strings,
-                            field_regions: Vec::new(),
+                            regions: Vec::new(),
                         }),
                         ..Reached::default()
                     });
@@ -157,37 +156,31 @@ impl<'a> Descriptors<'a> {
         }
         let mut element_strings = Vec::new();
         self.held_element_strings(fields, 0, &mut element_strings)?;
-        let mut field_regions = Vec::new();
-        self.field_regions(fields, 0, &mut field_regions)?;
+        let mut regions = Vec::new();
+        self.regions(fields, &mut regions)?;
         Some(Slots {
             desc_index,
             string_arrays,
             element_strings,
-            field_regions,
+            regions,
         })
     }
 
-    /// Adds the descriptor that sizes the whole of each structure or array
-    /// field that the structure fields `fields`, from the slot `base`, hold,
-    /// to any depth of structures, and records each in `out` by its slot and
-    /// type. A field is sized as a variable of its type is: a structure, or
-    /// an array of structures, as a flat array of slots, an array of
-    /// strings by its strings, and any other array by its one-slot elements,
-    /// which a flat array of slots sizes the same.
-    fn field_regions(
-        &mut self,
-        fields: &[Field],
-        base: u32,
-        out: &mut Vec<((u32, TypeId), u16)>,
-    ) -> Option<()> {
+    /// Adds the descriptor that sizes a whole value of the type of each
+    /// structure or array field that the structure fields `fields` hold, to
+    /// any depth of structures, and records each in `out` by the type. A
+    /// field is sized as a variable of its type is: a structure, or an array
+    /// of structures, as a flat array of slots, an array of strings by its
+    /// strings, and any other array by its one-slot elements, which a flat
+    /// array of slots sizes the same.
+    fn regions(&mut self, fields: &[Field], out: &mut Vec<(TypeId, u16)>) -> Option<()> {
         let types = self.types;
-        let mut slot = base;
         for field in fields {
             let size = slots(types, field.ty)?;
             match types.kind(field.ty)? {
                 TypeKind::Structure { fields } => {
-                    out.push(((slot, field.ty), self.add(slot_array(size))));
-                    self.field_regions(fields, slot, out)?;
+                    out.push((field.ty, self.add(slot_array(size))));
+                    self.regions(fields, out)?;
                 }
                 TypeKind::Array { element, .. } => {
                     let descriptor = match types.kind(*element)? {
@@ -209,7 +202,7 @@ impl<'a> Descriptors<'a> {
                         | TypeKind::Program { .. }
                         | TypeKind::Reference { .. } => slot_array(size),
                     };
-                    out.push(((slot, field.ty), self.add(descriptor)));
+                    out.push((field.ty, self.add(descriptor)));
                 }
                 TypeKind::Bool
                 | TypeKind::Integer { .. }
@@ -223,7 +216,6 @@ impl<'a> Descriptors<'a> {
                 | TypeKind::Program { .. }
                 | TypeKind::Reference { .. } => {}
             }
-            slot = slot.checked_add(size)?;
         }
         Some(())
     }
