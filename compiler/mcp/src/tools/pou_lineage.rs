@@ -12,15 +12,16 @@ use ironplc_dsl::common::{
     FunctionBlockCallInitializer, FunctionBlockDeclaration, FunctionBlockInitialValueAssignment,
     FunctionDeclaration, Library, LibraryElementKind, ProgramDeclaration, VarDecl,
 };
-use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::{FbCall, Function};
 use ironplc_dsl::visitor::Visitor;
-use ironplc_project::project::{MemoryBackedProject, Project};
+use ironplc_project::project::Project;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::common::{parse_options, serialize_diagnostics, validate_sources, SourceInput};
+use super::common::{
+    parse_options, project_with_sources, serialize_diagnostics, validate_sources, SourceInput,
+};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PouLineageInput {
@@ -102,10 +103,7 @@ pub fn build_response(
         }
     };
 
-    let mut project = MemoryBackedProject::new(options);
-    for src in sources {
-        project.add_source(FileId::from_string(&src.name), src.content.clone());
-    }
+    let mut project = project_with_sources(sources, options);
 
     let mut diagnostics_json = serialize_diagnostics(&project.semantic());
 
@@ -437,10 +435,7 @@ mod tests {
     }
 
     fn build(src: &str, pou: &str) -> PouLineageResponse {
-        let sources = vec![SourceInput {
-            name: "main.st".into(),
-            content: src.into(),
-        }];
+        let sources = vec![SourceInput::new("main.st", src)];
         build_response(&sources, &ed2_options(), pou)
     }
 

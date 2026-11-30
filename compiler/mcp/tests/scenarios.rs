@@ -26,10 +26,10 @@ fn ed2_options() -> serde_json::Value {
 #[test]
 fn scenario_agent_self_heals_syntax_error() {
     // Step 1: broken code fails check
-    let broken = vec![SourceInput {
-        name: "main.st".into(),
-        content: "PROGRAM p\nVAR x : INT END_VAR\nEND_PROGRAM".into(),
-    }];
+    let broken = vec![SourceInput::new(
+        "main.st",
+        "PROGRAM p\nVAR x : INT END_VAR\nEND_PROGRAM",
+    )];
     let r1 = check::build_response(&broken, &ed2_options());
     assert!(!r1.ok, "broken code should fail check");
     assert!(
@@ -57,10 +57,7 @@ fn scenario_agent_self_heals_syntax_error() {
     );
 
     // Step 3: agent fixes the missing semicolon and re-checks
-    let fixed = vec![SourceInput {
-        name: "main.st".into(),
-        content: PROGRAM_WITH_VAR.into(),
-    }];
+    let fixed = vec![SourceInput::new("main.st", PROGRAM_WITH_VAR)];
     let r2 = check::build_response(&fixed, &ed2_options());
     assert!(
         r2.ok,
@@ -91,10 +88,7 @@ fn scenario_options_discovery_then_check_accepts_dialect() {
     assert!(!dialect_id.is_empty());
 
     // Step 3: use that id in a check call
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: VALID_PROGRAM.into(),
-    }];
+    let sources = vec![SourceInput::new("main.st", VALID_PROGRAM)];
     let opts = serde_json::json!({"dialect": dialect_id});
     let resp = check::build_response(&sources, &opts);
 
@@ -155,10 +149,7 @@ fn run_input(container_id: &str, variables: Vec<String>, trace_outputs: bool) ->
 /// 4. Agent runs it again with `trace_outputs` — the global is traced.
 #[test]
 fn scenario_project_io_global_then_run_traces_it() {
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: CONFIGURATION_GLOBAL_COUNTER.into(),
-    }];
+    let sources = vec![SourceInput::new("main.st", CONFIGURATION_GLOBAL_COUNTER)];
 
     // Step 1: the global is an observable output.
     let io = project_io::build_response(&sources, &ed2_options());

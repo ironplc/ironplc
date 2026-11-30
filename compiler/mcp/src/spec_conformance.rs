@@ -81,43 +81,25 @@ fn mcp_spec_req_stl_004_source_name_validation() {
     use crate::tools::common::{validate_sources, SourceInput};
 
     // Empty name rejected
-    let errs = validate_sources(&[SourceInput {
-        name: String::new(),
-        content: String::new(),
-    }]);
+    let errs = validate_sources(&[SourceInput::new(String::new(), String::new())]);
     assert!(!errs.is_empty());
 
     // Name > 256 bytes rejected
-    let errs = validate_sources(&[SourceInput {
-        name: "a".repeat(257),
-        content: String::new(),
-    }]);
+    let errs = validate_sources(&[SourceInput::new("a".repeat(257), String::new())]);
     assert!(!errs.is_empty());
 
     // Non-printable ASCII rejected (NUL)
-    let errs = validate_sources(&[SourceInput {
-        name: "f\0.st".into(),
-        content: String::new(),
-    }]);
+    let errs = validate_sources(&[SourceInput::new("f\0.st", String::new())]);
     assert!(!errs.is_empty());
 
     // Non-printable ASCII rejected (tab)
-    let errs = validate_sources(&[SourceInput {
-        name: "a\tb".into(),
-        content: String::new(),
-    }]);
+    let errs = validate_sources(&[SourceInput::new("a\tb", String::new())]);
     assert!(!errs.is_empty());
 
     // Duplicates rejected
     let errs = validate_sources(&[
-        SourceInput {
-            name: "f.st".into(),
-            content: String::new(),
-        },
-        SourceInput {
-            name: "f.st".into(),
-            content: String::new(),
-        },
+        SourceInput::new("f.st", String::new()),
+        SourceInput::new("f.st", String::new()),
     ]);
     assert!(!errs.is_empty());
 }
@@ -481,10 +463,10 @@ fn mcp_spec_req_tol_036_cached_container_is_immutable_snapshot() {
     };
 
     // Compile a different program
-    let other_sources = vec![SourceInput {
-        name: "other.st".into(),
-        content: "PROGRAM Other\nVAR\n  y : INT;\nEND_VAR\n  y := 2;\nEND_PROGRAM".into(),
-    }];
+    let other_sources = vec![SourceInput::new(
+        "other.st",
+        "PROGRAM Other\nVAR\n  y : INT;\nEND_VAR\n  y := 2;\nEND_PROGRAM",
+    )];
     let _resp2 = tools::compile::build_response(&other_sources, &options, false, &cache);
 
     // Original container bytes must be unchanged
@@ -604,10 +586,7 @@ fn mcp_spec_req_tol_049_freewheeling_task_needs_a_supplied_cycle_time() {
 fn mcp_spec_req_tol_050_symbols_returns_declarations() {
     use crate::tools::common::SourceInput;
 
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: "TYPE\nMyEnum : (A, B);\nEND_TYPE\nFUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK\nFUNCTION f : INT\nVAR_INPUT a : INT; END_VAR\nf := a;\nEND_FUNCTION\nPROGRAM p\nVAR inst : fb; END_VAR\nEND_PROGRAM".into(),
-    }];
+    let sources = vec![SourceInput::new("main.st", "TYPE\nMyEnum : (A, B);\nEND_TYPE\nFUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK\nFUNCTION f : INT\nVAR_INPUT a : INT; END_VAR\nf := a;\nEND_FUNCTION\nPROGRAM p\nVAR inst : fb; END_VAR\nEND_PROGRAM")];
     let options = ed2_options();
     let resp = tools::symbols::build_response(&sources, &options, None);
     assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
@@ -635,10 +614,7 @@ fn mcp_spec_req_tol_051_program_variable_details() {
 fn mcp_spec_req_tol_052_function_entry_details() {
     use crate::tools::common::SourceInput;
 
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: "FUNCTION f : INT\nVAR_INPUT a : INT; END_VAR\nf := a;\nEND_FUNCTION\nPROGRAM p\nVAR r : INT; END_VAR\nr := f(a := 1);\nEND_PROGRAM".into(),
-    }];
+    let sources = vec![SourceInput::new("main.st", "FUNCTION f : INT\nVAR_INPUT a : INT; END_VAR\nf := a;\nEND_FUNCTION\nPROGRAM p\nVAR r : INT; END_VAR\nr := f(a := 1);\nEND_PROGRAM")];
     let options = ed2_options();
     let resp = tools::symbols::build_response(&sources, &options, None);
     assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
@@ -663,10 +639,10 @@ fn mcp_spec_req_tol_053_symbols_diagnostics_format() {
 fn mcp_spec_req_tol_054_symbols_pou_filter() {
     use crate::tools::common::SourceInput;
 
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: "PROGRAM a\nEND_PROGRAM\nPROGRAM b\nVAR x : INT; END_VAR\nEND_PROGRAM".into(),
-    }];
+    let sources = vec![SourceInput::new(
+        "main.st",
+        "PROGRAM a\nEND_PROGRAM\nPROGRAM b\nVAR x : INT; END_VAR\nEND_PROGRAM",
+    )];
     let options = ed2_options();
 
     let resp = tools::symbols::build_response(&sources, &options, Some("b"));
@@ -859,13 +835,12 @@ fn mcp_spec_req_tol_151_container_drop_unknown_id() {}
 fn mcp_spec_req_tol_200_project_manifest_returns_declarations() {
     use crate::tools::common::SourceInput;
 
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: "TYPE MyEnum : (A, B, C); END_TYPE\n\
+    let sources = vec![SourceInput::new(
+        "main.st",
+        "TYPE MyEnum : (A, B, C); END_TYPE\n\
                   FUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK\n\
-                  PROGRAM p\nVAR inst : fb; END_VAR\nEND_PROGRAM"
-            .into(),
-    }];
+                  PROGRAM p\nVAR inst : fb; END_VAR\nEND_PROGRAM",
+    )];
     let options = ed2_options();
 
     let resp = tools::project_manifest::build_response(&sources, &options);
@@ -943,15 +918,14 @@ fn mcp_spec_req_tol_201_project_manifest_partial_on_failure() {
 fn mcp_spec_req_tol_210_project_io_returns_inputs() {
     use crate::tools::common::SourceInput;
 
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: "PROGRAM p\n\
+    let sources = vec![SourceInput::new(
+        "main.st",
+        "PROGRAM p\n\
                   VAR_INPUT start : BOOL; END_VAR\n\
                   VAR_IN_OUT swap : BOOL; END_VAR\n\
                   VAR button AT %IX0.0 : BOOL; END_VAR\n\
-                  END_PROGRAM"
-            .into(),
-    }];
+                  END_PROGRAM",
+    )];
     let options = ed2_options();
 
     let resp = tools::project_io::build_response(&sources, &options);
@@ -972,16 +946,15 @@ fn mcp_spec_req_tol_210_project_io_returns_inputs() {
 fn mcp_spec_req_tol_211_project_io_returns_outputs() {
     use crate::tools::common::SourceInput;
 
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: "PROGRAM p\n\
+    let sources = vec![SourceInput::new(
+        "main.st",
+        "PROGRAM p\n\
                   VAR_OUTPUT done : BOOL; END_VAR\n\
                   VAR_IN_OUT swap : BOOL; END_VAR\n\
                   VAR buzzer AT %QX0.0 : BOOL; END_VAR\n\
                   VAR marker AT %MX0.0 : BOOL; END_VAR\n\
-                  END_PROGRAM"
-            .into(),
-    }];
+                  END_PROGRAM",
+    )];
     let options = ed2_options();
 
     let resp = tools::project_io::build_response(&sources, &options);
@@ -1056,10 +1029,7 @@ fn mcp_spec_req_tol_220_pou_scope_returns_variables() {
 fn mcp_spec_req_tol_221_pou_scope_unknown_pou() {
     use crate::tools::common::SourceInput;
 
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: "FUNCTION_BLOCK Motor\nVAR fb_var : INT; END_VAR\nEND_FUNCTION_BLOCK\nPROGRAM Motor\nVAR prog_var : INT; END_VAR\nEND_PROGRAM".into(),
-    }];
+    let sources = vec![SourceInput::new("main.st", "FUNCTION_BLOCK Motor\nVAR fb_var : INT; END_VAR\nEND_FUNCTION_BLOCK\nPROGRAM Motor\nVAR prog_var : INT; END_VAR\nEND_PROGRAM")];
     let options = ed2_options();
 
     // Program resolves first.
@@ -1148,10 +1118,7 @@ fn mcp_spec_req_tol_232_pou_lineage_reports_stdlib_pous() {
 fn mcp_spec_req_tol_231_pou_lineage_unknown_pou() {
     use crate::tools::common::SourceInput;
 
-    let sources = vec![SourceInput {
-        name: "main.st".into(),
-        content: "PROGRAM Main\nEND_PROGRAM".into(),
-    }];
+    let sources = vec![SourceInput::new("main.st", "PROGRAM Main\nEND_PROGRAM")];
     let options = ed2_options();
 
     let resp = tools::pou_lineage::build_response(&sources, &options, "nonexistent");
@@ -1232,11 +1199,9 @@ fn mcp_spec_req_arc_010_fresh_project_per_call() {
 fn mcp_spec_req_arc_011_file_id_from_string() {
     use crate::tools::common::SourceInput;
 
-    // Diagnostic file field should match the source name we provided
-    let sources = vec![SourceInput {
-        name: "my_file.st".into(),
-        content: "PROGRAM".into(), // parse error
-    }];
+    // Diagnostic file field should match the source name we provided; the
+    // content is a parse error.
+    let sources = vec![SourceInput::new("my_file.st", "PROGRAM")];
     let options = ed2_options();
 
     let resp = tools::parse::build_response(&sources, &options);

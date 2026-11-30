@@ -120,10 +120,10 @@ mod tests {
 
     #[test]
     fn build_response_when_function_block_then_structure_has_fb() {
-        let sources = vec![SourceInput {
-            name: "main.st".into(),
-            content: "FUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK".into(),
-        }];
+        let sources = vec![SourceInput::new(
+            "main.st",
+            "FUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK",
+        )];
         let resp = build_response(&sources, &ed2_options());
         assert_eq!(resp.structure.len(), 1);
         assert_eq!(resp.structure[0].kind, "function_block");
@@ -132,10 +132,10 @@ mod tests {
 
     #[test]
     fn build_response_when_type_declaration_then_structure_has_type() {
-        let sources = vec![SourceInput {
-            name: "main.st".into(),
-            content: "TYPE\nMyEnum : (A, B, C);\nEND_TYPE".into(),
-        }];
+        let sources = vec![SourceInput::new(
+            "main.st",
+            "TYPE\nMyEnum : (A, B, C);\nEND_TYPE",
+        )];
         let resp = build_response(&sources, &ed2_options());
         assert!(resp.ok, "expected ok, diagnostics: {:?}", resp.diagnostics);
         assert_eq!(resp.structure.len(), 1);
@@ -159,14 +159,8 @@ mod tests {
     #[test]
     fn build_response_when_multiple_sources_then_all_parsed() {
         let sources = vec![
-            SourceInput {
-                name: "a.st".into(),
-                content: "PROGRAM a\nEND_PROGRAM".into(),
-            },
-            SourceInput {
-                name: "b.st".into(),
-                content: "PROGRAM b\nEND_PROGRAM".into(),
-            },
+            SourceInput::new("a.st", "PROGRAM a\nEND_PROGRAM"),
+            SourceInput::new("b.st", "PROGRAM b\nEND_PROGRAM"),
         ];
         let resp = build_response(&sources, &ed2_options());
         assert!(resp.ok);

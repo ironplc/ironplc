@@ -29,17 +29,11 @@ pub fn with_program(prelude: &str) -> String {
 
 /// A single source named `main.st` with the given content.
 pub fn source(content: &str) -> Vec<SourceInput> {
-    vec![SourceInput {
-        name: "main.st".into(),
-        content: content.into(),
-    }]
+    vec![SourceInput::new("main.st", content)]
 }
 
 /// A single source with an invalid (empty) name, rejected by
 /// `common::validate_sources` before any tool logic runs.
 pub fn unnamed_source() -> Vec<SourceInput> {
-    vec![SourceInput {
-        name: String::new(),
-        content: VALID_PROGRAM.into(),
-    }]
+    vec![SourceInput::new(String::new(), VALID_PROGRAM)]
 }

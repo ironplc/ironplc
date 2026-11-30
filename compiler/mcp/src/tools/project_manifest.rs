@@ -5,11 +5,12 @@
 //! types grouped by kind. Implements REQ-TOL-mcp-200 and REQ-TOL-mcp-201.
 
 use ironplc_analyzer::{SemanticContext, SemanticType};
-use ironplc_dsl::core::FileId;
-use ironplc_project::project::{MemoryBackedProject, Project};
+use ironplc_project::project::Project;
 use serde::Serialize;
 
-use super::common::{parse_options, serialize_diagnostics, validate_sources, SourceInput};
+use super::common::{
+    parse_options, project_with_sources, serialize_diagnostics, validate_sources, SourceInput,
+};
 
 /// Response returned by the `project_manifest` tool.
 #[derive(Debug, Serialize)]
@@ -72,10 +73,7 @@ pub fn build_response(
 
     let files: Vec<String> = sources.iter().map(|s| s.name.clone()).collect();
 
-    let mut project = MemoryBackedProject::new(options);
-    for src in sources {
-        project.add_source(FileId::from_string(&src.name), src.content.clone());
-    }
+    let mut project = project_with_sources(sources, options);
 
     let diagnostics_json = serialize_diagnostics(&project.semantic());
 
@@ -195,12 +193,10 @@ mod tests {
 
     #[test]
     fn build_response_when_function_block_then_in_function_blocks() {
-        let sources = vec![SourceInput {
-            name: "main.st".into(),
-            content:
-                "FUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK\nPROGRAM p\nVAR i : fb; END_VAR\nEND_PROGRAM"
-                    .into(),
-        }];
+        let sources = vec![SourceInput::new(
+            "main.st",
+            "FUNCTION_BLOCK fb\nEND_FUNCTION_BLOCK\nPROGRAM p\nVAR i : fb; END_VAR\nEND_PROGRAM",
+        )];
         let resp = build_response(&sources, &ed2_options());
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
         assert!(resp.function_blocks.contains(&"fb".to_string()));
@@ -208,10 +204,7 @@ mod tests {
 
     #[test]
     fn build_response_when_function_then_in_functions() {
-        let sources = vec![SourceInput {
-            name: "main.st".into(),
-            content: "FUNCTION f : INT\nVAR_INPUT a : INT; END_VAR\nf := a;\nEND_FUNCTION\nPROGRAM p\nVAR r : INT; END_VAR\nr := f(a := 1);\nEND_PROGRAM".into(),
-        }];
+        let sources = vec![SourceInput::new("main.st", "FUNCTION f : INT\nVAR_INPUT a : INT; END_VAR\nf := a;\nEND_FUNCTION\nPROGRAM p\nVAR r : INT; END_VAR\nr := f(a := 1);\nEND_PROGRAM")];
         let resp = build_response(&sources, &ed2_options());
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
         assert!(resp.functions.contains(&"f".to_string()));
@@ -248,14 +241,8 @@ mod tests {
     #[test]
     fn build_response_when_multiple_files_then_all_listed() {
         let sources = vec![
-            SourceInput {
-                name: "b.st".into(),
-                content: "PROGRAM b\nEND_PROGRAM".into(),
-            },
-            SourceInput {
-                name: "a.st".into(),
-                content: "PROGRAM a\nEND_PROGRAM".into(),
-            },
+            SourceInput::new("b.st", "PROGRAM b\nEND_PROGRAM"),
+            SourceInput::new("a.st", "PROGRAM a\nEND_PROGRAM"),
         ];
         let resp = build_response(&sources, &ed2_options());
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
@@ -297,10 +284,10 @@ mod tests {
 
     #[test]
     fn build_response_when_valid_program_then_lists_sorted() {
-        let sources = vec![SourceInput {
-            name: "main.st".into(),
-            content: "PROGRAM charlie\nEND_PROGRAM\nPROGRAM alpha\nEND_PROGRAM\nPROGRAM bravo\nEND_PROGRAM".into(),
-        }];
+        let sources = vec![SourceInput::new(
+            "main.st",
+            "PROGRAM charlie\nEND_PROGRAM\nPROGRAM alpha\nEND_PROGRAM\nPROGRAM bravo\nEND_PROGRAM",
+        )];
         let resp = build_response(&sources, &ed2_options());
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
         assert_eq!(

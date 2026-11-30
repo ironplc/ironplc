@@ -8,10 +8,11 @@
 
 use std::collections::HashSet;
 
-use ironplc_dsl::core::SourceSpan;
+use ironplc_dsl::core::{FileId, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_problems::Problem;
+use ironplc_project::project::MemoryBackedProject;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,30 @@ pub struct SourceInput {
     pub name: String,
     /// The full source text of the file.
     pub content: String,
+}
+
+impl SourceInput {
+    /// A source named `name` holding `content`.
+    pub fn new(name: impl Into<String>, content: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            content: content.into(),
+        }
+    }
+}
+
+/// A fresh in-memory project holding every source of one tool call
+/// (REQ-ARC-mcp-010), each loaded under `FileId::from_string(name)`
+/// (REQ-ARC-mcp-011). Call [`validate_sources`] first.
+pub fn project_with_sources(
+    sources: &[SourceInput],
+    options: CompilerOptions,
+) -> MemoryBackedProject {
+    let mut project = MemoryBackedProject::new(options);
+    for src in sources {
+        project.add_source(FileId::from_string(&src.name), src.content.clone());
+    }
+    project
 }
 
 /// Combined input accepted by `parse` and `check`.
@@ -271,20 +296,14 @@ mod tests {
 
     #[test]
     fn validate_sources_when_empty_name_then_error() {
-        let sources = vec![SourceInput {
-            name: String::new(),
-            content: "PROGRAM p END_PROGRAM".into(),
-        }];
+        let sources = vec![SourceInput::new(String::new(), "PROGRAM p END_PROGRAM")];
         let errs = validate_sources(&sources);
         assert_eq!(errs.len(), 1);
     }
 
     #[test]
     fn validate_sources_when_name_too_long_then_error() {
-        let sources = vec![SourceInput {
-            name: "a".repeat(257),
-            content: String::new(),
-        }];
+        let sources = vec![SourceInput::new("a".repeat(257), String::new())];
         let errs = validate_sources(&sources);
         assert_eq!(errs.len(), 1);
     }
@@ -292,20 +311,14 @@ mod tests {
     #[test]
     fn validate_sources_when_name_contains_non_printable_then_error() {
         // NUL character
-        let sources = vec![SourceInput {
-            name: "file\0.st".into(),
-            content: String::new(),
-        }];
+        let sources = vec![SourceInput::new("file\0.st", String::new())];
         let errs = validate_sources(&sources);
         assert_eq!(errs.len(), 1);
     }
 
     #[test]
     fn validate_sources_when_name_contains_slash_then_accepted() {
-        let sources = vec![SourceInput {
-            name: "path/file.st".into(),
-            content: String::new(),
-        }];
+        let sources = vec![SourceInput::new("path/file.st", String::new())];
         // A name is an opaque key, not a filesystem path, so a separator in
         // it means nothing to the server. '/' is 0x2F, inside the printable
         // ASCII range REQ-STL-mcp-004 allows, so it is accepted.
@@ -315,20 +328,14 @@ mod tests {
 
     #[test]
     fn validate_sources_when_name_contains_tab_then_error() {
-        let sources = vec![SourceInput {
-            name: "file\t.st".into(),
-            content: String::new(),
-        }];
+        let sources = vec![SourceInput::new("file\t.st", String::new())];
         let errs = validate_sources(&sources);
         assert_eq!(errs.len(), 1);
     }
 
     #[test]
     fn validate_sources_when_name_contains_bell_then_error() {
-        let sources = vec![SourceInput {
-            name: "file\x07.st".into(),
-            content: String::new(),
-        }];
+        let sources = vec![SourceInput::new("file\x07.st", String::new())];
         let errs = validate_sources(&sources);
         assert_eq!(errs.len(), 1);
     }
@@ -336,10 +343,7 @@ mod tests {
     #[test]
     fn validate_sources_when_name_contains_del_then_error() {
         // DEL is 0x7F, outside printable ASCII range
-        let sources = vec![SourceInput {
-            name: "file\x7F.st".into(),
-            content: String::new(),
-        }];
+        let sources = vec![SourceInput::new("file\x7F.st", String::new())];
         let errs = validate_sources(&sources);
         assert_eq!(errs.len(), 1);
     }
@@ -347,14 +351,8 @@ mod tests {
     #[test]
     fn validate_sources_when_duplicate_names_then_error() {
         let sources = vec![
-            SourceInput {
-                name: "main.st".into(),
-                content: String::new(),
-            },
-            SourceInput {
-                name: "main.st".into(),
-                content: String::new(),
-            },
+            SourceInput::new("main.st", String::new()),
+            SourceInput::new("main.st", String::new()),
         ];
         let errs = validate_sources(&sources);
         assert_eq!(errs.len(), 1);
@@ -363,14 +361,8 @@ mod tests {
     #[test]
     fn validate_sources_when_valid_then_ok() {
         let sources = vec![
-            SourceInput {
-                name: "main.st".into(),
-                content: "PROGRAM p END_PROGRAM".into(),
-            },
-            SourceInput {
-                name: "lib.st".into(),
-                content: "FUNCTION f : INT END_FUNCTION".into(),
-            },
+            SourceInput::new("main.st", "PROGRAM p END_PROGRAM"),
+            SourceInput::new("lib.st", "FUNCTION f : INT END_FUNCTION"),
         ];
         let errs = validate_sources(&sources);
         assert!(errs.is_empty());
@@ -378,10 +370,7 @@ mod tests {
 
     #[test]
     fn validate_sources_when_p8001_code_then_correct() {
-        let sources = vec![SourceInput {
-            name: String::new(),
-            content: String::new(),
-        }];
+        let sources = vec![SourceInput::new(String::new(), String::new())];
         let errs = validate_sources(&sources);
         assert_eq!(errs[0].code, "P8001");
     }
