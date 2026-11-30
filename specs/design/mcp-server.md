@@ -576,11 +576,13 @@ The server uses [`rmcp`](https://crates.io/crates/rmcp) (the official Rust SDK f
 
 ### Source Handling
 
-**REQ-ARC-mcp-010** Source text enters the server exactly once per tool call, as the `sources: [{ name, content }]` array on that call. The server constructs a fresh in-memory `Project` instance, loads every `(name, content)` pair into it, runs the tool's handler, and discards the `Project` when the handler returns. Tool calls never share `Project` instances and never persist them.
+**REQ-ARC-mcp-010** Source text enters the server exactly once per tool call, as the `sources: [{ name, content, library? }]` array on that call. The server constructs a fresh in-memory `Project` instance, loads every `(name, content)` pair into it, runs the tool's handler, and discards the `Project` when the handler returns. Tool calls never share `Project` instances and never persist them.
 
 **REQ-ARC-mcp-011** Each `{ name, content }` pair is mapped to a `FileId::from_string(name)` and loaded via `change_text_document` against the per-call `Project` instance. File names are validated against REQ-STL-mcp-004 before any compiler code runs.
 
 **REQ-ARC-mcp-012** The server does not accept raw filesystem paths as arguments in any tool, does not read files from the on-disk project directory, and does not write compilation or analysis artifacts to disk. This is the same requirement as REQ-STL-mcp-006; it is repeated here so that an implementer browsing the Architecture section cannot miss it.
+
+**REQ-ARC-mcp-013** A source may name the library or project it belongs to in an optional `library` field, such as a TwinCAT project's `<Name>`. The server records each such file under that name, as the CLI records the files of a project loaded alongside (REQ-CL-sources-009), so that a library prefix on a type name written in another source (`BROTLib.E_Blink`) is checked against the library whose file declares the type (REQ-CL-analyzer-008). A source without `library` belongs to no library.
 
 ### Container Cache
 

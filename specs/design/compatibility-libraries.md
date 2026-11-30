@@ -362,6 +362,42 @@ the sibling project explicitly, as another path on the command line (e.g.
 If a bundled library and a loaded project share a name, the loaded project wins,
 because activating both would declare every symbol twice.
 
+### Library prefixes on type names
+
+TwinCAT and CODESYS let a program write the name of the library that declares
+a type before the type's name, where the type is used: `BROTLib.E_Blink`,
+`BROTLib.E_Blink.fast`, `EXTENDS BROTLib.FB_EventLog`. This is not the name
+prefixing rejected under *Alternatives Considered*, where IronPLC would require
+or inject a qualifier the source did not have. Here the source wrote it, and
+`plc2plc` writes it back. A declaration's own name takes no prefix, and the
+prefix is one name: no real source is known to write two.
+
+Declarations still merge flat, so lookup ignores the prefix and
+`BROTLib.E_Blink` resolves like `E_Blink`. Instead the prefix is checked against
+the record of which library each source file belongs to: a bundled library's
+files under its manifest name, and a project's files under its project name
+(`REQ-CL-sources-009`). A file given on its own, or found in a folder that names
+no single project, belongs to no library. The prefix is accepted behind
+`--allow-qualified-type-names` (enabled by the `twincat` and `codesys`
+dialects), and:
+
+- **REQ-CL-analyzer-008** A library prefix on a type name is accepted only
+  when the type is declared in a file of the library the prefix names, the
+  names compared ignoring case. Otherwise it is diagnosed (P2046).
+- **REQ-CL-analyzer-009** A library prefix that names the library of the file
+  it is written in is diagnosed (P2047), even though that library declares the
+  type. TwinCAT rejects a project's own name as a prefix.
+- **REQ-CL-analyzer-010** A type the compiler provides, such as `TON`, is
+  declared in no library file, so a prefix on it is diagnosed (P2046).
+- **REQ-CL-plc2plc-002** `plc2plc` renders a type name's library prefix as the
+  source wrote it.
+
+TwinCAT accepts `Tc2_Standard.TON` and `Tc2_System.TON`. IronPLC provides
+`TON` itself rather than from a bundled library, so it cannot yet tell which
+vendor library a prefix on it would have to name, and rejects every prefix on
+it (`REQ-CL-analyzer-010`) rather than guess. A type that is declared nowhere
+is left to the undeclared-type diagnostic (P2008).
+
 ### Round-trip fidelity
 
 - **REQ-CL-plc2plc-001** `plc2plc` emits the user's source unchanged; declarations

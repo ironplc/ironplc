@@ -1,0 +1,39 @@
+=====
+P4105
+=====
+
+.. problem-summary:: P4105
+
+This error occurs when a type name is written with a library prefix, such as
+``BROTLib.E_Blink``, without the ``--allow-qualified-type-names`` compiler
+flag.
+
+IEC 61131-3 names a type by its name alone. Writing the name of the library
+that declares the type before it, as TwinCAT and CODESYS allow, is an
+extension.
+
+Example
+-------
+
+The following code will generate error P4105:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       blink : BROTLib.E_Blink;
+   END_VAR
+   END_PROGRAM
+
+To fix this error, either write the type's name alone:
+
+.. code-block::
+
+   VAR
+       blink : E_Blink;
+   END_VAR
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-qualified-type-names``
+.. include:: /includes/enabled-by-flag.rst

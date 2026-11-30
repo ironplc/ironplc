@@ -5,7 +5,7 @@
 //! parsed into a placeholder. This transform replaces the placeholders
 //! with well-known types.
 use ironplc_dsl::common::*;
-use ironplc_dsl::core::{Located, SourceSpan};
+use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::textual::{
@@ -286,19 +286,32 @@ impl TypeResolver<'_> {
     }
 }
 
-/// The variable reference `a.b` that a dotted initial value names when it
-/// is not an enumerated value.
+/// The variable reference `a.b`, or `a.b.c` when a library prefix was
+/// parsed before the type, that a dotted initial value names when it is not
+/// an enumerated value.
 fn dotted_variable(value: &EnumeratedValue) -> SymbolicVariableKind {
     let head = value
         .type_name
         .as_ref()
         .expect("a dotted value always carries the name before the dot");
-    SymbolicVariableKind::Structured(StructuredVariable {
-        record: Box::new(SymbolicVariableKind::Named(NamedVariable {
+    let field = |record, field: &Id| {
+        SymbolicVariableKind::Structured(StructuredVariable {
+            record: Box::new(record),
+            field: field.clone(),
+        })
+    };
+    let record = match &head.qualifier {
+        Some(qualifier) => field(
+            SymbolicVariableKind::Named(NamedVariable {
+                name: Id::clone(qualifier),
+            }),
+            &head.id,
+        ),
+        None => SymbolicVariableKind::Named(NamedVariable {
             name: head.id.clone(),
-        })),
-        field: value.value.clone(),
-    })
+        }),
+    };
+    field(record, &value.value)
 }
 
 impl Fold<Diagnostic> for TypeResolver<'_> {

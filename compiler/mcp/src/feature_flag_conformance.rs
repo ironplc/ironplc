@@ -37,6 +37,7 @@
 use ironplc_parser::options::CompilerOptions;
 
 use crate::tools;
+use crate::tools::common::SourceInput;
 use crate::tools::test_support::source;
 
 /// A source snippet that isolates a single feature flag's effect.
@@ -357,6 +358,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         prereqs: &[],
         source: "FUNCTION_BLOCK FB_X\nVAR_INPUT\nb : INT;\nc : INT;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR\nf : FB_X;\nEND_VAR\nf(c := 1, );\nEND_PROGRAM",
     },
+    // A library prefix on a type name: rejected (P4105) when the flag is off.
+    // With it on, the prefix names the library of the source checked
+    // alongside (see `ALONGSIDE`), which declares the type.
+    FlagFixture {
+        key: "allow_qualified_type_names",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nblink : BROTLib.E_Blink;\nEND_VAR\nEND_PROGRAM",
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",
@@ -372,6 +381,31 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\ns : STRING;\nEND_VAR\ns := CONCAT('a', 'b', 'c');\nEND_PROGRAM",
     },
 ];
+
+/// Sources a fixture is checked alongside, by flag key: `(key, name, library,
+/// content)`, each belonging to the library it names. For a flag whose
+/// accepted case needs a declaration in another library, such as a library
+/// prefix on a type name.
+const ALONGSIDE: &[(&str, &str, &str, &str)] = &[(
+    "allow_qualified_type_names",
+    "brotlib.st",
+    "BROTLib",
+    "TYPE E_Blink : (off, slow); END_TYPE",
+)];
+
+/// The fixture's source, with the sources [`ALONGSIDE`] lists for its flag.
+fn fixture_sources(fx: &FlagFixture) -> Vec<SourceInput> {
+    let mut sources = source(fx.source);
+    sources.extend(
+        ALONGSIDE
+            .iter()
+            .filter(|(key, ..)| *key == fx.key)
+            .map(|(_, name, library, content)| {
+                SourceInput::new(*name, *content).in_library(*library)
+            }),
+    );
+    sources
+}
 
 /// Builds an ed2 options object with the given flags enabled.
 fn ed2_with(flags: &[&str]) -> serde_json::Value {
@@ -412,6 +446,13 @@ fn fixture_keys_name_real_flags() {
             .any(|fd| fd.option_key == key)
     };
 
+    for (key, ..) in ALONGSIDE {
+        assert!(
+            FLAG_FIXTURES.iter().any(|fx| fx.key == *key),
+            "ALONGSIDE names `{key}`, which has no fixture"
+        );
+    }
+
     for fx in FLAG_FIXTURES {
         assert!(
             is_flag(fx.key),
@@ -441,7 +482,8 @@ fn each_feature_flag_gates_its_example_source_off_then_on() {
         // The flag is off even where the ed2 preset turns it on.
         let mut off_options = ed2_with(fx.prereqs);
         off_options[fx.key] = serde_json::Value::Bool(false);
-        let off = tools::check::build_response(&source(fx.source), &off_options);
+        let sources = fixture_sources(fx);
+        let off = tools::check::build_response(&sources, &off_options);
         assert!(
             !off.ok,
             "flag `{}`: source expected to be REJECTED with the flag off (prereqs {:?}) but it \
@@ -449,7 +491,7 @@ fn each_feature_flag_gates_its_example_source_off_then_on() {
             fx.key, fx.prereqs, fx.source
         );
 
-        let on = tools::check::build_response(&source(fx.source), &ed2_with(&on_flags));
+        let on = tools::check::build_response(&sources, &ed2_with(&on_flags));
         assert!(
             on.ok,
             "flag `{}`: source expected to be ACCEPTED with the flag on but got diagnostics: \

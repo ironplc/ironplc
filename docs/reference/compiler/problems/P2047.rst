@@ -1,0 +1,56 @@
+=====
+P2047
+=====
+
+.. problem-summary:: P2047
+
+This error occurs when the library prefix on a type name names the project or
+library that the name is written in.
+
+A prefix such as ``BROTLib`` in ``BROTLib.E_Blink`` names another library that
+the project uses, to say where the type comes from. Inside a project, its own
+types are named without a prefix. TwinCAT rejects a project's own name as a
+prefix, so IronPLC rejects it too, and the same source keeps compiling on both.
+
+Example
+-------
+
+The following code in the project ``App`` will generate error P2047:
+
+.. code-block::
+
+   TYPE E_Local : (a, b); END_TYPE
+
+   PROGRAM main
+   VAR
+       state : App.E_Local;
+   END_VAR
+   END_PROGRAM
+
+To fix this error, write the type's name alone:
+
+.. code-block::
+
+   VAR
+       state : E_Local;
+   END_VAR
+
+The same holds inside a library project. In the project ``BROTLib``, which
+declares ``E_Blink``, the following code also generates error P2047, although
+another project that uses ``BROTLib`` may write ``BROTLib.E_Blink``:
+
+.. code-block::
+
+   FUNCTION_BLOCK FB_Blinker
+   VAR
+       mode : BROTLib.E_Blink;
+   END_VAR
+   END_FUNCTION_BLOCK
+
+Write ``mode : E_Blink;`` instead.
+
+See Also
+--------
+
+- :doc:`P2046` — the prefix does not name the library that declares the type
+- :doc:`P4105` — a library prefix requires a dialect or flag

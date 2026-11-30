@@ -415,6 +415,20 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+// ---------------------------------------------------------------------
+// A library prefix on a type name (`--allow-qualified-type-names`), on each
+// side of each `.`.
+// ---------------------------------------------------------------------
+#[case::prefixed_variable_type(
+    "PROGRAM main VAR x : BROTLib·.·E_Blink; END_VAR END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::prefixed_dotted_enumerated_value(
+    "PROGRAM main VAR e : E_Blink := BROTLib·.·E_Blink·.·slow; END_VAR END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
 fn parse_when_gap_filled_then_same_ast(
     #[case] template: &'static str,
     #[case] wrap: fn(&str) -> String,

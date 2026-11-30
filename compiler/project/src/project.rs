@@ -470,6 +470,13 @@ impl MemoryBackedProject {
         self.source_project.add_source(file_id, content);
     }
 
+    /// Records that the source file `file_id` belongs to the library or
+    /// project named `project`, as [`FileBackedProject::set_file_project`]
+    /// does for a project loaded alongside (`REQ-CL-sources-009`).
+    pub fn set_file_project(&mut self, file_id: FileId, project: &str) {
+        self.source_project.set_file_project(file_id, project);
+    }
+
     /// Adds a source whose file type is supplied rather than derived from the
     /// `file_id`'s extension.
     ///

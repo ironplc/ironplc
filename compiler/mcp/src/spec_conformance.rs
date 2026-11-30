@@ -1213,6 +1213,32 @@ fn mcp_spec_req_arc_011_file_id_from_string() {
 #[ignore]
 fn mcp_spec_req_arc_012_no_filesystem_paths() {}
 
+#[spec_test(REQ_ARC_mcp_013)]
+fn mcp_spec_req_arc_013_source_library_checks_type_name_prefix() {
+    use crate::tools::common::SourceInput;
+
+    let main = SourceInput::new(
+        "main.st",
+        "PROGRAM main\nVAR\n  blink : BROTLib.E_Blink;\nEND_VAR\nEND_PROGRAM",
+    );
+    let library = SourceInput::new("brotlib.st", "TYPE E_Blink : (off, slow); END_TYPE");
+    let options = serde_json::json!({"dialect": "twincat"});
+
+    // The prefix names the library the declaring source belongs to.
+    let sources = vec![main.clone(), library.clone().in_library("BROTLib")];
+    let resp = tools::check::build_response(&sources, &options);
+    assert!(resp.ok, "{:?}", resp.diagnostics);
+
+    // Without `library`, the declaring source belongs to no library.
+    let resp = tools::check::build_response(&[main, library], &options);
+    let codes: Vec<&str> = resp
+        .diagnostics
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert_eq!(codes, [Problem::TypeNamePrefixNotDeclaringLibrary.code()]);
+}
+
 #[spec_test(REQ_ARC_mcp_020)]
 #[ignore]
 fn mcp_spec_req_arc_020_fully_qualified_variable_names() {}

@@ -690,8 +690,20 @@ impl fmt::Display for BitStringLiteral {
 /// Types are all identifiers but we use a separate structure
 /// because it is convenient to treat types and other identifiers
 /// separately.
-#[derive(Clone, Debug, PartialEq, Recurse, Located)]
+#[derive(Clone, Debug, Recurse, Located)]
 pub struct TypeName {
+    /// The library prefix written before the name (`BROTLib` in
+    /// `BROTLib.E_Blink`), or `None` for a name written without one.
+    ///
+    /// The prefix is kept so that the source text is reproduced as written.
+    /// It takes no part in equality, hashing or lookup: library declarations
+    /// merge flat (`specs/design/compatibility-libraries.md`), so
+    /// `BROTLib.E_Blink` names the same type as `E_Blink`. Whether the prefix
+    /// names the library that declares the type is a semantic rule's check.
+    /// Boxed so that the prefix, which few names carry, does not double the
+    /// size of every type name.
+    #[recurse(ignore)]
+    pub qualifier: Option<Box<Id>>,
     #[located(delegate)]
     pub id: Id,
 }
@@ -699,11 +711,31 @@ pub struct TypeName {
 impl TypeName {
     /// Converts a `&str` into an `Identifier`.
     pub fn from(str: &str) -> Self {
-        Self { id: Id::from(str) }
+        Self {
+            qualifier: None,
+            id: Id::from(str),
+        }
     }
 
     pub fn from_id(id: &Id) -> Self {
-        Self { id: id.clone() }
+        Self {
+            qualifier: None,
+            id: id.clone(),
+        }
+    }
+
+    /// A name written with a library prefix (`BROTLib.E_Blink`).
+    pub fn qualified(qualifier: Id, id: Id) -> Self {
+        Self {
+            qualifier: Some(Box::new(qualifier)),
+            id,
+        }
+    }
+}
+
+impl PartialEq for TypeName {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
     }
 }
 

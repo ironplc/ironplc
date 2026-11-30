@@ -792,6 +792,25 @@ mod tests {
     }
 
     #[test]
+    fn check_when_type_prefixed_with_project_loaded_alongside_then_ok() {
+        let root = tempfile::TempDir::new().unwrap();
+        let (lib, app) = (root.path().join("lib"), root.path().join("app"));
+        let options = CompilerOptions::from_dialect(ironplc_parser::options::Dialect::TwinCat);
+        write_project(&lib, "BROTLib", "TYPE E_Blink : (off, slow); END_TYPE", "");
+        let reference = r#"<PlaceholderReference Include="BROTLib" />"#;
+        let main = "PROGRAM Main\nVAR\n    x : {prefix}.E_Blink;\nEND_VAR\nEND_PROGRAM";
+        write_project(&app, "App", &main.replace("{prefix}", "BROTLib"), reference);
+
+        let result = check(&[app.clone(), lib.clone()], options, &[], true);
+        assert!(result.is_ok(), "{result:?}");
+
+        // The project's own name is not a prefix for a type it does not declare.
+        write_project(&app, "App", &main.replace("{prefix}", "App"), reference);
+        let err = check(&[app, lib], options, &[], true).unwrap_err();
+        assert_eq!(problem_count(&err), 1, "{err}");
+    }
+
+    #[test]
     fn create_project_when_two_projects_then_analysis_knows_each_files_project() {
         use ironplc_dsl::core::{FileId, Id};
         use ironplc_project::project::Project;

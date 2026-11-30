@@ -128,6 +128,43 @@ pub fn rule_codes(
         .collect()
 }
 
+/// A source file of a multi-file analysis: its path, the library or project
+/// it belongs to (`None` for a file of no library), and its text.
+#[cfg(test)]
+pub type LibraryFile<'a> = (&'a str, Option<&'a str>, &'a str);
+
+/// As [`rule_codes`], for `files` analyzed together, with the record of
+/// which library each file belongs to that the CLI builds for projects
+/// loaded alongside (`SemanticContext::library_files`).
+#[cfg(test)]
+pub fn rule_codes_with_library_files(
+    rule: Rule,
+    files: &[LibraryFile],
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Vec<String> {
+    use crate::library_files::LibraryFiles;
+    use ironplc_parser::parse_program;
+
+    let mut libraries = vec![];
+    let mut record = LibraryFiles::new();
+    for (path, library, source) in files {
+        let file_id = FileId::from_string(path);
+        libraries.push(parse_program(source, &file_id, options).unwrap());
+        if let Some(library) = library {
+            record.insert(file_id, library);
+        }
+    }
+    let sources: Vec<&Library> = libraries.iter().collect();
+    let (library, context) = resolve_types(&sources, options).unwrap();
+    let context = context.with_library_files(record);
+    rule(&library, &context, options)
+        .err()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|diagnostic| diagnostic.code)
+        .collect()
+}
+
 /// As [`rule_diagnostics`], for a rule that `stages::analyze` runs on the
 /// library `xform_insert_implicit_conversions` returns rather than with the
 /// other rules: the conversions are recorded before `rule` runs.

@@ -164,6 +164,12 @@ period in place of ``#``, as ``Color.Green``. The value is checked as
 In a structure initializer and in an expression, a name written with a period
 is read as a variable reference, so write the value there without its type.
 
+When the enumeration is declared by another library, such as a project named
+on the command line alongside, the library's name can come before the type, as
+``BROTLib.E_Blink.fast``. This needs ``--allow-qualified-type-names``, and the
+prefix must name the library that declares the type
+(:doc:`/reference/compiler/problems/P2046`).
+
 Explicit Values
 ---------------
 

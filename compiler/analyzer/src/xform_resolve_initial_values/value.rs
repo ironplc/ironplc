@@ -64,8 +64,10 @@ impl Value {
                 Value::Constant(constant.with_span(SourceSpan::synthesized()))
             }
             Value::Enumerated(value) => Value::Enumerated(EnumeratedValue {
-                type_name: value.type_name.map(|type_name| TypeName {
-                    id: type_name.id.with_position(SourceSpan::synthesized()),
+                // A value the compiler supplied was not written with a
+                // library prefix, so it carries none.
+                type_name: value.type_name.map(|type_name| {
+                    TypeName::from_id(&type_name.id.with_position(SourceSpan::synthesized()))
                 }),
                 value: value.value.with_position(SourceSpan::synthesized()),
                 dotted: false,

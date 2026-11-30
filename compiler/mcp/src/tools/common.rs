@@ -29,28 +29,48 @@ pub struct SourceInput {
     pub name: String,
     /// The full source text of the file.
     pub content: String,
+    /// The library or project the file belongs to, such as a TwinCAT
+    /// project's `<Name>`. A library prefix on a type name written in another
+    /// file (`BROTLib.E_Blink`) must name the library whose file declares the
+    /// type. Omit it for a file that belongs to no library.
+    #[serde(default)]
+    pub library: Option<String>,
 }
 
 impl SourceInput {
-    /// A source named `name` holding `content`.
+    /// A source named `name` holding `content`, belonging to no library.
     pub fn new(name: impl Into<String>, content: impl Into<String>) -> Self {
         Self {
             name: name.into(),
             content: content.into(),
+            library: None,
+        }
+    }
+
+    /// This source, belonging to the library or project named `library`.
+    pub fn in_library(self, library: impl Into<String>) -> Self {
+        Self {
+            library: Some(library.into()),
+            ..self
         }
     }
 }
 
 /// A fresh in-memory project holding every source of one tool call
 /// (REQ-ARC-mcp-010), each loaded under `FileId::from_string(name)`
-/// (REQ-ARC-mcp-011). Call [`validate_sources`] first.
+/// (REQ-ARC-mcp-011) and recorded under its library, if it names one
+/// (REQ-ARC-mcp-013). Call [`validate_sources`] first.
 pub fn project_with_sources(
     sources: &[SourceInput],
     options: CompilerOptions,
 ) -> MemoryBackedProject {
     let mut project = MemoryBackedProject::new(options);
     for src in sources {
-        project.add_source(FileId::from_string(&src.name), src.content.clone());
+        let file_id = FileId::from_string(&src.name);
+        project.add_source(file_id.clone(), src.content.clone());
+        if let Some(library) = &src.library {
+            project.set_file_project(file_id, library);
+        }
     }
     project
 }

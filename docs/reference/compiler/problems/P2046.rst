@@ -1,0 +1,51 @@
+=====
+P2046
+=====
+
+.. problem-summary:: P2046
+
+This error occurs when the library prefix on a type name does not name the
+library that declares the type.
+
+A prefix such as ``BROTLib`` in ``BROTLib.E_Blink`` says which library the type
+comes from. The compiler checks that claim: the type must be declared by a
+library or project that is part of the build, and that library's name must
+match the prefix, ignoring case. A library is part of the build when a project
+file references it and IronPLC bundles it, when its project is named on the
+command line alongside the project that uses it, or, through the MCP server,
+when a source gives the library's name in its ``library`` field. A type the compiler provides,
+such as ``TON``, is declared by no library, so it takes no prefix.
+
+Example
+-------
+
+The project ``App`` references the project ``BROTLib``, which declares
+``E_Blink``. Both are named on the command line:
+
+.. code-block:: bash
+
+   ironplcc check --dialect twincat App BROTLib
+
+The following code in ``App`` will generate error P2046, because no library
+named ``Nonsense`` declares ``E_Blink``:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       blink : Nonsense.E_Blink;
+   END_VAR
+   END_PROGRAM
+
+To fix this error, write the name of the library that declares the type, or
+the type's name alone:
+
+.. code-block::
+
+   VAR
+       blink : BROTLib.E_Blink;
+   END_VAR
+
+If the library is another project, name that project on the command line as
+well. A folder that holds several projects names none of them, so its files
+belong to no library; name each project instead.

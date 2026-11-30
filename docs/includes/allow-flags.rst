@@ -344,6 +344,15 @@
    IEC 61131-3 standard grammar has no comma after the last argument. Without
    this flag it produces :doc:`P4103 </reference/compiler/problems/P4103>`.
 
+``--allow-qualified-type-names``
+   Allow the name of the library that declares a type before the type's name
+   where the type is used (``BROTLib.E_Blink``, ``BROTLib.E_Blink.slow``). The
+   IEC 61131-3 standard names a type by its name alone. Without this flag it
+   produces :doc:`P4105 </reference/compiler/problems/P4105>`. With it, the
+   prefix must name the library that declares the type
+   (:doc:`P2046 </reference/compiler/problems/P2046>`), and not the project
+   the name is written in (:doc:`P2047 </reference/compiler/problems/P2047>`).
+
 ``--allow-dotted-enum-value``
    Allow ``Type.value`` as the spelling of a qualified enumerated value,
    besides the standard ``Type#value``. Without this flag it produces
