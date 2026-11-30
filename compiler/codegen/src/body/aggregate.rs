@@ -48,6 +48,21 @@ struct Region {
     desc_index: u16,
 }
 
+impl Region {
+    /// Pushes the data offset of the region. An aggregate value has no
+    /// operation type, so its slot is loaded at the default slot type.
+    fn emit_offset(&self, emitter: &mut Emitter) {
+        emit_load_var(emitter, self.var_index, DEFAULT_OP_TYPE);
+    }
+
+    /// Emits the copy into the region of the structure or array whose
+    /// region's offset is on the stack, sized by the descriptor `src_desc`:
+    /// `COPY_REGION`.
+    fn emit_copy_into(&self, emitter: &mut Emitter, src_desc: u16) {
+        emitter.emit_copy_region(self.var_index, self.desc_index, src_desc);
+    }
+}
+
 /// The aggregate the reference in `ref_slot` refers to, and the descriptor
 /// that sizes it.
 struct Referenced {
@@ -90,16 +105,13 @@ pub(super) fn emit_copy(
     }
     if let Some(dst) = referenced(lowering, ctx, dst) {
         let src = region(lowering, ctx, src).ok_or_else(|| no_region(span))?;
-        emit_offset(emitter, &src);
+        src.emit_offset(emitter);
         emitter.emit_copy_region_deref(dst.ref_slot, dst.desc_index, src.desc_index);
         return Ok(());
     }
-    let (Some(dst), Some(src)) = (region(lowering, ctx, dst), region(lowering, ctx, src)) else {
-        return Err(no_region(span));
-    };
-    emit_offset(emitter, &src);
-    emitter.emit_copy_region(dst.var_index, dst.desc_index, src.desc_index);
-    Ok(())
+    let src = region(lowering, ctx, src).ok_or_else(|| no_region(span))?;
+    src.emit_offset(emitter);
+    emit_copy_from_stack(emitter, ctx, lowering, dst, src.desc_index, span)
 }
 
 /// Whether this backend copies a structure or an array into `dst`: a whole
@@ -132,10 +144,8 @@ pub(super) fn emit_copy_from_stack(
     src_desc: u16,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let Some(dst) = region(lowering, ctx, dst) else {
-        return Err(no_region(span));
-    };
-    emitter.emit_copy_region(dst.var_index, dst.desc_index, src_desc);
+    let dst = region(lowering, ctx, dst).ok_or_else(|| no_region(span))?;
+    dst.emit_copy_into(emitter, src_desc);
     Ok(())
 }
 
@@ -155,7 +165,7 @@ pub(super) fn emit_source(
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
     if let Some(region) = region(lowering, ctx, src) {
-        emit_offset(emitter, &region);
+        region.emit_offset(emitter);
         return Ok(());
     }
     if let Some(var_index) = instance(lowering, ctx, src) {
@@ -165,12 +175,6 @@ pub(super) fn emit_source(
     instance_slot(lowering, ctx, src)
         .ok_or_else(|| no_region(span))?
         .emit_load(emitter, ctx)
-}
-
-/// Pushes the data offset of `region`. An aggregate value has no operation
-/// type, so its slot is loaded at the default slot type.
-fn emit_offset(emitter: &mut Emitter, region: &Region) {
-    emit_load_var(emitter, region.var_index, DEFAULT_OP_TYPE);
 }
 
 /// The internal error for a copy `can_emit` should have rejected.
