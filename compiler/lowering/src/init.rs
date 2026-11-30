@@ -38,7 +38,7 @@ use ironplc_dsl::type_id::TypeId as AstTypeId;
 use ironplc_ir::execution::{ExecutionModel, InstanceOf};
 use ironplc_ir::lowered::{
     Arg, ExecutionBindings, Expr, Owner, Param, Place, ScalarType, Signedness, Stmt, StrExpr,
-    TypeKind, VarId,
+    TypeId, TypeKind, VarId,
 };
 
 use crate::execution_model::Declarations;
@@ -347,6 +347,52 @@ impl<'a> Lowering<'a> {
         }
     }
 
+    /// The stores, at `place` in the body of `frame`, of the value `decl`, an
+    /// input of an array, a structure or a function block type that a call
+    /// omits, starts with (REQ-LOW-lowering-211). A value that names a
+    /// variable, or holds an expression, is not lowered yet: its names are
+    /// the ones where the input is declared, not where the call is.
+    pub(crate) fn store_omitted(
+        &mut self,
+        frame: &BodyFrame,
+        place: Place,
+        decl: &VarDecl,
+        span: &SourceSpan,
+    ) -> Lowered<Vec<Stmt>> {
+        let value = initial_value::read(decl, &self.values.types, &self.values.blocks)?;
+        if !is_constant(&value) {
+            return Err(Unlowered::NotYet);
+        }
+        let mut statements = Vec::new();
+        self.store_value(Reach::Body(frame), place, &value, span, &mut statements)?;
+        Ok(statements)
+    }
+
+    /// The argument for a parameter passed a copy of the type `ty`, of the
+    /// value `decl`, an input of an array, a structure or a function block
+    /// type that a call at `span` omits, starts with: a copy of a variable of
+    /// the body of `frame`, named `label`, that the body's prologue gives the
+    /// value (REQ-LOW-lowering-211). Nothing writes the variable after, so it
+    /// holds the value at every call that copies it.
+    pub(crate) fn omitted_copy(
+        &mut self,
+        frame: &BodyFrame,
+        label: String,
+        decl: &VarDecl,
+        ty: TypeId,
+        span: &SourceSpan,
+    ) -> Lowered<Arg> {
+        if self.omitted_inputs.is_none() {
+            return Err(Unlowered::NotYet);
+        }
+        let place = self.temporary(frame, label, ty, span)?;
+        let stores = self.store_omitted(frame, place.clone(), decl, span)?;
+        self.omitted_inputs
+            .get_or_insert_with(Vec::new)
+            .extend(stores);
+        Ok(Arg::Copy(place))
+    }
+
     /// The place `REF(variable)` refers to, reached as `reach` says: a
     /// global, what a body names, or, in `init`, what the program's body
     /// names, reached through the instance itself. `init` runs in no body,
@@ -414,4 +460,17 @@ fn subscripted<'v>(
             .collect();
     }
     (subscripts.len() == elements.len()).then(|| subscripts.into_iter().zip(elements).collect())
+}
+
+/// Whether `value` is constants alone: no reference to a variable and no
+/// expression, in it or in any of its fields and elements.
+fn is_constant(value: &InitialValue) -> bool {
+    match value {
+        InitialValue::Scalar(_)
+        | InitialValue::String(_)
+        | InitialValue::Reference(ReferenceValue::Null) => true,
+        InitialValue::Reference(ReferenceValue::To(_)) | InitialValue::Expression(_) => false,
+        InitialValue::Array(elements) => elements.iter().all(is_constant),
+        InitialValue::Structure(fields) => fields.iter().all(|field| is_constant(&field.value)),
+    }
 }

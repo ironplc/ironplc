@@ -370,7 +370,18 @@ impl<'a> Lowering<'a> {
                         // initial value (REQ-LOW-lowering-210).
                         (None, Section::Input) => {
                             let decl = omitted_input(call, name).ok_or(Unlowered::NotYet)?;
-                            self.initial_arg(decl, *param, span)?
+                            match param {
+                                // An array, a structure or a function block
+                                // instance is passed as a copy of a place
+                                // (REQ-LOW-lowering-211).
+                                Param::Copy(ty) => {
+                                    let label = format!("{}.{}", call.callee(), name);
+                                    self.omitted_copy(frame, label, decl, *ty, span)?
+                                }
+                                Param::Value(_) | Param::Str(_) | Param::Ref(_) => {
+                                    self.initial_arg(decl, *param, span)?
+                                }
+                            }
                         }
                         (None, Section::InOut | Section::Output) => return Err(Unlowered::NotYet),
                     };

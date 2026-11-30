@@ -1985,11 +1985,24 @@ A formal call of a function may omit a `VAR_INPUT`, which starts from its
 initial value ([Call Binding](call-binding.md), "Omitted inputs"). The
 analyzer's normal form leaves the input out, and the call still passes an
 argument for every parameter: the constant the input's completed
-initializer gives, as the prologue reads a local's. An omitted input of an
-array or structure type, or a reference initialized to a variable, is not
-lowered yet (P9999).
+initializer gives, as the prologue reads a local's. A reference initialized
+to a variable is not lowered yet (P9999).
 
 **REQ-LOW-lowering-210** The argument for a `VAR_INPUT` a function call omits is a constant of the value its declaration starts with: `F(b := x)` of a function declaring `a : DINT := 7` and `b : DINT` passes `(const i32s 7)` for `a`, and one declaring `s : STRING := 'hi'` passes the string `'hi'` for `s`.
+
+An array, a structure or a function block instance is passed as a `Copy` of
+a place (REQ-LOW-lowering-075), and a call is an expression, which runs no
+statement before it. So an omitted input of one of those types is a copy of
+a variable of the calling body, which the body's prologue stores the value
+the input starts with in, as it stores a `VAR_TEMP`'s. Nothing else writes
+the variable, and the callee writes only its copy, so it holds that value at
+every call that copies it. An input of a standard function that `SEL` or
+`MUX` omits is stored where the selection stores the input it selects, by
+the arm that selects it, as an initial value is. A value that names a
+variable or holds an expression is not lowered yet (P9999): its names are
+those where the input is declared, not where the call is.
+
+**REQ-LOW-lowering-211** The argument for a `VAR_INPUT` of a structure type a function call omits is a `Copy` of a variable of the calling body, whose prologue stores the value the input's declaration starts with: `r := F(n := 2)` of a function declaring `p : Point := (y := 5)`, with `Point`'s `x` defaulting to 1, passes `(copy v5)`, and `main`'s prologue stores 1 in `v5.f0` and 5 in `v5.f1`.
 
 **REQ-LOW-lowering-073** A behaviour policy
 ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md))

@@ -430,6 +430,7 @@ pub trait Visitor<E> {
     dispatch!(UnaryExpr);
 
     dispatch!(ImplicitConversion);
+    dispatch!(OmittedInput);
 
     dispatch!(Function);
 

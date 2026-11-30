@@ -175,8 +175,9 @@ an integer, so it is 0.
 A call that leaves out every input that gives the function its type, such as
 ``MAX()`` or ``SEL(G := TRUE)``, has no type for the inputs to start from, and
 reports :doc:`P4018 </reference/compiler/problems/P4018>`. An input of an
-array, a structure or a function block type that ``SEL`` or ``MUX`` leaves
-out is not supported yet (:doc:`P9999 </reference/compiler/problems/P9999>`).
+array or a structure type that ``SEL`` or ``MUX`` leaves out starts from the
+initial value of its type, field by field and element by element:
+``SEL(G := FALSE, IN1 := p)`` gives the initial value of ``p``'s type.
 
 Related Problem Codes
 ---------------------

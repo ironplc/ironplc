@@ -303,6 +303,48 @@ END_PROGRAM
     );
 }
 
+/// An input of a structure type that `SEL` or `MUX` omits is its type's
+/// default, which the call stores when it selects it.
+#[spec_test(REQ_CB_codegen_053)]
+fn end_to_end_when_selection_aggregate_input_omitted_then_default_of_its_type() {
+    let source = "
+TYPE Point : STRUCT x : DINT := 1; y : DINT := 2; END_STRUCT; END_TYPE
+
+PROGRAM main
+VAR
+    b : BOOL;
+    p : Point := (x := 7, y := 8);
+    sel_default : Point; sel_given : Point; mux_default : Point;
+    a : ARRAY[1..2] OF DINT := [5, 6]; arr : ARRAY[1..2] OF DINT := [8, 9];
+    sel_default_x : DINT; sel_default_y : DINT; sel_given_x : DINT; mux_default_y : DINT;
+    arr_1 : DINT; arr_2 : DINT;
+END_VAR
+sel_default := SEL(G := b, IN1 := p);
+sel_given := SEL(G := TRUE, IN1 := p);
+mux_default := MUX(K := 1, IN0 := p);
+arr := SEL(G := FALSE, IN1 := a);
+sel_default_x := sel_default.x;
+sel_default_y := sel_default.y;
+sel_given_x := sel_given.x;
+mux_default_y := mux_default.y;
+arr_1 := arr[1];
+arr_2 := arr[2];
+END_PROGRAM
+";
+    assert_run_with(
+        source,
+        &CompilerOptions::default(),
+        &[
+            ("sel_default_x", 1i64),
+            ("sel_default_y", 2i64),
+            ("sel_given_x", 7i64),
+            ("mux_default_y", 2i64),
+            ("arr_1", 0i64),
+            ("arr_2", 0i64),
+        ],
+    );
+}
+
 /// A block whose method joins its two inputs as tens and ones.
 const JOINER: &str = "
 FUNCTION_BLOCK Joiner

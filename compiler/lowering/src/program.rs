@@ -574,8 +574,9 @@ impl<'a> Lowering<'a> {
             let sfc = Diagnostic::todo_with_span(span.clone());
             return Ok(unsupported(Statements::Sfc(sfc)));
         };
-        let prologue = self.lower_prologue(body, &frame, values)?;
+        let mut prologue = self.lower_prologue(body, &frame, values)?;
         let mut statements = Vec::with_capacity(source.len());
+        self.omitted_inputs = Some(Vec::new());
         for stmt in source {
             let lowered = match self.statement(&frame, stmt) {
                 Ok(lowered) => Ok(lowered),
@@ -583,6 +584,10 @@ impl<'a> Lowering<'a> {
             };
             statements.push((stmt.span(), lowered));
         }
+        // The value of each aggregate input a call omits, which the body's
+        // calls copy (REQ-LOW-lowering-211).
+        let omitted = self.omitted_inputs.take().unwrap_or_default();
+        prologue.statements.extend(omitted);
         Ok(LoweredBody {
             pou,
             kind,

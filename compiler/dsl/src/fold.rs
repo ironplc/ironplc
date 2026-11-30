@@ -373,6 +373,7 @@ pub trait Fold<E> {
     dispatch!(UnaryExpr);
 
     dispatch!(ImplicitConversion);
+    dispatch!(OmittedInput);
 
     dispatch!(Function);
 

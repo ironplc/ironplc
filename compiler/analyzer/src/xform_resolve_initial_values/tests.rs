@@ -742,9 +742,10 @@ END_PROGRAM
 }
 
 /// Each call of a function in `library`, with its inputs as text, an input
-/// with a synthesized span marked `~`.
+/// with a synthesized span marked `~`, and an omitted input that holds a
+/// declaration shown as `name := value`.
 fn function_calls(library: &Library) -> Vec<String> {
-    use ironplc_dsl::textual::{Function, ParamAssignmentKind};
+    use ironplc_dsl::textual::{ExprKind, Function, ParamAssignmentKind};
     use ironplc_dsl::visitor::Visitor;
     struct Calls(Vec<String>);
     impl Visitor<()> for Calls {
@@ -754,9 +755,21 @@ fn function_calls(library: &Library) -> Vec<String> {
                 .param_assignment
                 .iter()
                 .map(|param| match param {
-                    ParamAssignmentKind::NamedInput(input) if input.expr.span.is_synthesized() => {
-                        format!("{} := ~{}", input.name, input.expr)
-                    }
+                    ParamAssignmentKind::NamedInput(input) => match &input.expr.kind {
+                        ExprKind::OmittedInput(omitted) => match &omitted.start {
+                            Some(start) => format!(
+                                "{} := ~({} := {})",
+                                input.name,
+                                start.identifier,
+                                shown(&start.initializer)
+                            ),
+                            None => format!("{} := ~{}", input.name, input.expr),
+                        },
+                        _ if input.expr.span.is_synthesized() => {
+                            format!("{} := ~{}", input.name, input.expr)
+                        }
+                        _ => param.to_string(),
+                    },
                     other => other.to_string(),
                 })
                 .collect();
@@ -780,7 +793,7 @@ fn function_calls(library: &Library) -> Vec<String> {
 #[case::declared_default("m := SEL(IN1 := m);", "SEL(G := ~FALSE, IN0 := ~7, IN1 := m)")]
 #[case::structure(
     "p := SEL(G := TRUE, IN1 := p);",
-    "SEL(G := TRUE, IN0 := ~<omitted>, IN1 := p)"
+    "SEL(G := TRUE, IN0 := ~(IN0 := (~x := ~1, ~y := ~2)), IN1 := p)"
 )]
 fn apply_when_call_omits_standard_function_input_then_default_of_its_type(
     #[case] statement: &str,
@@ -788,7 +801,7 @@ fn apply_when_call_omits_standard_function_input_then_default_of_its_type(
 ) {
     let program = format!(
         "TYPE MYINT : INT := 7; END_TYPE
-         TYPE Point : STRUCT x : INT; END_STRUCT; END_TYPE
+         TYPE Point : STRUCT x : INT := 1; y : INT := 2; END_STRUCT; END_TYPE
          PROGRAM main
          VAR x : INT; t : TIME; s : STRING; m : MYINT; p : Point; END_VAR
          {statement}

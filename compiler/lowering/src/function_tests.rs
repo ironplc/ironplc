@@ -460,19 +460,46 @@ fn lower_program_when_function_input_omitted_then_passes_its_initial_value() {
     );
 }
 
-/// An omitted input of a structure type would need a copy of its starting
-/// value to pass, which lowering does not make yet (P9999).
+/// REQ-LOW-lowering-211: a call that omits a function's input of a
+/// structure type passes a copy of a variable of the calling body, which the
+/// body's prologue gives the value the input's declaration starts with: `x`
+/// 1 from `Point`'s default, and `y` 5 from the input's own initializer.
 #[test]
-fn lower_program_when_function_structure_input_omitted_then_unsupported() {
-    let statements = main_statements(
-        "TYPE Point : STRUCT x : DINT := 1; END_STRUCT; END_TYPE
+fn lower_program_when_function_structure_input_omitted_then_passes_copy_of_its_initial_value() {
+    let program = lower_whole(&format!(
+        "TYPE Point : STRUCT x : DINT := 1; y : DINT := 2; END_STRUCT; END_TYPE
          FUNCTION F : DINT
-           VAR_INPUT p : Point; n : DINT; END_VAR
+           VAR_INPUT p : Point := (y := 5); n : DINT; END_VAR
            F := n;
          END_FUNCTION
          PROGRAM main VAR r : DINT; END_VAR
             r := F(n := 2);
-         END_PROGRAM",
+         END_PROGRAM
+         {CONFIGURATION}"
+    ));
+    let pous = program.pous();
+    let main = pous
+        .ids()
+        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == "main"))
+        .expect("the program declares main");
+    let statement = program.statement(main, 0).expect("main has a statement");
+    let statement: Vec<String> = statement
+        .expect("the statement lowers")
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        statement,
+        ["assign v3^.f0 (call pou0 i32s (copy v5) (const i32s 2))"]
     );
-    assert_eq!(statements, ["unsupported"]);
+    let prologue: Vec<String> = program
+        .prologue(main)
+        .expect("the prologue lowers")
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        prologue,
+        ["assign v5.f0 (const i32s 1)", "assign v5.f1 (const i32s 5)"]
+    );
 }
