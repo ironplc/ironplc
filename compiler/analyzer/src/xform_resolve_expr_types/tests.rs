@@ -20,6 +20,7 @@ mod enumerated_value;
 mod expr_type;
 mod inputs_of_one_type;
 mod member;
+mod omitted_input;
 mod single_assignment;
 mod subscript;
 

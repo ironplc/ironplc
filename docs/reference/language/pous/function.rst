@@ -153,9 +153,30 @@ refers to the caller's variable.
      b := SCALE(k := 5);   (* x is 0, the initial value of an INT, so b is -1 *)
    END_PROGRAM
 
-Leaving out an input of a standard function, such as ``MN`` in
-``LIMIT(IN := b, MX := 5)``, is not supported yet: the call reports
-:doc:`P4018 </reference/compiler/problems/P4018>`.
+A named call of a standard function may leave out an input too. A standard
+function declares no initial values, so the input starts from the initial
+value of the type it has in the call: ``0``, ``FALSE``, ``''`` or ``T#0s``.
+An input of a generic type, such as ``MN`` of ``LIMIT``, has the type of the
+inputs the call supplies with it. An input such as ``MUX``'s selector ``K`` is
+an integer, so it is 0.
+
+.. playground::
+
+   PROGRAM main
+     VAR
+       b : INT := 9;
+       a : INT;
+       m : INT;
+     END_VAR
+     a := LIMIT(IN := b, MX := 5);   (* MN is 0, so a is 5 *)
+     m := MUX(IN0 := 4, IN1 := 6);   (* K is 0, so m is 4 *)
+   END_PROGRAM
+
+A call that leaves out every input that gives the function its type, such as
+``MAX()`` or ``SEL(G := TRUE)``, has no type for the inputs to start from, and
+reports :doc:`P4018 </reference/compiler/problems/P4018>`. An input of an
+array, a structure or a function block type that ``SEL`` or ``MUX`` leaves
+out is not supported yet (:doc:`P9999 </reference/compiler/problems/P9999>`).
 
 Related Problem Codes
 ---------------------
