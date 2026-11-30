@@ -298,6 +298,13 @@ struct FileArgs {
     #[arg(long)]
     allow_dotted_enum_value: bool,
 
+    /// Allow CONCAT of more than two strings (e.g. `CONCAT(a, b, c)`), as
+    /// IEC 61131-3 declares it extensible. Enabled by the IEC 61131-3
+    /// dialects and by `--dialect=rusty`; CODESYS and TwinCAT declare
+    /// CONCAT with two inputs.
+    #[arg(long)]
+    allow_extensible_concat: bool,
+
     /// Allow a library prefix on a type name (`TcUnit.FB_TestSuite`). The
     /// prefix must name the library or project that declares the type. This
     /// is an extension not part of the IEC 61131-3 standard.
@@ -403,6 +410,7 @@ impl FileArgs {
         options.allow_omitted_call_argument |= self.allow_omitted_call_argument;
         options.allow_trailing_call_comma |= self.allow_trailing_call_comma;
         options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
+        options.allow_extensible_concat |= self.allow_extensible_concat;
         options.allow_qualified_type_names |= self.allow_qualified_type_names;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;

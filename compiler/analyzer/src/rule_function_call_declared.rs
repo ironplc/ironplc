@@ -1,6 +1,11 @@
 //! Semantic rule that validates function calls reference declared functions
 //! and have the correct number of arguments.
 //!
+//! A positional call supplies every input and `VAR_IN_OUT`. A formal call of
+//! a user-defined function may omit a `VAR_INPUT`, which starts from its
+//! initial value, but not a `VAR_IN_OUT`. A call of a standard function
+//! supplies every input it declares (see `specs/design/call-binding.md`).
+//!
 //! ## Passes
 //!
 //! ```ignore
@@ -36,6 +41,10 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
+    builtin_function::{BuiltinFunction, StringFunction},
+    call_binding::bind,
+    callee_resolution::{CallParameters, ParameterSection},
+    function_environment::FunctionSignature,
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -59,6 +68,38 @@ pub fn apply(
 struct RuleFunctionCallDeclared<'a> {
     context: &'a SemanticContext,
     diagnostics: Vec<Diagnostic>,
+}
+
+impl RuleFunctionCallDeclared<'_> {
+    /// Reports each `VAR_IN_OUT` the formal call `node` of the function
+    /// `signature` does not supply (P4018): it names the caller's variable,
+    /// so it has no initial value to take. Nothing is reported for a call
+    /// whose arguments do not bind, as the binding pass reported why.
+    fn check_omitted_in_outs(&mut self, node: &Function, signature: &FunctionSignature) {
+        let inputs = node
+            .param_assignment
+            .iter()
+            .filter(|arg| arg.input_expr().is_some())
+            .count();
+        let parameters = CallParameters::of_function(signature, inputs);
+        let Ok(binding) = bind(&parameters, &node.param_assignment) else {
+            return;
+        };
+        let missing = binding
+            .omitted(&parameters)
+            .into_iter()
+            .filter(|parameter| parameter.section == ParameterSection::InOut);
+        for parameter in missing {
+            self.diagnostics.push(
+                Diagnostic::problem(
+                    Problem::FunctionCallWrongArgCount,
+                    Label::span(node.name.span(), "Function call"),
+                )
+                .with_context("function", &node.name.original().to_string())
+                .with_context_id("missing in-out", &parameter.name),
+            );
+        }
+    }
 }
 
 impl DiagnosticVisitor for RuleFunctionCallDeclared<'_> {
@@ -116,6 +157,15 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
                     return node.recurse_visit(self);
                 }
 
+                // A formal call of a user-defined function may omit a
+                // `VAR_INPUT`, which then takes its initial value (IEC
+                // 61131-3:2003 2.5.1.1, table 19 a); ed.3 6.6.1.7.1), so only
+                // an omitted `VAR_IN_OUT` is a missing argument.
+                if call_input_count == 0 && !signature.is_stdlib() {
+                    self.check_omitted_in_outs(node, signature);
+                    return node.recurse_visit(self);
+                }
+
                 // Total input arguments provided
                 let total_inputs = call_input_count + call_named_count;
 
@@ -131,15 +181,17 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
                 };
 
                 if !args_valid {
-                    self.diagnostics.push(
-                        Diagnostic::problem(
-                            Problem::FunctionCallWrongArgCount,
-                            Label::span(node.name.span(), "Function call"),
-                        )
-                        .with_context("function", &node.name.original().to_string())
-                        .with_context("expected", &expected_inputs.to_string())
-                        .with_context("actual", &total_inputs.to_string()),
-                    );
+                    let mut diagnostic = Diagnostic::problem(
+                        Problem::FunctionCallWrongArgCount,
+                        Label::span(node.name.span(), "Function call"),
+                    )
+                    .with_context("function", &node.name.original().to_string())
+                    .with_context("expected", &expected_inputs.to_string())
+                    .with_context("actual", &total_inputs.to_string());
+                    if is_two_input_concat(signature) && total_inputs > expected_inputs {
+                        diagnostic = diagnostic.with_help(TWO_INPUT_CONCAT_HELP);
+                    }
+                    self.diagnostics.push(diagnostic);
                 }
             }
         }
@@ -149,10 +201,27 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
     }
 }
 
+/// The help for a call of the two-input `CONCAT` with more inputs: how to
+/// write the call in this dialect, and the dialects that take it as written
+/// (REQ-CB-analyzer-056).
+const TWO_INPUT_CONCAT_HELP: &str = "This dialect's CONCAT takes two inputs, as CODESYS \
+and TwinCAT declare it. Nest the calls, as in CONCAT(CONCAT(a, b), c). IEC 61131-3 and \
+RuSTy declare CONCAT extensible (--allow-extensible-concat).";
+
+/// Whether `signature` is the standard `CONCAT` narrowed to two inputs, as
+/// the analyzer registers it when `allow_extensible_concat` is off.
+fn is_two_input_concat(signature: &FunctionSignature) -> bool {
+    !signature.is_extensible
+        && matches!(
+            signature.builtin_function,
+            Some(BuiltinFunction::String(StringFunction::Concat))
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_helpers::rule_diagnostics;
+    use crate::test_helpers::{codes, diagnostic_codes, rule_diagnostics};
     use rstest::rstest;
     use spec_test_macro::spec_test;
 
@@ -225,26 +294,81 @@ END_FUNCTION_BLOCK",
         [Problem::FunctionCallWrongArgCount]
     );
 
-    rule_err!(
-        /// The binding pass writes the call in normal form, which leaves the
-        /// omitted input out, so the call has one input too few.
-        #[spec_test(REQ_CB_analyzer_052)]
-        apply_when_named_input_omitted_then_wrong_arg_count,
-        "
-FUNCTION ADD_INTS : INT
-VAR_INPUT
-    A : INT;
-    B : INT := 2;
-END_VAR
-    ADD_INTS := A + B;
+    /// A formal call may omit any `VAR_INPUT`, which starts from its initial
+    /// value, the declared one or its type's; a call with no inputs omits
+    /// them all (#2552).
+    #[spec_test(REQ_CB_analyzer_057)]
+    #[rstest]
+    #[case::omits_one_with_initial_value("SCALE(x := 4)")]
+    #[case::omits_one_without_initial_value("SCALE(k := 5)")]
+    #[case::omits_several_out_of_order("SCALE(off := 1, x := 4)")]
+    #[case::omits_all("SCALE()")]
+    #[case::omits_all_but_assigns_output("SCALE(q => o)")]
+    fn apply_when_user_function_formal_call_omits_input_then_ok(#[case] call: &str) {
+        let program = format!(
+            "
+FUNCTION SCALE : INT
+VAR_INPUT x : INT; k : INT := 3; off : INT := -1; END_VAR
+VAR_OUTPUT q : INT; END_VAR
+    q := x;
+    SCALE := x * k + off;
 END_FUNCTION
 
-FUNCTION_BLOCK CALLER
-VAR
-    result : INT;
-END_VAR
-    result := ADD_INTS(A := 1);
-END_FUNCTION_BLOCK",
+PROGRAM main
+VAR y : INT; o : INT; END_VAR
+    y := {call};
+END_PROGRAM"
+        );
+        let diagnostics = rule_diagnostics(apply, &program, &CompilerOptions::default());
+        assert!(diagnostics.is_empty(), "{call}: {diagnostics:?}");
+    }
+
+    /// A `VAR_IN_OUT` names the caller's variable, so a formal call that
+    /// omits one has no value to take: one P4018 for each.
+    #[spec_test(REQ_CB_analyzer_058)]
+    #[test]
+    fn apply_when_user_function_formal_call_omits_in_outs_then_error_for_each() {
+        let program = "
+FUNCTION SWAP : BOOL
+VAR_INPUT go : BOOL := TRUE; END_VAR
+VAR_IN_OUT a : DINT; b : DINT; END_VAR
+VAR t : DINT; END_VAR
+    t := a;
+    a := b;
+    b := t;
+    SWAP := go;
+END_FUNCTION
+
+PROGRAM main
+VAR r : BOOL; END_VAR
+    r := SWAP(go := FALSE);
+END_PROGRAM";
+        let diagnostics = rule_diagnostics(apply, program, &CompilerOptions::default());
+        let missing: Vec<_> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                assert_eq!(Problem::FunctionCallWrongArgCount.code(), diagnostic.code);
+                diagnostic
+                    .described
+                    .iter()
+                    .find(|context| context.starts_with("missing in-out"))
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect();
+        assert_eq!(vec!["missing in-out=a", "missing in-out=b"], missing);
+    }
+
+    rule_err!(
+        /// A standard function's inputs are passed by position, so a formal
+        /// call of one still supplies every input it declares.
+        #[spec_test(REQ_CB_analyzer_059)]
+        apply_when_standard_function_formal_call_omits_input_then_wrong_arg_count,
+        "
+PROGRAM main
+VAR r : INT; b : INT; END_VAR
+    r := LIMIT(IN := b, MX := 5);
+END_PROGRAM",
         [Problem::FunctionCallWrongArgCount]
     );
 
@@ -437,12 +561,15 @@ END_FUNCTION_BLOCK",
     );
 
     rule_err!(
+        /// A positional call supplies every input, even one that declares an
+        /// initial value.
+        #[spec_test(REQ_CB_analyzer_059)]
         apply_when_too_few_args_then_error,
         "
 FUNCTION ADD_INTS : INT
 VAR_INPUT
     A : INT;
-    B : INT;
+    B : INT := 2;
 END_VAR
     ADD_INTS := A + B;
 END_FUNCTION
@@ -641,4 +768,68 @@ END_VAR
 END_PROGRAM",
         [Problem::FunctionCallWrongArgCount]
     );
+
+    /// A program that stores the call `call` in a `STRING`.
+    fn concat_program(call: &str) -> String {
+        format!(
+            "
+PROGRAM main
+VAR
+    s : STRING;
+END_VAR
+    s := {call};
+END_PROGRAM"
+        )
+    }
+
+    /// CODESYS and TwinCAT declare `CONCAT` with two inputs, so a third is
+    /// P4018, with help on writing the call in the dialect; the IEC 61131-3
+    /// dialects and RuSTy declare it extensible.
+    #[spec_test(REQ_CB_analyzer_056)]
+    fn apply_when_concat_of_three_then_p4018_where_concat_takes_two() {
+        use ironplc_parser::options::Dialect;
+
+        let program = concat_program("CONCAT('a', 'b', 'c')");
+        for dialect in Dialect::ALL {
+            let options = CompilerOptions::from_dialect(*dialect);
+            let diagnostics = rule_diagnostics(apply, &program, &options);
+            if matches!(dialect, Dialect::Codesys | Dialect::TwinCat) {
+                assert_eq!(
+                    diagnostic_codes(&diagnostics),
+                    codes(&[Problem::FunctionCallWrongArgCount]),
+                    "{dialect}"
+                );
+                assert!(
+                    diagnostics[0]
+                        .help()
+                        .iter()
+                        .any(|help| help.contains("CONCAT(CONCAT(a, b), c)")),
+                    "{dialect}: {diagnostics:?}"
+                );
+            } else {
+                assert_eq!(diagnostic_codes(&diagnostics), codes(&[]), "{dialect}");
+            }
+        }
+    }
+
+    #[rstest]
+    #[case::two_inputs("CONCAT('a', 'b')", &[])]
+    #[case::one_input("CONCAT('a')", &[Problem::FunctionCallWrongArgCount])]
+    fn apply_when_two_input_concat_then_counts_as_two_input_function(
+        #[case] call: &str,
+        #[case] expected: &[Problem],
+    ) {
+        let options = CompilerOptions {
+            allow_extensible_concat: false,
+            ..CompilerOptions::default()
+        };
+        let diagnostics = rule_diagnostics(apply, &concat_program(call), &options);
+
+        assert_eq!(diagnostic_codes(&diagnostics), codes(expected));
+        // Too few inputs is no call the extensible CONCAT would take either.
+        assert!(
+            diagnostics.iter().all(|d| d.help().is_empty()),
+            "{diagnostics:?}"
+        );
+    }
 }
