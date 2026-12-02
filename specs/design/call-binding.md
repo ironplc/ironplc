@@ -360,7 +360,10 @@ call computes at the type it would with those inputs alone. The initial value
 pass, run on lowering's copy of the library, replaces each omitted input with
 its type's default, and lowering lowers it as the constant it is. An omitted
 input of an array, a structure or a function block type, which only `SEL` and
-`MUX` take, is not lowered yet (P9999).
+`MUX` take, has no expression for its default, so the pass records it as a
+declaration of the input whose initializer holds it, and the arm that selects
+the input stores it ([Lowered Program](lowered-program.md),
+REQ-LOW-lowering-211).
 
 **REQ-CB-analyzer-050** An input a function block call omits is absent from
 its normal form.
@@ -386,6 +389,8 @@ the previous call gave it.
 **REQ-CB-codegen-051** An input a function call omits starts from its initial value: with `x : INT; k : INT := 3; off : INT := -1`, `SCALE := x * k + off` is 11 for `SCALE(x := 4)`, -1 for `SCALE(k := 5)`, whose `x` starts from `INT`'s 0, and -1 for `SCALE()`.
 
 **REQ-CB-codegen-052** An input a call of a standard function omits takes the default of its type: with `b` 9 and `c` -3, `LIMIT(IN := b, MX := 5)` is 5 and `LIMIT(MX := 5, IN := c)` 0; `SEL(IN1 := 7)` is 0 and `SEL(G := TRUE, IN1 := 7)` 7; `MUX(IN0 := 4, IN1 := 6)` is 4; `ADD(IN1 := 3)` is 3, `MUL(IN1 := 3)` 0 and `MAX(IN1 := -2)` 0; `SHL(IN := w)` is `w`; and `LEN(CONCAT(IN1 := s))` is the length of `s` and `LEN(LEFT(IN := s))` 0.
+
+**REQ-CB-codegen-053** An input of a structure or an array type that `SEL` or `MUX` omits is its type's default, which the call stores when it selects that input: `SEL(G := FALSE, IN1 := p)` and `MUX(K := 1, IN0 := p)` store `Point`'s field defaults, and `SEL(G := FALSE, IN1 := a)` an array of zeros.
 
 ### Outputs
 

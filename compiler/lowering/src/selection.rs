@@ -355,7 +355,12 @@ impl Lowering<'_> {
         let mut stmts = Vec::new();
         let mut sources = Vec::with_capacity(inputs.len());
         for (index, input) in inputs.iter().enumerate() {
-            if settled || matches!(self.unwrapped(input).kind, AstExprKind::Const(_)) {
+            if settled
+                || matches!(
+                    self.unwrapped(input).kind,
+                    AstExprKind::Const(_) | AstExprKind::OmittedInput(_)
+                )
+            {
                 sources.push(Source::Input(input));
                 continue;
             }
@@ -408,7 +413,8 @@ impl Lowering<'_> {
     /// reference nor a `VAR_IN_OUT` read through.
     fn is_settled(&mut self, frame: &BodyFrame, input: &AstExpr) -> bool {
         let input = self.unwrapped(input);
-        if let AstExprKind::Const(_) = &input.kind {
+        // An input the call omits is a value its prologue or arm stores.
+        if let AstExprKind::Const(_) | AstExprKind::OmittedInput(_) = &input.kind {
             return true;
         }
         let AstExprKind::Variable(variable) = &input.kind else {

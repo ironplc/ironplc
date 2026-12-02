@@ -3,7 +3,7 @@
 //! See section 3.
 use crate::common::{
     AddressAssignment, BitStringLiteral, ConstantKind, EnumeratedValue, GenericTypeName, Integer,
-    IntegerLiteral, SignedInteger, Subrange,
+    IntegerLiteral, SignedInteger, Subrange, VarDecl,
 };
 use crate::core::{Id, Located, SourceSpan};
 use crate::type_id::TypeId;
@@ -487,6 +487,23 @@ pub struct ImplicitConversion {
     pub kind: ConversionKind,
 }
 
+/// The value of an input a call of a standard function omits
+/// ([`ExprKind::OmittedInput`]).
+#[derive(Debug, Clone, PartialEq, Recurse)]
+pub struct OmittedInput {
+    /// Synthesized: the program did not write the input.
+    pub span: SourceSpan,
+    /// The input as a variable of the type the call gives it, whose
+    /// completed initializer is the value the input takes.
+    ///
+    /// The analyzer's initial value pass writes it for an input of an
+    /// array, a structure or a function block type, whose value no
+    /// expression can write, and replaces any other input it types with
+    /// its value. `None` before that pass.
+    #[recurse(ignore)]
+    pub start: Option<Box<VarDecl>>,
+}
+
 /// What an [`ImplicitConversion`] does with a value outside the range of the
 /// type it converts to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -639,7 +656,10 @@ impl Expr {
     /// The value of an input the enclosing call omits
     /// ([`ExprKind::OmittedInput`]), at a synthesized span.
     pub fn omitted_input() -> Expr {
-        Expr::new(ExprKind::OmittedInput(SourceSpan::synthesized()))
+        Expr::new(ExprKind::OmittedInput(Box::new(OmittedInput {
+            span: SourceSpan::synthesized(),
+            start: None,
+        })))
     }
 
     /// Whether this is the value of an input the enclosing call omits
@@ -719,7 +739,8 @@ impl Located for ExprKind {
             ExprKind::Deref(expr) => expr.span(),
             ExprKind::ImplicitConversion(conversion) => conversion.value.span(),
             ExprKind::CallOutput(output) => output.span(),
-            ExprKind::OmittedInput(span) | ExprKind::Null(span) => span.clone(),
+            ExprKind::OmittedInput(omitted) => omitted.span.clone(),
+            ExprKind::Null(span) => span.clone(),
         }
     }
 }
@@ -763,7 +784,7 @@ pub enum ExprKind {
     /// the call, and its value that type's default, which the analyzer
     /// writes in its place before lowering. The span is synthesized: the
     /// program did not write it.
-    OmittedInput(SourceSpan),
+    OmittedInput(Box<OmittedInput>),
     Null(SourceSpan),
 }
 

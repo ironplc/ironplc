@@ -90,12 +90,13 @@ use std::convert::Infallible;
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::Id;
 use ironplc_dsl::fold::Fold;
-use ironplc_dsl::textual::{Expr, ExprKind, ExprType};
+use ironplc_dsl::textual::{ExprKind, ExprType, NamedInput};
 use ironplc_dsl::type_id::TypeId;
 
 use crate::semantic_context::SemanticContext;
 use crate::semantic_type::SemanticType;
 use crate::type_environment::TypeEnvironment;
+use crate::value_type::spelling;
 use resolver::Resolver;
 use value::{Shape, Value};
 
@@ -155,6 +156,27 @@ impl InitialValueFolder<'_> {
             }))
         });
         ResultVariable(variable)
+    }
+
+    /// The input `name` a call omits, as a variable of the type `id` that
+    /// starts with `value`. An anonymous type is named by its spelling, which
+    /// only labels the initializer: its value is read at the type `id`.
+    fn omitted_input_start(&self, name: &Id, id: TypeId, value: Value) -> Option<Box<VarDecl>> {
+        let type_name = self
+            .types
+            .name_of(id)
+            .cloned()
+            .unwrap_or_else(|| TypeName::from(spelling(self.types, id).as_str()));
+        let initializer = value::initializer_of(&type_name, self.shape_of(id)?, value)?;
+        Some(Box::new(VarDecl {
+            identifier: VariableIdentifier::Symbol(name.clone()),
+            var_type: VariableType::Input,
+            qualifier: DeclarationQualifier::Unspecified,
+            initializer,
+            block: next_block_id(),
+            type_id: Some(id),
+            reset_on_call: false,
+        }))
     }
 
     /// The initializer of a result of the type `return_type` that starts
@@ -227,29 +249,33 @@ impl InitialValueFolder<'_> {
 impl Fold<Infallible> for InitialValueFolder<'_> {
     /// An input a call of a standard function omits takes the value a
     /// variable of the type the call gives it starts with: a literal, an
-    /// enumerated value or `NULL`. One of an array, a structure or a function
-    /// block type has no expression to write, and is left as it is.
-    fn fold_expr(&mut self, node: Expr) -> Result<Expr, Infallible> {
-        let node = node.recurse_fold(self)?;
-        if !node.is_omitted_input() {
+    /// enumerated value or `NULL` in its place. One of an array, a structure
+    /// or a function block type, whose value no expression can write, holds
+    /// that variable instead, as a declaration of the input whose initializer
+    /// is completed with the value
+    /// ([`OmittedInput::start`](ironplc_dsl::textual::OmittedInput::start)).
+    fn fold_named_input(&mut self, node: NamedInput) -> Result<NamedInput, Infallible> {
+        let mut node = node.recurse_fold(self)?;
+        let Some(id) = node.expr.expr_type.as_ref().and_then(ExprType::type_id) else {
             return Ok(node);
-        }
-        let Some(id) = node.expr_type.as_ref().and_then(ExprType::type_id) else {
+        };
+        let ExprKind::OmittedInput(omitted) = &mut node.expr.kind else {
             return Ok(node);
         };
         let kind = match self.resolver.type_default(id) {
             Some(Value::Constant(constant)) => ExprKind::Const(constant),
             Some(Value::Enumerated(value)) => ExprKind::EnumeratedValue(value),
             Some(Value::Reference(ReferenceInitialValue::Null(span))) => ExprKind::Null(span),
-            Some(
-                Value::Reference(ReferenceInitialValue::Ref(_))
-                | Value::Expression(_)
-                | Value::Array(_)
-                | Value::Structure(_),
-            )
-            | None => return Ok(node),
+            Some(value @ (Value::Array(_) | Value::Structure(_))) => {
+                omitted.start = self.omitted_input_start(&node.name, id, value);
+                return Ok(node);
+            }
+            Some(Value::Reference(ReferenceInitialValue::Ref(_)) | Value::Expression(_)) | None => {
+                return Ok(node)
+            }
         };
-        Ok(Expr { kind, ..node })
+        node.expr.kind = kind;
+        Ok(node)
     }
 
     fn fold_var_decl(&mut self, node: VarDecl) -> Result<VarDecl, Infallible> {

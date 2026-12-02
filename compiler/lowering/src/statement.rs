@@ -101,6 +101,14 @@ impl Lowering<'_> {
         value: &AstExpr,
         span: SourceSpan,
     ) -> Lowered<Vec<Stmt>> {
+        // An input of an array, a structure or a function block type that a
+        // call of `SEL` or `MUX` omits, which an arm stores
+        // (REQ-LOW-lowering-211); any other one the analyzer replaced with
+        // its value.
+        if let AstExprKind::OmittedInput(omitted) = &value.kind {
+            let start = omitted.start.as_deref().ok_or(Unlowered::NotYet)?;
+            return self.store_omitted(frame, place, start, &span);
+        }
         match self.program.types().kind(place.ty()) {
             Some(
                 TypeKind::String(_)

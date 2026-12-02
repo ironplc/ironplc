@@ -211,9 +211,14 @@ An input a call of a standard function omits takes the default of the type
 it has in the call, the value a variable of that type starts with when its
 declaration states none (see [Call Binding](call-binding.md)). The pass
 writes that value in its place, so lowering reads it as it reads any
-constant.
+constant. No expression writes the value of an array, a structure or a
+function block instance, so for an input of one of those types the pass
+keeps the omitted input and records in it the input as a declaration of its
+type, whose initializer it completes with the value, as it does a function's
+result: lowering reads the value from that declaration, as it reads any
+declaration's.
 
-**REQ-IV-analyzer-045** An input a call of a standard function omits is replaced by the default of the type the analyzer gave it: `MN` of `LIMIT(IN := i, MX := 5)` on an `INT` by `0`, `IN2` of `ADD(IN1 := t)` on a `TIME` by a zero duration, and `IN2` of `CONCAT(IN1 := s)` by `''`; one of a type with a declared default by that default; and one of a structure type is left as it is.
+**REQ-IV-analyzer-045** An input a call of a standard function omits is replaced by the default of the type the analyzer gave it: `MN` of `LIMIT(IN := i, MX := 5)` on an `INT` by `0`, `IN2` of `ADD(IN1 := t)` on a `TIME` by a zero duration, and `IN2` of `CONCAT(IN1 := s)` by `''`; one of a type with a declared default by that default; and one of a structure or an array type holds a declaration of its type completed with that default: `IN0` of `SEL(G := TRUE, IN1 := p)` on a `Point` with field defaults `x := 1` and `y := 2` holds `IN0 : Point := (x := 1, y := 2)`.
 
 ### Re-initialization
 
