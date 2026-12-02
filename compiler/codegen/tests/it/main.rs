@@ -67,6 +67,7 @@ mod compile_temp_bufs;
 mod compile_time;
 mod compile_types;
 mod compile_unrecorded_conversion;
+mod compile_var_temp_fb_instance;
 mod compile_wstring;
 mod end_to_end;
 mod end_to_end_abs;

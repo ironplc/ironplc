@@ -366,3 +366,11 @@
    the name is written in (:doc:`P2047 </reference/compiler/problems/P2047>`).
    Without this flag it produces
    :doc:`P4105 </reference/compiler/problems/P4105>`.
+
+``--allow-var-temp-fb-instances``
+   Allow a function block instance declared in ``VAR_TEMP``. IEC 61131-3
+   declares no instance there. Like any temporary variable, the instance
+   starts again on every execution of the POU that declares it; code
+   generation does not support that yet, which is reported as
+   :doc:`P9999 </reference/compiler/problems/P9999>`. Without this flag it
+   produces :doc:`P4106 </reference/compiler/problems/P4106>`.

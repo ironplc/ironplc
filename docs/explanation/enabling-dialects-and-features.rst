@@ -69,8 +69,8 @@ Supported Dialects
    ``--allow-struct-initializer-expressions``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
-   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``, and
-   ``--allow-extensible-concat``.
+   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
+   ``--allow-extensible-concat``, and ``--allow-var-temp-fb-instances``.
 
    **Selects:** ``--policy-string-to-num-non-numeric reject`` and
    ``--policy-string-to-num-failure zero`` — RuSTy rejects a string with
@@ -108,8 +108,8 @@ Supported Dialects
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
-   ``--allow-trailing-call-comma``, ``--allow-dotted-enum-value``, and
-   ``--allow-qualified-type-names``.
+   ``--allow-trailing-call-comma``, ``--allow-dotted-enum-value``,
+   ``--allow-qualified-type-names``, and ``--allow-var-temp-fb-instances``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing`` and
    ``--policy-string-to-num-failure zero`` — CODESYS stops parsing at the
@@ -156,7 +156,8 @@ Supported Dialects
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
    ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
-   ``--allow-dotted-enum-value``, and ``--allow-qualified-type-names``.
+   ``--allow-dotted-enum-value``, ``--allow-qualified-type-names``, and
+   ``--allow-var-temp-fb-instances``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing`` and
    ``--policy-string-to-num-failure zero``, as ``codesys``.

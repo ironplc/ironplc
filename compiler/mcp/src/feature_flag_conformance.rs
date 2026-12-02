@@ -422,6 +422,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
             content: "FUNCTION_BLOCK FB_Blinker\nEND_FUNCTION_BLOCK",
         }],
     },
+    // A function block instance in a program's VAR_TEMP: rejected (P4106)
+    // when the flag is off.
+    FlagFixture {
+        key: "allow_var_temp_fb_instances",
+        prereqs: &[],
+        source: "FUNCTION_BLOCK FB_X\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR_TEMP\nf : FB_X;\nEND_VAR\nf();\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",
