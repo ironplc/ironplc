@@ -1468,7 +1468,9 @@ pub enum DataTypeDeclarationKind {
     /// Derived data type that specifies required storage space for each instance.
     Array(ArrayDeclaration),
     Structure(StructureDeclaration),
-    StructureInitialization(StructureInitializationDeclaration),
+    /// Derived structure type that names another structure type and may
+    /// give some of its elements new default values.
+    StructureInitialization(StructureInitializationTypeDeclaration),
     String(StringDeclaration),
     /// Reference type declaration (REF_TO).
     Reference(ReferenceDeclaration),
@@ -1911,6 +1913,20 @@ pub struct StructureDeclaration {
 pub struct StructureElementDeclaration {
     pub name: Id,
     pub init: InitialValueAssignmentKind,
+}
+
+/// Declares a structure type from another structure type, optionally
+/// giving some of its elements new default values:
+/// `TYPE S2 : S := (f := 1); END_TYPE`.
+///
+/// See section 2.3.3.1.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct StructureInitializationTypeDeclaration {
+    /// The name of the type this declares (`S2`).
+    pub type_name: TypeName,
+    /// The base structure type (`S`) and the element values that replace
+    /// its defaults.
+    pub init: StructureInitializationDeclaration,
 }
 
 /// See section 2.3.3.1.
