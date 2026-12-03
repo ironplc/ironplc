@@ -7,6 +7,8 @@ amended: 2026-09-13 (the single cross-family flag split into three, one per
 rule; status unchanged — see the amendment note at the end)
 amended: 2026-09-21 (REAL → LREAL widening recorded; status unchanged — see the
 amendment note at the end)
+amended: 2026-11-30 (the bare-integer-literal rule superseded by ADR-0067;
+status unchanged for the other rules — see the amendment note at the end)
 
 ## Context and Problem Statement
 
@@ -237,3 +239,28 @@ The user documentation already described the arm (`docs/explanation/type-convers
 "Real widening"), though its introduction still counted three categories of
 widening while listing four below; that count is corrected alongside this
 amendment. This amendment corrects the record; the behaviour is unchanged.
+
+## Amendment: the bare-integer-literal rule is superseded by ADR-0067 (2026-11-30)
+
+This ADR put "a bare integer literal `0` where `BYTE` is expected" among the
+cross-family rules, as "outside the standard's implicit widening rules". That
+premise was wrong. IEC 61131-3:2003 §1.3.43 defines an integer literal as
+representing a value of `BYTE`, `WORD`, `DWORD` or `LWORD` as well as of the
+integer types, and the Annex B `bit_string_literal` production makes the type
+prefix optional, so an unprefixed unsigned literal is a bit-string literal
+where a bit string is expected. The judgement here reasoned from the type
+hierarchy, because IronPLC typed every untyped literal as `ANY_INT`; it did
+not consult the literal grammar.
+
+[ADR-0067](0067-untyped-integer-literal-is-a-bit-string-literal-where-one-is-expected.md)
+decides the literal rule instead: an untyped unsigned integer literal is
+accepted as a bit string in every dialect, and `--allow-int-literal-to-bit-string`
+is removed. What that flag also accepted, an integer whose width its context
+picks (`TRUNC(r)`, `16#0F + 1`), stays an extension, behind
+`--allow-untyped-int-to-bit-string` in the same three dialects. The 3×3 grid
+test named in the 2026-09-13 amendment now pins that rule with a `TRUNC`
+argument.
+
+The other rules of this ADR, the standard widening and the two cross-family
+flags `--allow-cross-family-widening` and `--allow-cross-family-conversion`,
+are unchanged.

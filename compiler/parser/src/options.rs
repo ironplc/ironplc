@@ -443,10 +443,10 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_cross_family_conversion,
 
-    "Allow a bare integer literal where a bit-string type is expected (0 -> BYTE)",
-    "--allow-int-literal-to-bit-string",
+    "Allow an integer whose width its context decides, such as TRUNC(r) or 16#0F + 1, where a bit-string type is expected (TRUNC(r) -> WORD)",
+    "--allow-untyped-int-to-bit-string",
     [Rusty, Codesys, TwinCat],
-    allow_int_literal_to_bit_string,
+    allow_untyped_int_to_bit_string,
 
     "Allow arithmetic on bit-string operands (BYTE + 1), treating a bit string as the unsigned integer of its width",
     "--allow-bit-string-arithmetic",

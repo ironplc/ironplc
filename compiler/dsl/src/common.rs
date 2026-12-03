@@ -747,10 +747,14 @@ impl Hash for TypeName {
 
 impl fmt::Display for TypeName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // The category of an untyped literal has a name no source text
-        // writes; a diagnostic shows it as the category it matches as.
-        if let Ok(GenericTypeName::UnsignedIntLiteral) = GenericTypeName::try_from(&self.id) {
-            return f.write_str(GenericTypeName::UnsignedIntLiteral.as_str());
+        // The category of an untyped literal, or of a bitwise operation on
+        // untyped literals, has a name no source text writes; a diagnostic
+        // shows it as the IEC 61131-3 category it is closest to.
+        if let Ok(
+            generic @ (GenericTypeName::UnsignedIntLiteral | GenericTypeName::UntypedBitString),
+        ) = GenericTypeName::try_from(&self.id)
+        {
+            return f.write_str(generic.as_str());
         }
         write!(f, "{}", self.id)
     }
@@ -1292,8 +1296,18 @@ pub enum GenericTypeName {
     /// an identifier. It exists so that an untyped literal can be told apart
     /// from an integer whose type its context picks, such as the result of
     /// `TRUNC`, which is `ANY_INT`. It matches what `ANY_INT` matches, and is
-    /// shown as `ANY_INT`.
+    /// shown as `ANY_INT`; where a bit string is expected, the analyzer also
+    /// accepts it as one (ADR-0067).
     UnsignedIntLiteral,
+    /// The category of a bitwise operation (`AND`, `OR`, `XOR`, `NOT`, a
+    /// shift or a rotation) on untyped integer literals, such as
+    /// `16#0F AND 16#F0`: a bit string whose width its context picks.
+    ///
+    /// Like [`GenericTypeName::UnsignedIntLiteral`], it is not an IEC
+    /// 61131-3 generic type and no declaration can name it
+    /// ([`GenericTypeName::UNTYPED_BIT_STRING_NAME`]). It matches `BYTE`,
+    /// `WORD`, `DWORD` and `LWORD`, and is shown as `ANY_BIT`.
+    UntypedBitString,
 }
 
 impl GenericTypeName {
@@ -1301,12 +1315,16 @@ impl GenericTypeName {
     /// or an [`Id`]. It contains spaces, so no source text names it.
     pub const UNSIGNED_INT_LITERAL_NAME: &'static str = "unsigned integer literal";
 
+    /// The name of [`GenericTypeName::UntypedBitString`] in a [`TypeName`] or
+    /// an [`Id`]. It contains a space, so no source text names it.
+    pub const UNTYPED_BIT_STRING_NAME: &'static str = "untyped bit string";
+
     /// Returns the generic type name as a diagnostic shows it.
     ///
     /// This is the name a [`TypeName`] or an [`Id`] holds for every IEC
     /// 61131-3 generic type. [`GenericTypeName::UnsignedIntLiteral`] is shown
-    /// as `ANY_INT` but named [`GenericTypeName::UNSIGNED_INT_LITERAL_NAME`]
-    /// (see [`GenericTypeName::name`]).
+    /// as `ANY_INT` and [`GenericTypeName::UntypedBitString`] as `ANY_BIT`,
+    /// but each has a name of its own (see [`GenericTypeName::name`]).
     pub fn as_str(&self) -> &'static str {
         match self {
             GenericTypeName::Any => "ANY",
@@ -1320,6 +1338,7 @@ impl GenericTypeName {
             GenericTypeName::AnyString => "ANY_STRING",
             GenericTypeName::AnyDate => "ANY_DATE",
             GenericTypeName::UnsignedIntLiteral => "ANY_INT",
+            GenericTypeName::UntypedBitString => "ANY_BIT",
         }
     }
 
@@ -1328,6 +1347,7 @@ impl GenericTypeName {
     pub fn name(&self) -> &'static str {
         match self {
             GenericTypeName::UnsignedIntLiteral => GenericTypeName::UNSIGNED_INT_LITERAL_NAME,
+            GenericTypeName::UntypedBitString => GenericTypeName::UNTYPED_BIT_STRING_NAME,
             other => other.as_str(),
         }
     }
@@ -1403,6 +1423,15 @@ impl GenericTypeName {
                         | ElementaryTypeName::LWORD
                 )
             }
+            GenericTypeName::UntypedBitString => {
+                matches!(
+                    elementary,
+                    ElementaryTypeName::BYTE
+                        | ElementaryTypeName::WORD
+                        | ElementaryTypeName::DWORD
+                        | ElementaryTypeName::LWORD
+                )
+            }
             GenericTypeName::AnyString => {
                 matches!(
                     elementary,
@@ -1448,6 +1477,7 @@ impl TryFrom<&Id> for GenericTypeName {
             "any_string" => Ok(GenericTypeName::AnyString),
             "any_date" => Ok(GenericTypeName::AnyDate),
             GenericTypeName::UNSIGNED_INT_LITERAL_NAME => Ok(GenericTypeName::UnsignedIntLiteral),
+            GenericTypeName::UNTYPED_BIT_STRING_NAME => Ok(GenericTypeName::UntypedBitString),
             _ => Err(()),
         }
     }
@@ -3533,6 +3563,30 @@ mod tests {
         assert_eq!(GenericTypeName::AnyString.as_str(), "ANY_STRING");
         assert_eq!(GenericTypeName::AnyDate.as_str(), "ANY_DATE");
         assert_eq!(GenericTypeName::UnsignedIntLiteral.as_str(), "ANY_INT");
+        assert_eq!(GenericTypeName::UntypedBitString.as_str(), "ANY_BIT");
+    }
+
+    #[test]
+    fn generic_type_name_when_untyped_bit_string_then_name_reads_back_but_not_as_any_bit() {
+        let name: TypeName = GenericTypeName::UntypedBitString.into();
+
+        assert_eq!(
+            GenericTypeName::try_from(&name.id),
+            Ok(GenericTypeName::UntypedBitString)
+        );
+        assert_ne!(name, TypeName::from("ANY_BIT"));
+        assert_eq!(name.to_string(), "ANY_BIT");
+    }
+
+    #[test]
+    fn generic_type_name_is_compatible_with_when_untyped_bit_string_then_matches_multibit_strings()
+    {
+        let bits = GenericTypeName::UntypedBitString;
+
+        assert!(bits.is_compatible_with(&ElementaryTypeName::BYTE));
+        assert!(bits.is_compatible_with(&ElementaryTypeName::LWORD));
+        assert!(!bits.is_compatible_with(&ElementaryTypeName::BOOL));
+        assert!(!bits.is_compatible_with(&ElementaryTypeName::INT));
     }
 
     #[test]

@@ -58,7 +58,7 @@ and a comparison accept the same operand pairs.
 Dialect leniency comes through the relation, not through the rule: the flags
 that make a pair acceptable to an assignment or an arithmetic operator
 (`--allow-cross-family-widening`, `--allow-cross-family-conversion`,
-`--allow-int-literal-to-bit-string`, on in the CODESYS and TwinCAT dialects)
+`--allow-untyped-int-to-bit-string`, on in the CODESYS and TwinCAT dialects)
 make it acceptable to a comparison. CODESYS goes further and accepts a
 `DINT` and a `REAL`, or a `DINT` and a `UDINT`, with an implicit conversion
 (and a warning); no dialect of this project does that for an arithmetic
@@ -79,11 +79,11 @@ check (P4034).
 
 **REQ-CMP-analyzer-009** The analyzer accepts a comparison of two types one of which widens to the other: `DINT < LINT`, `INT > REAL`, `BYTE <> LWORD`, `DATE_AND_TIME < LDATE_AND_TIME`.
 
-**REQ-CMP-analyzer-010** The analyzer accepts a comparison of an untyped literal with an operand whose category holds it, the literal taking the operand's type: `UDINT > 3`, `REAL < 1`, `LREAL >= 1.5`.
+**REQ-CMP-analyzer-010** The analyzer accepts a comparison of an untyped literal with an operand whose category holds it, the literal taking the operand's type: `UDINT > 3`, `REAL < 1`, `LREAL >= 1.5`, and `WORD <> 16#0055`, since an unsigned integer literal is also a bit-string literal (ADR-0067).
 
-**REQ-CMP-analyzer-011** The analyzer reports P4049 for a comparison of an untyped literal with an operand whose category does not hold it and that does not widen to the literal's default type (REQ-CMP-analyzer-014), as for an assignment: `DINT < 1.5`, `TIME > 0`, and `WORD <> 0` unless `--allow-int-literal-to-bit-string`.
+**REQ-CMP-analyzer-011** The analyzer reports P4049 for a comparison of an untyped literal with an operand whose category does not hold it and that does not widen to the literal's default type (REQ-CMP-analyzer-014), as for an assignment: `DINT < 1.5`, `TIME > 0`, and `WORD <> -1`, whose negation is an integer and not a bit string (ADR-0067).
 
-**REQ-CMP-analyzer-012** A flag that makes one type acceptable as another (`--allow-cross-family-widening`, `--allow-cross-family-conversion`, `--allow-int-literal-to-bit-string`) makes a comparison of the two acceptable: `UDINT = DWORD`, `BYTE < INT` and `WORD <> 0` are accepted in the CODESYS dialect and reported in the default one.
+**REQ-CMP-analyzer-012** A flag that makes one type acceptable as another (`--allow-cross-family-widening`, `--allow-cross-family-conversion`, `--allow-untyped-int-to-bit-string`) makes a comparison of the two acceptable: `UDINT = DWORD`, `BYTE < INT` and `WORD <> TRUNC(r)` are accepted in the CODESYS dialect and reported in the default one.
 
 **REQ-CMP-analyzer-013** The analyzer reports P4049, in every dialect, for a comparison of a `BOOL` with a bit string or an integer and of a number with a string: `w = b` on a `WORD` and a `BOOL`, `b = 1`, `k = s` on a `DINT` and a `STRING`, and `k = 'abc'`.
 

@@ -16,8 +16,14 @@
 //!
 //! An unsigned integer literal written without a prefix has a category of
 //! its own, [`GenericTypeName::UnsignedIntLiteral`], so that it can be told
-//! from an integer whose type its context picks (`ANY_INT`, such as the
-//! result of `TRUNC`). The relation judges the two alike.
+//! from an integer whose width its context picks (`ANY_INT`, such as the
+//! result of `TRUNC`). The relation judges the two alike, except where a bit
+//! string is expected: IEC 61131-3 defines an integer literal as representing
+//! a `BYTE`, `WORD`, `DWORD` or `LWORD` value too, so the literal is accepted
+//! as one in every dialect, while `ANY_INT` is accepted as one only with
+//! `--allow-untyped-int-to-bit-string` (ADR-0067). A bitwise operation on
+//! literals is [`GenericTypeName::UntypedBitString`], a bit string and not an
+//! integer.
 
 use ironplc_dsl::common::*;
 use ironplc_dsl::time::TemporalWidth;
@@ -30,8 +36,9 @@ use ironplc_parser::options::CompilerOptions;
 /// to `GenericTypeName::is_compatible_with`.
 ///
 /// Bare integer literals (ANY_INT) are also accepted where REAL or LREAL
-/// is expected. This is type inference for untyped literals, not implicit
-/// widening of typed expressions (see ADR-0028).
+/// is expected, and an unsigned one where BYTE, WORD, DWORD or LWORD is.
+/// This is type inference for untyped literals, not implicit widening of
+/// typed expressions (see ADR-0028 and ADR-0067).
 pub(crate) fn are_types_compatible(
     expected: &TypeName,
     actual: &TypeName,
@@ -61,11 +68,11 @@ pub(crate) fn are_types_compatible(
             {
                 return true;
             }
-            // Bare integer literals (ANY_INT) to ANY_BIT types (BYTE, WORD, etc.)
-            // requires --allow-int-literal-to-bit-string. This is literal
-            // typing, not widening. See ADR-0031.
-            if options.allow_int_literal_to_bit_string
-                && is_integer_category(&generic)
+            // An unsigned integer literal is a bit-string literal where a
+            // bit string is expected; an integer whose width its context
+            // picks is one only with --allow-untyped-int-to-bit-string. This
+            // is literal typing, not widening. See ADR-0067.
+            if is_bit_string_category(&generic, options)
                 && matches!(
                     elementary,
                     ElementaryTypeName::BYTE
@@ -200,8 +207,8 @@ fn is_compatible_with_generic_param(
 /// In practice `actual` originates from an untyped literal (`ANY_INT` for integer
 /// literals, `ANY_REAL` for real literals) or an unresolved generic function
 /// return. The relation models the IEC 61131-3 generic-type hierarchy plus the
-/// integer-literal-to-real inference from ADR-0028 and the flag-gated
-/// integer-literal-to-bit-string case from ADR-0031.
+/// integer-literal-to-real inference from ADR-0028 and the
+/// integer-literal-to-bit-string inference from ADR-0067.
 fn generic_actual_satisfies(
     actual: &GenericTypeName,
     expected: &GenericTypeName,
@@ -220,11 +227,8 @@ fn generic_actual_satisfies(
         // Integer literals infer as real (ADR-0028).
         AnyReal => is_integer_category(actual) || matches!(actual, AnyReal),
         AnyInt | UnsignedIntLiteral => is_integer_category(actual),
-        // Integer literals to bit-string require their own flag (ADR-0031).
-        AnyBit => {
-            matches!(actual, AnyBit)
-                || (options.allow_int_literal_to_bit_string && is_integer_category(actual))
-        }
+        // Integer literals infer as bit strings (ADR-0067).
+        AnyBit | UntypedBitString => is_bit_string_category(actual, options),
         AnyString => matches!(actual, AnyString),
         AnyDate => matches!(actual, AnyDate),
         AnyDerived => false,
@@ -239,6 +243,21 @@ fn is_integer_category(generic: &GenericTypeName) -> bool {
         generic,
         GenericTypeName::AnyInt | GenericTypeName::UnsignedIntLiteral
     )
+}
+
+/// Returns true for the categories a value of which is accepted where a
+/// `BYTE`, `WORD`, `DWORD` or `LWORD` is expected: a bit string whose width
+/// its context picks, an unsigned integer literal, which IEC 61131-3 lets
+/// stand for one (ADR-0067), and, with `--allow-untyped-int-to-bit-string`,
+/// an integer whose width its context picks.
+fn is_bit_string_category(generic: &GenericTypeName, options: &CompilerOptions) -> bool {
+    match generic {
+        GenericTypeName::AnyBit
+        | GenericTypeName::UntypedBitString
+        | GenericTypeName::UnsignedIntLiteral => true,
+        GenericTypeName::AnyInt => options.allow_untyped_int_to_bit_string,
+        _ => false,
+    }
 }
 
 /// Returns true if the type name is one [`are_types_compatible`] can judge: an

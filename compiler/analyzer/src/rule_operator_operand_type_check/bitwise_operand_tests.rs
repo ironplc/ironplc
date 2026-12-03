@@ -10,8 +10,8 @@ use spec_test_macro::spec_test;
 
 use crate::test_helpers::rule_codes;
 
-/// A program declaring two `BOOL`s, a `BYTE`, a `WORD` and an `LWORD`,
-/// whose body is `body`.
+/// A program declaring two `BOOL`s, a `BYTE`, a `WORD`, an `LWORD` and a
+/// `REAL`, whose body is `body`.
 fn program(body: &str) -> String {
     format!(
         "
@@ -22,6 +22,7 @@ VAR
     y : BYTE;
     w : WORD;
     lw : LWORD;
+    r : REAL;
 END_VAR
     {body}
 END_PROGRAM"
@@ -84,3 +85,31 @@ END_PROGRAM",
     Problem::OperatorOperandTypeMismatch,
     "b AND w"
 );
+
+/// An unsigned integer literal is a bit-string literal where a bit string is
+/// expected (ADR-0067), in every dialect.
+#[spec_test(REQ_ETR_analyzer_016)]
+#[rstest]
+#[case::and("y := y AND 16#0F;")]
+#[case::literal_on_the_left("w := 16#00FF OR w;")]
+#[case::decimal("y := y XOR 15;")]
+#[case::function_form("w := XOR(w, 16#0F0F);")]
+#[case::two_literals("y := 16#0F AND 16#F0;")]
+fn apply_when_untyped_literal_operand_then_ok(#[case] body: &str) {
+    assert!(codes_for(body, &CompilerOptions::default()).is_empty());
+}
+
+/// An integer whose width its context picks is a bit-string operand only
+/// with `--allow-untyped-int-to-bit-string` (ADR-0067).
+#[spec_test(REQ_ETR_analyzer_016)]
+#[test]
+fn apply_when_untyped_int_operand_then_p4049_unless_flag() {
+    let body = "y := y AND TRUNC(r);";
+    let flag = CompilerOptions {
+        allow_untyped_int_to_bit_string: true,
+        ..CompilerOptions::default()
+    };
+
+    assert_eq!(codes_for(body, &CompilerOptions::default()), p4049());
+    assert!(codes_for(body, &flag).is_empty());
+}
