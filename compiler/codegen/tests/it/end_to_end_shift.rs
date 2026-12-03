@@ -215,6 +215,27 @@ END_PROGRAM
     ],
 );
 
+// The result of SHL passed to a function's BYTE input has only the bits of a
+// BYTE when the function reads it.
+e2e_i32!(
+    end_to_end_when_shl_of_byte_passed_to_function_then_bits_above_width_lost,
+    "
+FUNCTION HIGH_NIBBLE : BYTE
+  VAR_INPUT x : BYTE; END_VAR
+  HIGH_NIBBLE := SHR(x, 4);
+END_FUNCTION
+
+PROGRAM main
+  VAR
+    b : BYTE := 16#FF;
+    r : BYTE;
+  END_VAR
+  r := HIGH_NIBBLE(SHL(b, 4));
+END_PROGRAM
+",
+    &[("r", 0x0F)],
+);
+
 // A DWORD or LWORD is as wide as its operation type, so the bits SHL moves
 // above its width are lost without narrowing.
 e2e_i64!(
