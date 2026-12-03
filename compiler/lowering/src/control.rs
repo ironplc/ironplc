@@ -146,7 +146,7 @@ impl Lowering<'_> {
             .types()
             .operation_type(control.ty())
             .ok_or(Unlowered::NotYet)?;
-        let mut from = self.expr(frame, &stmt.from)?;
+        let from = self.expr(frame, &stmt.from)?;
         let to = self.expr(frame, &stmt.to)?;
         let step = match &stmt.step {
             None => Const::integer(1, ty).ok_or_else(|| {
@@ -161,10 +161,7 @@ impl Lowering<'_> {
                 step_constant(&step).ok_or(Unlowered::NotYet)?
             }
         };
-        if let Some(width) = self.program.store_narrowing(control.ty(), &from) {
-            let span = from.span().clone();
-            from = Expr::truncate(width, from, span)?;
-        }
+        let from = self.narrowed(control.ty(), from)?;
         let scope = self.program.open_loop();
         let body = self.statements(&frame.in_loop(&scope), &stmt.body)?;
         let parts = ForParts {
