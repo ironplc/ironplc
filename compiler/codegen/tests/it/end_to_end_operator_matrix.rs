@@ -13,6 +13,8 @@
 //! - division rounds toward zero and `MOD` takes the sign of the dividend;
 //! - a shift takes its count modulo the operation width, and a rotation
 //!   modulo the storage width;
+//! - the result of a shift or `NOT` of a bit string keeps only the bits of
+//!   its type, also where another operation reads it before it is stored;
 //! - a comparison is of the values, signed or unsigned as the type is, and
 //!   with a NaN operand only `<>` holds.
 //!
@@ -121,7 +123,7 @@ const INTEGER_ARITHMETIC: [Operation; 24] = [
 ];
 
 /// What the bit string types compute.
-const BIT_STRING_LOGIC: [Operation; 12] = [
+const BIT_STRING_LOGIC: [Operation; 14] = [
     same("a AND b", |_, [a, b, ..]| a & b),
     same("a OR b", |_, [a, b, ..]| a | b),
     same("a XOR b", |_, [a, b, ..]| a ^ b),
@@ -132,15 +134,26 @@ const BIT_STRING_LOGIC: [Operation; 12] = [
     same("NOT(a)", |_, [a, ..]| !a),
     // A shift is computed at the operation width, so a BYTE shifted left by
     // nine is zero, and its count is taken modulo that width.
-    same("SHL(a, n)", |ty, [a, _, _, n]| {
-        ty.operate(a << n.rem_euclid(ty.operation_bits().into()))
-    }),
+    same("SHL(a, n)", |ty, [a, _, _, n]| shift_left(ty, a, n)),
     same("SHR(a, n)", |ty, [a, _, _, n]| {
         a >> n.rem_euclid(ty.operation_bits().into())
     }),
     same("ROL(a, n)", |ty, [a, _, _, n]| rotate_left(ty, a, n)),
     same("ROR(a, n)", |ty, [a, _, _, n]| rotate_left(ty, a, -n)),
+    // The result of `SHL` or `NOT` has only the bits of its type before
+    // another operation reads it, so a `SHR` brings none of the bits moved
+    // or set above the width back into it.
+    same("SHR(SHL(a, n), 4)", |ty, [a, _, _, n]| {
+        ty.store(shift_left(ty, a, n)) >> 4
+    }),
+    same("SHR(NOT a, 4)", |ty, [a, ..]| ty.store(!a) >> 4),
 ];
+
+/// `value` shifted left by `count` at the operation width of `ty`, the count
+/// taken modulo that width.
+fn shift_left(ty: Scalar, value: i128, count: i128) -> i128 {
+    ty.operate(value << count.rem_euclid(ty.operation_bits().into()))
+}
 
 /// `value` rotated left by `count` within the storage width of `ty`.
 fn rotate_left(ty: Scalar, value: i128, count: i128) -> i128 {

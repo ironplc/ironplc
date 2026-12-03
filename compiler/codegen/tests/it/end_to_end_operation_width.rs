@@ -22,6 +22,16 @@ e2e_i64!(
 );
 
 e2e_i64!(
+    #[spec_test(REQ_IC_codegen_003)]
+    end_to_end_when_shift_of_byte_or_word_assigned_to_lword_then_keeps_its_own_bits,
+    "PROGRAM main
+     VAR b : BYTE := 16#FF; w : WORD := 16#FFFF; shl_b : LWORD; shl_w : LWORD; END_VAR
+     shl_b := SHL(b, 4); shl_w := SHL(w, 4);
+     END_PROGRAM",
+    &[("shl_b", 0xF0), ("shl_w", 0xFFF0)],
+);
+
+e2e_i64!(
     end_to_end_when_not_of_bit_string_assigned_to_lword_then_inverts_its_own_bits,
     "PROGRAM main
      VAR dz : DWORD := 0; b : BYTE := 16#0F; lw : LWORD; lw_form : LWORD; lb : LWORD; END_VAR
