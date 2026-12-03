@@ -16,6 +16,7 @@ mod descriptors;
 mod entries;
 mod limits;
 pub(crate) mod names;
+pub(crate) mod pous;
 mod region;
 pub(crate) mod var_table;
 

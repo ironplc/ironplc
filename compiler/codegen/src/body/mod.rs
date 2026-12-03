@@ -332,7 +332,7 @@ pub(super) fn stored_variable(
     ctx: &CompileContext,
     var: VarId,
 ) -> Option<Named> {
-    crate::layout::declarations::named(lowering, var).filter(|named| ctx.has_slot(named))
+    crate::layout::pous::named(lowering, var).filter(|named| ctx.has_slot(named))
 }
 
 /// The field `field` of an instance of `instance`, when the layout keeps a
@@ -347,7 +347,7 @@ pub(super) fn stored_field(
         .types()
         .fields(instance)?
         .get(field.index() as usize)?;
-    let named = crate::layout::declarations::named_field(instance, field, declared);
+    let named = crate::layout::pous::named_field(instance, field, declared);
     ctx.has_slot(&named).then_some(named)
 }
 
