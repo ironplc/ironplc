@@ -756,15 +756,28 @@ string's header, before them.
 **REQ-LOW-codegen-202** The bytecode backend's prologue of a body sets up,
 for each declaration that starts again on every call, in declaration order,
 and then for a function's or method's result, the storage its layout gives it
-on every call (a string's header, and a structure result's data-region offset
-and the headers of its strings), each followed by the statements at the head
-of the body that store into it, and clears the result slot of a method that
-returns nothing. It leaves out an empty string stored into a whole string
+on every call (a string's header, and a structure's or an array's data-region
+offset and the headers of the strings it holds), each followed by the
+statements at the head of the body that store into it, and clears the result
+slot of a method that returns nothing. Before them, it copies each structure
+or array `VAR_INPUT` of a function or method in from the argument the call
+passes (REQ-LOW-codegen-206). It leaves out an empty string stored into a whole string
 variable, which its header has just emptied. A structure, an array or an
 instance of the body's own that its layout keeps no storage for there
 (REQ-LOW-codegen-165) has its slot cleared in place of the stores into its
 fields or elements. A starting value lowering does not express yet, or a
 store the backend does not emit yet, is not supported yet (P9999).
+
+**REQ-LOW-codegen-206** The bytecode backend gives each structure or array
+`VAR_INPUT`, `VAR` and `VAR_TEMP` of a function or method, and each
+structure or array `VAR_TEMP` of a function block, a run of the data region
+of its own, which is static as the slots of the body's frame are
+([ADR-0046](../adrs/0046-flat-variable-table-for-function-calls.md),
+[ADR-0067](../adrs/0067-a-bodys-structures-and-arrays-have-static-storage.md)).
+Its fields and elements are read and written there. A call passes the data
+offset of a structure or array input's argument in the input's slot, and the
+prologue copies the argument into the input's own run, so a store into the
+input leaves the caller's variable as it was.
 
 **REQ-LOW-lowering-025** The lowered program contains only POUs reachable from
 a program instance, matching what `SemanticContext::reachable` gives codegen
@@ -1336,11 +1349,17 @@ that holds it, to any depth, and the setup block stores their offset in the
 field's slot, so the field's slot holds what an instance's slot holds.
 
 Inside a function, function block or method body, that backend's layout
-keeps no data region for the body's own structures and arrays, and calls no
-instance the body declares. The backend compiles no read inside such a
-variable there, and no call of such an instance. So for a `Copy` to one, it
-stores the source's slot in the destination's, and no program tells that
-from a copy. A field of the
+gives a structure or array `VAR_INPUT`, `VAR` or `VAR_TEMP` of a function or
+method, and a structure or array `VAR_TEMP` of a function block, a data
+region of its own (REQ-LOW-codegen-206), so a `Copy` into or out of one moves
+its bytes, as for a program's variable. It keeps no data region yet for a
+structure or array field of the block, and calls no instance the body
+declares. The backend compiles no read inside such a field there, and no
+call of such an instance. So for a `Copy` to one, it stores the source's slot
+in the destination's, and no program tells that from a copy. A `Copy` from
+such a field into a variable that has a data region of its own, or the field
+passed as a structure or array input, is not supported yet (P9999,
+[issue 2679](https://github.com/ironplc/ironplc/issues/2679)). A field of the
 block that holds an instance is not such a variable: a caller copies from it
 (`g(ob => f)`). A `Copy` from one such field to another, `ob := loc`, copies
 the instance the source holds into the one the destination holds
@@ -2196,10 +2215,10 @@ destination holds the value the same element or field of its source held
 before it, and the source is unchanged. The destination has storage of its
 own: a later store to it leaves the source as it is. A `Copy` of a place to
 itself changes nothing. The bytecode backend does not meet this yet for a
-structure or array field of a function block instance, or for a structure,
-array or function block variable of a function, function block or method
-body other than a field that holds an instance, which no program reads
-inside (see [Statements](#37-statements)).
+structure or array field of a function block instance, or for a function
+block variable of a function, function block or method body other than a
+field that holds an instance, which no program reads inside (see
+[Statements](#37-statements)).
 
 **REQ-LOW-codegen-193** The bytecode backend copies a whole array or
 structure into the one a reference refers to, `p^ := z`, with

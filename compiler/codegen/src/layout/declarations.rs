@@ -239,9 +239,13 @@ impl Layout {
             let frame = frame(lowering, function)?;
             let var_offset = next;
             let mut calling = Calling::default();
+            let mut own = Vec::new();
             for var in frame.variables {
                 let name = named(lowering, var)?;
                 let section = lowering.variables().get(var)?.section();
+                if keeps_own(types, section, held(lowering, var)?) {
+                    own.push((name.stored, held(lowering, var)?, next));
+                }
                 // A `VAR_IN_OUT` refers to its caller's variable.
                 let string = if section == Section::InOut {
                     layout.in_out_params.insert(scope, name.stored, ());
@@ -294,6 +298,7 @@ impl Layout {
                 let entry = entries::structure(ty, result_index, data_offset, scratch_index, slots);
                 layout.struct_vars.insert(scope, name.stored, entry);
             }
+            next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
             let info = UserFunctionInfo {
                 function_id,
                 var_offset,
@@ -322,7 +327,11 @@ impl Layout {
         for (function_id, block) in pous.blocks() {
             let field_var_off = next;
             let scope = ScopeId::Pou(block);
+            let mut own = Vec::new();
             for (name, ty, section) in block_frame(lowering, block)? {
+                if section == Some(Section::Temporary) && keeps_own(types, Section::Temporary, ty) {
+                    own.push((name.stored, ty, next));
+                }
                 layout
                     .debug
                     .local(types, next, function_id, section, &name.name, ty);
@@ -331,6 +340,7 @@ impl Layout {
                 layout.insert(scope, name.stored, next, slot_type(types, ty));
                 next = layout.counter.after(next);
             }
+            next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
             let mut body = BlockLayout {
                 function_id,
                 scope,
@@ -344,8 +354,13 @@ impl Layout {
                 let param_var_off = next;
                 let mut current = next;
                 let mut calling = Calling::default();
+                let mut own = Vec::new();
                 for var in frame.variables {
                     let name = named(lowering, var)?;
+                    let section = lowering.variables().get(var)?.section();
+                    if keeps_own(types, section, held(lowering, var)?) {
+                        own.push((name.stored, held(lowering, var)?, current));
+                    }
                     // A call copies a string argument into the run of the
                     // parameter, a `VAR_IN_OUT`'s too.
                     let held_ty = held(lowering, var)?;
@@ -366,6 +381,7 @@ impl Layout {
                     layout.insert(scope, Stored::Var(result), current, held);
                 }
                 current = layout.counter.after(current);
+                current = layout.insert_frame_storage(&mut storage, scope, own, current)?;
                 // The next method's slots follow this method's own.
                 next = current;
                 let info = UserMethodInfo {
@@ -547,6 +563,40 @@ impl Layout {
         self.insert_storage(storage, scope, name.stored, ty, placed)
     }
 
+    /// Gives each of `aggregates`, a structure or an array of the frame of
+    /// `scope` with its type and slot, a run of the data region of its own,
+    /// its array descriptors and, when it takes one, a scratch slot, from
+    /// `next` on, after the frame's other slots so that a function's
+    /// parameters stay first; and returns the slot after the last scratch
+    /// slot. The run is static: IEC 61131-3 forbids recursion, so a frame
+    /// is never live twice (ADR-0046, ADR-0067).
+    fn insert_frame_storage(
+        &mut self,
+        storage: &mut Storage,
+        scope: ScopeId,
+        aggregates: Vec<(Stored, TypeId, VarIndex)>,
+        mut next: VarIndex,
+    ) -> Option<VarIndex> {
+        let types = storage.region.lowering().types();
+        for (stored, ty, index) in aggregates {
+            let run = storage.region.variable(ty)??;
+            let scratch = if needs_scratch(types, ty) {
+                let scratch = self.counter.slot(usize::from(next.raw()));
+                next = self.counter.after(next);
+                Some(scratch)
+            } else {
+                None
+            };
+            let placed = Placed {
+                index,
+                start: Some(run.start),
+                scratch,
+            };
+            self.insert_storage(storage, scope, stored, ty, placed)?;
+        }
+        Some(next)
+    }
+
     /// Adds the array descriptors of `stored`, of the type `ty`, in `scope`,
     /// which is where `placed` says, and records how it is reached: as a
     /// structure or an array of structures, as an array, and through the
@@ -698,6 +748,41 @@ fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
         Some((target, Nullability::NonNull)) => target,
         Some((_, Nullability::Nullable)) | None => ty,
     })
+}
+
+/// Whether a variable of a function's, method's or function block's frame,
+/// of the section `section` and the type `ty`, has storage of its own in
+/// the data region: a structure or an array, but one of instances, that is
+/// a `VAR_INPUT`, `VAR` or `VAR_TEMP`. A `VAR_IN_OUT` refers to its caller's
+/// variable, and lowering does not lower an aggregate `VAR_OUTPUT` of a
+/// function or method yet.
+fn keeps_own(types: &TypeTable, section: Section, ty: TypeId) -> bool {
+    let aggregate = match types.kind(ty) {
+        Some(TypeKind::Structure { .. }) => true,
+        Some(TypeKind::Array { element, .. }) => !matches!(
+            types.kind(*element),
+            Some(TypeKind::FunctionBlock { .. } | TypeKind::Program { .. })
+        ),
+        Some(
+            TypeKind::Bool
+            | TypeKind::Integer { .. }
+            | TypeKind::BitString { .. }
+            | TypeKind::Real { .. }
+            | TypeKind::Temporal { .. }
+            | TypeKind::Enumeration { .. }
+            | TypeKind::Subrange { .. }
+            | TypeKind::String(_)
+            | TypeKind::FunctionBlock { .. }
+            | TypeKind::Program { .. }
+            | TypeKind::Reference { .. },
+        )
+        | None => false,
+    };
+    aggregate
+        && matches!(
+            section,
+            Section::Input | Section::Local | Section::Temporary
+        )
 }
 
 /// Whether a variable of the type `ty` takes a scratch slot: a structure

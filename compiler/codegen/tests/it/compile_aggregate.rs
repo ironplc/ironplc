@@ -115,10 +115,23 @@ fn compile_when_copy_of_external_lowered_then_compiles(#[case] statement: &str) 
 
 /// A copy that is not a region copy is not emitted from the lowered program,
 /// so it is not supported yet (P9999): an element of an array of structures
-/// that an element of another holds, a block's output as the source, and a
+/// that an element of another holds, a block's output as the source, a
 /// method's own instance into a field of the block that holds one, which has
-/// storage of its own (REQ-LOW-codegen-196).
+/// storage of its own (REQ-LOW-codegen-196), and a structure field of a block
+/// copied into a method's local structure or passed as a structure input,
+/// which has no storage of its own yet to copy from (issue 2679).
 #[rstest]
+#[case::method_local_from_block_field(
+    "FUNCTION_BLOCK B VAR fp : S; END_VAR
+       METHOD M : DINT VAR lp : S; END_VAR lp := fp; M := 1; END_METHOD
+     END_FUNCTION_BLOCK
+     PROGRAM main VAR f : B; k : DINT; END_VAR k := f.M(); END_PROGRAM"
+)]
+#[case::block_field_argument(
+    "FUNCTION F : DINT VAR_INPUT q : S; END_VAR F := 6; END_FUNCTION
+     FUNCTION_BLOCK B VAR_INPUT p : S; END_VAR END_FUNCTION_BLOCK
+     PROGRAM main VAR g : B; r : DINT; END_VAR r := F(q := g.p); END_PROGRAM"
+)]
 #[case::element_of_element_target(
     "TYPE Q : STRUCT ps : ARRAY[1..2] OF S; END_STRUCT; END_TYPE
      PROGRAM main VAR qs : ARRAY[1..2] OF Q; one : S; END_VAR qs[1].ps[2] := one; END_PROGRAM"
@@ -154,9 +167,11 @@ const INNER: &str = "
     END_FUNCTION_BLOCK";
 
 /// A whole structure, array or instance copied between variables of a
-/// function, function block or method body, which this backend's layout
-/// keeps no region for, or from a global, lowers and compiles: the
-/// destination's slot takes the source's. This backend compiles no read
+/// function, function block or method body lowers and compiles. A
+/// function's own structures have a region of their own, which the copy
+/// moves the bytes of (REQ-LOW-codegen-206). For a block's fields and a
+/// method's instances, which this backend's layout keeps no region for, the
+/// destination's slot takes the source's: this backend compiles no read
 /// inside such a variable there, and no call of such an instance, so no
 /// program tells this from a copy (REQ-LOW-codegen-165).
 #[rstest]
@@ -173,12 +188,6 @@ const INNER: &str = "
        x := y;
      END_FUNCTION_BLOCK
      PROGRAM main VAR f : B; END_VAR f(); END_PROGRAM"
-)]
-#[case::method_local_from_field(
-    "FUNCTION_BLOCK B VAR fp : S; END_VAR
-       METHOD M : DINT VAR lp : S; END_VAR lp := fp; M := 1; END_METHOD
-     END_FUNCTION_BLOCK
-     PROGRAM main VAR f : B; k : DINT; END_VAR k := f.M(); END_PROGRAM"
 )]
 #[case::method_instance_locals(
     "FUNCTION_BLOCK B
