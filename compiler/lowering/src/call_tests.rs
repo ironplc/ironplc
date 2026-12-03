@@ -33,6 +33,28 @@ fn lower_statement_when_shift_or_rotate_then_intrinsic_call() {
     );
 }
 
+/// `SHL` of a `BYTE` or `WORD` drops the bits it moves above the width, so
+/// its result is narrowed back to the width at once, before a `SHR` or a store
+/// to a wider place sees it.
+#[test]
+fn lower_statement_when_shl_of_narrow_bit_string_then_truncated() {
+    let outcome = lower(
+        "PROGRAM main VAR b : BYTE; w : WORD; d : DWORD; END_VAR
+            b := SHR(SHL(b, 7), 4);
+            d := SHL(w, 12);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f0 (truncate 8 (call shr_u32 i32u (truncate 8 (call shl_u32 i32u \
+             (read i32u v0^.f0) (const i32s 7))) (const i32s 4)))",
+            "assign v0^.f2 (truncate 16 (call shl_u32 i32u (read i32u v0^.f1) (const i32s 12)))",
+        ]
+    );
+}
+
 /// REQ-LOW-lowering-100: a bit or partial read is the same shift and mask
 /// over a read of its base, whatever the base's shape; a bit is compared
 /// with zero.

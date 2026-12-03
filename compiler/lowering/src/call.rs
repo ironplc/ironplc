@@ -72,7 +72,17 @@ impl Lowering<'_> {
                     .bit_width(typed.ty)
                     .and_then(|width| shift_intrinsic(shift, operated, width))
                     .ok_or(Unlowered::NotYet)?;
-                self.intrinsic_call(frame, expr, intrinsic, &args)
+                let shifted = self.intrinsic_call(frame, expr, intrinsic, &args)?;
+                if shift != BitShift::Shl {
+                    return Ok(shifted);
+                }
+                // `SHL` of a `BYTE` or `WORD` moves bits above its width,
+                // where the standard drops them, so the result is narrowed
+                // back to the width at once, as `NOT`'s is.
+                match self.program.types().narrowed_storage(typed.ty) {
+                    Some(width) => Ok(Expr::truncate(width, shifted, expr.span())?),
+                    None => Ok(shifted),
+                }
             }
             BuiltinFunction::Numeric(function) => self.numeric_call(frame, expr, function, &args),
             BuiltinFunction::Mux => {
