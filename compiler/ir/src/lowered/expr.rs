@@ -9,7 +9,7 @@ use super::in_place::InPlaceCall;
 use super::invariant::broken;
 use super::place::Place;
 use super::scalar::{ScalarType, Signedness};
-use super::stmt::Stmt;
+use super::stmt::{store_narrowing, Stmt};
 use super::types::{NarrowWidth, TypeTable};
 use super::variables::{PouTable, VariableTable};
 
@@ -630,8 +630,9 @@ impl Expr {
 /// parameter's operation type, or a place of the type a `VAR_IN_OUT`,
 /// `VAR_OUTPUT` or method's instance parameter refers to, or of a function
 /// block type that extends it (REQ-LOW-lowering-071, REQ-LOW-lowering-072,
-/// REQ-LOW-lowering-076, REQ-LOW-ir-173), that read places of the program
-/// the tables belong to. Returns the operation
+/// REQ-LOW-lowering-076, REQ-LOW-ir-173), each value narrowed to its
+/// parameter's storage unless it already fits (REQ-LOW-lowering-212), that
+/// read places of the program the tables belong to. Returns the operation
 /// type of the result; `None` for a method without one.
 pub(crate) fn check_user_call(
     constructor: &str,
@@ -675,6 +676,27 @@ pub(crate) fn check_user_call(
             constructor,
             span,
             format!("{pou} takes {params:?}, not {passed:?}"),
+        ));
+    }
+    let unnarrowed = signature
+        .parameters()
+        .iter()
+        .zip(args)
+        .find_map(|(parameter, arg)| {
+            let Arg::Value(value) = arg else {
+                return None;
+            };
+            let ty = variables.get(*parameter)?.ty();
+            store_narrowing(types, ty, value).map(|width| (width, ty))
+        });
+    if let Some((width, ty)) = unnarrowed {
+        return Err(broken(
+            constructor,
+            span,
+            format!(
+                "an argument is not narrowed to the {} bits of {ty}",
+                width.bits()
+            ),
         ));
     }
     if let Some(other) = args.iter().find_map(Arg::program) {

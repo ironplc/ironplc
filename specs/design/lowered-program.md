@@ -1981,6 +1981,24 @@ the reverse.
 structure or function block type is a `Copy`, and an argument for a
 `VAR_IN_OUT` parameter is a `Ref`.
 
+A scalar `VAR_INPUT` of a function or method is a variable of the callee,
+which the call stores its argument in. A value stored narrower than its
+operation width is narrowed to that width (REQ-LOW-lowering-046), and so is
+one passed for an input of such a type: the caller narrows it, unless it
+already fits. `F(i + 1)` of a function declaring `x : INT` passes
+`(truncate 16 (add i32s (read i32s v0) (const i32s 1)))`, and `F(i)` of an
+`INT` `i` passes `(read i32s v0)`. Narrowing in the caller, rather than in
+the callee as it starts, means a parameter never holds a value outside its
+type's range, which a store that reads it assumes (REQ-LOW-lowering-046),
+and leaves a backend nothing to narrow. A function block's input is a field
+of its instance, stored by an assignment before the call, so it is narrowed
+as any store is.
+
+**REQ-LOW-lowering-212** A `Value` argument for a parameter whose type is
+stored narrower than its operation width is a `Truncate` to that width, a
+`Const` within the parameter's range, or a `Read` of a place whose type's
+range lies within it.
+
 A formal call of a function may omit a `VAR_INPUT`, which starts from its
 initial value ([Call Binding](call-binding.md), "Omitted inputs"). The
 analyzer's normal form leaves the input out, and the call still passes an
