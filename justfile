@@ -190,10 +190,12 @@ endtoend-smoke-test compiler-version extension-version extension-name:
   # VS code does have a command line to install an extension, but after
   # many tries, I think it is broken, so instead, just install directly
   # Expands to a folder called "ironplc\extension"
-  # Some versions of Expand-Archive only work with the ZIP file extension
-  Copy-Item -Path "ironplc.vsix" -Destination "ironplc.zip"
-  Expand-Archive ironplc.zip
-  # Move the folder 
+  # Extract with .NET directly, not Expand-Archive. These lines run in Windows
+  # PowerShell 5.1, which inherits PowerShell 7's module path when just is
+  # started from pwsh (as in CI). Expand-Archive then resolves to PowerShell 7's
+  # Archive module, which calls an overload that .NET Framework does not have.
+  Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory("$PWD\ironplc.vsix", "$PWD\ironplc")
+  # Move the folder
   New-Item -ItemType Directory -Force -Path "{{env_var('USERPROFILE')}}\.vscode\extensions\"
   Move-Item ironplc\extension "{{env_var('USERPROFILE')}}\.vscode\extensions\{{extension-name}}-{{extension-version}}"
   Get-ChildItem "{{env_var('USERPROFILE')}}\.vscode\extensions\{{extension-name}}-{{extension-version}}"
