@@ -215,6 +215,25 @@ END_PROGRAM
     ],
 );
 
+// A DWORD or LWORD is as wide as its operation type, so the bits SHL moves
+// above its width are lost without narrowing.
+e2e_i64!(
+    end_to_end_when_shl_of_dword_or_lword_then_bits_above_width_lost,
+    "
+PROGRAM main
+  VAR
+    d : DWORD := 16#89ABCDEF;
+    lw : LWORD := 16#0123456789ABCDEF;
+    d_back : DWORD;
+    lw_back : LWORD;
+  END_VAR
+  d_back := SHR(SHL(d, 28), 24);
+  lw_back := SHR(SHL(lw, 60), 56);
+END_PROGRAM
+",
+    &[("d_back", 0xF0), ("lw_back", 0xF0)],
+);
+
 #[test]
 fn end_to_end_when_shl_with_zero_shift_then_unchanged() {
     let source = "
