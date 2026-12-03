@@ -976,10 +976,9 @@ parser! {
         })
       }
       / type_name:declared_type_name() _ tok(TokenType::Colon) _ init:initialized_structure__without_ambiguous() {
-        DataTypeDeclarationKind::StructureInitialization(StructureInitializationDeclaration {
-          // TODO there is something off with having two type names
+        DataTypeDeclarationKind::StructureInitialization(StructureInitializationTypeDeclaration {
           type_name,
-          elements_init: init.elements_init,
+          init,
         })
       }
     // structure_specification - covered in structure_type_declaration because that avoids

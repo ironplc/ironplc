@@ -51,12 +51,6 @@ impl Declarations {
         let mut declarations = Declarations::default();
         for element in &library.elements {
             match element {
-                // A structure initialization declaration does not name the
-                // type it declares: one the type resolver made from an
-                // alias names the base, and the alias is recorded as one.
-                LibraryElementKind::DataTypeDeclaration(
-                    DataTypeDeclarationKind::StructureInitialization(_),
-                ) => {}
                 LibraryElementKind::DataTypeDeclaration(declaration) => {
                     if let Some(id) = types.id_of(declaration.type_name()) {
                         // A repeated name keeps its first declaration, as the
@@ -290,10 +284,14 @@ impl<'a> Resolver<'a> {
             DataTypeDeclarationKind::Reference(_) => Some(Value::Reference(
                 ReferenceInitialValue::Null(SourceSpan::synthesized()),
             )),
+            DataTypeDeclarationKind::StructureInitialization(declaration) => {
+                let base = self.type_default(self.types.id_of(&declaration.init.type_name)?)?;
+                self.members(base, &place, &declaration.init.elements_init)
+            }
             // An enumeration's default is recorded with its members.
-            DataTypeDeclarationKind::Enumeration(_)
-            | DataTypeDeclarationKind::StructureInitialization(_)
-            | DataTypeDeclarationKind::LateBound(_) => self.implicit(&place),
+            DataTypeDeclarationKind::Enumeration(_) | DataTypeDeclarationKind::LateBound(_) => {
+                self.implicit(&place)
+            }
         }
     }
 

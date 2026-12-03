@@ -673,6 +673,16 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     }
 
     // 2.3.3.1
+    fn visit_structure_initialization_type_declaration(
+        &mut self,
+        node: &StructureInitializationTypeDeclaration,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.visit_type_name(&node.type_name)?;
+        self.write_ws(":");
+        self.visit_structure_initialization_declaration(&node.init)
+    }
+
+    // 2.3.3.1
     fn visit_structure_initialization_declaration(
         &mut self,
         node: &StructureInitializationDeclaration,
