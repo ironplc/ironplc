@@ -6,10 +6,12 @@
 //! The run is static, as the body's slots are, and the prologue sets it up
 //! on every call, so each test calls the body twice and reads back what the
 //! second call left: a value that survived the first call would show there.
+//! The scan tests do the same across scans, beside a variable that keeps
+//! its value, which shows that a value that survived a scan would be seen.
 
 use ironplc_parser::options::CompilerOptions;
 
-use crate::common::{assert_run, assert_run_with};
+use crate::common::{assert_run, assert_run_with, run_scans};
 
 /// The structure the tests declare.
 const TYPES: &str = "
@@ -226,5 +228,116 @@ END_PROGRAM
         ),
         &options,
         &[("r1", 31), ("r2", 32), ("qb", 9)],
+    );
+}
+
+/// Runs `source` with `options` for two scans, and asserts that each of
+/// `names` reads `first` after the first scan and `second` after the second.
+fn assert_two_scans(source: &str, options: &CompilerOptions, expected: &[(&str, i32, i32)]) {
+    run_scans(source, options, |session| {
+        session.scan(0).unwrap();
+        let first: Vec<i32> = expected
+            .iter()
+            .map(|(name, _, _)| session.read_as::<i32>(name))
+            .collect();
+        session.scan(0).unwrap();
+        let second: Vec<i32> = expected
+            .iter()
+            .map(|(name, _, _)| session.read_as::<i32>(name))
+            .collect();
+        let want_first: Vec<i32> = expected.iter().map(|(_, first, _)| *first).collect();
+        let want_second: Vec<i32> = expected.iter().map(|(_, _, second)| *second).collect();
+        assert_eq!(first, want_first, "after the first scan: {expected:?}");
+        assert_eq!(second, want_second, "after the second scan: {expected:?}");
+    });
+}
+
+// Across scans, a program's `VAR_TEMP` structure, with its STRING field, and
+// array, a function's own structure and array, and a block's `VAR_TEMP`
+// structure each start again, while the program's `VAR` structure and the
+// block's `VAR` keep counting.
+#[test]
+fn end_to_end_when_scanned_twice_then_temporaries_start_again_and_variables_keep_counting() {
+    assert_two_scans(
+        &format!(
+            "{TYPES}
+FUNCTION F : DINT
+  VAR l : P := (a := 5); arr : ARRAY[1..2] OF DINT; END_VAR
+  l.a := l.a + 1;
+  arr[2] := arr[2] + 1;
+  F := l.a * 10 + arr[2];
+END_FUNCTION
+
+FUNCTION_BLOCK FB
+  VAR_OUTPUT o : DINT; kept : DINT; END_VAR
+  VAR n : DINT; END_VAR
+  VAR_TEMP t : P; END_VAR
+  t.b := t.b + 1;
+  n := n + 1;
+  o := t.b;
+  kept := n;
+END_FUNCTION_BLOCK
+
+PROGRAM main
+  VAR_TEMP t : TAG; ta : ARRAY[1..2] OF DINT; END_VAR
+  VAR v : P; f : FB; tn : DINT; tl : DINT; tar : DINT; va : DINT; fr : DINT;
+      fo : DINT; fk : DINT; END_VAR
+  t.n := t.n + 1;
+  t.code := CONCAT(t.code, 'x');
+  ta[1] := ta[1] + 1;
+  v.a := v.a + 1;
+  tn := t.n;
+  tl := LEN(t.code);
+  tar := ta[1];
+  va := v.a;
+  fr := F();
+  f();
+  fo := f.o;
+  fk := f.kept;
+END_PROGRAM
+"
+        ),
+        &CompilerOptions::default(),
+        &[
+            ("tn", 1, 1),
+            ("tl", 1, 1),
+            ("tar", 1, 1),
+            ("fr", 61, 61),
+            ("fo", 1, 1),
+            ("va", 1, 2),
+            ("fk", 1, 2),
+        ],
+    );
+}
+
+// Across scans, a method's own structure starts again, while the block's
+// field it counts in keeps counting.
+#[test]
+fn end_to_end_when_method_scanned_twice_then_local_starts_again() {
+    let options = CompilerOptions {
+        allow_fb_inheritance: true,
+        ..CompilerOptions::default()
+    };
+    assert_two_scans(
+        &format!(
+            "{TYPES}
+FUNCTION_BLOCK FB
+  VAR n : DINT; END_VAR
+  METHOD M : DINT
+    VAR l : P; END_VAR
+    l.a := l.a + 1;
+    n := n + 1;
+    M := l.a * 10 + n;
+  END_METHOD
+END_FUNCTION_BLOCK
+
+PROGRAM main
+  VAR f : FB; r : DINT; END_VAR
+  r := f.M();
+END_PROGRAM
+"
+        ),
+        &options,
+        &[("r", 11, 12)],
     );
 }
