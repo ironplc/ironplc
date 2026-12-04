@@ -92,6 +92,7 @@ mod end_to_end_bit_access_nested;
 mod end_to_end_bit_string_literals;
 mod end_to_end_bitstring;
 mod end_to_end_bitwise_width;
+mod end_to_end_body_aggregate_storage;
 mod end_to_end_bool;
 mod end_to_end_call_argument_width;
 mod end_to_end_call_binding;

@@ -54,6 +54,7 @@ use super::place::{
     instance_slot, referenced_by, struct_element, struct_field, variable_name, LoweredSubscript,
 };
 use super::{stored, subscripts_can_emit};
+use crate::access::Named;
 use crate::compile::{CompileContext, DEFAULT_OP_TYPE};
 use crate::compile_array::emit_flat_index;
 use crate::compile_array_struct::ElementRegion;
@@ -244,16 +245,25 @@ pub(super) fn reaches_region(lowering: &Program, ctx: &CompileContext, dst: &Low
 
 /// Whether this backend passes `src` as the structure, array or function
 /// block input of a function or method: a place it keeps as a region, or an
-/// instance it calls as a variable, whose slot holds the data offset of its
-/// fields.
+/// instance it calls as a variable, or a field of one that holds an
+/// instance, whose slot holds the data offset of its fields.
+///
+/// A structure or array field of another instance has no storage of its
+/// own yet, only the offset of what was last stored in it, which the
+/// callee's prologue would copy in, so it is not passed yet (P9999,
+/// issue 2679).
 pub(super) fn reaches_argument(
     lowering: &Program,
     ctx: &CompileContext,
     src: &LoweredPlace,
 ) -> bool {
+    let holds_instance = matches!(
+        lowering.types().kind(src.ty()),
+        Some(TypeKind::FunctionBlock { .. })
+    );
     region(lowering, ctx, src).is_some()
         || instance(lowering, ctx, src).is_some()
-        || instance_slot(lowering, ctx, src).is_some()
+        || (holds_instance && instance_slot(lowering, ctx, src).is_some())
 }
 
 /// Emits the copy into `dst` of the structure or array whose region's offset
@@ -334,24 +344,35 @@ fn region<'l>(
     ctx: &CompileContext,
     place: &'l LoweredPlace,
 ) -> Option<Region<'l>> {
-    let Some(name) = stored(lowering, ctx, place) else {
+    // A whole variable, or what a function's or method's structure result
+    // refers to, `MK^`, which is the structure the body writes.
+    let whole = stored(lowering, ctx, place).or_else(|| variable_name(lowering, ctx, place));
+    let Some(name) = whole else {
         return field_region(lowering, ctx, place).or_else(|| element_region(lowering, ctx, place));
     };
-    let whole = |var_index, desc_index| Region {
+    let (var_index, desc_index) = whole_region(ctx, &name)?;
+    Some(Region {
         start: Start::Slot(var_index),
         desc_index,
-    };
-    if let Some(info) = ctx.struct_var(&name) {
-        return Some(whole(info.var_index, info.desc_index));
+    })
+}
+
+/// The slot of the variable `name`, whose data region holds the whole of
+/// it, and the descriptor that sizes it, when this backend keeps it as a
+/// structure, an array, or an array of structures. A `REF_TO ARRAY`
+/// parameter's slot holds a variable index, not a region, so it has none.
+pub(super) fn whole_region(ctx: &CompileContext, name: &Named) -> Option<(VarIndex, u16)> {
+    if let Some(info) = ctx.struct_var(name) {
+        return Some((info.var_index, info.desc_index));
     }
     // An array of structures: its descriptor covers the whole array, string
     // fields included, so `COPY_REGION` copies it by value, and the target
     // is no alias of the source.
-    if let Some(info) = ctx.struct_array_var(&name) {
-        return Some(whole(info.var_index, info.desc_index));
+    if let Some(info) = ctx.struct_array_var(name) {
+        return Some((info.var_index, info.desc_index));
     }
-    let info = ctx.array_var(&name).filter(|info| !info.is_ref)?;
-    Some(whole(info.var_index, info.desc_index))
+    let info = ctx.array_var(name).filter(|info| !info.is_ref)?;
+    Some((info.var_index, info.desc_index))
 }
 
 /// The data region of `place`, when it is a structure or array field, to any

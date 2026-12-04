@@ -360,7 +360,7 @@ fn compile_program(
     // bodies) determines the `file_id` numbering, which appears in
     // the on-disk container.
     // The lowered program names the POUs and their spans.
-    let pou_spans = crate::layout::declarations::source_spans(program, main)?;
+    let pou_spans = crate::layout::pous::source_spans(program, main)?;
     for span in &pou_spans {
         register_pou_source_file(&mut ctx, span, sources);
     }

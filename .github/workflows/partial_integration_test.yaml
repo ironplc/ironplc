@@ -27,6 +27,39 @@ on:
         type: string
         description: "The identifier for the Visual Studio Code extension"
 
+  # Run the smoke test by itself, from any branch, against an already published
+  # release. The deployment workflow cannot do this from a branch because its
+  # release job is restricted to main. Needs no secrets.
+  workflow_dispatch:
+    inputs:
+      extension-version:
+        required: true
+        type: string
+        description: 'The release version to test with (without the "v" prefix)'
+
+      compiler-version:
+        required: true
+        type: string
+        description: 'The release version to test with (without the "v" prefix)'
+
+      ironplcc-installer-x86_64-windows-filename:
+        required: true
+        type: string
+        default: "ironplcc-x86_64-windows.exe"
+        description: "File name of the IronPLC compiler installer artifact from GitHub releases"
+
+      ironplc-vscode-extension-filename:
+        required: true
+        type: string
+        default: "ironplc-vscode-extension-marketplace.vsix"
+        description: "File name of the VS Code Extension artifact from GitHub releases"
+
+      ironplc-vscode-extension-name:
+        required: true
+        type: string
+        default: "ironplc.ironplc-vscode"
+        description: "The identifier for the Visual Studio Code extension"
+
 permissions:
   contents: read
 

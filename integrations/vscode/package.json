@@ -3,7 +3,7 @@
   "displayName": "IronPLC",
   "publisher": "ironplc",
   "description": "IEC 61131-3 Structured Text language support with real-time error checking, syntax highlighting, and build tools for PLC programs.",
-  "version": "0.256.0",
+  "version": "0.257.0",
   "icon": "images/logo.png",
   "engines": {
     "vscode": "^1.75.0",
@@ -383,7 +383,7 @@
     "c8": "^12.0.0",
     "esbuild": "^0.28.1",
     "eslint": "^10.7.0",
-    "glob": "^14.0.3",
+    "glob": "^14.0.7",
     "mocha": "^12.0.0",
     "ovsx": "^1.0.2",
     "playwright": "^1.52.0",
