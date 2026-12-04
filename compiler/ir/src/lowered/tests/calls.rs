@@ -187,6 +187,41 @@ fn call_when_arguments_do_not_match_function_then_internal_error() {
     }
 }
 
+/// REQ-LOW-lowering-212: a value for a parameter stored narrower than its
+/// operation type is narrowed to the parameter's width or already fits it,
+/// as a value stored to it is (REQ-LOW-lowering-046): a call or a call
+/// statement passing any other value is refused.
+#[test]
+fn call_when_value_for_narrow_parameter_not_narrowed_then_internal_error() {
+    let mut f = fixture();
+    let pou = f.b.push_pou(name("g"));
+    let (narrow, wide) = (f.ty(f.int), f.ty(f.dint));
+    let mut var = |text: &str, ty| f.b.push_variable(name(text), Owner::Pou(pou), ty).unwrap();
+    let (parameter, result) = (var("x", narrow), var("g", wide));
+    f.b.declare_function(pou, vec![parameter], result, &span())
+        .unwrap();
+    let call = |value| f.b.call(pou, vec![Arg::Value(value)], span());
+    let sum = Expr::binary(BinaryOp::Add, int(1), int(2), span()).unwrap();
+
+    assert!(is_internal_error_naming(
+        call(sum.clone()),
+        "ProgramBuilder::call"
+    ));
+    assert!(is_internal_error_naming(
+        f.b.call_stmt(pou, vec![Arg::Value(sum.clone())], span()),
+        "ProgramBuilder::call_stmt"
+    ));
+    assert!(call(f.read(f.dint)).is_err());
+    assert!(call(int(32768)).is_err());
+    let to_byte = Expr::truncate(NarrowWidth::B8, sum.clone(), span()).unwrap();
+    assert!(call(to_byte).is_err());
+
+    let truncated = Expr::truncate(NarrowWidth::B16, sum, span()).unwrap();
+    assert!(call(truncated).is_ok());
+    assert!(call(int(32767)).is_ok());
+    assert!(call(f.read(f.sint)).is_ok());
+}
+
 /// A function's parameters and result are variables it owns, none of them
 /// an aggregate, and it is declared once.
 #[test]

@@ -251,3 +251,31 @@ fn lower_statement_when_method_result_is_aggregate_then_call_statement() {
         ]
     );
 }
+
+/// REQ-LOW-lowering-212: a value passed for a method's input stored
+/// narrower than its operation type is narrowed to the input's storage
+/// unless it already fits, as for a function's input.
+#[test]
+fn lower_statement_when_value_for_narrow_method_input_then_truncated_unless_fits() {
+    let outcome = lower(
+        "FUNCTION_BLOCK B
+         METHOD M : DINT
+           VAR_INPUT x : INT; END_VAR
+           M := x;
+         END_METHOD
+         END_FUNCTION_BLOCK
+         PROGRAM main VAR b : B; i : INT; r : DINT; END_VAR
+           r := b.M(i + 1);
+           r := b.M(x := i);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f2 (call pou2 i32s (ref v0^.f0) \
+             (truncate 16 (add i32s (read i32s v0^.f1) (const i32s 1))))",
+            "assign v0^.f2 (call pou2 i32s (ref v0^.f0) (read i32s v0^.f1))",
+        ]
+    );
+}

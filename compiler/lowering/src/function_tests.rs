@@ -503,3 +503,32 @@ fn lower_program_when_function_structure_input_omitted_then_passes_copy_of_its_i
         ["assign v5.f0 (const i32s 1)", "assign v5.f1 (const i32s 5)"]
     );
 }
+
+/// REQ-LOW-lowering-212: a value passed for an input stored narrower than
+/// its operation type is narrowed to the input's storage unless it already
+/// fits, as a store to the input would be: `i + 1` and `b + 1` are
+/// truncated, and `i`, `b` and constants in range are passed as they are.
+#[test]
+fn lower_statement_when_value_for_narrow_input_then_truncated_unless_fits() {
+    let outcome = lower(
+        "FUNCTION F : DINT VAR_INPUT x : INT; u : USINT; END_VAR
+            F := x + u;
+         END_FUNCTION
+         PROGRAM main VAR i : INT; b : USINT; r : DINT; END_VAR
+            r := F(i + 1, b + 1);
+            r := F(i, b);
+            r := F(-5, 7);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f2 (call pou1 i32s \
+             (truncate 16 (add i32s (read i32s v0^.f0) (const i32s 1))) \
+             (truncate 8 (add i32u (read i32u v0^.f1) (const i32u 1))))",
+            "assign v0^.f2 (call pou1 i32s (read i32s v0^.f0) (read i32u v0^.f1))",
+            "assign v0^.f2 (call pou1 i32s (const i32s -5) (const i32u 7))",
+        ]
+    );
+}

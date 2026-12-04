@@ -121,7 +121,7 @@ pou2 function Twice parameters v6 result v7
   assign v7 (truncate 16 (mul i32s (read i32s v6) (const i32s 2)))
 end
 pou3 program main instance v8
-  assign v8^.f1 (truncate 16 (call pou1 i32s (ref v8^.f0) (call pou2 i32s (read i32s v8^.f1))))
+  assign v8^.f1 (truncate 16 (call pou1 i32s (ref v8^.f0) (truncate 16 (call pou2 i32s (read i32s v8^.f1)))))
   assign v0 (add i32s (read i32s v0) (const i32s 1))
 end
 init

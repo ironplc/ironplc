@@ -11,7 +11,9 @@
 //! (REQ-LOW-lowering-072), and a `VAR_OUTPUT` may be one too. The analyzer
 //! wrote the call in that order, as its normal form
 //! (`specs/design/call-binding.md`), and converted each input to its
-//! parameter's type (ADR-0056).
+//! parameter's type (ADR-0056). A value for an input stored narrower than
+//! its operation type, such as an `INT`, is narrowed to it unless it already
+//! fits, as a store to the input would be (REQ-LOW-lowering-212).
 //!
 //! A method is called as a function is, with a `Ref` to the receiver's place
 //! first, for its instance parameter (REQ-LOW-lowering-076). Its result, if
@@ -414,12 +416,35 @@ impl<'a> Lowering<'a> {
         if !passes {
             return Err(Unlowered::NotYet);
         }
+        let args = self.narrowed_args(pou, args)?;
         Ok(CallArgs {
             pou,
             args,
             temporaries,
             result,
         })
+    }
+
+    /// `args`, one for each parameter of the function or method `pou`, with
+    /// each value narrowed to its parameter's storage unless it already
+    /// fits, as a store to the parameter would be, so the parameter holds a
+    /// value of its type (REQ-LOW-lowering-212).
+    fn narrowed_args(&self, pou: PouId, args: Vec<Arg>) -> Lowered<Vec<Arg>> {
+        let signature = self.program.pous().function(pou).ok_or(Unlowered::NotYet)?;
+        args.into_iter()
+            .zip(signature.parameters())
+            .map(|(arg, parameter)| match arg {
+                Arg::Value(value) => {
+                    let variable = self
+                        .program
+                        .variables()
+                        .get(*parameter)
+                        .ok_or(Unlowered::NotYet)?;
+                    Ok(Arg::Value(self.narrowed(variable.ty(), value)?))
+                }
+                Arg::Str(_) | Arg::Ref(_) | Arg::Copy(_) => Ok(arg),
+            })
+            .collect()
     }
 
     /// The POU of the function or method `body`, declared with its
