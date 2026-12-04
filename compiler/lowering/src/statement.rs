@@ -5,7 +5,7 @@ use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::{
     Assignment, Expr as AstExpr, ExprKind as AstExprKind, StmtKind as AstStmtKind, Variable,
 };
-use ironplc_ir::lowered::{Expr, Place, Stmt, TypeKind};
+use ironplc_ir::lowered::{Expr, Place, Stmt, TypeId, TypeKind};
 
 use crate::variables::BodyFrame;
 use crate::{Lowered, Lowering, Unlowered};
@@ -161,14 +161,25 @@ impl Lowering<'_> {
     pub(crate) fn assign_value(
         &mut self,
         place: Place,
-        mut value: Expr,
+        value: Expr,
         span: SourceSpan,
     ) -> Result<Stmt, Diagnostic> {
-        if let Some(width) = self.program.store_narrowing(place.ty(), &value) {
-            let span = value.span().clone();
-            value = Expr::truncate(width, value, span)?;
-        }
+        let value = self.narrowed(place.ty(), value)?;
         self.program.assign(place, value, span)
+    }
+
+    /// The lowered scalar `value` as a place of type `ty` holds it: narrowed
+    /// to the type's storage, unless the type is not stored narrower than
+    /// its operation type or the value already fits it
+    /// (REQ-LOW-lowering-046).
+    pub(crate) fn narrowed(&self, ty: TypeId, value: Expr) -> Result<Expr, Diagnostic> {
+        match self.program.store_narrowing(ty, &value) {
+            Some(width) => {
+                let span = value.span().clone();
+                Expr::truncate(width, value, span)
+            }
+            None => Ok(value),
+        }
     }
 
     /// Copies the whole of the variable `value`, or of the output of a call
