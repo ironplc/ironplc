@@ -569,7 +569,7 @@ impl Layout {
     /// `next` on, after the frame's other slots so that a function's
     /// parameters stay first; and returns the slot after the last scratch
     /// slot. The run is static: IEC 61131-3 forbids recursion, so a frame
-    /// is never live twice (ADR-0046, ADR-0067).
+    /// is never live twice (ADR-0046, ADR-0068).
     fn insert_frame_storage(
         &mut self,
         storage: &mut Storage,

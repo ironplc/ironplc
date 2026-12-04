@@ -773,7 +773,7 @@ store the backend does not emit yet, is not supported yet (P9999).
 structure or array `VAR_TEMP` of a function block, a run of the data region
 of its own, which is static as the slots of the body's frame are
 ([ADR-0046](../adrs/0046-flat-variable-table-for-function-calls.md),
-[ADR-0067](../adrs/0067-a-bodys-structures-and-arrays-have-static-storage.md)).
+[ADR-0068](../adrs/0068-a-bodys-structures-and-arrays-have-static-storage.md)).
 Its fields and elements are read and written there. A call passes the data
 offset of a structure or array input's argument in the input's slot, and the
 prologue copies the argument into the input's own run, so a store into the

@@ -1,6 +1,6 @@
 //! End-to-end tests for the structures and arrays a function, method or
 //! function block declares for itself, which have a data region of their own
-//! (REQ-LOW-codegen-206, ADR-0067): a function's or method's `VAR_INPUT`,
+//! (REQ-LOW-codegen-206, ADR-0068): a function's or method's `VAR_INPUT`,
 //! `VAR` and `VAR_TEMP`, and a block's `VAR_TEMP`.
 //!
 //! The run is static, as the body's slots are, and the prologue sets it up
