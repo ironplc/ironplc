@@ -9,11 +9,18 @@ use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::textual::{Assignment, ExprType};
 use ironplc_dsl::visitor::Visitor;
 use ironplc_parser::options::{CompilerOptions, Dialect};
+use rstest::rstest;
+use spec_test_macro::spec_test;
 use std::convert::Infallible;
 
 /// Resolves `body` inside a program declaring one variable of each kind the
 /// tests read, under edition 3 (which has `REF`).
 fn resolve(body: &str) -> (Library, SemanticContext) {
+    resolve_with(body, &CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3))
+}
+
+/// Resolves `body` as [`resolve`] does, under `options`.
+fn resolve_with(body: &str, options: &CompilerOptions) -> (Library, SemanticContext) {
     let program = format!(
         "
 TYPE
@@ -31,10 +38,7 @@ END_VAR
 END_PROGRAM
 "
     );
-    parse_and_resolve_types_with_options(
-        &program,
-        &CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3),
-    )
+    parse_and_resolve_types_with_options(&program, options)
 }
 
 /// The `expr_type` of the value of the first assignment in `library`.
@@ -146,6 +150,7 @@ fn apply_when_untyped_based_integer_literal_then_unsigned_int_literal_category()
     );
 }
 
+#[spec_test(REQ_ETR_analyzer_012)]
 #[test]
 fn untyped_integer_category_when_negative_literal_then_any_int() {
     let literal = IntegerLiteral {
@@ -392,5 +397,87 @@ fn apply_when_no_variable_named_like_enumerated_value_then_enumeration_type() {
     assert_eq!(
         Some(concrete(first_assigned_type(&library))),
         context.types().id_of(&TypeName::from("E_State"))
+    );
+}
+
+fn literal(generic: GenericTypeName) -> Option<ExprType> {
+    Some(ExprType::Literal(generic))
+}
+
+#[spec_test(REQ_ETR_analyzer_012)]
+#[rstest]
+#[case::decimal("n := 165;", GenericTypeName::UnsignedIntLiteral)]
+#[case::based("n := 16#A5;", GenericTypeName::UnsignedIntLiteral)]
+#[case::trunc("n := TRUNC(1.5);", GenericTypeName::AnyInt)]
+#[case::bcd_to_int("n := BCD_TO_INT(16#12);", GenericTypeName::AnyInt)]
+fn apply_when_untyped_integer_then_its_category(
+    #[case] body: &str,
+    #[case] expected: GenericTypeName,
+) {
+    let (library, _) = resolve(body);
+
+    assert_eq!(first_assigned_type(&library), literal(expected));
+}
+
+#[spec_test(REQ_ETR_analyzer_013)]
+#[rstest]
+#[case::arithmetic("n := 16#0F + 1;")]
+#[case::negation("n := -5;")]
+#[case::numeric_function("n := ABS(5);")]
+#[case::arithmetic_function("n := ADD(1, 2);")]
+fn apply_when_numeric_operation_on_literals_then_any_int(#[case] body: &str) {
+    let (library, _) = resolve(body);
+
+    assert_eq!(
+        first_assigned_type(&library),
+        literal(GenericTypeName::AnyInt)
+    );
+}
+
+#[spec_test(REQ_ETR_analyzer_014)]
+#[rstest]
+#[case::bitwise("n := 16#0F AND 16#F0;")]
+#[case::not("n := NOT 16#0F;")]
+#[case::bitwise_function("n := XOR(1, 2);")]
+#[case::shift("n := SHL(16#0001, 2);")]
+fn apply_when_bitwise_operation_on_literals_then_untyped_bit_string(#[case] body: &str) {
+    let (library, _) = resolve(body);
+
+    assert_eq!(
+        first_assigned_type(&library),
+        literal(GenericTypeName::UntypedBitString)
+    );
+}
+
+#[spec_test(REQ_ETR_analyzer_014)]
+#[rstest]
+#[case::bitwise("n := 16#0F AND 16#F0;")]
+#[case::not("n := NOT 16#0F;")]
+#[case::bitwise_function("n := XOR(1, 2);")]
+#[case::shift("n := SHL(16#0001, 2);")]
+fn apply_when_bitwise_operation_on_literals_with_untyped_int_flag_then_literal(#[case] body: &str) {
+    let options = CompilerOptions {
+        allow_untyped_int_to_bit_string: true,
+        ..CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3)
+    };
+    let (library, _) = resolve_with(body, &options);
+
+    assert_eq!(
+        first_assigned_type(&library),
+        literal(GenericTypeName::UnsignedIntLiteral)
+    );
+}
+
+#[spec_test(REQ_ETR_analyzer_015)]
+#[rstest]
+#[case::max("n := MAX(1, 2);")]
+#[case::sel("n := SEL(TRUE, 1, 2);")]
+#[case::parentheses("n := (16#A5);")]
+fn apply_when_selection_of_literals_then_unsigned_int_literal(#[case] body: &str) {
+    let (library, _) = resolve(body);
+
+    assert_eq!(
+        first_assigned_type(&library),
+        literal(GenericTypeName::UnsignedIntLiteral)
     );
 }

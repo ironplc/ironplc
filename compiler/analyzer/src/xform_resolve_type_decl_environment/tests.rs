@@ -543,6 +543,40 @@ END_TYPE
 }
 
 #[test]
+fn apply_when_structure_type_initializes_base_then_creates_alias() {
+    let program = "
+TYPE
+Point : STRUCT
+    x : INT := 0;
+END_STRUCT;
+Origin : Point := (x := 1);
+END_TYPE
+    ";
+    let (result, env) = parse_and_apply_with_elementary_types(program);
+    assert!(result.is_ok());
+
+    let base_type = env.get(&TypeName::from("Point")).unwrap();
+    let declared_type = env.get(&TypeName::from("Origin")).unwrap();
+    assert_eq!(base_type.representation, declared_type.representation);
+}
+
+#[test]
+fn apply_when_structure_type_initializes_missing_base_then_error() {
+    let program = "
+TYPE
+Origin : MissingStruct := (x := 1);
+END_TYPE
+    ";
+    let (result, _env) = parse_and_apply_with_elementary_types(program);
+
+    assert!(result.is_err());
+    assert_eq!(
+        Problem::ParentTypeNotDeclared.code(),
+        result.unwrap_err().first().unwrap().code
+    );
+}
+
+#[test]
 fn apply_when_structure_type_alias_missing_base_then_error() {
     let program = "
 TYPE

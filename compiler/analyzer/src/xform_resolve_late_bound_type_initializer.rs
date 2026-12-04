@@ -391,12 +391,15 @@ impl Fold<Diagnostic> for TypeResolver<'_> {
                         TypeDefinitionKind::Interface => Ok(InitialValueAssignmentKind::Interface(
                             InterfaceInitializer { type_name: name },
                         )),
-                        TypeDefinitionKind::Structure => Ok(InitialValueAssignmentKind::Structure(
-                            StructureInitializationDeclaration {
-                                type_name: name,
-                                elements_init: vec![],
-                            },
-                        )),
+                        TypeDefinitionKind::Structure
+                        | TypeDefinitionKind::StructureInitialization => {
+                            Ok(InitialValueAssignmentKind::Structure(
+                                StructureInitializationDeclaration {
+                                    type_name: name,
+                                    elements_init: vec![],
+                                },
+                            ))
+                        }
                         TypeDefinitionKind::String(width, length) => {
                             Ok(InitialValueAssignmentKind::String(StringInitializer {
                                 length: Some(length.clone()),

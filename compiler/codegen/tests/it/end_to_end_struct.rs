@@ -644,3 +644,35 @@ e2e_i32!(
     "TYPE Holder : STRUCT vals : ARRAY[1..3] OF DINT; END_STRUCT; END_TYPE PROGRAM main VAR h : Holder; i : INT; r : DINT; END_VAR FOR i := 1 TO 3 DO h.vals[i] := 5; END_FOR; r := h.vals[3]; END_PROGRAM",
     &[("r", 5)],
 );
+
+// --- Structure type declared from another structure type (issue 1822) ---
+
+// A variable of the declared type starts with the element values the
+// declaration gives, and with the base's defaults for the other elements.
+e2e_i32!(
+    end_to_end_when_struct_type_initializes_base_then_variable_has_declared_defaults,
+    "TYPE S : STRUCT a : DINT := 1; b : DINT := 2; END_STRUCT; S2 : S := (a := 30); END_TYPE PROGRAM main VAR x : S2; ra : DINT; rb : DINT; END_VAR ra := x.a; rb := x.b; END_PROGRAM",
+    &[("ra", 30), ("rb", 2)],
+);
+
+// The declared type may come before the structure it initializes.
+e2e_i32!(
+    end_to_end_when_struct_type_initialization_before_base_then_variable_has_declared_defaults,
+    "TYPE S2 : S := (a := 30); S : STRUCT a : DINT; END_STRUCT; END_TYPE PROGRAM main VAR x : S2; ra : DINT; END_VAR ra := x.a; END_PROGRAM",
+    &[("ra", 30)],
+);
+
+// A variable initializer replaces the declared type's element value.
+e2e_i32!(
+    end_to_end_when_struct_type_initialization_variable_initialized_then_variable_value_wins,
+    "TYPE S : STRUCT a : DINT; END_STRUCT; S2 : S := (a := 30); END_TYPE PROGRAM main VAR x : S2 := (a := 5); ra : DINT; END_VAR ra := x.a; END_PROGRAM",
+    &[("ra", 5)],
+);
+
+// A structure type that names another without an initializer has the
+// base's fields and defaults.
+e2e_i32!(
+    end_to_end_when_struct_type_alias_then_variable_has_base_defaults,
+    "TYPE S : STRUCT a : DINT := 7; END_STRUCT; S2 : S; END_TYPE PROGRAM main VAR x : S2; ra : DINT; END_VAR ra := x.a; END_PROGRAM",
+    &[("ra", 7)],
+);

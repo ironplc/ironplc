@@ -146,10 +146,12 @@ impl RuleCaseSelectorType<'_> {
                 Some(value_type::describe(self.type_environment, *id))
             }
             // An untyped real literal is a real whatever type its context
-            // would give it, and a `CASE` has no real type to give it.
-            ExprType::Literal(GenericTypeName::AnyReal) => {
-                Some(GenericTypeName::AnyReal.as_str().to_string())
-            }
+            // would give it, and a `CASE` has no real type to give it; a
+            // bitwise operation on literals is a bit string, which a `CASE`
+            // does not select on either.
+            ExprType::Literal(
+                generic @ (GenericTypeName::AnyReal | GenericTypeName::UntypedBitString),
+            ) => Some(generic.as_str().to_string()),
             // An untyped integer literal is `ANY_INT`, which a `CASE`
             // selects on; the other categories are not a literal's.
             ExprType::Literal(_) | ExprType::Null | ExprType::Error => None,

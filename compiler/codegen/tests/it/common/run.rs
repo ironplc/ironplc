@@ -16,12 +16,12 @@ use super::session::Session;
 use super::value::Value;
 
 /// Options for programs that use bit strings the way CODESYS and TwinCAT do: an
-/// untyped integer literal assigned to a `BYTE`/`WORD`/`DWORD`/`LWORD`
-/// (ADR-0031) and arithmetic on a bit string (ADR-0053). The strict default
-/// rejects both.
+/// integer whose width its context decides, such as `TRUNC(r)`, assigned to a
+/// `BYTE`/`WORD`/`DWORD`/`LWORD` (ADR-0067) and arithmetic on a bit string
+/// (ADR-0053). The strict default rejects both.
 pub fn bit_string_options() -> CompilerOptions {
     CompilerOptions {
-        allow_int_literal_to_bit_string: true,
+        allow_untyped_int_to_bit_string: true,
         allow_bit_string_arithmetic: true,
         ..CompilerOptions::default()
     }

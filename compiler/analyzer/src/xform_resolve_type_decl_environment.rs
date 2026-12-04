@@ -74,9 +74,12 @@ impl TypeEnvironment {
                 )),
                 SemanticType::Structure { fields: _ } => {
                     Ok(DataTypeDeclarationKind::StructureInitialization(
-                        StructureInitializationDeclaration {
-                            type_name: node.base_type_name,
-                            elements_init: vec![],
+                        StructureInitializationTypeDeclaration {
+                            type_name: node.data_type_name,
+                            init: StructureInitializationDeclaration {
+                                type_name: node.base_type_name,
+                                elements_init: vec![],
+                            },
                         },
                     ))
                 }
@@ -330,6 +333,16 @@ impl Fold<Diagnostic> for TypeEnvironment {
         Ok(node)
     }
 
+    fn fold_structure_initialization_type_declaration(
+        &mut self,
+        node: StructureInitializationTypeDeclaration,
+    ) -> Result<StructureInitializationTypeDeclaration, Diagnostic> {
+        // The declared type has the fields of its base; the element values
+        // it gives are defaults, which the initial value resolver applies.
+        insert_alias_of_known(self, &node.type_name, &node.init.type_name)?;
+        Ok(node)
+    }
+
     fn fold_subrange_declaration(
         &mut self,
         node: SubrangeDeclaration,
@@ -431,27 +444,9 @@ impl Fold<Diagnostic> for TypeEnvironment {
         // we need to handle folding of late bound at declaration kind level
         // because this will change the type of the declaration.
         match node {
-            DataTypeDeclarationKind::LateBound(ref lb) => {
-                // For structure aliases, we need to insert the alias directly here
-                // because StructureInitializationDeclaration doesn't have a field
-                // for the new type name being declared.
-                let existing = self.get(&lb.base_type_name);
-                if let Some(existing) = existing {
-                    if matches!(existing.representation, SemanticType::Structure { .. }) {
-                        // Insert the alias directly and return the transformed declaration
-                        self.insert_alias(&lb.data_type_name, &lb.base_type_name)?;
-                        return Ok(DataTypeDeclarationKind::StructureInitialization(
-                            StructureInitializationDeclaration {
-                                type_name: lb.base_type_name.clone(),
-                                elements_init: vec![],
-                            },
-                        ));
-                    }
-                }
-                // For non-structure types, use the existing transform mechanism
-                let result = self.transform_late_bound_declaration(lb.clone())?;
-                let result = result.recurse_fold(self)?;
-                Ok(result)
+            DataTypeDeclarationKind::LateBound(lb) => {
+                let result = self.transform_late_bound_declaration(lb)?;
+                result.recurse_fold(self)
             }
             _ => node.recurse_fold(self),
         }

@@ -284,6 +284,7 @@ END_PROGRAM"
     #[case::integer_literal_real("REAL", "a < 1")]
     #[case::real_literal_real("LREAL", "a >= 1.5")]
     #[case::literals("DINT", "1 < 2")]
+    #[case::integer_literal_bit_string("WORD", "a <> 16#0055")]
     fn apply_when_literal_of_operand_category_then_ok(#[case] left: &str, #[case] expr: &str) {
         assert_ok(&check(&program(left, "BOOL", expr)));
     }
@@ -292,7 +293,7 @@ END_PROGRAM"
     #[rstest]
     #[case::real_literal_integer("DINT", "a < 1.5")]
     #[case::integer_literal_time("TIME", "a > 0")]
-    #[case::integer_literal_bit_string("WORD", "a <> 0")]
+    #[case::negated_literal_bit_string("WORD", "a <> -1")]
     fn apply_when_literal_outside_operand_category_then_p4049(
         #[case] left: &str,
         #[case] expr: &str,
@@ -304,7 +305,7 @@ END_PROGRAM"
     #[rstest]
     #[case::conversion("UDINT", "DWORD", "a = b")]
     #[case::widening("BYTE", "INT", "a < b")]
-    #[case::integer_literal_bit_string("WORD", "BOOL", "a <> 0")]
+    #[case::untyped_integer_bit_string("WORD", "REAL", "a <> TRUNC(b)")]
     fn apply_when_dialect_allows_conversion_then_ok(
         #[case] left: &str,
         #[case] right: &str,

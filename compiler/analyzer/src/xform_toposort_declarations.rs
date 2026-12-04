@@ -378,6 +378,23 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
         res
     }
 
+    fn visit_structure_initialization_type_declaration(
+        &mut self,
+        node: &StructureInitializationTypeDeclaration,
+    ) -> Result<Self::Value, Diagnostic> {
+        // The declared type depends on the structure it initializes.
+        let this = self.declarations.add_node(&node.type_name.id);
+        let depends_on = self.declarations.add_node(&node.init.type_name.id);
+        self.declarations.graph.add_edge(depends_on, this, ());
+
+        // The element values belong to the declared type, so they are
+        // visited in its context rather than in that of the base.
+        self.current_from = Some(node.type_name.id.clone());
+        let res = node.init.recurse_visit(self);
+        self.current_from = None;
+        res
+    }
+
     fn visit_structure_initialization_declaration(
         &mut self,
         node: &StructureInitializationDeclaration,
@@ -1055,6 +1072,7 @@ END_TYPE";
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
         let decl = cast!(decl, DataTypeDeclarationKind::StructureInitialization);
         assert_eq!(decl.type_name, TypeName::from("INIT_STRUCT"));
+        assert_eq!(decl.init.type_name, TypeName::from("MY_STRUCT"));
     }
 
     #[test]

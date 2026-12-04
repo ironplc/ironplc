@@ -188,9 +188,9 @@ END_VAR
 END_FUNCTION_BLOCK",
     "INT"
 )]
-// In 5 + 10, both are untyped unsigned literals, so the result has their
-// category.
-#[case::binary_op_two_literals_resolves_unsigned_int_literal(
+// In 5 + 10, both are untyped literals, and an arithmetic operation computes
+// an integer (ADR-0067), so the result is ANY_INT.
+#[case::binary_op_two_literals_resolves_any_int(
     "
 FUNCTION_BLOCK FB_TEST
 VAR
@@ -198,7 +198,7 @@ VAR
 END_VAR
     result := 5 + 10;
 END_FUNCTION_BLOCK",
-    "UNSIGNED INTEGER LITERAL"
+    "ANY_INT"
 )]
 #[case::real_literal_without_type_resolves_any_real(
     "

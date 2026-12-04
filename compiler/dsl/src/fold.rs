@@ -163,6 +163,9 @@ pub trait Fold<E> {
     dispatch!(StructureElementDeclaration);
 
     // 2.3.3.1
+    dispatch!(StructureInitializationTypeDeclaration);
+
+    // 2.3.3.1
     dispatch!(StructureInitializationDeclaration);
 
     // 2.3.3.1

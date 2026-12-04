@@ -152,7 +152,7 @@ The pass records, for each call, the conversion of every input of the function's
 
 **REQ-IC-analyzer-089** A call to `TRUNC`, `BCD_TO_INT` or `SIZEOF` in a context that is not an integer type takes `DINT` and is converted to the context's type, wherever the context is: in `x := TRUNC(r)` on a `REAL`, in `TRUNC(r) < r`, in `TRUNC(r) * r` and as an argument to a `REAL` parameter, the `DINT` is converted to `REAL`.
 
-`BCD_TO_INT` decodes the bit string it is given, at that bit string's width. A dialect may let an untyped integer literal stand for a bit string (`--allow-int-literal-to-bit-string`), and the literal is then the bit string as wide as `DINT`, the type it defaults to (ADR-0028). That is the width the code generator decoded such a literal at before the pass recorded it.
+`BCD_TO_INT` decodes the bit string it is given, at that bit string's width. An untyped integer literal stands for a bit string (ADR-0067), and is then the bit string as wide as `DINT`, the type it defaults to (ADR-0028). That is the width the code generator decoded such a literal at before the pass recorded it.
 
 **REQ-IC-analyzer-118** An untyped integer literal given to `BCD_TO_INT` takes `DWORD`: `BCD_TO_INT(16#12)` and `BCD_TO_INT(18)` decode the `DWORD` 16#12.
 

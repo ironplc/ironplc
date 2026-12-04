@@ -119,9 +119,9 @@ on each expression from its operands' types:
 | Untyped literal (`5`, `16#A5`, `1.5`) | `Literal(UnsignedIntLiteral)` for an unsigned integer literal, which is judged and shown as `ANY_INT`; `Literal(ANY_INT)` for a signed one; `Literal(ANY_REAL)` for a real |
 | Typed literal, string, time, boolean | the elementary type |
 | Variable | its declaration's `type_id`; an element or field, the element's or field's type; an element of a reference to an array, the referenced array's element type |
-| Arithmetic operator | the result of the overload that applies (see [Arithmetic Operator Overloads](arithmetic-operator-overloads.md)), else the concrete operand's type |
-| Unary operator, parenthesised expression | the operand's type |
-| `AND`, `OR`, `XOR`, `AND_THEN`, `OR_ELSE` | the concrete operand's type |
+| Arithmetic operator | the result of the overload that applies (see [Arithmetic Operator Overloads](arithmetic-operator-overloads.md)), else the concrete operand's type; of untyped integer literals, `ANY_INT` (see *Untyped integer literals*) |
+| Unary operator, parenthesised expression | the operand's type; a negation or `NOT` of an untyped integer literal, see *Untyped integer literals* |
+| `AND`, `OR`, `XOR`, `AND_THEN`, `OR_ELSE` | the concrete operand's type; of untyped integer literals, see *Untyped integer literals* |
 | Comparison | `BOOL`; the operands compare at the type one widens to (see [Comparison Operand Type](comparison-operand-type.md)) |
 | Function call | the overload's result, else the declared return type, else for a generic return type the argument bound to it |
 | Enumerated value | its enumeration, when qualified |
@@ -129,6 +129,44 @@ on each expression from its operands' types:
 | Dereference | the referenced type (`TypeEnvironment::referenced_type`) |
 | `NULL` | `Null` |
 | Implicit conversion | the type it converts to, recorded when the node is inserted |
+
+### Untyped integer literals
+
+IEC 61131-3 defines an integer literal as one that represents a value of an
+integer type or of `BOOL`, `BYTE`, `WORD`, `DWORD` or `LWORD` (IEC
+61131-3:2003 §1.3.43), and its grammar lets the same unprefixed text be a
+`bit_string_literal` as well as an `integer_literal` (Annex B.1.2.1), so an
+unsigned integer literal written without a prefix stands for a bit string
+where its context expects one (ADR-0067). An integer whose width its context
+picks, such as the result of `TRUNC`, is not a literal and does not. The two
+have different categories, so the relation can tell them apart:
+`UnsignedIntLiteral` (shown as `ANY_INT`) for the literal and `ANY_INT` for
+the integer.
+
+An operation whose result takes its type from untyped literal operands
+computes a value of the category it is declared on, and the literals stand
+for the part of that category they can be: an arithmetic operation, a
+negation or a numeric function (`ABS`) computes an integer, `ANY_INT`; a
+bitwise operation, a shift or a rotation computes a bit string,
+`UntypedBitString` (shown as `ANY_BIT`), which a `BYTE`, `WORD`, `DWORD` or
+`LWORD` accepts and an integer or `BOOL` does not; a selection (`SEL`, `MUX`,
+`MAX`, `MIN`, `LIMIT`, `MOVE`) or parentheses leave the literals a literal.
+`ABS` of a literal is replaced by the literal's absolute value after
+resolution, and the constant keeps the call's type. With
+`--allow-untyped-int-to-bit-string`, which the CODESYS, TwinCAT and RuSTy
+dialects enable, `ANY_INT` is accepted where a bit string is expected, and a
+bitwise operation on literals stays `UnsignedIntLiteral`, so it may also be
+stored in an integer, as those dialects accept.
+
+**REQ-ETR-analyzer-012** An unsigned integer literal written without a type prefix is `UnsignedIntLiteral`, decimal or based: `165` and `16#A5`. A negative integer literal, and a call to `TRUNC`, `BCD_TO_INT` or `SIZEOF`, are `ANY_INT`.
+
+**REQ-ETR-analyzer-013** An arithmetic operation, a negation or a numeric function whose result takes its type from untyped integer literals is `ANY_INT`: `16#0F + 1`, `-5`, `ABS(5)` and `ADD(1, 2)`.
+
+**REQ-ETR-analyzer-014** A bitwise operation, a shift or a rotation whose result takes its type from untyped integer literals is `UntypedBitString`: `16#0F AND 16#F0`, `NOT 16#0F`, `XOR(1, 2)` and `SHL(16#0001, 2)`; with `--allow-untyped-int-to-bit-string` each is `UnsignedIntLiteral`.
+
+**REQ-ETR-analyzer-015** A selection or a parenthesised expression of untyped integer literals is `UnsignedIntLiteral`: `MAX(1, 2)`, `SEL(TRUE, 1, 2)` and `(16#A5)`.
+
+**REQ-ETR-analyzer-016** An `UnsignedIntLiteral` or `UntypedBitString` value is accepted where a `BYTE`, `WORD`, `DWORD` or `LWORD` is expected in every dialect, and an `ANY_INT` value there only with `--allow-untyped-int-to-bit-string`; an `UntypedBitString` value is not accepted where an integer or `BOOL` is: `ob := 16#A5`, `ob := 165` and `ob := 16#0F AND 16#F0` on a `BYTE` are accepted, `w := TRUNC(r)` and `ob := 16#0F + 1` report P4027 and P4035 without the flag and are accepted with it, and `i := 16#0F AND 16#F0` on an `INT` and `x := 16#0F AND 16#F0` on a `BOOL` report P4035.
 
 A variable reference is typed by one walk, by type id
 (`variable_type::type_id`): the variable's declared type, then

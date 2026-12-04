@@ -886,6 +886,22 @@ fn apply_when_standard_function_argument_then_checked_by_parameter_type(
 #[case::alias_real("R : REAL := 1.0E300;", REAL)]
 #[case::alias_in_range("Small : USINT := 255;", OK)]
 #[case::array_type("A : ARRAY[1..2] OF USINT := [2(300)];", OVERFLOW)]
+#[case::struct_initialization_integer(
+    "S : STRUCT f : USINT; END_STRUCT;\nS2 : S := (f := 300);",
+    OVERFLOW
+)]
+#[case::struct_initialization_real(
+    "S : STRUCT f : REAL; END_STRUCT;\nS2 : S := (f := 1.0E300);",
+    REAL
+)]
+#[case::struct_initialization_in_range(
+    "S : STRUCT f : USINT; END_STRUCT;\nS2 : S := (f := 255);",
+    OK
+)]
+#[case::struct_initialization_before_base(
+    "S2 : S := (f := 300);\nS : STRUCT f : USINT; END_STRUCT;",
+    OVERFLOW
+)]
 fn apply_when_type_default_out_of_range_then_err(
     #[case] declarations: &str,
     #[case] expected: &[Problem],
