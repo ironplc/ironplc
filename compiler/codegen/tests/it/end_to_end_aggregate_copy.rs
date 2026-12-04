@@ -356,12 +356,5 @@ END_PROGRAM
     &[("ra", 5), ("rg", 99)],
 );
 
-// Copies inside a FUNCTION, FUNCTION_BLOCK or METHOD body are not covered
-// here, because no aggregate can be declared as a POU local yet. Both kinds
-// fail before any copy is involved: a plain `a[1] := 5` on a function-local
-// array reports `Unsupported array element type` (compile_array.rs) and a
-// plain `b.x := 5` on a function-local structure reports
-// `Variable 'b' is not a structure` (compile_struct.rs). Only PROGRAM
-// variables and globals are registered as aggregates today, so those are
-// what the tests above exercise. When POU-local aggregates land, this file
-// is where their copies belong.
+// Copies of the structures and arrays a FUNCTION, FUNCTION_BLOCK or METHOD
+// declares for itself are in `end_to_end_body_aggregate_storage.rs`.

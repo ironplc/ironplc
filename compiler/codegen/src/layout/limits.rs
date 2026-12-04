@@ -11,7 +11,7 @@ use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
 
-use super::declarations::{block_frame, copy_slots, frame, globals, instance_type, Pous};
+use super::pous::{block_frame, copy_slots, frame, globals, instance_type, Pous};
 use super::region::{elements, slots};
 use crate::compile::MAX_DATA_REGION_SLOTS;
 

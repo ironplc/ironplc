@@ -9,7 +9,7 @@ use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{FieldIdx, PouId, Section, TypeId, TypeKind, VarId};
 
-use super::declarations::{copy_slots, instance_type};
+use super::pous::{copy_slots, instance_type};
 use super::region::Run;
 use crate::body::slot_type;
 use crate::compile::{

@@ -5,11 +5,14 @@
 //! prologue that store its starting value.
 //!
 //! The setup is a string's header, which empties the string, and a
-//! structure result's data-region offset and the headers of the strings it
-//! holds. A program's `VAR_TEMP` that is an aggregate keeps the setup `init`
-//! gives it. A structure, an array or an instance of a function's or
-//! method's own has no storage of its own in this layout, so its slot is
-//! cleared instead ([`unstored`]).
+//! structure's or an array's data-region offset and the headers of the
+//! strings it holds: a function's or method's structure or array `VAR`,
+//! `VAR_TEMP` or result, a block's structure or array `VAR_TEMP`, and a
+//! program's. An instance a function block or method declares has no storage
+//! of its own in this layout, so its slot is cleared instead ([`unstored`]).
+//!
+//! Before them, each structure or array `VAR_INPUT` of a function or method
+//! is copied in from the argument the call passes (REQ-LOW-codegen-206).
 //!
 //! The prologue runs over whatever the last call left, so every store is
 //! emitted, whatever its value, but an empty string's into a whole string
@@ -27,7 +30,7 @@ use ironplc_ir::{Diagnostic, Label};
 use crate::access::{Named, Stored};
 use crate::compile::CompileContext;
 use crate::emit::Emitter;
-use crate::layout::declarations::named;
+use crate::layout::pous::named;
 
 /// Whether the current body has a prologue: a program or a function block
 /// has one only when it declares a `VAR_TEMP`.
@@ -80,8 +83,6 @@ fn restarting(lowering: &Program, pou: PouId) -> Option<Vec<Named>> {
 /// starting value.
 struct Declared<'l> {
     name: Named,
-    /// Whether it is a function's or method's result.
-    result: bool,
     /// The type of what it declares, as its stores reach it; `None` when
     /// nothing is stored into it.
     ty: Option<TypeId>,
@@ -97,6 +98,10 @@ fn emit(
     ctx: &mut CompileContext,
     lowering: &Program,
 ) -> Result<(), Diagnostic> {
+    let pou = super::current_pou(ctx).ok_or_else(Diagnostic::internal_error)?;
+    for input in copied_in(lowering, ctx, pou).ok_or_else(Diagnostic::internal_error)? {
+        emit_copy_in(emitter, ctx, lowering, &input)?;
+    }
     for declared in planned(lowering, ctx)? {
         set_up(emitter, ctx, lowering, &declared)?;
         let stores: Vec<Stmt> = declared.stores.into_iter().cloned().collect();
@@ -105,9 +110,10 @@ fn emit(
     Ok(())
 }
 
-/// Sets up the storage of `declared`: a string's header, a structure
-/// result's offset and string headers, and the slot of an aggregate this
-/// layout keeps no storage for, cleared.
+/// Sets up the storage of `declared`: a structure's or an array's
+/// data-region offset and the headers of the strings it holds, a string's
+/// header, and the slot of an aggregate this layout keeps no storage for,
+/// cleared.
 fn set_up(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
@@ -121,6 +127,16 @@ fn set_up(
         emitter.emit_store_var_i32(var_index);
         return Ok(());
     }
+    // A structure or an array is set up whether or not anything is stored
+    // into it, so that its slot holds the offset of its own run.
+    if super::aggregate::whole_region(ctx, &declared.name).is_some() {
+        return crate::compile_setup::set_up_storage(
+            emitter,
+            ctx,
+            lowering.types(),
+            &declared.name,
+        );
+    }
     let Some(ty) = declared.ty else {
         return Ok(());
     };
@@ -128,17 +144,6 @@ fn set_up(
         Some(TypeKind::String(_)) => {
             if let Some(info) = ctx.string_var(&declared.name) {
                 emitter.emit_str_init(info.data_offset, info.max_length, info.char_width);
-            }
-        }
-        Some(TypeKind::Structure { .. }) if declared.result => {
-            if let Some(info) = ctx.struct_var(&declared.name).cloned() {
-                crate::compile_struct_init::set_up_struct_variable(
-                    emitter,
-                    ctx,
-                    lowering.types(),
-                    &info,
-                    &declared.name.span(),
-                )?;
             }
         }
         Some(
@@ -160,6 +165,47 @@ fn set_up(
     Ok(())
 }
 
+/// The `VAR_INPUT`s of `pou` that this layout gives storage of their own,
+/// a structure or an array, in declaration order: a call passes the data
+/// offset of its argument in the input's slot, and the prologue copies the
+/// argument in ([`emit_copy_in`]).
+fn copied_in(lowering: &Program, ctx: &CompileContext, pou: PouId) -> Option<Vec<Named>> {
+    let variables = lowering.variables();
+    let mut inputs = Vec::new();
+    for declaration in lowering.declarations(pou)? {
+        let Declaration::Variable(var) = declaration else {
+            continue;
+        };
+        if variables.get(*var)?.section() != Section::Input {
+            continue;
+        }
+        let name = named(lowering, *var)?;
+        if super::aggregate::whole_region(ctx, &name).is_some() {
+            inputs.push(name);
+        }
+    }
+    Some(inputs)
+}
+
+/// Copies the argument of the structure or array input `input` into the
+/// input's own storage: the data offset the call left in the input's slot,
+/// then the setup of the input's storage, which puts the offset of its own
+/// run in the slot, then `COPY_REGION` into it. So the body works on a copy
+/// and leaves the caller's variable as it was (REQ-LOW-codegen-165).
+fn emit_copy_in(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    lowering: &Program,
+    input: &Named,
+) -> Result<(), Diagnostic> {
+    let (var_index, desc_index) =
+        super::aggregate::whole_region(ctx, input).ok_or_else(Diagnostic::internal_error)?;
+    emitter.emit_load_var_i32(var_index);
+    crate::compile_setup::set_up_storage(emitter, ctx, lowering.types(), input)?;
+    emitter.emit_copy_region(var_index, desc_index, desc_index);
+    Ok(())
+}
+
 /// The declarations of the prologue of the current body, in declaration
 /// order, then the result, each with its stores; P9999 at a store this
 /// backend does not emit yet.
@@ -178,11 +224,9 @@ fn planned<'l>(
     };
     let mut planned: Vec<Declared> = restarting
         .into_iter()
-        .map(|name| (name, false))
-        .chain(result.map(|result| (result, true)))
-        .map(|(name, result)| Declared {
+        .chain(result)
+        .map(|name| Declared {
             name,
-            result,
             ty: None,
             cleared: false,
             stores: Vec::new(),
