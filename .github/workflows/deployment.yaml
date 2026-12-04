@@ -21,6 +21,12 @@ on:
         type: boolean
         description: 'If set, run as a dry run and do not create the release artifacts'
         default: true
+      # Read by the end to end test jobs as
+      # `inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version`.
+      # The override must come first: the release job always computes the next
+      # version, even in a dry run, so `needs.release.outputs.version` is never
+      # empty. It applies to dry runs only, so a real release always tests the
+      # version it publishes.
       dryrun-test-version-override:
         type: string
         description: 'If set, provide a version number for end to end tests (instead of creating a new version for testing)'
@@ -97,8 +103,8 @@ jobs:
     uses: ./.github/workflows/partial_integration_test.yaml
     if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
     with:
-      extension-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override }}
-      compiler-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override  }}
+      extension-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
       ironplcc-installer-x86_64-windows-filename: "ironplcc-x86_64-windows.exe"
       # Smoke test the Visual Studio Marketplace build: it is the channel most
       # users install from, and its extension ID (ironplc.ironplc-vscode)
@@ -120,7 +126,7 @@ jobs:
     uses: ./.github/workflows/partial_install_script_test.yaml
     if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
     with:
-      compiler-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override }}
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
 
   opencode-e2e-test:
     name: OpenCode Integration E2E Test
@@ -131,7 +137,7 @@ jobs:
     uses: ./.github/workflows/partial_opencode_e2e.yaml
     if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
     with:
-      compiler-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override }}
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
       model: "qwen2.5:1.5b"
 
   library-e2e-test:
@@ -143,7 +149,7 @@ jobs:
     uses: ./.github/workflows/partial_library_e2e.yaml
     if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
     with:
-      compiler-version: ${{ needs.release.outputs.version || inputs.dryrun-test-version-override }}
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
 
   playground-e2e-test:
     name: Playground E2E Test
