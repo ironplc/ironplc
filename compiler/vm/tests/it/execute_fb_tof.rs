@@ -43,8 +43,16 @@ fn tof_when_in_never_true_then_q_false_et_zero_every_scan() {
     // passed (issue 2545).
     for t in [0, 1_000_000, 4_000_000, 7_000_000, 60_000_000] {
         vm.run_round(t).unwrap();
-        assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 0, "Q at {t} us");
-        assert_eq!(vm.read_variable(VarIndex::new(3)).unwrap(), 0, "ET at {t} us");
+        assert_eq!(
+            vm.read_variable(VarIndex::new(2)).unwrap(),
+            0,
+            "Q at {t} us"
+        );
+        assert_eq!(
+            vm.read_variable(VarIndex::new(3)).unwrap(),
+            0,
+            "ET at {t} us"
+        );
     }
 }
 
