@@ -22,10 +22,10 @@ use crate::stack::OperandStack;
 use crate::str_to_num;
 use crate::string_array;
 use crate::string_ops;
-use crate::value::Slot;
 use crate::variable_table::{VariableScope, VariableTable};
 use core::fmt::Write as FmtWrite;
 use ironplc_container::opcode;
+use ironplc_container::Slot;
 
 /// Context for a fault that occurred during task execution.
 #[derive(Debug)]

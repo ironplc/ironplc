@@ -14,8 +14,8 @@
 use ironplc_container::{FunctionId, VarIndex};
 
 use crate::error::Trap;
-use crate::value::Slot;
 use crate::variable_table::{VariableScope, VariableTable};
+use ironplc_container::Slot;
 
 /// Saved state captured on each `FB_CALL` to a user-defined function
 /// block, so the dispatch loop can run the field copy-out
