@@ -124,6 +124,7 @@ mod tests {
                 var_index: VarIndex::new(0),
                 type_id: FbTypeId::default(),
                 data_offset: 0,
+                slots: 0,
                 field_indices: HashMap::new(),
                 field_types: HashMap::new(),
                 held: Vec::new(),

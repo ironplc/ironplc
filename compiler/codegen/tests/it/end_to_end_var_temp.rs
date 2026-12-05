@@ -278,3 +278,101 @@ fn end_to_end_when_function_block_var_temp_and_method_then_each_has_own_slots() 
         [vec![111, 122], vec![233, 244]]
     );
 }
+
+/// The options that let a program declare a function block instance in
+/// `VAR_TEMP`.
+fn var_temp_fb_instances() -> CompilerOptions {
+    CompilerOptions {
+        allow_var_temp_fb_instances: true,
+        ..CompilerOptions::default()
+    }
+}
+
+/// A program's function block instances in `VAR_TEMP` start again at the
+/// head of every scan: each scan calling them reads what the first did, so
+/// the fields of each start from their starting values, the block's and
+/// the one its declaration gives, and not from what the last scan left.
+const PROGRAM_VAR_TEMP_INSTANCES: &str = "
+FUNCTION_BLOCK Counter
+  VAR_OUTPUT count : INT := 10; calls : INT; END_VAR
+  count := count + 1;
+  calls := calls + 1;
+END_FUNCTION_BLOCK
+
+PROGRAM main
+  VAR count : INT; calls : INT; started : INT; END_VAR
+  VAR_TEMP c : Counter; d : Counter := (count := 20); END_VAR
+  c(); c(); d();
+  count := c.count; calls := c.calls; started := d.count;
+END_PROGRAM
+";
+
+#[test]
+fn end_to_end_when_program_var_temp_fb_instances_then_start_again_each_scan() {
+    assert_eq!(
+        two_scans(
+            PROGRAM_VAR_TEMP_INSTANCES,
+            &var_temp_fb_instances(),
+            &["count", "calls", "started"]
+        ),
+        [vec![12, 2, 21], vec![12, 2, 21]]
+    );
+}
+
+/// A standard block in a program's `VAR_TEMP` starts again at the head of
+/// every scan with its hidden state: the timer's start time with it, so
+/// its elapsed time is zero after every scan's first call, and the
+/// counter's count, so two rising edges a scan count to two every scan.
+const PROGRAM_VAR_TEMP_STANDARD_BLOCKS: &str = "
+PROGRAM main
+  VAR elapsed : DINT; counted : INT; END_VAR
+  VAR_TEMP timer : TON; counter : CTU; END_VAR
+  timer(IN := TRUE, PT := T#1h);
+  elapsed := TIME_TO_DINT(timer.ET);
+  counter(CU := TRUE, PV := 10);
+  counter(CU := FALSE, PV := 10);
+  counter(CU := TRUE, PV := 10);
+  counted := counter.CV;
+END_PROGRAM
+";
+
+#[test]
+fn end_to_end_when_program_var_temp_standard_blocks_then_hidden_state_starts_again_each_scan() {
+    assert_eq!(
+        two_scans(
+            PROGRAM_VAR_TEMP_STANDARD_BLOCKS,
+            &var_temp_fb_instances(),
+            &["elapsed", "counted"]
+        ),
+        [vec![0, 2], vec![0, 2]]
+    );
+}
+
+/// Starting a program's `VAR_TEMP` instance again leaves the instance the
+/// program keeps, which the layout reserves after it, as the last scan left
+/// it.
+const PROGRAM_VAR_TEMP_INSTANCE_THEN_KEPT: &str = "
+FUNCTION_BLOCK Counter
+  VAR_OUTPUT count : INT; END_VAR
+  count := count + 1;
+END_FUNCTION_BLOCK
+
+PROGRAM main
+  VAR_TEMP restarted : Counter; END_VAR
+  VAR kept : Counter; fresh : INT; total : INT; END_VAR
+  restarted(); kept();
+  fresh := restarted.count; total := kept.count;
+END_PROGRAM
+";
+
+#[test]
+fn end_to_end_when_program_var_temp_instance_then_kept_instance_keeps_state() {
+    assert_eq!(
+        two_scans(
+            PROGRAM_VAR_TEMP_INSTANCE_THEN_KEPT,
+            &var_temp_fb_instances(),
+            &["fresh", "total"]
+        ),
+        [vec![1, 1], vec![1, 2]]
+    );
+}
