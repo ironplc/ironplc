@@ -27,20 +27,27 @@ VM now reads differently. The [Variable Inspection Model](variable-inspection-mo
 already plans to retire `STRING_LAYOUT` and replace `iec_type_tag`. And a
 string cannot be written at all, because no call writes one.
 
+Reading has the same problem in four places. The renderer, MCP's
+`value_from_raw`, IronPLC's end-to-end test harness and the suite's harness each
+decode slots their own way, and MCP's copy returns `null` for every string.
+
 This design adds an API that works with values. A caller finds a variable by
 name, reads a `Value` and writes a `Value`. IronPLC encodes and decodes, so how
-a value is stored stays private to IronPLC.
+a value is stored stays private to IronPLC. It is the one path for values in
+IronPLC: every surface that reads or writes a variable's value goes through it
+(§2).
 
 ### Scope
 
 In scope: program variables and globals of the types in §1.2, `STRING` and
-`WSTRING` among them, read in any VM state and written while the VM runs.
+`WSTRING` among them, read in any VM state and written while the VM runs; and
+the rule that every surface uses this API (§2).
 
 Not in scope:
 
-- Other ways of setting variables: MCP `run` stimuli, FMI, the debugger's
-  `setVariable`, the command line. They may build on this API later; this
-  document does not design them.
+- Designing the surfaces themselves: MCP `run` stimuli and traces, FMI, the
+  debugger's `setVariable` and forcing, the command line. §2 says what each
+  takes from this API and what it keeps; each extends the API when it is built.
 - Enumerations, the date and time-of-day types, structures, arrays and function
   block instances (§1.2). `Value` is `#[non_exhaustive]`, so adding them later
   does not break a caller.
@@ -72,6 +79,8 @@ PR registers it with the crate whose requirements it implements and lands a
 4. **A write never changes a variable the compiled program treats as fixed.**
 5. **IronPLC can change how it stores values, and add types, without breaking a
    compiled caller.**
+6. **One path**: every surface that reads or writes a value uses this API, so
+   all of them agree on what a value is and which writes are allowed (§2).
 
 ## 1. The API
 
@@ -96,6 +105,7 @@ pub struct Variable { /* private */ }
 impl Variable {
     pub fn name(&self) -> &str;
     pub fn type_name(&self) -> &str;
+    pub fn value_type(&self) -> Option<ValueType>;
     pub fn is_writable(&self) -> bool;
     pub fn read(&self, vm: &impl VariableView) -> Result<Value, AccessError>;
     pub fn write(&self, vm: &mut VmRunning<'_>, value: &Value) -> Result<(), AccessError>;
@@ -112,11 +122,28 @@ pub enum Value {
     Duration(i128),
     String(String),
 }
+
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValueType {
+    Bool,
+    Sint, Int, Dint, Lint, Usint, Uint, Udint, Ulint,
+    Byte, Word, Dword, Lword,
+    Real, Lreal,
+    Time, Ltime,
+    String { capacity: u16 },
+    WString { capacity: u16 },
+}
 ```
 
 A `Variable` is an owned handle: it holds whatever IronPLC needs to reach the
 variable, and none of it is public. The same handle reads and writes, and works
 the same whether the value lives in a slot or in the data region.
+
+`ValueType` is the IEC type a variable reads and writes as. It is a fact of the
+language, not of storage, and a caller that formats values needs it: MCP writes
+an `LINT` as a JSON string and a `DINT` as a number, and the conformance suite
+compares a `REAL` and an `LREAL` with different tolerances.
 
 ### 1.1 Finding a variable
 
@@ -134,6 +161,10 @@ has, including a name only a function or function block declares, returns
 **REQ-VA-vm-variables-004** A `Variable` reports its name as declared and its
 declared type name, and `is_writable` is `false` exactly when `write` refuses it
 under §1.5.
+
+**REQ-VA-vm-variables-005** `value_type` returns the type of §1.2 the variable
+reads and writes as: a subrange's base type, and for a string its capacity in
+code units. It returns `None` for a type §1.2 does not support.
 
 ### 1.2 Values
 
@@ -228,7 +259,7 @@ That design requires a build that infers constants to refuse to change one.
 every scan.
 
 **REQ-VA-vm-variables-053** Every variable of a container whose debug section
-does not record read-only variables (§2.1). Such a container comes from a
+does not record read-only variables (§3.1). Such a container comes from a
 compiler older than this design, and nothing says which of its variables are
 safe to change.
 
@@ -265,12 +296,74 @@ pub enum ReadOnlyReason { Constant, MaintainedByVm, NotRecorded }
 or `write` names the variable, and for `TypeMismatch`, `OutOfRange` and
 `Unsupported` its declared type.
 
-`Vm(Trap)` reports a VM check of §2.2 that the checks above did not already
+`Vm(Trap)` reports a VM check of §3.2 that the checks above did not already
 make. Reaching it means a corrupt data region or a defect in this crate.
 
-## 2. What changes underneath
+## 2. One path for values
 
-### 2.1 Read-only variables in the debug section
+Every IronPLC surface that reads or writes the value of a variable does so
+through this API: the conformance suite's harness, IronPLC's own end-to-end
+tests, MCP's `run` tool, the debugger, FMI, and any surface that comes after
+them. A surface does not encode or decode storage itself. When a surface needs
+something the API does not offer yet, such as a type, a kind of variable or
+another way of finding one, the change that builds the surface extends the API
+rather than adding a conversion of its own.
+
+The rule covers reading too. `VariableRenderer` stays the one text renderer,
+and it decodes through the same code as `read` (§3.3).
+
+What the API owns and what each surface keeps:
+
+| This API | Each surface |
+|----------|--------------|
+| `Value`, and how each type is stored | The form values arrive and leave in: trace text, JSON, IEC literal text, FMI's C types |
+| The checks of §1.2 and §1.4, and the variables no caller may write (§1.5) | Which of the other variables its callers may touch, such as MCP's inputs only or FMI's inputs by causality |
+| Where a variable's value lives | When writes happen: before a scan, while the VM is paused, or on every scan to force a value |
+
+A write takes effect when it is made; the surface decides when to make it.
+Keeping timing out of the API keeps the API from growing a mode for each
+surface.
+
+### 2.1 Extension points
+
+These are recorded so that the surfaces extend this API in ways that fit
+together. None is designed here, because none has a caller yet: a shared shape
+is extracted when its second or third caller arrives
+([Development Standards — Prefactoring](../steering/development-standards.md#prefactoring)).
+
+- **Other ways to find a variable.** FMI finds a variable by value reference,
+  from the I/O metadata the compiler generates, and does not use the debug
+  section, which can be stripped. A second finder returns the same kind of
+  `Variable`.
+- **Other places a value lives.** Once the `%I`/`%Q` process image of the
+  [FMI design](fmi-co-simulation-support.md) exists, a write to a variable
+  located in `%I` has to go to the input image: written to the variable
+  itself, it would be overwritten at the next input snapshot. The handle hides
+  that, so every surface sees the same result. The debugger needs fields, array
+  elements, and the variables of functions and function blocks, once the
+  [Variable Inspection Model](variable-inspection-model.md) records their
+  layout.
+- **More types.** MCP's JSON and the debugger need enumerations, the date and
+  time-of-day types, structures and arrays. `Value` and `ValueType` are
+  `#[non_exhaustive]` for this.
+- **Names qualified by program instance**, once more than one program instance
+  can run ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)). MCP's
+  names are qualified.
+
+### 2.2 Raw storage stays
+
+`read_variable_raw` and `write_variable_raw` remain, for an embedder that copies
+storage rather than setting values, such as restoring `RETAIN` variables or an
+I/O driver on a target without the standard library. Such an embedder cannot
+use a `std` crate, and `Value::String` needs a heap, which the VM's targets do
+not have ([ADR-0010](../adrs/0010-no-std-vm-for-embedded-targets.md)). This is
+not a second way of setting values. If an embedded surface ever needs values
+rather than storage, the core of this API moves into a crate that needs no heap
+at that point.
+
+## 3. What changes underneath
+
+### 3.1 Read-only variables in the debug section
 
 The debug section records which variables §1.5 refuses, in a new sub-table,
 tag 11 `READ_ONLY_VAR`. Tag 11 is the next unused tag: tags 5 and 10 are taken
@@ -312,7 +405,7 @@ lowered program's variable declarations, with what the
 [Backend Guide](../steering/backend-guide.md) requires of a change to the
 lowered program.
 
-### 2.2 Writing a string in the VM
+### 3.2 Writing a string in the VM
 
 The VM gains one store that keeps the string invariants of ADR-0035. Its only
 intended caller is `ironplc-vm-variables`.
@@ -353,7 +446,7 @@ already past the 1000-line limit. A mutable `data_region_mut()` was rejected:
 it would let any embedder break the header invariants, after which string
 operations read the bytes of neighbouring variables.
 
-### 2.3 One encoding of storage
+### 3.3 One encoding of storage
 
 How a value sits in storage is decided in one place, shared by the VM, the
 renderer and this API:
@@ -365,13 +458,13 @@ renderer and this API:
   definition of the layout, gains the function that reads a string's header and
   content from a data region. The renderer's `read_string_value` and this API
   both use it.
-- **The codec.** `ironplc-container`'s `debug_format` gains `Value` and the
-  decoding and encoding of each type of §1.2. `VariableRenderer` decodes a slot
-  through the codec and then formats the result, so the rendered text and the
-  value read cannot disagree about what a slot holds. `ironplc-vm-variables`
-  re-exports `Value`.
+- **The codec.** `ironplc-container`'s `debug_format` gains `Value`,
+  `ValueType` and the decoding and encoding of each type of §1.2.
+  `VariableRenderer` decodes a slot through the codec and then formats the
+  result, so the rendered text and the value read cannot disagree about what a
+  slot holds. `ironplc-vm-variables` re-exports `Value` and `ValueType`.
 
-## 3. Example: the conformance harness
+## 4. Example: the conformance harness
 
 What the harness calls today to write an `INT` input and read a `STRING`
 output:
@@ -409,6 +502,9 @@ let label_now = label.read(&running)?;          // Value::String(..)
 cmd.write(&mut running, &Value::String("START_THE_MOTOR".into()));
 ```
 
+Where the harness needs the declared type, as for its different `REAL` and
+`LREAL` tolerances, it asks `value_type()`.
+
 The harness no longer depends on slot encodings, data-region offsets, the
 string header or the debug sub-tables. It still calls the VM's life cycle
 directly (`Container::read_from`, `VmBuffers::from_container`, `Vm::load`,
@@ -416,8 +512,19 @@ directly (`Container::read_from`, `VmBuffers::from_container`, `Vm::load`,
 into a `Value`, and a `Value` back into trace text, stays the suite's own
 business.
 
-## 4. Design decisions
+## 5. Design decisions
 
+- **One path for values.** The project maintainer decided on 2026-12-05 that
+  every surface reads and writes values through this API (§2). Four decoders
+  of slots already exist and disagree: MCP's returns `null` for strings. None
+  of the surfaces that would write values exists yet, so consolidating now costs
+  no rework.
+- **Extension points recorded, not designed.** The surfaces that need them are
+  not built, and designing for them now would be guessing what they will need
+  (§2.1).
+- **Timing stays with each surface.** The surfaces write at different times:
+  before a scan, while paused, on every scan. An API that owned timing would
+  need a mode for each.
 - **Values, not raw string calls.** The first proposal added
   `write_string(data_offset, ..)` beside `write_variable_raw`. That would have
   kept the API uniform with today's, but it would also have added data-region
@@ -438,10 +545,11 @@ business.
 - **A sub-table of its own for read-only variables.** The Variable Inspection
   Model revises `VarNameEntry`, and a reason field could join it there. A
   separate table keeps this design independent of when that work lands.
-- **`#[non_exhaustive]` on `Value`, `AccessError` and `ReadOnlyReason`**, so
-  IronPLC can add types and reasons without breaking a compiled caller.
+- **`#[non_exhaustive]` on `Value`, `ValueType`, `AccessError` and
+  `ReadOnlyReason`**, so IronPLC can add types and reasons without breaking a
+  compiled caller.
 
-## 5. Implementation sequence
+## 6. Implementation sequence
 
 Prefactor PRs, each behaviour-preserving:
 
@@ -455,29 +563,41 @@ Prefactor PRs, each behaviour-preserving:
 Core change PRs, listed in a tracking issue:
 
 4. Read-only variables: lowering carries `CONSTANT`, code generation emits tag
-   11, and the container reads and writes it (§2.1).
+   11, and the container reads and writes it (§3.1).
 5. `StringRef`, `VmRunning::write_string` and `Trap::StringCapacityExceeded`,
-   with its V-code page (§2.2).
+   with its V-code page (§3.2).
 6. `ironplc-vm-variables` (§1), with end-to-end tests that compile programs and
    drive them through the API, `STRING` and `WSTRING` included.
+7. IronPLC's own end-to-end test harness (`codegen/tests/it/common`) reads and
+   writes through the API, and its copy of the slot encoding in `slot_value.rs`
+   goes.
+8. MCP's `run` tool reads its trace through the API in place of
+   `value_from_raw` (`mcp/src/runner.rs`). String values then appear in a trace
+   as their text instead of `null`, as REQ-TOL-mcp-043 specifies.
 
-PRs 4 and 5 are independent; PR 6 needs both. A later change can move IronPLC's
-own end-to-end test harness (`codegen/tests/it/common`) onto the API and retire
-its copy of the slot encoding in `slot_value.rs`.
+PRs 4 and 5 are independent; PR 6 needs both; PRs 7 and 8 need PR 6.
 
-## 6. Open questions
+## 7. Open questions
 
 - **Inferred-constant globals and MCP.** REQ-TOL-mcp-213 in
   [MCP Server](mcp-server.md) says a global the compiler infers to be constant
   is still a writable input. Constant Variable Inference and this design refuse
-  to write one. The two have to be reconciled when MCP stimuli are designed,
-  either by building without constant inference or by amending REQ-TOL-mcp-213.
+  to write one, and under §2 MCP's writes follow §1.5. The two are reconciled
+  when MCP stimuli are built: either MCP builds without constant inference, so
+  no variable is inferred constant, or REQ-TOL-mcp-213 is amended.
+- **FMI's typed setters.** Phase 1 of the
+  [FMI design](fmi-co-simulation-support.md) adds typed setters to `VmRunning`,
+  one for each integer and float width. Under §2 the FMI layer writes through
+  this API instead. This is decided when FMI work starts.
 
-## 7. Amendments to other documents
+## 8. Amendments to other documents
 
 | Document | Section | Change |
 |----------|---------|--------|
-| [Bytecode Container Format](bytecode-container-format.md) | Debug section tag registry | Tag 11 `READ_ONLY_VAR` (§2.1) |
-| [Variable Value Rendering](variable-value-rendering.md) | Ownership | The renderer decodes slots through the shared codec (§2.3) |
+| [Bytecode Container Format](bytecode-container-format.md) | Debug section tag registry | Tag 11 `READ_ONLY_VAR` (§3.1) |
+| [Variable Value Rendering](variable-value-rendering.md) | Ownership | The renderer decodes slots through the shared codec (§3.3) |
 | [VM Runtime Error Codes](vm-error-codes.md) | V9xxx | `StringCapacityExceeded` |
 | [Variable Inspection Model](variable-inspection-model.md) | §1.2 | When `VarNameEntry` is revised, `Variables` resolves strings from it instead of `STRING_LAYOUT`; callers see no change |
+| [MCP Server](mcp-server.md) | `run` tool | Trace values come from this API (PR 8); stimuli write through it when built; REQ-TOL-mcp-213 reconciled with §1.5 (§7) |
+| [FMI Co-Simulation Support](fmi-co-simulation-support.md) | Implementation phases | Typed variable access is this API, pending the open question in §7 |
+| [Debugger Support](debugger-support.md) | Variable forcing | `setVariable` and forcing write through this API when built |
