@@ -16,7 +16,7 @@ use std::fmt;
 use std::str::FromStr;
 
 pub use ironplc_container::policy::{
-    BehaviorPolicy, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
+    BehaviorPolicy, FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
 };
 
 /// A named configuration preset that sets the IEC edition and
@@ -579,6 +579,12 @@ define_compiler_options! {
         StringToNumFailure,
         [Rusty => Zero, Codesys => Zero, TwinCat => Zero],
         policy_string_to_num_failure,
+
+        "Whether F_TRIG reports a falling edge on its first call when CLK is FALSE",
+        "--policy-f-trig-first-call",
+        FTrigFirstCall,
+        [Rusty => NoEdge, Codesys => NoEdge, TwinCat => NoEdge],
+        policy_f_trig_first_call,
     }
 }
 

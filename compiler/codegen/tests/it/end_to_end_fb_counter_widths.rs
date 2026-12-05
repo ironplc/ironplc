@@ -1,6 +1,6 @@
-//! End-to-end tests for the counters of the wider and unsigned integer
-//! types (`CTU_UDINT`, `CTD_LINT`, `CTUD_ULINT`, ...), which count in their
-//! own type rather than in a signed 32-bit integer (#2054), and for the
+//! End-to-end tests for the counters of each integer type (`CTU`,
+//! `CTU_UDINT`, `CTD_LINT`, `CTUD_ULINT`, ...), which count in their own type
+//! rather than in a signed 32-bit integer (#2054, #2332), and for the
 //! Edition 3 names of the `INT` counters (`CTU_INT`, ...).
 
 use ironplc_parser::options::CompilerOptions;
@@ -9,7 +9,7 @@ use proptest::sample::select;
 use rstest::rstest;
 use spec_test_macro::spec_test;
 
-use crate::common::scalar::{Mismatch, Num, Scalar, DINT, LINT, UDINT, ULINT};
+use crate::common::scalar::{Mismatch, Num, Scalar, DINT, INT, LINT, UDINT, ULINT};
 use crate::common::{Snapshot, Value};
 
 // Loading a CTD_LINT sets CV to a preset beyond 32 bits, read back as a
@@ -72,6 +72,58 @@ e2e_i32!(
     &[("q", 0), ("kept", 1)],
 );
 
+// A CTD of INT loaded with the least INT and counted down stays there, read
+// as an output into an INT and as a field into a DINT.
+e2e_i32!(
+    #[spec_test(REQ_CW_codegen_002)]
+    end_to_end_when_ctd_int_counts_down_from_least_int_then_cv_stays_there,
+    "PROGRAM main
+     VAR d : CTD; out : INT; wide : DINT; below : BOOL; END_VAR
+       d(CD := FALSE, LD := TRUE, PV := -32768);
+       d(CD := TRUE, LD := FALSE, CV => out);
+       wide := d.CV;
+       below := d.CV < -32768;
+     END_PROGRAM",
+    &[("out", -32768), ("wide", -32768), ("below", 0)],
+);
+
+// A CTU of INT shown 40,000 rising edges stops at the greatest INT.
+e2e_i32!(
+    #[spec_test(REQ_CW_codegen_002)]
+    end_to_end_when_ctu_int_counts_past_greatest_int_then_cv_stays_there,
+    "PROGRAM main
+     VAR c : CTU; edge : DINT; out : INT; wide : DINT; above : BOOL; END_VAR
+       FOR edge := 1 TO 40000 DO
+         c(CU := FALSE, R := FALSE, PV := 100);
+         c(CU := TRUE, R := FALSE, PV := 100, CV => out);
+       END_FOR;
+       wide := c.CV;
+       above := c.CV > 32767;
+     END_PROGRAM",
+    &[("out", 32767), ("wide", 32767), ("above", 0)],
+);
+
+// A CTUD of INT loaded with the greatest INT and counted up stays there.
+e2e_i32!(
+    #[spec_test(REQ_CW_codegen_002)]
+    end_to_end_when_ctud_int_counts_up_from_greatest_int_then_cv_stays_there,
+    "PROGRAM main
+     VAR c : CTUD; out : INT; END_VAR
+       c(CU := FALSE, CD := FALSE, R := FALSE, LD := TRUE, PV := 32767);
+       c(CU := TRUE, CD := FALSE, R := FALSE, LD := FALSE, PV := 32767, CV => out);
+     END_PROGRAM",
+    &[("out", 32767)],
+);
+
+/// The options that name the `INT` counters `CTU_INT`, `CTD_INT` and
+/// `CTUD_INT`.
+fn int_counter_names() -> CompilerOptions {
+    CompilerOptions {
+        allow_int_counter_names: true,
+        ..CompilerOptions::default()
+    }
+}
+
 /// The values each of the counters `ctu`, `ctd` and `ctud` leaves after the
 /// same calls, which count up and down, load and reach the preset, compiled
 /// with `options`.
@@ -105,12 +157,9 @@ END_PROGRAM
     .to_vec()
 }
 
-#[spec_test(REQ_CW_codegen_002)]
+#[spec_test(REQ_CW_codegen_003)]
 fn end_to_end_when_int_counter_names_then_compute_as_plain_counters() {
-    let options = CompilerOptions {
-        allow_int_counter_names: true,
-        ..CompilerOptions::default()
-    };
+    let options = int_counter_names();
     let plain = counted_by("CTU", "CTD", "CTUD", &options);
     assert_eq!(
         plain,
@@ -130,9 +179,8 @@ fn end_to_end_when_int_counter_names_then_compute_as_plain_counters() {
     );
 }
 
-/// The widths a counter is checked at from any count. The `INT` forms are
-/// left out: they count in 32 bits today, past the range of an `INT`.
-const WIDE: [Scalar; 4] = [DINT, LINT, UDINT, ULINT];
+/// The widths a counter is checked at from any count.
+const WIDTHS: [Scalar; 5] = [INT, DINT, LINT, UDINT, ULINT];
 
 /// Sets the count of an up counter, a down counter and an up-down counter of
 /// `ty` to `start`, shows each one rising edge, and returns what differs from
@@ -167,7 +215,7 @@ END_PROGRAM
     );
     let (least, greatest) = ty.range();
     let (stepped_up, stepped_down) = ((start + 1).min(greatest), (start - 1).max(least));
-    let snapshot = Snapshot::run(&source, &CompilerOptions::default());
+    let snapshot = Snapshot::run(&source, &int_counter_names());
     [
         ("up_count", ty.value(Num::Int(stepped_up))),
         ("down_count", ty.value(Num::Int(stepped_down))),
@@ -199,14 +247,14 @@ fn counted_from_edges(ty: Scalar) -> Vec<Mismatch> {
         .collect()
 }
 
-/// Any wide counter type, with any count and any preset of it.
+/// Any counter type, with any count and any preset of it.
 fn any_count_and_preset() -> impl Strategy<Value = (Scalar, Num, Num)> {
-    select(WIDE.to_vec()).prop_flat_map(|ty| (Just(ty), ty.any(), ty.any()))
+    select(WIDTHS.to_vec()).prop_flat_map(|ty| (Just(ty), ty.any(), ty.any()))
 }
 
 #[rstest]
 fn end_to_end_when_counter_at_ends_of_range_then_counts_one_step_and_stops_at_limit(
-    #[values(DINT, LINT, UDINT, ULINT)] ty: Scalar,
+    #[values(INT, DINT, LINT, UDINT, ULINT)] ty: Scalar,
 ) {
     assert_eq!(counted_from_edges(ty), []);
 }

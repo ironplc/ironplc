@@ -145,8 +145,41 @@ values may lose precision when converted to ``REAL``.
 Real to Integer
 ^^^^^^^^^^^^^^^
 
-Conversions from floating-point types to integer types. The fractional
-part is truncated.
+Conversions from floating-point types to integer types. Each function
+rounds to the nearest integer. A value exactly halfway between two
+integers rounds to the even one, as IEC 61131-3 requires. Use
+:doc:`trunc` to discard the fractional part instead.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - Value
+     - ``REAL_TO_INT``
+     - ``TRUNC``
+   * - ``1.4``
+     - 1
+     - 1
+   * - ``1.6``
+     - 2
+     - 1
+   * - ``-1.6``
+     - -2
+     - -1
+   * - ``1.5``
+     - 2
+     - 1
+   * - ``2.5``
+     - 2
+     - 2
+   * - ``-2.5``
+     - -2
+     - -2
+
+The unsigned integer conversions, such as ``REAL_TO_UDINT``, round the
+same way. So do the conversions from a real type to a bit string, duration,
+date, or time type, such as ``REAL_TO_DWORD`` and ``LREAL_TO_TIME``.
+IEC 61131-3 leaves these conversions to the implementation.
 
 .. list-table::
    :header-rows: 1
@@ -690,9 +723,11 @@ Example
 -------
 
 .. playground-with-program::
-   :vars: int_val : INT; real_val : REAL; big_val : DINT;
+   :vars: int_val : INT; up_val : INT; tie_val : INT; real_val : REAL; big_val : DINT;
 
    int_val := REAL_TO_INT(REAL#3.14);     (* int_val = 3 *)
+   up_val := REAL_TO_INT(REAL#3.7);       (* up_val = 4, rounds to nearest *)
+   tie_val := REAL_TO_INT(REAL#2.5);      (* tie_val = 2, a tie rounds to even *)
    real_val := INT_TO_REAL(42);            (* real_val = 42.0 *)
    big_val := INT_TO_DINT(1000);           (* big_val = 1000, widening *)
 
@@ -704,7 +739,7 @@ See Also
 References
 ----------
 
-* IEC 61131-3 §2.5.1.5.1
+* IEC 61131-3 §2.5.1.5.1, Table 22
 * `CODESYS: Operators (overview) <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_struct_reference_operators.html>`_
 * `Beckhoff TwinCAT 3: Type conversion (overview) <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/63050398781277579.html>`_
 * `Fernhill SCADA: Conversion Functions <https://www.fernhillsoftware.com/help/iec-61131/common-elements/conversion-functions/index.html>`_

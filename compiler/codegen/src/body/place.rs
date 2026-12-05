@@ -273,37 +273,6 @@ pub(super) fn referenced_by(
     (!ctx.is_in_out(&name)).then_some(name)
 }
 
-/// Whether `expr` reads a field of an instance of a standard function block:
-/// an instance this backend reaches as a variable, of no user-defined block's
-/// type.
-///
-/// Until lowering generates the standard blocks (issue 2288), the VM's own
-/// block gives such a field its value, and may leave it outside the field's
-/// type: an `_INT` counter counts its `CV` in 32 bits ("Standard function
-/// blocks" in `specs/design/lowered-program.md`). So the lowered program's
-/// proof that a read fits the type it reads (REQ-LOW-lowering-046) does not
-/// hold for one, and a store of it is narrowed.
-pub(super) fn reads_standard_block_field(
-    lowering: &Program,
-    ctx: &CompileContext,
-    expr: &Expr,
-) -> bool {
-    let Some(place) = super::read(expr) else {
-        return false;
-    };
-    let Some(Access::Field(field)) = access(lowering, ctx, place) else {
-        return false;
-    };
-    let Access::Named(record) = field.record.as_ref() else {
-        return false;
-    };
-    ctx.fb_instance(record).is_some_and(|instance| {
-        ctx.user_fb_types
-            .values()
-            .all(|block| block.type_id != instance.type_id)
-    })
-}
-
 /// The slot of an instance that this backend reaches as a variable, other
 /// than the current instance, that holds the field `place` is (`f.si`), whatever the
 /// field's type. `None` for any other place.

@@ -8,7 +8,7 @@
 
 // The identity is the lowered program's too, which names the standard block
 // a POU stands for; it is defined there and re-exported here.
-pub use ironplc_ir::lowered::{CounterWidth, StandardFunctionBlock};
+pub use ironplc_ir::lowered::{CounterWidth, FirstCall, StandardFunctionBlock};
 
 #[cfg(test)]
 mod tests {

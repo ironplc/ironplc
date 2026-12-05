@@ -57,6 +57,9 @@ On each rising edge of ``CD``, the counter value ``CV`` is decremented by one.
 When ``LD`` is ``TRUE``, the preset value ``PV`` is loaded into ``CV``. The
 output ``Q`` is ``TRUE`` when ``CV`` is less than or equal to zero.
 
+``CV`` stops at the smallest value of its type: a rising edge of ``CD`` leaves
+a ``CV`` of -32768 unchanged.
+
 Typed variants ``CTD_DINT``, ``CTD_LINT``, ``CTD_UDINT``, and ``CTD_ULINT``
 use the corresponding integer type for ``PV`` and ``CV``.
 

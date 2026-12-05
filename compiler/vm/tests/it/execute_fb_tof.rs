@@ -5,7 +5,7 @@
 //! covered by end_to_end_fb_tof.rs, which drives the same `intrinsic.rs`
 //! state machine through compiled ST. These tests keep only what that file
 //! does not assert: ET clamping at PT, and the cold-start case where IN was
-//! never TRUE (every codegen case drives IN TRUE first).
+//! never TRUE, checked on the intrinsic alone.
 
 use crate::common::VmBuffers;
 use ironplc_container::opcode;
@@ -33,18 +33,49 @@ fn tof_when_in_false_after_pt_then_q_false_et_clamped() {
 }
 
 #[test]
-fn tof_when_in_never_true_then_q_false() {
+fn tof_when_in_never_true_then_q_false_et_zero_every_scan() {
     let c = crate::common::timer_test_container(5000, opcode::fb_type::TOF);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
-    // IN = FALSE (default), no prior TRUE state
-    vm.run_round(1_000_000).unwrap(); // t = 1s
+    // IN = FALSE (its initial value) on every scan: no falling edge, so no
+    // off-delay. Q must be FALSE from the first scan, not only once PT has
+    // passed (issue 2545).
+    for t in [0, 1_000_000, 4_000_000, 7_000_000, 60_000_000] {
+        vm.run_round(t).unwrap();
+        assert_eq!(
+            vm.read_variable(VarIndex::new(2)).unwrap(),
+            0,
+            "Q at {t} us"
+        );
+        assert_eq!(
+            vm.read_variable(VarIndex::new(3)).unwrap(),
+            0,
+            "ET at {t} us"
+        );
+    }
+}
 
-    // First scan with IN=FALSE starts timing from "falling edge"
-    // Q starts TRUE (off-delay holds Q=TRUE during timing)
-    // After PT expires, Q goes FALSE
-    vm.run_round(7_000_000).unwrap(); // t=7s: > 5s elapsed
+#[test]
+fn tof_when_in_rises_after_idle_start_then_delay_timed_from_falling_edge() {
+    let c = crate::common::timer_test_container(5000, opcode::fb_type::TOF);
+    let mut b = VmBuffers::from_container(&c);
+    let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
-    assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 0); // Q = FALSE after PT
+    vm.run_round(1_000_000).unwrap(); // t=1s: IN FALSE from the start
+    assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 0); // Q = FALSE
+
+    vm.write_variable(VarIndex::new(1), 1).unwrap();
+    vm.run_round(3_000_000).unwrap(); // t=3s: IN rises
+    assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 1); // Q = TRUE
+
+    vm.write_variable(VarIndex::new(1), 0).unwrap();
+    vm.run_round(4_000_000).unwrap(); // t=4s: falling edge
+    vm.run_round(8_000_000).unwrap(); // t=8s: 4s into the delay
+    assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 1); // Q = TRUE
+    assert_eq!(vm.read_variable(VarIndex::new(3)).unwrap(), 4000); // ET = 4s
+
+    vm.run_round(9_000_000).unwrap(); // t=9s: PT reached
+    assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 0); // Q = FALSE
+    assert_eq!(vm.read_variable(VarIndex::new(3)).unwrap(), 5000); // ET = PT
 }

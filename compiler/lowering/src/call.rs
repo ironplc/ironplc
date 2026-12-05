@@ -164,6 +164,16 @@ impl Lowering<'_> {
     /// `expr`: a `Convert` where the operation type changes, then a
     /// `Truncate` where the target's storage narrows. A conversion to `BOOL`
     /// is a comparison with zero.
+    ///
+    /// A conversion from a real to any type that is not a real first rounds
+    /// the real to the nearest integer, half to even (REQ-LOW-lowering-213),
+    /// as IEC 61131-3:2003 Table 22 footnote b requires of a conversion to
+    /// a signed integer. The standard leaves the other targets, an unsigned
+    /// integer, a bit string, a duration, a date or a time, to the
+    /// implementation, and they round the same way so that `TRUNC` is the
+    /// one function that truncates. A `Convert` from a real truncates
+    /// (REQ-LOW-codegen-086), which `TRUNC` keeps; on an integral value it
+    /// changes nothing, so the rounding is what decides.
     fn conversion(&mut self, frame: &BodyFrame, expr: &AstExpr, value: &AstExpr) -> Lowered<Expr> {
         let span = expr.span();
         // The analyzer recorded the target as the type of the call.
@@ -174,6 +184,14 @@ impl Lowering<'_> {
             let zero = Expr::integer(0, value.ty(), span.clone())?;
             return Ok(Expr::compare(LoweredCompareOp::Ne, value, zero, span)?);
         }
+        let value = if value.ty().is_real() && !to.is_real() {
+            let round = AtTypes::reals(Intrinsic::RoundEvenF32, Intrinsic::RoundEvenF64)
+                .at(value.ty())
+                .ok_or(Unlowered::NotYet)?;
+            Expr::call(round, vec![Arg::Value(value)], span.clone())?
+        } else {
+            value
+        };
         let value = if value.ty() == to {
             value
         } else {

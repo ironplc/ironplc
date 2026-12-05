@@ -44,18 +44,44 @@ input ``CLK`` transitions from ``TRUE`` to ``FALSE``.
 Behavior
 --------
 
-The function block stores the previous value of ``CLK``. When ``CLK``
-transitions from ``TRUE`` to ``FALSE``, the output ``Q`` is set to ``TRUE``
-for one scan cycle. On all subsequent scans where ``CLK`` remains ``FALSE``,
-``Q`` is ``FALSE``. When ``CLK`` is ``TRUE``, ``Q`` is always ``FALSE``.
+The function block remembers whether ``CLK`` was ``TRUE`` at its previous
+call. When ``CLK`` changes from ``TRUE`` to ``FALSE``, the output ``Q`` is
+``TRUE`` for one scan cycle. On all subsequent scans where ``CLK`` remains
+``FALSE``, ``Q`` is ``FALSE``. When ``CLK`` is ``TRUE``, ``Q`` is always
+``FALSE``.
+
+First Call
+----------
+
+The first call has no previous call to compare with, and real platforms
+disagree about it. IEC 61131-3 Edition 2 and Edition 3 declare ``F_TRIG``
+as though ``CLK`` had been ``TRUE`` before the first call, so a first call
+with ``CLK`` ``FALSE`` is a falling edge. Edition 1 declared it as though
+``CLK`` had been ``FALSE``, and CODESYS, TwinCAT and RuSTy still behave that
+way. The ``--policy-f-trig-first-call`` behavior policy selects which, at
+compile time. A dialect selects the alternative its platform uses, and the
+flag replaces the dialect's selection.
+
+``edge`` *(default)*
+   A first call with ``CLK`` ``FALSE`` sets ``Q`` to ``TRUE``; ``Q`` is
+   ``FALSE`` after the next call if ``CLK`` stays ``FALSE``. Selected by
+   ``iec61131-3-ed2`` and ``iec61131-3-ed3``.
+
+``no-edge``
+   ``Q`` stays ``FALSE`` until ``CLK`` has been ``TRUE``. Selected by
+   ``rusty``, ``codesys`` and ``twincat``.
+
+Under both alternatives, a first call with ``CLK`` ``TRUE`` leaves ``Q``
+``FALSE``, and every later call behaves as described under `Behavior`_.
 
 Example
 -------
 
-This example shows that no falling edge is detected when ``CLK`` starts
-``FALSE`` (no transition occurred — the default was already ``FALSE``).
+Under the default ``edge`` alternative, ``CLK`` starting ``FALSE`` is a
+falling edge on the first scan.
 
 .. playground::
+   :dialect: iec61131-3-ed2
 
    PROGRAM main
       VAR
@@ -64,7 +90,23 @@ This example shows that no falling edge is detected when ``CLK`` starts
       END_VAR
 
       edge1(CLK := FALSE, Q => detected);
-      (* detected is FALSE because CLK did not transition from TRUE to FALSE *)
+      (* detected is TRUE on the first scan only *)
+   END_PROGRAM
+
+Under ``no-edge``, selected here by the ``codesys`` dialect, the same
+program detects nothing, because ``CLK`` never was ``TRUE``.
+
+.. playground::
+   :dialect: codesys
+
+   PROGRAM main
+      VAR
+         edge1 : F_TRIG;
+         detected : BOOL;
+      END_VAR
+
+      edge1(CLK := FALSE, Q => detected);
+      (* detected stays FALSE: CLK never fell from TRUE to FALSE *)
    END_PROGRAM
 
 See Also

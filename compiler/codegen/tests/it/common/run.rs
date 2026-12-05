@@ -298,3 +298,25 @@ pub fn drive_fb(source: &str, options: &CompilerOptions, steps: &[FbStep]) {
         }
     });
 }
+
+/// Drives a timer program one scan per row of `trace`, 100 ms apart from
+/// time zero, writing `in` before each scan and checking `q` and `et` after
+/// it. A failure names the cycle (the row's index).
+///
+/// `source` declares the BOOL `in` the timer reads as `IN`, and the BOOL `q`
+/// and TIME `et` it copies `Q` and `ET` to. Each row is (`in`, expected `q`,
+/// expected `et` in milliseconds), the shape of a timer's timing diagram.
+pub fn assert_timer_trace(source: &str, trace: &[(bool, bool, i64)]) {
+    run_scans(source, &CompilerOptions::default(), |session| {
+        for (cycle, &(input, q, et)) in trace.iter().enumerate() {
+            session.write("in", input);
+            session.scan(cycle as u64 * 100_000).unwrap();
+            assert_eq!(session.read("q"), q, "q in cycle {cycle}");
+            assert_eq!(
+                session.read("et"),
+                time::Duration::milliseconds(et),
+                "et in cycle {cycle}"
+            );
+        }
+    });
+}

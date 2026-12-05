@@ -727,6 +727,9 @@ pub(crate) struct FbInstanceInfo {
     pub(crate) type_id: FbTypeId,
     /// Data region byte offset where this instance's fields start.
     pub(crate) data_offset: u32,
+    /// How many slots its fields and those of the instances they hold take,
+    /// one after another from `data_offset` on.
+    pub(crate) slots: u32,
     /// The index of each field of its block's lowered type that it keeps.
     pub(crate) field_indices: HashMap<FieldIdx, FbFieldIndex>,
     /// The declared type of each field of its block's lowered type that it

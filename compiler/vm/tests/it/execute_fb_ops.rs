@@ -71,8 +71,10 @@ fn execute_when_fb_load_param_then_reads_data_region() {
     assert_eq!(vm.read_variable_i64(VarIndex::new(1)).unwrap(), 99);
 }
 
+/// An `FB_CALL` that names no block is rejected when the container is
+/// loaded, before it runs, not when the call first runs.
 #[test]
-fn execute_when_fb_call_unknown_type_then_traps() {
+fn load_when_fb_call_unknown_type_then_invalid_fb_type_id() {
     #[rustfmt::skip]
     let bytecode: Vec<u8> = vec![
         opcode::FB_LOAD_INSTANCE, 0x00, 0x00,  // push fb_ref
@@ -82,8 +84,13 @@ fn execute_when_fb_call_unknown_type_then_traps() {
     ];
     let c = fb_container(&bytecode, 1, &[], 48);
     let mut b = VmBuffers::from_container(&c);
-    let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    crate::common::assert_trap(&mut vm, Trap::InvalidFbTypeId(FbTypeId::new(0xFFFF)));
+
+    let result = ironplc_vm::Vm::new().load(&c, &mut b);
+
+    assert_eq!(
+        result.err(),
+        Some(Trap::InvalidFbTypeId(FbTypeId::new(0xFFFF)))
+    );
 }
 
 #[test]

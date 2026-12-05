@@ -1,7 +1,8 @@
 //! A function block instance declared in `VAR_TEMP`, which
 //! `--allow-var-temp-fb-instances` lets `check` accept, starts again on every
-//! execution of the POU that declares it. Code generation does not start an
-//! instance again yet, so `compile` refuses it with a P9999 at the
+//! execution of the POU that declares it. Code generation starts a program's
+//! again (`end_to_end_var_temp.rs`) but not yet a function block's or a
+//! method's, so `compile` refuses one of those with a P9999 at the
 //! declaration rather than compile an instance that keeps its state.
 
 use crate::common::try_parse_and_compile;
@@ -16,16 +17,6 @@ END_FUNCTION_BLOCK
 ";
 
 #[rstest]
-#[case::program(
-    "
-PROGRAM main
-  VAR total : INT; END_VAR
-  VAR_TEMP counter : Counter; END_VAR
-  counter();
-  total := counter.count;
-END_PROGRAM
-"
-)]
 #[case::function_block(
     "
 FUNCTION_BLOCK Outer

@@ -4,8 +4,9 @@
 
 use std::collections::HashMap;
 
+use ironplc_container::policy::FTrigFirstCall;
 use ironplc_container::{opcode, FbTypeId};
-use ironplc_ir::lowered::{CounterWidth, PouId, Program, StandardFunctionBlock};
+use ironplc_ir::lowered::{CounterWidth, FirstCall, PouId, Program, StandardFunctionBlock};
 use ironplc_ir::Diagnostic;
 
 use super::compile::{OpWidth, Signedness, VarTypeInfo};
@@ -90,24 +91,33 @@ pub(crate) fn standard_fb_layout(
         Ton => (opcode::fb_type::TON, 6, timer_fb_fields()),
         Tof => (opcode::fb_type::TOF, 6, timer_fb_fields()),
         Tp => (opcode::fb_type::TP, 6, timer_fb_fields()),
-        // Each width of a counter counts in its own type: `INT` and `DINT`
-        // in a signed 32-bit integer, the others in their own.
-        Ctu(Int | Dint) => (opcode::fb_type::CTU_DINT, 6, ctu_fb_fields()),
+        // Each width of a counter counts in its own type.
+        Ctu(Int) => (opcode::fb_type::CTU_INT, 6, ctu_fb_fields()),
+        Ctu(Dint) => (opcode::fb_type::CTU_DINT, 6, ctu_fb_fields()),
         Ctu(Udint) => (opcode::fb_type::CTU_UDINT, 6, ctu_fb_fields()),
         Ctu(Lint) => (opcode::fb_type::CTU_LINT, 6, ctu_fb_fields()),
         Ctu(Ulint) => (opcode::fb_type::CTU_ULINT, 6, ctu_fb_fields()),
-        Ctd(Int | Dint) => (opcode::fb_type::CTD_DINT, 6, ctd_fb_fields()),
+        Ctd(Int) => (opcode::fb_type::CTD_INT, 6, ctd_fb_fields()),
+        Ctd(Dint) => (opcode::fb_type::CTD_DINT, 6, ctd_fb_fields()),
         Ctd(Udint) => (opcode::fb_type::CTD_UDINT, 6, ctd_fb_fields()),
         Ctd(Lint) => (opcode::fb_type::CTD_LINT, 6, ctd_fb_fields()),
         Ctd(Ulint) => (opcode::fb_type::CTD_ULINT, 6, ctd_fb_fields()),
-        Ctud(Int | Dint) => (opcode::fb_type::CTUD_DINT, 10, ctud_fb_fields()),
+        Ctud(Int) => (opcode::fb_type::CTUD_INT, 10, ctud_fb_fields()),
+        Ctud(Dint) => (opcode::fb_type::CTUD_DINT, 10, ctud_fb_fields()),
         Ctud(Udint) => (opcode::fb_type::CTUD_UDINT, 10, ctud_fb_fields()),
         Ctud(Lint) => (opcode::fb_type::CTUD_LINT, 10, ctud_fb_fields()),
         Ctud(Ulint) => (opcode::fb_type::CTUD_ULINT, 10, ctud_fb_fields()),
         Sr => (opcode::fb_type::SR, 3, sr_fb_fields()),
         Rs => (opcode::fb_type::RS, 3, rs_fb_fields()),
         RTrig => (opcode::fb_type::R_TRIG, 3, edge_trig_fb_fields()),
-        FTrig => (opcode::fb_type::F_TRIG, 3, edge_trig_fb_fields()),
+        FTrig(first_call) => (
+            opcode::fb_type::f_trig(match first_call {
+                FirstCall::Edge => FTrigFirstCall::Edge,
+                FirstCall::NoEdge => FTrigFirstCall::NoEdge,
+            }),
+            3,
+            edge_trig_fb_fields(),
+        ),
     };
     (FbTypeId::new(type_id), fields, field_map)
 }
@@ -191,7 +201,7 @@ fn rs_fb_fields() -> HashMap<String, u8> {
 }
 
 /// Returns the field map for edge trigger FBs (R_TRIG, F_TRIG).
-/// Field 2 is hidden (M / previous CLK) and not included.
+/// Field 2 is hidden (M) and not included.
 fn edge_trig_fb_fields() -> HashMap<String, u8> {
     let mut fields = HashMap::new();
     fields.insert("clk".to_string(), 0);

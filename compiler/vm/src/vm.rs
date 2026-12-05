@@ -13,6 +13,7 @@ use crate::error::Trap;
 use crate::frame_stack::{FbCallReturn, Frame, FrameStack};
 use crate::intrinsic;
 use crate::intrinsic_id::Intrinsic;
+use crate::load_check;
 #[cfg(feature = "profiling")]
 use crate::profile::InstructionProfile;
 use crate::region;
@@ -52,8 +53,9 @@ impl Vm {
     /// Consumes the empty VM and returns a ready VM.
     ///
     /// Returns `Err(Trap)` if the container's declared call depth is invalid
-    /// or exceeds the frame buffer, or if it declares the system uptime
-    /// variables without slots to hold them. The checks run here, before
+    /// or exceeds the frame buffer, if it declares the system uptime
+    /// variables without slots to hold them, or if an `FB_CALL` in its code
+    /// names no function block the VM can run. The checks run here, before
     /// either entry path ([`start`](VmReady::start) or
     /// [`resume`](VmReady::resume)), and before any buffer is written. The
     /// error is a bare [`Trap`] rather than a [`FaultContext`] because it
@@ -65,6 +67,7 @@ impl Vm {
     ) -> Result<VmReady<'a>, Trap> {
         validate_call_depth(container, bufs.frames.len())?;
         validate_system_uptime(container, bufs.vars.len())?;
+        load_check::validate_fb_call_types(container)?;
 
         // Populate task_states from the container's task table.
         for (i, t) in container.task_table.tasks.iter().enumerate() {
@@ -2534,11 +2537,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                         instance_start,
                         intrinsic::R_TRIG_INSTANCE_FIELDS,
                     )?)?,
-                    Some(Intrinsic::FTrig) => intrinsic::f_trig(intrinsic_instance(
-                        data_region,
-                        instance_start,
-                        intrinsic::F_TRIG_INSTANCE_FIELDS,
-                    )?)?,
+                    Some(Intrinsic::FTrig(first_call)) => intrinsic::f_trig(
+                        intrinsic_instance(
+                            data_region,
+                            instance_start,
+                            intrinsic::F_TRIG_INSTANCE_FIELDS,
+                        )?,
+                        first_call,
+                    )?,
                     None => {
                         // User-defined FB: look up in the container's user FB table.
                         let fb_type_id = FbTypeId::new(type_id);

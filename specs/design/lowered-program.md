@@ -765,9 +765,13 @@ passes (REQ-LOW-codegen-206). It leaves out an empty string stored into a whole 
 variable, which its header has just emptied. A structure, an array or an
 instance of the body's own that its layout keeps no storage for there
 (REQ-LOW-codegen-165) has its slot cleared in place of the stores into its
-fields or elements. A function block instance declared in `VAR_TEMP` is not
-supported yet (P9999): clearing its slot would leave its fields as the last
-call left them, and the backend does not start an instance again. A starting
+fields or elements. A program's function block instance declared in
+`VAR_TEMP` starts again as it starts when the program is loaded: the prologue
+zeroes its fields and those of the instances they hold, the block's hidden
+state with them, stores the offsets of the instances its fields hold again,
+then stores its starting values. One a function block or a method declares is
+not supported yet (P9999): its layout keeps no storage for it, and clearing
+its slot would leave its fields as the last call left them. A starting
 value lowering does not express yet, or a store the backend does not emit
 yet, is not supported yet (P9999).
 
@@ -2046,13 +2050,15 @@ those where the input is declared, not where the call is.
 
 **REQ-LOW-lowering-073** A behaviour policy
 ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md))
-selects among `Intrinsic` variants during lowering; a backend receives no
-policy options.
+selects among `Intrinsic` variants, or among the variants of a standard
+function block, during lowering; a backend receives no policy options.
 
 An operation with a policy has one variant for each set of operand types,
 which carries the alternative lowering selected: `StringToI32(ParsePolicy)`
 reads a `DINT` as the `ParsePolicy` it names says, and a backend's match on it
-names every alternative.
+names every alternative. A standard function block with a policy carries the
+alternative the same way: `StandardFunctionBlock::FTrig(FirstCall)` says
+whether the block's first execution with `CLK` `FALSE` is an edge.
 
 **REQ-LOW-codegen-074** The bytecode backend maps `Intrinsic` to a `func_id`
 with a match that has no wildcard arm, so adding a variant fails to compile
@@ -2086,18 +2092,13 @@ program uses to a function block POU of the lowered program, and no node of
 the lowered program names a standard function block.
 
 The lowered blocks start from what the bytecode VM's intrinsics do today, so
-the move changes no program, with one exception. Each counter counts in its
-own width and saturates at its type's bounds ([Counter Widths](counter-widths.md)),
-except `CTU_INT`, `CTD_INT` and `CTUD_INT`, which the VM counts and saturates
-in 32 bits rather than at the bounds of `INT`. A lowered counter computes at
-its own width, so an `_INT` counter past the range of `INT` behaves
-differently. That is a correction, like those under
-[Backend Contract](#7-backend-contract).
+the move changes no program. Each counter counts in its own width and
+saturates at its type's bounds ([Counter Widths](counter-widths.md)), as a
+lowered counter, which computes at its own width, does.
 
 **REQ-LOW-codegen-078** For every standard function block, the block lowering
 generates leaves the instance's visible fields with the values the bytecode
-VM's intrinsic leaves, for the same inputs and round times, except where an
-`_INT` counter's value lies outside the range of `INT`.
+VM's intrinsic leaves, for the same inputs and round times.
 
 ### 3.9 Invariants by construction
 
@@ -2169,8 +2170,20 @@ bits, and a change of signedness alone keeps the bits. A `Convert` from a
 then sign-extends them for a signed type and zero-extends them for an unsigned
 one (ADR-0001; narrowing wraps, ADR-0049).
 
-An explicit conversion from a real to a narrow integer type is a `Convert`
-followed by a `Truncate`, so `REAL_TO_INT(40000.0)` is -25536, as it is today.
+An explicit conversion from a real to a narrow integer type rounds the real
+(REQ-LOW-lowering-213), then is a `Convert` followed by a `Truncate`, so
+`REAL_TO_INT(40000.0)` is -25536, as it is today.
+
+**REQ-LOW-codegen-214** An explicit conversion from a real to a type that is
+not a real rounds to the nearest integer, and a value halfway between two
+integers to the even one, before it converts: `REAL_TO_INT(3.7)` is 4,
+`REAL_TO_INT(2.5)` is 2 and `REAL_TO_INT(-3.5)` is -4. IEC 61131-3:2003
+requires this of a conversion to a signed integer (Table 22, footnote b), and
+leaves a conversion to an unsigned integer, a bit string, a duration, a date
+or a time to the implementation; IronPLC rounds those the same way, so that
+`TRUNC`, which truncates toward zero (footnote c), is the one function that
+truncates. A NaN still converts to 0 and an out-of-range value still
+saturates, as REQ-LOW-codegen-086 says.
 
 **REQ-LOW-codegen-088** A place reached through a `Deref` of a nullable
 reference that holds `NULL` traps when it is evaluated, whether it is then
@@ -2502,7 +2515,7 @@ implements it.
 | Negated duration `-t` | `Neg` of the signed integer the duration is stored as (ADR-0025), the milliseconds of a `TIME` at 32 bits and of an `LTIME` at 64 |
 | `DT_TO_DATE(x)` | `(x / 86400) * 86400`, which reads `x` once (REQ-LOW-lowering-165) |
 | `DT_TO_TOD(x)` | `(x MOD 86400) * 1000` |
-| Explicit conversion such as `REAL_TO_INT(x)` | A `Convert` where the operation type changes, then a `Truncate` where the storage narrows; a conversion to `BOOL` is a `Compare` with zero |
+| Explicit conversion such as `REAL_TO_INT(x)` | A `Convert` where the operation type changes, then a `Truncate` where the storage narrows; from a real to a type that is not a real, the `Convert` of the `Call` of the rounding `Intrinsic` (REQ-LOW-lowering-213); a conversion to `BOOL` is a `Compare` with zero |
 | `TRUNC(x)` | A `Convert` to the integer the analyzer recorded for the call, narrowed where it is stored, as an arithmetic result is |
 | Enumerated value | `Const` |
 | `MOVE(x)`, parenthesised expression | The operand, whatever its type: the operand's `Expr`, `StrExpr` or `Place` (REQ-LOW-lowering-203) |
@@ -2560,6 +2573,15 @@ lower to the arithmetic of the typed time function they resolve to, which
 follows from the units of the types the analyzer recorded rather than from the
 overload's name: `dt + t`, `ADD(dt, t)` and `ADD_DT_TIME(dt, t)` lower to
 `dt + t / 1000`.
+
+**REQ-LOW-lowering-213** An explicit conversion from a real to a type that is
+not a real lowers to the `Convert` of the `Call` of `RoundEvenF32` or
+`RoundEvenF64`, at the real's type: `i := REAL_TO_INT(r)` lowers to
+`(truncate 16 (convert i32s (call round_even_f32 f32 r)))`. The intrinsic
+rounds to the nearest integer, half to even, and keeps the real type, so the
+`Convert`, which truncates toward zero (REQ-LOW-codegen-086), has nothing left
+to truncate. `TRUNC` and the time arithmetic that scales a duration by a real
+convert without it.
 
 **REQ-LOW-lowering-169** A comparison of two strings compares with zero the
 order the `Intrinsic` of their encoding gives them: `s < t` lowers to

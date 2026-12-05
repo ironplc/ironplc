@@ -1,5 +1,6 @@
 //! Spec conformance tests for behavior policies (codegen-owned requirements):
-//! selecting the `STRING_TO_<numeric>` builtin from the policies.
+//! selecting the `STRING_TO_<numeric>` builtin and the `F_TRIG` type id from
+//! the policies.
 //!
 //! Each test is annotated with `#[spec_test(REQ_BP_codegen_NNN)]`, which adds
 //! `#[test]` and references a build-script-generated constant so the test
@@ -10,7 +11,9 @@
 //! See `specs/design/behavior-policies.md`.
 
 use ironplc_container::builtin::str_to_num::{self, Target};
-use ironplc_container::policy::{BehaviorPolicy, StringToNumFailure, StringToNumNonNumeric};
+use ironplc_container::policy::{
+    BehaviorPolicy, FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric,
+};
 use ironplc_container::{opcode, FunctionId};
 use ironplc_ir::FileId;
 use ironplc_parser::options::CompilerOptions;
@@ -174,4 +177,57 @@ fn load_opcode(target: Target) -> u8 {
         Target::F32 => opcode::LOAD_VAR_F32,
         Target::F64 => opcode::LOAD_VAR_F64,
     }
+}
+
+/// Compiles a program that calls an `F_TRIG` under `first_call` and returns
+/// the program body.
+fn f_trig_bytecode(first_call: FTrigFirstCall) -> Vec<u8> {
+    let source = "PROGRAM main
+VAR
+    edge : F_TRIG;
+    clk : BOOL;
+    q : BOOL;
+END_VAR
+    edge(CLK := clk, Q => q);
+END_PROGRAM";
+    let options = CompilerOptions {
+        policy_f_trig_first_call: first_call,
+        ..CompilerOptions::default()
+    };
+    let library = ironplc_parser::parse_program(source, &FileId::default(), &options).unwrap();
+    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+    let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
+    container
+        .code
+        .get_function_bytecode(FunctionId::new(1))
+        .unwrap()
+        .to_vec()
+}
+
+/// The `FB_CALL` type ids in `bytecode`, in order.
+fn fb_call_type_ids(bytecode: &[u8]) -> Vec<u16> {
+    let mut type_ids = Vec::new();
+    let mut pc = 0;
+    while pc < bytecode.len() {
+        let op = bytecode[pc];
+        if op == opcode::FB_CALL {
+            type_ids.push(u16::from_le_bytes([bytecode[pc + 1], bytecode[pc + 2]]));
+        }
+        pc += opcode::instruction_size(op);
+    }
+    type_ids
+}
+
+/// REQ-BP-codegen-003: an `F_TRIG` call is `FB_CALL` with the type id of the
+/// selected alternative, and only that operand differs between selections.
+#[spec_test(REQ_BP_codegen_003)]
+fn codegen_spec_req_bp_003_f_trig_call_type_id_selected_by_policy() {
+    let edge = f_trig_bytecode(FTrigFirstCall::Edge);
+    let no_edge = f_trig_bytecode(FTrigFirstCall::NoEdge);
+
+    assert_eq!(fb_call_type_ids(&edge), vec![0x0042]);
+    assert_eq!(fb_call_type_ids(&no_edge), vec![0x0041]);
+    assert_eq!(edge.len(), no_edge.len());
+    let differing = edge.iter().zip(&no_edge).filter(|(a, b)| a != b).count();
+    assert_eq!(differing, 1);
 }

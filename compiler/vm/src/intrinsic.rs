@@ -1,5 +1,7 @@
 //! Native intrinsic implementations for standard function blocks.
 
+use ironplc_container::policy::FTrigFirstCall;
+
 use crate::error::Trap;
 
 /// Field byte size (all fields are 8-byte aligned slots).
@@ -60,7 +62,37 @@ const TIMER_PT: usize = 1;
 const TIMER_Q: usize = 2;
 const TIMER_ET: usize = 3;
 const TIMER_START_TIME: usize = 4; // hidden
-const TIMER_RUNNING: usize = 5; // hidden
+/// TON's hidden running flag: 1 while timing, 0 otherwise. TOF and TP keep
+/// a state of their own in this field ([`TOF_STATE`], [`TP_STATE`]).
+const TIMER_RUNNING: usize = 5;
+
+/// TOF's state, in the hidden field TON keeps [`TIMER_RUNNING`] in.
+///
+/// It holds one of [`TOF_IDLE`], [`TOF_ON`] and [`TOF_TIMING`]. [`TOF_ON`]
+/// records that IN was TRUE on the previous call, as a `PREV_IN` field
+/// would: a falling edge of IN needs it, and IN being FALSE does not make
+/// one. `Q` cannot stand in for it, because a program can assign `Q`.
+const TOF_STATE: usize = 5;
+/// IN has not been TRUE since the instance was initialized.
+const TOF_IDLE: i32 = 0;
+/// The off-delay is timing, or has run out, since IN last fell.
+const TOF_TIMING: i32 = 1;
+/// IN was TRUE on the previous call.
+const TOF_ON: i32 = 2;
+
+/// TP's state, in the hidden field TON keeps [`TIMER_RUNNING`] in.
+///
+/// It holds one of [`TP_IDLE`], [`TP_PULSE`] and [`TP_HELD`]. Outside a
+/// pulse it records whether IN was TRUE on the previous call, as a `PREV_IN`
+/// field would: a rising edge needs IN FALSE there, so IN held TRUE after a
+/// pulse starts no second one.
+const TP_STATE: usize = 5;
+/// No pulse, and IN was FALSE on the previous call, or there was none.
+const TP_IDLE: i32 = 0;
+/// A pulse is running.
+const TP_PULSE: i32 = 1;
+/// The pulse has ended, and IN was TRUE on the previous call.
+const TP_HELD: i32 = 2;
 
 /// Number of fields (including hidden) for a timer FB instance.
 pub const TIMER_INSTANCE_FIELDS: usize = 6;
@@ -121,26 +153,29 @@ pub fn ton(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
 /// - When IN falls (TRUE->FALSE): start timing, ET=0, Q=TRUE.
 /// - While IN is FALSE and timing: ET increments up to PT. When ET >= PT, Q becomes FALSE.
 /// - If IN returns to TRUE while timing: reset.
+/// - Until IN is first TRUE: Q=FALSE, ET=0. IN being FALSE from the start
+///   is not a falling edge, so it starts no off-delay.
 ///
 /// PT and ET are i32 milliseconds. The hidden start_time is i64 microseconds.
+/// The hidden state is `TOF_STATE`.
 pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
     let in_val = read_i32(instance, TIMER_IN)? != 0;
     let pt = read_i32(instance, TIMER_PT)?;
-    let running = read_i32(instance, TIMER_RUNNING)? != 0;
+    let state = read_i32(instance, TOF_STATE)?;
 
     if in_val {
         // IN is TRUE: Q=TRUE, ET=0, stop any timing
         write_i32(instance, TIMER_Q, 1)?;
         write_i32(instance, TIMER_ET, 0)?;
-        write_i32(instance, TIMER_RUNNING, 0)?;
-    } else if !running {
+        write_i32(instance, TOF_STATE, TOF_ON)?;
+    } else if state == TOF_ON {
         // Falling edge: start timing
         write_i64(instance, TIMER_START_TIME, cycle_time)?;
-        write_i32(instance, TIMER_RUNNING, 1)?;
+        write_i32(instance, TOF_STATE, TOF_TIMING)?;
         write_i32(instance, TIMER_ET, 0)?;
         // Q stays TRUE during timing
         write_i32(instance, TIMER_Q, 1)?;
-    } else {
+    } else if state == TOF_TIMING {
         // Timing in progress (IN is FALSE)
         let start_time = read_i64(instance, TIMER_START_TIME)?;
         let elapsed_ms = ((cycle_time - start_time) / 1000) as i32;
@@ -149,6 +184,12 @@ pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
         if et >= pt {
             write_i32(instance, TIMER_Q, 0)?;
         }
+    } else {
+        // IN has been FALSE since initialization, so there is no off-delay
+        // to time.
+        write_i32(instance, TIMER_Q, 0)?;
+        write_i32(instance, TIMER_ET, 0)?;
+        write_i32(instance, TOF_STATE, TOF_IDLE)?;
     }
     Ok(())
 }
@@ -163,32 +204,49 @@ pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
 /// - When IN rises (FALSE->TRUE) and not already pulsing: Q=TRUE, start timing, ET=0.
 /// - While pulsing: ET increments up to PT. When ET >= PT, Q becomes FALSE, pulse ends.
 /// - Changes to IN during the pulse are ignored; the pulse always runs for full duration PT.
+/// - After the pulse: while IN stays TRUE, ET holds PT and no new pulse
+///   starts; once IN is FALSE, ET=0 and the next rising edge starts a pulse.
 ///
 /// PT and ET are i32 milliseconds. The hidden start_time is i64 microseconds.
+/// The hidden state is `TP_STATE`.
 pub fn tp(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
     let in_val = read_i32(instance, TIMER_IN)? != 0;
     let pt = read_i32(instance, TIMER_PT)?;
-    let running = read_i32(instance, TIMER_RUNNING)? != 0;
+    let state = read_i32(instance, TP_STATE)?;
 
-    if running {
+    if state == TP_PULSE {
         // Pulse in progress — ignore IN changes
         let start_time = read_i64(instance, TIMER_START_TIME)?;
         let elapsed_ms = ((cycle_time - start_time) / 1000) as i32;
         let et = if elapsed_ms > pt { pt } else { elapsed_ms };
-        write_i32(instance, TIMER_ET, et)?;
-        if et >= pt {
-            // Pulse complete
+        if et < pt {
+            write_i32(instance, TIMER_ET, et)?;
+        } else if in_val {
+            // Pulse complete with IN TRUE, whether IN has been TRUE all along
+            // or rose in this same call: ET holds PT until IN falls.
             write_i32(instance, TIMER_Q, 0)?;
-            write_i32(instance, TIMER_RUNNING, 0)?;
+            write_i32(instance, TIMER_ET, et)?;
+            write_i32(instance, TP_STATE, TP_HELD)?;
+        } else {
+            // Pulse complete with IN FALSE
+            write_i32(instance, TIMER_Q, 0)?;
+            write_i32(instance, TIMER_ET, 0)?;
+            write_i32(instance, TP_STATE, TP_IDLE)?;
         }
-    } else if in_val {
+    } else if !in_val {
+        // No pulse and IN is FALSE, so the next TRUE is a rising edge
+        write_i32(instance, TIMER_Q, 0)?;
+        write_i32(instance, TIMER_ET, 0)?;
+        write_i32(instance, TP_STATE, TP_IDLE)?;
+    } else if state == TP_IDLE {
         // Rising edge: start pulse
         write_i64(instance, TIMER_START_TIME, cycle_time)?;
-        write_i32(instance, TIMER_RUNNING, 1)?;
+        write_i32(instance, TP_STATE, TP_PULSE)?;
         write_i32(instance, TIMER_ET, 0)?;
         write_i32(instance, TIMER_Q, 1)?;
     }
-    // else: not running and IN is FALSE — no action, Q stays as-is
+    // else: TP_HELD and IN still TRUE — not a rising edge, so Q stays FALSE
+    // and ET holds PT
     Ok(())
 }
 
@@ -250,13 +308,14 @@ pub fn rs(instance: &mut [u8]) -> Result<(), Trap> {
 
 /// The integer a counter counts in: the type of its `PV` and `CV`.
 ///
-/// Each width of a counter (`CTU_UDINT`, `CTU_LINT`, ...) has its own
+/// Each width of a counter (`CTU_INT`, `CTU_LINT`, ...) has its own
 /// `FB_CALL` type id and counts in its own type, so a `CTU_LINT` counts past
-/// 32 bits and a `CTU_UDINT` reads a preset above 2,147,483,647 as positive.
-/// `CTU`, `CTU_INT` and `CTU_DINT` count in a signed 32-bit integer. The
+/// 32 bits, a `CTU_INT` stops at 32767, and a `CTU_UDINT` reads a preset
+/// above 2,147,483,647 as positive. `CTU` counts as `CTU_INT` does. The
 /// width of each type id is given by `Intrinsic::of`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CounterWidth {
+    I16,
     I32,
     U32,
     I64,
@@ -302,6 +361,7 @@ macro_rules! counter_value {
     };
 }
 
+counter_value!(i16, 2, i64);
 counter_value!(i32, 4, i64);
 counter_value!(u32, 4, u64);
 counter_value!(i64, 8, i64);
@@ -311,6 +371,7 @@ counter_value!(u64, 8, u64);
 macro_rules! at_width {
     ($width:expr, $count:ident, $instance:expr) => {
         match $width {
+            CounterWidth::I16 => $count::<i16>($instance),
             CounterWidth::I32 => $count::<i32>($instance),
             CounterWidth::U32 => $count::<u32>($instance),
             CounterWidth::I64 => $count::<i64>($instance),
@@ -496,20 +557,30 @@ pub fn r_trig(instance: &mut [u8]) -> Result<(), Trap> {
 /// Field indices for F_TRIG instances.
 const F_TRIG_CLK: usize = 0;
 const F_TRIG_Q: usize = 1;
-const F_TRIG_M: usize = 2; // hidden: previous CLK value
+const F_TRIG_M: usize = 2; // hidden: table 45's M, or NOT M (see `f_trig`)
 
 /// Total fields per F_TRIG instance (including hidden).
 pub const F_TRIG_INSTANCE_FIELDS: usize = 3;
 
 /// Falling edge detector: Q is TRUE for one scan when CLK transitions TRUE→FALSE.
-pub fn f_trig(instance: &mut [u8]) -> Result<(), Trap> {
+///
+/// IEC 61131-3 table 45 declares the block as `Q := NOT CLK AND NOT M;
+/// M := NOT CLK;` with `M` starting `FALSE`, so its first execution with CLK
+/// `FALSE` is an edge: [`FTrigFirstCall::Edge`]. [`FTrigFirstCall::NoEdge`] is
+/// the same block with `M` starting `TRUE`. An instance starts zeroed, so the
+/// hidden field holds `M` under `Edge` and `NOT M`, the previous CLK, under
+/// `NoEdge`.
+pub fn f_trig(instance: &mut [u8], first_call: FTrigFirstCall) -> Result<(), Trap> {
+    // The hidden field holds `M` exclusive-or this.
+    let inverted = first_call == FTrigFirstCall::NoEdge;
     let clk = read_i32(instance, F_TRIG_CLK)? != 0;
-    let m = read_i32(instance, F_TRIG_M)? != 0;
+    let m = (read_i32(instance, F_TRIG_M)? != 0) != inverted;
 
-    let q = !clk && m;
+    let q = !clk && !m;
+    let m = !clk;
 
     write_i32(instance, F_TRIG_Q, i32::from(q))?;
-    write_i32(instance, F_TRIG_M, i32::from(clk))?;
+    write_i32(instance, F_TRIG_M, i32::from(m != inverted))?;
 
     Ok(())
 }
@@ -577,7 +648,7 @@ mod counter_tests {
 
     #[spec_test(REQ_CW_vm_004)]
     #[test]
-    fn ctd_when_int_cv_counts_below_zero_then_field_holds_it_sign_extended() {
+    fn ctd_when_dint_cv_counts_below_zero_then_field_holds_it_sign_extended() {
         let mut instance = vec![0u8; CTD_INSTANCE_FIELDS * FIELD_SIZE];
         write_i32(&mut instance, CTD_CD, 1).unwrap();
 
@@ -608,6 +679,73 @@ mod counter_tests {
         assert_eq!(u64::read(&instance, CTUD_CV).unwrap(), u64::MAX);
         assert_eq!(read_i32(&instance, CTUD_QU).unwrap(), 1);
         assert_eq!(read_i32(&instance, CTUD_QD).unwrap(), 0);
+    }
+
+    #[spec_test(REQ_CW_vm_005)]
+    #[test]
+    fn ctu_when_int_cv_at_maximum_then_stays_there_and_q_from_preset() {
+        let mut instance = counter_at(CTU_INSTANCE_FIELDS, CTU_CV, i16::MAX);
+        write_i32(&mut instance, CTU_CU, 1).unwrap();
+        i16::MAX.write(&mut instance, CTU_PV).unwrap();
+
+        ctu(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTU_CV).unwrap(), i64::from(i16::MAX));
+        assert_eq!(read_i32(&instance, CTU_Q).unwrap(), 1);
+    }
+
+    #[spec_test(REQ_CW_vm_005)]
+    #[test]
+    fn ctd_when_int_cv_at_minimum_then_stays_there() {
+        let mut instance = counter_at(CTD_INSTANCE_FIELDS, CTD_CV, i16::MIN);
+        write_i32(&mut instance, CTD_CD, 1).unwrap();
+
+        ctd(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTD_CV).unwrap(), i64::from(i16::MIN));
+        assert_eq!(read_i32(&instance, CTD_Q).unwrap(), 1);
+    }
+
+    #[spec_test(REQ_CW_vm_005)]
+    #[test]
+    fn ctud_when_int_cv_at_bounds_then_saturates_both_ways() {
+        let mut instance = counter_at(CTUD_INSTANCE_FIELDS, CTUD_CV, i16::MAX);
+        write_i32(&mut instance, CTUD_CU, 1).unwrap();
+
+        ctud(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTUD_CV).unwrap(), i64::from(i16::MAX));
+
+        let mut instance = counter_at(CTUD_INSTANCE_FIELDS, CTUD_CV, i16::MIN);
+        write_i32(&mut instance, CTUD_CD, 1).unwrap();
+
+        ctud(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTUD_CV).unwrap(), i64::from(i16::MIN));
+        assert_eq!(read_i32(&instance, CTUD_QD).unwrap(), 1);
+    }
+
+    #[spec_test(REQ_CW_vm_005)]
+    #[test]
+    fn ctd_when_int_loads_minimum_preset_then_cv_holds_it() {
+        let mut instance = vec![0u8; CTD_INSTANCE_FIELDS * FIELD_SIZE];
+        write_i32(&mut instance, CTD_LD, 1).unwrap();
+        i16::MIN.write(&mut instance, CTD_PV).unwrap();
+
+        ctd(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTD_CV).unwrap(), i64::from(i16::MIN));
+    }
+
+    #[spec_test(REQ_CW_vm_004)]
+    #[test]
+    fn ctd_when_int_cv_counts_below_zero_then_field_holds_it_sign_extended() {
+        let mut instance = vec![0u8; CTD_INSTANCE_FIELDS * FIELD_SIZE];
+        write_i32(&mut instance, CTD_CD, 1).unwrap();
+
+        ctd(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTD_CV).unwrap(), -1);
     }
 }
 
@@ -701,5 +839,47 @@ mod tests {
         r_trig(&mut instance).unwrap();
 
         assert_eq!(read_i32(&instance, R_TRIG_Q), Ok(1));
+    }
+
+    /// `Q` after each of `clks`, run in order through one zeroed F_TRIG.
+    fn f_trig_q(first_call: FTrigFirstCall, clks: &[i32]) -> Vec<i32> {
+        let mut instance = [0u8; F_TRIG_INSTANCE_FIELDS * FIELD_SIZE];
+        clks.iter()
+            .map(|clk| {
+                write_i32(&mut instance, F_TRIG_CLK, *clk).unwrap();
+                f_trig(&mut instance, first_call).unwrap();
+                read_i32(&instance, F_TRIG_Q).unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn f_trig_when_edge_and_first_call_clk_false_then_q_true_once() {
+        assert_eq!(f_trig_q(FTrigFirstCall::Edge, &[0, 0]), vec![1, 0]);
+    }
+
+    #[test]
+    fn f_trig_when_no_edge_and_first_call_clk_false_then_q_false() {
+        assert_eq!(f_trig_q(FTrigFirstCall::NoEdge, &[0, 0]), vec![0, 0]);
+    }
+
+    #[test]
+    fn f_trig_when_either_alternative_and_clk_true_then_false_then_q_true_on_fall() {
+        for first_call in [FTrigFirstCall::Edge, FTrigFirstCall::NoEdge] {
+            assert_eq!(f_trig_q(first_call, &[1, 0, 0, 1, 0]), vec![0, 1, 0, 0, 1]);
+        }
+    }
+
+    /// The hidden field under `NoEdge` holds the previous CLK, as F_TRIG's
+    /// did before the policy, so an instance carried over from a program
+    /// compiled then behaves the same.
+    #[test]
+    fn f_trig_when_no_edge_then_hidden_field_holds_previous_clk() {
+        let mut instance = [0u8; F_TRIG_INSTANCE_FIELDS * FIELD_SIZE];
+        for clk in [1, 0, 1] {
+            write_i32(&mut instance, F_TRIG_CLK, clk).unwrap();
+            f_trig(&mut instance, FTrigFirstCall::NoEdge).unwrap();
+            assert_eq!(read_i32(&instance, F_TRIG_M), Ok(clk));
+        }
     }
 }

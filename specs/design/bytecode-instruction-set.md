@@ -421,17 +421,25 @@ Function block invocation follows the pattern: load the FB instance reference, s
 
 `fb_ref` is a byte offset into the unified data region (ADR-0017), not a handle. Fields are 8-byte slots, so field `n` lives at `fb_ref + n * 8`. An offset past the end of the data region traps `V9008 DataRegionOutOfBounds`.
 
-`FB_CALL` dispatches on `type_id` (ADR-0003): the well-known ids below run a native intrinsic in place; anything else is looked up in the container's user-FB table, which supplies the FB's bytecode `function_id`, variable-table `var_offset`, and field count. For a user FB the VM copies the instance's fields from the data region into the variable window, runs the body, then copies them back. An unknown `type_id` traps `V9010 InvalidFbTypeId`.
+`FB_CALL` dispatches on `type_id` (ADR-0003): the well-known ids below run a native intrinsic in place; anything else is looked up in the container's user-FB table, which supplies the FB's bytecode `function_id`, variable-table `var_offset`, and field count. For a user FB the VM copies the instance's fields from the data region into the variable window, runs the body, then copies them back. A container with an `FB_CALL` whose `type_id` is neither a well-known id nor in the user-FB table is rejected with `V9010 InvalidFbTypeId` when it is loaded, before it runs.
 
 | type_id | FB | type_id | FB |
 |---|---|---|---|
-| 0x0010 | TON | 0x0022 | CTUD |
-| 0x0011 | TOF | 0x0030 | SR |
-| 0x0012 | TP | 0x0031 | RS |
-| 0x0020 | CTU | 0x0040 | R_TRIG |
-| 0x0021 | CTD | 0x0041 | F_TRIG |
+| 0x0010 | TON | 0x0031 | RS |
+| 0x0011 | TOF | 0x0040 | R_TRIG |
+| 0x0012 | TP | 0x0041 | F_TRIG, no edge on the first call |
+| 0x002C | CTU | 0x0042 | F_TRIG, edge on the first call |
+| 0x002D | CTD | | |
+| 0x002E | CTUD | | |
+| 0x0030 | SR | | |
 
-Each counter has a type id for each width it counts in: `0x0020`–`0x0022` count in a signed 32-bit integer (`CTU`, `CTU_INT`, `CTU_DINT` and the same for `CTD` and `CTUD`), `0x0023`–`0x0025` in an unsigned 32-bit one (`_UDINT`), `0x0026`–`0x0028` in a signed 64-bit one (`_LINT`) and `0x0029`–`0x002B` in an unsigned 64-bit one (`_ULINT`), each run in `CTU`, `CTD`, `CTUD` order. See `counter-widths.md`.
+Each counter has a type id for each width it counts in: `0x002C`–`0x002E` count in a signed 16-bit integer (`CTU` and `CTU_INT`, and the same for `CTD` and `CTUD`), `0x0020`–`0x0022` in a signed 32-bit one (`_DINT`), `0x0023`–`0x0025` in an unsigned 32-bit one (`_UDINT`), `0x0026`–`0x0028` in a signed 64-bit one (`_LINT`) and `0x0029`–`0x002B` in an unsigned 64-bit one (`_ULINT`), each run in `CTU`, `CTD`, `CTUD` order. See `counter-widths.md`.
+
+`F_TRIG` has a type id for each alternative of `--policy-f-trig-first-call`
+(see [behavior-policies.md](behavior-policies.md#second-application-f_trigs-first-call)):
+`0x0042` is IEC 61131-3 table 45's block, whose first execution with `CLK`
+`FALSE` is a falling edge, and `0x0041`, the id `F_TRIG` had before the
+policy, keeps its meaning, no edge until `CLK` has been `TRUE`.
 
 Timer instances (TON, TOF, TP) use a shared 6-field layout: `IN`, `PT`, `Q`, `ET`, plus two hidden fields for the start timestamp and the running flag.
 
@@ -521,7 +529,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x0000–0x033F | Unassigned |
 | 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, BCD, and string-conversion builtins |
 | 0x03A9–0x03AB | Array subscript checks |
-| 0x03AC–0x03FF | Unassigned |
+| 0x03AC–0x03AD | Real rounding, half to even |
+| 0x03AE–0x03FF | Unassigned |
 | 0x0402–0x0410 | `MUX` on I32 (base 0x0400 + arity) |
 | 0x0422–0x0430 | `MUX` on I64 (base 0x0420 + arity) |
 | 0x0442–0x0450 | `MUX` on F32 (base 0x0440 + arity) |
@@ -572,6 +581,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x03A6 | MOD_F32 | 2 | Floating modulo on F32 |
 | 0x03A7 | EXPT_U32 | 2 | Unsigned `a ** b`, wrapped to 32 bits; never traps |
 | 0x03A8 | EXPT_U64 | 2 | Unsigned `a ** b`, wrapped to 64 bits; never traps |
+| 0x03AC | ROUND_EVEN_F32 | 1 | `f32::round_ties_even` — result stays F32; a NaN or an infinity is unchanged |
+| 0x03AD | ROUND_EVEN_F64 | 1 | `f64::round_ties_even` — result stays F64 |
 
 #### Math builtins
 
@@ -628,7 +639,7 @@ All take one argument.
 | 0x0390 | CONV_U32_TO_I64 | 0x0399 | CONV_I32_TO_BOOL |
 | | | 0x039A | CONV_I64_TO_BOOL |
 
-Float-to-integer conversions truncate toward zero and follow Rust's `as` saturating-cast semantics (see [Float-to-integer overflow](#float-to-integer-overflow)). `CONV_*_TO_BOOL` maps zero to 0 and any non-zero value to 1.
+Float-to-integer conversions truncate toward zero and follow Rust's `as` saturating-cast semantics (see [Float-to-integer overflow](#float-to-integer-overflow)). An explicit conversion such as `REAL_TO_INT`, which IEC 61131-3 rounds half to even, is `ROUND_EVEN_F32` or `ROUND_EVEN_F64` followed by the conversion builtin; `TRUNC` is the conversion builtin alone. `CONV_*_TO_BOOL` maps zero to 0 and any non-zero value to 1.
 
 BCD conversion:
 

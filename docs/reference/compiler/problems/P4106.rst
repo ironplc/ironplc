@@ -56,9 +56,10 @@ Or enable the extension:
 .. |flag| replace:: ``--allow-var-temp-fb-instances``
 .. include:: /includes/enabled-by-flag.rst
 
-With the extension enabled, code generation does not yet support an instance
-declared in ``VAR_TEMP``, which is reported as
-:doc:`P9999 </reference/compiler/problems/P9999>`.
+With the extension enabled, a program's instance in ``VAR_TEMP`` starts again
+at the head of every scan, as every temporary variable does. Code generation
+does not yet support one a function block or a method declares, which is
+reported as :doc:`P9999 </reference/compiler/problems/P9999>`.
 
 A function reports a function block instance it declares as
 :doc:`P4054 </reference/compiler/problems/P4054>`, in ``VAR_TEMP`` or not.

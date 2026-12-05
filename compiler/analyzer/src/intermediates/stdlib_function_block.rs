@@ -15,7 +15,7 @@ use ironplc_dsl::core::Id;
 use ironplc_parser::options::CompilerOptions;
 
 use crate::semantic_type::{ByteSized, FunctionBlockVarType, SemanticType};
-use crate::standard_function_block::{CounterWidth, StandardFunctionBlock};
+use crate::standard_function_block::{CounterWidth, FirstCall, StandardFunctionBlock};
 use crate::type_attributes::TypeAttributes;
 
 // Type constants for common types used in stdlib function blocks
@@ -155,16 +155,19 @@ fn build_r_trig() -> StandardBlock {
 
 /// Creates the F_TRIG (Falling Edge Trigger) function block.
 ///
-/// Produces a single pulse when the input changes from TRUE to FALSE.
+/// Produces a single pulse when the input changes from TRUE to FALSE. The
+/// type records table 45's block, whose first execution with CLK FALSE is an
+/// edge; lowering replaces that with the alternative the compiler's options
+/// select (`--policy-f-trig-first-call`).
 fn build_f_trig() -> StandardBlock {
     use FunctionBlockVarType::*;
     build_function_block(
-        StandardFunctionBlock::FTrig,
+        StandardFunctionBlock::FTrig(FirstCall::Edge),
         "F_TRIG",
         &[
             ("CLK", bool_type(), Input),  // Clock input
             ("Q", bool_type(), Output),   // Output pulse
-            ("M", bool_type(), Internal), // Internal memory (previous CLK state)
+            ("M", bool_type(), Internal), // Internal memory (NOT the previous CLK)
         ],
     )
 }

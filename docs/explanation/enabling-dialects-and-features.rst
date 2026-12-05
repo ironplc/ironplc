@@ -23,7 +23,8 @@ Supported Dialects
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
-   ``--policy-string-to-num-failure trap``).
+   ``--policy-string-to-num-failure trap``,
+   ``--policy-f-trig-first-call edge``).
 
 **iec61131-3-ed3**
    Strict IEC 61131-3:2013 (Edition 3). Enables Edition 3 keywords
@@ -46,7 +47,8 @@ Supported Dialects
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
-   ``--policy-string-to-num-failure trap``).
+   ``--policy-string-to-num-failure trap``,
+   ``--policy-f-trig-first-call edge``).
 
 **rusty**
    RuSTy-compatible dialect. Uses Edition 2 as a base (so Edition 3 type
@@ -73,9 +75,11 @@ Supported Dialects
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-extensible-concat``, and ``--allow-var-temp-fb-instances``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric reject`` and
-   ``--policy-string-to-num-failure zero`` — RuSTy rejects a string with
-   trailing characters and never faults.
+   **Selects:** ``--policy-string-to-num-non-numeric reject``,
+   ``--policy-string-to-num-failure zero`` and
+   ``--policy-f-trig-first-call no-edge`` — RuSTy rejects a string with
+   trailing characters and never faults, and its ``F_TRIG`` reports no edge
+   on its first call.
 
 **codesys**
    CODESYS-compatible dialect. Uses Edition 2 as a base and enables the
@@ -112,10 +116,12 @@ Supported Dialects
    ``--allow-trailing-call-comma``, ``--allow-dotted-enum-value``,
    ``--allow-qualified-type-names``, and ``--allow-var-temp-fb-instances``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing`` and
-   ``--policy-string-to-num-failure zero`` — CODESYS stops parsing at the
+   **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
+   ``--policy-string-to-num-failure zero`` and
+   ``--policy-f-trig-first-call no-edge`` — CODESYS stops parsing at the
    first invalid character and returns 0 for a string that is not valid in
-   the target type.
+   the target type, and its ``F_TRIG`` follows IEC 61131-3 Edition 1,
+   reporting no edge on its first call.
 
 **twincat**
    Beckhoff TwinCAT-compatible dialect. TwinCAT 3 is built on the CODESYS V3
@@ -160,8 +166,9 @@ Supported Dialects
    ``--allow-dotted-enum-value``, ``--allow-qualified-type-names``, and
    ``--allow-var-temp-fb-instances``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing`` and
-   ``--policy-string-to-num-failure zero``, as ``codesys``.
+   **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
+   ``--policy-string-to-num-failure zero`` and
+   ``--policy-f-trig-first-call no-edge``, as ``codesys``.
 
 Editions are additive — enabling a later edition includes all features from
 earlier editions.
@@ -244,11 +251,13 @@ Selecting Behavior Policies
 ---------------------------------
 
 An extension is syntax the parser accepts. A **behavior policy** is
-different: it selects what a standard operation *does* where IEC 61131-3
-leaves the result to the implementer and real platforms disagree. Each
-policy has a small set of documented alternatives, the strict default is
-the standard's result (or a runtime error where the standard says
-"error"), and each dialect selects the alternative its platform documents.
+different: it selects what a standard operation *does* where real
+platforms disagree, either because IEC 61131-3 leaves the result to the
+implementer or because platforms keep a result the standard has since
+changed. Each policy has a small set of documented alternatives, the strict
+default is the standard's result (or a runtime error where the standard
+says "error"), and each dialect selects the alternative its platform
+documents.
 
 Unlike a flag, which can only enable, a ``--policy-*`` selection replaces
 the dialect's. Policies compose freely with each other and with any
@@ -265,8 +274,14 @@ dialect, and the selected alternative is compiled into the program, so a
    ``trap`` (default, runtime error
    :doc:`V4006 </reference/runtime/problems/V4006>`) or ``zero``.
 
+``--policy-f-trig-first-call``
+   Whether ``F_TRIG`` reports a falling edge on its first call when ``CLK``
+   is ``FALSE``: ``edge`` (default, as IEC 61131-3 Edition 2 and 3 declare
+   the block) or ``no-edge`` (as Edition 1 did).
+
 The alternatives, their results, and the dialects' selections are on
-:doc:`/reference/standard-library/functions/type-conversions`. To compile a
+:doc:`/reference/standard-library/functions/type-conversions` and
+:doc:`/reference/standard-library/function-blocks/f-trig`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell

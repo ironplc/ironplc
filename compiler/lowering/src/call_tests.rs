@@ -383,7 +383,8 @@ fn lower_statement_when_mux_then_intrinsic_with_each_input() {
 
 /// An explicit conversion is a `Convert` where the operation type changes,
 /// then a `Truncate` where the target's storage narrows. A conversion to
-/// `BOOL` is a comparison with zero.
+/// `BOOL` is a comparison with zero, and one from a real rounds first
+/// (REQ-LOW-lowering-213).
 #[test]
 fn lower_statement_when_conversion_then_convert_then_truncate() {
     let outcome = lower(
@@ -405,7 +406,7 @@ fn lower_statement_when_conversion_then_convert_then_truncate() {
         outcome.statements,
         [
             "assign v0^.f1 (convert f32 (read i32s v0^.f0))",
-            "assign v0^.f2 (truncate 16 (convert i32s (read f32 v0^.f1)))",
+            "assign v0^.f2 (truncate 16 (convert i32s (call round_even_f32 f32 (read f32 v0^.f1))))",
             "assign v0^.f0 (convert i32s (read i64s v0^.f3))",
             "assign v0^.f4 (convert i32u (read i32s v0^.f0))",
             "assign v0^.f5 (truncate 8 (read i32s v0^.f2))",
@@ -414,6 +415,35 @@ fn lower_statement_when_conversion_then_convert_then_truncate() {
             "assign v0^.f0 (read i32s v0^.f8)",
             // The `REAL` the conversion returns is widened to the `LREAL`.
             "assign v0^.f9 (convert f64 (convert f32 (read i32s v0^.f2)))",
+        ]
+    );
+}
+
+/// REQ-LOW-lowering-213: an explicit conversion from a real to a type that
+/// is not a real rounds the real, half to even, at its own type before it
+/// converts: to an unsigned integer, a bit string or a duration as to a
+/// signed integer. A conversion between reals does not round.
+#[test]
+fn lower_statement_when_conversion_from_real_then_round_even_then_convert() {
+    let outcome = lower(
+        "PROGRAM main VAR r : REAL; lr : LREAL; u : UDINT; w : WORD; t : TIME;
+             l : LINT; END_VAR
+            u := LREAL_TO_UDINT(lr);
+            w := REAL_TO_WORD(r);
+            t := LREAL_TO_TIME(lr);
+            l := LREAL_TO_LINT(lr);
+            lr := REAL_TO_LREAL(r);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f2 (convert i32u (call round_even_f64 f64 (read f64 v0^.f1)))",
+            "assign v0^.f3 (truncate 16 (convert i32u (call round_even_f32 f32 (read f32 v0^.f0))))",
+            "assign v0^.f4 (convert i32s (call round_even_f64 f64 (read f64 v0^.f1)))",
+            "assign v0^.f5 (convert i64s (call round_even_f64 f64 (read f64 v0^.f1)))",
+            "assign v0^.f1 (convert f64 (read f32 v0^.f0))",
         ]
     );
 }

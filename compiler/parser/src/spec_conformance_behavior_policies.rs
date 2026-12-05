@@ -13,7 +13,8 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::options::{
-    CompilerOptions, Dialect, SetPolicyError, StringToNumFailure, StringToNumNonNumeric,
+    CompilerOptions, Dialect, FTrigFirstCall, SetPolicyError, StringToNumFailure,
+    StringToNumNonNumeric,
 };
 
 fn selected(options: &CompilerOptions) -> (StringToNumNonNumeric, StringToNumFailure) {
@@ -101,7 +102,8 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
         keys,
         vec![
             "policy_string_to_num_non_numeric",
-            "policy_string_to_num_failure"
+            "policy_string_to_num_failure",
+            "policy_f_trig_first_call"
         ]
     );
     let defaults = CompilerOptions::default();
@@ -121,4 +123,32 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
     );
     let failure = &CompilerOptions::POLICY_DESCRIPTORS[1];
     assert_eq!(failure.alternatives, &["trap", "zero"]);
+    let f_trig_first_call = &CompilerOptions::POLICY_DESCRIPTORS[2];
+    assert_eq!(f_trig_first_call.alternatives, &["edge", "no-edge"]);
+}
+
+/// REQ-BP-parser-005: the default options and the strict dialects select
+/// `edge`, table 45's F_TRIG.
+#[spec_test(REQ_BP_parser_005)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3))]
+fn parser_spec_req_bp_005_strict_selects_f_trig_first_call_edge(#[case] options: CompilerOptions) {
+    assert_eq!(options.policy_f_trig_first_call, FTrigFirstCall::Edge);
+}
+
+/// REQ-BP-parser-006: the vendor presets select `no-edge`.
+#[spec_test(REQ_BP_parser_006)]
+#[rstest]
+#[case::rusty(Dialect::Rusty)]
+#[case::codesys(Dialect::Codesys)]
+#[case::twincat(Dialect::TwinCat)]
+fn parser_spec_req_bp_006_vendor_presets_select_f_trig_first_call_no_edge(
+    #[case] dialect: Dialect,
+) {
+    assert_eq!(
+        CompilerOptions::from_dialect(dialect).policy_f_trig_first_call,
+        FTrigFirstCall::NoEdge
+    );
 }

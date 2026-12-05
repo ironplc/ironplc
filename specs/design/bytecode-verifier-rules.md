@@ -80,7 +80,7 @@ Every operand that is an index into a table must be within bounds:
 | COPY_REGION dst_var, COPY_REGION_DEREF ref_var | < variable table count |
 | COPY_REGION / COPY_REGION_DEREF dst_desc / src_desc | < array descriptor count, and both descriptors must derive the same byte size |
 | CALL function_id | < function count |
-| FB_CALL type_id | < FB type count |
+| FB_CALL type_id | A standard function block's id (see the instruction set spec), or the id of a user-defined block in the type section |
 | BUILTIN func_id | Must be a defined built-in function ID (see built-in function table in instruction set spec) |
 | FB_STORE_PARAM / FB_LOAD_PARAM field | < num_fields for the target FB type |
 | LOAD_FIELD / STORE_FIELD field | < num_fields for the current fb_ref's type |

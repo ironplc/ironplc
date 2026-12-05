@@ -291,7 +291,8 @@ fn assert_selected_policies(dialect: Dialect, expected: &[(&str, &str)]) {
 }
 
 /// The strict dialects select every policy's default: reject anything
-/// that is not a whole literal, and trap on failure (ADR-0049 rule 4).
+/// that is not a whole literal, trap on failure, and the first-call falling
+/// edge of table 45 (ADR-0049 rule 4).
 #[rstest]
 #[case::ed2(Dialect::Iec61131_3Ed2)]
 #[case::ed3(Dialect::Iec61131_3Ed3)]
@@ -301,12 +302,14 @@ fn strict_dialects_select_default_policies(#[case] dialect: Dialect) {
         &[
             ("policy_string_to_num_non_numeric", "reject"),
             ("policy_string_to_num_failure", "trap"),
+            ("policy_f_trig_first_call", "edge"),
         ],
     );
 }
 
 /// RuSTy rejects a string with trailing characters, but its documented
-/// "never fault" contract makes the failure result 0 rather than a trap.
+/// "never fault" contract makes the failure result 0 rather than a trap. Its
+/// F_TRIG starts as though CLK had been FALSE.
 #[test]
 fn rusty_dialect_selects_reject_and_zero() {
     assert_selected_policies(
@@ -314,13 +317,15 @@ fn rusty_dialect_selects_reject_and_zero() {
         &[
             ("policy_string_to_num_non_numeric", "reject"),
             ("policy_string_to_num_failure", "zero"),
+            ("policy_f_trig_first_call", "no-edge"),
         ],
     );
 }
 
 /// CODESYS and TwinCAT (observed) stop parsing at the first invalid
 /// character and document 0 as the result for a string that is not valid
-/// in the target type.
+/// in the target type. Their F_TRIG follows Edition 1: no edge on the
+/// first call.
 #[rstest]
 #[case::codesys(Dialect::Codesys)]
 #[case::twincat(Dialect::TwinCat)]
@@ -330,6 +335,7 @@ fn codesys_family_dialects_select_ignore_trailing_and_zero(#[case] dialect: Dial
         &[
             ("policy_string_to_num_non_numeric", "ignore-trailing"),
             ("policy_string_to_num_failure", "zero"),
+            ("policy_f_trig_first_call", "no-edge"),
         ],
     );
 }
