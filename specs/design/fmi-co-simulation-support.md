@@ -312,8 +312,9 @@ The four things co-simulation needs already exist in the VM.
 2. **Set/get variables by index — present.** `VmRunning` exposes
    `read_variable`, `read_variable_raw`, `read_variable_i64`, and
    `write_variable` (`compiler/vm/src/vm.rs:585-606`), the same external-access
-   path the DAP debugger uses. (Typed setters need widening — see
-   [phase 1](#implementation-phases).)
+   path the DAP debugger uses. The FMI layer reads and writes values through
+   [Value-Level Variable Access](vm-variable-access.md) rather than these
+   calls — see [phase 1](#implementation-phases).
 3. **Per-instance buffers — clean multi-instantiation.**
    `VmBuffers::from_container` allocates per-instance state over a read-only
    shared `Container`; multiple FMU instances are independent.
@@ -548,9 +549,11 @@ cross-platform is [Q6](#open-questions)).
 Each phase is independently testable. Detailed plans follow once the open
 questions are resolved.
 
-1. **Typed variable access.** Widen `VmRunning` setters (today `write_variable`
-   only accepts `i32`, `compiler/vm/src/vm.rs:603`) to mirror the read side —
-   BOOL, all integer widths, `Float32`, `Float64`. Pure addition to the safe VM.
+1. **Typed variable access.** Read and write values through
+   [Value-Level Variable Access](vm-variable-access.md), which every IronPLC
+   surface uses, extending it to find a variable by value reference and to
+   write a `%I` variable to the input image. No typed setters are added to
+   `VmRunning`.
 2. **Process image.** Regions, located-access opcodes, and the
    `INPUT_FREEZE`/`OUTPUT_FLUSH` wiring. Standalone I/O value for IronPLC.
 3. **Interface section + `modelDescription.xml` generation.** The non-strippable

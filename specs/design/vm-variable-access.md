@@ -5,11 +5,18 @@ date: 2026-12-04
 
 ## Overview
 
-Some callers drive a program running in the VM from outside: they set
-variables between scans and read them after. The IEC 61131-3 conformance suite
-does this for every record of every trace
-([issue 2547](https://github.com/ironplc/ironplc/issues/2547)). Today such a
-caller works with the VM's storage directly:
+The [IEC 61131-3 conformance suite](https://github.com/garretfick/iec61131-conformance)
+motivates this design. The suite checks IronPLC against the standard with
+programs paired with traces, one record of inputs and expected outputs per scan.
+Its harness sets IronPLC's inputs before each scan and reads the outputs after.
+It cannot give a `STRING` or `WSTRING` input, because no call writes a string
+from outside the VM, so the suite allows strings as outputs only and its tests
+build strings inside the program from scalar inputs
+([issue 2547](https://github.com/ironplc/ironplc/issues/2547)). The suite's
+harness is the first caller of this API (§4).
+
+The suite is one of several callers that drive a program running in the VM from
+outside. Today such a caller works with the VM's storage directly:
 
 - it encodes each value into the 64-bit variable-table slot itself and calls
   `VmRunning::write_variable_raw`, so it has to know that an `INT` is
@@ -68,6 +75,10 @@ sub-table) and `vm` (the string store).
 This file is not yet registered in any crate's `build.rs`. Each implementation
 PR registers it with the crate whose requirements it implements and lands a
 `#[spec_test]` with a real assertion for each.
+
+The conformance suite checks the result from outside IronPLC. Once its harness
+uses this API, its records can give `STRING` and `WSTRING` inputs, and a test
+of string behaviour no longer has to build its strings inside the program.
 
 ## Design Goals
 
@@ -548,21 +559,17 @@ business.
 - **`#[non_exhaustive]` on `Value`, `ValueType`, `AccessError` and
   `ReadOnlyReason`**, so IronPLC can add types and reasons without breaking a
   compiled caller.
+- **No surface writes an inferred constant.** The project maintainer decided on
+  2026-12-05 that a global the compiler infers to be constant is not writable
+  from MCP or any other surface. REQ-TOL-mcp-213 in [MCP Server](mcp-server.md)
+  made such a global an input; it is amended (§6). A write to one could change
+  a value the compiled program has already folded into its code.
+- **FMI writes through this API.** The project maintainer decided on
+  2026-12-05 that FMI reads and writes values through this API. Phase 1 of the
+  [FMI design](fmi-co-simulation-support.md) had proposed a typed setter on
+  `VmRunning` for each integer and float width; those setters are not added.
 
-## 6. Open questions
-
-- **Inferred-constant globals and MCP.** REQ-TOL-mcp-213 in
-  [MCP Server](mcp-server.md) says a global the compiler infers to be constant
-  is still a writable input. Constant Variable Inference and this design refuse
-  to write one, and under §2 MCP's writes follow §1.5. The two are reconciled
-  when MCP stimuli are built: either MCP builds without constant inference, so
-  no variable is inferred constant, or REQ-TOL-mcp-213 is amended.
-- **FMI's typed setters.** Phase 1 of the
-  [FMI design](fmi-co-simulation-support.md) adds typed setters to `VmRunning`,
-  one for each integer and float width. Under §2 the FMI layer writes through
-  this API instead. This is decided when FMI work starts.
-
-## 7. Amendments to other documents
+## 6. Amendments to other documents
 
 | Document | Section | Change |
 |----------|---------|--------|
@@ -570,6 +577,6 @@ business.
 | [Variable Value Rendering](variable-value-rendering.md) | Ownership | The renderer decodes slots through the shared codec (§3.3) |
 | [VM Runtime Error Codes](vm-error-codes.md) | V9xxx | `StringCapacityExceeded` |
 | [Variable Inspection Model](variable-inspection-model.md) | §1.2 | When `VarNameEntry` is revised, `Variables` resolves strings from it instead of `STRING_LAYOUT`; callers see no change |
-| [MCP Server](mcp-server.md) | `run` tool | Trace values come from this API; stimuli write through it when built; REQ-TOL-mcp-213 reconciled with §1.5 (§6) |
-| [FMI Co-Simulation Support](fmi-co-simulation-support.md) | Implementation phases | Typed variable access is this API, pending the open question in §6 |
+| [MCP Server](mcp-server.md) | `run` tool | Trace values come from this API; stimuli write through it when built; REQ-TOL-mcp-213: a global the compiler infers to be constant is not an input, and appears in `outputs` only |
+| [FMI Co-Simulation Support](fmi-co-simulation-support.md) | Why the Architecture Fits; Implementation Phases | FMI reads and writes values through this API; no typed setters are added to `VmRunning` |
 | [Debugger Support](debugger-support.md) | Variable forcing | `setVariable` and forcing write through this API when built |
