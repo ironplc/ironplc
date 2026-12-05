@@ -33,5 +33,8 @@ fn main() {
         "variable-binding.md",
         // Call binding (`REQ-CB-analyzer-*`): what a call reaches.
         "call-binding.md",
+        // Counter widths (`REQ-CW-analyzer-*`): the `_INT` names of the `INT`
+        // counters.
+        "counter-widths.md",
     ]);
 }

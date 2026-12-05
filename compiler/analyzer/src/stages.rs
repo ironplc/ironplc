@@ -13,6 +13,7 @@ use log::debug;
 
 use crate::{
     function_environment::FunctionEnvironmentBuilder,
+    intermediates::stdlib_function_block::get_optional_stdlib_function_blocks,
     ironplc_dsl::common::Library,
     library_files::LibraryFiles,
     result::SemanticResult,
@@ -189,6 +190,12 @@ pub fn resolve_types(
         .with_stdlib_function_blocks()
         .build()
         .map_err(|err| vec![err])?;
+
+    // Register the standard function blocks only some dialects name, before
+    // any declaration, so that one named like them is a duplicate (P4013).
+    for (name, block) in get_optional_stdlib_function_blocks(options) {
+        type_environment.insert_standard_block(name, block);
+    }
 
     let mut function_environment = FunctionEnvironmentBuilder::new()
         .with_stdlib_functions()
