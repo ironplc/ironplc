@@ -392,7 +392,7 @@
     "vscode-tmgrammar-test": "^0.1.3"
   },
   "dependencies": {
-    "vscode-languageclient": "^11"
+    "vscode-languageclient": "^12"
   },
   "overrides": {
     "serialize-javascript": "^7.0.5",
