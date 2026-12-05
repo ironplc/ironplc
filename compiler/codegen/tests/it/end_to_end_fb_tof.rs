@@ -13,7 +13,7 @@
 use ironplc_parser::options::CompilerOptions;
 use rstest::rstest;
 
-use crate::common::{drive_fb, expect, run, run_scans, write, Duration, FbStep};
+use crate::common::{assert_timer_trace, drive_fb, expect, run, write, Duration, FbStep};
 
 const TOF_IN_TRUE: &str = "
 PROGRAM main
@@ -226,55 +226,42 @@ PROGRAM main
 END_PROGRAM
 ";
 
-/// Drives [`TOF_TRACE`] one scan per row of `trace`, 100 ms apart, writing
-/// `in` before the scan and checking `q` and `et` after it.
-///
-/// Each row is (`in`, expected `q`, expected `et` in milliseconds).
-fn assert_tof_trace(trace: &[(bool, bool, i64)]) {
-    run_scans(TOF_TRACE, &CompilerOptions::default(), |session| {
-        for (cycle, &(input, q, et)) in trace.iter().enumerate() {
-            session.write("in", input);
-            session.scan(cycle as u64 * 100_000).unwrap();
-            assert_eq!(session.read("q"), q, "q in cycle {cycle}");
-            assert_eq!(
-                session.read("et"),
-                Duration::milliseconds(et),
-                "et in cycle {cycle}"
-            );
-        }
-    });
-}
-
 #[test]
 fn end_to_end_fb_tof_when_in_false_from_start_then_q_false_until_first_rising_edge() {
     // The trace of issue 2545: `in` left at its initial FALSE.
-    assert_tof_trace(&[(false, false, 0), (false, false, 0), (false, false, 0)]);
+    assert_timer_trace(
+        TOF_TRACE,
+        &[(false, false, 0), (false, false, 0), (false, false, 0)],
+    );
 }
 
 #[test]
 fn end_to_end_fb_tof_when_driven_through_timing_diagram_then_q_and_et_match_every_scan() {
-    assert_tof_trace(&[
-        // Idle from the start: no off-delay.
-        (false, false, 0),
-        (false, false, 0),
-        (false, false, 0),
-        // IN TRUE: Q follows it, ET stays zero.
-        (true, true, 0),
-        (true, true, 0),
-        // Falling edge: the delay starts and runs out at PT.
-        (false, true, 0),
-        (false, true, 100),
-        (false, false, 200),
-        (false, false, 200),
-        // IN TRUE again, then a delay that a rising edge aborts.
-        (true, true, 0),
-        (false, true, 0),
-        (false, true, 100),
-        (true, true, 0),
-        // The next falling edge times a whole delay.
-        (false, true, 0),
-        (false, true, 100),
-        (false, false, 200),
-        (false, false, 200),
-    ]);
+    assert_timer_trace(
+        TOF_TRACE,
+        &[
+            // Idle from the start: no off-delay.
+            (false, false, 0),
+            (false, false, 0),
+            (false, false, 0),
+            // IN TRUE: Q follows it, ET stays zero.
+            (true, true, 0),
+            (true, true, 0),
+            // Falling edge: the delay starts and runs out at PT.
+            (false, true, 0),
+            (false, true, 100),
+            (false, false, 200),
+            (false, false, 200),
+            // IN TRUE again, then a delay that a rising edge aborts.
+            (true, true, 0),
+            (false, true, 0),
+            (false, true, 100),
+            (true, true, 0),
+            // The next falling edge times a whole delay.
+            (false, true, 0),
+            (false, true, 100),
+            (false, false, 200),
+            (false, false, 200),
+        ],
+    );
 }

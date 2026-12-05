@@ -45,7 +45,7 @@ input ``IN``.
      - TRUE while a pulse is active. Becomes FALSE when ET reaches PT.
    * - ``ET``
      - ``TIME``
-     - Elapsed time since the pulse started. Holds at PT after the pulse completes.
+     - Elapsed time since the pulse started. Holds at PT after the pulse completes while IN is TRUE, and is zero once IN is FALSE.
 
 Behavior
 --------
@@ -55,6 +55,12 @@ When ``IN`` transitions from ``FALSE`` to ``TRUE`` (rising edge), the output
 ``T#0s``. The output ``Q`` remains ``TRUE`` until ``ET`` reaches the preset
 time ``PT``, at which point ``Q`` becomes ``FALSE``. Changes to ``IN`` during
 the pulse have no effect; the pulse always runs for the full duration ``PT``.
+
+After the pulse, ``ET`` stays at ``PT`` for as long as ``IN`` stays ``TRUE``,
+and is ``T#0s`` once ``IN`` is ``FALSE``. Only a rising edge starts a pulse,
+so an ``IN`` held ``TRUE`` produces one pulse, not a pulse every ``PT``. The
+next pulse needs ``IN`` to go ``FALSE`` and then ``TRUE`` again after the
+pulse ends.
 
 Example
 -------
