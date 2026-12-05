@@ -1,6 +1,6 @@
 //! Spec conformance tests for behavior policies (container-owned
-//! requirements): the policy enums' encoding contract and the
-//! `STRING_TO_<numeric>` func_id block.
+//! requirements): the policy enums' encoding contract, the
+//! `STRING_TO_<numeric>` func_id block, and the `F_TRIG` type ids.
 //!
 //! Each test is annotated with `#[spec_test(REQ_BP_container_NNN)]`, which
 //! adds `#[test]` and references a build-script-generated constant so the
@@ -14,7 +14,8 @@ use spec_test_macro::spec_test;
 
 use crate::builtin::str_to_num::{decode, func_id, Target, BASE, END};
 use crate::builtin::{self, name};
-use crate::policy::{BehaviorPolicy, StringToNumFailure, StringToNumNonNumeric};
+use crate::fb_type;
+use crate::policy::{BehaviorPolicy, FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric};
 
 /// REQ-BP-container-001: an alternative's encoding offset is its position in
 /// `ALL`, and the first alternative is the default.
@@ -31,11 +32,16 @@ fn container_spec_req_bp_001_alternative_offset_is_position_and_first_is_default
         assert_eq!(alt.index() as usize, position);
         assert_eq!(StringToNumFailure::from_index(position as u16), Some(*alt));
     }
+    for (position, alt) in FTrigFirstCall::ALL.iter().enumerate() {
+        assert_eq!(alt.index() as usize, position);
+        assert_eq!(FTrigFirstCall::from_index(position as u16), Some(*alt));
+    }
     assert_eq!(
         StringToNumNonNumeric::default(),
         StringToNumNonNumeric::ALL[0]
     );
     assert_eq!(StringToNumFailure::default(), StringToNumFailure::ALL[0]);
+    assert_eq!(FTrigFirstCall::default(), FTrigFirstCall::ALL[0]);
 }
 
 /// REQ-BP-container-002: the block arithmetic, and the six pinned U32 rows.
@@ -150,4 +156,20 @@ fn container_spec_req_bp_003_decode_inverts_func_id_and_rejects_the_rest_of_the_
     }
     assert_eq!(decode(BASE - 1), None);
     assert_eq!(decode(END + 1), None);
+}
+
+/// REQ-BP-container-004: `edge`, table 45's `F_TRIG`, is `FB_CALL` type id
+/// 0x0042.
+#[spec_test(REQ_BP_container_004)]
+fn container_spec_req_bp_004_f_trig_edge_is_type_id_0x0042() {
+    assert_eq!(fb_type::F_TRIG_FIRST_EDGE, 0x0042);
+    assert_eq!(fb_type::f_trig(FTrigFirstCall::Edge), 0x0042);
+}
+
+/// REQ-BP-container-005: `no-edge` keeps 0x0041, the id `F_TRIG` had before
+/// the policy.
+#[spec_test(REQ_BP_container_005)]
+fn container_spec_req_bp_005_f_trig_no_edge_keeps_type_id_0x0041() {
+    assert_eq!(fb_type::F_TRIG_NO_FIRST_EDGE, 0x0041);
+    assert_eq!(fb_type::f_trig(FTrigFirstCall::NoEdge), 0x0041);
 }

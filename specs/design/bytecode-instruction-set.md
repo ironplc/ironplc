@@ -425,13 +425,21 @@ Function block invocation follows the pattern: load the FB instance reference, s
 
 | type_id | FB | type_id | FB |
 |---|---|---|---|
-| 0x0010 | TON | 0x002C | CTU |
-| 0x0011 | TOF | 0x002D | CTD |
-| 0x0012 | TP | 0x002E | CTUD |
-| 0x0030 | SR | 0x0040 | R_TRIG |
-| 0x0031 | RS | 0x0041 | F_TRIG |
+| 0x0010 | TON | 0x0031 | RS |
+| 0x0011 | TOF | 0x0040 | R_TRIG |
+| 0x0012 | TP | 0x0041 | F_TRIG, no edge on the first call |
+| 0x002C | CTU | 0x0042 | F_TRIG, edge on the first call |
+| 0x002D | CTD | | |
+| 0x002E | CTUD | | |
+| 0x0030 | SR | | |
 
 Each counter has a type id for each width it counts in: `0x002C`–`0x002E` count in a signed 16-bit integer (`CTU` and `CTU_INT`, and the same for `CTD` and `CTUD`), `0x0020`–`0x0022` in a signed 32-bit one (`_DINT`), `0x0023`–`0x0025` in an unsigned 32-bit one (`_UDINT`), `0x0026`–`0x0028` in a signed 64-bit one (`_LINT`) and `0x0029`–`0x002B` in an unsigned 64-bit one (`_ULINT`), each run in `CTU`, `CTD`, `CTUD` order. See `counter-widths.md`.
+
+`F_TRIG` has a type id for each alternative of `--policy-f-trig-first-call`
+(see [behavior-policies.md](behavior-policies.md#second-application-f_trigs-first-call)):
+`0x0042` is IEC 61131-3 table 45's block, whose first execution with `CLK`
+`FALSE` is a falling edge, and `0x0041`, the id `F_TRIG` had before the
+policy, keeps its meaning, no edge until `CLK` has been `TRUE`.
 
 Timer instances (TON, TOF, TP) use a shared 6-field layout: `IN`, `PT`, `Q`, `ET`, plus two hidden fields for the start timestamp and the running flag.
 

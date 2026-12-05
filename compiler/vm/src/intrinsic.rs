@@ -1,5 +1,7 @@
 //! Native intrinsic implementations for standard function blocks.
 
+use ironplc_container::policy::FTrigFirstCall;
+
 use crate::error::Trap;
 
 /// Field byte size (all fields are 8-byte aligned slots).
@@ -555,20 +557,30 @@ pub fn r_trig(instance: &mut [u8]) -> Result<(), Trap> {
 /// Field indices for F_TRIG instances.
 const F_TRIG_CLK: usize = 0;
 const F_TRIG_Q: usize = 1;
-const F_TRIG_M: usize = 2; // hidden: previous CLK value
+const F_TRIG_M: usize = 2; // hidden: table 45's M, or NOT M (see `f_trig`)
 
 /// Total fields per F_TRIG instance (including hidden).
 pub const F_TRIG_INSTANCE_FIELDS: usize = 3;
 
 /// Falling edge detector: Q is TRUE for one scan when CLK transitions TRUE→FALSE.
-pub fn f_trig(instance: &mut [u8]) -> Result<(), Trap> {
+///
+/// IEC 61131-3 table 45 declares the block as `Q := NOT CLK AND NOT M;
+/// M := NOT CLK;` with `M` starting `FALSE`, so its first execution with CLK
+/// `FALSE` is an edge: [`FTrigFirstCall::Edge`]. [`FTrigFirstCall::NoEdge`] is
+/// the same block with `M` starting `TRUE`. An instance starts zeroed, so the
+/// hidden field holds `M` under `Edge` and `NOT M`, the previous CLK, under
+/// `NoEdge`.
+pub fn f_trig(instance: &mut [u8], first_call: FTrigFirstCall) -> Result<(), Trap> {
+    // The hidden field holds `M` exclusive-or this.
+    let inverted = first_call == FTrigFirstCall::NoEdge;
     let clk = read_i32(instance, F_TRIG_CLK)? != 0;
-    let m = read_i32(instance, F_TRIG_M)? != 0;
+    let m = (read_i32(instance, F_TRIG_M)? != 0) != inverted;
 
-    let q = !clk && m;
+    let q = !clk && !m;
+    let m = !clk;
 
     write_i32(instance, F_TRIG_Q, i32::from(q))?;
-    write_i32(instance, F_TRIG_M, i32::from(clk))?;
+    write_i32(instance, F_TRIG_M, i32::from(m != inverted))?;
 
     Ok(())
 }
@@ -827,5 +839,47 @@ mod tests {
         r_trig(&mut instance).unwrap();
 
         assert_eq!(read_i32(&instance, R_TRIG_Q), Ok(1));
+    }
+
+    /// `Q` after each of `clks`, run in order through one zeroed F_TRIG.
+    fn f_trig_q(first_call: FTrigFirstCall, clks: &[i32]) -> Vec<i32> {
+        let mut instance = [0u8; F_TRIG_INSTANCE_FIELDS * FIELD_SIZE];
+        clks.iter()
+            .map(|clk| {
+                write_i32(&mut instance, F_TRIG_CLK, *clk).unwrap();
+                f_trig(&mut instance, first_call).unwrap();
+                read_i32(&instance, F_TRIG_Q).unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn f_trig_when_edge_and_first_call_clk_false_then_q_true_once() {
+        assert_eq!(f_trig_q(FTrigFirstCall::Edge, &[0, 0]), vec![1, 0]);
+    }
+
+    #[test]
+    fn f_trig_when_no_edge_and_first_call_clk_false_then_q_false() {
+        assert_eq!(f_trig_q(FTrigFirstCall::NoEdge, &[0, 0]), vec![0, 0]);
+    }
+
+    #[test]
+    fn f_trig_when_either_alternative_and_clk_true_then_false_then_q_true_on_fall() {
+        for first_call in [FTrigFirstCall::Edge, FTrigFirstCall::NoEdge] {
+            assert_eq!(f_trig_q(first_call, &[1, 0, 0, 1, 0]), vec![0, 1, 0, 0, 1]);
+        }
+    }
+
+    /// The hidden field under `NoEdge` holds the previous CLK, as F_TRIG's
+    /// did before the policy, so an instance carried over from a program
+    /// compiled then behaves the same.
+    #[test]
+    fn f_trig_when_no_edge_then_hidden_field_holds_previous_clk() {
+        let mut instance = [0u8; F_TRIG_INSTANCE_FIELDS * FIELD_SIZE];
+        for clk in [1, 0, 1] {
+            write_i32(&mut instance, F_TRIG_CLK, clk).unwrap();
+            f_trig(&mut instance, FTrigFirstCall::NoEdge).unwrap();
+            assert_eq!(read_i32(&instance, F_TRIG_M), Ok(clk));
+        }
     }
 }

@@ -144,6 +144,14 @@ Options
    alternative and this flag replaces it. See
    :doc:`/reference/standard-library/functions/type-conversions`.
 
+``--policy-f-trig-first-call`` *ALTERNATIVE*
+   Select whether ``F_TRIG`` reports a falling edge on its first call when
+   ``CLK`` is ``FALSE``: ``edge`` (``Q`` is ``TRUE`` after that call, as
+   IEC 61131-3 Edition 2 and 3 declare the block; the default) or
+   ``no-edge`` (``Q`` stays ``FALSE`` until ``CLK`` has been ``TRUE``). A
+   behavior policy: the dialect selects an alternative and this flag
+   replaces it. See :doc:`/reference/standard-library/function-blocks/f-trig`.
+
 Examples
 ========
 

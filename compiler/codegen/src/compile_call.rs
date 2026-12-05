@@ -4,8 +4,9 @@
 
 use std::collections::HashMap;
 
+use ironplc_container::policy::FTrigFirstCall;
 use ironplc_container::{opcode, FbTypeId};
-use ironplc_ir::lowered::{CounterWidth, PouId, Program, StandardFunctionBlock};
+use ironplc_ir::lowered::{CounterWidth, FirstCall, PouId, Program, StandardFunctionBlock};
 use ironplc_ir::Diagnostic;
 
 use super::compile::{OpWidth, Signedness, VarTypeInfo};
@@ -109,7 +110,14 @@ pub(crate) fn standard_fb_layout(
         Sr => (opcode::fb_type::SR, 3, sr_fb_fields()),
         Rs => (opcode::fb_type::RS, 3, rs_fb_fields()),
         RTrig => (opcode::fb_type::R_TRIG, 3, edge_trig_fb_fields()),
-        FTrig => (opcode::fb_type::F_TRIG, 3, edge_trig_fb_fields()),
+        FTrig(first_call) => (
+            opcode::fb_type::f_trig(match first_call {
+                FirstCall::Edge => FTrigFirstCall::Edge,
+                FirstCall::NoEdge => FTrigFirstCall::NoEdge,
+            }),
+            3,
+            edge_trig_fb_fields(),
+        ),
     };
     (FbTypeId::new(type_id), fields, field_map)
 }
@@ -193,7 +201,7 @@ fn rs_fb_fields() -> HashMap<String, u8> {
 }
 
 /// Returns the field map for edge trigger FBs (R_TRIG, F_TRIG).
-/// Field 2 is hidden (M / previous CLK) and not included.
+/// Field 2 is hidden (M) and not included.
 fn edge_trig_fb_fields() -> HashMap<String, u8> {
     let mut fields = HashMap::new();
     fields.insert("clk".to_string(), 0);

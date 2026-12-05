@@ -7,6 +7,8 @@
 //! identity, not by its spelling: a user-defined block named like one is a
 //! user-defined block.
 
+use super::policy::FirstCall;
+
 /// The integer type a standard counter counts in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CounterWidth {
@@ -31,8 +33,9 @@ pub enum StandardFunctionBlock {
     Rs,
     /// Rising edge detection.
     RTrig,
-    /// Falling edge detection.
-    FTrig,
+    /// Falling edge detection, whose first execution is an edge or not as
+    /// the behaviour policy lowering selects says.
+    FTrig(FirstCall),
     /// On-delay timer.
     Ton,
     /// Off-delay timer.

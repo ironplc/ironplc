@@ -36,6 +36,7 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use ironplc_container::policy::FTrigFirstCall;
 use ironplc_dsl::common::TypeName;
 use ironplc_dsl::common::{FunctionBlockBodyKind, LibraryElementKind, VarDecl, VariableType};
 use ironplc_dsl::core::{Id, Located, SourceSpan};
@@ -43,8 +44,8 @@ use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::StmtKind;
 use ironplc_ir::execution::{DebugName, ExecutionModel, InstanceOf};
 use ironplc_ir::lowered::{
-    Declaration, Declared, ExecutionBindings, Owner, PouId, PouKind, PouParts, PouTable, Program,
-    ProgramBuilder, Projection, Section, StandardFunctionBlock, Stmt, TypeTable, VarId,
+    Declaration, Declared, ExecutionBindings, FirstCall, Owner, PouId, PouKind, PouParts, PouTable,
+    Program, ProgramBuilder, Projection, Section, StandardFunctionBlock, Stmt, TypeTable, VarId,
     VariableTable,
 };
 
@@ -447,9 +448,34 @@ impl<'a> Lowering<'a> {
             .filter(|pou| !bodies.iter().any(|body| body.pou == *pou))
             .filter_map(|pou| {
                 let name = TypeName::from(&pous.name(pou)?.to_string());
-                Some((pou, types.get(&name)?.standard_block?))
+                Some((pou, self.with_policies(types.get(&name)?.standard_block?)))
             })
             .collect()
+    }
+
+    /// `block` with the alternative of each behaviour policy the compiler's
+    /// options select (REQ-LOW-lowering-073). The analyzer records table
+    /// 45's `F_TRIG`; `--policy-f-trig-first-call` says whether its first
+    /// execution with `CLK` `FALSE` is an edge.
+    fn with_policies(&self, block: StandardFunctionBlock) -> StandardFunctionBlock {
+        let options = self.analysis.context().compiler_options();
+        match block {
+            StandardFunctionBlock::FTrig(_) => {
+                StandardFunctionBlock::FTrig(match options.policy_f_trig_first_call {
+                    FTrigFirstCall::Edge => FirstCall::Edge,
+                    FTrigFirstCall::NoEdge => FirstCall::NoEdge,
+                })
+            }
+            block @ (StandardFunctionBlock::Sr
+            | StandardFunctionBlock::Rs
+            | StandardFunctionBlock::RTrig
+            | StandardFunctionBlock::Ton
+            | StandardFunctionBlock::Tof
+            | StandardFunctionBlock::Tp
+            | StandardFunctionBlock::Ctu(_)
+            | StandardFunctionBlock::Ctd(_)
+            | StandardFunctionBlock::Ctud(_)) => block,
+        }
     }
 
     /// The bodies of the reachable programs, functions and function blocks,

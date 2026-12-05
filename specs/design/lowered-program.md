@@ -2050,13 +2050,15 @@ those where the input is declared, not where the call is.
 
 **REQ-LOW-lowering-073** A behaviour policy
 ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md))
-selects among `Intrinsic` variants during lowering; a backend receives no
-policy options.
+selects among `Intrinsic` variants, or among the variants of a standard
+function block, during lowering; a backend receives no policy options.
 
 An operation with a policy has one variant for each set of operand types,
 which carries the alternative lowering selected: `StringToI32(ParsePolicy)`
 reads a `DINT` as the `ParsePolicy` it names says, and a backend's match on it
-names every alternative.
+names every alternative. A standard function block with a policy carries the
+alternative the same way: `StandardFunctionBlock::FTrig(FirstCall)` says
+whether the block's first execution with `CLK` `FALSE` is an edge.
 
 **REQ-LOW-codegen-074** The bytecode backend maps `Intrinsic` to a `func_id`
 with a match that has no wildcard arm, so adding a variant fails to compile

@@ -334,6 +334,23 @@ application: every `STRING_TO_<numeric>` function is on the block. Two
 real-only decisions are recorded in the design document: a magnitude that
 rounds to infinity is a range failure, and nothing produces a NaN.
 
+### What landed (2026-12-05)
+
+A second policy, `--policy-f-trig-first-call`, selects whether `F_TRIG`
+reports a falling edge on its first execution when `CLK` is `FALSE`
+([#2565](https://github.com/ironplc/ironplc/issues/2565)). Unlike the
+first application, IEC 61131-3 does define this result: Edition 2 and
+Edition 3 (table 45) start the block's memory so that the first execution
+is an edge, which is the default, `edge`. The policy exists because the
+platforms disagree with the standard and with each other: CODESYS
+documents its Standard library's `F_TRIG` as following Edition 1, TwinCAT's
+documentation describes the same behaviour, and RuSTy behaves the same, so
+their presets select `no-edge`, which is what IronPLC did in every dialect
+before. The alternatives are `FB_CALL`
+type ids rather than a func_id block, with `0x0041` keeping its old
+meaning; [behavior-policies.md](../design/behavior-policies.md#second-application-f_trigs-first-call)
+describes them.
+
 ### Sources for the survey
 
 * Beckhoff, [STRING_TO conversions (TwinCAT 2)](https://infosys.beckhoff.com/content/1033/tcplccontrol/925582731.html)

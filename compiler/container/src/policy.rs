@@ -4,12 +4,13 @@
 //! A policy names one semantic of a standard operation that IEC 61131-3
 //! leaves to the implementer, and the deterministic alternatives IronPLC
 //! offers for it. The compiler selects an alternative from its options and
-//! emits the builtin func_id that carries it; the VM dispatches on what it
-//! decodes and holds no policy state.
+//! emits the encoding that carries it; the VM dispatches on what it decodes
+//! and holds no policy state.
 //!
 //! The enums live in this crate rather than with the compiler options because
 //! an alternative is an encoding commitment: its discriminant is the offset of
-//! its func_id within the policy's block (see `builtin::str_to_num`). The
+//! its func_id within the policy's block (see `builtin::str_to_num`), or it
+//! names the `FB_CALL` type id that carries it (see `fb_type::f_trig`). The
 //! parser, codegen and VM all share this one definition.
 
 /// A behavior policy: a fixed, ordered set of alternatives.
@@ -120,6 +121,43 @@ impl BehaviorPolicy for StringToNumFailure {
     }
 }
 
+/// Whether `F_TRIG` reports a falling edge on its first execution when `CLK`
+/// is `FALSE`.
+///
+/// IEC 61131-3 Edition 2 and Edition 3 (table 45) declare `F_TRIG` with a
+/// memory `M` that starts `FALSE`, so the first execution with `CLK` `FALSE`
+/// is an edge: the block behaves as though `CLK` had been `TRUE` before it.
+/// Edition 1 started `M` at `TRUE`, so the block behaves as though `CLK` had
+/// been `FALSE`, and some runtimes still do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum FTrigFirstCall {
+    /// `Q` is `TRUE` after the first execution with `CLK` `FALSE`. The
+    /// standard default (Edition 2 and 3).
+    #[default]
+    Edge = 0,
+    /// `Q` stays `FALSE` until `CLK` has been `TRUE` and then `FALSE`.
+    /// Edition 1; CODESYS and TwinCAT as their documentation describes their
+    /// Standard library; RuSTy.
+    NoEdge = 1,
+}
+
+impl BehaviorPolicy for FTrigFirstCall {
+    const ALL: &'static [Self] = &[Self::Edge, Self::NoEdge];
+    const NAMES: &'static [&'static str] = &["edge", "no-edge"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Edge => "the first call with CLK FALSE is a falling edge (Q TRUE)",
+            Self::NoEdge => "no edge until CLK has been TRUE (Q FALSE on the first call)",
+        }
+    }
+}
+
 macro_rules! impl_policy_text {
     ($($ty:ident),*) => {
         $(
@@ -141,7 +179,7 @@ macro_rules! impl_policy_text {
     };
 }
 
-impl_policy_text!(StringToNumNonNumeric, StringToNumFailure);
+impl_policy_text!(StringToNumNonNumeric, StringToNumFailure, FTrigFirstCall);
 
 /// The text named no alternative of the policy it was parsed against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,6 +207,9 @@ mod tests {
         for (position, alt) in StringToNumFailure::ALL.iter().enumerate() {
             assert_eq!(alt.index() as usize, position);
         }
+        for (position, alt) in FTrigFirstCall::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
     }
 
     #[test]
@@ -178,6 +219,7 @@ mod tests {
             StringToNumNonNumeric::ALL[0]
         );
         assert_eq!(StringToNumFailure::default(), StringToNumFailure::ALL[0]);
+        assert_eq!(FTrigFirstCall::default(), FTrigFirstCall::ALL[0]);
     }
 
     #[test]
@@ -193,6 +235,9 @@ mod tests {
                 StringToNumFailure::from_cli_name(alt.cli_name()),
                 Some(*alt)
             );
+        }
+        for alt in FTrigFirstCall::ALL {
+            assert_eq!(FTrigFirstCall::from_cli_name(alt.cli_name()), Some(*alt));
         }
     }
 
@@ -234,6 +279,9 @@ mod tests {
             assert!(!alt.description().is_empty());
         }
         for alt in StringToNumFailure::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in FTrigFirstCall::ALL {
             assert!(!alt.description().is_empty());
         }
     }

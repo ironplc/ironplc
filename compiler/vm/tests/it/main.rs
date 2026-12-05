@@ -56,6 +56,7 @@ mod execute_copy_region_deref;
 mod execute_data_region_oob;
 mod execute_div_i32;
 mod execute_dup_swap;
+mod execute_fb_f_trig;
 mod execute_fb_ops;
 mod execute_fb_tof;
 mod execute_fb_ton;
