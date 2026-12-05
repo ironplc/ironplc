@@ -273,7 +273,7 @@ of composite types cannot collide:
 
 | Range | Source |
 |-------|--------|
-| `0x0000`–`0x0FFF` | Standard library function blocks; the id is the `FB_CALL` type id (`TON` = `0x0010`, `CTU` = `0x0020`, …) |
+| `0x0000`–`0x0FFF` | Standard library function blocks; the id is the `FB_CALL` type id (`TON` = `0x0010`, `CTU_DINT` = `0x0020`, …) |
 | `0x1000`–`0x7FFF` | User-defined function blocks; the id is the `FB_CALL` type id assigned by codegen |
 | `0x8000`–`0xFFFF` | Structures, assigned by codegen in first-reference order |
 

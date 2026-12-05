@@ -2088,18 +2088,13 @@ program uses to a function block POU of the lowered program, and no node of
 the lowered program names a standard function block.
 
 The lowered blocks start from what the bytecode VM's intrinsics do today, so
-the move changes no program, with one exception. Each counter counts in its
-own width and saturates at its type's bounds ([Counter Widths](counter-widths.md)),
-except `CTU_INT`, `CTD_INT` and `CTUD_INT`, which the VM counts and saturates
-in 32 bits rather than at the bounds of `INT`. A lowered counter computes at
-its own width, so an `_INT` counter past the range of `INT` behaves
-differently. That is a correction, like those under
-[Backend Contract](#7-backend-contract).
+the move changes no program. Each counter counts in its own width and
+saturates at its type's bounds ([Counter Widths](counter-widths.md)), as a
+lowered counter, which computes at its own width, does.
 
 **REQ-LOW-codegen-078** For every standard function block, the block lowering
 generates leaves the instance's visible fields with the values the bytecode
-VM's intrinsic leaves, for the same inputs and round times, except where an
-`_INT` counter's value lies outside the range of `INT`.
+VM's intrinsic leaves, for the same inputs and round times.
 
 ### 3.9 Invariants by construction
 

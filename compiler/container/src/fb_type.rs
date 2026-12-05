@@ -8,14 +8,11 @@ pub const TON: u16 = 0x0010;
 pub const TOF: u16 = 0x0011;
 /// TP (pulse timer).
 pub const TP: u16 = 0x0012;
-/// CTU_DINT: CTU counting in a signed 32-bit integer. `CTU` and `CTU_INT`
-/// count with it too.
+/// CTU_DINT: CTU counting in a signed 32-bit integer.
 pub const CTU_DINT: u16 = 0x0020;
-/// CTD_DINT: CTD counting in a signed 32-bit integer. `CTD` and `CTD_INT`
-/// count with it too.
+/// CTD_DINT: CTD counting in a signed 32-bit integer.
 pub const CTD_DINT: u16 = 0x0021;
-/// CTUD_DINT: CTUD counting in a signed 32-bit integer. `CTUD` and
-/// `CTUD_INT` count with it too.
+/// CTUD_DINT: CTUD counting in a signed 32-bit integer.
 pub const CTUD_DINT: u16 = 0x0022;
 /// CTU_UDINT: CTU counting in an unsigned 32-bit integer.
 pub const CTU_UDINT: u16 = 0x0023;
@@ -35,6 +32,15 @@ pub const CTU_ULINT: u16 = 0x0029;
 pub const CTD_ULINT: u16 = 0x002A;
 /// CTUD_ULINT: CTUD counting in an unsigned 64-bit integer.
 pub const CTUD_ULINT: u16 = 0x002B;
+/// CTU_INT: CTU counting in a signed 16-bit integer. `CTU` counts with it
+/// too.
+pub const CTU_INT: u16 = 0x002C;
+/// CTD_INT: CTD counting in a signed 16-bit integer. `CTD` counts with it
+/// too.
+pub const CTD_INT: u16 = 0x002D;
+/// CTUD_INT: CTUD counting in a signed 16-bit integer. `CTUD` counts with
+/// it too.
+pub const CTUD_INT: u16 = 0x002E;
 /// SR (set-reset bistable, set dominant).
 pub const SR: u16 = 0x0030;
 /// RS (reset-set bistable, reset dominant).

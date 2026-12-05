@@ -3,7 +3,7 @@
 //! access (`x.3`) or a partial access (`x.%B1`).
 //!
 //! [`Place::resolve`] works out where the value is from the [`Access`] that
-//! names it. [`Place::emit_load`] and [`Place::emit_store`] then emit the
+//! names it. [`Place::emit_load`] and [`Place::emit_store_fitting`] then emit the
 //! load and the store for that shape, so a caller that reads, modifies and
 //! writes the value does not depend on the shape.
 //!
@@ -283,56 +283,27 @@ impl<S: Subscript> Place<S> {
     }
 
     /// Compiles the value `push` leaves on the stack and stores it in the
-    /// place, truncated to the place's type.
-    pub(crate) fn emit_assign(
-        &self,
-        emitter: &mut Emitter,
-        ctx: &mut CompileContext,
-        push: impl FnOnce(&mut Emitter, &mut CompileContext) -> Result<(), Diagnostic>,
-    ) -> Result<(), Diagnostic> {
-        self.assign(emitter, ctx, push, true)
-    }
-
-    /// As [`Place::emit_assign`], for a value that already fits the place's
-    /// type, as every value the lowered program stores does
-    /// (REQ-LOW-lowering-046).
+    /// place, for a value that already fits the place's type, as every value
+    /// the lowered program stores does (REQ-LOW-lowering-046).
+    /// `FB_STORE_PARAM` takes its instance below the value, so a field's
+    /// instance is pushed first.
     pub(crate) fn emit_assign_fitting(
         &self,
         emitter: &mut Emitter,
         ctx: &mut CompileContext,
         push: impl FnOnce(&mut Emitter, &mut CompileContext) -> Result<(), Diagnostic>,
     ) -> Result<(), Diagnostic> {
-        self.assign(emitter, ctx, push, false)
-    }
-
-    /// Stores the value `push` leaves in the place, truncated when
-    /// `truncate`. `FB_STORE_PARAM` takes its instance below the value, so a
-    /// field's instance is pushed first.
-    fn assign(
-        &self,
-        emitter: &mut Emitter,
-        ctx: &mut CompileContext,
-        push: impl FnOnce(&mut Emitter, &mut CompileContext) -> Result<(), Diagnostic>,
-        truncate: bool,
-    ) -> Result<(), Diagnostic> {
         match &self.address {
             Address::FbField { instance, field } => {
                 emitter.emit_fb_load_instance(*instance);
                 push(emitter, ctx)?;
-                if truncate {
-                    self.emit_truncation(emitter);
-                }
                 emitter.emit_fb_store_param(*field);
                 emitter.emit_pop();
                 Ok(())
             }
             Address::Variable(_) | Address::Indirect(_) | Address::Element { .. } => {
                 push(emitter, ctx)?;
-                if truncate {
-                    self.emit_store(emitter, ctx)
-                } else {
-                    self.emit_store_fitting(emitter, ctx)
-                }
+                self.emit_store_fitting(emitter, ctx)
             }
         }
     }
@@ -342,20 +313,6 @@ impl<S: Subscript> Place<S> {
         if let Some(type_info) = self.type_info {
             emit_truncation(emitter, type_info);
         }
-    }
-
-    /// Pops a value, truncates it to the place's type, and stores it in the
-    /// place.
-    ///
-    /// The address is emitted again, not kept from [`Place::emit_load`], so a
-    /// subscript is evaluated for the store as well as for the load.
-    pub(crate) fn emit_store(
-        &self,
-        emitter: &mut Emitter,
-        ctx: &mut CompileContext,
-    ) -> Result<(), Diagnostic> {
-        self.emit_truncation(emitter);
-        self.emit_store_fitting(emitter, ctx)
     }
 
     /// Loads the value the place holds, lets `modify` replace it on the

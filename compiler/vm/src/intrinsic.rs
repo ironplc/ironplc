@@ -252,13 +252,14 @@ pub fn rs(instance: &mut [u8]) -> Result<(), Trap> {
 
 /// The integer a counter counts in: the type of its `PV` and `CV`.
 ///
-/// Each width of a counter (`CTU_UDINT`, `CTU_LINT`, ...) has its own
+/// Each width of a counter (`CTU_INT`, `CTU_LINT`, ...) has its own
 /// `FB_CALL` type id and counts in its own type, so a `CTU_LINT` counts past
-/// 32 bits and a `CTU_UDINT` reads a preset above 2,147,483,647 as positive.
-/// `CTU`, `CTU_INT` and `CTU_DINT` count in a signed 32-bit integer. The
+/// 32 bits, a `CTU_INT` stops at 32767, and a `CTU_UDINT` reads a preset
+/// above 2,147,483,647 as positive. `CTU` counts as `CTU_INT` does. The
 /// width of each type id is given by `Intrinsic::of`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CounterWidth {
+    I16,
     I32,
     U32,
     I64,
@@ -304,6 +305,7 @@ macro_rules! counter_value {
     };
 }
 
+counter_value!(i16, 2, i64);
 counter_value!(i32, 4, i64);
 counter_value!(u32, 4, u64);
 counter_value!(i64, 8, i64);
@@ -313,6 +315,7 @@ counter_value!(u64, 8, u64);
 macro_rules! at_width {
     ($width:expr, $count:ident, $instance:expr) => {
         match $width {
+            CounterWidth::I16 => $count::<i16>($instance),
             CounterWidth::I32 => $count::<i32>($instance),
             CounterWidth::U32 => $count::<u32>($instance),
             CounterWidth::I64 => $count::<i64>($instance),
@@ -589,7 +592,7 @@ mod counter_tests {
 
     #[spec_test(REQ_CW_vm_004)]
     #[test]
-    fn ctd_when_int_cv_counts_below_zero_then_field_holds_it_sign_extended() {
+    fn ctd_when_dint_cv_counts_below_zero_then_field_holds_it_sign_extended() {
         let mut instance = vec![0u8; CTD_INSTANCE_FIELDS * FIELD_SIZE];
         write_i32(&mut instance, CTD_CD, 1).unwrap();
 
@@ -620,6 +623,73 @@ mod counter_tests {
         assert_eq!(u64::read(&instance, CTUD_CV).unwrap(), u64::MAX);
         assert_eq!(read_i32(&instance, CTUD_QU).unwrap(), 1);
         assert_eq!(read_i32(&instance, CTUD_QD).unwrap(), 0);
+    }
+
+    #[spec_test(REQ_CW_vm_005)]
+    #[test]
+    fn ctu_when_int_cv_at_maximum_then_stays_there_and_q_from_preset() {
+        let mut instance = counter_at(CTU_INSTANCE_FIELDS, CTU_CV, i16::MAX);
+        write_i32(&mut instance, CTU_CU, 1).unwrap();
+        i16::MAX.write(&mut instance, CTU_PV).unwrap();
+
+        ctu(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTU_CV).unwrap(), i64::from(i16::MAX));
+        assert_eq!(read_i32(&instance, CTU_Q).unwrap(), 1);
+    }
+
+    #[spec_test(REQ_CW_vm_005)]
+    #[test]
+    fn ctd_when_int_cv_at_minimum_then_stays_there() {
+        let mut instance = counter_at(CTD_INSTANCE_FIELDS, CTD_CV, i16::MIN);
+        write_i32(&mut instance, CTD_CD, 1).unwrap();
+
+        ctd(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTD_CV).unwrap(), i64::from(i16::MIN));
+        assert_eq!(read_i32(&instance, CTD_Q).unwrap(), 1);
+    }
+
+    #[spec_test(REQ_CW_vm_005)]
+    #[test]
+    fn ctud_when_int_cv_at_bounds_then_saturates_both_ways() {
+        let mut instance = counter_at(CTUD_INSTANCE_FIELDS, CTUD_CV, i16::MAX);
+        write_i32(&mut instance, CTUD_CU, 1).unwrap();
+
+        ctud(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTUD_CV).unwrap(), i64::from(i16::MAX));
+
+        let mut instance = counter_at(CTUD_INSTANCE_FIELDS, CTUD_CV, i16::MIN);
+        write_i32(&mut instance, CTUD_CD, 1).unwrap();
+
+        ctud(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTUD_CV).unwrap(), i64::from(i16::MIN));
+        assert_eq!(read_i32(&instance, CTUD_QD).unwrap(), 1);
+    }
+
+    #[spec_test(REQ_CW_vm_005)]
+    #[test]
+    fn ctd_when_int_loads_minimum_preset_then_cv_holds_it() {
+        let mut instance = vec![0u8; CTD_INSTANCE_FIELDS * FIELD_SIZE];
+        write_i32(&mut instance, CTD_LD, 1).unwrap();
+        i16::MIN.write(&mut instance, CTD_PV).unwrap();
+
+        ctd(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTD_CV).unwrap(), i64::from(i16::MIN));
+    }
+
+    #[spec_test(REQ_CW_vm_004)]
+    #[test]
+    fn ctd_when_int_cv_counts_below_zero_then_field_holds_it_sign_extended() {
+        let mut instance = vec![0u8; CTD_INSTANCE_FIELDS * FIELD_SIZE];
+        write_i32(&mut instance, CTD_CD, 1).unwrap();
+
+        ctd(&mut instance, CounterWidth::I16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTD_CV).unwrap(), -1);
     }
 }
 

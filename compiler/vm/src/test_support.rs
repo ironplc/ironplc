@@ -104,7 +104,7 @@ pub fn load_and_start<'a>(
 ) -> Result<TestVm<'a>, FaultContext> {
     let vm = Vm::new()
         .load(container, bufs)
-        .expect("container call depth fits the buffer")
+        .expect("container passes the checks at load")
         .start()?;
     Ok(TestVm {
         vm,

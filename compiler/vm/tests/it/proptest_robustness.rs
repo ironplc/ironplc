@@ -35,10 +35,14 @@ proptest! {
         let constants: Vec<i32> = (0..256).collect();
         let c = crate::common::single_function_container(&bytecode, 256, &constants);
         let mut b = VmBuffers::from_container(&c);
-        if let Ok(mut vm) = crate::common::load_and_start(&c, &mut b) {
-            // We don't care whether it succeeds or traps --
-            // only that it doesn't panic.
-            let _ = vm.run_round(0);
+        // A container the VM rejects at load, such as one that calls a
+        // block of no known type, never runs.
+        if let Ok(ready) = Vm::new().load(&c, &mut b) {
+            if let Ok(mut vm) = ready.start() {
+                // We don't care whether it succeeds or traps --
+                // only that it doesn't panic.
+                let _ = vm.run_round(0, &mut ManualClock::default());
+            }
         }
     }
 }

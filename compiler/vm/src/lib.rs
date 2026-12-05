@@ -25,6 +25,7 @@ pub(crate) mod frame_stack;
 pub mod freewheeling;
 pub(crate) mod intrinsic;
 pub(crate) mod intrinsic_id;
+mod load_check;
 #[cfg(feature = "profiling")]
 mod profile;
 pub(crate) mod region;

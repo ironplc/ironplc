@@ -32,6 +32,9 @@ impl Intrinsic {
             fb_type::TON => Intrinsic::Ton,
             fb_type::TOF => Intrinsic::Tof,
             fb_type::TP => Intrinsic::Tp,
+            fb_type::CTU_INT => Intrinsic::Ctu(CounterWidth::I16),
+            fb_type::CTD_INT => Intrinsic::Ctd(CounterWidth::I16),
+            fb_type::CTUD_INT => Intrinsic::Ctud(CounterWidth::I16),
             fb_type::CTU_DINT => Intrinsic::Ctu(CounterWidth::I32),
             fb_type::CTD_DINT => Intrinsic::Ctd(CounterWidth::I32),
             fb_type::CTUD_DINT => Intrinsic::Ctud(CounterWidth::I32),
@@ -82,6 +85,9 @@ mod tests {
 
     #[spec_test(REQ_CW_vm_001)]
     #[rstest]
+    #[case::ctu_int(fb_type::CTU_INT, Intrinsic::Ctu(CounterWidth::I16))]
+    #[case::ctd_int(fb_type::CTD_INT, Intrinsic::Ctd(CounterWidth::I16))]
+    #[case::ctud_int(fb_type::CTUD_INT, Intrinsic::Ctud(CounterWidth::I16))]
     #[case::ctu_dint(fb_type::CTU_DINT, Intrinsic::Ctu(CounterWidth::I32))]
     #[case::ctd_dint(fb_type::CTD_DINT, Intrinsic::Ctd(CounterWidth::I32))]
     #[case::ctud_dint(fb_type::CTUD_DINT, Intrinsic::Ctud(CounterWidth::I32))]
@@ -103,7 +109,7 @@ mod tests {
 
     #[rstest]
     #[case::user_block(0x1000)]
-    #[case::past_last_counter(0x002C)]
+    #[case::past_last_counter(0x002F)]
     #[case::past_last_edge_trigger(0x0043)]
     #[case::zero(0x0000)]
     fn of_when_no_standard_block_type_then_none(#[case] type_id: u16) {
