@@ -13,27 +13,30 @@ The standard counters `CTU`, `CTD` and `CTUD` (IEC 61131-3 Section 2.5.2.3.3) ha
 
 | Counts in | `CTU` | `CTD` | `CTUD` |
 |---|---|---|---|
-| signed 32-bit (`CTU`, `_INT`, `_DINT`) | `0x0020` | `0x0021` | `0x0022` |
+| signed 16-bit (`CTU`, `_INT`) | `0x002C` | `0x002D` | `0x002E` |
+| signed 32-bit (`_DINT`) | `0x0020` | `0x0021` | `0x0022` |
 | unsigned 32-bit (`_UDINT`) | `0x0023` | `0x0024` | `0x0025` |
 | signed 64-bit (`_LINT`) | `0x0026` | `0x0027` | `0x0028` |
 | unsigned 64-bit (`_ULINT`) | `0x0029` | `0x002A` | `0x002B` |
 
-One implementation of each counter is generic over the integer it counts in, so the widths cannot diverge. `PV` and `CV` are read and written at that width, and counting saturates at the type's bounds, as the standard counts only while `CV` is below the type's maximum or above its minimum. The `BOOL` fields are unchanged. `_INT` keeps counting in 32 bits, as before.
+One implementation of each counter is generic over the integer it counts in, so the widths cannot diverge. `PV` and `CV` are read and written at that width, and counting saturates at the type's bounds, as the standard counts only while `CV` is below the type's maximum or above its minimum. The `BOOL` fields are unchanged.
+
+The `INT` counters were the last to get a width of their own, so their ids follow the `_ULINT` ids. Until then they counted in 32 bits, so `CV` went past the bounds of `INT` and wrapped when it was stored in an `INT`: a `CTD` loaded with -32768 and counted down gave 32767 ([#2332](https://github.com/ironplc/ironplc/issues/2332)).
 
 **Codegen.** A standard counter instance is dispatched to the type id of its width. Each field of a standard function block instance is stored and read at the operation type of its declared type, as a user-defined block's is, rather than at the default slot type: a `CTU_LINT`'s `PV` is stored as the `LINT` the analyzer converted its input to (REQ-IC-analyzer-046).
 
-**REQ-CW-vm-001** The width a counter counts in follows from its type id: `CTU`, `CTD` and `CTUD` count in a signed 32-bit integer, and the `_UDINT`, `_LINT` and `_ULINT` ids in an unsigned 32-bit, a signed 64-bit and an unsigned 64-bit integer.
+**REQ-CW-vm-001** The width a counter counts in follows from its type id: the `_INT` ids count in a signed 16-bit integer, and the `_DINT`, `_UDINT`, `_LINT` and `_ULINT` ids in a signed 32-bit, an unsigned 32-bit, a signed 64-bit and an unsigned 64-bit integer.
 
 **REQ-CW-vm-002** A counter reads `PV` and writes `CV` at its own width: a `CTU_LINT` at the largest `DINT` counts past it, a `CTU_UDINT` with a preset of 3,000,000,000 and a `CV` of 0 sets `Q` to `FALSE`, and a `CTUD_ULINT` loaded with the largest `ULINT` holds it.
 
 **REQ-CW-vm-003** Counting saturates at the bounds of the counter's type: a `CTU_UDINT` at the largest `UDINT` stays there, and a `CTD_ULINT` at 0 stays at 0 with `Q` `TRUE`.
 
-A counter writes `CV` as a store of the value writes a slot: a signed 32-bit count sign-extended and an unsigned one zero-extended. A value read from a 32-bit signed slot widens to 64 bits as it is, so a `CTD` counted below zero, stored in an `LINT`, used to read as 4294967295 rather than -1.
+A counter writes `CV` as a store of the value writes a slot: a signed count sign-extended and an unsigned one zero-extended. A value read from a 32-bit signed slot widens to 64 bits as it is, so a `CTD` counted below zero, stored in an `LINT`, used to read as 4294967295 rather than -1.
 
 **REQ-CW-vm-004** A counter writes `CV` extended by the signedness of its width: a `CTD` counted down from 0 holds -1 in all 64 bits of its field, and a `CTU_UDINT` at the largest `UDINT` holds it with the upper 32 bits zero.
 
+**REQ-CW-vm-005** A counter of `INT` reads `PV` and writes `CV` as a signed 16-bit integer and saturates at the bounds of `INT`: a `CTU` at 32767 stays there on a rising edge with `Q` `TRUE` for a preset of 32767, a `CTD` at -32768 stays there, a `CTUD` stays at each bound, and a `CTD` loaded with a preset of -32768 holds it.
+
 **REQ-CW-codegen-001** A counter of each width keeps the values of its type end to end: a `CTD_LINT` and a `CTUD_LINT` loaded with 5,000,000,000 hold it in `CV`, read as a field and as an output; a `CTU_UDINT` with a preset of 3,000,000,000 keeps `Q` `FALSE`; a `CTD_UDINT` counting down from 0 stays at 0; and a `CTD_ULINT` loaded with 10,000,000,000,000,000,000 holds it.
 
-## Out of scope
-
-- A `CTU_INT` counts and saturates in 32 bits, not at the 16-bit bounds of `INT`.
+**REQ-CW-codegen-002** A counter of `INT` keeps `CV` within the bounds of `INT` end to end: a `CTD` loaded with -32768 and counted down holds -32768, read as an output into an `INT` and as a field into a `DINT`, and `CV < -32768` is `FALSE`; a `CTU` after 40,000 rising edges holds 32767, and `CV > 32767` is `FALSE`.
