@@ -60,7 +60,37 @@ const TIMER_PT: usize = 1;
 const TIMER_Q: usize = 2;
 const TIMER_ET: usize = 3;
 const TIMER_START_TIME: usize = 4; // hidden
-const TIMER_RUNNING: usize = 5; // hidden
+/// TON's hidden running flag: 1 while timing, 0 otherwise. TOF and TP keep
+/// a state of their own in this field ([`TOF_STATE`], [`TP_STATE`]).
+const TIMER_RUNNING: usize = 5;
+
+/// TOF's state, in the hidden field TON keeps [`TIMER_RUNNING`] in.
+///
+/// It holds one of [`TOF_IDLE`], [`TOF_ON`] and [`TOF_TIMING`]. [`TOF_ON`]
+/// records that IN was TRUE on the previous call, as a `PREV_IN` field
+/// would: a falling edge of IN needs it, and IN being FALSE does not make
+/// one. `Q` cannot stand in for it, because a program can assign `Q`.
+const TOF_STATE: usize = 5;
+/// IN has not been TRUE since the instance was initialized.
+const TOF_IDLE: i32 = 0;
+/// The off-delay is timing, or has run out, since IN last fell.
+const TOF_TIMING: i32 = 1;
+/// IN was TRUE on the previous call.
+const TOF_ON: i32 = 2;
+
+/// TP's state, in the hidden field TON keeps [`TIMER_RUNNING`] in.
+///
+/// It holds one of [`TP_IDLE`], [`TP_PULSE`] and [`TP_HELD`]. Outside a
+/// pulse it records whether IN was TRUE on the previous call, as a `PREV_IN`
+/// field would: a rising edge needs IN FALSE there, so IN held TRUE after a
+/// pulse starts no second one.
+const TP_STATE: usize = 5;
+/// No pulse, and IN was FALSE on the previous call, or there was none.
+const TP_IDLE: i32 = 0;
+/// A pulse is running.
+const TP_PULSE: i32 = 1;
+/// The pulse has ended, and IN was TRUE on the previous call.
+const TP_HELD: i32 = 2;
 
 /// Number of fields (including hidden) for a timer FB instance.
 pub const TIMER_INSTANCE_FIELDS: usize = 6;
@@ -121,26 +151,29 @@ pub fn ton(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
 /// - When IN falls (TRUE->FALSE): start timing, ET=0, Q=TRUE.
 /// - While IN is FALSE and timing: ET increments up to PT. When ET >= PT, Q becomes FALSE.
 /// - If IN returns to TRUE while timing: reset.
+/// - Until IN is first TRUE: Q=FALSE, ET=0. IN being FALSE from the start
+///   is not a falling edge, so it starts no off-delay.
 ///
 /// PT and ET are i32 milliseconds. The hidden start_time is i64 microseconds.
+/// The hidden state is `TOF_STATE`.
 pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
     let in_val = read_i32(instance, TIMER_IN)? != 0;
     let pt = read_i32(instance, TIMER_PT)?;
-    let running = read_i32(instance, TIMER_RUNNING)? != 0;
+    let state = read_i32(instance, TOF_STATE)?;
 
     if in_val {
         // IN is TRUE: Q=TRUE, ET=0, stop any timing
         write_i32(instance, TIMER_Q, 1)?;
         write_i32(instance, TIMER_ET, 0)?;
-        write_i32(instance, TIMER_RUNNING, 0)?;
-    } else if !running {
+        write_i32(instance, TOF_STATE, TOF_ON)?;
+    } else if state == TOF_ON {
         // Falling edge: start timing
         write_i64(instance, TIMER_START_TIME, cycle_time)?;
-        write_i32(instance, TIMER_RUNNING, 1)?;
+        write_i32(instance, TOF_STATE, TOF_TIMING)?;
         write_i32(instance, TIMER_ET, 0)?;
         // Q stays TRUE during timing
         write_i32(instance, TIMER_Q, 1)?;
-    } else {
+    } else if state == TOF_TIMING {
         // Timing in progress (IN is FALSE)
         let start_time = read_i64(instance, TIMER_START_TIME)?;
         let elapsed_ms = ((cycle_time - start_time) / 1000) as i32;
@@ -149,6 +182,12 @@ pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
         if et >= pt {
             write_i32(instance, TIMER_Q, 0)?;
         }
+    } else {
+        // IN has been FALSE since initialization, so there is no off-delay
+        // to time.
+        write_i32(instance, TIMER_Q, 0)?;
+        write_i32(instance, TIMER_ET, 0)?;
+        write_i32(instance, TOF_STATE, TOF_IDLE)?;
     }
     Ok(())
 }
@@ -163,32 +202,49 @@ pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
 /// - When IN rises (FALSE->TRUE) and not already pulsing: Q=TRUE, start timing, ET=0.
 /// - While pulsing: ET increments up to PT. When ET >= PT, Q becomes FALSE, pulse ends.
 /// - Changes to IN during the pulse are ignored; the pulse always runs for full duration PT.
+/// - After the pulse: while IN stays TRUE, ET holds PT and no new pulse
+///   starts; once IN is FALSE, ET=0 and the next rising edge starts a pulse.
 ///
 /// PT and ET are i32 milliseconds. The hidden start_time is i64 microseconds.
+/// The hidden state is `TP_STATE`.
 pub fn tp(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
     let in_val = read_i32(instance, TIMER_IN)? != 0;
     let pt = read_i32(instance, TIMER_PT)?;
-    let running = read_i32(instance, TIMER_RUNNING)? != 0;
+    let state = read_i32(instance, TP_STATE)?;
 
-    if running {
+    if state == TP_PULSE {
         // Pulse in progress — ignore IN changes
         let start_time = read_i64(instance, TIMER_START_TIME)?;
         let elapsed_ms = ((cycle_time - start_time) / 1000) as i32;
         let et = if elapsed_ms > pt { pt } else { elapsed_ms };
-        write_i32(instance, TIMER_ET, et)?;
-        if et >= pt {
-            // Pulse complete
+        if et < pt {
+            write_i32(instance, TIMER_ET, et)?;
+        } else if in_val {
+            // Pulse complete with IN TRUE, whether IN has been TRUE all along
+            // or rose in this same call: ET holds PT until IN falls.
             write_i32(instance, TIMER_Q, 0)?;
-            write_i32(instance, TIMER_RUNNING, 0)?;
+            write_i32(instance, TIMER_ET, et)?;
+            write_i32(instance, TP_STATE, TP_HELD)?;
+        } else {
+            // Pulse complete with IN FALSE
+            write_i32(instance, TIMER_Q, 0)?;
+            write_i32(instance, TIMER_ET, 0)?;
+            write_i32(instance, TP_STATE, TP_IDLE)?;
         }
-    } else if in_val {
+    } else if !in_val {
+        // No pulse and IN is FALSE, so the next TRUE is a rising edge
+        write_i32(instance, TIMER_Q, 0)?;
+        write_i32(instance, TIMER_ET, 0)?;
+        write_i32(instance, TP_STATE, TP_IDLE)?;
+    } else if state == TP_IDLE {
         // Rising edge: start pulse
         write_i64(instance, TIMER_START_TIME, cycle_time)?;
-        write_i32(instance, TIMER_RUNNING, 1)?;
+        write_i32(instance, TP_STATE, TP_PULSE)?;
         write_i32(instance, TIMER_ET, 0)?;
         write_i32(instance, TIMER_Q, 1)?;
     }
-    // else: not running and IN is FALSE — no action, Q stays as-is
+    // else: TP_HELD and IN still TRUE — not a rising edge, so Q stays FALSE
+    // and ET holds PT
     Ok(())
 }
 

@@ -1,11 +1,11 @@
 //! VM-specific edge case tests for the TP pulse timer intrinsic.
 //!
-//! The nominal TP matrix — pulse start, before/after/at PT, ET readout, IN
-//! falling mid-pulse (with ET clamped to PT), and two independent timers — is
-//! covered by end_to_end_fb_tp.rs, which drives the same `intrinsic.rs` state
-//! machine through compiled ST. These tests keep only what that file does not
-//! assert: the cold-start case where IN was never TRUE, and retriggering a new
-//! pulse after the previous one completed.
+//! The TP timing diagram — pulse start, before/after/at PT, ET readout, IN
+//! changing mid-pulse, IN held TRUE past PT, ET after the pulse, and two
+//! independent timers — is covered by end_to_end_fb_tp.rs, which drives the
+//! same `intrinsic.rs` state machine through compiled ST. These tests check,
+//! on the intrinsic alone, the cold-start case where IN was never TRUE, and
+//! retriggering a new pulse after the previous one completed.
 
 use crate::common::VmBuffers;
 use ironplc_container::opcode;
