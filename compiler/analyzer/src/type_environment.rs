@@ -5,22 +5,20 @@ use std::collections::HashMap;
 
 use ironplc_container::CharWidth;
 use ironplc_dsl::{
-    common::{
-        ArrayElementType, ArraySubranges, ElementaryTypeName, ReferenceTarget, SpecificationKind,
-        TypeName,
-    },
+    common::{ElementaryTypeName, ReferenceTarget, SpecificationKind, TypeName},
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     textual::{Expr, ExprType},
 };
 use ironplc_problems::Problem;
 
-use crate::intermediates::{array, string, TypeResolution};
+use crate::intermediates::{array, TypeResolution};
 use crate::semantic_type::{ByteSized, SemanticType};
 use crate::symbol_environment::duplicate_declaration;
 use crate::type_id;
 use ironplc_dsl::type_id::TypeId;
 
+mod arrays;
 mod fields;
 mod interfaces;
 mod methods;
@@ -565,67 +563,6 @@ impl TypeEnvironment {
     /// Gets the type from the environment.
     pub fn get(&self, type_name: &TypeName) -> Option<&crate::type_attributes::TypeAttributes> {
         self.get_by_id(self.id_of(type_name)?)
-    }
-
-    /// Records that the array type `array` has the element type
-    /// `elements` spells: the element's own type, a type of its own for a
-    /// sized string, which records its capacity as a sized string
-    /// variable's does (REQ-LOW-analyzer-053), or the reference type to the
-    /// element for `ARRAY[..] OF REF_TO T`. Nothing is recorded when the
-    /// element type is not known.
-    pub(crate) fn record_array_element(&mut self, array: TypeId, elements: &ArraySubranges) {
-        let Some(element) = self.id_of(&elements.type_name.to_type_name()) else {
-            return;
-        };
-        let element = if elements.ref_to.is_some() {
-            match self.reference_to(element) {
-                Some(reference) => reference,
-                None => return,
-            }
-        } else {
-            let sized = match &elements.type_name {
-                ArrayElementType::String(spec) | ArrayElementType::WString(spec) => {
-                    spec.length.as_ref().map(|_| string::from_spec(spec))
-                }
-                ArrayElementType::Named(_) => None,
-            };
-            match sized {
-                Some(attributes) => self.insert_sized_string(element, attributes),
-                None => element,
-            }
-        };
-        self.array_elements.insert(array, element);
-    }
-
-    /// Records the element type of the array type named `array`, declared
-    /// with `spec`. An array declared as an alias of another
-    /// (`TYPE A : B; END_TYPE`) takes its element through
-    /// [`Self::insert_alias`] instead.
-    pub(crate) fn record_declared_array_element(
-        &mut self,
-        array: &TypeName,
-        spec: &SpecificationKind<ArraySubranges>,
-    ) {
-        if let (Some(id), SpecificationKind::Inline(elements)) = (self.id_of(array), spec) {
-            self.record_array_element(id, elements);
-        }
-    }
-
-    /// The id of the element type of the array type `array`, or `None` when
-    /// `array` is not an array type or its element type is not known.
-    ///
-    /// An element of elementary type is found from the array's
-    /// representation; any other is the one recorded where the array type
-    /// was declared.
-    pub fn element_type(&self, array: TypeId) -> Option<TypeId> {
-        if let Some(element) = self.array_elements.get(&array) {
-            return Some(*element);
-        }
-        let SemanticType::Array { element_type, .. } = &self.get_by_id(array)?.representation
-        else {
-            return None;
-        };
-        self.id_of(&self.elementary_type_name_for(element_type)?)
     }
 
     /// The id of the type `type_name` names.
