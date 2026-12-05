@@ -2,6 +2,7 @@
 
 status: proposed
 date: 2026-11-01
+amended: 2026-12-05 (call binding and arrays of references confirmed by the maintainer)
 
 ## Context and Problem Statement
 
@@ -119,8 +120,11 @@ the lowered program and the backends unchanged.
   through, as the POU's own variable does.
 * **A call binds an alias input.** A value given to an input whose type is an
   alias reference binds it, as `r REF= x` does, and reaches lowering as
-  `REF(x)`. Rules then judge it as a binding, so `rule_call_input_type` can
-  check a value given to an explicit reference input as well.
+  `REF(x)`. TwinCAT 3 and CODESYS make this an explicit exception to how a
+  reference is bound everywhere else: inside a call's argument list, `:=`
+  binds a `REFERENCE TO` input, where a statement needs `REF=`. Rules then
+  judge it as a binding, so `rule_call_input_type` can check a value given
+  to an explicit reference input as well.
 * **Lowering drops the kind.** `lowering/src/types.rs` builds the IR
   reference type from the target alone, as it does now. The IR, the bytecode
   backend and the VM do not change.
@@ -221,29 +225,41 @@ before the core change is written.
    type and `s.r^` today, because a bare read does not go through there.
    Proposed: once it does, follow TwinCAT on whether `^` is still accepted
    on an alias reference, which is to be confirmed.
-4. **Arrays of alias references.** Beckhoff's documentation says a reference
-   may not be the base type of an array, a pointer or a reference. IronPLC
-   accepts `ARRAY [..] OF REFERENCE TO T`, and REQ-RTO-parser-220 and
-   REQ-RTO-codegen-420 test it. Proposed: a separate compatibility decision,
-   made with this one since the element case is in the table.
+4. **Arrays of alias references.** TwinCAT does not support an array of
+   references (confirmed, see below). IronPLC accepts
+   `ARRAY [..] OF REFERENCE TO T` under the `twincat` and `codesys` dialects,
+   and REQ-RTO-parser-220 and REQ-RTO-codegen-420 test it, so under `twincat`
+   it accepts what its target does not. Still to decide: whether IronPLC
+   rejects it, and in which dialects, since CODESYS's rule is not confirmed.
+   Proposed: a separate compatibility decision, made with this one since the
+   element case is in the table.
 5. **Call binding scope.** Binding an alias input in a call can land with the
    type change or after it. Proposed: in the same series, since #2520's check
    waits on it.
 
-### Vendor behaviour to confirm before accepting
+### Vendor behaviour
 
-These come from search summaries of Beckhoff's and CODESYS's pages. The
-session that drafted this ADR could not open the pages, because its network
-policy blocks both hosts. Each is to be checked against the pages, or
-against the toolchains, before this ADR moves to `accepted`.
+Confirmed by the maintainer, garretfick, on 2026-12-05:
 
-* A `REFERENCE TO` input passed in a call is bound with `:=`, not `REF=`
+* Inside a call's argument list, `:=` binds a `REFERENCE TO` input. This is
+  an explicit exception in TwinCAT 3 and CODESYS to how a reference is bound
+  everywhere else, with `REF=`
   ([Beckhoff, TwinCAT 3 references](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/136301707.html);
   [CODESYS, REFERENCE data type](https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_datatype_reference.html),
   whose example is `fbDoIt(riInput:=iValue);`).
-* A reference type may not be the base type of an array, a pointer or a
-  reference, and may not refer to a bit
+* TwinCAT does not support an array of references.
+
+Still taken from search summaries of Beckhoff's and CODESYS's pages, which
+the session that drafted this ADR could not open because its network policy
+blocks both hosts. Each is to be checked against the pages, or against the
+toolchains, before this ADR moves to `accepted`:
+
+* A reference type may not be the base type of a pointer or a reference,
+  and may not refer to a bit
   ([Beckhoff](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/136301707.html)).
+  IronPLC already rejects a `REFERENCE TO` a reference and a
+  `POINTER TO REFERENCE TO` (P2036, REQ-IC-analyzer-134).
+* Whether CODESYS supports an array of references.
 * Not found either way: what `ADR` of a `REFERENCE TO` yields, and whether
   `^` is accepted on one.
 
