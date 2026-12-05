@@ -7,10 +7,9 @@ date: 2026-12-05
 
 This document defines the **user experience** of testing TwinCAT code with
 TcUnit in IronPLC: what a user does, and what they see. Where the experience
-needs a new command, it also defines that command's contract, `ironplcvm test`.
-It does not design how IronPLC implements the experience. That is the next
-step. Requirement IDs will be added once the experience is agreed and the owning
-crates are known.
+needs a new command, it also defines that command's contract. It does not design
+how IronPLC implements the experience. That is the next step. Requirement IDs
+will be added once the experience is agreed and the owning crates are known.
 
 [TcUnit](https://github.com/tcunit/TcUnit) is an MIT-licensed unit-testing
 framework for TwinCAT 3. Its latest release is 1.3.1, and its README describes it
@@ -55,14 +54,14 @@ vendor's public documentation.
 
 ## Goals
 
-- A TwinCAT solution whose projects use TcUnit is checked, compiled and has its
-  tests run by IronPLC, with no edit to its code or to TcUnit. This is the
+First pass:
+
+- A TwinCAT solution whose projects use TcUnit is checked and compiled by
+  IronPLC, with no edit to its code or to TcUnit. This is the
   [portability promise](compatibility-libraries.md) applied to a third-party
-  library. The test project may need one TcUnit setting turned on (**D7**).
-- Tests run on Windows, macOS and Linux with no TwinCAT installation, license or
-  PLC.
-- CI gets an exit status that fails the build when a test fails, and a JUnit XML
-  report.
+  library.
+- Its tests run on Windows, macOS and Linux with no TwinCAT installation, license
+  or PLC. The user reads the results in TcUnit's own messages.
 - A test gets the same result in IronPLC as in TwinCAT. Where IronPLC cannot
   reproduce what a test does, the test project does not compile. It never runs
   with a stand-in that could let it pass (*Safety first* in
@@ -70,35 +69,42 @@ vendor's public documentation.
 - Running a program as a test is not specific to TcUnit. It works the same on
   every backend, including a future WebAssembly backend.
 
+Second pass: CI gets an exit status that fails the build when a test fails, and
+a JUnit XML report (see *Second Pass: the Report*).
+
 ## Non-Goals
 
 - A TcUnit shim, or a modified copy of TcUnit.
 - Knowledge of TcUnit in IronPLC's tools: no parsing of TcUnit's messages, no
   reading of TcUnit's internal variables.
+- How TcUnit's source gets onto the user's disk. IronPLC needs only that it is
+  there.
 - Reading TwinCAT's `.library` or `.compiled-library` files. Their format is
   proprietary, and IronPLC already documents that it does not read them.
 - Fetching TcUnit from the network. A package manager and remote fetch are
   non-goals of [Compatibility Libraries](compatibility-libraries.md).
 - Supporting TcUnit releases other than the latest.
+- Running tests on the no-std VM (see *Builds*).
 - Running tests on a real PLC, or against hardware I/O, ADS peers or motion.
-- In this increment: a VS Code Test Explorer, an MCP tool and the playground.
-  See *Later*.
+- In this design: a VS Code Test Explorer, an MCP tool and the playground. See
+  *Later*.
 
 ## Users and Scenarios
 
-1. **Check.** A TwinCAT developer has test projects that use TcUnit next to
-   their application and library projects. They want `ironplcc check` to pass on
-   the test projects too, in CI and in VS Code. Issue #2591 reports a corpus with
-   40 test suites in four `*Tests` projects. Those projects pass 0 of 49 files
-   today.
-2. **Run locally.** The developer runs the tests on a laptop, macOS or Linux
-   included, without TwinCAT, and reads the results.
-3. **Run in CI.** The developer runs the tests on every commit, on an ordinary
-   hosted runner. A failing test fails the build, and the CI system shows
-   per-test results. Today in TwinCAT this needs a Windows machine with Visual
-   Studio, the XAE and a PLC license, plus TcUnit-Runner, which is now archived.
-4. **Edit.** The developer writes tests in VS Code and sees problems as they
-   type.
+1. **Check** (first pass). A TwinCAT developer has test projects that use
+   TcUnit next to their application and library projects. They want
+   `ironplcc check` to pass on the test projects too, in CI and in VS Code.
+   Issue #2591 reports a corpus with 40 test suites in four `*Tests` projects.
+   Those projects pass 0 of 49 files today.
+2. **Run locally** (first pass). The developer runs the tests on a laptop, macOS
+   or Linux included, without TwinCAT, and reads the results.
+3. **Run in CI** (second pass). The developer runs the tests on every commit, on
+   an ordinary hosted runner. A failing test fails the build, and the CI system
+   shows per-test results. Today in TwinCAT this needs a Windows machine with
+   Visual Studio, the XAE and a PLC license, plus TcUnit-Runner, which is now
+   archived.
+4. **Edit** (first pass). The developer writes tests in VS Code and sees
+   problems as they type.
 
 ## What TcUnit 1.3.1 Does
 
@@ -149,6 +155,8 @@ below is built on them.
   - It deletes, opens, writes and closes that one file through `SysFile`. This is
     TcUnit's only file access. The calls are compiled even when publishing is
     off.
+  - TcUnit does not check whether the write succeeded. It reports the export in
+    its messages either way.
   - The report is `testsuites` → `testsuite` → `testcase`. Each test case has a
     `status` of `PASS`, `FAIL` or `SKIP`, and a failed one has a `failure`
     element carrying the assertion message.
@@ -180,42 +188,36 @@ below is built on them.
 
 ## The Experience
 
-The examples use this layout: a TwinCAT solution, with TcUnit's source beside
-it.
+The examples use this layout: a TwinCAT solution, with TcUnit's source somewhere
+on disk.
 
 ```text
 MySolution/
 ├── MySolution.sln
-├── MySolution/
-│   ├── MySolution.tsproj
-│   ├── App/App.plcproj            (application, references MyLib)
-│   ├── MyLib/MyLib.plcproj        (library)
-│   └── MyLibTests/
-│       ├── MyLibTests.plcproj     (references MyLib and TcUnit)
-│       └── POUs/
-│           ├── PRG_TEST.TcPOU     (calls TcUnit.RUN())
-│           └── FB_Scale_Test.TcPOU (EXTENDS TcUnit.FB_TestSuite)
-└── vendor/
-    └── TcUnit/                    (TcUnit's source, unchanged)
+└── MySolution/
+    ├── MySolution.tsproj
+    ├── App/App.plcproj            (application, references MyLib)
+    ├── MyLib/MyLib.plcproj        (library)
+    └── MyLibTests/
+        ├── MyLibTests.plcproj     (references MyLib and TcUnit)
+        └── POUs/
+            ├── PRG_TEST.TcPOU     (calls TcUnit.RUN())
+            └── FB_Scale_Test.TcPOU (EXTENDS TcUnit.FB_TestSuite)
+
+path/to/TcUnit/                    (TcUnit 1.3.1's source, unchanged)
 ```
 
-### 1. Get TcUnit's source, once
+### 1. TcUnit's source is on disk
 
-The user puts TcUnit's source beside the solution (**D1**). IronPLC's
-documentation explains how, for example as a git submodule at the latest
-release:
-
-```shell
-git submodule add https://github.com/tcunit/TcUnit.git vendor/TcUnit
-git -C vendor/TcUnit checkout 1.3.1
-```
-
-The test projects keep their `TcUnit` reference.
+The user has TcUnit 1.3.1's source on disk, anywhere (**D1**). IronPLC needs
+only that it is there. How it got there (a download, a clone, a copy) is not
+IronPLC's concern. The documentation says where TcUnit publishes its source and
+which release IronPLC supports. The test projects keep their `TcUnit` reference.
 
 ### 2. Check
 
 ```shell
-ironplcc check --dialect twincat MySolution vendor/TcUnit
+ironplcc check --dialect twincat MySolution path/to/TcUnit
 ```
 
 - IronPLC loads TcUnit's library project alongside the solution. Each test
@@ -223,66 +225,52 @@ ironplcc check --dialect twincat MySolution vendor/TcUnit
 - TcUnit's own references activate IronPLC's bundled compatibility libraries, as
   they do for any TwinCAT project.
 - On success the command prints nothing, like any `check`.
-- If the user forgets `vendor/TcUnit`, P6011 names the missing `TcUnit` library.
+- If the user forgets `path/to/TcUnit`, P6011 names the missing `TcUnit` library.
   Its documentation page gets a TcUnit example of the fix.
 - A problem reported inside TcUnit's own files means IronPLC cannot compile
   TcUnit 1.3.1. That is an IronPLC defect, not the user's.
 
-### 3. Turn on TcUnit's report
-
-TcUnit writes its report only when `xUnitEnablePublish` is `TRUE`. In TwinCAT's
-Library Manager, the user sets it once in the test project's TcUnit parameters.
-TwinCAT stores the value in `MyLibTests.plcproj`, and IronPLC reads it from
-there. TwinCAT then also writes the report when the tests run there. Whether
-this setting is required, or can also be supplied on the command line, is
-decision **D7**.
-
-### 4. Run the tests
+### 3. Run the tests
 
 ```shell
-ironplcc compile --dialect twincat MySolution/MySolution/MyLibTests MySolution/MySolution/MyLib vendor/TcUnit -o tests.iplc
-ironplcvm test tests.iplc --files out --report tcunit_xunit_testresults.xml
+ironplcc test --dialect twincat MySolution/MySolution/MyLibTests MySolution/MySolution/MyLib path/to/TcUnit --duration 5m
 ```
 
-- **Compile** names the test project and the projects it references, not the
-  whole solution, so that only the test project's programs run. This matches
-  TcUnit-Runner, which named the task to run. The test project's tasks run its
-  programs at their configured cycle times.
-- **Test** runs the program under the contract in *The `ironplcvm test`
-  Command*. Here that means the following.
-  - Time is simulated, so no test waits on the wall clock.
-  - The program's storage is `out/`. TwinCAT's `%TC_BOOTPRJPATH%` names that
-    directory, so TcUnit's default path writes
-    `out/tcunit_xunit_testresults.xml`.
-  - TcUnit's messages appear on standard output, verbatim, in the order TcUnit
-    wrote them, each marked with its severity.
-- **End.** Once TcUnit has written the report and its queued messages have been
-  printed, the run ends. The exit status comes from the report: 0 if every test
-  passed, 1 if any failed.
-- **Report.** The report stays at `out/tcunit_xunit_testresults.xml` for CI to
-  publish.
+- **One command** compiles and runs, like `cargo test`. Where the command lives
+  is decision **D8**. `ironplcc` is the recommendation.
+- **What runs.** The command names the test project and the projects it
+  references, not the whole solution, so that only the test project's programs
+  run. This matches TcUnit-Runner, which named the task to run. The test
+  project's tasks run its programs at their configured cycle times.
+- **Time** is simulated (**D3**). Five minutes of simulated time take as long as
+  the host needs to compute them, usually far less than five minutes.
+- **Messages.** TcUnit's messages appear on standard output, verbatim and in the
+  order TcUnit wrote them, each marked with its severity. The user reads TcUnit's
+  summary (`| Failed tests: ...`) for the result.
+- **End.** The run ends when the simulated duration has passed, or when the
+  program traps. In the first pass, the exit status says whether the program ran,
+  not whether its tests passed. The second pass adds that.
 
-### 5. In CI
+### 4. In CI
 
-The same commands, on any hosted runner, after IronPLC is installed:
+In the first pass, CI can check the test projects and run the tests to show
+their output. A failed test does not fail the build until the second pass.
 
 ```shell
-git submodule update --init
-ironplcc check --dialect twincat MySolution vendor/TcUnit || exit 1
-ironplcc compile --dialect twincat MySolution/MySolution/MyLibTests MySolution/MySolution/MyLib vendor/TcUnit -o tests.iplc || exit 1
-ironplcvm test tests.iplc --files out --report tcunit_xunit_testresults.xml || exit 1
+ironplcc check --dialect twincat MySolution path/to/TcUnit || exit 1
+ironplcc test --dialect twincat MySolution/MySolution/MyLibTests MySolution/MySolution/MyLib path/to/TcUnit --duration 5m || exit 1
 ```
 
-### 6. In VS Code
+### 5. In VS Code
 
-- The user opens the solution folder and adds `vendor/TcUnit` as a second
+- The user opens the solution folder and adds TcUnit's source folder as a second
   workspace folder (**File → Add Folder to Workspace**). The extension already
   merges workspace folders into one compilation unit, as the command line merges
   the paths it is given. TcUnit's types therefore resolve, and test files show
   problems as the user types.
 - Running tests from the editor is *Later*.
 
-### 7. TcUnit's configuration
+### 6. TcUnit's configuration
 
 The values the test project sets for TcUnit's parameters apply in IronPLC. A
 project that raised `MaxNumberOfTestsForEachTestSuite` to 200 runs a 150-test
@@ -291,63 +279,56 @@ parameter values for `Tc2_System` and `Tc2_Utilities`. This follows from the
 portability promise, so it is not an open decision. It does extend the library
 mechanism: today a reference activates a library but carries no values into it.
 
-## The `ironplcvm test` Command
+## The Test Command
 
-`ironplcvm test` runs a compiled program as a test. A test is a program that
-writes a JUnit XML report. The command does not know which framework wrote the
-report, or whether any framework did.
+The command runs a program as a test. Nothing in it is specific to TcUnit or to
+any other framework. This section uses `ironplcc test`, the recommendation for
+**D8**.
 
 ```text
-ironplcvm test <CONTAINER> --files <DIR> --report <PATH> [--time-limit <DURATION>]
+ironplcc test [OPTIONS] <PATHS>... --duration <DURATION>
 ```
+
+The `<PATHS>` and the compiler options (`--dialect`, `--library`, `--allow-*`)
+are those of `ironplcc compile`.
+
+First-pass contract:
 
 - **Time.** Simulated. Each round's time is the time the round is due, and the
   command never waits for the wall clock. How time advances for a task with no
   interval is to be defined.
-- **Storage.** The program's file operations act on `<DIR>`. Each vendor's way of
-  naming its storage maps onto `<DIR>`: TwinCAT's `%TC_BOOTPRJPATH%`, or a
-  relative path. A path outside `<DIR>` fails, as the vendor's function fails for
-  a file that does not exist (**D6**).
 - **Messages.** Each message the program logs (TwinCAT's `ADSLOGSTR`) is written
   to standard output as one line, with its severity, in the order logged.
-- **End.** The run ends at the first of:
-  - the program has closed `<DIR>/<PATH>` after writing it, and has then logged
-    nothing for a settling period of simulated time (default to be chosen). The
-    period lets messages the program queued before writing the report be
-    printed;
-  - the program traps;
-  - the simulated time limit passes.
+- **Storage.** None in the first pass. A file operation fails as it does on a
+  controller with no storage. The command then says once that the program tried
+  to use storage, so a user whose project enables TcUnit's report is not misled
+  by TcUnit's export message.
+- **End.** The run ends when `<DURATION>` of simulated time has passed, or when
+  the program traps.
 - **Exit status.**
 
   | Status | Meaning |
   |--------|---------|
-  | 0 | The report holds at least one test case, and none failed or errored. |
-  | 1 | Any of: a test case failed or errored; the report holds no test case; the report is not JUnit XML; the time limit passed with no report; the program trapped. |
-  | 2 | An input or output error: the container cannot be read, or `<DIR>` cannot be used. |
+  | 0 | The program ran for the whole duration. In the first pass a failed test does not change this. |
+  | 1 | The program trapped. |
+  | 2 | An input or output error. |
 
-  A failed test case is one with a `failure` or `error` element. The command
-  counts `testcase` elements and does not trust summary attributes: TcUnit's
-  `tests` attribute counts only successful tests.
+  A project that does not compile fails as `ironplcc compile` does.
 - **Output.** After the program's messages, the command writes one line saying
-  why the run ended: the report was written, the time limit passed, or the
-  program trapped.
+  how the run ended and how much simulated time passed.
 
-### Why a report file is the contract
+### Builds
 
-The command has to learn, without knowing the framework, when the tests are
-done and whether they passed. The alternatives considered:
+Running tests requires the **std** build of IronPLC: the desktop `ironplcc`
+that runs on developer machines and CI runners. The **no-std** VM variant, for
+embedded targets, does not offer the test command or the host services it uses:
+simulated time, messages on standard output and, later, storage.
 
-- **Parse the program's messages**, as TcUnit-Runner did. This is specific to one
-  framework's message format, and **D2** rules it out.
-- **Watch a variable** (`--until <name>`). TcUnit's completion flag is internal,
-  and its results are in internal structures. Naming them would couple IronPLC
-  to TcUnit's internals.
-- **An IronPLC test function** that the program calls to report results. TcUnit
-  does not call it, so this would need a modified TcUnit, which is a non-goal.
-- **A JUnit report written through the vendor's own file functions.** This is
-  the one output TcUnit produces that is all three of: documented by TcUnit, a
-  format CI systems already read, and produced by other frameworks too. Its cost
-  is a sandboxed file service, which other programs that use files need anyway.
+The no-std VM itself does not change. Its caller already passes in each round's
+time (`run_round`'s `uptime_us`, which the VM's documentation says the caller
+may simulate). The caller also supplies the clock that times tasks for the
+watchdog. Host services are supplied by the std host the same way, and the std
+host is where the test command's logic lives.
 
 ### Backends
 
@@ -358,27 +339,94 @@ results.
 - **Round time.** Every backend already takes each round's time from its host
   (*Runtime Responsibilities* in the
   [backend guide](../steering/backend-guide.md)). Simulated time is therefore the
-  host's choice. Compiled code is the same under `run` and `test`.
-- **Messages and files.** Library bodies reach host services through
+  host's choice. Compiled code is the same whether it runs under test or not.
+- **Messages and storage.** Library bodies reach host services through
   `__`-prefixed compiler intrinsics
   ([ADR-0042](../adrs/0042-library-functions-over-compiler-intrinsics.md)). Each
   backend maps those to its host: the bytecode VM to its runtime, a WebAssembly
   module to functions its host supplies. WASI's output streams and pre-opened
-  directories already have this shape: a module can reach only the directories
-  its host opens for it.
-- **End and exit status.** The host decides both from the report file, traps and
-  the time limit. The program contributes nothing beyond the services it already
-  calls.
+  directories already have this shape.
+- **Choosing the host.** `ironplcc` already chooses the backend (*Wire in* in the
+  backend guide's walkthrough), so `ironplcc test` can choose the matching host.
+- **End and exit status.** The host decides both from what it observes:
+  simulated time, traps and, in the second pass, the report. The program
+  contributes nothing beyond the services it already calls.
 
-The same contract fits the playground, with in-memory storage.
+## Second Pass: the Report
+
+The second pass gives CI what it needs: an exit status that reflects the tests,
+and a JUnit report. It is deferred because it is a separate piece of work:
+
+- a storage service in the host, confined to a directory;
+- mapping each vendor's paths into it (TwinCAT's `%TC_BOOTPRJPATH%`);
+- reading JUnit XML in the command;
+- decisions **D6** and **D7**.
+
+The first pass needs none of these. It does still need `SysFile` and `SysDir` to
+compile, because TcUnit calls them whatever its settings.
+
+What the second pass adds to the command:
+
+```text
+ironplcc test [OPTIONS] <PATHS>... --files <DIR> --report <PATH> [--duration <DURATION>]
+```
+
+- **Storage.** The program's file operations act on `<DIR>`. Each vendor's way of
+  naming its storage maps onto `<DIR>`, so TcUnit's default path writes
+  `<DIR>/tcunit_xunit_testresults.xml`.
+- **End.** The run ends at the first of:
+  - the program has closed `<DIR>/<PATH>` after writing it, and has then logged
+    nothing for a settling period of simulated time. The period lets messages
+    the program queued before the report be printed;
+  - the program traps;
+  - the duration passes.
+- **Exit status.**
+
+  | Status | Meaning |
+  |--------|---------|
+  | 0 | The report holds at least one test case, and none failed or errored. |
+  | 1 | Any of: a test case failed or errored; the report holds no test case; the report is not JUnit XML; the duration passed with no report; the program trapped. |
+  | 2 | An input or output error. |
+
+  A failed test case is one with a `failure` or `error` element. The command
+  counts `testcase` elements and does not trust summary attributes: TcUnit's
+  `tests` attribute counts only successful tests.
+- **The report stays** at `<DIR>/<PATH>` for CI to publish.
+
+With TcUnit, the user turns on `xUnitEnablePublish` (**D7**) and runs:
+
+```shell
+ironplcc test --dialect twincat MySolution/MySolution/MyLibTests MySolution/MySolution/MyLib path/to/TcUnit --files out --report tcunit_xunit_testresults.xml
+```
+
+### Why a report file is the contract
+
+The command has to learn, without knowing the framework, when the tests are
+done and whether they passed. Without a report, the first pass can only run for
+a given time. The alternatives considered:
+
+- **Parse the program's messages**, as TcUnit-Runner did. This is specific to one
+  framework's message format, and **D2** rules it out. Severity alone does not
+  work: TcUnit writes its summary at error severity even when every test passes.
+- **Watch a variable** (`--until <name>`). TcUnit's completion flag is internal,
+  and its results are in internal structures. Naming them would couple IronPLC
+  to TcUnit's internals.
+- **An IronPLC test function** that the program calls to report results. TcUnit
+  does not call it, so this would need a modified TcUnit, which is a non-goal.
+- **A JUnit report written through the vendor's own file functions.** This is
+  the one output TcUnit produces that is all three of: documented by TcUnit, a
+  format CI systems already read, and produced by other frameworks too. The
+  report is TcUnit's own, which settles **D4**: the command reads it and builds
+  nothing.
 
 ## What Differs from TwinCAT
 
 The documentation states these differences:
 
-- **Time is simulated.** The durations in TcUnit's messages and report are
-  simulated durations.
-- **Storage** is only the directory given to `--files`.
+- **Time is simulated.** The durations in TcUnit's messages, and in its report
+  once there is one, are simulated durations.
+- **Storage** is none in the first pass. In the second pass it is only the
+  directory given to `--files`.
 - **What IronPLC does not provide.** Hardware I/O, ADS communication with other
   devices and motion are not provided. A test that depends on them does not
   compile in IronPLC. IronPLC never substitutes a stand-in.
@@ -389,51 +437,49 @@ The documentation states these differences:
 
 Decided by Garret Fick on 2026-12-05:
 
-- **D1: TcUnit's source comes from the user.** IronPLC documents how to get it
-  and how to name it alongside a solution. Getting it is the user's manual step.
-  IronPLC neither bundles nor fetches it.
-- **D2: `ironplcvm test`, and it is not about TcUnit.** The command defines a
-  contract that any test program can meet. It has to work with a future
-  WebAssembly backend.
+- **D1: TcUnit's source comes from the user.** IronPLC needs only that the source
+  is on disk. It neither bundles nor fetches it, and it does not prescribe how
+  the user gets it.
+- **D2: a test command that is not about TcUnit.** The command defines a contract
+  that any test program can meet. It has to work with a future WebAssembly
+  backend.
 - **D3: simulated time only.** A test run never uses the wall clock.
 - **D5: only TcUnit's latest release matters.** That is 1.3.1.
+- **Scope: no report in the first pass.** The xUnit/JUnit report, and the exit
+  status that depends on it, move to a second pass.
+- **Builds: std only.** The test command requires the std build. It is not
+  available on the no-std variant.
 
 ### Open
 
-#### D4: Where the report comes from
-
-D4 asked whether the report should be built by the runner or written by TcUnit,
-and depended on how TcUnit works. TcUnit 1.3.1 writes its own report through
-`SysFile` (*What TcUnit 1.3.1 Does*). A runner-built report would have to parse
-TcUnit's messages, which **D2** rules out.
-
-Recommendation: **TcUnit writes the report**, through IronPLC's file service,
-and `ironplcvm test` reads it.
-
-#### D6: What file access a program gets
-
-TcUnit needs to write one file. Giving a program file access at all is a
-decision of ADR weight, because it lets a program change files on the host.
+#### D8: Where the test command lives
 
 | Option | Trade-offs |
 |---|---|
-| **A. Only inside a directory the user names** *(recommended)* | Uses `--files <DIR>`. Each vendor's path conventions map into `<DIR>`, and without the option every file operation fails as it does on a controller with no storage. A program cannot reach a file the user did not offer, and the same rule carries to WebAssembly's pre-opened directories. |
-| B. The host's file system, paths as written | Nothing to configure. But any PLC program could overwrite any file the user can, and Windows paths such as `C:\...` mean nothing on Linux. |
+| **A. `ironplcc test`** *(recommended)* | Compiles and runs in one command, like `cargo test`, with no intermediate container. `ironplcc` already embeds the VM to run programs for VS Code (`lsp_runner.rs`), with the std clock from `cli-support`. The compiler chooses the backend, so it can choose the matching host when a WebAssembly backend exists. `ironplcvm` and the no-std VM stay unchanged. Cost: the compiler binary takes on more of running programs. |
+| B. A separate runner binary, beside `ironplcvmd` in `vm-cli` | Takes a compiled container. Keeps the compiler and the runtime apart, as the debugger does. Cost: two commands, and each backend's artifact needs its own runner. |
+| C. `ironplcvm test` | Puts test logic in the production VM's command line. This is the concern raised in review. Not recommended. |
 
-Also to decide: whether `ironplcvm run` gets `--files` too. Recommendation: yes,
-as the same host service, but in a later change.
+### Deferred to the Second Pass
+
+#### D6: What file access a program gets
+
+| Option | Trade-offs |
+|---|---|
+| **A. Only inside a directory the user names** *(recommended)* | Uses `--files <DIR>`. Each vendor's path conventions map into `<DIR>`, and without the option every file operation fails, as in the first pass. A program cannot reach a file the user did not offer, and the same rule carries to WebAssembly's pre-opened directories. |
+| B. The host's file system, paths as written | Nothing to configure. But any PLC program could overwrite any file the user can, and Windows paths such as `C:\...` mean nothing on Linux. |
 
 #### D7: How a test project turns on TcUnit's report
 
 | Option | Trade-offs |
 |---|---|
 | **A. In the project** *(recommended)* | The user sets `xUnitEnablePublish` to `TRUE` in TwinCAT's Library Manager, once. IronPLC reads it from the `.plcproj`. No new mechanism, and TwinCAT writes the report too. The project's settings change, though its code does not. |
-| B. Also on the command line | Uses `ironplcc compile --library-parameter TcUnit.GVL_Param_TcUnit.xUnitEnablePublish=TRUE`. Works for any library's parameters, and the project needs no change. Cost: a second way to set a parameter, as `--library` is a second way to activate a library. |
+| B. Also on the command line | Uses `--library-parameter TcUnit.GVL_Param_TcUnit.xUnitEnablePublish=TRUE`. Works for any library's parameters, and the project needs no change. Cost: a second way to set a parameter, as `--library` is a second way to activate a library. |
 
 ## What the Experience Requires (Next Phase)
 
 None of this is designed here. It is listed so the next phase can start from it.
-The items come from TcUnit 1.3.1's source.
+The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
 
 - **Language.** The features listed under *What TcUnit 1.3.1 Does*. Each is a
   TwinCAT feature other projects use too.
@@ -452,7 +498,8 @@ The items come from TcUnit 1.3.1's source.
 - **Compatibility libraries.** Each is authored clean-room from its vendor's
   public documentation, which also says which library declares each member.
   - New: `Tc2_Standard`, `SysFile` and `SysDir`. `SysFile` and `SysDir` are
-    CODESYS libraries.
+    CODESYS libraries. In the first pass, their file operations fail as on a
+    controller with no storage.
   - Growth in what TcUnit calls, including:
     - `ADSLOGSTR` and its message types;
     - `GETCPUCOUNTER`, `GETCURTASKINDEX` and `MEMCPY`;
@@ -464,19 +511,25 @@ The items come from TcUnit 1.3.1's source.
   `_AppInfo`) and instance paths that match TwinCAT's.
 - **Task configuration.** The test project's tasks and cycle times, read from the
   TwinCAT project files.
-- **Host services.** Messages with severity, sandboxed storage (**D6**) and
-  simulated time.
-- **The command.** `ironplcvm test`, as defined above.
+- **Host services (std).** Simulated time and messages with severity. Storage is
+  second pass.
+- **The command.** The test command, first-pass contract.
+- **Second pass.** Storage confined to a directory, path mapping, and reading the
+  report.
 
-Suggested order: make *Check* pass first, since that is what issue #2591 reports.
-Then the host services and `ironplcvm test`. Then *Later*.
+Suggested order:
+
+1. Make *Check* pass, since that is what issue #2591 reports. This is most of
+   the work: language, prefixes, parameters and libraries.
+2. Add the host services and the first-pass test command.
+3. Add the report.
 
 ## Later
 
 - A VS Code Test Explorer: test cases listed from the report, run from the
   editor.
 - A test tool in the MCP server, so agents can run a project's tests.
-- `ironplcvm test` in the playground, with in-memory storage.
+- The test command in the playground, with in-memory storage.
 - A library search path, so the user names TcUnit's location once instead of in
   each command, if users ask for one.
 
@@ -495,7 +548,10 @@ Then the host services and `ironplcvm test`. Then *Later*.
 - [Compatibility Library Authoring](../steering/compatibility-library-authoring.md):
   tiers, and authoring from public documentation
 - [Backend Guide](../steering/backend-guide.md): the host's runtime
-  responsibilities
+  responsibilities, and where a backend is chosen
 - [ADR-0042](../adrs/0042-library-functions-over-compiler-intrinsics.md): library
   functions over compiler intrinsics
+- [no-std VM](no-std-vm.md): the always-no-std VM crate and its std host
+- [Debugger Support](debugger-support.md): `ironplcvmd`, the debugger's separate
+  runner
 - [VM CLI](vm-cli.md): `ironplcvm run` options and exit codes
