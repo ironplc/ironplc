@@ -36,17 +36,17 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use ironplc_container::policy::FTrigFirstCall;
 use ironplc_dsl::common::TypeName;
 use ironplc_dsl::common::{FunctionBlockBodyKind, LibraryElementKind, VarDecl, VariableType};
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::StmtKind;
 use ironplc_ir::execution::{DebugName, ExecutionModel, InstanceOf};
-use ironplc_container::policy::FTrigFirstCall;
 use ironplc_ir::lowered::{
-    Declaration, Declared, ExecutionBindings, FirstCall, Owner, PouId, PouKind, PouParts,
-    PouTable, Program, ProgramBuilder, Projection, Section, StandardFunctionBlock, Stmt, TypeTable,
-    VarId, VariableTable,
+    Declaration, Declared, ExecutionBindings, FirstCall, Owner, PouId, PouKind, PouParts, PouTable,
+    Program, ProgramBuilder, Projection, Section, StandardFunctionBlock, Stmt, TypeTable, VarId,
+    VariableTable,
 };
 
 use crate::execution_model;
@@ -466,7 +466,15 @@ impl<'a> Lowering<'a> {
                     FTrigFirstCall::NoEdge => FirstCall::NoEdge,
                 })
             }
-            block => block,
+            block @ (StandardFunctionBlock::Sr
+            | StandardFunctionBlock::Rs
+            | StandardFunctionBlock::RTrig
+            | StandardFunctionBlock::Ton
+            | StandardFunctionBlock::Tof
+            | StandardFunctionBlock::Tp
+            | StandardFunctionBlock::Ctu(_)
+            | StandardFunctionBlock::Ctd(_)
+            | StandardFunctionBlock::Ctud(_)) => block,
         }
     }
 

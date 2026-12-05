@@ -6,8 +6,8 @@ use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
-    describe_dialects, BehaviorPolicy, CompilerOptions, Dialect, FTrigFirstCall, StringToNumFailure,
-    StringToNumNonNumeric,
+    describe_dialects, BehaviorPolicy, CompilerOptions, Dialect, FTrigFirstCall,
+    StringToNumFailure, StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
 

@@ -68,10 +68,7 @@ mod tests {
     #[case::sr(fb_type::SR, Intrinsic::Sr)]
     #[case::rs(fb_type::RS, Intrinsic::Rs)]
     #[case::r_trig(fb_type::R_TRIG, Intrinsic::RTrig)]
-    #[case::f_trig_first_edge(
-        fb_type::F_TRIG_FIRST_EDGE,
-        Intrinsic::FTrig(FTrigFirstCall::Edge)
-    )]
+    #[case::f_trig_first_edge(fb_type::F_TRIG_FIRST_EDGE, Intrinsic::FTrig(FTrigFirstCall::Edge))]
     #[case::f_trig_no_first_edge(
         fb_type::F_TRIG_NO_FIRST_EDGE,
         Intrinsic::FTrig(FTrigFirstCall::NoEdge)
