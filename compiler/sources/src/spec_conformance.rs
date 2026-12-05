@@ -787,3 +787,55 @@ fn sources_spec_req_tpd_006_twincat_file_named_directly_is_reported() {
         ["Name the project's .sln or .plcproj, or the folder that holds it."]
     );
 }
+
+/// REQ-TPD-sources-007: A PLC project saved as an independent project file
+/// is followed from the `.tsproj` into `_Config/PLC/<name>.xti`, and from
+/// there to its `.plcproj`; an `.xti` that cannot be read is P6012.
+#[spec_test(REQ_TPD_sources_007)]
+fn sources_spec_req_tpd_007_independent_project_file_followed() {
+    // Main.tsproj names `Runtime.xti`, kept in `Main/_Config/PLC/`, whose
+    // `PrjFilePath` names `..\..\Runtime\Runtime.plcproj`.
+    let tree = discovery_tree("sln_xti_chain");
+
+    let project = discover(&tree.join("Solution.sln")).unwrap();
+
+    assert!(
+        project.errors.is_empty(),
+        "unexpected: {:?}",
+        project.errors
+    );
+    assert_eq!(project.files.len(), 1);
+    assert!(same_file(
+        &project.files[0],
+        &tree
+            .join("Main")
+            .join("Runtime")
+            .join("POUs")
+            .join("LIVE.TcPOU"),
+    ));
+
+    // The same `.tsproj` with no `_Config/PLC/Runtime.xti` beside it.
+    let error = discover(&discovery_tree("sln_xti_missing").join("Solution.sln")).unwrap_err();
+
+    assert_eq!(error.code, Problem::ProjectManifestUnresolvable.code());
+}
+
+/// REQ-TPD-sources-008: A `..` in a declared path is resolved against the
+/// component before it, so the path read and reported holds no detour.
+#[spec_test(REQ_TPD_sources_008)]
+fn sources_spec_req_tpd_008_parent_segment_resolved_from_path_text() {
+    // The `.xti` in `Main/_Config/PLC/` names its project through
+    // `..\..\Runtime\Runtime.plcproj`.
+    let tree = discovery_tree("sln_xti_chain");
+
+    let project = discover(&tree.join("Solution.sln")).unwrap();
+
+    assert_eq!(
+        project.files,
+        vec![tree
+            .join("Main")
+            .join("Runtime")
+            .join("POUs")
+            .join("LIVE.TcPOU")]
+    );
+}

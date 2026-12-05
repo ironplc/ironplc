@@ -2,9 +2,9 @@
 //!
 //! Every TwinCAT manifest names the next file by a relative,
 //! Windows-style path: a `.sln` names its `.tsproj` files, a `.tsproj`
-//! names its `.plcproj` files through `PrjFilePath`, and a `.plcproj`
-//! names its source files through `<Compile Include>`. All three are
-//! resolved the same way, here.
+//! names its `.plcproj` files through `PrjFilePath`, either directly or
+//! through an `.xti` file, and a `.plcproj` names its source files through
+//! `<Compile Include>`. All of them are resolved the same way, here.
 //!
 //! TwinCAT runs only on Windows, whose filesystem ignores case, so a
 //! declared path that differs from the file on disk only by case works
@@ -35,14 +35,15 @@ pub(super) enum DeclaredPath {
 /// Resolve `declared`, a path as written in a TwinCAT manifest, against
 /// `base`, the directory of the manifest that declares it.
 ///
-/// Windows-style `\` separators are normalized to `/`. The path is used
-/// as written when it exists (`REQ-TPD-sources-001`); otherwise each
-/// component is matched ignoring case (`REQ-TPD-sources-002`), and a
-/// component with more than one such match is ambiguous
-/// (`REQ-TPD-sources-003`).
+/// Windows-style `\` separators are normalized to `/`, and each `..` is
+/// resolved against the component before it (`REQ-TPD-sources-008`). The
+/// path is used as written when it exists (`REQ-TPD-sources-001`);
+/// otherwise each component is matched ignoring case
+/// (`REQ-TPD-sources-002`), and a component with more than one such match
+/// is ambiguous (`REQ-TPD-sources-003`).
 pub(super) fn resolve_declared_path(base: &Path, declared: &str) -> DeclaredPath {
     let normalized = declared.replace('\\', "/");
-    let as_written = base.join(&normalized);
+    let as_written = join_lexically(base, &normalized);
     if as_written.exists() {
         return DeclaredPath::Found(as_written);
     }
@@ -56,11 +57,44 @@ pub(super) fn resolve_declared_path(base: &Path, declared: &str) -> DeclaredPath
                 EntryMatch::Many(candidates) => return DeclaredPath::Ambiguous(candidates),
             },
             // `.`, `..`, and the root of an absolute path name no entry to
-            // match; they are kept as written.
-            other => resolved.push(other.as_os_str()),
+            // match.
+            other => push_lexically(&mut resolved, other),
         }
     }
     DeclaredPath::Found(resolved)
+}
+
+/// Join `relative` onto `base` one component at a time, the way
+/// [`push_lexically`] adds each.
+fn join_lexically(base: &Path, relative: &str) -> PathBuf {
+    let mut path = base.to_path_buf();
+    for component in Path::new(relative).components() {
+        push_lexically(&mut path, component);
+    }
+    path
+}
+
+/// Add `component` to `path`, resolving `..` against the component before
+/// it rather than through the filesystem.
+///
+/// TwinCAT writes these paths on Windows, which resolves `..` from the text
+/// of the path, so this names the file TwinCAT means even where a
+/// directory on the way is a link. It also keeps the detour out of every
+/// path IronPLC reports: an `.xti` names its project from inside
+/// `_Config/PLC/` (`..\..\Runtime\Runtime.plcproj`), and each source
+/// file of that project would otherwise be reported under
+/// `_Config/PLC/../../`. A `..` with no named component before it to
+/// resolve against is kept, so the path still names the same file.
+fn push_lexically(path: &mut PathBuf, component: Component) {
+    match component {
+        Component::CurDir => {}
+        Component::ParentDir
+            if matches!(path.components().next_back(), Some(Component::Normal(_))) =>
+        {
+            path.pop();
+        }
+        other => path.push(other.as_os_str()),
+    }
 }
 
 /// The reason to give when a declared path is ambiguous, naming every
@@ -203,12 +237,48 @@ mod tests {
     }
 
     #[test]
-    fn resolve_declared_path_when_parent_segment_then_kept() {
+    fn resolve_declared_path_when_parent_segment_and_case_differs_then_found() {
         let dir = tree_with(&["Shared/Types.TcDUT", "Project/project.plcproj"]);
 
         let resolved = resolve_declared_path(&dir.path().join("Project"), r"..\SHARED\types.TcDUT");
 
         assert!(names_file(&resolved, &dir, "Shared/Types.TcDUT"));
+    }
+
+    #[test]
+    fn resolve_declared_path_when_parent_segments_then_resolved_against_preceding_components() {
+        let dir = tree_with(&["Runtime/Runtime.plcproj", "_Config/PLC/Runtime.xti"]);
+
+        let resolved = resolve_declared_path(
+            &dir.path().join("_Config/PLC"),
+            r"..\..\Runtime\Runtime.plcproj",
+        );
+
+        assert_eq!(
+            resolved,
+            DeclaredPath::Found(dir.path().join("Runtime/Runtime.plcproj"))
+        );
+    }
+
+    #[test]
+    fn resolve_declared_path_when_parent_segments_and_nothing_matches_then_missing_resolved() {
+        let dir = tree_with(&[]);
+
+        let resolved = resolve_declared_path(&dir.path().join("a/b"), r"..\c\.\d.plcproj");
+
+        assert_eq!(
+            resolved,
+            DeclaredPath::Missing(dir.path().join("a/c/d.plcproj"))
+        );
+    }
+
+    #[test]
+    fn join_lexically_when_relative_base_exhausted_then_keeps_parent_segments() {
+        // Nothing left to resolve `..` against in a relative base: the
+        // segment stays, so the path still names the same file.
+        let path = join_lexically(Path::new("a"), "../../b.plcproj");
+
+        assert_eq!(path, PathBuf::from("../b.plcproj"));
     }
 
     #[test]
