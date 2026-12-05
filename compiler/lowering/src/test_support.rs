@@ -73,10 +73,14 @@ pub(crate) fn lower_bodies(source: &str, pous: &[&str]) -> Outcome {
 /// Lowers the whole of `source`, with the options [`lower_bodies`] uses,
 /// from its library with every initializer completed.
 pub(crate) fn lower_whole(source: &str) -> PartialProgram {
-    let options = options();
-    let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options)
+    lower_whole_with(source, &options())
+}
+
+/// Lowers the whole of `source` as [`lower_whole`] does, with `options`.
+pub(crate) fn lower_whole_with(source: &str, options: &CompilerOptions) -> PartialProgram {
+    let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), options)
         .expect("the source parses");
-    let (library, context) = analyze(&[&library], &options).expect("the source analyzes");
+    let (library, context) = analyze(&[&library], options).expect("the source analyzes");
     // Codegen hands lowering an analysis of a copy whose initializers are
     // completed (specs/design/initial-values.md), as `init` reads them.
     let completed = xform_resolve_initial_values::apply(library, &context);
@@ -87,7 +91,7 @@ pub(crate) fn lower_whole(source: &str) -> PartialProgram {
 }
 
 /// The options the source of a test is parsed and analyzed with.
-fn options() -> CompilerOptions {
+pub(crate) fn options() -> CompilerOptions {
     CompilerOptions {
         allow_short_circuit_operators: true,
         allow_continue: true,

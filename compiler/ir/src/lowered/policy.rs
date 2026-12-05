@@ -1,8 +1,9 @@
 //! Behaviour policies (ADR-0049): the alternatives IronPLC offers where
 //! IEC 61131-3 leaves an operation's meaning to the implementer. Lowering
 //! selects one from the compiler's options and names it in the `Intrinsic`
-//! it chooses, so a backend implements the alternative it is given and reads
-//! no options of its own (REQ-LOW-lowering-073).
+//! or the standard function block it chooses, so a backend implements the
+//! alternative it is given and reads no options of its own
+//! (REQ-LOW-lowering-073).
 
 /// How a `STRING_TO_*` conversion reads its string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,4 +36,16 @@ pub enum ParseFailure {
     Trap,
     /// Yield the target type's zero.
     Zero,
+}
+
+/// Whether an `F_TRIG`'s first execution with `CLK` `FALSE` is a falling
+/// edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FirstCall {
+    /// It is: the block starts as though `CLK` had been `TRUE`, as
+    /// IEC 61131-3 table 45 declares it.
+    Edge,
+    /// It is not: the block starts as though `CLK` had been `FALSE`, as
+    /// Edition 1 declared it.
+    NoEdge,
 }

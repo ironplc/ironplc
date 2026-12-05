@@ -1,5 +1,7 @@
 //! Well-known function block type IDs for intrinsic dispatch.
 
+use crate::policy::FTrigFirstCall;
+
 /// TON (on-delay timer).
 pub const TON: u16 = 0x0010;
 /// TOF (off-delay timer).
@@ -39,5 +41,18 @@ pub const SR: u16 = 0x0030;
 pub const RS: u16 = 0x0031;
 /// R_TRIG (rising edge detector).
 pub const R_TRIG: u16 = 0x0040;
-/// F_TRIG (falling edge detector).
-pub const F_TRIG: u16 = 0x0041;
+/// F_TRIG (falling edge detector) that reports no edge on its first
+/// execution: [`FTrigFirstCall::NoEdge`]. The id `F_TRIG` had before the
+/// policy, which keeps its meaning.
+pub const F_TRIG_NO_FIRST_EDGE: u16 = 0x0041;
+/// F_TRIG (falling edge detector) as IEC 61131-3 table 45 declares it, whose
+/// first execution with `CLK` `FALSE` is an edge: [`FTrigFirstCall::Edge`].
+pub const F_TRIG_FIRST_EDGE: u16 = 0x0042;
+
+/// The `FB_CALL` type id of the F_TRIG that behaves as `first_call` says.
+pub const fn f_trig(first_call: FTrigFirstCall) -> u16 {
+    match first_call {
+        FTrigFirstCall::Edge => F_TRIG_FIRST_EDGE,
+        FTrigFirstCall::NoEdge => F_TRIG_NO_FIRST_EDGE,
+    }
+}

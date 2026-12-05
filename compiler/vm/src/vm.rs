@@ -2534,11 +2534,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                         instance_start,
                         intrinsic::R_TRIG_INSTANCE_FIELDS,
                     )?)?,
-                    Some(Intrinsic::FTrig) => intrinsic::f_trig(intrinsic_instance(
-                        data_region,
-                        instance_start,
-                        intrinsic::F_TRIG_INSTANCE_FIELDS,
-                    )?)?,
+                    Some(Intrinsic::FTrig(first_call)) => intrinsic::f_trig(
+                        intrinsic_instance(
+                            data_region,
+                            instance_start,
+                            intrinsic::F_TRIG_INSTANCE_FIELDS,
+                        )?,
+                        first_call,
+                    )?,
                     None => {
                         // User-defined FB: look up in the container's user FB table.
                         let fb_type_id = FbTypeId::new(type_id);

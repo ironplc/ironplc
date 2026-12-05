@@ -6,7 +6,7 @@ use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
-    describe_dialects, BehaviorPolicy, CompilerOptions, Dialect, StringToNumFailure,
+    describe_dialects, BehaviorPolicy, CompilerOptions, Dialect, FTrigFirstCall, StringToNumFailure,
     StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
@@ -88,6 +88,7 @@ macro_rules! clap_policy {
 
 clap_policy!(ClapStringToNumNonNumeric, StringToNumNonNumeric);
 clap_policy!(ClapStringToNumFailure, StringToNumFailure);
+clap_policy!(ClapFTrigFirstCall, FTrigFirstCall);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -368,6 +369,12 @@ struct FileArgs {
     /// replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_string_to_num_failure: Option<ClapStringToNumFailure>,
+
+    /// Whether F_TRIG reports a falling edge on its first call when CLK is
+    /// FALSE. A behavior policy: the dialect selects an alternative and this
+    /// flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_f_trig_first_call: Option<ClapFTrigFirstCall>,
 }
 
 impl FileArgs {
@@ -380,6 +387,9 @@ impl FileArgs {
         }
         if let Some(policy) = self.policy_string_to_num_failure {
             options.policy_string_to_num_failure = policy.0;
+        }
+        if let Some(policy) = self.policy_f_trig_first_call {
+            options.policy_f_trig_first_call = policy.0;
         }
         // Individual flags override (can only enable, never disable).
         options.allow_missing_semicolon |= self.allow_missing_semicolon;

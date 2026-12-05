@@ -10,8 +10,9 @@ bytecode: the compiler picks an alternative from its options and emits the
 builtin func_id that carries it, and the VM dispatches on what it decodes.
 The VM holds no policy state and exposes no policy setting.
 
-This document is the design for that machinery and for its first application,
-the two policies of `STRING_TO_<numeric>`. It builds on:
+This document is the design for that machinery, for its first application,
+the two policies of `STRING_TO_<numeric>`, and for its second, the first call
+of `F_TRIG`. It builds on:
 
 - **[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)**: the decision and its rules
 - **[Bytecode Instruction Set](bytecode-instruction-set.md)**: the `BUILTIN` opcode and func_id ranges
@@ -28,8 +29,11 @@ Every policy is an enum in `ironplc_container::policy` implementing
 `BehaviorPolicy`. The enums live in the container crate rather than with the
 compiler options because an alternative is an encoding commitment: its
 discriminant is the offset of its func_id within the block for the operation
-it governs. The parser (options), codegen (selection) and VM (dispatch) share
-that one definition.
+it governs, or, for a standard function block the VM runs natively, it picks
+the block's `FB_CALL` type id (see
+[the second application](#second-application-f_trigs-first-call)). The
+parser (options), codegen (selection) and VM (dispatch) share that one
+definition.
 
 **REQ-BP-container-001** Each alternative of a behavior policy has an encoding offset equal to its position in the policy's `ALL` list, and the first alternative (offset 0) is the policy's default.
 
@@ -215,6 +219,65 @@ the unsigned target of its width, so `STRING_TO_BYTE('300')` reports that
 `'300'` is not convertible to `USINT`: the encoding does not say which of the
 two functions was called, and the range it names is the same.
 
+## Second application: `F_TRIG`'s first call
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| First call: whether `F_TRIG` reports a falling edge on its first execution when `CLK` is `FALSE` | `policy_f_trig_first_call` | `edge`, `no-edge` | `edge` |
+
+IEC 61131-3 Edition 2 and Edition 3 (table 45 in Edition 3) declare `F_TRIG`
+as `Q := NOT CLK AND NOT M; M := NOT CLK;` with `M` declared without an
+initial value, so `FALSE`, and the note under the table says that an
+`F_TRIG` whose `CLK` is `FALSE` has `Q` at `TRUE` after its first execution
+following a cold restart. That is `edge`, and
+[#2565](https://github.com/ironplc/ironplc/issues/2565) reports that matiec
+does it. Edition 1 started `M` at `TRUE`, so the block starts as though
+`CLK` had been `FALSE` and reports no edge until `CLK` has been `TRUE`.
+That is `no-edge`. CODESYS documents its Standard library's `F_TRIG` as
+following Edition 1, TwinCAT's documentation describes the same behaviour,
+and RuSTy's `F_TRIG` does the same (its edge memory starts `FALSE` and
+holds the previous `CLK`). Before the policy, IronPLC did `no-edge` in
+every dialect.
+
+**REQ-BP-parser-005** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` dialects, select `edge`.
+
+**REQ-BP-parser-006** The `rusty`, `codesys` and `twincat` dialects select `no-edge`.
+
+### The encoding
+
+`F_TRIG` runs natively in the VM ([ADR-0003](../adrs/0003-plc-standard-function-blocks-as-intrinsics.md)),
+so its alternatives are `FB_CALL` type ids rather than a func_id block. The
+`FB_CALL` type id is the operand that names the family member, as ADR-0049
+rule 3 asks. `0x0041`, the id `F_TRIG` had before the policy, keeps its
+meaning, `no-edge`, so a container compiled before the policy runs as it
+did; `edge` takes the next id. The policy's encoding offsets (its `index`)
+still follow REQ-BP-container-001; `fb_type::f_trig` maps each alternative
+to its id with a match rather than arithmetic.
+
+| Requirement | Alternative | `FB_CALL` type id | Constant |
+|---|---|---|---|
+| **REQ-BP-container-004** | `edge` | `0x0042` | `fb_type::F_TRIG_FIRST_EDGE` |
+| **REQ-BP-container-005** | `no-edge` | `0x0041` | `fb_type::F_TRIG_NO_FIRST_EDGE` |
+
+The analyzer records table 45's `F_TRIG` on the type, and lowering replaces
+it with the alternative the options select
+(`StandardFunctionBlock::FTrig(FirstCall)`), so no backend reads the option
+(REQ-LOW-lowering-073).
+
+**REQ-BP-codegen-003** An `F_TRIG` call compiles to `FB_CALL` with the type id that `fb_type::f_trig` gives for the selected alternative, so the same source under the two selections produces bytecode that differs only in that operand.
+
+### Execution
+
+**REQ-BP-vm-011** Under `0x0042`, an `F_TRIG` instance's first execution with `CLK` `FALSE` sets `Q` to `TRUE`; under `0x0041` it leaves `Q` `FALSE`.
+
+**REQ-BP-vm-012** Under both ids, every execution after the first sets `Q` to `TRUE` exactly when `CLK` is `FALSE` and was `TRUE` at the execution before.
+
+The instance's hidden field starts at zero under both ids. Under `0x0042` it
+holds table 45's `M`; under `0x0041` it holds `NOT M`, the previous `CLK`,
+which is what it held before the policy.
+
 ## Adding a policy
 
 1. Add the enum to `ironplc_container::policy` implementing `BehaviorPolicy`,
@@ -222,15 +285,19 @@ two functions was called, and the range it names is the same.
 2. Reserve the operation's func_id block in `ironplc_container::builtin` and
    declare the assigned rows in `declare_builtins!`; pin them in the
    wire-format tests and record them in
-   [bytecode-instruction-set.md](bytecode-instruction-set.md).
+   [bytecode-instruction-set.md](bytecode-instruction-set.md). For a
+   standard function block the VM runs natively, give each alternative an
+   `FB_CALL` type id in `ironplc_container::fb_type` instead, keeping the
+   block's existing id for the behaviour it already has.
 3. Add the row to the `policies` section of `define_compiler_options!` with
    the alternative each vendor preset selects. The CLI, LSP, MCP and
    `dialects` surfaces follow from `POLICY_DESCRIPTORS`; the CLI needs one
    `clap_policy!` newtype and one `Option` field, which its drift test
    enforces.
-4. Lower the field into the operation's `Intrinsic`, from the options the
-   analysis ran with, as `ironplc_lowering::parse_policy` does, and select
-   the func_id from the intrinsic in the emitter.
+4. Lower the field into the operation's `Intrinsic` (or standard function
+   block), from the options the analysis ran with, as
+   `ironplc_lowering::parse_policy` does, and select the func_id (or type
+   id) from it in the emitter.
 5. Dispatch in the VM on the decoded ID, in a module of its own.
 6. Document the policy on the page for the operation it governs, with the
    result for every alternative and any divergence from a vendor whose

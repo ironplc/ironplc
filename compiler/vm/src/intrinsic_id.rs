@@ -5,6 +5,7 @@
 //! counter's width cannot be named in one place and missed in another.
 
 use ironplc_container::opcode::fb_type;
+use ironplc_container::policy::FTrigFirstCall;
 
 use crate::intrinsic::CounterWidth;
 
@@ -20,7 +21,7 @@ pub enum Intrinsic {
     Sr,
     Rs,
     RTrig,
-    FTrig,
+    FTrig(FTrigFirstCall),
 }
 
 impl Intrinsic {
@@ -46,7 +47,8 @@ impl Intrinsic {
             fb_type::SR => Intrinsic::Sr,
             fb_type::RS => Intrinsic::Rs,
             fb_type::R_TRIG => Intrinsic::RTrig,
-            fb_type::F_TRIG => Intrinsic::FTrig,
+            fb_type::F_TRIG_FIRST_EDGE => Intrinsic::FTrig(FTrigFirstCall::Edge),
+            fb_type::F_TRIG_NO_FIRST_EDGE => Intrinsic::FTrig(FTrigFirstCall::NoEdge),
             _ => return None,
         };
         Some(intrinsic)
@@ -66,7 +68,14 @@ mod tests {
     #[case::sr(fb_type::SR, Intrinsic::Sr)]
     #[case::rs(fb_type::RS, Intrinsic::Rs)]
     #[case::r_trig(fb_type::R_TRIG, Intrinsic::RTrig)]
-    #[case::f_trig(fb_type::F_TRIG, Intrinsic::FTrig)]
+    #[case::f_trig_first_edge(
+        fb_type::F_TRIG_FIRST_EDGE,
+        Intrinsic::FTrig(FTrigFirstCall::Edge)
+    )]
+    #[case::f_trig_no_first_edge(
+        fb_type::F_TRIG_NO_FIRST_EDGE,
+        Intrinsic::FTrig(FTrigFirstCall::NoEdge)
+    )]
     fn of_when_standard_block_type_then_its_block(
         #[case] type_id: u16,
         #[case] expected: Intrinsic,
@@ -98,6 +107,7 @@ mod tests {
     #[rstest]
     #[case::user_block(0x1000)]
     #[case::past_last_counter(0x002C)]
+    #[case::past_last_edge_trigger(0x0043)]
     #[case::zero(0x0000)]
     fn of_when_no_standard_block_type_then_none(#[case] type_id: u16) {
         assert_eq!(Intrinsic::of(type_id), None);
