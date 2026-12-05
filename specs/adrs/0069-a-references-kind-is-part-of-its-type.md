@@ -32,7 +32,7 @@ per-declaration tag as what keeps the two kinds unambiguous in one program.
 
 Because the alias behaviour hangs on a declaration the pass can see by name,
 and not on the type, every alias reference reached any other way behaves as
-an explicit one. On `main` at `6e40df2`, under `--dialect twincat` unless
+an explicit one. On `main` at `e95a371`, under `--dialect twincat` unless
 noted, with `x : INT := 7`:
 
 | Where the `REFERENCE TO INT` is | Program | IronPLC today |
