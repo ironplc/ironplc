@@ -60,7 +60,21 @@ const TIMER_PT: usize = 1;
 const TIMER_Q: usize = 2;
 const TIMER_ET: usize = 3;
 const TIMER_START_TIME: usize = 4; // hidden
-const TIMER_RUNNING: usize = 5; // hidden
+const TIMER_RUNNING: usize = 5; // hidden: TON and TP
+
+/// TOF's state, in the hidden field TON and TP keep [`TIMER_RUNNING`] in.
+///
+/// It holds one of [`TOF_IDLE`], [`TOF_ON`] and [`TOF_TIMING`]. [`TOF_ON`]
+/// records that IN was TRUE on the previous call, as a `PREV_IN` field
+/// would: a falling edge of IN needs it, and IN being FALSE does not make
+/// one. `Q` cannot stand in for it, because a program can assign `Q`.
+const TOF_STATE: usize = 5;
+/// IN has not been TRUE since the instance was initialized.
+const TOF_IDLE: i32 = 0;
+/// The off-delay is timing, or has run out, since IN last fell.
+const TOF_TIMING: i32 = 1;
+/// IN was TRUE on the previous call.
+const TOF_ON: i32 = 2;
 
 /// Number of fields (including hidden) for a timer FB instance.
 pub const TIMER_INSTANCE_FIELDS: usize = 6;
@@ -121,26 +135,29 @@ pub fn ton(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
 /// - When IN falls (TRUE->FALSE): start timing, ET=0, Q=TRUE.
 /// - While IN is FALSE and timing: ET increments up to PT. When ET >= PT, Q becomes FALSE.
 /// - If IN returns to TRUE while timing: reset.
+/// - Until IN is first TRUE: Q=FALSE, ET=0. IN being FALSE from the start
+///   is not a falling edge, so it starts no off-delay.
 ///
 /// PT and ET are i32 milliseconds. The hidden start_time is i64 microseconds.
+/// The hidden state is `TOF_STATE`.
 pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
     let in_val = read_i32(instance, TIMER_IN)? != 0;
     let pt = read_i32(instance, TIMER_PT)?;
-    let running = read_i32(instance, TIMER_RUNNING)? != 0;
+    let state = read_i32(instance, TOF_STATE)?;
 
     if in_val {
         // IN is TRUE: Q=TRUE, ET=0, stop any timing
         write_i32(instance, TIMER_Q, 1)?;
         write_i32(instance, TIMER_ET, 0)?;
-        write_i32(instance, TIMER_RUNNING, 0)?;
-    } else if !running {
+        write_i32(instance, TOF_STATE, TOF_ON)?;
+    } else if state == TOF_ON {
         // Falling edge: start timing
         write_i64(instance, TIMER_START_TIME, cycle_time)?;
-        write_i32(instance, TIMER_RUNNING, 1)?;
+        write_i32(instance, TOF_STATE, TOF_TIMING)?;
         write_i32(instance, TIMER_ET, 0)?;
         // Q stays TRUE during timing
         write_i32(instance, TIMER_Q, 1)?;
-    } else {
+    } else if state == TOF_TIMING {
         // Timing in progress (IN is FALSE)
         let start_time = read_i64(instance, TIMER_START_TIME)?;
         let elapsed_ms = ((cycle_time - start_time) / 1000) as i32;
@@ -149,6 +166,12 @@ pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
         if et >= pt {
             write_i32(instance, TIMER_Q, 0)?;
         }
+    } else {
+        // IN has been FALSE since initialization, so there is no off-delay
+        // to time.
+        write_i32(instance, TIMER_Q, 0)?;
+        write_i32(instance, TIMER_ET, 0)?;
+        write_i32(instance, TOF_STATE, TOF_IDLE)?;
     }
     Ok(())
 }
