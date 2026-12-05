@@ -18,8 +18,7 @@ use super::place::{variable_name, Load};
 use super::{constant, op_type, read};
 use crate::compile::{CompileContext, OpType};
 use crate::compile_expr::{
-    classify_with_named, emit_add, emit_classified_cmp_br, emit_eq, emit_ge, emit_le,
-    ClassifiedCmp,
+    classify_with_named, emit_add, emit_classified_cmp_br, emit_eq, emit_ge, emit_le, ClassifiedCmp,
 };
 use crate::compile_partial_access::Bits;
 use crate::compile_stmt::{emit_return, record_position};

@@ -37,18 +37,14 @@ pub(crate) fn validate_fb_call_types(container: &Container) -> Result<(), Trap> 
     };
 
     for function in &container.code.functions {
-        let Some(bytecode) = container
-            .code
-            .get_function_bytecode(function.function_id)
-        else {
+        let Some(bytecode) = container.code.get_function_bytecode(function.function_id) else {
             continue;
         };
         for instruction in decode_body(bytecode).map_while(Result::ok) {
             if instruction.opcode != opcode::FB_CALL {
                 continue;
             }
-            let Some(type_id) = instruction.operand(0).and_then(|id| u16::try_from(id).ok())
-            else {
+            let Some(type_id) = instruction.operand(0).and_then(|id| u16::try_from(id).ok()) else {
                 continue;
             };
             if !is_known(type_id) {
