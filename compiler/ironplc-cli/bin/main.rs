@@ -313,6 +313,12 @@ struct FileArgs {
     #[arg(long)]
     allow_qualified_type_names: bool,
 
+    /// Allow a function block instance declared in VAR_TEMP, which starts
+    /// again on every execution of the POU that declares it. This is an
+    /// extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_var_temp_fb_instances: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -414,6 +420,7 @@ impl FileArgs {
         options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
         options.allow_extensible_concat |= self.allow_extensible_concat;
         options.allow_qualified_type_names |= self.allow_qualified_type_names;
+        options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;

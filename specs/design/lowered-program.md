@@ -765,8 +765,11 @@ passes (REQ-LOW-codegen-206). It leaves out an empty string stored into a whole 
 variable, which its header has just emptied. A structure, an array or an
 instance of the body's own that its layout keeps no storage for there
 (REQ-LOW-codegen-165) has its slot cleared in place of the stores into its
-fields or elements. A starting value lowering does not express yet, or a
-store the backend does not emit yet, is not supported yet (P9999).
+fields or elements. A function block instance declared in `VAR_TEMP` is not
+supported yet (P9999): clearing its slot would leave its fields as the last
+call left them, and the backend does not start an instance again. A starting
+value lowering does not express yet, or a store the backend does not emit
+yet, is not supported yet (P9999).
 
 **REQ-LOW-codegen-206** The bytecode backend gives each structure or array
 `VAR_INPUT`, `VAR` and `VAR_TEMP` of a function or method, and each

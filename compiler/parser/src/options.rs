@@ -557,6 +557,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_qualified_type_names,
 
+    "Allow a function block instance declared in VAR_TEMP, which starts again on every execution of the POU that declares it",
+    "--allow-var-temp-fb-instances",
+    [Rusty, Codesys, TwinCat],
+    allow_var_temp_fb_instances,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

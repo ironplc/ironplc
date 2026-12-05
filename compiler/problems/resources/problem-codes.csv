@@ -176,3 +176,4 @@ P4104,DottedEnumValueNotAllowed,Type.value enumerated value requires choosing a 
 P2046,QualifiedTypeNameLibraryMismatch,Library prefix on a type name does not name the library or project that declares the type
 P2047,QualifiedTypeNameOwnLibrary,Library prefix on a type name names the library or project the name is written in
 P4105,QualifiedTypeNameNotAllowed,Library prefix on a type name requires choosing a dialect or --allow-qualified-type-names flag
+P4106,VarTempFunctionBlockNotAllowed,Function block instance in VAR_TEMP requires choosing a dialect or --allow-var-temp-fb-instances flag

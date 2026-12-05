@@ -218,6 +218,15 @@ fn planned<'l>(
         .prologue(pou)
         .ok_or_else(Diagnostic::internal_error)?;
     let restarting = restarting(lowering, pou).ok_or_else(Diagnostic::internal_error)?;
+    if let Some(instance) = restarting
+        .iter()
+        .find(|name| temporary_instance(lowering, name))
+    {
+        return Err(Diagnostic::not_implemented(Label::span(
+            instance.span(),
+            "Code generation does not support a function block instance in VAR_TEMP yet",
+        )));
+    }
     let result = match lowering.result(pou) {
         Some(var) => Some(named(lowering, var).ok_or_else(Diagnostic::internal_error)?),
         None => None,
@@ -302,6 +311,23 @@ fn unstored(lowering: &Program, ctx: &CompileContext, place: &Place, name: &Name
         && ctx.struct_var(name).is_none()
         && ctx.array_var(name).is_none()
         && ctx.struct_array_var(name).is_none()
+}
+
+/// Whether `name` is a function block instance declared in `VAR_TEMP`, which
+/// starts again on every call. The prologue does not start an instance
+/// again yet: [`unstored`] would clear its slot and leave the instance's
+/// fields as the last call left them, so the instance would keep its state.
+fn temporary_instance(lowering: &Program, name: &Named) -> bool {
+    let Stored::Var(var) = name.stored else {
+        return false;
+    };
+    lowering.variables().get(var).is_some_and(|variable| {
+        variable.section() == Section::Temporary
+            && matches!(
+                lowering.types().kind(variable.ty()),
+                Some(TypeKind::FunctionBlock { .. })
+            )
+    })
 }
 
 /// The type of the variable `place` stores into, through the reference that
