@@ -1,6 +1,7 @@
 //! End-to-end tests for the counters of the wider and unsigned integer
 //! types (`CTU_UDINT`, `CTD_LINT`, `CTUD_ULINT`, ...), which count in their
-//! own type rather than in a signed 32-bit integer (#2054).
+//! own type rather than in a signed 32-bit integer (#2054), and for the
+//! Edition 3 names of the `INT` counters (`CTU_INT`, ...).
 
 use ironplc_parser::options::CompilerOptions;
 use proptest::prelude::*;
@@ -9,7 +10,7 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::common::scalar::{Mismatch, Num, Scalar, DINT, LINT, UDINT, ULINT};
-use crate::common::Snapshot;
+use crate::common::{Snapshot, Value};
 
 // Loading a CTD_LINT sets CV to a preset beyond 32 bits, read back as a
 // field and as an output.
@@ -70,6 +71,64 @@ e2e_i32!(
      END_PROGRAM",
     &[("q", 0), ("kept", 1)],
 );
+
+/// The values each of the counters `ctu`, `ctd` and `ctud` leaves after the
+/// same calls, which count up and down, load and reach the preset, compiled
+/// with `options`.
+fn counted_by(ctu: &str, ctd: &str, ctud: &str, options: &CompilerOptions) -> Vec<Value> {
+    let source = format!(
+        "
+PROGRAM main
+  VAR
+    up : {ctu}; down : {ctd}; both : {ctud};
+    up_q : BOOL; down_q : BOOL; both_qu : BOOL; both_qd : BOOL;
+    up_cv : INT; down_cv : INT; both_cv : INT;
+  END_VAR
+  up(CU := TRUE, R := FALSE, PV := 2);
+  up(CU := FALSE);
+  up(CU := TRUE, Q => up_q, CV => up_cv);
+  down(CD := FALSE, LD := TRUE, PV := 2);
+  down(CD := TRUE, LD := FALSE);
+  down(CD := FALSE);
+  down(CD := TRUE, Q => down_q, CV => down_cv);
+  both(CU := FALSE, CD := FALSE, R := FALSE, LD := TRUE, PV := 3);
+  both(CU := TRUE, LD := FALSE);
+  both(CU := FALSE, CD := TRUE, QU => both_qu, QD => both_qd, CV => both_cv);
+END_PROGRAM
+"
+    );
+    let snapshot = Snapshot::run(&source, options);
+    [
+        "up_q", "up_cv", "down_q", "down_cv", "both_qu", "both_qd", "both_cv",
+    ]
+    .map(|name| snapshot.read(name))
+    .to_vec()
+}
+
+#[spec_test(REQ_CW_codegen_002)]
+fn end_to_end_when_int_counter_names_then_compute_as_plain_counters() {
+    let options = CompilerOptions {
+        allow_int_counter_names: true,
+        ..CompilerOptions::default()
+    };
+    let plain = counted_by("CTU", "CTD", "CTUD", &options);
+    assert_eq!(
+        plain,
+        [
+            Value::Bool(true),
+            Value::Int(2),
+            Value::Bool(true),
+            Value::Int(0),
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Int(3),
+        ]
+    );
+    assert_eq!(
+        counted_by("CTU_INT", "CTD_INT", "CTUD_INT", &options),
+        plain
+    );
+}
 
 /// The widths a counter is checked at from any count. The `INT` forms are
 /// left out: they count in 32 bits today, past the range of an `INT`.

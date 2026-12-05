@@ -73,6 +73,12 @@ less than or equal to zero.
 Typed variants ``CTUD_DINT``, ``CTUD_LINT``, ``CTUD_UDINT``, and ``CTUD_ULINT``
 use the corresponding integer type for ``PV`` and ``CV``.
 
+``CTUD_INT`` is the name IEC 61131-3 Edition 3 also gives ``CTUD``, and it
+behaves exactly as ``CTUD`` does. Edition 2 does not have this name.
+
+.. |flag| replace:: ``--allow-int-counter-names``
+.. include:: /includes/enabled-by-flag.rst
+
 Example
 -------
 

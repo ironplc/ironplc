@@ -562,6 +562,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_var_temp_fb_instances,
 
+    "Allow CTU_INT, CTD_INT and CTUD_INT, the IEC 61131-3:2013 names of the INT counters CTU, CTD and CTUD",
+    "--allow-int-counter-names",
+    [Iec61131_3Ed3],
+    allow_int_counter_names,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

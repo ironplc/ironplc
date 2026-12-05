@@ -12,6 +12,7 @@
 
 use ironplc_dsl::common::TypeName;
 use ironplc_dsl::core::Id;
+use ironplc_parser::options::CompilerOptions;
 
 use crate::semantic_type::{ByteSized, FunctionBlockVarType, SemanticType};
 use crate::standard_function_block::{CounterWidth, StandardFunctionBlock};
@@ -28,14 +29,18 @@ fn time_type() -> SemanticType {
     }
 }
 
+fn int_type() -> SemanticType {
+    SemanticType::Int {
+        size: ByteSized::B16,
+    }
+}
+
 /// Integer type variants for counter function blocks.
 /// Each variant specifies the type name suffix, the width it counts in and
 /// the SemanticType for PV/CV fields.
 #[allow(clippy::type_complexity)]
 const COUNTER_INT_VARIANTS: &[(&str, CounterWidth, fn() -> SemanticType)] = &[
-    ("", CounterWidth::Int, || SemanticType::Int {
-        size: ByteSized::B16,
-    }), // INT (default)
+    ("", CounterWidth::Int, int_type), // INT (default)
     ("_DINT", CounterWidth::Dint, || SemanticType::Int {
         size: ByteSized::B32,
     }), // DINT
@@ -249,6 +254,26 @@ fn get_all_counter_variants() -> Vec<(&'static str, StandardBlock)> {
     counters
 }
 
+/// The counters `CTU_INT`, `CTD_INT` and `CTUD_INT`: IEC 61131-3:2013's
+/// names for the `INT` counters `CTU`, `CTD` and `CTUD`. Each is the same
+/// standard block as the counter it names, so it runs as that counter does.
+fn get_int_counter_names() -> Vec<(&'static str, StandardBlock)> {
+    vec![
+        (
+            "ctu_int",
+            build_ctu_variant("_INT", CounterWidth::Int, int_type()),
+        ),
+        (
+            "ctd_int",
+            build_ctd_variant("_INT", CounterWidth::Int, int_type()),
+        ),
+        (
+            "ctud_int",
+            build_ctud_variant("_INT", CounterWidth::Int, int_type()),
+        ),
+    ]
+}
+
 /// Leaks a string to get a static lifetime (used for registry keys).
 /// This is acceptable because stdlib types are created once at startup.
 fn leak_lowercase(s: &str) -> &'static str {
@@ -338,7 +363,24 @@ pub fn get_all_stdlib_function_blocks() -> Vec<(&'static str, StandardBlock)> {
     fbs
 }
 
-/// Returns the set of standard library function block names.
+/// Returns the standard library function blocks that `options` adds to
+/// those [`get_all_stdlib_function_blocks`] returns, which every dialect
+/// has: with `allow_int_counter_names`, the `_INT` names of the `INT`
+/// counters, which Edition 2 does not name.
+///
+/// Each tuple contains (lowercase_name, StandardBlock), as there.
+pub fn get_optional_stdlib_function_blocks(
+    options: &CompilerOptions,
+) -> Vec<(&'static str, StandardBlock)> {
+    if options.allow_int_counter_names {
+        get_int_counter_names()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Returns the set of standard library function block names every dialect
+/// has.
 ///
 /// This is useful for checking if a type name is a standard library type.
 pub fn stdlib_function_block_names() -> &'static [&'static str] {
@@ -372,13 +414,16 @@ pub fn stdlib_function_block_names() -> &'static [&'static str] {
     ]
 }
 
-/// Checks if a name is a standard library function block.
+/// Checks if a name is a standard library function block under `options`.
 ///
 /// Uses `TypeName` equality which is case-insensitive per IEC 61131-3.
-pub fn is_stdlib_function_block(name: &TypeName) -> bool {
+pub fn is_stdlib_function_block(name: &TypeName, options: &CompilerOptions) -> bool {
     stdlib_function_block_names()
         .iter()
         .any(|stdlib_name| *name == TypeName::from(stdlib_name))
+        || get_optional_stdlib_function_blocks(options)
+            .iter()
+            .any(|(stdlib_name, _)| *name == TypeName::from(stdlib_name))
 }
 
 #[cfg(test)]
@@ -519,14 +564,54 @@ mod tests {
 
     #[test]
     fn is_stdlib_function_block_when_ton_then_true() {
-        assert!(is_stdlib_function_block(&TypeName::from("ton")));
-        assert!(is_stdlib_function_block(&TypeName::from("TON")));
-        assert!(is_stdlib_function_block(&TypeName::from("Ton")));
+        assert!(is_stdlib_function_block(
+            &TypeName::from("ton"),
+            &CompilerOptions::default()
+        ));
+        assert!(is_stdlib_function_block(
+            &TypeName::from("TON"),
+            &CompilerOptions::default()
+        ));
+        assert!(is_stdlib_function_block(
+            &TypeName::from("Ton"),
+            &CompilerOptions::default()
+        ));
     }
 
     #[test]
     fn is_stdlib_function_block_when_unknown_then_false() {
-        assert!(!is_stdlib_function_block(&TypeName::from("my_custom_fb")));
+        assert!(!is_stdlib_function_block(
+            &TypeName::from("my_custom_fb"),
+            &CompilerOptions::default()
+        ));
+    }
+
+    #[test]
+    fn is_stdlib_function_block_when_int_counter_name_and_flag_off_then_false() {
+        assert!(!is_stdlib_function_block(
+            &TypeName::from("CTU_INT"),
+            &CompilerOptions::default()
+        ));
+    }
+
+    #[test]
+    fn is_stdlib_function_block_when_int_counter_name_and_flag_on_then_true() {
+        let options = CompilerOptions {
+            allow_int_counter_names: true,
+            ..CompilerOptions::default()
+        };
+        assert!(is_stdlib_function_block(
+            &TypeName::from("ctu_int"),
+            &options
+        ));
+        assert!(is_stdlib_function_block(
+            &TypeName::from("CTD_INT"),
+            &options
+        ));
+        assert!(is_stdlib_function_block(
+            &TypeName::from("Ctud_Int"),
+            &options
+        ));
     }
 
     #[spec_test(REQ_CB_analyzer_001)]

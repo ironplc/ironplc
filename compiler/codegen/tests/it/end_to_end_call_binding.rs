@@ -22,14 +22,14 @@ fn options() -> CompilerOptions {
 #[spec_test(REQ_CB_codegen_001)]
 fn end_to_end_when_user_block_named_like_standard_then_runs_user_block() {
     let source = "
-FUNCTION_BLOCK CTU_INT
+FUNCTION_BLOCK CTU_UINT
 VAR_INPUT CU : BOOL; END_VAR
 VAR_OUTPUT CV : INT; END_VAR
 CV := 42;
 END_FUNCTION_BLOCK
 
 PROGRAM main
-VAR c : CTU_INT; cv : INT; END_VAR
+VAR c : CTU_UINT; cv : INT; END_VAR
 c(CU := TRUE);
 cv := c.CV;
 END_PROGRAM
