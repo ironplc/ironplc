@@ -549,35 +549,7 @@ business.
   `ReadOnlyReason`**, so IronPLC can add types and reasons without breaking a
   compiled caller.
 
-## 6. Implementation sequence
-
-Prefactor PRs, each behaviour-preserving:
-
-1. Move `Slot` to `ironplc-container`; `ironplc-vm` re-exports it.
-2. Read the string header through one function in `string_layout.rs`, used by
-   the renderer. Correct the `StringLayoutEntry` doc comment, which describes
-   the 4-byte header from before ADR-0035.
-3. Split the renderer's slot formatting into decoding and formatting, with
-   `Value` private to the crate.
-
-Core change PRs, listed in a tracking issue:
-
-4. Read-only variables: lowering carries `CONSTANT`, code generation emits tag
-   11, and the container reads and writes it (§3.1).
-5. `StringRef`, `VmRunning::write_string` and `Trap::StringCapacityExceeded`,
-   with its V-code page (§3.2).
-6. `ironplc-vm-variables` (§1), with end-to-end tests that compile programs and
-   drive them through the API, `STRING` and `WSTRING` included.
-7. IronPLC's own end-to-end test harness (`codegen/tests/it/common`) reads and
-   writes through the API, and its copy of the slot encoding in `slot_value.rs`
-   goes.
-8. MCP's `run` tool reads its trace through the API in place of
-   `value_from_raw` (`mcp/src/runner.rs`). String values then appear in a trace
-   as their text instead of `null`, as REQ-TOL-mcp-043 specifies.
-
-PRs 4 and 5 are independent; PR 6 needs both; PRs 7 and 8 need PR 6.
-
-## 7. Open questions
+## 6. Open questions
 
 - **Inferred-constant globals and MCP.** REQ-TOL-mcp-213 in
   [MCP Server](mcp-server.md) says a global the compiler infers to be constant
@@ -590,7 +562,7 @@ PRs 4 and 5 are independent; PR 6 needs both; PRs 7 and 8 need PR 6.
   one for each integer and float width. Under §2 the FMI layer writes through
   this API instead. This is decided when FMI work starts.
 
-## 8. Amendments to other documents
+## 7. Amendments to other documents
 
 | Document | Section | Change |
 |----------|---------|--------|
@@ -598,6 +570,6 @@ PRs 4 and 5 are independent; PR 6 needs both; PRs 7 and 8 need PR 6.
 | [Variable Value Rendering](variable-value-rendering.md) | Ownership | The renderer decodes slots through the shared codec (§3.3) |
 | [VM Runtime Error Codes](vm-error-codes.md) | V9xxx | `StringCapacityExceeded` |
 | [Variable Inspection Model](variable-inspection-model.md) | §1.2 | When `VarNameEntry` is revised, `Variables` resolves strings from it instead of `STRING_LAYOUT`; callers see no change |
-| [MCP Server](mcp-server.md) | `run` tool | Trace values come from this API (PR 8); stimuli write through it when built; REQ-TOL-mcp-213 reconciled with §1.5 (§7) |
-| [FMI Co-Simulation Support](fmi-co-simulation-support.md) | Implementation phases | Typed variable access is this API, pending the open question in §7 |
+| [MCP Server](mcp-server.md) | `run` tool | Trace values come from this API; stimuli write through it when built; REQ-TOL-mcp-213 reconciled with §1.5 (§6) |
+| [FMI Co-Simulation Support](fmi-co-simulation-support.md) | Implementation phases | Typed variable access is this API, pending the open question in §6 |
 | [Debugger Support](debugger-support.md) | Variable forcing | `setVariable` and forcing write through this API when built |
