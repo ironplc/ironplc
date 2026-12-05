@@ -7,7 +7,7 @@ use ironplc_container::FunctionId;
 
 use crate::error::Trap;
 use crate::stack::OperandStack;
-use crate::value::Slot;
+use ironplc_container::Slot;
 
 /// Dispatches a built-in function call by `func_id`.
 ///

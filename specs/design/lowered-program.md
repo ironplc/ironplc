@@ -2705,7 +2705,7 @@ reported nothing.
 
 Arithmetic on a reference or pointer means something different on each
 target: the bytecode VM's reference is a variable-table index
-(`vm/src/value.rs`) and `ADR(x)` is `REF(x)` there, while a native target's is
+(`container/src/slot.rs`) and `ADR(x)` is `REF(x)` there, while a native target's is
 a byte address. Analysis rejects it (P2033) unless `--allow-ref-arithmetic` is
 set, and codegen has no support for it either way. Lowering reports it as
 P9999 whatever the options allow, until a design gives it one meaning.

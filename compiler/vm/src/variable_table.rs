@@ -1,7 +1,7 @@
 use ironplc_container::VarIndex;
 
 use crate::error::Trap;
-use crate::value::Slot;
+use ironplc_container::Slot;
 
 /// Defines which variable indices a program instance may access.
 ///
