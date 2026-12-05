@@ -78,6 +78,7 @@ Each conversion's signature names the built-in function `BuiltinFunction::Conver
 - A conversion to `STRING` lowers to a string expression, the call of a `*ToString` intrinsic for the source type (`number_to_string` in `lowering/src/string.rs`).
 - A conversion to `BOOL` lowers to the comparison of the value with zero.
 - Any other conversion lowers to the argument wrapped in `ExprKind::Convert` when the two types differ, then in `ExprKind::Truncate` when the target's storage is narrower than its operation width.
+- A conversion from a real to a type that is not a real first wraps the argument in the `Call` of the `RoundEvenF32` or `RoundEvenF64` intrinsic, so it rounds to the nearest integer, half to even, as IEC 61131-3:2003 Table 22 footnote b requires (REQ-LOW-lowering-213, REQ-LOW-codegen-214). The `Convert` from a real truncates, which is what `TRUNC` needs.
 
 Codegen emits a `Convert` with `emit_conversion_opcode` (`codegen/src/compile_call.rs`, through `convert` in `codegen/src/compile_arith.rs`), which determines the opcode from the source and target operation types:
 

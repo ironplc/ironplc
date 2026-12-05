@@ -70,13 +70,14 @@ END_FOR;
 (* The one binary64 rounding in the whole computation. *)
 scaled := (v - intPart) * scale;
 
-(* scaled < 10^15 < 2^52, so adding 0.5 is exact; LREAL_TO_LINT truncates
-   toward zero. Working on |in| makes bRound round half away from zero
-   symmetrically for negative inputs. *)
+(* scaled < 10^15 < 2^52, so adding 0.5 is exact. __TRUNC truncates toward
+   zero, which LREAL_TO_LINT does not: it rounds half to even, so it is
+   given an integral value. Working on |in| makes bRound round half away
+   from zero symmetrically for negative inputs. *)
 IF bRound THEN
-    n := LREAL_TO_LINT(scaled + 0.5);
+    n := LREAL_TO_LINT(__TRUNC(scaled + 0.5));
 ELSE
-    n := LREAL_TO_LINT(scaled);
+    n := LREAL_TO_LINT(__TRUNC(scaled));
 END_IF;
 
 intVal := LREAL_TO_LINT(intPart);

@@ -10,8 +10,9 @@
 //!   keeps its low bits, sign extended into a signed type;
 //! - to a `BOOL`, any value other than zero is `TRUE`;
 //! - to a real, an integer rounds to nearest;
-//! - from a real, the fraction is dropped and the value saturates at the
-//!   range of the operation width, then keeps the low bits of a narrower type.
+//! - from a real, the value rounds to the nearest integer, a tie to the even
+//!   one, and saturates at the range of the operation width, then keeps the
+//!   low bits of a narrower type (REQ-LOW-codegen-214).
 //!
 //! A duration, a date or a time converts as the count it holds. A result of
 //! one of those types is read back as that count, through the conversion to
@@ -97,8 +98,9 @@ fn convert(number: Num, target: Scalar) -> Num {
         (Num::Int(count), Repr::Real { .. }) => Num::Real(count as f64),
         (Num::Real(real), Repr::Real { bits: 32 }) => Num::Real((real as f32).into()),
         (Num::Real(real), Repr::Real { .. }) => Num::Real(real),
-        // `as` drops the fraction, saturates and takes a NaN to zero, which
-        // is what a conversion does at the operation width.
+        // A conversion rounds half to even; `as` then saturates and takes a
+        // NaN to zero, which is what a conversion does at the operation
+        // width.
         (Num::Real(real), Repr::Int { signed, .. }) => {
             let top = 1i128 << (target.operation_bits() - 1);
             let (lowest, highest) = if signed {
@@ -106,7 +108,8 @@ fn convert(number: Num, target: Scalar) -> Num {
             } else {
                 (0, 2 * top - 1)
             };
-            Num::Int(target.store((real as i128).clamp(lowest, highest)))
+            let rounded = real.round_ties_even() as i128;
+            Num::Int(target.store(rounded.clamp(lowest, highest)))
         }
         // No real converts to a `BOOL`, so nothing asks for this.
         (Num::Real(real), Repr::Bool) => Num::Int((real != 0.0).into()),

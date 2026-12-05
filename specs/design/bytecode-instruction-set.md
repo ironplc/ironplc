@@ -521,7 +521,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x0000–0x033F | Unassigned |
 | 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, BCD, and string-conversion builtins |
 | 0x03A9–0x03AB | Array subscript checks |
-| 0x03AC–0x03FF | Unassigned |
+| 0x03AC–0x03AD | Real rounding, half to even |
+| 0x03AE–0x03FF | Unassigned |
 | 0x0402–0x0410 | `MUX` on I32 (base 0x0400 + arity) |
 | 0x0422–0x0430 | `MUX` on I64 (base 0x0420 + arity) |
 | 0x0442–0x0450 | `MUX` on F32 (base 0x0440 + arity) |
@@ -572,6 +573,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x03A6 | MOD_F32 | 2 | Floating modulo on F32 |
 | 0x03A7 | EXPT_U32 | 2 | Unsigned `a ** b`, wrapped to 32 bits; never traps |
 | 0x03A8 | EXPT_U64 | 2 | Unsigned `a ** b`, wrapped to 64 bits; never traps |
+| 0x03AC | ROUND_EVEN_F32 | 1 | `f32::round_ties_even` — result stays F32; a NaN or an infinity is unchanged |
+| 0x03AD | ROUND_EVEN_F64 | 1 | `f64::round_ties_even` — result stays F64 |
 
 #### Math builtins
 
@@ -628,7 +631,7 @@ All take one argument.
 | 0x0390 | CONV_U32_TO_I64 | 0x0399 | CONV_I32_TO_BOOL |
 | | | 0x039A | CONV_I64_TO_BOOL |
 
-Float-to-integer conversions truncate toward zero and follow Rust's `as` saturating-cast semantics (see [Float-to-integer overflow](#float-to-integer-overflow)). `CONV_*_TO_BOOL` maps zero to 0 and any non-zero value to 1.
+Float-to-integer conversions truncate toward zero and follow Rust's `as` saturating-cast semantics (see [Float-to-integer overflow](#float-to-integer-overflow)). An explicit conversion such as `REAL_TO_INT`, which IEC 61131-3 rounds half to even, is `ROUND_EVEN_F32` or `ROUND_EVEN_F64` followed by the conversion builtin; `TRUNC` is the conversion builtin alone. `CONV_*_TO_BOOL` maps zero to 0 and any non-zero value to 1.
 
 BCD conversion:
 
