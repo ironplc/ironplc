@@ -21,7 +21,9 @@
 //! the selector is an enumeration; one written with its type is checked
 //! against any selector whose type is known, so `CASE count OF COLOR#RED:`
 //! is reported when `count` is an `INT`. A selector whose type the analyzer
-//! did not resolve is skipped.
+//! did not resolve is skipped. A value written with its type in an
+//! expression (`c := COLOR#RED`) is checked against that type alone: which
+//! type the expression needs is the type checks' to report.
 //!
 //! ## Passes
 //!
@@ -64,7 +66,7 @@ use ironplc_dsl::{
     common::*,
     core::Located,
     diagnostic::{Diagnostic, Label},
-    textual::{Case, CaseSelectionKind, ExprType},
+    textual::{Case, CaseSelectionKind, ExprKind, ExprType},
     type_id::TypeId,
     visitor::Visitor,
 };
@@ -394,6 +396,20 @@ impl Visitor<Infallible> for RuleDeclaredEnumeratedValues<'_> {
         node.recurse_visit(self)
     }
 
+    fn visit_expr_kind(&mut self, node: &ExprKind) -> Result<Self::Value, Infallible> {
+        if let ExprKind::EnumeratedValue(value) = node {
+            if let Some(written) = &value.type_name {
+                match self.enumeration(written) {
+                    Ok((id, members)) => {
+                        self.check_value(value, UsedAs::Type(id), members.contains(&value.value))
+                    }
+                    Err(diagnostic) => self.diagnostics.push(diagnostic),
+                }
+            }
+        }
+        node.recurse_visit(self)
+    }
+
     /// A structure initializer, of a variable, a field or a `TYPE`
     /// declaration. A nested structure or array is a value of the
     /// initializer, which [`Self::check_fields`] walks, so the visitor never
@@ -462,6 +478,9 @@ mod initializer_tests;
 
 #[cfg(test)]
 mod dotted_tests;
+
+#[cfg(test)]
+mod expression_tests;
 
 #[cfg(test)]
 mod tests {
