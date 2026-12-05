@@ -813,11 +813,12 @@ fn compile_when_mux_lowered_then_compiles(#[case] statement: &str) {
     assert_compiles(&source);
 }
 
-/// REQ-LOW-codegen-086, REQ-LOW-codegen-087: explicit conversions give
-/// the expected values. A real converts to an integer toward zero,
-/// saturating at its operation type, then wraps to a narrow target's
-/// storage. A conversion to `BOOL` tests for zero rather than keeping the
-/// low bit, and `TRUNC` converts to the integer of its context.
+/// REQ-LOW-codegen-086, REQ-LOW-codegen-087, REQ-LOW-codegen-214: explicit
+/// conversions give the expected values. A real converts to an integer by
+/// rounding to nearest, saturating at its operation type, then wraps to a
+/// narrow target's storage. A conversion to `BOOL` tests for zero rather
+/// than keeping the low bit, and `TRUNC` truncates toward zero to the
+/// integer of its context.
 #[test]
 fn run_when_conversions_then_values() {
     let snapshot = compile_and_run(
@@ -845,7 +846,7 @@ fn run_when_conversions_then_values() {
          END_PROGRAM",
     );
     assert_eq!(snapshot.read_as::<i64>("r1"), -25536);
-    assert_eq!(snapshot.read_as::<i64>("r2"), -2);
+    assert_eq!(snapshot.read_as::<i64>("r2"), -3);
     assert_eq!(snapshot.read_as::<i64>("r3"), 2_147_483_647);
     assert_eq!(snapshot.read_as::<i64>("r4"), 3_000_000_000);
     assert_eq!(snapshot.read_as::<u64>("r5"), 4_294_967_295);

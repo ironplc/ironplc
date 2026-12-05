@@ -415,6 +415,13 @@ declare_builtins! {
     /// As [`CHECK_SUBSCRIPT_I64`], for an unsigned 32-bit subscript.
     CHECK_SUBSCRIPT_U32 = 0x03AB, args 1;
 
+    /// Rounds to the nearest integer, a tie to even, staying f32: the first
+    /// step of an explicit conversion such as `REAL_TO_INT` (not `TRUNC`).
+    ROUND_EVEN_F32 = 0x03AC, args 1;
+
+    /// As [`ROUND_EVEN_F32`], on f64.
+    ROUND_EVEN_F64 = 0x03AD, args 1;
+
     // =========================================================================
     // STRING_TO_<numeric> under behavior policies (ADR-0049)
     //

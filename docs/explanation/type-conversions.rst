@@ -474,8 +474,11 @@ Integer types can implicitly widen to ``REAL`` or ``LREAL`` when the conversion
 is lossless — see the integer to real widening matrix above.
 
 Converting from a real type to an integer type is never implicit because it
-truncates the fractional part. Use explicit conversion functions such as
-``REAL_TO_INT``.
+loses the fractional part. Use an explicit conversion function such as
+``REAL_TO_INT``, which rounds to the nearest integer, or ``TRUNC``, which
+truncates toward zero. See
+:doc:`/reference/standard-library/functions/type-conversions` for how a tie
+rounds.
 
 Bare (untyped) integer literals like ``0`` or ``42`` can be passed to ``REAL``
 or ``LREAL`` parameters because the literal has no declared type and the
@@ -493,4 +496,4 @@ convention is ``<SOURCE>_TO_<TARGET>``:
    INT_TO_REAL(x)      (* integer to real *)
    DINT_TO_INT(x)      (* narrowing: DINT to INT *)
    BYTE_TO_INT(x)      (* bit-string to integer *)
-   REAL_TO_INT(x)      (* real to integer, truncates *)
+   REAL_TO_INT(x)      (* real to integer, rounds to nearest *)

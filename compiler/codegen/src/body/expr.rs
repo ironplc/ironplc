@@ -399,6 +399,8 @@ pub(super) fn instruction_of(intrinsic: Intrinsic, args: usize) -> Option<Instru
         Intrinsic::Atan2F64 => builtin::ATAN2_F64,
         Intrinsic::TruncF32 => builtin::TRUNC_F32,
         Intrinsic::TruncF64 => builtin::TRUNC_F64,
+        Intrinsic::RoundEvenF32 => builtin::ROUND_EVEN_F32,
+        Intrinsic::RoundEvenF64 => builtin::ROUND_EVEN_F64,
         Intrinsic::ModF32 => builtin::MOD_F32,
         Intrinsic::ModF64 => builtin::MOD_F64,
         Intrinsic::MinI32 => builtin::MIN_I32,

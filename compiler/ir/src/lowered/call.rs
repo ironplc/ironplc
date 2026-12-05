@@ -244,6 +244,13 @@ pub enum Intrinsic {
     TruncF32,
     /// `__TRUNC` of an `LREAL`: truncated toward zero, still an `LREAL`.
     TruncF64,
+    /// A `REAL` rounded to the nearest integer, a value halfway between two
+    /// integers to the even one, still a `REAL`: the rounding an explicit
+    /// conversion from a `REAL` to an integer does before its `Convert`.
+    RoundEvenF32,
+    /// An `LREAL` rounded to the nearest integer, half to even, still an
+    /// `LREAL`.
+    RoundEvenF64,
     /// `__MOD` of two `REAL`s: the remainder with the sign of the dividend.
     ModF32,
     /// `__MOD` of two `LREAL`s: the remainder with the sign of the dividend.
@@ -535,7 +542,8 @@ impl Intrinsic {
             | Intrinsic::AsinF32
             | Intrinsic::AcosF32
             | Intrinsic::AtanF32
-            | Intrinsic::TruncF32 => Signature::fixed(&[F32], F32),
+            | Intrinsic::TruncF32
+            | Intrinsic::RoundEvenF32 => Signature::fixed(&[F32], F32),
             Intrinsic::AbsF64
             | Intrinsic::SqrtF64
             | Intrinsic::LnF64
@@ -547,7 +555,8 @@ impl Intrinsic {
             | Intrinsic::AsinF64
             | Intrinsic::AcosF64
             | Intrinsic::AtanF64
-            | Intrinsic::TruncF64 => Signature::fixed(&[F64], F64),
+            | Intrinsic::TruncF64
+            | Intrinsic::RoundEvenF64 => Signature::fixed(&[F64], F64),
             Intrinsic::ExptF32 | Intrinsic::Atan2F32 | Intrinsic::ModF32 => {
                 Signature::fixed(&[F32, F32], F32)
             }
@@ -679,6 +688,8 @@ impl Intrinsic {
             Intrinsic::Atan2F64 => "atan2_f64",
             Intrinsic::TruncF32 => "trunc_f32",
             Intrinsic::TruncF64 => "trunc_f64",
+            Intrinsic::RoundEvenF32 => "round_even_f32",
+            Intrinsic::RoundEvenF64 => "round_even_f64",
             Intrinsic::ModF32 => "mod_f32",
             Intrinsic::ModF64 => "mod_f64",
             Intrinsic::MinI32 => "min_i32",

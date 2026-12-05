@@ -224,6 +224,15 @@ fn builtin_func_ids_when_unnamed_arithmetic_builtins_then_pinned_values() {
 }
 
 #[test]
+fn builtin_func_ids_when_round_even_builtins_then_pinned_values() {
+    // The rounding an explicit conversion from a real to an integer emits
+    // before its conversion builtin: permanent compiler/VM ABI, like every
+    // func_id a container encodes.
+    assert_eq!(opcode::builtin::ROUND_EVEN_F32, 0x03AC);
+    assert_eq!(opcode::builtin::ROUND_EVEN_F64, 0x03AD);
+}
+
+#[test]
 fn builtin_func_ids_when_string_to_u32_policy_block_then_pinned_values() {
     // The STRING_TO_<numeric> policy block (ADR-0049): each row is a
     // permanent compiler/VM commitment, laid out as
