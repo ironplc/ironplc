@@ -22,6 +22,9 @@ use crate::held_instances::HeldInstance;
 pub(super) struct Run {
     /// Where it starts.
     pub(super) start: u32,
+    /// How many bytes it takes, with the runs of the instances the fields
+    /// of a function block instance hold, which follow its own.
+    pub(super) bytes: u32,
     /// The instances the fields of a function block instance hold, and
     /// theirs, in the order they are reserved.
     pub(super) held: Vec<HeldInstance>,
@@ -111,7 +114,11 @@ impl<'a> Region<'a> {
             | TypeKind::Program { .. }
             | TypeKind::Reference { .. } => false,
         };
-        Some(reserved.then_some(Run { start, held }))
+        Some(reserved.then(|| Run {
+            start,
+            bytes: self.next - start,
+            held,
+        }))
     }
 
     /// Reserves the run of a string of the shape `shape`, and returns where

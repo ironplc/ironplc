@@ -8,8 +8,13 @@
 //! structure's or an array's data-region offset and the headers of the
 //! strings it holds: a function's or method's structure or array `VAR`,
 //! `VAR_TEMP` or result, a block's structure or array `VAR_TEMP`, and a
-//! program's. An instance a function block or method declares has no storage
-//! of its own in this layout, so its slot is cleared instead ([`unstored`]).
+//! program's. A program's function block instance `VAR_TEMP` starts again as
+//! it starts when the program is loaded: its fields and those of the
+//! instances they hold are zeroed, its own hidden state with them, and their
+//! offsets stored again ([`emit_zeroed`]). An instance a function block or
+//! method declares has no storage of its own in this layout, so its slot is
+//! cleared instead ([`unstored`]), but one in `VAR_TEMP` is not supported
+//! yet (P9999).
 //!
 //! Before them, each structure or array `VAR_INPUT` of a function or method
 //! is copied in from the argument the call passes (REQ-LOW-codegen-206).
@@ -28,7 +33,7 @@ use ironplc_ir::lowered::{
 use ironplc_ir::{Diagnostic, Label};
 
 use crate::access::{Named, Stored};
-use crate::compile::CompileContext;
+use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
 use crate::layout::pous::named;
 
@@ -112,8 +117,8 @@ fn emit(
 
 /// Sets up the storage of `declared`: a structure's or an array's
 /// data-region offset and the headers of the strings it holds, a string's
-/// header, and the slot of an aggregate this layout keeps no storage for,
-/// cleared.
+/// header, an instance's fields zeroed and the offsets it holds, and the
+/// slot of an aggregate this layout keeps no storage for, cleared.
 fn set_up(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
@@ -126,6 +131,18 @@ fn set_up(
         emitter.emit_load_const_i32(zero);
         emitter.emit_store_var_i32(var_index);
         return Ok(());
+    }
+    // An instance with storage of its own starts again from zero, as the
+    // data region starts, then its setup stores the offsets it holds.
+    if let Some(info) = ctx.fb_instance(&declared.name) {
+        let (data_offset, slots) = (info.data_offset, info.slots);
+        emit_zeroed(emitter, ctx, data_offset, slots)?;
+        return crate::compile_setup::set_up_storage(
+            emitter,
+            ctx,
+            lowering.types(),
+            &declared.name,
+        );
     }
     // A structure or an array is set up whether or not anything is stored
     // into it, so that its slot holds the offset of its own run.
@@ -163,6 +180,47 @@ fn set_up(
         | None => {}
     }
     Ok(())
+}
+
+/// Emits the stores of zero into the `slots` slots of the data region from
+/// `data_offset` on, the fields of an instance and of those its fields hold:
+/// `FB_STORE_PARAM` into each, from the base offsets [`zeroed_runs`] gives.
+fn emit_zeroed(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    data_offset: u32,
+    slots: u32,
+) -> Result<(), Diagnostic> {
+    let runs = zeroed_runs(data_offset, slots).ok_or_else(Diagnostic::internal_error)?;
+    let zero = ctx.add_i32_constant(0);
+    for (base, count) in runs {
+        let base = ctx.add_i32_constant(base);
+        emitter.emit_load_const_i32(base);
+        let count = usize::try_from(count).map_err(|_| Diagnostic::internal_error())?;
+        for index in (0..=FbFieldIndex::MAX).take(count) {
+            emitter.emit_load_const_i32(zero);
+            emitter.emit_fb_store_param(index);
+        }
+        emitter.emit_pop();
+    }
+    Ok(())
+}
+
+/// The base offset and the number of slots after it of each run of the
+/// `slots` slots from `data_offset` on, each as many slots as a field's
+/// index, a byte, reaches from its base; `None` when an offset does not fit
+/// a constant.
+fn zeroed_runs(data_offset: u32, slots: u32) -> Option<Vec<(i32, u32)>> {
+    let reach = u32::from(FbFieldIndex::MAX) + 1;
+    let mut runs = Vec::new();
+    let mut first = 0;
+    while first < slots {
+        let base = data_offset.checked_add(first.checked_mul(8)?)?;
+        let count = (slots - first).min(reach);
+        runs.push((i32::try_from(base).ok()?, count));
+        first += count;
+    }
+    Some(runs)
 }
 
 /// The `VAR_INPUT`s of `pou` that this layout gives storage of their own,
@@ -220,7 +278,7 @@ fn planned<'l>(
     let restarting = restarting(lowering, pou).ok_or_else(Diagnostic::internal_error)?;
     if let Some(instance) = restarting
         .iter()
-        .find(|name| temporary_instance(lowering, name))
+        .find(|name| temporary_instance(lowering, name) && ctx.fb_instance(name).is_none())
     {
         return Err(Diagnostic::not_implemented(Label::span(
             instance.span(),
@@ -308,15 +366,18 @@ fn unstored(lowering: &Program, ctx: &CompileContext, place: &Place, name: &Name
         Some(TypeKind::Array { .. } | TypeKind::Structure { .. } | TypeKind::FunctionBlock { .. })
     );
     aggregate
+        && ctx.fb_instance(name).is_none()
         && ctx.struct_var(name).is_none()
         && ctx.array_var(name).is_none()
         && ctx.struct_array_var(name).is_none()
 }
 
 /// Whether `name` is a function block instance declared in `VAR_TEMP`, which
-/// starts again on every call. The prologue does not start an instance
-/// again yet: [`unstored`] would clear its slot and leave the instance's
-/// fields as the last call left them, so the instance would keep its state.
+/// starts again on every call. The prologue starts again one this layout
+/// keeps storage for, a program's, but not yet one it keeps none for, a
+/// function block's or a method's: [`unstored`] would clear its slot and
+/// leave the instance's fields as the last call left them, so the instance
+/// would keep its state.
 fn temporary_instance(lowering: &Program, name: &Named) -> bool {
     let Stored::Var(var) = name.stored else {
         return false;
@@ -342,5 +403,33 @@ fn declared_type(lowering: &Program, place: &Place) -> Option<(TypeId, bool)> {
             Some((target, rest.is_empty()))
         }
         [Projection::Field(_) | Projection::Index(_), ..] => Some((ty, false)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zeroed_runs_when_no_slots_then_no_runs() {
+        assert_eq!(zeroed_runs(64, 0), Some(vec![]));
+    }
+
+    #[test]
+    fn zeroed_runs_when_slots_within_field_index_then_one_run() {
+        assert_eq!(zeroed_runs(64, 6), Some(vec![(64, 6)]));
+    }
+
+    #[test]
+    fn zeroed_runs_when_more_slots_than_field_index_reaches_then_next_run_from_next_base() {
+        assert_eq!(
+            zeroed_runs(64, 300),
+            Some(vec![(64, 256), (64 + 256 * 8, 44)])
+        );
+    }
+
+    #[test]
+    fn zeroed_runs_when_base_beyond_constant_then_none() {
+        assert_eq!(zeroed_runs(u32::MAX - 8, 300), None);
     }
 }
