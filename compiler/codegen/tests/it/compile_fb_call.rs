@@ -166,7 +166,7 @@ const STANDARD_VARS: &str = "b : BOOL; nb : BOOL; i : INT; n : INT; d : DINT; l 
 /// bistable, an input narrowed to its field, a call written with positional
 /// inputs, which the analyzer writes in normal form, and calls inside an `IF`
 /// and a `FOR`. So does a read of a
-/// counter's field, stored narrowed to its target as an output is.
+/// counter's field.
 #[rstest]
 #[case::timer("t : TON;", "t(IN := b, PT := T#5S, Q => b, ET => et);")]
 #[case::counter_int("c : CTU;", "c(CU := b, PV := i, Q => b, CV => i);")]
@@ -288,11 +288,11 @@ fn run_when_standard_block_input_outside_field_then_narrowed_once() {
     assert_eq!(snapshot.read_as::<i32>("preset"), -25536);
 }
 
-/// The VM's block counts the `CV` of an `_INT` counter in 32 bits, past the
-/// range of `INT`, and a store of it in an `INT`, by an output or by a read
-/// of the field, narrows it to the target.
+/// A counter of `INT` counts at the bounds of `INT`, so its `CV` stays
+/// within `INT` and a store of it in an `INT`, by an output or by a read of
+/// the field, keeps it.
 #[test]
-fn run_when_int_counter_counts_past_int_then_stored_narrowed() {
+fn run_when_int_counter_counts_past_int_then_saturates() {
     let snapshot = compile_and_run_agreeing(
         "PROGRAM main VAR d : CTD; out : INT; read : INT; END_VAR
            d(CD := FALSE, LD := TRUE, PV := -32768);
@@ -300,8 +300,8 @@ fn run_when_int_counter_counts_past_int_then_stored_narrowed() {
            read := d.CV;
          END_PROGRAM",
     );
-    assert_eq!(snapshot.read_as::<i32>("out"), 32767);
-    assert_eq!(snapshot.read_as::<i32>("read"), 32767);
+    assert_eq!(snapshot.read_as::<i32>("out"), -32768);
+    assert_eq!(snapshot.read_as::<i32>("read"), -32768);
 }
 
 /// A call with positional inputs stores each in the field the analyzer
