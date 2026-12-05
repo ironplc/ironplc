@@ -1009,6 +1009,7 @@ dependencies = [
  "blake3",
  "container_derive",
  "ironplc-spec-requirements-gen",
+ "proptest",
  "rstest",
  "spec_test_macro",
 ]
