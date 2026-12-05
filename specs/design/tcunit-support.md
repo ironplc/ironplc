@@ -236,8 +236,7 @@ ironplcc check --dialect twincat MySolution path/to/TcUnit
 ironplcc test --dialect twincat MySolution/MySolution/MyLibTests MySolution/MySolution/MyLib path/to/TcUnit --duration 5m
 ```
 
-- **One command** compiles and runs, like `cargo test`. Where the command lives
-  is decision **D8**. `ironplcc` is the recommendation.
+- **One command** compiles and runs, like `cargo test` (**D8**).
 - **What runs.** The command names the test project and the projects it
   references, not the whole solution, so that only the test project's programs
   run. This matches TcUnit-Runner, which named the task to run. The test
@@ -282,8 +281,7 @@ mechanism: today a reference activates a library but carries no values into it.
 ## The Test Command
 
 The command runs a program as a test. Nothing in it is specific to TcUnit or to
-any other framework. This section uses `ironplcc test`, the recommendation for
-**D8**.
+any other framework. It is `ironplcc test` (**D8**).
 
 ```text
 ironplcc test [OPTIONS] <PATHS>... --duration <DURATION>
@@ -449,16 +447,20 @@ Decided by Garret Fick on 2026-12-05:
   status that depends on it, move to a second pass.
 - **Builds: std only.** The test command requires the std build. It is not
   available on the no-std variant.
+- **D8: the test command is `ironplcc test`.**
+  - It compiles and runs in one command, like `cargo test`, with no
+    intermediate container.
+  - `ironplcc` already embeds the VM to run programs for VS Code
+    (`lsp_runner.rs`), with the std clock from `cli-support`.
+  - The compiler chooses the backend, so it can choose the matching host when a
+    WebAssembly backend exists.
+  - `ironplcvm` and the no-std VM stay unchanged.
 
-### Open
-
-#### D8: Where the test command lives
-
-| Option | Trade-offs |
-|---|---|
-| **A. `ironplcc test`** *(recommended)* | Compiles and runs in one command, like `cargo test`, with no intermediate container. `ironplcc` already embeds the VM to run programs for VS Code (`lsp_runner.rs`), with the std clock from `cli-support`. The compiler chooses the backend, so it can choose the matching host when a WebAssembly backend exists. `ironplcvm` and the no-std VM stay unchanged. Cost: the compiler binary takes on more of running programs. |
-| B. A separate runner binary, beside `ironplcvmd` in `vm-cli` | Takes a compiled container. Keeps the compiler and the runtime apart, as the debugger does. Cost: two commands, and each backend's artifact needs its own runner. |
-| C. `ironplcvm test` | Puts test logic in the production VM's command line. This is the concern raised in review. Not recommended. |
+  Rejected:
+  - `ironplcvm test`, because it puts test logic in the production VM's command
+    line.
+  - A separate runner binary beside `ironplcvmd`, because it needs two commands
+    per run and a runner for each backend's artifact.
 
 ### Deferred to the Second Pass
 
