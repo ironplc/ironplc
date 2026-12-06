@@ -26,10 +26,12 @@ r := pMotor^.Rate();       (* the same receivers in an expression *)
 
 The method is resolved statically, on the declared type of the receiver:
 `pMotor : POINTER TO FB_Motor` resolves `Start` on `FB_Motor` and its
-`EXTENDS` chain, as `motor.Start()` does. Dynamic dispatch through a pointer
-to a base type is out of scope and stays with the dispatch design. A call
-that would need it is rejected (see Analysis), so the compiler never picks a
-method the program might not mean.
+`EXTENDS` chain, as `motor.Start()` does. TwinCAT dispatches a call through a
+pointer or a reference on the instance's run-time type (XAE 4024.66, see
+Analysis), so the static call is the same only when no derived block overrides
+the method. Dynamic dispatch is out of scope and stays with the dispatch
+design. A call that would need it is rejected (see Analysis), so the compiler
+never picks a method the program might not mean.
 
 Not in scope: a call result as a receiver, such as
 `axis.drive.At(1).Start();`. That receiver is an expression, not a variable
@@ -44,7 +46,10 @@ state-machine pattern where each state block holds a `POINTER TO` its owner.
 That count comes from a regular-expression classification of the first
 error per file, so it is approximate, and fixing the first error in a file
 can expose the next one. The issue's own count from an earlier run is 19 of
-85: 17 through a pointer, 1 array element, 1 nested field.
+85: 17 through a pointer, 1 array element, 1 nested field. On `main` at
+`d9a95d20c` (0.257.0) the corpus has grown to 493 files, checked once per
+project, and 24 of the 73 files that fail first with P0002 fail on such a
+call: 20 through a pointer, 3 on an array element, 1 on a nested field.
 
 ## Current behaviour
 
@@ -157,25 +162,53 @@ therefore gets the new forms:
 - `write_collector`: marks the root variable of the receiver as invoked, the
   way `a.b := x` marks `a`.
 - `rule_pou_hierarchy`: reports a function that invokes a function block
-  instance through the root variable of the receiver. See open question 2.
+  instance through the root variable of the receiver, but not a call whose
+  receiver goes through a dereference. XAE 4024.66 accepts `p^.M()` inside a
+  `FUNCTION` with `p : POINTER TO FB_Base` as a parameter, with no error or
+  warning.
 - `call_binding` and `MethodOwners` take the block name and are unchanged.
 
 The declared type of the receiver is always known. What is not known is the
 type of the instance at run time: a `POINTER TO FB_Base` can hold an
-`FB_Derived`. A static call then runs `FB_Base`'s method, and TwinCAT may run
-the override. That is not verified; the dispatch design (#1870) records the
-XAE check as still open.
+`FB_Derived`. XAE 4024.66 (compile and run, 2026-12-06) shows what TwinCAT
+does with such a call:
 
-So a call whose static target may be wrong is rejected, in the analyzer, with
-a new problem code (documented in `P####.rst`; the number is taken in core
-change PR 1). The call is rejected when some function block in the program
-extends the receiver's block (directly or not) and declares a method of the
-called name. Then the pointer can hold an instance that overrides the method.
-When no function block overrides the method, the static call is exact and is
-accepted. This relies on the compiler seeing every function block type in the
-program, the same assumption as the dispatch design. An interface-typed
-receiver is always dynamic, so it gets the same rejection; I have not
-checked what it reports today.
+| Call | `M` returns | TwinCAT runs |
+|---|---|---|
+| `p^.M()`, `p : POINTER TO FB_Base` holding an `FB_Derived` that overrides `M` | 2 | the override |
+| `rf.M()`, `rf : REFERENCE TO FB_Base` bound to the same instance | 2 | the override |
+| `p^.M()` inside a `FUNCTION`, `p` a pointer parameter | 2 | the override |
+| `p^.M()`, `p` holding an unrelated `FB_Other` (put there with `ADR`, no warning) | 3 | `FB_Other`'s `M`, no fault |
+
+So the call is dynamic, and a static call runs `FB_Base`'s method where
+TwinCAT runs the override. A call whose static target may be wrong is
+rejected, in the analyzer, with a new problem code (documented in `P####.rst`;
+the number is taken in core change PR 1). The rule applies to a receiver whose
+instance may be of a derived type: one that goes through a dereference, and a
+`REFERENCE TO` variable. The call is rejected when some function block in the
+program extends the receiver's block (directly or not) and declares a method
+of the called name. When no function block overrides the method, the static
+call runs what TwinCAT runs, and is accepted. This relies on the compiler
+seeing every function block type in the program, the same assumption as the
+dispatch design. An interface-typed receiver is always dynamic, so it gets the
+same rejection; I have not checked what it reports today.
+
+Two limits:
+
+- **An unrelated instance behind the pointer.** `ADR` gives an untyped
+  address, so a `POINTER TO FB_Base` can hold any block. TwinCAT then calls
+  through that block's own method table (the last row above, where both `M`
+  happened to share a slot). The static call runs `FB_Base`'s method instead.
+  The compiler cannot see this case, and the plan does not try to.
+- **`REFERENCE TO` receivers.** On `main` at `d9a95d20c`, `rf.M()` with
+  `rf : REFERENCE TO FB_Base` is P4012, and `rf REF= d` with `d : FB_Derived`
+  is P2032, although XAE accepts both. For a bare name, `type_id` gives the
+  `REFERENCE TO` type, not the block, so `receiver_block` has to see through
+  the reference (as `type_id` already does for a subscript) for `rf.M()` to
+  resolve. Core change PR 1 does that. Binding a derived instance stays P2032
+  and is not in this plan's scope. Whether a `VAR_IN_OUT` of a function
+  block type can hold a derived instance in TwinCAT (and so needs the same
+  rule) is not checked.
 
 ### Code generation
 
@@ -255,16 +288,18 @@ plan adds no dispatch behavior.
       method; keep `THIS^.M()` and `SUPER^.M()` as they parse.
 - [ ] Parser tests: each form in the Goal, in statement and in expression
       position, with whitespace and comments between elements; a chain that
-      does not end in a field (`a[i](...)`) is still not a method call.
+      does not end in a field (`a[i](...)`) is still not a method call
+      (calling the instance `a[i]` itself is #2702).
 - [ ] `receiver_block` through `variable_type::type_id`; method resolution,
       typing, write marking and the function-invocation rule for the new forms.
 - [ ] Analyzer tests: rows 3 to 6; a receiver that is not a function block
       (P4012); a method that is not declared on the receiver's block (P4046); a
       method without a result used in an expression (P4057); a `THIS^.axis.M()`
       inside a method; an inherited method through a field.
-- [ ] Reject a call through `POINTER TO FB_Base` (or an interface) when a
-      derived block overrides the method; new problem code with its
-      `P####.rst`; tests for the overridden and the not-overridden case.
+- [ ] Reject a call through `POINTER TO FB_Base`, `REFERENCE TO FB_Base` (or
+      an interface) when a derived block overrides the method; new problem
+      code with its `P####.rst`; tests for the overridden and the
+      not-overridden case, and for `p^.M()` inside a function (accepted).
 - [ ] `plc2plc` round-trip tests for each form.
 - [ ] Docs: `method.rst`.
 
@@ -280,24 +315,22 @@ plan adds no dispatch behavior.
 ### Cleanup
 
 - [ ] Close #1422 when core 2 lands. Open an issue for anything this plan
-      names and does not deliver: `SUPER^()` as a call of the base body,
-      `FB_X(THIS)` as an initializer argument, dispatch through a pointer
-      to a base type, and a call result as a receiver (`a.At(1).Start()`).
+      names and does not deliver and that has none yet: dispatch through a
+      pointer or reference to a base type, and a call result as a receiver
+      (`a.At(1).Start()`). `FB_X(THIS)` as an initializer argument is #2578;
+      `SUPER^()` as a call of the base body landed in #2641.
 - [ ] Update `specs/plans/twincat-status.md` on `twincat-dev` with the corpus
       change. Close this plan PR unmerged.
 
 ## Open questions
 
-1. **Pointer receiver at run time.** TwinCAT accepts `p^.M()` for
-   `p : POINTER TO FB_X`. What it does when `p` holds an instance of a type that
-   extends `FB_X` is unverified (the XAE check listed in the TwinCAT status
-   document). This plan rejects the call when an override exists and calls the
-   declared type otherwise. Is that acceptable until the dispatch design
-   lands?
-2. **Functions.** `rule_pou_hierarchy` reports a function that invokes a
-   function block instance by its name. For `p^.M()` inside a function, where
-   `p` is a pointer parameter or local, should the call also be reported? I
-   propose yes, by the same rule, but I have not checked what TwinCAT does.
+1. **Pointer receiver at run time.** Answered by XAE: TwinCAT runs the
+   override (see Analysis). This plan rejects the call when an override
+   exists and calls the declared type otherwise. Is that acceptable until the
+   dispatch design lands?
+2. **Functions.** Answered by XAE: `p^.M()` inside a function is accepted, so
+   `rule_pou_hierarchy` does not report a call through a dereference. I had
+   proposed reporting it; that was wrong.
 3. **Prefactor risk.** The audit of the passes that walk the receiver is the
    one step I cannot size without doing it. If it turns up behavior that
    cannot be preserved, the fallback is the rejected third-variant option.
