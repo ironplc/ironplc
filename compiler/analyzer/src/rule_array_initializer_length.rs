@@ -13,7 +13,8 @@
 //! declaration, the default of an array type or alias, the default of an
 //! array field of a structure, and an array member of a structure or
 //! function block instance initializer, including one that initializes an
-//! element of an array of structures.
+//! element of an array of structures. [`crate::initializer_walk`] finds
+//! them.
 //!
 //! See section 2.4.3.2.
 //!
@@ -39,29 +40,28 @@
 //! ```
 use ironplc_dsl::{
     common::*,
-    core::{Located, SourceSpan},
+    core::SourceSpan,
     diagnostic::{Diagnostic, Label},
-    visitor::Visitor,
+    type_id::TypeId,
 };
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
-use std::convert::Infallible;
 
 use crate::{
+    initializer_walk::{run_initializer_rule, InitializerChecks},
     result::SemanticResult,
-    rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
     semantic_type::SemanticType,
     type_environment::TypeEnvironment,
 };
-use ironplc_dsl::type_id::TypeId;
 
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
     _options: &CompilerOptions,
 ) -> SemanticResult {
-    run_rule(
+    run_initializer_rule(
+        context.types(),
         RuleArrayInitializerLength {
             types: context.types(),
             diagnostics: Vec::new(),
@@ -73,12 +73,6 @@ pub fn apply(
 struct RuleArrayInitializerLength<'a> {
     types: &'a TypeEnvironment,
     diagnostics: Vec<Diagnostic>,
-}
-
-impl DiagnosticVisitor for RuleArrayInitializerLength<'_> {
-    fn into_diagnostics(self) -> Vec<Diagnostic> {
-        self.diagnostics
-    }
 }
 
 /// The number of values `elements` list, each repetition counted.
@@ -114,18 +108,14 @@ fn element_count(representation: &SemanticType) -> Option<u128> {
     }
 }
 
-impl RuleArrayInitializerLength<'_> {
+impl InitializerChecks for RuleArrayInitializerLength<'_> {
     /// Reports `elements` when an array of the type `array` has fewer
-    /// elements than they list values, and checks the array members of each
-    /// element that is a structure. `span` locates what the initializer
-    /// initializes.
-    fn check(&mut self, array: TypeId, elements: &[ArrayInitialElementKind], span: SourceSpan) {
-        if let Some(record) = self.types.innermost_element_type(array) {
-            self.check_element_members(record, elements);
-        }
+    /// elements than they list values.
+    fn array(&mut self, array: TypeId, elements: &[ArrayInitialElementKind], span: SourceSpan) {
         let Some(capacity) = self
-            .representation_of(array)
-            .and_then(|declared| element_count(&declared))
+            .types
+            .get_by_id(array)
+            .and_then(|declared| element_count(&declared.representation))
         else {
             return;
         };
@@ -142,106 +132,8 @@ impl RuleArrayInitializerLength<'_> {
         }
     }
 
-    /// Checks the array members of each element of `elements` that is a
-    /// structure against the fields of the type `record`.
-    fn check_element_members(&mut self, record: TypeId, elements: &[ArrayInitialElementKind]) {
-        for element in elements {
-            match element {
-                ArrayInitialElementKind::Structure(members) => self.check_members(record, members),
-                ArrayInitialElementKind::Repeated(repeated) => {
-                    if let Some(inner) = repeated.init.as_ref() {
-                        self.check_element_members(record, std::slice::from_ref(inner));
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// Checks the array members of a structure or function block instance
-    /// initializer against the fields of the type `record`, each of the type
-    /// the environment records for it.
-    fn check_members(&mut self, record: TypeId, elements: &[StructureElementInit]) {
-        for element in elements {
-            let Some(field) = self.types.field_type(record, &element.name) else {
-                continue;
-            };
-            match &element.init {
-                StructInitialValueAssignmentKind::Array(values) => {
-                    self.check(field, values, element.name.span())
-                }
-                StructInitialValueAssignmentKind::Structure(members) => {
-                    self.check_members(field, members)
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// Checks `initializer`, which initializes a place of the type
-    /// `declared`.
-    fn check_initializer(
-        &mut self,
-        initializer: &InitialValueAssignmentKind,
-        declared: TypeId,
-        span: SourceSpan,
-    ) {
-        match initializer {
-            InitialValueAssignmentKind::Array(array) => {
-                self.check(declared, &array.initial_values, span)
-            }
-            InitialValueAssignmentKind::Structure(structure) => {
-                self.check_members(declared, &structure.elements_init)
-            }
-            InitialValueAssignmentKind::FunctionBlock(block) => {
-                self.check_members(declared, &block.init)
-            }
-            _ => {}
-        }
-    }
-
-    /// The representation of the type `id`.
-    fn representation_of(&self, id: TypeId) -> Option<SemanticType> {
-        Some(self.types.get_by_id(id)?.representation.clone())
-    }
-}
-
-impl Visitor<Infallible> for RuleArrayInitializerLength<'_> {
-    type Value = ();
-
-    fn visit_var_decl(&mut self, node: &VarDecl) -> Result<(), Infallible> {
-        if let Some(declared) = node.type_id {
-            self.check_initializer(&node.initializer, declared, node.identifier.span());
-        }
-        node.recurse_visit(self)
-    }
-
-    fn visit_simple_declaration(&mut self, node: &SimpleDeclaration) -> Result<(), Infallible> {
-        if let Some(declared) = self.types.id_of(&node.type_name) {
-            self.check_initializer(&node.spec_and_init, declared, node.type_name.span());
-        }
-        node.recurse_visit(self)
-    }
-
-    fn visit_array_declaration(&mut self, node: &ArrayDeclaration) -> Result<(), Infallible> {
-        if let Some(declared) = self.types.id_of(&node.type_name) {
-            self.check(declared, &node.init, node.type_name.span());
-        }
-        node.recurse_visit(self)
-    }
-
-    fn visit_structure_declaration(
-        &mut self,
-        node: &StructureDeclaration,
-    ) -> Result<(), Infallible> {
-        if let Some(structure) = self.types.id_of(&node.type_name) {
-            for element in &node.elements {
-                if let Some(field) = self.types.field_type(structure, &element.name) {
-                    self.check_initializer(&element.init, field, element.name.span());
-                }
-            }
-        }
-        node.recurse_visit(self)
+    fn into_diagnostics(self) -> Vec<Diagnostic> {
+        self.diagnostics
     }
 }
 
