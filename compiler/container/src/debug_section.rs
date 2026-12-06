@@ -148,12 +148,15 @@ pub struct FuncNameEntry {
     pub name: String,
 }
 
-/// Layout of a STRING variable in the data region (debug section Tag 4).
+/// Layout of a STRING or WSTRING variable in the data region (debug section
+/// Tag 4).
 ///
-/// STRING values do not live in the variable table — the slot is unused.
-/// The actual bytes live at `data_offset` in the data region with the
-/// layout `[max_len: u16][cur_len: u16][bytes…]`. Tools that render
-/// variable values use this entry to locate and read the string.
+/// String values do not live in the variable table — the slot is unused.
+/// The value lives at `data_offset` in the data region: a 6-byte header
+/// `[max_length: u16][cur_length: u16][char_width: u16]` followed by the
+/// content (ADR-0035; see `string_layout.rs`). `max_length` is in code units.
+/// Tools that render or read variable values use this entry to locate the
+/// string, and read it with [`StoredString::read`](crate::StoredString::read).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StringLayoutEntry {
     pub var_index: VarIndex,
