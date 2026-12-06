@@ -5,6 +5,7 @@
 
 mod common;
 
+mod array_of_structure_initializers;
 mod arrays;
 mod base_body_call;
 mod case;

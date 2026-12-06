@@ -601,6 +601,18 @@ fn apply_when_array_of_structures_then_every_element_at_structure_default() {
     );
 }
 
+#[spec_test(REQ_IV_analyzer_035)]
+fn apply_when_array_element_given_structure_initializer_then_fields_over_structure_default() {
+    let library = resolve(&program(
+        "VAR a : ARRAY[1..4] OF P := [(y := 4), 2((x := 20))]; END_VAR",
+    ));
+
+    assert_eq!(
+        value(&library, "main", "a"),
+        "[(~x := ~10, y := 4), (x := 20, ~y := ~3), (x := 20, ~y := ~3), (~x := ~10, ~y := ~3)]"
+    );
+}
+
 #[spec_test(REQ_IV_analyzer_033)]
 fn apply_when_array_has_more_values_than_elements_then_initializer_as_written() {
     let library = parse_program(

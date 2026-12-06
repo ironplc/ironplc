@@ -1874,8 +1874,9 @@ pub enum ArrayInitialElementKind {
     EnumValue(EnumeratedValue),
     Repeated(Repeated),
     /// The fields of an element that is a structure or function block
-    /// instance. Only the analyzer makes one, when it completes an
-    /// initializer (see `xform_resolve_initial_values`).
+    /// instance: `(a := 1)` in `[(a := 1), (a := 2)]`. The analyzer also
+    /// makes one when it completes an initializer (see
+    /// `xform_resolve_initial_values`).
     Structure(Vec<StructureElementInit>),
     /// An element that is not a literal: `NULL`, or a reference to a
     /// variable. Only the analyzer makes one.

@@ -197,6 +197,8 @@ and written back as the initializer; it is not kept anywhere else.
 
 **REQ-IV-analyzer-034** An array's value lists every element flat, in storage order, whatever the array's shape: an array of arrays lists the elements of its innermost arrays, as an initializer does.
 
+**REQ-IV-analyzer-035** An element of an array of structures that the initializer gives a structure initializer (`(y := 4)`) starts with those fields applied over the structure's default, and a repetition of one (`2((x := 20))`) gives each element it covers the same fields.
+
 ### Function block instances and references
 
 **REQ-IV-analyzer-040** An instance of a standard function block starts with its member initializer applied over the block's defaults.
@@ -273,6 +275,8 @@ is, since it overwrites what the last call left.
 **REQ-IV-codegen-032** Every element of an array of structures starts at the structure's default.
 
 **REQ-IV-codegen-033** A program whose array initializer has more values than elements does not reach code generation: analysis reports P4077.
+
+**REQ-IV-codegen-034** An element of an array of structures that the initializer gives a structure initializer starts at the fields it names, and at the structure's defaults for the rest.
 
 **REQ-IV-codegen-040** A function block instance starts with the values its block declares for its variables, with the instance's member initializer applied over them.
 
