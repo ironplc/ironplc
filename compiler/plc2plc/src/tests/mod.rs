@@ -6,6 +6,7 @@
 mod common;
 
 mod adr;
+mod array_bound_expressions;
 mod array_of_structure_initializers;
 mod array_type_initializers;
 mod case;
