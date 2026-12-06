@@ -16,22 +16,28 @@
 //!   at the offset recorded in the debug section's STRING layout sub-table.
 //! - An enumeration's slot holds an ordinal; the value name lives in the
 //!   ENUM_DEF sub-table, keyed by the variable's declared type name.
-//! - Everything else renders from the slot and its IEC type tag.
+//! - Everything else renders from the slot and its IEC type tag. A slot of a
+//!   type with a [`ValueType`] is first decoded to a [`Value`] by the codec
+//!   that `specs/design/vm-variable-access.md` specifies.
 //!
 //! The rendering rules are specified in
 //! `specs/design/variable-value-rendering.md` (`REQ-VR-container-*`).
 
 mod datetime;
 mod string_value;
+mod value;
 
 use std::collections::HashMap;
 use std::format;
 use std::string::{String, ToString};
 
 use crate::debug_section::{iec_type_tag, DebugSection};
-use crate::Container;
+use crate::{Container, Slot};
 
 use string_value::read_string_value;
+use value::NANOS_PER_MILLISECOND;
+
+pub use value::{Value, ValueType};
 
 /// Shown for a string variable whose debug section carries no STRING layout
 /// entry, so there is no data-region offset to read from.
@@ -238,33 +244,47 @@ fn render_aggregate(type_name: &str) -> RenderedValue {
 ///
 /// Private on purpose: it can only render the types whose whole value fits in
 /// the slot, and a caller reaching past [`VariableRenderer`] for the ones that
-/// do not is how `STRING` came to print as `0`. An unknown tag falls back to a
-/// signed 32-bit decimal so display never panics.
+/// do not is how `STRING` came to print as `0`.
+///
+/// A slot of a type that has a [`ValueType`] is decoded by the codec and the
+/// [`Value`] formatted, so the text shown is always the decoded value.
 fn format_slot_value(raw: u64, tag: u8) -> String {
-    match tag {
-        iec_type_tag::BOOL => {
-            if (raw as i32) != 0 {
-                "TRUE".into()
-            } else {
-                "FALSE".into()
-            }
+    let decoded = ValueType::from_slot_tag(tag)
+        .and_then(|value_type| Some((value_type, value_type.decode_slot(Slot::from_u64(raw))?)));
+    match decoded {
+        Some((_, Value::Bool(true))) => "TRUE".into(),
+        Some((_, Value::Bool(false))) => "FALSE".into(),
+        Some((_, Value::Int(value))) => format!("{value}"),
+        Some((ValueType::Byte, Value::Bits(bits))) => format!("16#{bits:02X}"),
+        Some((ValueType::Word, Value::Bits(bits))) => format!("16#{bits:04X}"),
+        Some((ValueType::Dword, Value::Bits(bits))) => format!("16#{bits:08X}"),
+        Some((_, Value::Bits(bits))) => format!("16#{bits:016X}"),
+        // A REAL is widened exactly, so narrowing it back gives the shortest
+        // text that reads back as the same REAL.
+        Some((ValueType::Real, Value::Real(value))) => format!("{}", value as f32),
+        Some((_, Value::Real(value))) => format!("{value}"),
+        Some((ValueType::Time, Value::Duration(nanos))) => {
+            datetime::format_duration("T", whole_milliseconds(nanos))
         }
-        iec_type_tag::SINT => format!("{}", raw as i32 as i8),
-        iec_type_tag::INT => format!("{}", raw as i32 as i16),
-        iec_type_tag::DINT => format!("{}", raw as i32),
-        iec_type_tag::LINT => format!("{}", raw as i64),
-        iec_type_tag::USINT => format!("{}", raw as u8),
-        iec_type_tag::UINT => format!("{}", raw as u16),
-        iec_type_tag::UDINT => format!("{}", raw as u32),
-        iec_type_tag::ULINT => format!("{raw}"),
-        iec_type_tag::REAL => format!("{}", f32::from_bits(raw as u32)),
-        iec_type_tag::LREAL => format!("{}", f64::from_bits(raw)),
-        iec_type_tag::BYTE => format!("16#{:02X}", raw as u8),
-        iec_type_tag::WORD => format!("16#{:04X}", raw as u16),
-        iec_type_tag::DWORD => format!("16#{:08X}", raw as u32),
-        iec_type_tag::LWORD => format!("16#{raw:016X}"),
-        iec_type_tag::TIME => datetime::format_duration("T", raw as i32 as i64),
-        iec_type_tag::LTIME => datetime::format_duration("LTIME", raw as i64),
+        Some((_, Value::Duration(nanos))) => {
+            datetime::format_duration("LTIME", whole_milliseconds(nanos))
+        }
+        // No slot decodes to a string.
+        Some((_, Value::String(_))) | None => format_undecoded_slot(raw, tag),
+    }
+}
+
+/// A decoded duration in milliseconds, the unit durations render in. Exact for
+/// a duration decoded from a slot, which holds milliseconds.
+fn whole_milliseconds(nanos: i128) -> i64 {
+    (nanos / NANOS_PER_MILLISECOND) as i64
+}
+
+/// Formats a slot whose type has no [`ValueType`]: the calendar types, and any
+/// other tag. An unknown tag falls back to a signed 32-bit decimal so display
+/// never panics.
+fn format_undecoded_slot(raw: u64, tag: u8) -> String {
+    match tag {
         iec_type_tag::DATE => datetime::format_date("D", raw as u32 as u64),
         iec_type_tag::LDATE => datetime::format_date("LDATE", raw),
         iec_type_tag::TIME_OF_DAY => datetime::format_time_of_day("TOD", raw as u32 as u64),

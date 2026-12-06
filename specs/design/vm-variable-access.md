@@ -1,7 +1,19 @@
 # Design: Value-Level Variable Access
 
-status: proposed
+status: partially implemented
 date: 2026-12-04
+
+## Implementation Status
+
+Work is tracked in [issue 2547](https://github.com/ironplc/ironplc/issues/2547).
+
+| Section | Status |
+|---|---|
+| [1. The API](#1-the-api), [2. One path for values](#2-one-path-for-values) | Not implemented. |
+| [3.1 Read-only variables in the debug section](#31-read-only-variables-in-the-debug-section) | Not implemented. |
+| [3.2 Writing a string in the VM](#32-writing-a-string-in-the-vm) | Not implemented. |
+| [3.3 One encoding of storage](#33-one-encoding-of-storage) | `Slot` is in `ironplc-container`. `StoredString::read` reads a string's header and content, and the renderer reads strings through it. `debug_format` defines `Value` and `ValueType` and decodes the slot of each type of §1.2 other than the strings; the renderer formats what it decodes. Encoding, and decoding a string to a `Value`, are not implemented. |
+| [6. Amendments to other documents](#6-amendments-to-other-documents) | Variable Value Rendering is amended. The other documents are not. |
 
 ## Overview
 
