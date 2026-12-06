@@ -5,6 +5,12 @@
 //! are built into the language and cannot be redefined by users. With
 //! `allow_int_counter_names`, neither can CTU_INT, CTD_INT and CTUD_INT.
 //!
+//! The type environment says which names are standard function blocks: it
+//! registers them before any declaration and keeps the first type a name is
+//! given, so the type a standard block's name resolves to records which
+//! standard block it is (`TypeAttributes::standard_block`), whatever a
+//! program declares with that name.
+//!
 //! ## Fails
 //!
 //! ```ignore
@@ -25,21 +31,21 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
-    intermediates::stdlib_function_block::is_stdlib_function_block,
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
+    type_environment::TypeEnvironment,
 };
 use ironplc_parser::options::CompilerOptions;
 
 pub fn apply(
     lib: &Library,
-    _context: &SemanticContext,
-    options: &CompilerOptions,
+    context: &SemanticContext,
+    _options: &CompilerOptions,
 ) -> SemanticResult {
     run_rule(
         RuleStdlibTypeRedefinition {
-            options,
+            types: context.types(),
             diagnostics: Vec::new(),
         },
         lib,
@@ -47,8 +53,17 @@ pub fn apply(
 }
 
 struct RuleStdlibTypeRedefinition<'a> {
-    options: &'a CompilerOptions,
+    types: &'a TypeEnvironment,
     diagnostics: Vec<Diagnostic>,
+}
+
+impl RuleStdlibTypeRedefinition<'_> {
+    /// Whether `name` is the name of a standard function block.
+    fn is_standard_block(&self, name: &TypeName) -> bool {
+        self.types
+            .get(name)
+            .is_some_and(|attributes| attributes.standard_block.is_some())
+    }
 }
 
 impl Visitor<Infallible> for RuleStdlibTypeRedefinition<'_> {
@@ -58,7 +73,7 @@ impl Visitor<Infallible> for RuleStdlibTypeRedefinition<'_> {
         &mut self,
         node: &FunctionBlockDeclaration,
     ) -> Result<(), Infallible> {
-        if is_stdlib_function_block(&node.name, self.options) {
+        if self.is_standard_block(&node.name) {
             self.diagnostics.push(
                 Diagnostic::problem(
                     Problem::StdlibTypeRedefinition,
@@ -88,6 +103,22 @@ mod tests {
         // User tries to define a function block named TON
         let program = "
 FUNCTION_BLOCK TON
+VAR_INPUT
+value : INT;
+END_VAR
+END_FUNCTION_BLOCK";
+
+        let err = rule_diagnostics(apply, program, &CompilerOptions::default());
+        assert_eq!(
+            diagnostic_codes(&err),
+            [Problem::StdlibTypeRedefinition.code()]
+        );
+    }
+
+    #[test]
+    fn apply_when_user_defines_ton_in_other_case_then_err() {
+        let program = "
+FUNCTION_BLOCK Ton
 VAR_INPUT
 value : INT;
 END_VAR
