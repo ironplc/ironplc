@@ -137,7 +137,8 @@ impl Visitor<Infallible> for SymbolScopeChecker<'_> {
             ScopeNode::Function(_)
             | ScopeNode::Method(_)
             | ScopeNode::MethodPrototype(_)
-            | ScopeNode::Interface(_) => None,
+            | ScopeNode::Interface(_)
+            | ScopeNode::GlobalVariableList(_) => None,
         });
         Ok(())
     }

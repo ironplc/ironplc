@@ -21,6 +21,7 @@ mod enums;
 mod exit_return;
 mod expression_types;
 mod fb_inheritance;
+mod global_variable_list;
 mod inline_subrange;
 mod interfaces;
 mod keyword_names;

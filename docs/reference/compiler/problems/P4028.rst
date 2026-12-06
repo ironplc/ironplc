@@ -6,6 +6,10 @@ P4028
 
 This error occurs when ``VAR_GLOBAL`` declarations appear at the top level (outside a ``CONFIGURATION`` block) without the ``--allow-top-level-var-global`` compiler flag. In the IEC 61131-3 standard, ``VAR_GLOBAL`` declarations are only permitted inside ``CONFIGURATION`` and ``RESOURCE`` blocks. Top-level ``VAR_GLOBAL`` is an extension.
 
+A TwinCAT :file:`.TcGVL` file holds ``VAR_GLOBAL`` blocks outside a
+``CONFIGURATION`` too, so it generates this error when checked without
+the flag, such as with no ``--dialect`` option.
+
 Example
 -------
 

@@ -261,6 +261,7 @@ impl<'a> Lowering<'a> {
                 | LibraryElementKind::ProgramDeclaration(_)
                 | LibraryElementKind::ConfigurationDeclaration(_)
                 | LibraryElementKind::GlobalVarDeclarations(_)
+                | LibraryElementKind::GlobalVariableList(_)
                 | LibraryElementKind::InterfaceDeclaration(_) => None,
             })
     }

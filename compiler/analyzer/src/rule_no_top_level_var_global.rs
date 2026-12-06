@@ -8,6 +8,12 @@
 //! is simply "reject that element kind when the flag is off" — config/resource
 //! globals live on the [`ConfigurationDeclaration`] and are never seen here.
 //!
+//! A TwinCAT `.TcGVL` ([`LibraryElementKind::GlobalVariableList`]) is a
+//! `VAR_GLOBAL` block outside a `CONFIGURATION` too, and is rejected the
+//! same way: holding a TwinCAT project to a strict edition is how a user
+//! learns which of its constructs would not survive a move to another
+//! toolchain (ADR-0012).
+//!
 //! ## Passes
 //!
 //! ```ignore
@@ -50,6 +56,7 @@ pub fn apply(
         .iter()
         .filter_map(|element| match element {
             LibraryElementKind::GlobalVarDeclarations(decls) => Some(decls),
+            LibraryElementKind::GlobalVariableList(list) => Some(&list.variables),
             _ => None,
         })
         .map(|decls| {
@@ -78,7 +85,8 @@ pub fn apply(
 
 #[cfg(test)]
 mod test {
-    use crate::test_helpers::{diagnostic_codes, rule_diagnostics_with};
+    use crate::stages::resolve_types;
+    use crate::test_helpers::{diagnostic_codes, global_variable_list, rule_diagnostics_with};
     use ironplc_parser::options::CompilerOptions;
 
     use super::*;
@@ -110,6 +118,29 @@ mod test {
         assert!(!diagnostics[0].help().is_empty());
         let location = &diagnostics[0].primary.location;
         assert_eq!(&TOP_LEVEL_GLOBAL[location.start..location.end], "X");
+    }
+
+    /// A TwinCAT `.TcGVL` is a `VAR_GLOBAL` block outside a configuration,
+    /// and is held to a strict edition like one.
+    #[test]
+    fn apply_when_global_variable_list_and_not_allowed_then_error() {
+        let list = global_variable_list("GVL", "VAR_GLOBAL\nX : INT;\nEND_VAR", &allowed());
+        let (library, context) = resolve_types(&[&list], &allowed()).unwrap();
+
+        let diagnostics = apply(&library, &context, &CompilerOptions::default()).unwrap_err();
+
+        assert_eq!(
+            diagnostic_codes(&diagnostics),
+            [Problem::TopLevelVarGlobalNotAllowed.code()]
+        );
+    }
+
+    #[test]
+    fn apply_when_global_variable_list_and_allowed_then_ok() {
+        let list = global_variable_list("GVL", "VAR_GLOBAL\nX : INT;\nEND_VAR", &allowed());
+        let (library, context) = resolve_types(&[&list], &allowed()).unwrap();
+
+        assert!(apply(&library, &context, &allowed()).is_ok());
     }
 
     rule_ok!(

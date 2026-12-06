@@ -399,6 +399,7 @@ fn configuration_mut(library: &mut Library) -> &mut ConfigurationDeclaration {
             | LibraryElementKind::FunctionBlockDeclaration(_)
             | LibraryElementKind::ProgramDeclaration(_)
             | LibraryElementKind::GlobalVarDeclarations(_)
+            | LibraryElementKind::GlobalVariableList(_)
             | LibraryElementKind::InterfaceDeclaration(_) => None,
         })
         .unwrap()

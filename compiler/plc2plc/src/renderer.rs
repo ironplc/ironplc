@@ -227,7 +227,8 @@ impl<'a> LibraryRenderer<'a> {
         Ok(())
     }
 
-    /// Writes the `VAR_GLOBAL` block of a `CONFIGURATION` or a `RESOURCE`.
+    /// Writes the `VAR_GLOBAL` block of a `CONFIGURATION`, a `RESOURCE` or a
+    /// named global variable list.
     ///
     /// The grammar allows one block there, and the parser copies the block's
     /// qualifier onto each declaration, so parsed text renders as one block.
@@ -1328,6 +1329,18 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.write_ws("END_INTERFACE");
         self.newline();
         Ok(())
+    }
+
+    /// A named global variable list renders as its `VAR_GLOBAL` blocks.
+    /// Structured Text has no place for the list's name (TwinCAT keeps it in
+    /// the XML), so a comment gives it.
+    fn visit_global_variable_list(
+        &mut self,
+        node: &GlobalVariableList,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&format!("(* global variable list {} *)", node.name));
+        self.newline();
+        self.write_global_var_blocks(&node.variables)
     }
 
     // 2.5.3
