@@ -1,27 +1,29 @@
-//! The array initializers of a library, each with the type of the place it
-//! initializes.
+//! The array initializers and the structure initializers of a library, each
+//! with the type of the place it initializes.
 //!
 //! An initializer gives values to the place it initializes and, through a
 //! structure or array initializer, to the fields and elements inside it: an
 //! array member of a structure initializer, an array member of a structure
 //! that is an element of an array initializer, and so on. A rule that checks
-//! array initializers against their types implements [`InitializerChecks`]
-//! and runs with [`run_initializer_rule`], which walks that tree once, with
-//! the type of each place from the type environment.
+//! initializers against their types implements [`InitializerChecks`] and
+//! runs with [`run_initializer_rule`], which walks that tree once, with the
+//! type of each place from the type environment.
 //!
 //! The walk starts at every place a declaration gives an initializer:
 //!
 //! - a variable declaration, of a `VAR` block of any kind;
 //! - the default of a `TYPE` alias (`TYPE T : ARR := [1, 2]; END_TYPE`);
 //! - the default of an array `TYPE` declaration;
-//! - the default of a structure field.
+//! - the default of a structure field;
+//! - the defaults of a structure `TYPE` declared from another
+//!   (`TYPE S2 : S := (a := 1); END_TYPE`).
 //!
 //! From each it goes into the members of a structure or function block
 //! instance initializer and into the elements of an array initializer that
-//! are structures, including a repeated one (`2((a := 1))`). A member whose
-//! field the type does not declare, or whose type is not known, is not
-//! walked into. An array declared without values is walked as an
-//! initializer that lists none.
+//! are structures, including a repeated one (`2((a := 1))`). Every member is
+//! checked; a member whose field the type does not declare, or whose type
+//! is not known, is not walked into. An array declared without values is
+//! walked as an initializer that lists none.
 //!
 //! See section 2.4.3.2.
 use ironplc_dsl::{
@@ -39,7 +41,8 @@ use crate::{
     type_environment::TypeEnvironment,
 };
 
-/// What a rule checks at each array initializer of a library.
+/// What a rule checks at each initializer of a library. A rule implements
+/// the checks it makes; the others do nothing.
 pub(crate) trait InitializerChecks {
     /// Checks the array initializer listing `elements` for a place of the
     /// type `array`. `span` locates what the initializer initializes: the
@@ -48,7 +51,12 @@ pub(crate) trait InitializerChecks {
     /// The walk calls this after it has walked the members of the elements
     /// that are structures, so what a rule reports inside an element comes
     /// before what it reports about the initializer as a whole.
-    fn array(&mut self, array: TypeId, elements: &[ArrayInitialElementKind], span: SourceSpan);
+    fn array(&mut self, _array: TypeId, _elements: &[ArrayInitialElementKind], _span: SourceSpan) {}
+
+    /// Checks `member`, a member of a structure or function block instance
+    /// initializer for a place of the type `record`, before the walk goes
+    /// into its value.
+    fn member(&mut self, _record: TypeId, _member: &StructureElementInit) {}
 
     /// Consumes the checks, returning the diagnostics they accumulated.
     fn into_diagnostics(self) -> Vec<Diagnostic>;
@@ -65,7 +73,8 @@ pub(crate) fn run_initializer_rule<C: InitializerChecks>(
 }
 
 /// Walks each initializer of a library with the type of the place it
-/// initializes, calling `checks` at each array initializer.
+/// initializes, calling `checks` at each array initializer and each member
+/// of a structure initializer.
 struct InitializerWalk<'a, C> {
     types: &'a TypeEnvironment,
     checks: C,
@@ -125,6 +134,7 @@ impl<C: InitializerChecks> InitializerWalk<'_, C> {
     /// records for its field.
     fn members(&mut self, record: TypeId, members: &[StructureElementInit]) {
         for member in members {
+            self.checks.member(record, member);
             let Some(field) = self.types.field_type(record, &member.name) else {
                 continue;
             };
@@ -187,12 +197,25 @@ impl<C: InitializerChecks> Visitor<Infallible> for InitializerWalk<'_, C> {
         }
         node.recurse_visit(self)
     }
+
+    fn visit_structure_initialization_type_declaration(
+        &mut self,
+        node: &StructureInitializationTypeDeclaration,
+    ) -> Result<(), Infallible> {
+        if let Some(base) = self.types.id_of(&node.init.type_name) {
+            self.members(base, &node.init.elements_init);
+        }
+        node.recurse_visit(self)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use ironplc_dsl::{
-        common::ArrayInitialElementKind, core::SourceSpan, diagnostic::Diagnostic, type_id::TypeId,
+        common::{ArrayInitialElementKind, StructureElementInit},
+        core::SourceSpan,
+        diagnostic::Diagnostic,
+        type_id::TypeId,
     };
 
     use super::{run_initializer_rule, InitializerChecks};
@@ -352,6 +375,84 @@ END_PROGRAM",
         );
 
         assert_eq!(walked, [at("<inline>", 2, "items")]);
+    }
+
+    #[test]
+    fn run_initializer_rule_when_type_declared_from_structure_then_walks_its_defaults() {
+        let walked = walked(
+            "
+TYPE
+    S : STRUCT items : ARRAY[1..2] OF DINT; END_STRUCT;
+    S2 : S := (items := [1]);
+END_TYPE",
+        );
+
+        assert_eq!(walked, [at("<inline>", 1, "items")]);
+    }
+
+    /// Records each member the walk reaches into `seen`, as the name of the
+    /// type it initializes and the name it gives.
+    struct Members<'a> {
+        types: &'a TypeEnvironment,
+        seen: &'a mut Vec<(String, String)>,
+    }
+
+    impl InitializerChecks for Members<'_> {
+        fn member(&mut self, record: TypeId, member: &StructureElementInit) {
+            let record = self
+                .types
+                .name_of(record)
+                .map_or_else(String::new, ToString::to_string);
+            self.seen.push((record, member.name.to_string()));
+        }
+
+        fn into_diagnostics(self) -> Vec<Diagnostic> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn run_initializer_rule_when_structure_initializers_then_checks_every_member() {
+        let program = "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    OUTER : STRUCT inner : S; END_STRUCT;
+    LIST : ARRAY[1..2] OF S;
+    S2 : S := (a := 1);
+END_TYPE
+FUNCTION_BLOCK Block
+VAR_INPUT x : DINT; END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR
+    nested : OUTER := (inner := (missing := 2));
+    list : LIST := [(a := 3)];
+    b : Block := (x := 4);
+END_VAR
+END_PROGRAM";
+        let (library, context) = parse_and_resolve_types_with_context(program);
+        let mut seen = Vec::new();
+        let checks = Members {
+            types: context.types(),
+            seen: &mut seen,
+        };
+
+        assert!(run_initializer_rule(context.types(), checks, &library).is_ok());
+
+        // Declarations are walked in dependency order, and a completed
+        // initializer lists the fields the program left out.
+        seen.sort();
+        seen.dedup();
+        let named = |record: &str, member: &str| (record.to_string(), member.to_string());
+        assert_eq!(
+            seen,
+            [
+                named("Block", "x"),
+                named("OUTER", "inner"),
+                named("S", "a"),
+                named("S", "missing"),
+            ]
+        );
     }
 
     #[test]

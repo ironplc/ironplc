@@ -278,6 +278,10 @@ is, since it overwrites what the last call left.
 
 **REQ-IV-codegen-034** An element of an array of structures that the initializer gives a structure initializer starts at the fields it names, and at the structure's defaults for the rest.
 
+**REQ-IV-codegen-035** A program whose structure or function block instance initializer names a field its type does not have does not reach code generation: analysis reports P4109.
+
+**REQ-IV-codegen-036** A program whose array initializer gives an element a value of the wrong form -- a constant for a structure element, a structure initializer for any other -- does not reach code generation, whether the initializer is a variable's, a type's default or a structure field's: analysis reports P4022.
+
 **REQ-IV-codegen-040** A function block instance starts with the values its block declares for its variables, with the instance's member initializer applied over them.
 
 **REQ-IV-codegen-041** A function block member initialized by an expression (an extension) is evaluated when the instance is initialized.
