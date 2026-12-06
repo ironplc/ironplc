@@ -134,6 +134,7 @@ mod end_to_end_dup;
 mod end_to_end_duration_fraction;
 mod end_to_end_enum;
 mod end_to_end_enum_inline;
+mod end_to_end_enum_value_expressions;
 mod end_to_end_evaluation_order;
 mod end_to_end_exit_return;
 mod end_to_end_expt;
