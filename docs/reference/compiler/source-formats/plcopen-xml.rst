@@ -25,6 +25,18 @@ Supported Elements
 
 .. include:: ../../../includes/supported-elements.rst
 
+----------------------
+Methods and Properties
+----------------------
+
+TC6 has no element for a method or a property. IronPLC reads the ones
+CODESYS exports in a POU's ``<addData>``, for a function block and for a
+program, along with a method's access modifier. Without
+``--allow-fb-inheritance`` a method or property is reported as
+:doc:`P4107 </reference/compiler/problems/P4107>`, as one written in
+Structured Text is rejected. CODESYS also exports ``EXTENDS`` and
+``IMPLEMENTS`` in ``<addData>``. IronPLC does not read those yet.
+
 -----------------
 Project Discovery
 -----------------

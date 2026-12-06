@@ -214,12 +214,13 @@ fn parse_pou(
     builder.push_cdata(&declaration_text, declaration_byte_offset);
 
     match closing {
-        // Methods and properties follow the function block's VAR blocks and
-        // precede its body, which is where `function_block_declaration`
-        // expects them. The XML stores them after `<Implementation>`, so the
-        // combined text is not in document order; mapping an offset back to
-        // the XML relies only on the order of the combined text.
-        "END_FUNCTION_BLOCK" => {
+        // Methods and properties follow the function block's or program's
+        // VAR blocks and precede its body, which is where
+        // `function_block_declaration` and `program_declaration` expect them.
+        // The XML stores them after `<Implementation>`, so the combined text
+        // is not in document order; mapping an offset back to the XML relies
+        // only on the order of the combined text.
+        "END_FUNCTION_BLOCK" | "END_PROGRAM" => {
             append_members(&mut builder, object, MemberForm::Declaration, file_id)?
         }
         // An interface holds only method and property prototypes.
@@ -422,10 +423,9 @@ enum MemberForm {
 /// `<Implementation><ST>` with the body. Only the closing `END_METHOD` is
 /// implicit in the XML structure and has to be reconstructed.
 ///
-/// Only function block and interface members are appended. The member rules
-/// are reachable only from `function_block_declaration` and
-/// `interface_declaration`, so a member of a `PROGRAM` or a `FUNCTION` has
-/// nowhere to go in the grammar and is still dropped.
+/// Only function block, program and interface members are appended. The
+/// member rules are not reachable from `function_declaration`, so a member
+/// of a `FUNCTION` has nowhere to go in the grammar and is still dropped.
 fn append_members(
     builder: &mut CombinedText,
     pou: &roxmltree::Node,
@@ -628,3 +628,6 @@ mod interface_tests;
 
 #[cfg(test)]
 mod member_order_tests;
+
+#[cfg(test)]
+mod program_member_tests;

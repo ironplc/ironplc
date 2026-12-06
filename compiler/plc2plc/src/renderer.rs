@@ -1349,6 +1349,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
             self.visit_program_access_decl(var)?;
         }
 
+        // As in a function block, members go before the body.
+        for method in node.methods.iter() {
+            self.visit_method_declaration(method)?;
+        }
+
+        for property in node.properties.iter() {
+            self.visit_property_declaration(property)?;
+        }
+
         node.body.recurse_visit(self)?;
 
         self.write_ws("END_PROGRAM");

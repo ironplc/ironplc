@@ -3206,6 +3206,14 @@ pub struct ProgramDeclaration {
     pub variables: Vec<VarDecl>,
     pub access_variables: Vec<ProgramAccessDecl>,
     pub body: FunctionBlockBodyKind,
+    /// `METHOD ... END_METHOD` blocks declared on this program, which
+    /// `--allow-program-methods` accepts (CODESYS, TwinCAT and RuSTy allow
+    /// them; IEC 61131-3 does not). Empty for an ordinary program, as on
+    /// [`FunctionBlockDeclaration::methods`].
+    pub methods: Vec<MethodDeclaration>,
+    /// `PROPERTY` declarations on this program, under the same flag as
+    /// `methods`. See [`PropertyDeclaration`].
+    pub properties: Vec<PropertyDeclaration>,
 }
 
 impl HasVariables for ProgramDeclaration {

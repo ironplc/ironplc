@@ -41,6 +41,7 @@ mod persistent;
 mod pointer_to;
 mod pou_header_semicolon;
 mod pragmas;
+mod program_members;
 mod property;
 mod qualified_type_names;
 mod radix_subrange_bound;

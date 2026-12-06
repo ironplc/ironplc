@@ -567,6 +567,11 @@ define_compiler_options! {
     [Iec61131_3Ed3],
     allow_int_counter_names,
 
+    "Allow METHOD and PROPERTY declarations in a PROGRAM, between its variable blocks and its body",
+    "--allow-program-methods",
+    [Rusty, Codesys, TwinCat],
+    allow_program_methods,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

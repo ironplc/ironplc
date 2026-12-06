@@ -30,6 +30,8 @@ use ironplc_dsl::{
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 
+mod members;
+
 use super::schema::{
     ArrayType, Configuration, DataType, DataTypeDecl, Dimension, EnumType, Instances, Interface,
     LocatedString, Pou, PouInstance, PouType, Project, Resource, SfcBody, StructType,
@@ -493,13 +495,12 @@ fn transform_function_block(
             edge_variables: vec![],
             body,
             span,
-            // PLCopen XML has no EXTENDS/IMPLEMENTS/ABSTRACT concept.
+            // TC6 has no EXTENDS, IMPLEMENTS or ABSTRACT. CODESYS exports
+            // EXTENDS and IMPLEMENTS in the POU's <addData>, which is not
+            // read yet.
             oop: None,
-            // TwinCAT's .TcPOU XML stores each method as a separate
-            // <Method> element, not nested under the POU body handled
-            // here. Wiring those into `methods` is a follow-up slice.
-            methods: vec![],
-            properties: vec![],
+            methods: members::transform_methods(pou, file_id, compiler_options)?,
+            properties: members::transform_properties(pou, file_id, compiler_options)?,
         },
     ))
 }
@@ -520,6 +521,8 @@ fn transform_program(
         variables,
         access_variables: vec![],
         body,
+        methods: members::transform_methods(pou, file_id, compiler_options)?,
+        properties: members::transform_properties(pou, file_id, compiler_options)?,
     }))
 }
 

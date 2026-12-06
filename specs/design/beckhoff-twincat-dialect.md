@@ -75,7 +75,9 @@ The `twincat_parser.rs` module needs to iterate over `Method` child elements and
 
 **Position in the text form:** methods and properties go between the function block's VAR blocks and its body. That is the only order RuSTy accepts (its parser: "function blocks have to start with the method declarations before their implementation"), and the order of the IEC 61131-3 Ed. 3 `FB_Decl` production, `(Method_Decl)* (FB_Body)?`, as recalled; issue #1433 tracks confirming that against the standard's text. TwinCAT and CODESYS keep each member as a separate object, so neither has a textual order of its own. `twincat_parser.rs` therefore inserts the `<Method>` and `<Property>` elements before the POU's `<Implementation>` text, even though they follow it in the XML. No target accepts a body before a member, so IronPLC rejects it with P0002 rather than accept both orders (ADR-0036; issue #1423).
 
-**AST representation:** New `MethodDeclaration` variant within function block declarations, containing the method name, return type, variable sections, and body.
+**Members of a PROGRAM:** TwinCAT and CODESYS also add methods and properties below a `PROGRAM`, and RuSTy's grammar accepts them in one. IEC 61131-3 Ed. 3 declares members only in a function block (as recalled; the text was not checked), so `--allow-program-methods` gates them: on for the `rusty`, `codesys` and `twincat` dialects, off for `iec61131-3-ed3`. The grammar takes them where it takes a function block's, and `rule_pou_member_allowed` enforces the flag (ADR-0040). `twincat_parser.rs` inserts a program's `<Method>` and `<Property>` elements as it does a function block's; a `FUNCTION`'s are still dropped. A program calls its methods by bare name, which IronPLC does not resolve yet (P9999).
+
+**AST representation:** `MethodDeclaration` within function block and program declarations, containing the method name, return type, variable sections, and body.
 
 #### 1.2 `PROPERTY` / `END_PROPERTY` with `Get`/`Set`
 

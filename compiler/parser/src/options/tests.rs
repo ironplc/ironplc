@@ -122,6 +122,7 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_radix_subrange_bounds",
             "allow_extensible_concat",
             "allow_var_temp_fb_instances",
+            "allow_program_methods",
         ],
     );
 }
@@ -179,6 +180,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_dotted_enum_value",
             "allow_qualified_type_names",
             "allow_var_temp_fb_instances",
+            "allow_program_methods",
         ],
     );
 }
@@ -237,6 +239,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_dotted_enum_value",
             "allow_qualified_type_names",
             "allow_var_temp_fb_instances",
+            "allow_program_methods",
         ],
     );
 }

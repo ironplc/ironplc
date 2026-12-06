@@ -171,6 +171,8 @@ fn parse_when_first_steps_program_declaration_then_builds_structure() {
             StmtKind::fb_call_mapped("CounterLD0", vec![("Reset", "Reset")]),
             StmtKind::structured_assignment("Cnt5", "CounterLD0", "Out"),
         ]),
+        methods: vec![],
+        properties: vec![],
     }));
     assert_eq!(actual, expected)
 }

@@ -283,8 +283,22 @@
    :doc:`P9999 </reference/compiler/problems/P9999>` rather than a parse
    error. A function block qualifier produces
    :doc:`P4062 </reference/compiler/problems/P4062>` when used without this
-   flag. Enabled by ``--dialect=iec61131-3-ed3``, ``--dialect=rusty``,
+   flag, and a method or property in a PLCopen XML file produces
+   :doc:`P4107 </reference/compiler/problems/P4107>`. Enabled by
+   ``--dialect=iec61131-3-ed3``, ``--dialect=rusty``,
    ``--dialect=codesys``, and ``--dialect=twincat``.
+
+``--allow-program-methods``
+   Allow :doc:`METHOD </reference/language/object-orientation/method>` and
+   :doc:`PROPERTY </reference/language/object-orientation/property>`
+   declarations in a ``PROGRAM``, between its variable blocks and its body,
+   as in a function block. IEC 61131-3:2013 declares members only in a
+   function block, so the ``iec61131-3-ed3`` dialect leaves this flag off.
+   Members also need ``--allow-fb-inheritance``. Calling a program's method
+   is not yet supported and produces
+   :doc:`P9999 </reference/compiler/problems/P9999>`. Without this flag a
+   member in a program produces
+   :doc:`P4108 </reference/compiler/problems/P4108>`.
 
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
