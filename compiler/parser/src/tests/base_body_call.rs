@@ -12,10 +12,10 @@ use rstest::rstest;
 fn derived_block(body: &str, method: &str) -> String {
     format!(
         "FUNCTION_BLOCK FB_Derived EXTENDS FB_Base
-{body}
 METHOD Run
 {method}
 END_METHOD
+{body}
 END_FUNCTION_BLOCK"
     )
 }

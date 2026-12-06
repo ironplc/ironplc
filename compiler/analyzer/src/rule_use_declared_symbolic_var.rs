@@ -678,12 +678,12 @@ VAR
     _speed : REAL;
     y : REAL;
 END_VAR
-y := Running;
 PROPERTY Running : BOOL
 GET
     Running := _speed > 0.0;
 END_GET
 END_PROPERTY
+y := Running;
 END_FUNCTION_BLOCK";
 
         let errors = rule_diagnostics(apply, program, &fb_inheritance_options());

@@ -22,6 +22,7 @@ mod duration;
 mod enums;
 mod expression_spans;
 mod fb_inheritance;
+mod fb_member_order;
 mod function_calls;
 mod global_initializers;
 mod inline_subrange;

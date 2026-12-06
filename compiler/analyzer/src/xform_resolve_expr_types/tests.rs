@@ -626,13 +626,13 @@ FUNCTION_BLOCK FB_TEST
 VAR
     target : INT;
 END_VAR
-    target := q;
 METHOD m
 VAR
     q : INT;
 END_VAR
     q := 1;
 END_METHOD
+    target := q;
 END_FUNCTION_BLOCK";
 
     let result = run_pass_with_options(program, &opts_with_fb_inheritance());

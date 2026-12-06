@@ -143,11 +143,11 @@ fn run_when_body_copies_between_held_fields_then_copy_of_held_instance() {
          FUNCTION_BLOCK RELAY
            VAR_INPUT inp : INNER; END_VAR
            VAR_OUTPUT ob : INNER; END_VAR
-           ob := inp;
            METHOD Keep : DINT
              ob := inp;
              Keep := 1;
            END_METHOD
+           ob := inp;
          END_FUNCTION_BLOCK
          PROGRAM main
            VAR first : INNER; f : INNER; k : INNER; g : RELAY; g2 : RELAY;

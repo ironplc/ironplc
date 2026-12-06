@@ -63,7 +63,6 @@ END_FUNCTION
 FUNCTION_BLOCK Counter
   VAR_INPUT delta : INT; END_VAR
   VAR count : INT; END_VAR
-  count := count + delta;
   METHOD Bump : INT
     VAR_INPUT n : INT; END_VAR
     VAR_TEMP t : INT; END_VAR
@@ -71,6 +70,7 @@ FUNCTION_BLOCK Counter
     count := count + t;
     Bump := count;
   END_METHOD
+  count := count + delta;
 END_FUNCTION_BLOCK
 
 PROGRAM main

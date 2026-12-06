@@ -38,9 +38,11 @@ introduced in IEC 61131-3 Edition 3.
 Syntax
 ------
 
-A method is declared inside the function block it belongs to, between the
-function block's variable blocks and ``END_FUNCTION_BLOCK``. The return type
-is optional — a method without one is called for its effect rather than its
+A method is declared inside the function block it belongs to, after the
+function block's variable blocks and before its body, in any order with its
+:doc:`properties <property>`. A method after the body is a syntax error
+(:doc:`P0002 </reference/compiler/problems/P0002>`). The return type is
+optional — a method without one is called for its effect rather than its
 value:
 
 .. code-block:: bnf
