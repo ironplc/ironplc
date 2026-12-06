@@ -314,7 +314,7 @@ pub fn resolve_types(
     // field, the implicit input of a property accessor). Runs before the
     // passes that need bare names to already be variables.
     library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_resolve_late_bound_expr_kind::apply(lib, &symbol_environment)
+        xform_resolve_late_bound_expr_kind::apply(lib, &symbol_environment, &type_environment)
     });
 
     // Give TwinCAT `REFERENCE TO` variables their auto-dereferencing semantics

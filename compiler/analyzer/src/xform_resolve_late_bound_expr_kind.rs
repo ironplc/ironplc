@@ -1,5 +1,5 @@
-//! Transformation rule that decides what a bare identifier in an expression
-//! is: a variable or an enumerated value.
+//! Transformation rule that decides what a bare identifier, or a name with a
+//! period in it, in an expression is: a variable or an enumerated value.
 //!
 //! The parser cannot tell `x := g;` (a variable) from `x := RUNNING;` (an
 //! enumerated value), so it records the right-hand side as
@@ -20,6 +20,16 @@
 //!
 //! The same rule decides a bare identifier used as a structure or function
 //! block member initializer, `(x := g)`.
+//!
+//! TwinCAT and CODESYS write a qualified enumerated value `Type.value`, or
+//! `Lib.Type.value` with the library that declares the type. In an
+//! expression the parser reads it as a field of a variable, as it reads
+//! `fb.output` or `GVL.limit`. It is an enumerated value when the name
+//! before the first period is not a variable the current scope may use and
+//! `Type` is an enumeration (an alias of one included). Otherwise it stays a
+//! variable. The value records the spelling (`EnumeratedValue::dotted`), so
+//! `rule_dotted_enum_value_allowed` reports it without
+//! `--allow-dotted-enum-value`, as it reports the spelling everywhere else.
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
@@ -31,15 +41,18 @@ use ironplc_dsl::{
 use std::collections::HashSet;
 
 use crate::symbol_environment::{Resolution, ScopeTracker, SymbolEnvironment};
+use crate::type_environment::TypeEnvironment;
 
 pub fn apply(
     lib: Library,
     symbols: &SymbolEnvironment,
+    types: &TypeEnvironment,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let enum_values = collect_enum_values(&lib);
 
     let mut resolver = LateBoundResolver {
         symbols,
+        types,
         scope: ScopeTracker::default(),
         enum_values,
     };
@@ -100,6 +113,7 @@ fn collect_enum_values_from_vars(variables: &[VarDecl], values: &mut HashSet<Id>
 
 struct LateBoundResolver<'a> {
     symbols: &'a SymbolEnvironment,
+    types: &'a TypeEnvironment,
     scope: ScopeTracker,
     // Known enumeration value names collected from type declarations
     enum_values: HashSet<Id>,
@@ -129,6 +143,39 @@ impl LateBoundResolver<'_> {
             )))
         }
     }
+
+    /// The enumerated value `variable` names when it is written `Type.value`
+    /// or `Lib.Type.value`, the name before the first period is not a
+    /// variable in scope, and `Type` is an enumeration.
+    fn dotted_enumerated_value(&self, variable: &Variable) -> Option<EnumeratedValue> {
+        let Variable::Symbolic(SymbolicVariableKind::Structured(StructuredVariable {
+            record,
+            field: value,
+        })) = variable
+        else {
+            return None;
+        };
+        let (first, type_name) = match record.as_ref() {
+            SymbolicVariableKind::Named(NamedVariable { name }) => (name, TypeName::from_id(name)),
+            SymbolicVariableKind::Structured(StructuredVariable { record, field }) => {
+                let SymbolicVariableKind::Named(NamedVariable { name: library }) = record.as_ref()
+                else {
+                    return None;
+                };
+                (library, TypeName::qualified(library.clone(), field.clone()))
+            }
+            _ => return None,
+        };
+        if self.is_variable_in_scope(first) || !self.types.is_enumeration(&type_name) {
+            return None;
+        }
+        Some(EnumeratedValue {
+            type_name: Some(type_name),
+            value: value.clone(),
+            dotted: true,
+            explicit_value: None,
+        })
+    }
 }
 
 impl Fold<Diagnostic> for LateBoundResolver<'_> {
@@ -157,15 +204,28 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
         &mut self,
         node: StructInitialValueAssignmentKind,
     ) -> Result<StructInitialValueAssignmentKind, Diagnostic> {
-        if let StructInitialValueAssignmentKind::LateBound(late_bound) = node {
-            return Ok(match self.resolve_late_bound(late_bound.value) {
-                ExprKind::EnumeratedValue(value) => {
-                    StructInitialValueAssignmentKind::EnumeratedValue(value)
+        match node {
+            StructInitialValueAssignmentKind::LateBound(late_bound) => {
+                Ok(match self.resolve_late_bound(late_bound.value) {
+                    ExprKind::EnumeratedValue(value) => {
+                        StructInitialValueAssignmentKind::EnumeratedValue(value)
+                    }
+                    resolved => StructInitialValueAssignmentKind::Expression(Expr::new(resolved)),
+                })
+            }
+            // `(c := Type.value)` is read as an expression, which a dotted
+            // enumerated value is not: it is a value of the member's
+            // enumeration, checked as `(c := Type#value)` is.
+            StructInitialValueAssignmentKind::Expression(expr) => {
+                if let ExprKind::Variable(variable) = &expr.kind {
+                    if let Some(value) = self.dotted_enumerated_value(variable) {
+                        return Ok(StructInitialValueAssignmentKind::EnumeratedValue(value));
+                    }
                 }
-                resolved => StructInitialValueAssignmentKind::Expression(Expr::new(resolved)),
-            });
+                StructInitialValueAssignmentKind::Expression(expr).recurse_fold(self)
+            }
+            node => node.recurse_fold(self),
         }
-        node.recurse_fold(self)
     }
 
     fn fold_assignment(&mut self, node: Assignment) -> Result<Assignment, Diagnostic> {
@@ -187,6 +247,10 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
     fn fold_expr_kind(&mut self, node: ExprKind) -> Result<ExprKind, Diagnostic> {
         match node {
             ExprKind::LateBound(late_bound) => Ok(self.resolve_late_bound(late_bound.value)),
+            ExprKind::Variable(variable) => match self.dotted_enumerated_value(&variable) {
+                Some(value) => Ok(ExprKind::EnumeratedValue(value)),
+                None => ExprKind::Variable(variable).recurse_fold(self),
+            },
             other => other.recurse_fold(self),
         }
     }
@@ -407,6 +471,66 @@ END_FUNCTION_BLOCK";
              {program}"
         );
         assert_eq!(vec![expected], became(&program));
+    }
+
+    /// `program`, after the types the dotted-name tests use.
+    fn with_dotted_types(program: &str) -> String {
+        format!(
+            "TYPE E_State : (Idle, Error); END_TYPE
+             TYPE E_Alias : E_State; END_TYPE
+             TYPE S : STRUCT x : E_State; END_STRUCT; END_TYPE
+             TYPE S2 : STRUCT Error : E_State; END_STRUCT; END_TYPE
+             TYPE S3 : STRUCT E_State : S2; END_STRUCT; END_TYPE
+             {program}"
+        )
+    }
+
+    /// `Type.value` and `Lib.Type.value` name an enumerated value when no
+    /// variable in scope has the first name and `Type` is an enumeration.
+    #[rstest]
+    #[case::assignment(
+        "PROGRAM main VAR c : E_State; END_VAR c := E_State.Error; END_PROGRAM",
+        Became::EnumeratedValue
+    )]
+    #[case::alias(
+        "PROGRAM main VAR c : E_State; END_VAR c := E_Alias.Error; END_PROGRAM",
+        Became::EnumeratedValue
+    )]
+    #[case::library_prefix(
+        "PROGRAM main VAR c : E_State; END_VAR c := Lib.E_State.Error; END_PROGRAM",
+        Became::EnumeratedValue
+    )]
+    #[case::structure_initializer(
+        "PROGRAM main VAR s : S := (x := E_State.Error); END_VAR END_PROGRAM",
+        Became::InitializerEnumeratedValue
+    )]
+    // A variable in scope wins, even when the name after it is an
+    // enumeration.
+    #[case::first_name_is_a_variable(
+        "PROGRAM main VAR c : E_State; E_State : S2; END_VAR c := E_State.Error; END_PROGRAM",
+        Became::Variable
+    )]
+    #[case::first_name_of_three_is_a_variable(
+        "PROGRAM main VAR c : E_State; r : S3; END_VAR c := r.E_State.Error; END_PROGRAM",
+        Became::Variable
+    )]
+    #[case::structure_initializer_reads_a_variable(
+        "PROGRAM main VAR E_State : S2; s : S := (x := E_State.Error); END_VAR END_PROGRAM",
+        Became::InitializerExpression
+    )]
+    #[case::not_an_enumeration(
+        "PROGRAM main VAR c : E_State; END_VAR c := S.x; END_PROGRAM",
+        Became::Variable
+    )]
+    #[case::undeclared(
+        "PROGRAM main VAR c : E_State; END_VAR c := Nope.Error; END_PROGRAM",
+        Became::Variable
+    )]
+    fn apply_when_dotted_name_then_enumerated_value_only_for_enumeration_not_in_scope(
+        #[case] program: &str,
+        #[case] expected: Became,
+    ) {
+        assert_eq!(vec![expected], became(&with_dotted_types(program)));
     }
 
     /// Implicit dereference and `ADR` need bare names to already be
