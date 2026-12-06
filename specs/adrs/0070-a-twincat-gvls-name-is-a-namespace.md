@@ -72,10 +72,11 @@ option in which the list's name is what reaches its variables.
 * **A list is a `VAR_GLOBAL` outside a `CONFIGURATION`**, and a strict
   edition rejects it as it does a top-level block (P4028).
 
-Whether the bare name (`cLimit`) also reaches a variable of a list that is
-not `{attribute 'qualified_only'}` is not decided: it needs TwinCAT's
-behaviour observed, and IronPLC does not interpret pragmas yet. Until it is
-decided, the bare name does not reach a list's variable.
+The bare name (`cLimit`) does not reach a variable of a list, whether or
+not the list is `{attribute 'qualified_only'}`. TwinCAT may resolve it for
+a list without the attribute; that has not been observed, and IronPLC does
+not interpret pragmas yet. The maintainer accepted that such a use reports
+P4007 or P4038 until a report shows what TwinCAT does.
 
 ### Consequences
 
@@ -88,7 +89,7 @@ decided, the bare name does not reach a list's variable.
   kind.
 * Bad, because a project's GVLs are now checked. A TwinCAT project whose
   GVLs hold something IronPLC rejects reports it, where it passed before
-  because the GVLs were never read.
+  because the GVLs were never read. The maintainer accepted this.
 
 ### Confirmation
 
@@ -106,10 +107,14 @@ default.
 Not landed:
 
 * A variable of a list in a statement (`a := GVL.nVar;`) is reported as
-  undefined (P4007), and lowering gives a list's variables no storage.
+  undefined (P4007), and lowering gives a list's variables no storage
+  ([issue 2710](https://github.com/ironplc/ironplc/issues/2710)).
 * A variable of a list that is not a constant is not an initializer
-  (`a : INT := GVL_V.nVar;` reports P4038). TwinCAT accepts it.
-* A constant of a list in a type (`ARRAY[0..GVL.cLimit] OF INT`).
+  (`a : INT := GVL_V.nVar;` reports P4038). TwinCAT accepts it
+  ([issue 2711](https://github.com/ironplc/ironplc/issues/2711)).
+* A constant of a list in a type (`ARRAY[0..GVL.cLimit] OF INT`) is a
+  syntax error. TwinCAT accepts it
+  ([issue 2712](https://github.com/ironplc/ironplc/issues/2712)).
 * The bare name, as above.
 
 ## Pros and Cons of the Options
