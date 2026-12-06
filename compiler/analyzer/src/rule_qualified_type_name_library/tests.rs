@@ -84,6 +84,9 @@ fn in_variable(declaration: &str) -> String {
 #[case::dotted_case_label(
     "PROGRAM main VAR mode : E_Blink; END_VAR CASE mode OF BROTLib.E_Blink.off: ; END_CASE; END_PROGRAM".to_string()
 )]
+#[case::dotted_expression(
+    "PROGRAM main VAR mode : E_Blink; END_VAR mode := BROTLib.E_Blink.slow; END_PROGRAM".to_string()
+)]
 #[case::extends("FUNCTION_BLOCK FB_Mine EXTENDS BROTLib.FB_Blinker END_FUNCTION_BLOCK".to_string())]
 #[case::implements("FUNCTION_BLOCK FB_Mine IMPLEMENTS BROTLib.I_Comm END_FUNCTION_BLOCK".to_string())]
 fn apply_when_prefix_names_declaring_library_then_ok(#[case] main: String) {
@@ -99,6 +102,9 @@ fn apply_when_prefix_names_declaring_library_then_ok(#[case] main: String) {
 // `E_Own` is declared by a source in no library.
 #[case::type_in_no_library(in_variable("e : Main.E_Own;"))]
 #[case::dotted_value_of_other_library(in_variable("mode : E_Blink := Tc2_Math.E_Blink.slow;"))]
+#[case::dotted_expression_of_other_library(
+    "PROGRAM main VAR mode : E_Blink; END_VAR mode := Tc2_Math.E_Blink.slow; END_PROGRAM".to_string()
+)]
 #[case::extends_unknown_library(
     "FUNCTION_BLOCK FB_Mine EXTENDS Nonsense.FB_Blinker END_FUNCTION_BLOCK".to_string()
 )]

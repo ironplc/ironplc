@@ -13,7 +13,9 @@
 //! This module is the single definition of that layout. Both the analyzer
 //! (sizing slots for string variables and struct fields) and codegen
 //! (emitting data-region offsets and strides) size strings through
-//! [`string_region_size`] so the two cannot disagree.
+//! [`string_region_size`] so the two cannot disagree, and code that reads a
+//! string out of a data region outside the VM reads it through
+//! [`StoredString::read`].
 
 use crate::CharWidth;
 
@@ -34,6 +36,68 @@ pub const DEFAULT_STRING_MAX_LENGTH: u16 = 254;
 /// 10-code-unit maximum length and a 20-byte payload.
 pub const fn string_region_size(max_length: u16, char_width: CharWidth) -> u32 {
     STRING_HEADER_BYTES as u32 + (max_length as u32) * (char_width.byte_width() as u32)
+}
+
+/// A string value as it sits in the data region: its header's capacity and
+/// encoding, and the bytes of its current content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoredString<'a> {
+    /// The header's `max_length`: the capacity, in code units.
+    pub max_length: u16,
+    /// The header's `char_width`, which is also the encoding of `content`.
+    pub char_width: CharWidth,
+    /// The current content: `cur_length * char_width` bytes.
+    pub content: &'a [u8],
+}
+
+/// Reasons a string value could not be read from a data region.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StringReadError {
+    /// The header at the given offset would read past the end of the data
+    /// region.
+    OffsetOutOfBounds,
+    /// The header was readable but `cur_length * char_width` content bytes
+    /// would read past the end of the data region.
+    LengthOutOfBounds,
+    /// The header's `char_width` field is neither 1 nor 2.
+    InvalidCharWidth,
+}
+
+impl<'a> StoredString<'a> {
+    /// Reads the string value whose header starts at `data_offset` in
+    /// `data_region`.
+    ///
+    /// The header's own `char_width` decides both how many bytes the content
+    /// spans and how they are encoded, so no type information is needed.
+    /// `cur_length` is checked against the end of the data region, not against
+    /// `max_length`.
+    pub fn read(data_region: &'a [u8], data_offset: u32) -> Result<Self, StringReadError> {
+        let start = data_offset as usize;
+        let header = start
+            .checked_add(STRING_HEADER_BYTES)
+            .and_then(|end| data_region.get(start..end))
+            .ok_or(StringReadError::OffsetOutOfBounds)?;
+        let field = |at: usize| u16::from_le_bytes([header[at], header[at + 1]]);
+
+        let max_length = field(0);
+        let cur_length = field(2) as usize;
+        let char_width = u8::try_from(field(4))
+            .ok()
+            .and_then(|width| CharWidth::from_u8(width).ok())
+            .ok_or(StringReadError::InvalidCharWidth)?;
+
+        let content_start = start + STRING_HEADER_BYTES;
+        let content = content_start
+            .checked_add(cur_length * char_width.as_usize())
+            .and_then(|end| data_region.get(content_start..end))
+            .ok_or(StringReadError::LengthOutOfBounds)?;
+
+        Ok(StoredString {
+            max_length,
+            char_width,
+            content,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -75,6 +139,78 @@ mod tests {
         assert_eq!(
             string_region_size(DEFAULT_STRING_MAX_LENGTH, CharWidth::Narrow),
             260
+        );
+    }
+
+    #[test]
+    fn stored_string_read_when_narrow_then_header_fields_and_content() {
+        // [max_length=8][cur_length=2][char_width=1] "hi" + unused capacity.
+        let data = [8, 0, 2, 0, 1, 0, b'h', b'i', 0, 0, 0, 0, 0, 0];
+        assert_eq!(
+            StoredString::read(&data, 0),
+            Ok(StoredString {
+                max_length: 8,
+                char_width: CharWidth::Narrow,
+                content: b"hi",
+            })
+        );
+    }
+
+    /// A wide string's content is `cur_length * 2` bytes. Reading `cur_length`
+    /// bytes instead would truncate `hi` to `h`.
+    #[test]
+    fn stored_string_read_when_wide_then_content_spans_two_bytes_per_code_unit() {
+        // [max_length=4][cur_length=2][char_width=2] "hi" as UTF-16LE.
+        let data = [4, 0, 2, 0, 2, 0, b'h', 0, b'i', 0, 0, 0, 0, 0];
+        let stored = StoredString::read(&data, 0).unwrap();
+        assert_eq!(stored.char_width, CharWidth::Wide);
+        assert_eq!(stored.content, b"h\0i\0");
+    }
+
+    #[test]
+    fn stored_string_read_when_offset_into_region_then_reads_that_value() {
+        let data = [0xAA, 0xAA, 3, 0, 3, 0, 1, 0, b'a', b'b', b'c'];
+        assert_eq!(StoredString::read(&data, 2).unwrap().content, b"abc");
+    }
+
+    #[test]
+    fn stored_string_read_when_header_past_end_then_offset_error() {
+        let data = [0u8; 4];
+        assert_eq!(
+            StoredString::read(&data, 0),
+            Err(StringReadError::OffsetOutOfBounds)
+        );
+        assert_eq!(
+            StoredString::read(&data, 8),
+            Err(StringReadError::OffsetOutOfBounds)
+        );
+    }
+
+    #[test]
+    fn stored_string_read_when_cur_length_past_end_then_length_error() {
+        let data = [100, 0, 100, 0, 1, 0, b's', b'h', b'o', b'r', b't'];
+        assert_eq!(
+            StoredString::read(&data, 0),
+            Err(StringReadError::LengthOutOfBounds)
+        );
+    }
+
+    #[test]
+    fn stored_string_read_when_wide_cur_length_past_end_then_length_error() {
+        // Four content bytes hold two code units, not four.
+        let data = [4, 0, 4, 0, 2, 0, b'h', b'i', 0, 0];
+        assert_eq!(
+            StoredString::read(&data, 0),
+            Err(StringReadError::LengthOutOfBounds)
+        );
+    }
+
+    #[test]
+    fn stored_string_read_when_char_width_not_one_or_two_then_char_width_error() {
+        let data = [8, 0, 2, 0, 4, 0, b'h', b'i', 0, 0, 0, 0, 0, 0];
+        assert_eq!(
+            StoredString::read(&data, 0),
+            Err(StringReadError::InvalidCharWidth)
         );
     }
 }
