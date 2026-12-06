@@ -921,7 +921,9 @@ parser! {
     // TwinCAT/CODESYS spell a qualified enumerated value `Type.value`. This is
     // only tried where an enumerated value is referenced (an initial value, a
     // TYPE default, an array initializer, a CASE label), where there is no
-    // variable reference for the dot to be confused with. A member
+    // variable reference for the dot to be confused with. In an expression it
+    // is read as a variable, and the analyzer decides which it is
+    // (`xform_resolve_late_bound_expr_kind`). A member
     // declaration names a value, so it never takes this form. The type may
     // carry a library prefix (`Lib.Type.value`). Each spelling is its own
     // alternative because a prefixed `type_name()` would take `Type.value`
