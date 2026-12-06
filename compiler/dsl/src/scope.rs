@@ -5,8 +5,8 @@
 //! `PROGRAM`, a `METHOD`, an interface's method prototype (whose parameters
 //! are its variables), and the `INTERFACE` that encloses those prototypes.
 //! A named global variable list is one too, although it has no body: its
-//! variables are not visible by their bare names, and are reached through
-//! the list's name instead. Rather than each analysis pass deciding for
+//! variables are declared in the list's scope rather than the library's
+//! global scope, and are reached through the list's name. Rather than each analysis pass deciding for
 //! itself which node kinds those are — and silently getting no scope for
 //! the kinds it forgot — the traversal opens and closes the scope, and a
 //! pass that cares implements

@@ -47,9 +47,12 @@
 //!
 //! A constant a named global variable list declares (a TwinCAT `.TcGVL`)
 //! is reached through the list's name: `GVL.cLimit` names it, and is a
-//! named constant like `C` in everything above. The bare name does not
-//! reach it: the list's name is a namespace, and whether TwinCAT also
-//! resolves the bare name is not settled (see ADR-0070).
+//! named constant like `C` in everything above. A variable that a POU
+//! declares with the list's name hides the list inside that POU. The bare
+//! name (`cLimit`) does not reach the constant yet, although TwinCAT
+//! resolves it for a list that is not `{attribute 'qualified_only'}`: that
+//! needs the attribute, which IronPLC does not interpret yet
+//! (<https://github.com/ironplc/ironplc/issues/2718>).
 //!
 //! The same extension serves two more positions. A `TYPE` default
 //! (`TYPE MyInt : UDINT := C;`) is a `SimpleExpr` like a variable's and
@@ -101,6 +104,13 @@ struct NamedConstant {
 
 impl Value for NamedConstant {}
 
+/// A variable a declaration the traversal is inside declares, constant or
+/// not.
+#[derive(Debug)]
+struct Declared;
+
+impl Value for Declared {}
+
 /// The constants an initializer can name: those reached by a bare name, in
 /// the scopes the traversal is inside, and those a named global variable
 /// list declares, reached through the list's name.
@@ -108,9 +118,30 @@ struct KnownConstants {
     scoped: ScopedTable<'static, Id, NamedConstant>,
     /// By list name, then by the constant's name in the list.
     in_lists: HashMap<Id, ScopedTable<'static, Id, NamedConstant>>,
+    /// Every variable the scopes the traversal is inside declare. A
+    /// variable with a list's name hides the list there: `GVL.cLimit` is
+    /// then the variable's field, which is no constant.
+    declared: ScopedTable<'static, Id, Declared>,
 }
 
 impl KnownConstants {
+    /// Opens the scope of a declaration whose variables are `variables`.
+    fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) {
+        self.scoped.enter();
+        self.declared.enter();
+        for decl in variables {
+            if let Some(name) = decl.identifier.symbolic_id() {
+                self.declared.try_add(name, Declared);
+            }
+            register_constants(&mut self.scoped, [decl]);
+        }
+    }
+
+    fn exit(&mut self) {
+        self.scoped.exit();
+        self.declared.exit();
+    }
+
     /// The constant that `kind` names, when it is exactly a reference to a
     /// known one: a bare name (`C`), or a name reached through a global
     /// variable list (`GVL.C`).
@@ -123,10 +154,11 @@ impl KnownConstants {
             ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Structured(
                 structured,
             ))) => match structured.record.as_ref() {
-                SymbolicVariableKind::Named(list) => self
-                    .in_lists
-                    .get(&list.name)
-                    .and_then(|constants| constants.find(&structured.field)),
+                SymbolicVariableKind::Named(list) if self.declared.find(&list.name).is_none() => {
+                    self.in_lists
+                        .get(&list.name)
+                        .and_then(|constants| constants.find(&structured.field))
+                }
                 _ => None,
             },
             _ => None,
@@ -178,6 +210,7 @@ fn collect_constants(lib: &Library) -> KnownConstants {
     let mut constants = KnownConstants {
         scoped: ScopedTable::new(),
         in_lists: HashMap::new(),
+        declared: ScopedTable::new(),
     };
 
     for element in &lib.elements {
@@ -474,36 +507,36 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
         }
     }
 
-    /// Opens the scope of a declaration and registers the constants it
+    /// Opens the scope of a declaration and registers the variables it
     /// declares, so that a `VAR CONSTANT` is visible to initializers
-    /// within the declaration and to nothing outside it.
+    /// within the declaration and to nothing outside it, and a variable
+    /// with a list's name hides the list there.
     ///
     /// The match is exhaustive so that a kind of scope that does not
-    /// register its constants says so here, rather than being inferred
+    /// register its variables says so here, rather than being inferred
     /// from an absent arm.
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Diagnostic> {
-        let constants = &mut self.constants.scoped;
-        constants.enter();
+        let constants = &mut self.constants;
 
         match node {
-            ScopeNode::Function(node) => register_constants(constants, &node.variables),
-            ScopeNode::FunctionBlock(node) => register_constants(constants, &node.variables),
-            ScopeNode::Program(node) => register_constants(constants, &node.variables),
-            ScopeNode::Method(node) => register_constants(constants, node.all_variables()),
-            ScopeNode::MethodPrototype(node) => register_constants(constants, &node.variables),
+            ScopeNode::Function(node) => constants.enter(&node.variables),
+            ScopeNode::FunctionBlock(node) => constants.enter(&node.variables),
+            ScopeNode::Program(node) => constants.enter(&node.variables),
+            ScopeNode::Method(node) => constants.enter(node.all_variables()),
+            ScopeNode::MethodPrototype(node) => constants.enter(&node.variables),
             // An interface declares no variables of its own.
-            ScopeNode::Interface(_) => {}
+            ScopeNode::Interface(_) => constants.enter([]),
             // A global variable list's constants are reached through the
-            // list's name, from inside the list too, so none is visible by
-            // its bare name (see the module documentation).
-            ScopeNode::GlobalVariableList(_) => {}
+            // list's name, from inside the list too. None is visible by its
+            // bare name yet (see the module documentation).
+            ScopeNode::GlobalVariableList(_) => constants.enter([]),
         }
 
         Ok(())
     }
 
     fn exit_scope(&mut self) {
-        self.constants.scoped.exit();
+        self.constants.exit();
     }
 }
 

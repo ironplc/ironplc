@@ -284,8 +284,8 @@ fn parse_declaration(
 /// Makes the `VAR_GLOBAL` blocks of a GVL's parsed declaration into one
 /// global variable list, named by the GVL's `Name` attribute.
 ///
-/// The name is the list's namespace (see ADR-0070), and TwinCAT keeps it
-/// only in the XML, so a GVL without one is malformed. Its span is the
+/// The name is the list's namespace (see [`GlobalVariableList`]), and
+/// TwinCAT keeps it only in the XML, so a GVL without one is malformed. Its span is the
 /// attribute's value, which is where the name is written.
 ///
 /// TwinCAT's editor accepts only `VAR_GLOBAL` blocks in a GVL's

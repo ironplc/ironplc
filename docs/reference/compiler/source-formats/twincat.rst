@@ -57,7 +57,9 @@ The declaration of a GVL holds only ``VAR_GLOBAL`` blocks. A GVL with no
 Not yet supported:
 
 - A variable of a list used in a statement, such as ``a := GVL.nVar;``.
-- A variable of a list reached by its name alone, such as ``cLimit``.
+- A variable of a list reached by its name alone, such as ``cLimit``,
+  which TwinCAT accepts for a list without
+  ``{attribute 'qualified_only'}``.
 - A variable of a list that is not a constant, used as an initializer.
 - A constant of a list used in a type, such as
   ``ARRAY[0..GVL.cLimit] OF INT``.

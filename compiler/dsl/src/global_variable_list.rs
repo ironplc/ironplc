@@ -1,6 +1,4 @@
 //! Provides the definition of a named global variable list (extension).
-//!
-//! See ADR-0070.
 
 use crate::common::{HasVariables, VarDecl};
 use crate::core::Id;
@@ -17,7 +15,16 @@ use dsl_macro_derive::Recurse;
 /// top-level `VAR_GLOBAL` block
 /// ([`LibraryElementKind::GlobalVarDeclarations`]) declares into. The list
 /// is a scope of its own for that reason: its variables are declared in
-/// the list's scope, which no other declaration is nested in.
+/// the list's scope, which no other declaration is nested in. Two lists
+/// may then declare the same name (`GVL_IO.bStart` and `GVL_HMI.bStart`
+/// are different variables), as TwinCAT allows, where top-level globals
+/// would report a repeated declaration. Every list is named: none is a
+/// default list whose variables are the library's top-level globals.
+///
+/// TwinCAT also resolves a variable's bare name (`cLimit`) for a list that
+/// is not `{attribute 'qualified_only'}`. IronPLC does not yet
+/// (<https://github.com/ironplc/ironplc/issues/2718>): that needs the
+/// attribute, and pragmas are not interpreted.
 ///
 /// [`LibraryElementKind::GlobalVarDeclarations`]:
 ///     crate::common::LibraryElementKind::GlobalVarDeclarations

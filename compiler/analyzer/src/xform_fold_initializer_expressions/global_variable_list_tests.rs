@@ -180,8 +180,10 @@ END_VAR",
     assert!(analyzed_codes(&[&gvl(), &other, &main]).is_empty());
 }
 
-/// The list's name is a namespace: its constant is not reached by the bare
-/// name (ADR-0070).
+/// The bare name does not reach a list's constant yet. TwinCAT resolves it
+/// for a list that is not `{attribute 'qualified_only'}`; when IronPLC
+/// does, this test changes
+/// (<https://github.com/ironplc/ironplc/issues/2718>).
 #[test]
 fn analyze_when_initializer_names_list_constant_by_bare_name_then_p4038() {
     assert_eq!(
@@ -203,6 +205,31 @@ fn analyze_when_initializer_names_constant_through_another_list_then_p4038() {
     assert_eq!(
         codes(&[Problem::InitializerNotConstantExpression]),
         analyzed_codes(&[&gvl(), &program("a : INT := GVL_Other.cLimit;")])
+    );
+}
+
+/// A local variable with the list's name hides the list: `GVL.cLimit` is
+/// the local structure's field, which is no constant, not the list's
+/// constant.
+#[test]
+fn analyze_when_local_variable_has_list_name_then_p4038() {
+    let source = "
+TYPE
+    ST_S : STRUCT
+        cLimit : INT := 9;
+    END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    GVL : ST_S;
+    a : INT := GVL.cLimit;
+END_VAR
+END_PROGRAM";
+    let main = parse_program(source, &FileId::default(), &opts()).unwrap();
+
+    assert_eq!(
+        codes(&[Problem::InitializerNotConstantExpression]),
+        analyzed_codes(&[&gvl(), &main])
     );
 }
 
