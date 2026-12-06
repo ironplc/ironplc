@@ -10,7 +10,6 @@
 //! These function blocks are automatically available in the type environment
 //! and do not need to be declared by the user.
 
-use ironplc_dsl::common::TypeName;
 use ironplc_dsl::core::Id;
 use ironplc_parser::options::CompilerOptions;
 
@@ -382,53 +381,6 @@ pub fn get_optional_stdlib_function_blocks(
     }
 }
 
-/// Returns the set of standard library function block names every dialect
-/// has.
-///
-/// This is useful for checking if a type name is a standard library type.
-pub fn stdlib_function_block_names() -> &'static [&'static str] {
-    &[
-        // Bistable
-        "SR",
-        "RS",
-        // Edge detection
-        "R_TRIG",
-        "F_TRIG",
-        // Counters (all integer type variants)
-        "CTU",
-        "CTU_DINT",
-        "CTU_LINT",
-        "CTU_UDINT",
-        "CTU_ULINT",
-        "CTD",
-        "CTD_DINT",
-        "CTD_LINT",
-        "CTD_UDINT",
-        "CTD_ULINT",
-        "CTUD",
-        "CTUD_DINT",
-        "CTUD_LINT",
-        "CTUD_UDINT",
-        "CTUD_ULINT",
-        // Timers
-        "TON",
-        "TOF",
-        "TP",
-    ]
-}
-
-/// Checks if a name is a standard library function block under `options`.
-///
-/// Uses `TypeName` equality which is case-insensitive per IEC 61131-3.
-pub fn is_stdlib_function_block(name: &TypeName, options: &CompilerOptions) -> bool {
-    stdlib_function_block_names()
-        .iter()
-        .any(|stdlib_name| *name == TypeName::from(stdlib_name))
-        || get_optional_stdlib_function_blocks(options)
-            .iter()
-            .any(|(stdlib_name, _)| *name == TypeName::from(stdlib_name))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -563,58 +515,6 @@ mod tests {
         // Check that M is internal
         let m_field = fields.iter().find(|f| f.name.original() == "M").unwrap();
         assert_eq!(m_field.var_type, FunctionBlockVarType::Internal);
-    }
-
-    #[test]
-    fn is_stdlib_function_block_when_ton_then_true() {
-        assert!(is_stdlib_function_block(
-            &TypeName::from("ton"),
-            &CompilerOptions::default()
-        ));
-        assert!(is_stdlib_function_block(
-            &TypeName::from("TON"),
-            &CompilerOptions::default()
-        ));
-        assert!(is_stdlib_function_block(
-            &TypeName::from("Ton"),
-            &CompilerOptions::default()
-        ));
-    }
-
-    #[test]
-    fn is_stdlib_function_block_when_unknown_then_false() {
-        assert!(!is_stdlib_function_block(
-            &TypeName::from("my_custom_fb"),
-            &CompilerOptions::default()
-        ));
-    }
-
-    #[test]
-    fn is_stdlib_function_block_when_int_counter_name_and_flag_off_then_false() {
-        assert!(!is_stdlib_function_block(
-            &TypeName::from("CTU_INT"),
-            &CompilerOptions::default()
-        ));
-    }
-
-    #[test]
-    fn is_stdlib_function_block_when_int_counter_name_and_flag_on_then_true() {
-        let options = CompilerOptions {
-            allow_int_counter_names: true,
-            ..CompilerOptions::default()
-        };
-        assert!(is_stdlib_function_block(
-            &TypeName::from("ctu_int"),
-            &options
-        ));
-        assert!(is_stdlib_function_block(
-            &TypeName::from("CTD_INT"),
-            &options
-        ));
-        assert!(is_stdlib_function_block(
-            &TypeName::from("Ctud_Int"),
-            &options
-        ));
     }
 
     #[spec_test(REQ_CB_analyzer_001)]
