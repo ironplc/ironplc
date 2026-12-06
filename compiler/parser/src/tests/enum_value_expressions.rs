@@ -60,3 +60,24 @@ fn parse_when_call_argument_is_qualified_enumerated_value_then_enumerated_value_
         &color("RED")
     );
 }
+
+// A located variable's initial value is read with `expression()` first, so
+// `Type#value` parses there as an expression too. It is still the
+// variable's enumerated initial value, not a constant expression (P4037).
+#[test]
+fn parse_when_located_variable_initial_value_is_qualified_enumerated_value_then_enumerated_initializer(
+) {
+    let library = parse_text(
+        "PROGRAM main
+VAR c AT %MW0 : COLOR := COLOR#GREEN; END_VAR
+END_PROGRAM",
+    );
+
+    let program = cast!(&library.elements[0], LibraryElementKind::ProgramDeclaration);
+    let init = cast!(
+        &program.variables[0].initializer,
+        InitialValueAssignmentKind::EnumeratedType
+    );
+    assert_eq!(init.type_name, TypeName::from("COLOR"));
+    assert_eq!(init.initial_value, Some(color("GREEN")));
+}
