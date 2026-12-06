@@ -262,6 +262,25 @@ END_PROGRAM");
     assert_eq!(snapshot.read("y"), 3);
 }
 
+#[spec_test(REQ_IV_codegen_034)]
+fn end_to_end_when_array_element_given_structure_initializer_then_fields_over_structure_default() {
+    let snapshot = run("
+PROGRAM main
+VAR a : ARRAY[1..3] OF P := [(y := 4), (x := 20)]; x1 : DINT; y1 : INT; x2 : DINT; y2 : INT; y3 : INT; END_VAR
+x1 := a[1].x;
+y1 := a[1].y;
+x2 := a[2].x;
+y2 := a[2].y;
+y3 := a[3].y;
+END_PROGRAM");
+
+    assert_eq!(snapshot.read("x1"), 10);
+    assert_eq!(snapshot.read("y1"), 4);
+    assert_eq!(snapshot.read("x2"), 20);
+    assert_eq!(snapshot.read("y2"), 3);
+    assert_eq!(snapshot.read("y3"), 3);
+}
+
 #[spec_test(REQ_IV_codegen_033)]
 fn end_to_end_when_array_has_more_values_than_elements_then_check_error() {
     let (_, context) = parse(

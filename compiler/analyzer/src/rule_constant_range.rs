@@ -448,7 +448,20 @@ impl RuleConstantRange<'_> {
                 if let Some(declared) =
                     variable_type::resolve_initializer(initializer, self.type_environment)
                 {
-                    self.check_array_elements(&array.initial_values, &declared);
+                    // A named array type, or the element type of an inline
+                    // one. The elements of `ARRAY[..] OF REF_TO T` have no
+                    // fields to check.
+                    let record = match &array.spec {
+                        SpecificationKind::Named(type_name) => {
+                            self.type_environment.id_of(type_name)
+                        }
+                        SpecificationKind::Inline(subranges) if subranges.ref_to.is_none() => self
+                            .type_environment
+                            .id_of(&subranges.type_name.to_type_name()),
+                        SpecificationKind::Inline(_) => None,
+                    }
+                    .and_then(|id| self.type_environment.innermost_element_type(id));
+                    self.check_array_elements(&array.initial_values, &declared, record);
                 }
             }
             InitialValueAssignmentKind::FunctionBlock(function_block) => {
@@ -530,9 +543,11 @@ impl RuleConstantRange<'_> {
             StructInitialValueAssignmentKind::Constant(constant) => {
                 self.check_constant(constant, &expected)
             }
-            StructInitialValueAssignmentKind::Array(elements) => {
-                self.check_array_elements(elements, &expected)
-            }
+            StructInitialValueAssignmentKind::Array(elements) => self.check_array_elements(
+                elements,
+                &expected,
+                self.type_environment.innermost_element_type(field),
+            ),
             StructInitialValueAssignmentKind::Structure(elements) => {
                 self.check_element_inits(elements, field)
             }
@@ -543,7 +558,8 @@ impl RuleConstantRange<'_> {
     }
 
     /// Checks the elements of an array initializer against the element type
-    /// of `declared`.
+    /// of `declared`, and the fields of an element that is a structure
+    /// against the fields of `record`, the id of that type when it is known.
     ///
     /// An array initializer lists the elements flat whatever the array's
     /// shape, so an array whose elements are themselves arrays is checked
@@ -552,6 +568,7 @@ impl RuleConstantRange<'_> {
         &mut self,
         elements: &[ArrayInitialElementKind],
         declared: &SemanticType,
+        record: Option<TypeId>,
     ) {
         // Anything but an array has no element type to check against.
         let SemanticType::Array { element_type, .. } = declared else {
@@ -566,23 +583,32 @@ impl RuleConstantRange<'_> {
             element_type = inner;
         }
         for element in elements {
-            self.check_array_element(element, element_type);
+            self.check_array_element(element, element_type, record);
         }
     }
 
     /// Checks one array initializer element, including every repetition of
-    /// a repeated one (`2(300)`), against `expected`.
-    fn check_array_element(&mut self, element: &ArrayInitialElementKind, expected: &SemanticType) {
+    /// a repeated one (`2(300)`), against `expected`, whose id is `record`
+    /// when it is known.
+    fn check_array_element(
+        &mut self,
+        element: &ArrayInitialElementKind,
+        expected: &SemanticType,
+        record: Option<TypeId>,
+    ) {
         match element {
             ArrayInitialElementKind::Constant(constant) => self.check_constant(constant, expected),
             ArrayInitialElementKind::Repeated(repeated) => {
                 if let Some(inner) = repeated.init.as_ref() {
-                    self.check_array_element(inner, expected);
+                    self.check_array_element(inner, expected, record);
                 }
             }
-            ArrayInitialElementKind::EnumValue(_)
-            | ArrayInitialElementKind::Structure(_)
-            | ArrayInitialElementKind::Expression(_) => {}
+            ArrayInitialElementKind::Structure(elements) => {
+                if let Some(record) = record {
+                    self.check_element_inits(elements, record);
+                }
+            }
+            ArrayInitialElementKind::EnumValue(_) | ArrayInitialElementKind::Expression(_) => {}
         }
     }
 
@@ -787,7 +813,11 @@ impl Visitor<Infallible> for RuleConstantRange<'_> {
 
     fn visit_array_declaration(&mut self, node: &ArrayDeclaration) -> Result<(), Infallible> {
         if let Some(declared) = self.representation_of(&node.type_name) {
-            self.check_array_elements(&node.init, &declared);
+            let record = self
+                .type_environment
+                .id_of(&node.type_name)
+                .and_then(|id| self.type_environment.innermost_element_type(id));
+            self.check_array_elements(&node.init, &declared, record);
         }
         node.recurse_visit(self)
     }
@@ -865,6 +895,9 @@ fn integer_constant(value: &SignedInteger) -> ConstantKind {
         data_type: None,
     })
 }
+
+#[cfg(test)]
+mod array_of_structure_tests;
 
 #[cfg(test)]
 mod method_argument_tests;
