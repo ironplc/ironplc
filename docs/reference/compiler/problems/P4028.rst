@@ -4,11 +4,10 @@ P4028
 
 .. problem-summary:: P4028
 
-This error occurs when ``VAR_GLOBAL`` declarations appear at the top level (outside a ``CONFIGURATION`` block) without the ``--allow-top-level-var-global`` compiler flag. In the IEC 61131-3 standard, ``VAR_GLOBAL`` declarations are only permitted inside ``CONFIGURATION`` and ``RESOURCE`` blocks. Top-level ``VAR_GLOBAL`` is an extension.
+This error occurs when ``VAR_GLOBAL`` declarations appear outside a ``CONFIGURATION`` block without the ``--allow-top-level-var-global`` compiler flag. In the IEC 61131-3 standard, ``VAR_GLOBAL`` declarations are only permitted inside ``CONFIGURATION`` and ``RESOURCE`` blocks. Declaring them outside is an extension, written in one of two ways:
 
-A TwinCAT :file:`.TcGVL` file holds ``VAR_GLOBAL`` blocks outside a
-``CONFIGURATION`` too, so it generates this error when checked without
-the flag, such as with no ``--dialect`` option.
+- a ``VAR_GLOBAL`` block at the top level of a Structured Text file
+- a TwinCAT global variable list (a :file:`.TcGVL` file), whose ``VAR_GLOBAL`` blocks have no ``CONFIGURATION`` around them
 
 Example
 -------
@@ -28,7 +27,7 @@ The following code will generate error P4028:
        x := MY_CONST;
    END_PROGRAM
 
-To fix this error, either wrap the declaration in a ``CONFIGURATION`` block:
+To fix this error in a Structured Text file, either wrap the declaration in a ``CONFIGURATION`` block:
 
 .. code-block::
 
@@ -43,3 +42,7 @@ To fix this error, either wrap the declaration in a ``CONFIGURATION`` block:
    END_CONFIGURATION
 
 Or enable the extension with the ``--allow-top-level-var-global`` flag.
+
+A global variable list has no ``CONFIGURATION`` to move its blocks into.
+To check a TwinCAT project that has one, choose the TwinCAT dialect with
+``--dialect twincat``, which enables the flag.

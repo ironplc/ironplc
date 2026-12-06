@@ -171,13 +171,32 @@ fn analyze_when_two_lists_declare_same_name_then_no_diagnostic() {
 END_VAR",
         &opts(),
     );
-    let main = program("a : INT := GVL_Other.cLimit;");
+    let main = program("a : INT := GVL.cLimit; b : INT := GVL_Other.cLimit;");
 
     let (library, codes) = resolved(&[&gvl(), &other, &main]);
 
     assert!(codes.is_empty(), "{codes:?}");
-    assert_eq!(9, integer_value(&library, "a"));
+    assert_eq!(5, integer_value(&library, "a"));
+    assert_eq!(9, integer_value(&library, "b"));
     assert!(analyzed_codes(&[&gvl(), &other, &main]).is_empty());
+}
+
+/// Two objects with the same list name are one namespace, so a name both
+/// declare is declared twice in it.
+#[test]
+fn analyze_when_two_lists_with_same_list_name_declare_same_variable_then_p4014() {
+    let again = global_variable_list(
+        "GVL",
+        "VAR_GLOBAL CONSTANT
+    cLimit : INT := 9;
+END_VAR",
+        &opts(),
+    );
+
+    assert_eq!(
+        codes(&[Problem::SymbolDeclDuplicated]),
+        analyzed_codes(&[&gvl(), &again])
+    );
 }
 
 /// The bare name does not reach a list's constant yet. TwinCAT resolves it
