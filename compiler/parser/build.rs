@@ -10,5 +10,8 @@ fn main() {
         "behavior-policies.md",
         // Character string literals (`REQ-SL-parser-*`): `$` escapes.
         "string-literals.md",
+        // Counter widths (`REQ-CW-parser-*`): the dialect that names the `INT`
+        // counters `CTU_INT`, `CTD_INT` and `CTUD_INT`.
+        "counter-widths.md",
     ]);
 }

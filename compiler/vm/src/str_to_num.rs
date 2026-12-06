@@ -20,7 +20,7 @@ use ironplc_container::policy::{StringToNumFailure, StringToNumNonNumeric};
 
 use crate::error::{StringPreview, Trap};
 use crate::str_to_real;
-use crate::value::Slot;
+use ironplc_container::Slot;
 
 /// Converts the narrow string `bytes` under `encoding`.
 ///

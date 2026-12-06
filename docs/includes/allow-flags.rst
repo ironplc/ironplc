@@ -42,6 +42,16 @@
    (``LDT``). Without this flag those words remain available as ordinary
    identifiers, so Edition 2 code may use them as names.
 
+``--allow-int-counter-names``
+   Allow ``CTU_INT``, ``CTD_INT`` and ``CTUD_INT``, the names IEC 61131-3:2013
+   gives the ``INT`` counters
+   :doc:`CTU </reference/standard-library/function-blocks/ctu>`,
+   :doc:`CTD </reference/standard-library/function-blocks/ctd>` and
+   :doc:`CTUD </reference/standard-library/function-blocks/ctud>`. Each
+   behaves exactly as the counter it names. Without this flag those names
+   remain available as ordinary identifiers, so Edition 2 code may declare a
+   function block of its own with one of them.
+
 ``--allow-ref-to``
    Allow ``REF_TO``, ``REF()``, and ``NULL`` syntax (standardized in
    IEC 61131-3:2013) without enabling the rest of Edition 3. This is useful

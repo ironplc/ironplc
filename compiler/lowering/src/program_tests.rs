@@ -63,7 +63,6 @@ END_FUNCTION
 FUNCTION_BLOCK Counter
   VAR_INPUT delta : INT; END_VAR
   VAR count : INT; END_VAR
-  count := count + delta;
   METHOD Bump : INT
     VAR_INPUT n : INT; END_VAR
     VAR_TEMP t : INT; END_VAR
@@ -71,6 +70,7 @@ FUNCTION_BLOCK Counter
     count := count + t;
     Bump := count;
   END_METHOD
+  count := count + delta;
 END_FUNCTION_BLOCK
 
 PROGRAM main
@@ -382,18 +382,18 @@ END_PROGRAM
 fn into_program_when_standard_function_block_then_pou_names_block() {
     let program = whole(
         "
-FUNCTION_BLOCK CTU_INT
+FUNCTION_BLOCK CTU_UINT
   VAR_INPUT CU : BOOL; END_VAR
 END_FUNCTION_BLOCK
 PROGRAM main
-  VAR timer : TON; counter : CTU_INT; END_VAR
+  VAR timer : TON; counter : CTU_UINT; END_VAR
   timer(IN := TRUE, PT := T#1s);
   counter(CU := TRUE);
 END_PROGRAM
 ",
     );
     let ton = pou(&program, "TON");
-    let user = pou(&program, "CTU_INT");
+    let user = pou(&program, "CTU_UINT");
     assert_eq!(
         program.standard_block(ton),
         Some(StandardFunctionBlock::Ton)

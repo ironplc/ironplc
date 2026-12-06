@@ -784,7 +784,13 @@ parser! {
         }),
       }
     }
-    rule simple_spec_init() -> InitialValueAssignmentKind = type_name:simple_specification() _ tok(TokenType::Assignment) _ e:expression() {
+    rule simple_spec_init() -> InitialValueAssignmentKind = type_name:simple_specification() _ tok(TokenType::Assignment) _ e:expression() {?
+      // A value written `Type#value` is an enumerated value, not a constant
+      // expression: rejected here, so that the declaration is read by the
+      // rule that takes an enumerated initial value.
+      if matches!(e.kind, ExprKind::EnumeratedValue(_)) {
+        return Err("a constant expression initializer");
+      }
       // A bare literal parses as ExprKind::Const via expression() too (it's
       // one of its own alternatives), so this single rule handles both the
       // standard literal-only case and the constant-expression dialect
@@ -795,7 +801,7 @@ parser! {
       // allow_constant_initializer_expressions and
       // xform_fold_initializer_expressions, which folds SimpleExpr back to
       // Simple or diagnoses it.
-      resolve_initializer_expr(type_name, e)
+      Ok(resolve_initializer_expr(type_name, e))
     } / type_name:simple_specification() {
       InitialValueAssignmentKind::Simple(SimpleInitializer {
         type_name,
@@ -1076,8 +1082,12 @@ parser! {
       // of a simple type initialized from a named constant" and "enum type
       // with an enum value default". The parser does not decide: the
       // alternative below records the value for the type resolver
-      // (ADR-0050).
-      if matches!(e.kind, ExprKind::Variable(_) | ExprKind::LateBound(_)) {
+      // (ADR-0050). A value written `Type#value` is an enumerated value,
+      // which that alternative also takes.
+      if matches!(
+        e.kind,
+        ExprKind::Variable(_) | ExprKind::LateBound(_) | ExprKind::EnumeratedValue(_)
+      ) {
         Err("ambiguous with enumerated value initializer")
       } else {
         Ok(resolve_initializer_expr(s, e))
@@ -1726,7 +1736,7 @@ parser! {
     // OOP extension: METHOD ... END_METHOD, declared on a function block.
     // TwinCAT's `.TcPOU` XML form stores each method as a separate `<Method>`
     // element; `ironplc-sources` reconstructs the textual form from that
-    // element and appends it after the function block body, so the XML form
+    // element and inserts it before the function block body, so the XML form
     // reaches `MethodDeclaration` through this rule as well. See ADR-0041
     // Phase 1.
     // A qualifier between `METHOD`/`FUNCTION_BLOCK` and the name. Except
@@ -1820,7 +1830,12 @@ parser! {
 
     rule function_block_member() -> FunctionBlockMember = m:method_declaration() { FunctionBlockMember::Method(Box::new(m)) } / p:property_declaration() { FunctionBlockMember::Property(Box::new(p)) }
 
-    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ body:function_block_body() _ members:(_ m:function_block_member() {m}) ** _ _ end:tok(TokenType::EndFunctionBlock) {
+    // Methods and properties, in any order among themselves, come between
+    // the variable blocks and the body: the order RuSTy and the Ed. 3
+    // grammar use. A body before a member matches no target, so it is a
+    // syntax error (ADR-0036). See "Position in the text form" in
+    // specs/design/beckhoff-twincat-dialect.md.
+    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ members:(_ m:function_block_member() {m}) ** _ _ body:function_block_body() _ end:tok(TokenType::EndFunctionBlock) {
       let mut methods = Vec::new();
       let mut properties = Vec::new();
       for member in members {
@@ -2313,7 +2328,12 @@ parser! {
       = constant:constant() {
           Expr::new(ExprKind::Const(constant))
         }
-      // TODO enumerated value
+      // `Type#value` (IEC 61131-3 2.3.3.1). A bare value is a name like any
+      // other until the analyzer resolves it (`LateBound` below). After
+      // `constant()`, which owns `INT#5` and `BOOL#TRUE`.
+      / value:enumerated_value__qualified() {
+          Expr::new(ExprKind::EnumeratedValue(value))
+        }
       / start:tok(TokenType::Ref) _ tok(TokenType::LeftParen) _ v:variable() _ end:tok(TokenType::RightParen) {
           Expr::new(ExprKind::Ref(Box::new(v))).with_span(SourceSpan::join(&start.span, &end.span))
         }

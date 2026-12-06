@@ -386,6 +386,18 @@ impl TypeEnvironment {
         ));
     }
 
+    /// Adds the standard function block `block` under the name `name`, with
+    /// the identity and the fields it records.
+    pub(crate) fn insert_standard_block(
+        &mut self,
+        name: &str,
+        block: crate::intermediates::stdlib_function_block::StandardBlock,
+    ) {
+        let name = TypeName::from(name);
+        self.insert_type(&name, block.attributes);
+        self.record_standard_block(&name, &block.fields);
+    }
+
     /// Adds a type that has no name -- one spelled out where it is used,
     /// such as `a : ARRAY[1..2] OF DINT` -- and returns its id. Every call
     /// adds a new type: two declarations that spell the same shape declare
@@ -802,9 +814,7 @@ impl TypeEnvironmentBuilder {
             for (name, block) in
                 crate::intermediates::stdlib_function_block::get_all_stdlib_function_blocks()
             {
-                let name = TypeName::from(name);
-                env.insert_type(&name, block.attributes);
-                env.record_standard_block(&name, &block.fields);
+                env.insert_standard_block(name, block);
             }
         }
         Ok(env)

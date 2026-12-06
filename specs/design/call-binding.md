@@ -37,7 +37,7 @@ environment records which standard block it is, and a counter records the
 integer type it counts in.
 
 **REQ-CB-analyzer-002** A user-defined function block named like a standard
-one, such as `CTU_INT`, records no standard block.
+one, such as `CTU_UINT`, records no standard block.
 
 **REQ-CB-codegen-001** An instance of a user-defined function block named
 like a standard one runs the user-defined block's body.
