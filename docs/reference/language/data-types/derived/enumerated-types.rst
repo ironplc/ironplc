@@ -163,11 +163,16 @@ period in place of ``#``, as ``Color.Green``. The value is checked as
            Color.Red: count := 0;
            Color.Green: count := 1;
        END_CASE;
+
+       IF shade = Color.Green THEN
+           shade := Color.Red;
+       END_IF;
    END_PROGRAM
 
-In a structure initializer and in an expression, a name written with a period
-is read as a variable reference, so write the value there without its type, or
-as ``Color#Green``.
+In an expression and in a structure initializer, a name written with a period
+may also be a variable, such as a field of a structure. ``Color.Green`` there
+is the enumerated value when ``Color`` is an enumeration and no variable named
+``Color`` is in scope. A variable named ``Color`` takes precedence.
 
 Explicit Values
 ---------------
