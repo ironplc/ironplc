@@ -1736,7 +1736,7 @@ parser! {
     // OOP extension: METHOD ... END_METHOD, declared on a function block.
     // TwinCAT's `.TcPOU` XML form stores each method as a separate `<Method>`
     // element; `ironplc-sources` reconstructs the textual form from that
-    // element and appends it after the function block body, so the XML form
+    // element and inserts it before the function block body, so the XML form
     // reaches `MethodDeclaration` through this rule as well. See ADR-0041
     // Phase 1.
     // A qualifier between `METHOD`/`FUNCTION_BLOCK` and the name. Except
@@ -1830,7 +1830,12 @@ parser! {
 
     rule function_block_member() -> FunctionBlockMember = m:method_declaration() { FunctionBlockMember::Method(Box::new(m)) } / p:property_declaration() { FunctionBlockMember::Property(Box::new(p)) }
 
-    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ body:function_block_body() _ members:(_ m:function_block_member() {m}) ** _ _ end:tok(TokenType::EndFunctionBlock) {
+    // Methods and properties, in any order among themselves, come between
+    // the variable blocks and the body: the order RuSTy and the Ed. 3
+    // grammar use. A body before a member matches no target, so it is a
+    // syntax error (ADR-0036). See "Position in the text form" in
+    // specs/design/beckhoff-twincat-dialect.md.
+    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ members:(_ m:function_block_member() {m}) ** _ _ body:function_block_body() _ end:tok(TokenType::EndFunctionBlock) {
       let mut methods = Vec::new();
       let mut properties = Vec::new();
       for member in members {

@@ -238,13 +238,13 @@ VAR
     fbLatch : RS;
     Get : BOOL;
 END_VAR
-fbLatch(SET := TRUE, RESET1 := FALSE);
-Get := fbLatch.Q1;
 PROPERTY Set : BOOL
 GET
     Set := Get;
 END_GET
 END_PROPERTY
+fbLatch(SET := TRUE, RESET1 := FALSE);
+Get := fbLatch.Q1;
 END_FUNCTION_BLOCK";
     let options = CompilerOptions::from_dialect(Dialect::TwinCat);
     let library = parse_program(source, &FileId::default(), &options).unwrap();

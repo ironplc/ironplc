@@ -11,10 +11,11 @@
 //!
 //! A function block's methods are split out the same way, each into its own
 //! `<Method>` element with the same `<Declaration>`/`<Implementation>` pair.
-//! They are reconstructed as `METHOD ... END_METHOD` and appended after the
-//! function block body, where the grammar expects them. Properties follow the
-//! same path: a `<Property>` holds its own `<Declaration>` and a `<Get>` and/or
-//! `<Set>` element, each shaped like a method, and is reconstructed as
+//! They are reconstructed as `METHOD ... END_METHOD` and inserted between the
+//! function block's declaration and its body, where the grammar expects them.
+//! Properties follow the same path: a `<Property>` holds its own
+//! `<Declaration>` and a `<Get>` and/or `<Set>` element, each shaped like a
+//! method, and is reconstructed as
 //! `PROPERTY ... GET ... END_GET SET ... END_SET END_PROPERTY`.
 //!
 //! Since the ST parser produces byte positions relative to the concatenated
@@ -193,7 +194,8 @@ pub fn parse(
     }
 }
 
-/// Parse a POU by combining declaration + implementation + closing keyword.
+/// Parse a POU by combining declaration + members + implementation + closing
+/// keyword.
 ///
 /// TwinCAT POU declarations contain the header (`PROGRAM MAIN`) and VAR blocks,
 /// but omit the closing keyword. We detect the POU type from the declaration
@@ -210,22 +212,25 @@ fn parse_pou(
 
     let mut builder = CombinedText::new();
     builder.push_cdata(&declaration_text, declaration_byte_offset);
-    builder.push_synthetic("\n");
-    match impl_byte_offset {
-        Some(offset) => builder.push_cdata(&impl_text, offset),
-        None => builder.push_synthetic(&impl_text),
-    }
 
     match closing {
-        // Methods and properties follow the function block body and precede
-        // END_FUNCTION_BLOCK, which is where `function_block_declaration`
-        // expects them.
+        // Methods and properties follow the function block's VAR blocks and
+        // precede its body, which is where `function_block_declaration`
+        // expects them. The XML stores them after `<Implementation>`, so the
+        // combined text is not in document order; mapping an offset back to
+        // the XML relies only on the order of the combined text.
         "END_FUNCTION_BLOCK" => {
             append_members(&mut builder, object, MemberForm::Declaration, file_id)?
         }
         // An interface holds only method and property prototypes.
         "END_INTERFACE" => append_members(&mut builder, object, MemberForm::Prototype, file_id)?,
         _ => {}
+    }
+
+    builder.push_synthetic("\n");
+    match impl_byte_offset {
+        Some(offset) => builder.push_cdata(&impl_text, offset),
+        None => builder.push_synthetic(&impl_text),
     }
 
     builder.push_synthetic("\n");
@@ -620,3 +625,6 @@ mod property_tests;
 
 #[cfg(test)]
 mod interface_tests;
+
+#[cfg(test)]
+mod member_order_tests;

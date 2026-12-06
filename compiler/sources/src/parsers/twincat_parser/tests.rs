@@ -734,7 +734,7 @@ END_VAR]]></Declaration>
 /// The `<Method>` shape TwinCAT writes into a `.TcPOU`: the method's own
 /// `<Declaration>` already carries the `METHOD` keyword and the signature,
 /// and the body lives in a sibling `<Implementation><ST>`.
-const FB_WITH_METHOD: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+pub(super) const FB_WITH_METHOD: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1">
   <POU Name="FB_Motor" Id="{00000000-0000-0000-0000-000000000000}" SpecialFunc="None">
     <Declaration><![CDATA[FUNCTION_BLOCK FB_Motor
@@ -767,7 +767,7 @@ pub(super) fn only_function_block(library: Library) -> FunctionBlockDeclaration 
 }
 
 /// Collect every source span in a library.
-fn collect_spans(library: Library) -> Vec<SourceSpan> {
+pub(super) fn collect_spans(library: Library) -> Vec<SourceSpan> {
     struct SpanCollector<'a> {
         spans: &'a mut Vec<SourceSpan>,
     }
