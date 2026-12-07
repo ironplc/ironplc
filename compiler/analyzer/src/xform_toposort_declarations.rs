@@ -77,7 +77,7 @@ pub fn apply(lib: Library) -> Result<(Library, HashSet<Id>), Vec<Diagnostic>> {
     // keep the first declaration, so dropping one here would hide it.
     let mut types_by_name: HashMap<Id, Vec<DataTypeDeclarationKind>> = HashMap::new();
     let mut elems_by_name: HashMap<Id, Vec<LibraryElementKind>> = HashMap::new();
-    let mut global_var_decls: Vec<Vec<VarDecl>> = Vec::new();
+    let mut global_var_decls: Vec<LibraryElementKind> = Vec::new();
     for element in lib.elements {
         match element {
             LibraryElementKind::DataTypeDeclaration(decl) => {
@@ -110,8 +110,9 @@ pub fn apply(lib: Library) -> Result<(Library, HashSet<Id>), Vec<Diagnostic>> {
                     .or_default()
                     .push(LibraryElementKind::ConfigurationDeclaration(decl));
             }
-            LibraryElementKind::GlobalVarDeclarations(decls) => {
-                global_var_decls.push(decls);
+            LibraryElementKind::GlobalVarDeclarations(_)
+            | LibraryElementKind::GlobalVariableList(_) => {
+                global_var_decls.push(element);
             }
             LibraryElementKind::InterfaceDeclaration(decl) => {
                 elems_by_name
@@ -125,9 +126,7 @@ pub fn apply(lib: Library) -> Result<(Library, HashSet<Id>), Vec<Diagnostic>> {
     // Merge things back together
     let mut elements = Vec::new();
     // Global var declarations go first so they are available for constant resolution
-    for decls in global_var_decls {
-        elements.push(LibraryElementKind::GlobalVarDeclarations(decls));
-    }
+    elements.extend(global_var_decls);
     elements.extend(
         sorted_ids
             .iter()
@@ -282,7 +281,8 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
             // placed first in the output so that their constants are available
             // for subsequent passes. Skip recursion to avoid hitting visitor
             // methods that require current_from context.
-            LibraryElementKind::GlobalVarDeclarations(_) => Ok(()),
+            LibraryElementKind::GlobalVarDeclarations(_)
+            | LibraryElementKind::GlobalVariableList(_) => Ok(()),
             _ => node.recurse_visit(self),
         }
     }
@@ -668,7 +668,7 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
 mod tests {
     use super::*;
 
-    use crate::test_helpers::parse_only;
+    use crate::test_helpers::{global_variable_list, parse_only};
     use ironplc_parser::{options::CompilerOptions, parse_program};
     use ironplc_test::cast;
 
@@ -1246,6 +1246,45 @@ END_TYPE";
         assert!(matches!(
             first,
             LibraryElementKind::GlobalVarDeclarations(_)
+        ));
+    }
+
+    /// A global variable list goes first with the top-level globals, in the
+    /// order the library gives them, so that its constants are available to
+    /// the declarations after it.
+    #[test]
+    fn apply_when_global_variable_list_then_first_in_library_order() {
+        let options = CompilerOptions {
+            allow_top_level_var_global: true,
+            ..Default::default()
+        };
+        let mut library = parse_program(
+            "
+        PROGRAM main
+        END_PROGRAM
+        VAR_GLOBAL
+            G : INT;
+        END_VAR",
+            &FileId::default(),
+            &options,
+        )
+        .unwrap();
+        let list = global_variable_list("GVL", "VAR_GLOBAL X : INT; END_VAR", &options);
+        library.elements.extend(list.elements);
+
+        let (library, _reachable) = apply(library).unwrap();
+
+        assert!(matches!(
+            &library.elements[0],
+            LibraryElementKind::GlobalVarDeclarations(_)
+        ));
+        assert!(matches!(
+            &library.elements[1],
+            LibraryElementKind::GlobalVariableList(list) if list.name == Id::from("GVL")
+        ));
+        assert!(matches!(
+            &library.elements[2],
+            LibraryElementKind::ProgramDeclaration(_)
         ));
     }
 

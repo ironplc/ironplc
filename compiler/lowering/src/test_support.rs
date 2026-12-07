@@ -149,6 +149,7 @@ fn body_of<'a>(library: &'a Library, pou: &str) -> (Body<'a>, &'a [StmtKind]) {
             | LibraryElementKind::ProgramDeclaration(_)
             | LibraryElementKind::ConfigurationDeclaration(_)
             | LibraryElementKind::GlobalVarDeclarations(_)
+            | LibraryElementKind::GlobalVariableList(_)
             | LibraryElementKind::InterfaceDeclaration(_) => {}
         }
     }

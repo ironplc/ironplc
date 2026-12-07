@@ -102,6 +102,11 @@ impl<'a> Walk<'a> {
                 LibraryElementKind::ProgramDeclaration(program) => programs.push(program),
                 LibraryElementKind::ConfigurationDeclaration(config) => configurations.push(config),
                 LibraryElementKind::GlobalVarDeclarations(decls) => top_level.push(decls),
+                // A variable of a named list is reached only through the
+                // list's name, which no body can use yet: analysis reports
+                // such a reference as undefined. So the list has no storage
+                // until one can.
+                LibraryElementKind::GlobalVariableList(_) => {}
                 LibraryElementKind::DataTypeDeclaration(_)
                 | LibraryElementKind::FunctionDeclaration(_)
                 | LibraryElementKind::FunctionBlockDeclaration(_)

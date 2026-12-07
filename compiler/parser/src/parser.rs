@@ -35,15 +35,30 @@ use ironplc_dsl::member_qualifier::{
 };
 use ironplc_dsl::sfc::*;
 
-/// One member declared after a function block's body. TwinCAT stores
-/// methods and properties in file order, so the two interleave.
-enum FunctionBlockMember {
+/// One member declared in a function block or a program, between its
+/// variable blocks and its body. TwinCAT stores methods and properties in
+/// file order, so the two interleave.
+enum PouMember {
     Method(Box<MethodDeclaration>),
     Property(Box<PropertyDeclaration>),
 }
 
+/// Splits members into the methods and the properties the declaration
+/// keeps apart, each in declaration order.
+fn split_members(members: Vec<PouMember>) -> (Vec<MethodDeclaration>, Vec<PropertyDeclaration>) {
+    let mut methods = Vec::new();
+    let mut properties = Vec::new();
+    for member in members {
+        match member {
+            PouMember::Method(m) => methods.push(*m),
+            PouMember::Property(p) => properties.push(*p),
+        }
+    }
+    (methods, properties)
+}
+
 /// One member prototype declared in an interface. As with
-/// [`FunctionBlockMember`], methods and properties interleave.
+/// [`PouMember`], methods and properties interleave.
 enum InterfaceMember {
     Method(Box<MethodPrototype>),
     Property(Box<PropertyPrototype>),
@@ -1830,22 +1845,15 @@ parser! {
       }
     }
 
-    rule function_block_member() -> FunctionBlockMember = m:method_declaration() { FunctionBlockMember::Method(Box::new(m)) } / p:property_declaration() { FunctionBlockMember::Property(Box::new(p)) }
+    rule pou_member() -> PouMember = m:method_declaration() { PouMember::Method(Box::new(m)) } / p:property_declaration() { PouMember::Property(Box::new(p)) }
 
     // Methods and properties, in any order among themselves, come between
     // the variable blocks and the body: the order RuSTy and the Ed. 3
     // grammar use. A body before a member matches no target, so it is a
     // syntax error (ADR-0036). See "Position in the text form" in
     // specs/design/beckhoff-twincat-dialect.md.
-    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ members:(_ m:function_block_member() {m}) ** _ _ body:function_block_body() _ end:tok(TokenType::EndFunctionBlock) {
-      let mut methods = Vec::new();
-      let mut properties = Vec::new();
-      for member in members {
-        match member {
-          FunctionBlockMember::Method(m) => methods.push(*m),
-          FunctionBlockMember::Property(p) => properties.push(*p),
-        }
-      }
+    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ members:(_ m:pou_member() {m}) ** _ _ body:function_block_body() _ end:tok(TokenType::EndFunctionBlock) {
+      let (methods, properties) = split_members(members);
 
       let decls = VarDeclarations::flatten(decls);
       let (variables, remainder) = VarDeclarations::drain_var_decl(decls);
@@ -1989,15 +1997,24 @@ parser! {
     }
 
     // TODO program_access_decls
-    pub rule program_declaration() -> ProgramDeclaration = tok(TokenType::Program) _ p:program_type_name() _ pou_header_semicolon()? _ decls:(access:program_access_decls() { vec![access] } / io:io_var_declarations() { io } / mixed:program_var_declarations() { mixed } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / located:located_var_declarations() { vec![located] }) ** _ _ body:function_block_body() _ tok(TokenType::EndProgram) {
+    //
+    // Members take the place they take in a function block (see
+    // `function_block_declaration`). IEC 61131-3 has no members in a
+    // PROGRAM, so the grammar takes them unconditionally and
+    // `rule_pou_member_allowed` in the analyzer enforces
+    // `--allow-program-methods` (ADR-0040).
+    pub rule program_declaration() -> ProgramDeclaration = tok(TokenType::Program) _ p:program_type_name() _ pou_header_semicolon()? _ decls:(access:program_access_decls() { vec![access] } / io:io_var_declarations() { io } / mixed:program_var_declarations() { mixed } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / located:located_var_declarations() { vec![located] }) ** _ _ members:(_ m:pou_member() {m}) ** _ _ body:function_block_body() _ tok(TokenType::EndProgram) {
       let decls = VarDeclarations::flatten(decls);
       let (variables, remainder) = VarDeclarations::drain_var_decl(decls);
       let (access_variables, _) = VarDeclarations::drain_access(remainder);
+      let (methods, properties) = split_members(members);
       ProgramDeclaration {
         name: p,
         variables,
         access_variables,
         body,
+        methods,
+        properties,
       }
     }
     // TODO

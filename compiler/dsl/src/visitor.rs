@@ -299,6 +299,9 @@ pub trait Visitor<E> {
 
     dispatch!(LibraryElementKind);
 
+    // Extension
+    dispatch!(GlobalVariableList);
+
     dispatch!(FunctionReturnType);
 
     // 2.5.1
@@ -537,6 +540,8 @@ mod test {
                     vec!["Cnt1", "Cnt2"],
                     "_TMP_AverageVal17_OUT",
                 )]),
+                methods: vec![],
+                properties: vec![],
             })],
         };
 

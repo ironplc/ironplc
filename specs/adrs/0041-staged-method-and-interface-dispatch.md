@@ -5,6 +5,7 @@ date: 2026-07-27
 amended: 2026-09-12 (Implementation Status added; Phase 1's property bullet is unbuilt)
 amended: 2026-10-12 (Implementation Status said THIS^ and SUPER^ calls shipped; they are rejected as not implemented)
 amended: 2026-10-16 (Implementation Status said PROPERTY does not parse; it parses and is analyzed, and its use is rejected as not implemented)
+amended: 2026-12-06 (Implementation Status said `sources/src/xml` had a `<Method>` handler; it read no member, and the TwinCAT reader is the one that reads `<Method>` and `<Property>`)
 
 ## Context and Problem Statement
 
@@ -159,13 +160,22 @@ What did not:
   scope, found through the `EXTENDS` chain like a field
   ([Variable Binding](../design/variable-binding.md), section 5), but
   `rule_use_declared_symbolic_var` reports a use of one as not implemented
-  (P9999), so no codegen path compiles one. There is no `<Property>` handler in
-  `sources/src/xml` beside the `<Method>` one.
+  (P9999), so no codegen path compiles one. Both XML readers build the
+  declaration: the TwinCAT reader (`sources/src/parsers/twincat_parser.rs`)
+  from a POU's `<Method>` and `<Property>` elements, and the PLCopen XML
+  reader (`sources/src/xml`) from the method and property blocks CODESYS
+  writes in a POU's `<addData>`.
 * **Method calls through `THIS^` and `SUPER^`.** They are keywords
   (`parser/src/token.rs`), but `rule_method_call_declared` reports a call
   through either as not implemented
   ([issue #1406](https://github.com/ironplc/ironplc/issues/1406)), so no
   codegen path compiles one.
+* **Calls of the enclosing POU's own method by its bare name**
+  (`Reset();` inside the function block or program that declares `Reset`),
+  which resolve to the executing instance as `THIS^` does.
+  `rule_function_call_declared` reports one as not implemented (P9999). A
+  `PROGRAM` declares methods and properties under `--allow-program-methods`,
+  and since its methods are reached only this way, none of them runs yet.
 * The Verification section below is therefore evidence for the method and
   dispatch-cost claims only; it never covered properties.
 

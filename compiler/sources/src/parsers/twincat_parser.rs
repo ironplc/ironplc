@@ -23,8 +23,8 @@
 //! in the original XML file using the CDATA byte offsets from roxmltree.
 
 use ironplc_dsl::{
-    common::Library,
-    core::{FileId, SourceSpan},
+    common::{GlobalVariableList, Library, LibraryElementKind},
+    core::{FileId, Id, SourceSpan},
     diagnostic::{Diagnostic, Label},
     fold::Fold,
 };
@@ -183,13 +183,19 @@ pub fn parse(
             file_id,
             compiler_options,
         ),
-        "DUT" => parse_dut(
+        "DUT" => parse_declaration(
             declaration_text,
             declaration_byte_offset,
             file_id,
             compiler_options,
         ),
-        "GVL" => parse_gvl(declaration_text, file_id),
+        "GVL" => parse_declaration(
+            declaration_text,
+            declaration_byte_offset,
+            file_id,
+            compiler_options,
+        )
+        .and_then(|library| global_variable_list(&object, library, file_id)),
         _ => unreachable!(),
     }
 }
@@ -214,12 +220,13 @@ fn parse_pou(
     builder.push_cdata(&declaration_text, declaration_byte_offset);
 
     match closing {
-        // Methods and properties follow the function block's VAR blocks and
-        // precede its body, which is where `function_block_declaration`
-        // expects them. The XML stores them after `<Implementation>`, so the
-        // combined text is not in document order; mapping an offset back to
-        // the XML relies only on the order of the combined text.
-        "END_FUNCTION_BLOCK" => {
+        // Methods and properties follow the function block's or program's
+        // VAR blocks and precede its body, which is where
+        // `function_block_declaration` and `program_declaration` expect them.
+        // The XML stores them after `<Implementation>`, so the combined text
+        // is not in document order; mapping an offset back to the XML relies
+        // only on the order of the combined text.
+        "END_FUNCTION_BLOCK" | "END_PROGRAM" => {
             append_members(&mut builder, object, MemberForm::Declaration, file_id)?
         }
         // An interface holds only method and property prototypes.
@@ -250,14 +257,16 @@ fn parse_pou(
     }
 }
 
-/// Parse a DUT — the declaration contains a complete `TYPE...END_TYPE` block.
-fn parse_dut(
+/// Parse a declaration that is complete Structured Text on its own, with
+/// nothing to reconstruct: a DUT's `TYPE...END_TYPE` block, or a GVL's
+/// `VAR_GLOBAL...END_VAR` blocks.
+fn parse_declaration(
     declaration_text: String,
     declaration_byte_offset: usize,
     file_id: &FileId,
     compiler_options: &CompilerOptions,
 ) -> Result<Library, Diagnostic> {
-    debug!("DUT declaration ST ({} bytes)", declaration_text.len());
+    debug!("Declaration ST ({} bytes)", declaration_text.len());
 
     let offsets = CdataOffsets {
         segments: vec![CdataSegment {
@@ -278,19 +287,58 @@ fn parse_dut(
     }
 }
 
-/// Parse a GVL — the declaration contains `VAR_GLOBAL...END_VAR`.
+/// Makes the `VAR_GLOBAL` blocks of a GVL's parsed declaration into one
+/// global variable list, named by the GVL's `Name` attribute.
 ///
-/// The IEC 61131-3 ST parser does not accept standalone `VAR_GLOBAL` blocks
-/// at the top level (they must be inside a CONFIGURATION with RESOURCE).
-/// For Phase 1, we validate the XML structure but return an empty Library.
-/// Full GVL analysis requires multi-file project support to associate global
-/// variables with a configuration context.
-fn parse_gvl(declaration_text: String, _file_id: &FileId) -> Result<Library, Diagnostic> {
-    debug!(
-        "GVL declaration ({} bytes) — structural validation only",
-        declaration_text.len()
-    );
-    Ok(Library { elements: vec![] })
+/// The name is the list's namespace (see [`GlobalVariableList`]), and
+/// TwinCAT keeps it only in the XML, so a GVL without one is malformed. Its span is the
+/// attribute's value, which is where the name is written.
+///
+/// TwinCAT's editor accepts only `VAR_GLOBAL` blocks in a GVL's
+/// declaration, so anything else there is malformed too.
+fn global_variable_list(
+    object: &roxmltree::Node,
+    library: Library,
+    file_id: &FileId,
+) -> Result<Library, Diagnostic> {
+    let name = object.attribute_node("Name").ok_or_else(|| {
+        Diagnostic::problem(
+            Problem::TwinCatMalformed,
+            Label::file(
+                file_id.clone(),
+                "GVL element is missing required 'Name' attribute".to_string(),
+            ),
+        )
+    })?;
+    let range = name.range_value();
+    let name = Id::from(name.value()).with_position(SourceSpan {
+        start: range.start,
+        end: range.end,
+        file_id: file_id.clone(),
+    });
+
+    let mut variables = Vec::new();
+    for element in library.elements {
+        match element {
+            LibraryElementKind::GlobalVarDeclarations(decls) => variables.extend(decls),
+            _ => {
+                return Err(Diagnostic::problem(
+                    Problem::TwinCatMalformed,
+                    Label::file(
+                        file_id.clone(),
+                        "GVL declaration may contain only VAR_GLOBAL blocks".to_string(),
+                    ),
+                ));
+            }
+        }
+    }
+
+    Ok(Library {
+        elements: vec![LibraryElementKind::GlobalVariableList(GlobalVariableList {
+            name,
+            variables,
+        })],
+    })
 }
 
 /// Adjust a diagnostic's source positions from concatenated-text-relative
@@ -422,10 +470,9 @@ enum MemberForm {
 /// `<Implementation><ST>` with the body. Only the closing `END_METHOD` is
 /// implicit in the XML structure and has to be reconstructed.
 ///
-/// Only function block and interface members are appended. The member rules
-/// are reachable only from `function_block_declaration` and
-/// `interface_declaration`, so a member of a `PROGRAM` or a `FUNCTION` has
-/// nowhere to go in the grammar and is still dropped.
+/// Only function block, program and interface members are appended. The
+/// member rules are not reachable from `function_declaration`, so a member
+/// of a `FUNCTION` has nowhere to go in the grammar and is still dropped.
 fn append_members(
     builder: &mut CombinedText,
     pou: &roxmltree::Node,
@@ -627,4 +674,10 @@ mod property_tests;
 mod interface_tests;
 
 #[cfg(test)]
+mod gvl_tests;
+
+#[cfg(test)]
 mod member_order_tests;
+
+#[cfg(test)]
+mod program_member_tests;

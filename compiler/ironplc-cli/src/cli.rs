@@ -124,6 +124,7 @@ fn declared_in(element: &LibraryElementKind) -> Option<FileId> {
         LibraryElementKind::ProgramDeclaration(decl) => decl.name.span(),
         LibraryElementKind::ConfigurationDeclaration(decl) => decl.name.span(),
         LibraryElementKind::GlobalVarDeclarations(decls) => decls.first()?.span(),
+        LibraryElementKind::GlobalVariableList(list) => list.name.span(),
         LibraryElementKind::InterfaceDeclaration(decl) => decl.name.span(),
     };
     Some(span.file_id)
@@ -536,6 +537,9 @@ fn diagnostic(problem: Problem, path: &Path, message: String) -> Vec<Diagnostic>
         Label::file(FileId::from_path(path), message),
     )]
 }
+
+#[cfg(test)]
+mod xml_member_tests;
 
 #[cfg(test)]
 mod tests {

@@ -18,6 +18,7 @@ use crate::type_id::TypeId;
 use crate::visitor::Visitor;
 
 pub use crate::direct_address::{AddressAssignment, LocationPrefix, SizePrefix};
+pub use crate::global_variable_list::GlobalVariableList;
 pub use crate::oop::*;
 
 /// Container for elementary constants.
@@ -3060,6 +3061,10 @@ pub enum LibraryElementKind {
     /// CONFIGURATION/RESOURCE blocks. This variant enables the common
     /// extension of declaring globals at the top level.
     GlobalVarDeclarations(Vec<VarDecl>),
+    /// A named global variable list (extension): the `VAR_GLOBAL` blocks
+    /// of a TwinCAT `.TcGVL` object, reached through the list's name. See
+    /// [`GlobalVariableList`].
+    GlobalVariableList(GlobalVariableList),
     /// `INTERFACE ... END_INTERFACE` (extension). See
     /// `InterfaceDeclaration`.
     InterfaceDeclaration(InterfaceDeclaration),
@@ -3207,6 +3212,14 @@ pub struct ProgramDeclaration {
     pub variables: Vec<VarDecl>,
     pub access_variables: Vec<ProgramAccessDecl>,
     pub body: FunctionBlockBodyKind,
+    /// `METHOD ... END_METHOD` blocks declared on this program, which
+    /// `--allow-program-methods` accepts (CODESYS, TwinCAT and RuSTy allow
+    /// them; IEC 61131-3 does not). Empty for an ordinary program, as on
+    /// [`FunctionBlockDeclaration::methods`].
+    pub methods: Vec<MethodDeclaration>,
+    /// `PROPERTY` declarations on this program, under the same flag as
+    /// `methods`. See [`PropertyDeclaration`].
+    pub properties: Vec<PropertyDeclaration>,
 }
 
 impl HasVariables for ProgramDeclaration {

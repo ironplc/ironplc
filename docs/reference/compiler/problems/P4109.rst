@@ -1,0 +1,107 @@
+=====
+P4109
+=====
+
+.. problem-summary:: P4109
+
+This error occurs when a structure initializer, such as ``(speed := 100)``,
+names a field that the type it initializes does not have.
+
+A structure initializer gives starting values to fields by name. The fields
+of a structure are the ones its ``STRUCT`` declares. The fields of a function
+block instance are the block's ``VAR_INPUT``, ``VAR_OUTPUT``, ``VAR_IN_OUT``
+and ``VAR`` variables, including those it inherits through ``EXTENDS``. Every
+name in the initializer must be one of them, wherever the initializer
+appears: on a variable, as the default of a structure field or of a structure
+type, as an element of an array of structures, or inside another structure
+initializer.
+
+Example
+-------
+
+The following code will generate error P4109:
+
+.. playground::
+
+   TYPE
+     Motor : STRUCT
+       speed : INT;
+       running : BOOL;
+     END_STRUCT;
+   END_TYPE
+
+   PROGRAM main
+     VAR
+       pump : Motor := (sped := 100);  (* Error: Motor has no field sped *)
+     END_VAR
+   END_PROGRAM
+
+The structure ``Motor`` has the fields ``speed`` and ``running``, so ``sped``
+names nothing. When the name is close to a field's name, the compiler suggests
+that field.
+
+To fix this error, name a field the type declares:
+
+.. playground::
+
+   TYPE
+     Motor : STRUCT
+       speed : INT;
+       running : BOOL;
+     END_STRUCT;
+   END_TYPE
+
+   PROGRAM main
+     VAR
+       pump : Motor := (speed := 100);
+     END_VAR
+   END_PROGRAM
+
+Elements of an Array of Structures
+----------------------------------
+
+Each element of an array of structures that the initializer gives in
+parentheses is a structure initializer for one element, and names fields of
+the element type. The following code generates error P4109 because the
+second element names ``rpm``, which ``Motor`` does not have:
+
+.. playground::
+
+   TYPE
+     Motor : STRUCT
+       speed : INT;
+       running : BOOL;
+     END_STRUCT;
+   END_TYPE
+
+   PROGRAM main
+     VAR
+       pumps : ARRAY [1..2] OF Motor := [(speed := 100), (rpm := 50)];  (* Error *)
+     END_VAR
+   END_PROGRAM
+
+To fix this error, name a field of the element type in every element:
+
+.. playground::
+
+   TYPE
+     Motor : STRUCT
+       speed : INT;
+       running : BOOL;
+     END_STRUCT;
+   END_TYPE
+
+   PROGRAM main
+     VAR
+       pumps : ARRAY [1..2] OF Motor := [(speed := 100), (speed := 50)];
+     END_VAR
+   END_PROGRAM
+
+See Also
+--------
+
+- :doc:`/reference/language/data-types/derived/structure-types` — declaring the fields of a structure
+- :doc:`/reference/language/data-types/derived/array-types` — initializing an array of structures
+- :doc:`/reference/language/variables/initial-values` — initial values of variables
+- :doc:`P4084` — a field selection, such as ``pump.sped``, that names no field
+- :doc:`P4022` — an initializer whose value does not fit the declared type

@@ -12,6 +12,7 @@ pub mod diagnostic;
 pub mod direct_address;
 pub mod extension;
 pub mod fold;
+pub mod global_variable_list;
 pub mod member_qualifier;
 pub mod oop;
 pub mod scope;

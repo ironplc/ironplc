@@ -349,6 +349,7 @@ fn configuration_mut(library: &mut Library) -> &mut ConfigurationDeclaration {
             | LibraryElementKind::FunctionBlockDeclaration(_)
             | LibraryElementKind::ProgramDeclaration(_)
             | LibraryElementKind::GlobalVarDeclarations(_)
+            | LibraryElementKind::GlobalVariableList(_)
             | LibraryElementKind::InterfaceDeclaration(_) => None,
         })
         .unwrap()
@@ -640,6 +641,7 @@ fn resolve_with_declarations_when_library_then_declarations_are_its_own() {
             | LibraryElementKind::FunctionBlockDeclaration(_)
             | LibraryElementKind::ConfigurationDeclaration(_)
             | LibraryElementKind::GlobalVarDeclarations(_)
+            | LibraryElementKind::GlobalVariableList(_)
             | LibraryElementKind::InterfaceDeclaration(_) => panic!("not a program"),
         }
     ));

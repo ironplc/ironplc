@@ -227,7 +227,8 @@ impl<'a> LibraryRenderer<'a> {
         Ok(())
     }
 
-    /// Writes the `VAR_GLOBAL` block of a `CONFIGURATION` or a `RESOURCE`.
+    /// Writes the `VAR_GLOBAL` block of a `CONFIGURATION`, a `RESOURCE` or a
+    /// named global variable list.
     ///
     /// The grammar allows one block there, and the parser copies the block's
     /// qualifier onto each declaration, so parsed text renders as one block.
@@ -1332,6 +1333,18 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    /// A named global variable list renders as its `VAR_GLOBAL` blocks.
+    /// Structured Text has no place for the list's name (TwinCAT keeps it in
+    /// the XML), so a comment gives it.
+    fn visit_global_variable_list(
+        &mut self,
+        node: &GlobalVariableList,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&format!("(* global variable list {} *)", node.name));
+        self.newline();
+        self.write_global_var_blocks(&node.variables)
+    }
+
     // 2.5.3
     fn visit_program_declaration(
         &mut self,
@@ -1347,6 +1360,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         for var in node.access_variables.iter() {
             self.visit_program_access_decl(var)?;
+        }
+
+        // As in a function block, members go before the body.
+        for method in node.methods.iter() {
+            self.visit_method_declaration(method)?;
+        }
+
+        for property in node.properties.iter() {
+            self.visit_property_declaration(property)?;
         }
 
         node.body.recurse_visit(self)?;

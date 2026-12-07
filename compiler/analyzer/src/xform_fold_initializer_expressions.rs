@@ -45,6 +45,15 @@
 //! not reduce. A longer expression has no declared type to check and is
 //! accepted on its value alone, as before.
 //!
+//! A constant a named global variable list declares (a TwinCAT `.TcGVL`)
+//! is reached through the list's name: `GVL.cLimit` names it, and is a
+//! named constant like `C` in everything above. A variable that a POU
+//! declares with the list's name hides the list inside that POU. The bare
+//! name (`cLimit`) does not reach the constant yet, although TwinCAT
+//! resolves it for a list that is not `{attribute 'qualified_only'}`: that
+//! needs the attribute, which IronPLC does not interpret yet
+//! (<https://github.com/ironplc/ironplc/issues/2718>).
+//!
 //! The same extension serves two more positions. A `TYPE` default
 //! (`TYPE MyInt : UDINT := C;`) is a `SimpleExpr` like a variable's and
 //! folds the same way. A string initializer (`s : STRING[20] := NAME;`) is
@@ -78,6 +87,8 @@ use ironplc_dsl::textual::*;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 
+use std::collections::HashMap;
+
 use crate::constant_folding::{fold_error_to_diagnostic, try_fold_binary, try_fold_unary};
 use crate::scoped_table::{ScopedTable, Value};
 use crate::type_compat::are_types_compatible;
@@ -92,6 +103,68 @@ struct NamedConstant {
 }
 
 impl Value for NamedConstant {}
+
+/// A variable a declaration the traversal is inside declares, constant or
+/// not.
+#[derive(Debug)]
+struct Declared;
+
+impl Value for Declared {}
+
+/// The constants an initializer can name: those reached by a bare name, in
+/// the scopes the traversal is inside, and those a named global variable
+/// list declares, reached through the list's name.
+struct KnownConstants {
+    scoped: ScopedTable<'static, Id, NamedConstant>,
+    /// By list name, then by the constant's name in the list.
+    in_lists: HashMap<Id, ScopedTable<'static, Id, NamedConstant>>,
+    /// Every variable the scopes the traversal is inside declare. A
+    /// variable with a list's name hides the list there: `GVL.cLimit` is
+    /// then the variable's field, which is no constant.
+    declared: ScopedTable<'static, Id, Declared>,
+}
+
+impl KnownConstants {
+    /// Opens the scope of a declaration whose variables are `variables`.
+    fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) {
+        self.scoped.enter();
+        self.declared.enter();
+        for decl in variables {
+            if let Some(name) = decl.identifier.symbolic_id() {
+                self.declared.try_add(name, Declared);
+            }
+            register_constants(&mut self.scoped, [decl]);
+        }
+    }
+
+    fn exit(&mut self) {
+        self.scoped.exit();
+        self.declared.exit();
+    }
+
+    /// The constant that `kind` names, when it is exactly a reference to a
+    /// known one: a bare name (`C`), or a name reached through a global
+    /// variable list (`GVL.C`).
+    fn referenced_by(&self, kind: &ExprKind) -> Option<&NamedConstant> {
+        match kind {
+            ExprKind::LateBound(late_bound) => self.scoped.find(&late_bound.value),
+            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
+                self.scoped.find(&named.name)
+            }
+            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Structured(
+                structured,
+            ))) => match structured.record.as_ref() {
+                SymbolicVariableKind::Named(list) if self.declared.find(&list.name).is_none() => {
+                    self.in_lists
+                        .get(&list.name)
+                        .and_then(|constants| constants.find(&structured.field))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
 
 pub fn apply(
     lib: Library,
@@ -122,7 +195,7 @@ pub fn apply(
 }
 
 /// Scan the library for top-level (`VAR_GLOBAL`) constant declarations with
-/// literal values.
+/// literal values, and for those of each named global variable list.
 ///
 /// Deliberately narrowed to true globals only -- `CONFIGURATION`/`RESOURCE`
 /// global vars are scoped to their own configuration or resource (not
@@ -130,12 +203,29 @@ pub fn apply(
 /// does not yet model. Handling those "half global" vars correctly is
 /// left for a follow-up rather than treating them as unconditionally
 /// global here.
-fn collect_constants(lib: &Library) -> ScopedTable<'static, Id, NamedConstant> {
-    let mut constants = ScopedTable::new();
+///
+/// A list declared twice under one name keeps the constants of both, the
+/// first value winning, as for a repeated top-level constant.
+fn collect_constants(lib: &Library) -> KnownConstants {
+    let mut constants = KnownConstants {
+        scoped: ScopedTable::new(),
+        in_lists: HashMap::new(),
+        declared: ScopedTable::new(),
+    };
 
     for element in &lib.elements {
-        if let LibraryElementKind::GlobalVarDeclarations(decls) = element {
-            register_constants(&mut constants, decls);
+        match element {
+            LibraryElementKind::GlobalVarDeclarations(decls) => {
+                register_constants(&mut constants.scoped, decls);
+            }
+            LibraryElementKind::GlobalVariableList(list) => {
+                let in_list = constants
+                    .in_lists
+                    .entry(list.name.clone())
+                    .or_insert_with(ScopedTable::new);
+                register_constants(in_list, &list.variables);
+            }
+            _ => {}
         }
     }
 
@@ -210,10 +300,7 @@ fn register_constants<'a>(
 /// by zero, overflow) -- distinct from simply not folding, which leaves
 /// the node as an unfolded `BinaryOp`/`UnaryOp` for `normalize` to report
 /// as "not a constant expression".
-fn substitute_and_fold(
-    expr: Expr,
-    constants: &mut ScopedTable<Id, NamedConstant>,
-) -> Result<Expr, Diagnostic> {
+fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, Diagnostic> {
     let span = expr.span();
     let kind = match expr.kind {
         ExprKind::BinaryOp(binary) => {
@@ -239,20 +326,16 @@ fn substitute_and_fold(
         ExprKind::Deref(inner) => {
             ExprKind::Deref(Box::new(substitute_and_fold(*inner, constants)?))
         }
-        ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
-            match constants.find(&named.name) {
+        // A `LateBound` name is usually already resolved to `Variable` by
+        // xform_resolve_late_bound_expr_kind (which runs before this pass
+        // in the normal pipeline), but is handled here too so this pass does
+        // not depend on that ordering.
+        reference @ (ExprKind::Variable(_) | ExprKind::LateBound(_)) => {
+            match constants.referenced_by(&reference) {
                 Some(constant) => ExprKind::Const(constant.value.clone().with_span(span)),
-                None => ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))),
+                None => reference,
             }
         }
-        // Usually already resolved to `Variable` by
-        // xform_resolve_late_bound_expr_kind (which runs before this pass
-        // in the normal pipeline), but handled here too so this pass does
-        // not depend on that ordering.
-        ExprKind::LateBound(late_bound) => match constants.find(&late_bound.value) {
-            Some(constant) => ExprKind::Const(constant.value.clone().with_span(span)),
-            None => ExprKind::LateBound(late_bound),
-        },
         other => other,
     };
 
@@ -264,7 +347,7 @@ fn substitute_and_fold(
 }
 
 struct InitializerFolder<'a> {
-    constants: ScopedTable<'static, Id, NamedConstant>,
+    constants: KnownConstants,
     types: &'a TypeEnvironment,
     options: &'a CompilerOptions,
     diagnostics: Vec<Diagnostic>,
@@ -272,17 +355,10 @@ struct InitializerFolder<'a> {
 
 impl InitializerFolder<'_> {
     /// The declared type of the constant that `e` names, when `e` is exactly
-    /// one name (`C`, not `C + 1`) and that name is a known constant.
+    /// one reference (`C` or `GVL.C`, not `C + 1`) to a known constant.
     fn named_constant_type(&self, e: &Expr) -> Option<&TypeName> {
-        let name = match &e.kind {
-            ExprKind::LateBound(late_bound) => &late_bound.value,
-            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
-                &named.name
-            }
-            _ => return None,
-        };
         self.constants
-            .find(name)
+            .referenced_by(&e.kind)
             .map(|constant| &constant.type_name)
     }
 
@@ -324,7 +400,7 @@ impl InitializerFolder<'_> {
             // cascade on `VAR CONSTANT` declarations, which would otherwise
             // be diagnosed as *uninitialized* when they plainly carry an
             // initializer.
-            return match substitute_and_fold(initial_value, &mut self.constants) {
+            return match substitute_and_fold(initial_value, &self.constants) {
                 Ok(folded) => match folded.kind {
                     ExprKind::Const(c) => Some(c),
                     _ => None,
@@ -353,7 +429,7 @@ impl InitializerFolder<'_> {
             return None;
         }
 
-        match substitute_and_fold(initial_value, &mut self.constants) {
+        match substitute_and_fold(initial_value, &self.constants) {
             Ok(folded) => match folded.kind {
                 ExprKind::Const(c) => Some(c),
                 _ => {
@@ -431,31 +507,29 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
         }
     }
 
-    /// Opens the scope of a declaration and registers the constants it
+    /// Opens the scope of a declaration and registers the variables it
     /// declares, so that a `VAR CONSTANT` is visible to initializers
-    /// within the declaration and to nothing outside it.
+    /// within the declaration and to nothing outside it, and a variable
+    /// with a list's name hides the list there.
     ///
-    /// The match is exhaustive because every kind registers the same
-    /// thing: should a new kind of scope not want its constants
-    /// registered, that has to be said here rather than inferred from an
-    /// absent arm.
+    /// The match is exhaustive so that a kind of scope that does not
+    /// register its variables says so here, rather than being inferred
+    /// from an absent arm.
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Diagnostic> {
-        self.constants.enter();
+        let constants = &mut self.constants;
 
         match node {
-            ScopeNode::Function(node) => register_constants(&mut self.constants, &node.variables),
-            ScopeNode::FunctionBlock(node) => {
-                register_constants(&mut self.constants, &node.variables)
-            }
-            ScopeNode::Program(node) => register_constants(&mut self.constants, &node.variables),
-            ScopeNode::Method(node) => {
-                register_constants(&mut self.constants, node.all_variables())
-            }
-            ScopeNode::MethodPrototype(node) => {
-                register_constants(&mut self.constants, &node.variables)
-            }
+            ScopeNode::Function(node) => constants.enter(&node.variables),
+            ScopeNode::FunctionBlock(node) => constants.enter(&node.variables),
+            ScopeNode::Program(node) => constants.enter(&node.variables),
+            ScopeNode::Method(node) => constants.enter(node.all_variables()),
+            ScopeNode::MethodPrototype(node) => constants.enter(&node.variables),
             // An interface declares no variables of its own.
-            ScopeNode::Interface(_) => {}
+            ScopeNode::Interface(_) => constants.enter([]),
+            // A global variable list's constants are reached through the
+            // list's name, from inside the list too. None is visible by its
+            // bare name yet (see the module documentation).
+            ScopeNode::GlobalVariableList(_) => constants.enter([]),
         }
 
         Ok(())
@@ -468,6 +542,9 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
 
 #[cfg(test)]
 mod named_constant_tests;
+
+#[cfg(test)]
+mod global_variable_list_tests;
 
 #[cfg(test)]
 mod tests {
@@ -501,6 +578,7 @@ mod tests {
                 LibraryElementKind::FunctionDeclaration(f) => &f.variables,
                 LibraryElementKind::ProgramDeclaration(p) => &p.variables,
                 LibraryElementKind::GlobalVarDeclarations(decls) => decls,
+                LibraryElementKind::GlobalVariableList(list) => &list.variables,
                 _ => continue,
             };
             for var in vars {
