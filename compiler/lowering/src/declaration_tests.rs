@@ -1,6 +1,7 @@
 //! Tests of what lowering keeps of each declaration: the section of a
-//! variable, and the direct address and retention of a variable or field
-//! (REQ-LOW-lowering-006, REQ-LOW-lowering-023, REQ-LOW-lowering-024).
+//! variable, and the direct address, the retention and whether it is
+//! `CONSTANT` of a variable or field (REQ-LOW-lowering-006,
+//! REQ-LOW-lowering-023, REQ-LOW-lowering-024, REQ-LOW-lowering-214).
 
 use ironplc_ir::lowered::{
     AddressArea, AddressSize, DirectAddress, Field, Retention, Section, TypeKind,
@@ -212,4 +213,100 @@ fn lower_statement_when_block_io_persistent_then_block_field_is_persistent() {
             "{name}"
         );
     }
+}
+
+/// Whether the variable `name` lowering allocated is `CONSTANT`.
+fn variable_is_constant(outcome: &Outcome, name: &str) -> bool {
+    outcome
+        .variables
+        .iter()
+        .find(|variable| variable.name().to_string() == name)
+        .expect("lowering allocated the variable")
+        .is_constant()
+}
+
+/// REQ-LOW-lowering-214: a global is `CONSTANT` when its declaration is, or
+/// when the analyzer inferred it to be because nothing writes it; a global
+/// the program writes is not.
+#[test]
+fn lower_statement_when_global_declared_or_inferred_constant_then_global_is_constant() {
+    let outcome = lower(
+        "CONFIGURATION config
+           VAR_GLOBAL CONSTANT declared : DINT := 1; END_VAR
+           RESOURCE res ON PLC
+             VAR_GLOBAL inferred : DINT := 2; written : DINT := 3; END_VAR
+             PROGRAM inst : main;
+           END_RESOURCE
+         END_CONFIGURATION
+         PROGRAM main
+         VAR_EXTERNAL CONSTANT declared : DINT; END_VAR
+         VAR_EXTERNAL inferred : DINT; written : DINT; END_VAR
+            written := declared + inferred;
+         END_PROGRAM",
+        "main",
+    );
+
+    assert!(variable_is_constant(&outcome, "declared"));
+    assert!(variable_is_constant(&outcome, "inferred"));
+    assert!(!variable_is_constant(&outcome, "written"));
+}
+
+/// REQ-LOW-lowering-214: a function's variable is `CONSTANT` when declared
+/// so or inferred to be; an input is never inferred.
+#[test]
+fn lower_statement_when_function_variable_constant_then_variable_is_constant() {
+    let outcome = lower(
+        "FUNCTION F : DINT
+         VAR_INPUT a : DINT := 4; END_VAR
+         VAR CONSTANT declared : DINT := 1; END_VAR
+         VAR inferred : DINT := 2; written : DINT := 3; END_VAR
+            written := a + declared + inferred;
+            F := written;
+         END_FUNCTION",
+        "F",
+    );
+
+    assert!(variable_is_constant(&outcome, "declared"));
+    assert!(variable_is_constant(&outcome, "inferred"));
+    assert!(!variable_is_constant(&outcome, "written"));
+    assert!(!variable_is_constant(&outcome, "a"));
+}
+
+/// REQ-LOW-lowering-214: a program's variable, a field of its instance, is
+/// `CONSTANT` when declared so or inferred to be.
+#[test]
+fn lower_statement_when_program_variable_constant_then_field_is_constant() {
+    let outcome = lower(
+        "PROGRAM main
+         VAR CONSTANT declared : DINT := 1; END_VAR
+         VAR inferred : DINT := 2; written : DINT := 3; END_VAR
+            written := declared + inferred;
+         END_PROGRAM",
+        "main",
+    );
+
+    assert!(instance_field(&outcome, "declared").constant);
+    assert!(instance_field(&outcome, "inferred").constant);
+    assert!(!instance_field(&outcome, "written").constant);
+}
+
+/// REQ-LOW-lowering-214: a function block's variable, a field of its type,
+/// is `CONSTANT` when declared so or inferred to be; an input is never
+/// inferred.
+#[test]
+fn lower_statement_when_block_variable_constant_then_block_field_is_constant() {
+    let outcome = lower(
+        "FUNCTION_BLOCK Counter
+         VAR_INPUT delta : DINT := 1; END_VAR
+         VAR CONSTANT declared : DINT := 1; END_VAR
+         VAR inferred : DINT := 2; written : DINT := 3; END_VAR
+            written := written + delta + declared + inferred;
+         END_FUNCTION_BLOCK",
+        "Counter",
+    );
+
+    assert!(instance_field(&outcome, "declared").constant);
+    assert!(instance_field(&outcome, "inferred").constant);
+    assert!(!instance_field(&outcome, "written").constant);
+    assert!(!instance_field(&outcome, "delta").constant);
 }

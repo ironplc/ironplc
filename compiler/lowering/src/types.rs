@@ -5,9 +5,10 @@
 //! language defines (REQ-LOW-lowering-027) and numbers its types itself.
 
 use ironplc_analyzer::semantic_type::{ByteSized, FunctionBlockVarType, SemanticType};
+use ironplc_analyzer::symbol_environment::{ScopeKind, ScopePath};
 use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH};
-use ironplc_dsl::common::TypeName;
-use ironplc_dsl::core::{Located, SourceSpan};
+use ironplc_dsl::common::{DeclarationQualifier, TypeName};
+use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::type_id::TypeId as AnalyzerTypeId;
 use ironplc_ir::execution::DebugName;
@@ -183,7 +184,7 @@ impl Lowering<'_> {
                 fields: self.fields(id, fields.iter().map(|f| (&f.name, None)))?,
             },
             SemanticType::FunctionBlock { name } => {
-                let fields = self.block_fields(id)?;
+                let fields = self.block_fields(id, name)?;
                 let base = self.base(id, &fields)?;
                 TypeKind::FunctionBlock {
                     fields,
@@ -258,14 +259,19 @@ impl Lowering<'_> {
     /// The fields of the function block `block`, a block the library
     /// declares and a standard block alike: one for each variable the type
     /// environment records for it, in the order the block declares them, as
-    /// a program's are (REQ-LOW-lowering-170).
-    fn block_fields(&mut self, block: AnalyzerTypeId) -> Lowered<Vec<Field>> {
-        let recorded = self
-            .analysis
-            .context()
+    /// a program's are (REQ-LOW-lowering-170). `name` is the block's name.
+    fn block_fields(&mut self, block: AnalyzerTypeId, name: &str) -> Lowered<Vec<Field>> {
+        let context = self.analysis.context();
+        let recorded = context
             .types()
             .block_fields(block)
             .ok_or(Unlowered::NotYet)?;
+        // The variables the block's own scope declares: the type
+        // environment keeps a field's qualifier as written, and the symbol
+        // environment records which fields were inferred to be `CONSTANT`
+        // as well (REQ-CVI-analyzer-062). A standard block has none.
+        let scope = ScopeKind::Named(ScopePath::new(vec![Id::from(name)]));
+        let in_scope = context.symbols().get_variables_in_scope(&scope);
         let mut fields = Vec::with_capacity(recorded.len());
         for field in recorded {
             let field_type = field.field_type.ok_or(Unlowered::NotYet)?;
@@ -277,7 +283,11 @@ impl Lowering<'_> {
                 ty,
             );
             let location = field.address.as_ref().map(direct_address);
-            fields.push(declared.declared(location, retention(&field.qualifier)));
+            let constant = field.qualifier == DeclarationQualifier::Constant
+                || in_scope.iter().any(|(variable, info)| {
+                    **variable == field.name && info.is_constant_after_inference()
+                });
+            fields.push(declared.declared(location, retention(&field.qualifier), constant));
         }
         Ok(fields)
     }

@@ -1,7 +1,8 @@
 //! The debug section's entry of each variable (`VAR_NAME`), of each
-//! string a global or the program declares (`STRING_LAYOUT`) and of each
-//! enumeration type (`ENUM_DEF`), from the lowered program; and adding them
-//! to the container.
+//! string a global or the program declares (`STRING_LAYOUT`), of each
+//! enumeration type (`ENUM_DEF`) and of each global or program variable that
+//! nothing outside the program may write (`READ_ONLY_VAR`), from the lowered
+//! program; and adding them to the container.
 //!
 //! A variable gets its debug type two ways:
 //!
@@ -15,7 +16,8 @@
 //!   analyzer resolves the declaration to.
 
 use ironplc_container::debug_section::{
-    function_id, iec_type_tag, var_section, EnumDefEntry, StringLayoutEntry, VarNameEntry,
+    function_id, iec_type_tag, read_only_reason, var_section, EnumDefEntry, ReadOnlyVarEntry,
+    StringLayoutEntry, VarNameEntry,
 };
 use ironplc_container::{ContainerBuilder, FunctionId, VarIndex};
 use ironplc_ir::lowered::{
@@ -25,13 +27,14 @@ use ironplc_ir::Id;
 
 use crate::compile::StringVarInfo;
 
-/// The debug entries the layout records: the variables' and the strings'
-/// in the walk's order, and the enumeration types'.
+/// The debug entries the layout records: the variables', the strings' and
+/// the read-only variables' in the walk's order, and the enumeration types'.
 #[derive(Default)]
 pub(crate) struct DebugVars {
     var_names: Vec<VarNameEntry>,
     string_layouts: Vec<StringLayoutEntry>,
     enum_defs: Vec<EnumDefEntry>,
+    read_only_vars: Vec<ReadOnlyVarEntry>,
 }
 
 impl DebugVars {
@@ -46,7 +49,9 @@ impl DebugVars {
         for entry in self.enum_defs {
             builder = builder.add_enum_def(entry);
         }
-        builder
+        // Even with no entries, so that the container says no variable is
+        // read-only rather than nothing about them (REQ-VA-codegen-010).
+        builder.read_only_vars(self.read_only_vars)
     }
 
     /// Records the `ENUM_DEF` entries: one for each enumeration type of
@@ -102,8 +107,19 @@ impl DebugVars {
         }
     }
 
+    /// Records that the global or the program's variable in the slot
+    /// `var_index` is `CONSTANT`, so nothing outside the program may write
+    /// it (REQ-VA-codegen-011).
+    pub(super) fn constant(&mut self, var_index: VarIndex) {
+        self.read_only_vars.push(ReadOnlyVarEntry {
+            var_index,
+            reason: read_only_reason::CONSTANT,
+        });
+    }
+
     /// Records the compiler-provided global `name` of the type `ty`, in the
-    /// slot `var_index`.
+    /// slot `var_index`, which the VM maintains, so nothing outside the
+    /// program may write it (REQ-VA-codegen-012).
     pub(super) fn system(&mut self, types: &TypeTable, var_index: VarIndex, name: &Id, ty: TypeId) {
         let (iec_type_tag, type_name) = named(types, ty);
         self.push(
@@ -114,6 +130,10 @@ impl DebugVars {
             iec_type_tag,
             type_name,
         );
+        self.read_only_vars.push(ReadOnlyVarEntry {
+            var_index,
+            reason: read_only_reason::MAINTAINED_BY_VM,
+        });
     }
 
     /// Records the variable `name` of the function or function block

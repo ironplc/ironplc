@@ -13,6 +13,7 @@ const TAG_FUNC_NAME: u16 = 3;
 const TAG_STRING_LAYOUT: u16 = 4;
 const TAG_SOURCE_FILE: u16 = 6;
 const TAG_ENUM_DEF: u16 = 9;
+const TAG_READ_ONLY_VAR: u16 = 11;
 
 /// Size of each StringLayoutEntry on disk: var_index(2) + data_offset(4) + max_length(2) = 8 bytes.
 const STRING_LAYOUT_ENTRY_SIZE: usize = 8;
@@ -20,6 +21,10 @@ const STRING_LAYOUT_ENTRY_SIZE: usize = 8;
 /// Size of each LineMapEntry on disk: function_id(2) + bytecode_offset(2)
 /// + file_id(2) + source_line(2) + source_column(2) = 10 bytes.
 const LINE_MAP_ENTRY_SIZE: usize = 10;
+
+/// Size of each ReadOnlyVarEntry on disk: var_index(2) + reason(1)
+/// + reserved(1) = 4 bytes.
+const READ_ONLY_VAR_ENTRY_SIZE: usize = 4;
 
 /// BLAKE3 digest size in bytes (32, default output length).
 pub const SOURCE_FILE_HASH_LEN: usize = 32;
@@ -177,6 +182,27 @@ pub struct EnumDefEntry {
     pub values: Vec<String>,
 }
 
+/// Why a variable is read-only (debug section Tag 11). A reader treats a
+/// reason it does not know as read-only (REQ-VA-container-015).
+pub mod read_only_reason {
+    /// The variable is `CONSTANT`, declared or inferred.
+    pub const CONSTANT: u8 = 0;
+    /// A global the VM maintains, such as `__SYSTEM_UP_TIME`, which it
+    /// overwrites before every scan.
+    pub const MAINTAINED_BY_VM: u8 = 1;
+}
+
+/// A variable that nothing outside the program may write (debug section
+/// Tag 11). See `specs/design/vm-variable-access.md` §3.1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadOnlyVarEntry {
+    /// A program variable or a global.
+    pub var_index: VarIndex,
+    /// Why it is read-only: one of [`read_only_reason`], or a reason a later
+    /// compiler records, which is read-only all the same.
+    pub reason: u8,
+}
+
 /// The debug section of a bytecode container.
 #[derive(Clone, Debug, Default)]
 pub struct DebugSection {
@@ -201,6 +227,11 @@ pub struct DebugSection {
     /// Enumeration type definitions (debug section Tag 9).
     /// Maps enum type names to their value names in ordinal order.
     pub enum_defs: Vec<EnumDefEntry>,
+    /// The variables nothing outside the program may write (debug section
+    /// Tag 11). `None` when the section has no Tag 11 payload: the compiler
+    /// recorded nothing, so no variable is known to be safe to write. That
+    /// is not the same as an empty table (REQ-VA-container-014).
+    pub read_only_vars: Option<Vec<ReadOnlyVarEntry>>,
 }
 
 /// Sorts a line map by `(function_id, bytecode_offset)` to satisfy the
@@ -242,7 +273,8 @@ impl DebugSection {
     }
 
     /// The sub-tables this section writes, in directory order, each with its
-    /// encoded payload. A sub-table with no entries is left out.
+    /// encoded payload. A sub-table with no entries is left out, except the
+    /// read-only variables', whose absence says that they are not known.
     ///
     /// This is the one place that lists the sub-tables a section writes, so
     /// the directory, the payloads and [`section_size`](Self::section_size)
@@ -272,6 +304,12 @@ impl DebugSection {
             (
                 TAG_ENUM_DEF,
                 encode_non_empty(&self.enum_defs, encode_enum_def_entry),
+            ),
+            (
+                TAG_READ_ONLY_VAR,
+                self.read_only_vars
+                    .as_deref()
+                    .map(|entries| encode_entries(entries, encode_read_only_var_entry)),
             ),
         ]
         .into_iter()
@@ -307,6 +345,9 @@ impl DebugSection {
                 }
                 TAG_SOURCE_FILE => section.source_files = read_entries(r, read_source_file_entry)?,
                 TAG_ENUM_DEF => section.enum_defs = read_entries(r, read_enum_def_entry)?,
+                TAG_READ_ONLY_VAR => {
+                    section.read_only_vars = Some(read_entries(r, read_read_only_var_entry)?)
+                }
                 _ => {
                     // Skip unknown tags by reading and discarding their payload.
                     let mut skip_buf = vec![0u8; *size as usize];
@@ -355,15 +396,18 @@ impl DebugSection {
 
 /// Encodes `entries` as a sub-table payload, or `None` when there are none.
 fn encode_non_empty<T>(entries: &[T], encode_entry: fn(&T, &mut Vec<u8>)) -> Option<Vec<u8>> {
-    if entries.is_empty() {
-        return None;
-    }
+    (!entries.is_empty()).then(|| encode_entries(entries, encode_entry))
+}
+
+/// Encodes `entries` as a sub-table payload: the entry count, then each
+/// entry.
+fn encode_entries<T>(entries: &[T], encode_entry: fn(&T, &mut Vec<u8>)) -> Vec<u8> {
     let mut payload = Vec::new();
     payload.extend_from_slice(&(entries.len() as u16).to_le_bytes());
     for entry in entries {
         encode_entry(entry, &mut payload);
     }
-    Some(payload)
+    payload
 }
 
 /// Reads a sub-table payload: the entry count, then each entry.
@@ -503,6 +547,22 @@ fn read_enum_def_entry(r: &mut impl Read) -> Result<EnumDefEntry, ContainerError
         values.push(read_short_string(r)?);
     }
     Ok(EnumDefEntry { type_name, values })
+}
+
+fn encode_read_only_var_entry(entry: &ReadOnlyVarEntry, out: &mut Vec<u8>) {
+    out.extend_from_slice(&entry.var_index.to_le_bytes());
+    out.push(entry.reason);
+    out.push(0); // reserved
+}
+
+fn read_read_only_var_entry(r: &mut impl Read) -> Result<ReadOnlyVarEntry, ContainerError> {
+    let mut entry_buf = [0u8; READ_ONLY_VAR_ENTRY_SIZE];
+    r.read_exact(&mut entry_buf)?;
+    // entry_buf[3] is reserved
+    Ok(ReadOnlyVarEntry {
+        var_index: VarIndex::new(u16::from_le_bytes([entry_buf[0], entry_buf[1]])),
+        reason: entry_buf[2],
+    })
 }
 
 #[cfg(test)]

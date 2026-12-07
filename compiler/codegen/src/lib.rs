@@ -80,3 +80,5 @@ mod spec_conformance_container_format;
 mod spec_conformance_inline_enumeration;
 #[cfg(test)]
 mod spec_conformance_keyword_function_forms;
+#[cfg(test)]
+mod spec_conformance_variable_access;

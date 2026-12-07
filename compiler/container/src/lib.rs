@@ -105,8 +105,8 @@ pub use debug_format::{
 };
 #[cfg(feature = "std")]
 pub use debug_section::{
-    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, SourceFileEntry, StringLayoutEntry,
-    VarNameEntry, SOURCE_FILE_HASH_LEN,
+    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, ReadOnlyVarEntry, SourceFileEntry,
+    StringLayoutEntry, VarNameEntry, SOURCE_FILE_HASH_LEN,
 };
 #[cfg(feature = "std")]
 pub use task_table::{ProgramInstanceEntry, TaskEntry, TaskTable};
@@ -128,3 +128,5 @@ mod spec_requirements {
 mod spec_conformance;
 #[cfg(test)]
 mod spec_conformance_behavior_policies;
+#[cfg(test)]
+mod spec_conformance_variable_access;

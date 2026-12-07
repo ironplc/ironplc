@@ -33,5 +33,9 @@ fn main() {
         "initial-values.md",
         // Call binding (`REQ-CB-codegen-*`): lowering what a call reaches.
         "call-binding.md",
+        // Value-level variable access (`REQ-VA-codegen-*`): which variables
+        // the debug section records as read-only. The container and the VM
+        // own the rest of the document.
+        "vm-variable-access.md",
     ]);
 }
