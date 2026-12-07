@@ -14,7 +14,7 @@ use super::compile::{string_region_size, CompileContext};
 use super::compile_array_struct::{ElementStringField, StructArrayVarInfo};
 use super::compile_struct::StructVarInfo;
 use crate::emit::Emitter;
-use crate::layout::{elements, slots, string_shape};
+use crate::layout::{elements, slots, string_shape, ArrayShape};
 
 /// Sets up the storage the layout gives a structure variable, before `init`
 /// stores its fields' values (REQ-LOW-codegen-200): its data-region offset
@@ -91,8 +91,9 @@ fn string_headers(
                 let at = byte_offset(data_offset, slot, span)?;
                 emitter.emit_str_init(at, max_length, char_width);
             }
-            Some(TypeKind::Array { element, .. }) => {
-                if let Some(TypeKind::String(shape)) = types.kind(*element) {
+            Some(TypeKind::Array { .. }) => {
+                let element = ArrayShape::of(types, field.ty).map(|shape| shape.element);
+                if let Some(TypeKind::String(shape)) = element.and_then(|ty| types.kind(ty)) {
                     let (max_length, char_width) = string_shape(*shape).ok_or_else(unsupported)?;
                     let total_elements = elements(types, field.ty).ok_or_else(unsupported)?;
                     let stride = string_region_size(max_length, char_width);

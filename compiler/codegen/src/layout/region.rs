@@ -14,6 +14,7 @@ use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{Encoding, PouId, StringShape, TypeId, TypeKind, TypeTable};
 
 use super::pous::copy_slots;
+use super::shape::ArrayShape;
 use crate::compile::{string_region_size, FbFieldIndex, StringVarInfo};
 use crate::compile_call::standard_fb_layout;
 use crate::held_instances::HeldInstance;
@@ -80,10 +81,11 @@ impl<'a> Region<'a> {
                 self.structure(ty)?;
                 true
             }
-            TypeKind::Array { element, .. } => {
-                let elements = elements(types, ty)?;
-                let element_bytes = match types.kind(*element)? {
-                    TypeKind::Structure { .. } => slots(types, *element)?.checked_mul(8)?,
+            TypeKind::Array { .. } => {
+                let shape = ArrayShape::of(types, ty)?;
+                let elements = shape.elements()?;
+                let element_bytes = match types.kind(shape.element)? {
+                    TypeKind::Structure { .. } => slots(types, shape.element)?.checked_mul(8)?,
                     TypeKind::String(shape) => {
                         let (max_length, char_width) = string_shape(*shape)?;
                         string_region_size(max_length, char_width)
@@ -217,15 +219,10 @@ pub(crate) fn string_shape(shape: StringShape) -> Option<(u16, CharWidth)> {
     Some((u16::try_from(shape.capacity).ok()?, char_width))
 }
 
-/// How many elements an array of the type `ty` has, across its dimensions.
+/// How many elements an array of the type `ty` has, across the dimensions
+/// of the [shape](ArrayShape) it is laid out as.
 pub(crate) fn elements(types: &TypeTable, ty: TypeId) -> Option<u32> {
-    let TypeKind::Array { dimensions, .. } = types.kind(ty)? else {
-        return None;
-    };
-    dimensions.iter().try_fold(1_u32, |total, (lower, upper)| {
-        let size = (i64::from(*upper) - i64::from(*lower) + 1).max(0);
-        total.checked_mul(u32::try_from(size).ok()?)
-    })
+    ArrayShape::of(types, ty)?.elements()
 }
 
 /// How many 8-byte slots a value of the type `ty` takes in the data region,
@@ -246,8 +243,9 @@ pub(crate) fn slots(types: &TypeTable, ty: TypeId) -> Option<u32> {
         TypeKind::Structure { fields } => fields.iter().try_fold(0_u32, |total, field| {
             total.checked_add(slots(types, field.ty)?)
         }),
-        TypeKind::Array { element, .. } => {
-            elements(types, ty)?.checked_mul(slots(types, *element)?)
+        TypeKind::Array { .. } => {
+            let shape = ArrayShape::of(types, ty)?;
+            shape.elements()?.checked_mul(slots(types, shape.element)?)
         }
         TypeKind::String(shape) => {
             let (max_length, char_width) = string_shape(*shape)?;
