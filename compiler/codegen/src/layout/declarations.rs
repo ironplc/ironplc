@@ -221,6 +221,7 @@ impl Layout {
                         named_field(program_type, *idx, field),
                         field.ty,
                         field.section,
+                        field.constant,
                     )?;
                 }
                 Declaration::Variable(var) => {
@@ -519,13 +520,22 @@ impl Layout {
         let lowering = storage.region.lowering();
         let variable = lowering.variables().get(var)?;
         let (ty, section) = (variable.ty(), variable.section());
-        self.insert_named(scope, storage, named(lowering, var)?, ty, Some(section))
+        let constant = variable.is_constant();
+        self.insert_named(
+            scope,
+            storage,
+            named(lowering, var)?,
+            ty,
+            Some(section),
+            constant,
+        )
     }
 
     /// Records `name`, of the type `ty`, in `scope`, the globals' or the
     /// program's, at the next slot the globals and the program count, and
     /// its scratch slot after it if it takes one; and reserves its run of
-    /// the data region and its array descriptors, if it has any.
+    /// the data region and its array descriptors, if it has any. `constant`
+    /// is whether it is `CONSTANT`.
     fn insert_named(
         &mut self,
         scope: ScopeId,
@@ -533,6 +543,7 @@ impl Layout {
         name: Named,
         ty: TypeId,
         section: Option<Section>,
+        constant: bool,
     ) -> Option<()> {
         let types = storage.region.lowering().types();
         let run = storage.region.variable(ty)?;
@@ -547,6 +558,9 @@ impl Layout {
         let index = self.insert_counted(scope, name.stored, slot_type(types, ty));
         self.debug
             .declared(types, index, section, &name.name, ty, string.as_ref());
+        if constant {
+            self.debug.constant(index);
+        }
         if let (Some(TypeKind::FunctionBlock { .. }), Some(run)) = (types.kind(ty), run) {
             if let Some(instance) = storage.blocks.instance(ty, index, run)? {
                 self.fb_instances.insert(scope, name.stored, instance);
@@ -596,8 +610,9 @@ impl Layout {
 
     /// Adds the array descriptors of `stored`, of the type `ty`, in `scope`,
     /// which is where `placed` says, and records how it is reached: as a
-    /// structure or an array of structures, as an array, and through the
-    /// strings or the whole of what it refers to, of those it is.
+    /// structure or an array of structures, as an array, with its scratch
+    /// slot when it is an array of arrays, and through the strings or the
+    /// whole of what it refers to, of those it is.
     fn insert_storage(
         &mut self,
         storage: &mut Storage,
@@ -624,13 +639,11 @@ impl Layout {
                 self.struct_array_vars.insert(scope, stored, entry);
             }
         }
-        self.insert_reached(
-            scope,
-            stored,
-            reached.array,
-            reached.string_ref,
-            reached.region_ref,
-        );
+        let array = reached.array.map(|array| ArrayVarInfo {
+            scratch_var_index: scratch_index,
+            ..array
+        });
+        self.insert_reached(scope, stored, array, reached.string_ref, reached.region_ref);
         Some(())
     }
 
@@ -785,11 +798,16 @@ fn keeps_own(types: &TypeTable, section: Section, ty: TypeId) -> bool {
 }
 
 /// Whether a variable of the type `ty` takes a scratch slot: a structure
-/// with a field that is a structure or an array, or an array of structures,
-/// which a string access, or a copy into a field or an element, reaches
-/// through the scratch slot.
+/// with a field that is a structure or an array, an array of structures, or
+/// an array of arrays, which a string access, or a copy into a field, an
+/// element or an inner array, reaches through the scratch slot.
 fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
     match types.kind(ty) {
+        Some(TypeKind::Array { element, .. })
+            if matches!(types.kind(*element), Some(TypeKind::Array { .. })) =>
+        {
+            true
+        }
         Some(TypeKind::Structure { fields }) => fields.iter().any(|field| {
             matches!(
                 types.kind(field.ty),

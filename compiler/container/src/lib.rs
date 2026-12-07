@@ -105,8 +105,8 @@ pub use debug_format::{
 };
 #[cfg(feature = "std")]
 pub use debug_section::{
-    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, SourceFileEntry, StringLayoutEntry,
-    VarNameEntry, SOURCE_FILE_HASH_LEN,
+    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, ReadOnlyVarEntry, SourceFileEntry,
+    StringLayoutEntry, VarNameEntry, SOURCE_FILE_HASH_LEN,
 };
 #[cfg(feature = "std")]
 pub use task_table::{ProgramInstanceEntry, TaskEntry, TaskTable};
@@ -124,6 +124,8 @@ pub use verify_temp_bufs::{verify_temp_buffer_bound, TempBufferOverrun};
 mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
+#[cfg(test)]
+mod read_only_vars_tests;
 #[cfg(test)]
 mod spec_conformance;
 #[cfg(test)]

@@ -16,7 +16,8 @@ use super::compile_subscript::Subscript;
 use crate::body::slot_type;
 use crate::emit::Emitter;
 use crate::layout::ArrayShape;
-use ironplc_ir::lowered::{TypeKind, TypeTable};
+use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
+use std::collections::HashMap;
 
 /// Metadata for a single dimension of an array, used for index computation.
 #[allow(dead_code)]
@@ -48,6 +49,16 @@ pub(crate) struct ArrayVarInfo {
     /// data-region offset, and no region is allocated for it -- so it must
     /// never be used as the source or destination of a whole-value copy.
     pub is_ref: bool,
+    /// The lowered type of each element, as the array is laid out
+    /// ([`ArrayShape`]): the innermost element of an array of arrays.
+    pub element: TypeId,
+    /// The scratch slot of an array of arrays, which a copy into one of its
+    /// inner arrays names its destination by.
+    pub scratch_var_index: Option<VarIndex>,
+    /// The descriptor that sizes a whole value of each inner array of an
+    /// array of arrays, by its type, which a copy into or out of one is sized
+    /// by.
+    pub regions: HashMap<TypeId, u16>,
 }
 
 /// The resolved target of a variable access.

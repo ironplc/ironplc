@@ -6,8 +6,8 @@ use crate::code_section::{CodeSection, FuncEntry};
 use crate::constant_pool::{ConstEntry, ConstantPool};
 use crate::container::Container;
 use crate::debug_section::{
-    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, SourceFileEntry, StringLayoutEntry,
-    VarNameEntry,
+    DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, ReadOnlyVarEntry, SourceFileEntry,
+    StringLayoutEntry, VarNameEntry,
 };
 use crate::header::FileHeader;
 use crate::id_types::{FunctionId, InstanceId, TaskId, VarIndex};
@@ -45,6 +45,7 @@ pub struct ContainerBuilder {
     debug_string_layouts: Vec<StringLayoutEntry>,
     debug_source_files: Vec<SourceFileEntry>,
     debug_enum_defs: Vec<EnumDefEntry>,
+    debug_read_only_vars: Option<Vec<ReadOnlyVarEntry>>,
 }
 
 impl ContainerBuilder {
@@ -74,6 +75,7 @@ impl ContainerBuilder {
             debug_string_layouts: Vec::new(),
             debug_source_files: Vec::new(),
             debug_enum_defs: Vec::new(),
+            debug_read_only_vars: None,
         }
     }
 
@@ -252,6 +254,14 @@ impl ContainerBuilder {
         self
     }
 
+    /// Records `entries`, which may be none, as the variables nothing outside
+    /// the program may write (debug section Tag 11). A container built
+    /// without them records nothing of which variables are read-only.
+    pub fn read_only_vars(mut self, entries: Vec<ReadOnlyVarEntry>) -> Self {
+        self.debug_read_only_vars = Some(entries);
+        self
+    }
+
     /// Adds a STRING variable layout entry to the debug section.
     pub fn add_string_layout(mut self, entry: StringLayoutEntry) -> Self {
         self.debug_string_layouts.push(entry);
@@ -401,6 +411,7 @@ impl ContainerBuilder {
             && self.debug_string_layouts.is_empty()
             && self.debug_source_files.is_empty()
             && self.debug_enum_defs.is_empty()
+            && self.debug_read_only_vars.is_none()
         {
             None
         } else {
@@ -413,6 +424,7 @@ impl ContainerBuilder {
                 string_layouts: self.debug_string_layouts,
                 source_files: self.debug_source_files,
                 enum_defs: self.debug_enum_defs,
+                read_only_vars: self.debug_read_only_vars,
             })
         };
 

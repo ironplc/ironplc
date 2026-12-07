@@ -851,6 +851,58 @@ END_PROGRAM";
     assert_eq!(value_of("written"), None);
 }
 
+/// REQ-CVI-analyzer-062: the symbol environment records which variables
+/// are constant after inference, globals and a program's variables alike,
+/// and keeps the qualifier each was written with.
+#[spec_test(REQ_CVI_analyzer_062)]
+fn analyzer_spec_req_cvi_062_environment_records_which_variables_are_constant() {
+    let program = "
+CONFIGURATION config
+    VAR_GLOBAL
+        limit : INT := 7;
+        counter : INT := 0;
+    END_VAR
+    RESOURCE resource1 ON PLC
+        TASK plc_task(INTERVAL := T#100ms,PRIORITY := 1);
+        PROGRAM plc_task_instance WITH plc_task : main;
+    END_RESOURCE
+END_CONFIGURATION
+
+PROGRAM main
+VAR_EXTERNAL
+    limit : INT;
+    counter : INT;
+END_VAR
+VAR CONSTANT
+    declared : INT := 3;
+END_VAR
+VAR
+    inferred : INT := 5;
+    written : INT := 9;
+END_VAR
+    written := written + declared + inferred + limit;
+    counter := counter + 1;
+END_PROGRAM";
+    let options = CompilerOptions::default();
+    let library = parse_program(program, &FileId::default(), &options).unwrap();
+    let (_, context) = analyze(&[&library], &options).unwrap();
+    let main = ScopeKind::Named(ScopePath::from(Id::from("main")));
+    let global = |name: &str| {
+        let (_, info) = context.symbols().global_variable(&Id::from(name)).unwrap();
+        (info.is_constant_after_inference(), info.is_constant())
+    };
+    let local = |name: &str| {
+        let info = context.symbols().find(&Id::from(name), &main).unwrap();
+        (info.is_constant_after_inference(), info.is_constant())
+    };
+
+    assert_eq!(global("limit"), (true, false));
+    assert_eq!(global("counter"), (false, false));
+    assert_eq!(local("declared"), (true, true));
+    assert_eq!(local("inferred"), (true, false));
+    assert_eq!(local("written"), (false, false));
+}
+
 /// REQ-CVI-analyzer-061: a declared constant that an instance initializer
 /// sets, or whose address is taken, has no value there; one nothing writes
 /// keeps its value.

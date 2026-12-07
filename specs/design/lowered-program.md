@@ -508,6 +508,7 @@ pub struct Variable {
     pub ty: TypeId,
     pub location: Option<DirectAddress>, // `AT %IX0.1`
     pub retention: Retention,          // None, Retain, NonRetain or Persistent
+    pub constant: bool,                // CONSTANT, declared or inferred
     pub span: SourceSpan,
 }
 
@@ -547,6 +548,7 @@ pub struct Field {
     pub ty: TypeId,
     pub location: Option<DirectAddress>, // a program's `x AT %IX0.1`
     pub retention: Retention,
+    pub constant: bool,
     pub span: SourceSpan,
 }
 ```
@@ -685,6 +687,18 @@ carries that address.
 of its declaration (`RETAIN`, `NON_RETAIN` or `PERSISTENT`), or none if its
 declaration has none. `RETAIN PERSISTENT` (in either order) carries
 `PERSISTENT`, the retention CODESYS documents the combination as having.
+
+A variable or field also carries whether it is `CONSTANT`. Lowering takes it
+after [Constant Variable Inference](constant-variable-inference.md) has run,
+so a variable the analyzer infers to be constant, because the program never
+writes it, is `CONSTANT` as one declared so is. Code generation may rely on
+such a variable keeping its value, so a backend must not let anything outside
+the program change it
+([Value-Level Variable Access](vm-variable-access.md) §1.5).
+
+**REQ-LOW-lowering-214** A variable or field is `CONSTANT` when its declaration
+is, or when the analyzer inferred it to be (REQ-CVI-analyzer-001,
+REQ-CVI-analyzer-030); otherwise it is not.
 
 Initial values are statements because that is how the bytecode VM applies
 them: an init function runs once (ADR-0045), and a function re-initializes its
@@ -2204,6 +2218,12 @@ ADR-0023 leaves that as a future enhancement. An `Index` keeps one subscript
 per dimension, so the lowered program can express either check, and changing
 this requirement changes every backend at once.
 
+An array of arrays is checked as the array it flattens to (ADR-0023), so the
+same holds across its `Index` projections: `rows[1][4]` on `ARRAY[1..2] OF
+ARRAY[1..3] OF DINT` is `rows[2][1]`, as `m[1, 4]` on `ARRAY[1..2, 1..3] OF
+DINT` is `m[2, 1]`. A check of each subscript against its own dimension
+would catch both at once.
+
 How a backend turns subscripts into an address, through the flat position and
 the stride, is its own layout. That is what keeps the check safe: the
 component that computes the address is the one that checks the position.
@@ -2284,6 +2304,34 @@ that offset. The value is sized by the descriptor of its type, which the
 declaration of the array's variable registers. An element of an array of
 structures that an element of another holds, `qs[i].ps[j]`, is not
 supported yet (P9999).
+
+An array of arrays, `rows : ARRAY[1..2] OF Row` where `Row` is
+`ARRAY[1..3] OF DINT`, is laid out as the array it flattens to, as
+ADR-0023 lays out a nested array: its dimensions are the outer array's
+followed by the inner array's, to any depth, and its element is the
+innermost element. A place in it carries one `Index` per array, outermost
+first, so `rows[1][2]` is two `Index` projections; the backend reads them
+together as the one position they give.
+
+**REQ-LOW-codegen-215** The bytecode backend lays out an array of arrays as
+the multi-dimensional array it flattens to
+([ADR-0023](../adrs/0023-array-bounds-safety.md)), and addresses an element
+of an inner array, `rows[i][j]`, by the subscripts of each of its `Index`
+projections together. The position they give is checked against the whole
+array, as REQ-LOW-codegen-099 says.
+
+**REQ-LOW-codegen-216** The bytecode backend copies a whole array into or
+out of an inner array of an array of arrays its layout keeps as a variable,
+or as a field of a structure it keeps as a region, `rows[i] := row`,
+`row := rows[i]` and `rows[i] := rows[j]`, with `COPY_REGION`. The inner
+array is the run of the array's slots its outer subscripts select: their
+flat index is first checked to lie in the array, so a subscript outside it
+traps before anything is copied, and the destination is named by the
+scratch slot of the array's variable, or of the structure that holds it,
+which first takes the inner array's offset. The inner array is sized by the
+descriptor of its type, which the declaration registers. An inner array of
+STRING, and an inner array of an array of arrays that an element of an
+array of structures holds, `recs[i].m[j]`, are not supported yet (P9999).
 
 **REQ-LOW-codegen-089** An `Intrinsic` means what the IEC 61131-3 standard
 function means, with these choices where the standard leaves room: the count

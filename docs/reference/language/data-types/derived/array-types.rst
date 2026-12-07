@@ -60,7 +60,7 @@ selects from one array. An element of an array of arrays takes one list for
 each array, and an element of a multi-dimensional array takes one list with a
 subscript for each dimension:
 
-.. code-block::
+.. playground::
 
    TYPE
        Row : ARRAY [1..3] OF DINT;

@@ -22,7 +22,10 @@
 //! ([`SymbolEnvironment::constant_value`]). A rule that judges a value the
 //! program fixes before it runs reads it there, rather than finding the
 //! declaration itself, and so does lowering, which folds `LEN` of a constant
-//! string.
+//! string. It records as well which declarations it marked
+//! ([`SymbolInfo::inferred_constant`](crate::symbol_environment::SymbolInfo::inferred_constant)),
+//! because the symbol environment keeps the qualifier each declaration was
+//! written with.
 //!
 //! See `specs/design/constant-variable-inference.md`.
 //!
@@ -65,7 +68,8 @@ use crate::type_environment::TypeEnvironment;
 use crate::write_collector::{collect, may_be_constant, Writes};
 
 /// Marks every never-written variable in `lib` as `CONSTANT`, and records
-/// in `symbol_environment` the value each constant holds.
+/// in `symbol_environment` which variables it marked and the value each
+/// constant holds.
 ///
 /// Infallible: the transform only ever adds a qualifier, and it adds one only
 /// where the semantic rules for `CONSTANT` declarations are known to pass.
@@ -190,6 +194,10 @@ impl Fold<Infallible> for Marker<'_> {
     fn fold_var_decl(&mut self, mut node: VarDecl) -> Result<VarDecl, Infallible> {
         if self.should_mark(&node) {
             node.qualifier = DeclarationQualifier::Constant;
+            if let VariableIdentifier::Symbol(name) = &node.identifier {
+                self.symbols
+                    .record_inferred_constant(name, &self.scope.current());
+            }
         }
         self.record_value(&node);
         Ok(node)

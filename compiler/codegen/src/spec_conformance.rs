@@ -588,6 +588,7 @@ fn enum_spec_req_en_063_unknown_tags_skippable() {
             type_name: "X".into(),
             values: vec!["A".into()],
         }],
+        read_only_vars: None,
     };
     let mut buf = Vec::new();
     section.write_to(&mut buf).unwrap();
