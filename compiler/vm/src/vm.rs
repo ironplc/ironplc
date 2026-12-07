@@ -27,6 +27,8 @@ use core::fmt::Write as FmtWrite;
 use ironplc_container::opcode;
 use ironplc_container::Slot;
 
+mod write_string;
+
 /// Context for a fault that occurred during task execution.
 #[derive(Debug)]
 pub struct FaultContext {

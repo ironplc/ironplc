@@ -99,6 +99,7 @@ Errors that indicate a VM invariant was violated.
 | V9018 | RegionSizeMismatch | Region copy size mismatch |
 | V9019 | VariableTableTooSmall | Variable table too small |
 | V9020 | CallStackUnderflow | Call stack underflow |
+| V9021 | StringCapacityExceeded | String value exceeds its capacity |
 
 ### CLI output format
 
