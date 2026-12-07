@@ -42,7 +42,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ironplc_container::debug_section::{FuncNameEntry, StringLayoutEntry, VarNameEntry};
+use ironplc_container::debug_section::FuncNameEntry;
 use ironplc_container::{
     CharWidth, Container, ContainerBuilder, FbTypeId, FunctionId, UserFbDescriptor, VarIndex,
 };
@@ -606,16 +606,6 @@ fn compile_program(
             name: compiled.name.clone(),
         });
     }
-    for entry in ctx.debug_var_names {
-        builder = builder.add_var_name(entry);
-    }
-    for entry in ctx.debug_string_layouts {
-        builder = builder.add_string_layout(entry);
-    }
-    // By type name, for the same reason as the user FB type descriptors.
-    for entry in std::mem::take(&mut ctx.debug_enum_defs) {
-        builder = builder.add_enum_def(entry);
-    }
 
     // Add constants to the pool.
     //
@@ -841,12 +831,6 @@ pub(crate) struct CompileContext<'p> {
     /// True when any WSTRING (wide) string is declared. Temp buffers are then
     /// sized in wide bytes so an intermediate wide value fits (ADR-0035).
     pub(crate) has_wide_string: bool,
-    /// Debug info: variable name entries collected during assign_variables.
-    pub(crate) debug_var_names: Vec<VarNameEntry>,
-    /// Debug info: STRING variable data-region layouts collected during assign_variables.
-    pub(crate) debug_string_layouts: Vec<StringLayoutEntry>,
-    /// Debug info: the ENUM_DEF entries of the lowered program.
-    pub(crate) debug_enum_defs: Vec<ironplc_container::debug_section::EnumDefEntry>,
     /// Debug info: registry mapping each referenced source `FileId` to its
     /// `SourceFileId` (debug section SOURCE_FILE_TABLE index) plus cached
     /// source bytes for (line, column) conversion in `record_position`.
@@ -925,9 +909,6 @@ impl<'p> CompileContext<'p> {
             data_region_offset: 0,
             max_string_capacity: 0,
             has_wide_string: false,
-            debug_var_names: Vec::new(),
-            debug_string_layouts: Vec::new(),
-            debug_enum_defs: Vec::new(),
             debug_source_files: crate::source_lookup::SourceFileRegistry::new(),
             user_functions: HashMap::new(),
             function_stack_depths: HashMap::new(),

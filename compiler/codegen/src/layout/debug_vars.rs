@@ -1,6 +1,7 @@
-//! The debug section's entry of each variable (`VAR_NAME`) and of each
-//! string a global or the program declares (`STRING_LAYOUT`), from the
-//! lowered declarations.
+//! The debug section's entry of each variable (`VAR_NAME`), of each
+//! string a global or the program declares (`STRING_LAYOUT`) and of each
+//! enumeration type (`ENUM_DEF`), from the lowered program; and adding them
+//! to the container.
 //!
 //! A variable gets its debug type two ways:
 //!
@@ -16,7 +17,7 @@
 use ironplc_container::debug_section::{
     function_id, iec_type_tag, var_section, EnumDefEntry, StringLayoutEntry, VarNameEntry,
 };
-use ironplc_container::{FunctionId, VarIndex};
+use ironplc_container::{ContainerBuilder, FunctionId, VarIndex};
 use ironplc_ir::lowered::{
     Encoding, IntWidth, Section, TemporalKind, TypeId, TypeKind, TypeTable, WideWidth,
 };
@@ -24,37 +25,53 @@ use ironplc_ir::Id;
 
 use crate::compile::StringVarInfo;
 
-/// The debug entries the layout records, in the walk's order.
+/// The debug entries the layout records: the variables' and the strings'
+/// in the walk's order, and the enumeration types'.
 #[derive(Default)]
 pub(crate) struct DebugVars {
-    pub(super) var_names: Vec<VarNameEntry>,
-    pub(super) string_layouts: Vec<StringLayoutEntry>,
-}
-
-/// The `ENUM_DEF` entries: one for each enumeration type of the lowered
-/// program, its values' names in the order the type lists them, sorted by
-/// type name so one source always gives the same bytes (REQ-EN-codegen-064).
-pub(super) fn enum_definitions(types: &TypeTable) -> Vec<EnumDefEntry> {
-    let mut entries: Vec<EnumDefEntry> = types
-        .iter()
-        .filter_map(|(ty, entry)| {
-            let TypeKind::Enumeration { values, .. } = &entry.kind else {
-                return None;
-            };
-            Some(EnumDefEntry {
-                type_name: enumeration_name(types, ty),
-                values: values
-                    .iter()
-                    .map(|value| value.name.to_string().to_uppercase())
-                    .collect(),
-            })
-        })
-        .collect();
-    entries.sort_by(|a, b| a.type_name.cmp(&b.type_name));
-    entries
+    var_names: Vec<VarNameEntry>,
+    string_layouts: Vec<StringLayoutEntry>,
+    enum_defs: Vec<EnumDefEntry>,
 }
 
 impl DebugVars {
+    /// Adds the entries to the debug section `builder` makes.
+    pub(super) fn add_to(self, mut builder: ContainerBuilder) -> ContainerBuilder {
+        for entry in self.var_names {
+            builder = builder.add_var_name(entry);
+        }
+        for entry in self.string_layouts {
+            builder = builder.add_string_layout(entry);
+        }
+        for entry in self.enum_defs {
+            builder = builder.add_enum_def(entry);
+        }
+        builder
+    }
+
+    /// Records the `ENUM_DEF` entries: one for each enumeration type of
+    /// `types`, its values' names in the order the type lists them, sorted
+    /// by type name so one source always gives the same bytes
+    /// (REQ-EN-codegen-064).
+    pub(super) fn enumerations(&mut self, types: &TypeTable) {
+        self.enum_defs = types
+            .iter()
+            .filter_map(|(ty, entry)| {
+                let TypeKind::Enumeration { values, .. } = &entry.kind else {
+                    return None;
+                };
+                Some(EnumDefEntry {
+                    type_name: enumeration_name(types, ty),
+                    values: values
+                        .iter()
+                        .map(|value| value.name.to_string().to_uppercase())
+                        .collect(),
+                })
+            })
+            .collect();
+        self.enum_defs.sort_by(|a, b| a.type_name.cmp(&b.type_name));
+    }
+
     /// Records the global or the program's variable `name` of the type
     /// `ty`, of the section `section`, in the slot `var_index`, which holds
     /// the string `string` when it is one.
