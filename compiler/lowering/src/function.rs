@@ -632,7 +632,10 @@ fn parameters(variables: &[VarDecl]) -> Option<Vec<(&Id, Section)>> {
             VariableType::Input => Section::Input,
             VariableType::InOut => Section::InOut,
             VariableType::Output => Section::Output,
-            VariableType::Var | VariableType::VarTemp | VariableType::External => continue,
+            VariableType::Var
+            | VariableType::VarTemp
+            | VariableType::VarInst
+            | VariableType::External => continue,
             VariableType::Global | VariableType::Access => return None,
         };
         parameters.push((decl.identifier.symbolic_id()?, section));

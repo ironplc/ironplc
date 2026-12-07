@@ -660,7 +660,10 @@ fn is_own_variable(body: Body<'_>, decl: &VarDecl) -> bool {
         ) => false,
         (
             Body::Program(_) | Body::FunctionBlock(_),
-            VariableType::VarTemp | VariableType::External | VariableType::Global,
+            VariableType::VarTemp
+            | VariableType::VarInst
+            | VariableType::External
+            | VariableType::Global,
         ) => true,
         (
             Body::Function(_) | Body::Method { .. },
@@ -669,6 +672,10 @@ fn is_own_variable(body: Body<'_>, decl: &VarDecl) -> bool {
             | VariableType::Output
             | VariableType::InOut
             | VariableType::VarTemp
+            // Not lowered yet (`declared` gives it no section), so a method
+            // that declares one is reported instead of treating it as a
+            // local, which would start again on every call.
+            | VariableType::VarInst
             | VariableType::External
             | VariableType::Global,
         ) => true,

@@ -170,6 +170,12 @@ struct FileArgs {
     #[arg(long)]
     allow_persistent_var: bool,
 
+    /// Allow a `VAR_INST` section in a method, whose variables keep their
+    /// values between calls. This is an extension, not part of the
+    /// IEC 61131-3 standard; the `twincat` and `codesys` dialects enable it.
+    #[arg(long)]
+    allow_var_inst: bool,
+
     /// Allow arithmetic (+, -) and ordering comparisons (<, >, <=, >=) on REF_TO types.
     /// This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
@@ -451,6 +457,7 @@ impl FileArgs {
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;
         options.allow_enum_base_type |= self.allow_enum_base_type;
         options.allow_continue |= self.allow_continue;
+        options.allow_var_inst |= self.allow_var_inst;
         options.allow_keywords_as_names |= self.allow_keywords_as_names;
         options
     }

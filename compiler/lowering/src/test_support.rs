@@ -104,6 +104,7 @@ pub(crate) fn options() -> CompilerOptions {
         allow_untyped_int_to_bit_string: true,
         allow_struct_initializer_expressions: true,
         allow_persistent_var: true,
+        allow_var_inst: true,
         ..CompilerOptions::default()
     }
 }
