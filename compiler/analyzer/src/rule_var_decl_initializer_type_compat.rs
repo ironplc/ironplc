@@ -4,7 +4,11 @@
 //! A variable's constant initial value is checked against the variable's
 //! type. The elements of every array initializer are checked against the
 //! array's element type: a structure or function block instance element
-//! takes a structure initializer, `(a := 1)`, and no other element does.
+//! takes a structure initializer, `(a := 1)`, and no other element does. An
+//! element of an array of arrays takes an array initializer, `[1, 2]`, and
+//! no other element does; an initializer that lists one for each element
+//! lists no other value, as one that lists the innermost elements flat lists
+//! no array initializer (see [`crate::initializer_walk::Listing`]).
 //! [`crate::initializer_walk`] finds each array initializer: of a variable,
 //! of an array or alias `TYPE`, of a structure field's default, and an array
 //! member of a structure or function block instance initializer.
@@ -42,7 +46,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
-    initializer_walk::{run_initializer_rule, InitializerChecks},
+    initializer_walk::{listing, run_initializer_rule, InitializerChecks, Listing},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -166,10 +170,10 @@ fn has_aggregate_elements(representation: &SemanticType) -> Option<bool> {
     }
 }
 
-/// Whether `element`, an element of an array initializer, has the form an
-/// element of the array takes: the fields of a structure or function block
-/// instance when the elements are `aggregate`, a constant or an enumerated
-/// value when they are not.
+/// Whether `element`, an element of an initializer that lists the innermost
+/// elements of an array, has the form one of them takes: the fields of a
+/// structure or function block instance when the elements are `aggregate`,
+/// a constant or an enumerated value when they are not.
 fn element_has_form(element: &ArrayInitialElementKind, aggregate: bool) -> bool {
     match element {
         ArrayInitialElementKind::Structure(_) => aggregate,
@@ -179,6 +183,8 @@ fn element_has_form(element: &ArrayInitialElementKind, aggregate: bool) -> bool 
             .as_ref()
             .as_ref()
             .is_none_or(|inner| element_has_form(inner, aggregate)),
+        // Such an initializer lists none.
+        ArrayInitialElementKind::Array(_) => false,
         // Only the analyzer makes one, after this rule runs.
         ArrayInitialElementKind::Expression(_) => true,
     }
@@ -230,28 +236,39 @@ impl InitializerChecks for RuleArrayElementForm<'_> {
     /// Reports `elements` when one of them does not have the form an
     /// element of the array type `array` takes.
     fn array(&mut self, array: TypeId, elements: &[ArrayInitialElementKind], span: SourceSpan) {
-        let Some(aggregate) = self
+        let Some(representation) = self
             .types
             .get_by_id(array)
-            .and_then(|attributes| has_aggregate_elements(&attributes.representation))
+            .map(|attributes| &attributes.representation)
         else {
             return;
         };
-        if elements
-            .iter()
-            .all(|element| element_has_form(element, aggregate))
-        {
+        let listing = listing(elements);
+        let has_form = match listing {
+            Listing::Innermost => match has_aggregate_elements(representation) {
+                Some(aggregate) => elements
+                    .iter()
+                    .all(|element| element_has_form(element, aggregate)),
+                None => return,
+            },
+            Listing::Elements => match representation {
+                SemanticType::Array { element_type, .. } => element_type.is_array(),
+                _ => return,
+            },
+            Listing::Mixed => false,
+        };
+        if has_form {
             return;
         }
         let mut diagnostic = Diagnostic::problem(
             Problem::InitializerTypeMismatch,
             Label::span(span, "Array initializer"),
         );
-        if let Some(element) = self
-            .types
-            .innermost_element_type(array)
-            .and_then(|element| self.types.name_of(element))
-        {
+        let element = match listing {
+            Listing::Innermost => self.types.innermost_element_type(array),
+            Listing::Elements | Listing::Mixed => self.types.element_type(array),
+        };
+        if let Some(element) = element.and_then(|element| self.types.name_of(element)) {
             diagnostic = diagnostic.with_context("element type", &element.to_string());
         }
         self.diagnostics.push(diagnostic);
@@ -502,6 +519,122 @@ VAR
     h : H := (items := [(a := 3)]);
 END_VAR
 END_PROGRAM"
+    );
+
+    rule_ok!(
+        apply_when_array_of_arrays_given_array_initializers_or_flat_values_then_ok,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    ROW : ARRAY[0..2] OF INT;
+    PAIR : ARRAY[0..1] OF S;
+    GRID : ARRAY[0..1] OF ROW;
+END_TYPE
+PROGRAM main
+VAR
+    rows : ARRAY[0..1] OF ROW := [[10, 20, 30], 1([40])];
+    flat : ARRAY[0..1] OF ROW := [10, 20, 30, 2(0)];
+    pairs : ARRAY[0..1] OF PAIR := [[(a := 1)], 1()];
+    grids : ARRAY[0..1] OF GRID := [[[1, 2, 3], [4]], [5, 6]];
+END_VAR
+END_PROGRAM"
+    );
+
+    rule_err_at!(
+        apply_when_array_of_integers_given_array_initializer_then_error,
+        "
+PROGRAM main
+VAR
+    numbers : ARRAY[0..1] OF INT := [[1, 2], [3, 4]];
+END_VAR
+END_PROGRAM",
+        Problem::InitializerTypeMismatch,
+        "numbers"
+    );
+
+    rule_err!(
+        apply_when_multidimensional_array_given_array_initializers_then_error,
+        "
+PROGRAM main
+VAR
+    matrix : ARRAY[0..1, 0..1] OF INT := [[1, 2], 2([3])];
+END_VAR
+END_PROGRAM",
+        [Problem::InitializerTypeMismatch]
+    );
+
+    /// The array of arrays example of
+    /// `docs/reference/compiler/problems/P4022.rst`.
+    const DOCUMENTED_ARRAY_OF_ARRAYS: &str = "
+TYPE
+    Row : ARRAY [1..3] OF DINT;
+END_TYPE
+
+PROGRAM main
+VAR
+    rows : ARRAY [1..2] OF Row := [[1, 2, 3], 4, 5, 6];
+END_VAR
+END_PROGRAM";
+
+    #[test]
+    fn apply_when_documented_array_of_arrays_example_then_error_names_element_type() {
+        let diagnostics = rule_diagnostics(
+            apply,
+            DOCUMENTED_ARRAY_OF_ARRAYS,
+            &CompilerOptions::default(),
+        );
+
+        assert_eq!(
+            diagnostic_codes(&diagnostics),
+            [Problem::InitializerTypeMismatch.code()]
+        );
+        assert!(
+            diagnostics[0]
+                .described
+                .contains(&String::from("element type=Row")),
+            "{:?}",
+            diagnostics[0].described
+        );
+    }
+
+    rule_ok!(
+        apply_when_documented_fixed_array_of_arrays_example_then_ok,
+        &DOCUMENTED_ARRAY_OF_ARRAYS.replace("4, 5, 6]", "[4, 5, 6]]")
+    );
+
+    rule_err!(
+        apply_when_array_initializer_element_given_wrong_form_then_error,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    ROW : ARRAY[0..2] OF INT;
+    PAIR : ARRAY[0..1] OF S;
+    GRID : ARRAY[0..1] OF ROW;
+END_TYPE
+PROGRAM main
+VAR
+    rows : ARRAY[0..1] OF ROW := [[(a := 1)]];
+    pairs : ARRAY[0..1] OF PAIR := [2([1, 2])];
+    grids : ARRAY[0..1] OF GRID := [[[1, 2, 3], 4]];
+END_VAR
+END_PROGRAM",
+        [Problem::InitializerTypeMismatch; 3]
+    );
+
+    rule_err!(
+        apply_when_type_or_member_array_of_arrays_given_wrong_form_then_error,
+        "
+TYPE
+    ROW : ARRAY[0..2] OF INT;
+    A : ARRAY[0..1] OF ROW := [[1, 2, 3], 4];
+    H : STRUCT rows : ARRAY[0..1] OF ROW; END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    h : H := (rows := [1, [2]]);
+END_VAR
+END_PROGRAM",
+        [Problem::InitializerTypeMismatch; 2]
     );
 
     rule_ok!(

@@ -22,6 +22,7 @@ use ironplc_dsl::type_id::TypeId;
 
 use super::scalar;
 use super::value::{Field, Value};
+use crate::initializer_walk::{listing, Listing};
 use crate::intermediates::string;
 use crate::semantic_type::{FunctionBlockVarType, SemanticType};
 use crate::type_environment::TypeEnvironment;
@@ -530,20 +531,39 @@ impl<'a> Resolver<'a> {
     /// storage order, and the rest at the element default. `None` when
     /// `elements` give more values than the array has, which a rule reports.
     ///
-    /// The values are listed flat whatever the array's shape, so an array of
-    /// arrays takes them element by element of its innermost arrays, and
-    /// its value lists them so too.
+    /// The value is listed flat whatever the array's shape: an array of
+    /// arrays lists the elements of its innermost arrays. Its initializer
+    /// lists them so too, or lists an array initializer for each of its
+    /// elements, which gives that element the value it lists in turn (see
+    /// [`Listing`]). `None` when it lists values of both forms, which a rule
+    /// reports.
     fn array(&mut self, place: &Place, elements: &[ArrayInitialElementKind]) -> Option<Value> {
-        let mut leaf = place.clone();
-        while matches!(leaf.representation, SemanticType::Array { .. }) {
-            leaf = self.element_place(&leaf)?;
-        }
         let defaults = self.element_defaults(place)?;
         let total = defaults.len();
+        let unit = match listing(elements) {
+            Listing::Innermost => {
+                let mut leaf = place.clone();
+                while matches!(leaf.representation, SemanticType::Array { .. }) {
+                    leaf = self.element_place(&leaf)?;
+                }
+                Unit {
+                    place: leaf,
+                    size: 1,
+                }
+            }
+            Listing::Elements => {
+                let count = place.representation.array_total_elements()? as usize;
+                Unit {
+                    place: self.element_place(place)?,
+                    size: total.checked_div(count)?,
+                }
+            }
+            Listing::Mixed => return None,
+        };
 
         let mut values = Vec::with_capacity(total);
         for element in elements {
-            self.expand(element, &leaf, &defaults, &mut values)?;
+            self.expand(element, &unit, &defaults, &mut values)?;
         }
         if values.len() > total {
             return None;
@@ -568,28 +588,35 @@ impl<'a> Resolver<'a> {
         Some(default.iter().cloned().cycle().take(total).collect())
     }
 
-    /// Appends the values `element` gives, repetitions expanded, to
-    /// `values`. A value the element leaves out (`n()`) is the default at
-    /// its position in `defaults`. `None` once there are more values than
-    /// `defaults` has.
+    /// Appends the values `element` gives, one `unit` of the array at a
+    /// time and repetitions expanded, to `values`. A value the element
+    /// leaves out (`n()`) is the default at its position in `defaults`.
+    /// `None` once there are more values than `defaults` has.
     fn expand(
         &mut self,
         element: &ArrayInitialElementKind,
-        leaf: &Place,
+        unit: &Unit,
         defaults: &[Value],
         values: &mut Vec<Value>,
     ) -> Option<()> {
         let total = defaults.len();
+        let place = &unit.place;
         match element {
             ArrayInitialElementKind::Constant(constant) => {
-                values.push(self.constant(constant, leaf)?)
+                values.push(self.constant(constant, place)?)
             }
-            ArrayInitialElementKind::EnumValue(value) => values.push(self.enumerated(value, leaf)?),
+            ArrayInitialElementKind::EnumValue(value) => {
+                values.push(self.enumerated(value, place)?)
+            }
             ArrayInitialElementKind::Structure(elements) => {
                 let base = defaults.get(values.len())?.clone();
-                values.push(self.members(base, leaf, elements)?)
+                values.push(self.members(base, place, elements)?)
             }
-            ArrayInitialElementKind::Expression(expr) => values.push(self.expression(expr, leaf)?),
+            ArrayInitialElementKind::Array(elements) => match self.array(place, elements)? {
+                Value::Array(element) => values.extend(element),
+                _ => return None,
+            },
+            ArrayInitialElementKind::Expression(expr) => values.push(self.expression(expr, place)?),
             ArrayInitialElementKind::Repeated(repeated) => {
                 let count = usize::try_from(repeated.size.value).ok()?;
                 if count > total {
@@ -599,7 +626,7 @@ impl<'a> Resolver<'a> {
                     Some(inner) => {
                         let mut repetition = Vec::new();
                         let rest = defaults.get(values.len()..)?;
-                        self.expand(inner, leaf, rest, &mut repetition)?;
+                        self.expand(inner, unit, rest, &mut repetition)?;
                         for _ in 0..count {
                             values.extend_from_slice(&repetition);
                             if values.len() > total {
@@ -607,9 +634,9 @@ impl<'a> Resolver<'a> {
                             }
                         }
                     }
-                    // `n()` is n elements at the element default.
+                    // `n()` is n units at the element default.
                     None => {
-                        for _ in 0..count {
+                        for _ in 0..count.checked_mul(unit.size)? {
                             values.push(defaults.get(values.len())?.clone());
                         }
                     }
@@ -785,6 +812,16 @@ impl<'a> Resolver<'a> {
             .or_else(|| place.id.and_then(|id| self.types.element_type(id)));
         Some(self.typed_place(element_type.as_ref().clone(), id, None))
     }
+}
+
+/// What one value of an array initializer gives a value to: an element of
+/// the array when the initializer lists array initializers, else an
+/// innermost element.
+struct Unit {
+    /// The place of that element.
+    place: Place,
+    /// The number of innermost elements it holds.
+    size: usize,
 }
 
 impl Place {

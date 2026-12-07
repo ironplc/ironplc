@@ -1072,6 +1072,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         match node {
             ArrayInitialElementKind::Structure(elements) => self.write_members(elements),
+            ArrayInitialElementKind::Array(elements) => self.write_elements(elements),
             _ => node.recurse_visit(self),
         }
     }

@@ -5,9 +5,11 @@
 //! once for each repetition. Fewer values than elements is allowed: the rest
 //! start at the element type's default. More has no element to go to.
 //!
-//! An array of arrays takes its values flat, element by element of its
-//! innermost arrays, so the values are counted against every element of
-//! every level.
+//! An array of arrays takes an array initializer for each of its elements,
+//! `[[1, 2], [3, 4]]`, or its values flat, element by element of its
+//! innermost arrays, `[1, 2, 3, 4]`. Array initializers are counted against
+//! the elements of the array, and each is checked against the element type
+//! in turn; flat values are counted against every element of every level.
 //!
 //! The rule checks every place an array initializer can appear: a variable
 //! declaration, the default of an array type or alias, the default of an
@@ -48,7 +50,7 @@ use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 
 use crate::{
-    initializer_walk::{run_initializer_rule, InitializerChecks},
+    initializer_walk::{listing, run_initializer_rule, InitializerChecks, Listing},
     result::SemanticResult,
     semantic_context::SemanticContext,
     semantic_type::SemanticType,
@@ -82,6 +84,7 @@ fn value_count(elements: &[ArrayInitialElementKind]) -> u128 {
             ArrayInitialElementKind::Constant(_)
             | ArrayInitialElementKind::EnumValue(_)
             | ArrayInitialElementKind::Structure(_)
+            | ArrayInitialElementKind::Array(_)
             | ArrayInitialElementKind::Expression(_) => 1,
             ArrayInitialElementKind::Repeated(repeated) => {
                 let each = match repeated.init.as_ref() {
@@ -110,13 +113,20 @@ fn element_count(representation: &SemanticType) -> Option<u128> {
 
 impl InitializerChecks for RuleArrayInitializerLength<'_> {
     /// Reports `elements` when an array of the type `array` has fewer
-    /// elements than they list values.
+    /// elements than they list values: than its own elements when they are
+    /// array initializers, else than the elements of every level. Values
+    /// of both forms have no count to compare; P4022 reports them.
     fn array(&mut self, array: TypeId, elements: &[ArrayInitialElementKind], span: SourceSpan) {
-        let Some(capacity) = self
-            .types
-            .get_by_id(array)
-            .and_then(|declared| element_count(&declared.representation))
-        else {
+        let Some(declared) = self.types.get_by_id(array) else {
+            return;
+        };
+        let representation = &declared.representation;
+        let capacity = match listing(elements) {
+            Listing::Innermost => element_count(representation),
+            Listing::Elements => representation.array_total_elements().map(u128::from),
+            Listing::Mixed => None,
+        };
+        let Some(capacity) = capacity else {
             return;
         };
         let given = value_count(elements);
@@ -257,6 +267,68 @@ TYPE
     A : ARRAY[1..2] OF S := [(arr := [1, 2, 3])];
 END_TYPE",
         [Problem::ArrayInitializerTooManyValues]
+    );
+
+    rule_ok!(
+        apply_when_array_of_arrays_lists_fitting_array_initializers_then_ok,
+        "
+TYPE
+    ROW : ARRAY[0..2] OF INT;
+    GRID : ARRAY[0..1] OF ROW;
+END_TYPE
+PROGRAM main
+VAR
+    a : ARRAY[0..1] OF ROW := [[10, 20, 30], [40, 50]];
+    b : ARRAY[0..3] OF ROW := [2([1, 2, 3]), 2()];
+    c : ARRAY[0..1] OF GRID := [[[1, 2, 3], [4]], [7, 8, 9, 10, 11, 12]];
+END_VAR
+END_PROGRAM"
+    );
+
+    rule_err!(
+        apply_when_array_of_arrays_lists_more_array_initializers_than_elements_then_error,
+        "
+TYPE
+    ROW : ARRAY[0..2] OF INT;
+END_TYPE
+PROGRAM main
+VAR
+    a : ARRAY[0..1] OF ROW := [[1], [2], [3]];
+    b : ARRAY[0..1] OF ROW := [[1], 2()];
+END_VAR
+END_PROGRAM",
+        [Problem::ArrayInitializerTooManyValues; 2]
+    );
+
+    // P4022 reports array initializers beside other values.
+    rule_ok!(
+        apply_when_array_initializers_beside_other_values_then_not_counted,
+        "
+TYPE
+    ROW : ARRAY[0..2] OF INT;
+END_TYPE
+PROGRAM main
+VAR
+    a : ARRAY[0..1] OF ROW := [[1, 2, 3], 4, 5, 6];
+    b : ARRAY[0..1] OF ROW := [1, 2, 3, 4, 5, [6]];
+END_VAR
+END_PROGRAM"
+    );
+
+    rule_err!(
+        apply_when_array_initializer_element_has_more_values_than_element_then_error,
+        "
+TYPE
+    ROW : ARRAY[0..2] OF INT;
+    GRID : ARRAY[0..1] OF ROW;
+END_TYPE
+PROGRAM main
+VAR
+    a : ARRAY[0..2] OF ROW := [[1, 2, 3], 2([4, 5, 6, 7])];
+    b : ARRAY[0..1] OF GRID := [[[1, 2, 3, 4]]];
+END_VAR
+END_PROGRAM",
+        [Problem::ArrayInitializerTooManyValues; 2]
     );
 
     rule_err_at!(

@@ -562,8 +562,10 @@ impl RuleConstantRange<'_> {
     /// against the fields of `record`, the id of that type when it is known.
     ///
     /// An array initializer lists the elements flat whatever the array's
-    /// shape, so an array whose elements are themselves arrays is checked
-    /// against the innermost element type.
+    /// shape, or, for an array of arrays, an array initializer for each
+    /// element, which lists them so in turn. Either way, an array whose
+    /// elements are themselves arrays is checked against the innermost
+    /// element type.
     fn check_array_elements(
         &mut self,
         elements: &[ArrayInitialElementKind],
@@ -606,6 +608,11 @@ impl RuleConstantRange<'_> {
             ArrayInitialElementKind::Structure(elements) => {
                 if let Some(record) = record {
                     self.check_element_inits(elements, record);
+                }
+            }
+            ArrayInitialElementKind::Array(elements) => {
+                for element in elements {
+                    self.check_array_element(element, expected, record);
                 }
             }
             ArrayInitialElementKind::EnumValue(_) | ArrayInitialElementKind::Expression(_) => {}
@@ -895,6 +902,9 @@ fn integer_constant(value: &SignedInteger) -> ConstantKind {
         data_type: None,
     })
 }
+
+#[cfg(test)]
+mod array_of_array_tests;
 
 #[cfg(test)]
 mod array_of_structure_tests;

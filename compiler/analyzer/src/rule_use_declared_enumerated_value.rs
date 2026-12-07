@@ -273,6 +273,7 @@ impl<'a> RuleDeclaredEnumeratedValues<'a> {
                     }
                 }
                 ArrayInitialElementKind::Structure(fields) => self.check_fields(element, fields),
+                ArrayInitialElementKind::Array(values) => self.check_elements(element, values),
                 ArrayInitialElementKind::Constant(_) | ArrayInitialElementKind::Expression(_) => {}
             }
         }

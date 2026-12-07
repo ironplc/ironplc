@@ -20,10 +20,12 @@
 //!
 //! From each it goes into the members of a structure or function block
 //! instance initializer and into the elements of an array initializer that
-//! are structures, including a repeated one (`2((a := 1))`). Every member is
-//! checked; a member whose field the type does not declare, or whose type
-//! is not known, is not walked into. An array declared without values is
-//! walked as an initializer that lists none.
+//! are structures or arrays, including a repeated one (`2((a := 1))`,
+//! `2([1, 2])`). An element that is an array initializer is walked as an
+//! initializer for the array's element type. Every member is checked; a
+//! member whose field the type does not declare, or whose type is not
+//! known, is not walked into. An array declared without values is walked as
+//! an initializer that lists none.
 //!
 //! See section 2.4.3.2.
 use ironplc_dsl::{
@@ -41,15 +43,55 @@ use crate::{
     type_environment::TypeEnvironment,
 };
 
+/// What the values an array initializer lists give values to.
+///
+/// An initializer for an array of arrays lists either an array initializer
+/// for each element of the array, `[[1, 2], [3, 4]]` (IEC 61131-3
+/// `array_initial_element`), or the values of its innermost elements flat,
+/// `[1, 2, 3, 4]`. An initializer for any other array lists its elements
+/// either way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Listing {
+    /// The innermost elements, flat: no value is an array initializer.
+    Innermost,
+    /// The elements of the array: each value is an array initializer, a
+    /// repetition of one, or an empty repetition `n()`, which is `n`
+    /// elements.
+    Elements,
+    /// Array initializers beside other values, which have the wrong form:
+    /// P4022 reports them.
+    Mixed,
+}
+
+/// What the values `elements` give values to.
+pub(crate) fn listing(elements: &[ArrayInitialElementKind]) -> Listing {
+    if !elements.iter().any(ArrayInitialElementKind::is_array) {
+        return Listing::Innermost;
+    }
+    let element = |value: &ArrayInitialElementKind| match value {
+        ArrayInitialElementKind::Repeated(repeated) => repeated
+            .init
+            .as_ref()
+            .as_ref()
+            .is_none_or(ArrayInitialElementKind::is_array),
+        value => value.is_array(),
+    };
+    match elements.iter().all(element) {
+        true => Listing::Elements,
+        false => Listing::Mixed,
+    }
+}
+
 /// What a rule checks at each initializer of a library. A rule implements
 /// the checks it makes; the others do nothing.
 pub(crate) trait InitializerChecks {
     /// Checks the array initializer listing `elements` for a place of the
     /// type `array`. `span` locates what the initializer initializes: the
-    /// variable, the type, or the field.
+    /// variable, the type, or the field; for an element that is an array
+    /// initializer, what the initializer holding it initializes.
     ///
-    /// The walk calls this after it has walked the members of the elements
-    /// that are structures, so what a rule reports inside an element comes
+    /// The walk calls this after it has walked the elements that are
+    /// structures or arrays, so what a rule reports inside an element comes
     /// before what it reports about the initializer as a whole.
     fn array(&mut self, _array: TypeId, _elements: &[ArrayInitialElementKind], _span: SourceSpan) {}
 
@@ -80,6 +122,16 @@ struct InitializerWalk<'a, C> {
     checks: C,
 }
 
+/// The types of the values an array initializer lists, `None` where it is
+/// not known.
+struct Elements {
+    /// The type of the innermost elements, which a structure initializer
+    /// initializes.
+    record: Option<TypeId>,
+    /// The type of the elements, which an array initializer initializes.
+    element: Option<TypeId>,
+}
+
 impl<C: InitializerChecks> InitializerWalk<'_, C> {
     /// Walks `initializer`, which initializes a place of the type
     /// `declared`. `span` locates the place.
@@ -102,24 +154,42 @@ impl<C: InitializerChecks> InitializerWalk<'_, C> {
     }
 
     /// Walks the array initializer listing `elements` for a place of the
-    /// type `array`: the members of each element that is a structure, then
-    /// the initializer itself.
+    /// type `array`: the members of each element that is a structure and
+    /// each element that is an array initializer, then the initializer
+    /// itself.
     fn array(&mut self, array: TypeId, elements: &[ArrayInitialElementKind], span: SourceSpan) {
-        if let Some(record) = self.types.innermost_element_type(array) {
-            self.elements(record, elements);
-        }
+        let types = Elements {
+            record: self.types.innermost_element_type(array),
+            element: self.types.element_type(array),
+        };
+        self.elements(&types, elements, &span);
         self.checks.array(array, elements, span);
     }
 
     /// Walks the members of each element of `elements` that is a structure,
-    /// each an element of the type `record`.
-    fn elements(&mut self, record: TypeId, elements: &[ArrayInitialElementKind]) {
+    /// as a value of the type `types.record`, and each element that is an
+    /// array initializer, as an initializer for the type `types.element`.
+    fn elements(
+        &mut self,
+        types: &Elements,
+        elements: &[ArrayInitialElementKind],
+        span: &SourceSpan,
+    ) {
         for element in elements {
             match element {
-                ArrayInitialElementKind::Structure(members) => self.members(record, members),
+                ArrayInitialElementKind::Structure(members) => {
+                    if let Some(record) = types.record {
+                        self.members(record, members);
+                    }
+                }
+                ArrayInitialElementKind::Array(values) => {
+                    if let Some(element) = types.element {
+                        self.array(element, values, span.clone());
+                    }
+                }
                 ArrayInitialElementKind::Repeated(repeated) => {
                     if let Some(inner) = repeated.init.as_ref() {
-                        self.elements(record, std::slice::from_ref(inner));
+                        self.elements(types, std::slice::from_ref(inner), span);
                     }
                 }
                 ArrayInitialElementKind::Constant(_)
@@ -356,6 +426,36 @@ END_PROGRAM",
                 at("ROW", 1, "items"),
                 at("ROW", 2, "items"),
                 at("LIST", 2, "list")
+            ]
+        );
+    }
+
+    #[test]
+    fn run_initializer_rule_when_elements_are_array_initializers_then_walks_each_as_element_type() {
+        let walked = walked(
+            "
+TYPE
+    ROW : ARRAY[1..3] OF DINT;
+    S : STRUCT items : ROW; END_STRUCT;
+    PAIR : ARRAY[1..2] OF S;
+END_TYPE
+PROGRAM main
+VAR
+    rows : ARRAY[1..2] OF ROW := [[1, 2], 2([3])];
+    pairs : ARRAY[1..2] OF PAIR := [[(items := [4])]];
+END_VAR
+END_PROGRAM",
+        );
+
+        assert_eq!(
+            walked,
+            [
+                at("ROW", 2, "rows"),
+                at("ROW", 1, "rows"),
+                at("<inline>", 2, "rows"),
+                at("ROW", 1, "items"),
+                at("PAIR", 1, "pairs"),
+                at("<inline>", 1, "pairs")
             ]
         );
     }
