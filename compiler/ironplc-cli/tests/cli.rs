@@ -519,6 +519,24 @@ fn check_when_bare_source_calls_bool_to_string_then_requires_library_flag(
     Ok(())
 }
 
+/// A TwinCAT project whose `MAIN` initializes an `INT` and an alias of
+/// `INT` from a constant of a `{attribute 'qualified_only'}` GVL, reached
+/// through the GVL's name (`GVL.cLimit`). The GVL's name comes from its
+/// `.TcGVL` object, so this goes through the whole path a project takes.
+#[test]
+fn check_when_twincat_initializer_names_gvl_constant_through_gvl_then_ok(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--dialect")
+        .arg("twincat")
+        .arg(path_to_test_resource("twincat_gvl_constant_project/PlcGvl"));
+    cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
 /// `Tc2_Math` activation from the project file alone: a realistic TwinCAT
 /// solution whose `.plcproj` declares a `<PlaceholderReference>` to
 /// `Tc2_Math`, whose `MAIN` calls all four library functions (`LTRUNC`,

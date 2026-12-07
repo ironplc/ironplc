@@ -30,6 +30,40 @@ Supported Elements
 
 .. include:: ../../../includes/supported-elements.rst
 
+---------------------
+Global Variable Lists
+---------------------
+
+IronPLC reads a :file:`.TcGVL` file as a global variable list named by
+the GVL's ``Name`` attribute. Code reaches a variable of the list through
+that name, such as ``GVL.cLimit``. Two lists may declare variables with
+the same name.
+
+A variable initializer can use a constant of a list through the list's
+name, alone or in a constant expression:
+
+.. code-block:: text
+
+   PROGRAM MAIN
+   VAR
+       nLimit : INT := GVL.cLimit;
+       nNext : INT := GVL.cLimit + 1;
+   END_VAR
+
+The declaration of a GVL holds only ``VAR_GLOBAL`` blocks. A GVL with no
+``Name`` attribute, or whose declaration holds anything else, reports
+:doc:`P0009 </reference/compiler/problems/P0009>`.
+
+Not yet supported:
+
+- A variable of a list used in a statement, such as ``a := GVL.nVar;``.
+- A variable of a list reached by its name alone, such as ``cLimit``,
+  which TwinCAT accepts for a list without
+  ``{attribute 'qualified_only'}``.
+- A variable of a list that is not a constant, used as an initializer.
+- A constant of a list used in a type, such as
+  ``ARRAY[0..GVL.cLimit] OF INT``.
+
 -----------------
 Project Discovery
 -----------------

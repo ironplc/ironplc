@@ -242,6 +242,9 @@ pub trait Fold<E> {
 
     dispatch!(LibraryElementKind);
 
+    // Extension
+    dispatch!(GlobalVariableList);
+
     dispatch!(FunctionReturnType);
 
     // 2.5.1

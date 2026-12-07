@@ -77,6 +77,7 @@ impl ScopeTracker {
             },
             ScopeNode::MethodPrototype(node) => node.name.clone(),
             ScopeNode::Interface(node) => node.name.clone(),
+            ScopeNode::GlobalVariableList(node) => node.name.clone(),
         }
     }
 

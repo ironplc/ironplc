@@ -4,7 +4,9 @@
 //! visible only inside its own body: a `FUNCTION`, a `FUNCTION_BLOCK`, a
 //! `PROGRAM`, a `METHOD`, an interface's method prototype (whose parameters
 //! are its variables), and the `INTERFACE` that encloses those prototypes.
-//! Rather than each analysis pass deciding for
+//! A named global variable list is one too, although it has no body: its
+//! variables are declared in the list's scope rather than the library's
+//! global scope, and are reached through the list's name. Rather than each analysis pass deciding for
 //! itself which node kinds those are — and silently getting no scope for
 //! the kinds it forgot — the traversal opens and closes the scope, and a
 //! pass that cares implements
@@ -23,8 +25,8 @@
 //! [`Fold`]: crate::fold::Fold
 
 use crate::common::{
-    FunctionBlockDeclaration, FunctionDeclaration, InterfaceDeclaration, MethodDeclaration,
-    MethodPrototype, ProgramDeclaration,
+    FunctionBlockDeclaration, FunctionDeclaration, GlobalVariableList, InterfaceDeclaration,
+    MethodDeclaration, MethodPrototype, ProgramDeclaration,
 };
 
 /// The declaration that opened the scope the traversal is entering.
@@ -47,6 +49,10 @@ pub enum ScopeNode<'a> {
     /// An interface. It declares no variables; it is a scope so that its
     /// method prototypes nest inside it.
     Interface(&'a InterfaceDeclaration),
+    /// A named global variable list. Its variables are reached through the
+    /// list's name, so they are declared in a scope of their own rather
+    /// than in the library's global scope.
+    GlobalVariableList(&'a GlobalVariableList),
 }
 
 /// Implemented by every declaration marked `#[recurse(scope)]`.
@@ -91,5 +97,11 @@ impl ScopeBearing for MethodPrototype {
 impl ScopeBearing for InterfaceDeclaration {
     fn as_scope_node(&self) -> ScopeNode<'_> {
         ScopeNode::Interface(self)
+    }
+}
+
+impl ScopeBearing for GlobalVariableList {
+    fn as_scope_node(&self) -> ScopeNode<'_> {
+        ScopeNode::GlobalVariableList(self)
     }
 }
