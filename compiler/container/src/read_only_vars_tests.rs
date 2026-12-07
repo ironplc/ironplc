@@ -1,0 +1,167 @@
+//! Tests for the read-only variables sub-table, debug section Tag 11.
+//!
+//! Each test names the container-owned requirement of value-level variable
+//! access (`REQ-VA-container-*`) that it checks. See
+//! `specs/design/vm-variable-access.md` §3.1.
+
+use std::io::Cursor;
+use std::vec;
+use std::vec::Vec;
+
+use crate::builder::ContainerBuilder;
+use crate::debug_section::{read_only_reason, DebugSection, ReadOnlyVarEntry, VarNameEntry};
+use crate::id_types::{FunctionId, VarIndex};
+
+/// Tag 11, `READ_ONLY_VAR`.
+const TAG_READ_ONLY_VAR: u16 = 11;
+
+/// A section that records `entries` as its read-only variables and nothing
+/// else.
+fn section_with(entries: Vec<ReadOnlyVarEntry>) -> DebugSection {
+    DebugSection {
+        read_only_vars: Some(entries),
+        ..DebugSection::default()
+    }
+}
+
+fn entry(var_index: u16, reason: u8) -> ReadOnlyVarEntry {
+    ReadOnlyVarEntry {
+        var_index: VarIndex::new(var_index),
+        reason,
+    }
+}
+
+/// The bytes `section` writes.
+fn written(section: &DebugSection) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    section.write_to(&mut bytes).unwrap();
+    assert_eq!(section.section_size(), bytes.len() as u32);
+    bytes
+}
+
+/// The payload of the sub-table `tag` in the debug section `bytes`, found
+/// through the directory; `None` when the directory does not list it.
+fn payload(bytes: &[u8], tag: u16) -> Option<&[u8]> {
+    let count = u16::from_le_bytes([bytes[0], bytes[1]]) as usize;
+    let mut offset = 2 + 8 * count;
+    for index in 0..count {
+        let entry = &bytes[2 + 8 * index..2 + 8 * (index + 1)];
+        let size = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]) as usize;
+        if u16::from_le_bytes([entry[0], entry[1]]) == tag {
+            return Some(&bytes[offset..offset + size]);
+        }
+        offset += size;
+    }
+    None
+}
+
+/// REQ-VA-container-010: the payload starts with the number of entries, a
+/// u16.
+#[test]
+fn write_to_when_read_only_vars_then_payload_starts_with_entry_count() {
+    let section = section_with(vec![
+        entry(0, read_only_reason::CONSTANT),
+        entry(3, read_only_reason::MAINTAINED_BY_VM),
+    ]);
+
+    let bytes = written(&section);
+
+    let payload = payload(&bytes, TAG_READ_ONLY_VAR).unwrap();
+    assert_eq!(&payload[0..2], &2u16.to_le_bytes());
+}
+
+/// REQ-VA-container-011: the entries follow the count, 4 bytes each.
+#[test]
+fn write_to_when_read_only_vars_then_entries_are_four_bytes_each() {
+    let section = section_with(vec![
+        entry(0, read_only_reason::CONSTANT),
+        entry(1, read_only_reason::CONSTANT),
+        entry(2, read_only_reason::MAINTAINED_BY_VM),
+    ]);
+
+    let bytes = written(&section);
+
+    assert_eq!(payload(&bytes, TAG_READ_ONLY_VAR).unwrap().len(), 2 + 3 * 4);
+}
+
+/// REQ-VA-container-012: an entry starts with the variable's index, a u16.
+#[test]
+fn write_to_when_read_only_var_then_entry_starts_with_var_index() {
+    let section = section_with(vec![entry(0x0102, read_only_reason::CONSTANT)]);
+
+    let bytes = written(&section);
+
+    let payload = payload(&bytes, TAG_READ_ONLY_VAR).unwrap();
+    assert_eq!(&payload[2..4], &0x0102u16.to_le_bytes());
+    let decoded = DebugSection::read_from(&mut Cursor::new(&bytes)).unwrap();
+    assert_eq!(
+        decoded.read_only_vars,
+        Some(section.read_only_vars.unwrap())
+    );
+}
+
+/// REQ-VA-container-013: the variable's index is followed by the reason, a
+/// u8 (0 for `CONSTANT`, 1 for a variable the VM maintains), and a reserved
+/// zero byte.
+#[test]
+fn write_to_when_read_only_var_then_entry_holds_reason_then_reserved_zero() {
+    let section = section_with(vec![
+        entry(5, read_only_reason::CONSTANT),
+        entry(6, read_only_reason::MAINTAINED_BY_VM),
+    ]);
+
+    let bytes = written(&section);
+
+    let payload = payload(&bytes, TAG_READ_ONLY_VAR).unwrap();
+    assert_eq!(read_only_reason::CONSTANT, 0);
+    assert_eq!(read_only_reason::MAINTAINED_BY_VM, 1);
+    assert_eq!(&payload[4..6], &[0, 0]);
+    assert_eq!(&payload[8..10], &[1, 0]);
+    let decoded = DebugSection::read_from(&mut Cursor::new(&bytes)).unwrap();
+    assert_eq!(decoded.read_only_vars, section.read_only_vars);
+}
+
+/// REQ-VA-container-014: a section with no Tag 11 payload reads as not
+/// knowing the read-only variables, which is not the same as an empty table;
+/// an empty table is written and read back as one.
+#[test]
+fn read_from_when_no_read_only_var_table_then_unknown_not_empty() {
+    let without = DebugSection {
+        var_names: vec![VarNameEntry {
+            var_index: VarIndex::new(0),
+            function_id: FunctionId::GLOBAL_SCOPE,
+            var_section: 0,
+            iec_type_tag: 0,
+            name: "x".into(),
+            type_name: "BOOL".into(),
+        }],
+        ..DebugSection::default()
+    };
+    let empty = section_with(vec![]);
+
+    let without_bytes = written(&without);
+    let empty_bytes = written(&empty);
+
+    assert_eq!(payload(&without_bytes, TAG_READ_ONLY_VAR), None);
+    assert_eq!(
+        payload(&empty_bytes, TAG_READ_ONLY_VAR),
+        Some(&[0u8, 0][..])
+    );
+    let read = |bytes: &[u8]| DebugSection::read_from(&mut Cursor::new(bytes)).unwrap();
+    assert_eq!(read(&without_bytes).read_only_vars, None);
+    assert_eq!(read(&empty_bytes).read_only_vars, Some(vec![]));
+    let built = ContainerBuilder::new().read_only_vars(vec![]).build();
+    assert_eq!(built.debug_section.unwrap().read_only_vars, Some(vec![]));
+}
+
+/// REQ-VA-container-015: an entry with a reason the reader does not know
+/// still reads, so the variable is still read-only.
+#[test]
+fn read_from_when_unknown_reason_then_entry_still_reads() {
+    let section = section_with(vec![entry(7, 0x7F)]);
+
+    let bytes = written(&section);
+
+    let decoded = DebugSection::read_from(&mut Cursor::new(&bytes)).unwrap();
+    assert_eq!(decoded.read_only_vars, Some(vec![entry(7, 0x7F)]));
+}

@@ -369,7 +369,8 @@ payload_offset = 2 + (8 × sub_table_count) + sum(directory[0..i].size)
 | 8 | FBD_NETWORK_MAP | reserved | Function Block Diagram network/element mappings |
 | 9 | ENUM_DEF | implemented | Enumeration type → ordinal-ordered value names (`compiler/container/src/debug_section.rs`). Format version 4 sorts entries by type name so they can be indexed |
 | 10 | ARRAY_TYPE | in development (format version 4) | Array type layouts: element type reference, element stride and declared bounds per dimension. See [Variable Inspection Model](variable-inspection-model.md) §1.4 |
-| 11–65535 | — | reserved | Future use |
+| 11 | READ_ONLY_VAR | implemented | Variables nothing outside the program may write, each with the reason (`compiler/container/src/debug_section.rs`). A section without it records nothing of which variables are read-only, which is not an empty table. See [Value-Level Variable Access](vm-variable-access.md) §3.1 |
+| 12–65535 | — | reserved | Future use |
 
 **Rules:**
 - Each tag may appear **at most once** in the directory. A reader that encounters a duplicate tag discards the debug section.
@@ -532,6 +533,8 @@ Each FieldNameEntry (variable size):
 | 4 | name | [u8; name_length] | UTF-8 field name (e.g., "IN", "PT", "Q", "ET") |
 
 **Tag 10 — ARRAY_TYPE (in development):** defined in [Variable Inspection Model](variable-inspection-model.md) §1.4.
+
+**Tag 11 — READ_ONLY_VAR:** defined in [Value-Level Variable Access](vm-variable-access.md) §3.1.
 
 **Tag 6 — SOURCE_FILE:**
 

@@ -508,6 +508,7 @@ pub struct Variable {
     pub ty: TypeId,
     pub location: Option<DirectAddress>, // `AT %IX0.1`
     pub retention: Retention,          // None, Retain, NonRetain or Persistent
+    pub constant: bool,                // CONSTANT, declared or inferred
     pub span: SourceSpan,
 }
 
@@ -547,6 +548,7 @@ pub struct Field {
     pub ty: TypeId,
     pub location: Option<DirectAddress>, // a program's `x AT %IX0.1`
     pub retention: Retention,
+    pub constant: bool,
     pub span: SourceSpan,
 }
 ```
@@ -685,6 +687,18 @@ carries that address.
 of its declaration (`RETAIN`, `NON_RETAIN` or `PERSISTENT`), or none if its
 declaration has none. `RETAIN PERSISTENT` (in either order) carries
 `PERSISTENT`, the retention CODESYS documents the combination as having.
+
+A variable or field also carries whether it is `CONSTANT`. Lowering takes it
+after [Constant Variable Inference](constant-variable-inference.md) has run,
+so a variable the analyzer infers to be constant, because the program never
+writes it, is `CONSTANT` as one declared so is. Code generation may rely on
+such a variable keeping its value, so a backend must not let anything outside
+the program change it
+([Value-Level Variable Access](vm-variable-access.md) §1.5).
+
+**REQ-LOW-lowering-214** A variable or field is `CONSTANT` when its declaration
+is, or when the analyzer inferred it to be (REQ-CVI-analyzer-001,
+REQ-CVI-analyzer-030); otherwise it is not.
 
 Initial values are statements because that is how the bytecode VM applies
 them: an init function runs once (ADR-0045), and a function re-initializes its

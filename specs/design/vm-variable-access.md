@@ -72,9 +72,11 @@ Testable claims carry `REQ-VA-<crate>-NNN` identifiers per
 API), `container` (the debug sub-table and the codec), `codegen` (emitting the
 sub-table) and `vm` (the string store).
 
-This file is not yet registered in any crate's `build.rs`. Each implementation
-PR registers it with the crate whose requirements it implements and lands a
-`#[spec_test]` with a real assertion for each.
+The workspace's orphan guard rejects a requirement whose crate does not list
+its design document, so the crates list this file in their `build.rs` together,
+once every crate it names exists. Until then, the test of each implemented
+requirement names the requirement in its doc comment; once listed, each becomes
+a `#[spec_test]` holding a real assertion.
 
 The conformance suite checks the result from outside IronPLC. Once its harness
 uses this API, its records can give `STRING` and `WSTRING` inputs, and a test

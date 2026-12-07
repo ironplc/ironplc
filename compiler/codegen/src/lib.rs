@@ -53,6 +53,8 @@ mod execution;
 mod held_instances;
 mod layout;
 mod optimize;
+#[cfg(test)]
+mod read_only_vars_tests;
 mod source_lookup;
 mod stack_balance;
 #[cfg(test)]

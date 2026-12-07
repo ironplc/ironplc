@@ -280,7 +280,11 @@ impl<'a> Lowering<'a> {
                 Some(section),
                 ty,
             );
-            fields.push(field.declared(location, retention(&decl.qualifier)));
+            fields.push(field.declared(
+                location,
+                retention(&decl.qualifier),
+                decl.qualifier == DeclarationQualifier::Constant,
+            ));
         }
         Ok(fields)
     }
@@ -521,6 +525,7 @@ fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
         section,
         location: info.address.as_ref().map(direct_address),
         retention: info.qualifier.as_ref().map_or(Retention::None, retention),
+        constant: info.is_constant_after_inference(),
     })
 }
 

@@ -221,6 +221,7 @@ impl Layout {
                         named_field(program_type, *idx, field),
                         field.ty,
                         field.section,
+                        field.constant,
                     )?;
                 }
                 Declaration::Variable(var) => {
@@ -519,13 +520,22 @@ impl Layout {
         let lowering = storage.region.lowering();
         let variable = lowering.variables().get(var)?;
         let (ty, section) = (variable.ty(), variable.section());
-        self.insert_named(scope, storage, named(lowering, var)?, ty, Some(section))
+        let constant = variable.is_constant();
+        self.insert_named(
+            scope,
+            storage,
+            named(lowering, var)?,
+            ty,
+            Some(section),
+            constant,
+        )
     }
 
     /// Records `name`, of the type `ty`, in `scope`, the globals' or the
     /// program's, at the next slot the globals and the program count, and
     /// its scratch slot after it if it takes one; and reserves its run of
-    /// the data region and its array descriptors, if it has any.
+    /// the data region and its array descriptors, if it has any. `constant`
+    /// is whether it is `CONSTANT`.
     fn insert_named(
         &mut self,
         scope: ScopeId,
@@ -533,6 +543,7 @@ impl Layout {
         name: Named,
         ty: TypeId,
         section: Option<Section>,
+        constant: bool,
     ) -> Option<()> {
         let types = storage.region.lowering().types();
         let run = storage.region.variable(ty)?;
@@ -547,6 +558,9 @@ impl Layout {
         let index = self.insert_counted(scope, name.stored, slot_type(types, ty));
         self.debug
             .declared(types, index, section, &name.name, ty, string.as_ref());
+        if constant {
+            self.debug.constant(index);
+        }
         if let (Some(TypeKind::FunctionBlock { .. }), Some(run)) = (types.kind(ty), run) {
             if let Some(instance) = storage.blocks.instance(ty, index, run)? {
                 self.fb_instances.insert(scope, name.stored, instance);
