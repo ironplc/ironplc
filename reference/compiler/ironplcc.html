@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="problems/P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="problems/P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6003.html">P6003</a></li>
@@ -1011,9 +1015,13 @@ than widens, and it is the one case where an integer converts implicitly
 to a bit-string. See <a class="reference internal" href="../../explanation/type-conversions.html"><span class="doc">Type Conversions</span></a>. This is an
 extension supported by CODESYS, TwinCAT, and RuSTy.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">--allow-int-literal-to-bit-string</span></code></dt><dd><p>Allow a bare integer literal where a bit-string type is expected. For
-example, passing <code class="docutils literal notranslate"><span class="pre">0</span></code> where a <code class="docutils literal notranslate"><span class="pre">BYTE</span></code> parameter is expected. This is
-an extension supported by CODESYS, TwinCAT, and RuSTy.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code></dt><dd><p>Allow an integer whose width its context decides where a bit-string type
+is expected. Such an integer is the result of <code class="docutils literal notranslate"><span class="pre">TRUNC</span></code>, <code class="docutils literal notranslate"><span class="pre">BCD_TO_INT</span></code> or
+<code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code>, or of an arithmetic operation on literals. For example,
+<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">:=</span> <span class="pre">TRUNC(r)</span></code> where <code class="docutils literal notranslate"><span class="pre">w</span></code> is a <code class="docutils literal notranslate"><span class="pre">WORD</span></code>. An integer literal such as
+<code class="docutils literal notranslate"><span class="pre">16#A5</span></code> is accepted as a bit string without this flag. See
+<a class="reference internal" href="../../explanation/type-conversions.html"><span class="doc">Type Conversions</span></a>. This is an extension; the
+<code class="docutils literal notranslate"><span class="pre">codesys</span></code>, <code class="docutils literal notranslate"><span class="pre">twincat</span></code> and <code class="docutils literal notranslate"><span class="pre">rusty</span></code> dialects enable it.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-bit-string-arithmetic</span></code></dt><dd><p>Allow the arithmetic operators <code class="docutils literal notranslate"><span class="pre">+</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">*</span></code> and <code class="docutils literal notranslate"><span class="pre">/</span></code> (and
 <code class="docutils literal notranslate"><span class="pre">ADD</span></code>, <code class="docutils literal notranslate"><span class="pre">SUB</span></code>, <code class="docutils literal notranslate"><span class="pre">MUL</span></code> and <code class="docutils literal notranslate"><span class="pre">DIV</span></code>) on bit-string operands. For
@@ -1205,6 +1213,26 @@ standard grammar gives every argument a value. Without this flag it produces
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code></dt><dd><p>Allow a comma before the closing parenthesis of a call’s argument list. The
 IEC 61131-3 standard grammar has no comma after the last argument. Without
 this flag it produces <a class="reference internal" href="problems/P4103.html"><span class="doc">P4103</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">Type.value</span></code> as the spelling of a qualified enumerated value,
+besides the standard <code class="docutils literal notranslate"><span class="pre">Type#value</span></code>. Without this flag it produces
+<a class="reference internal" href="problems/P4104.html"><span class="doc">P4104</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code></dt><dd><p>Allow <a class="reference internal" href="../standard-library/functions/concat.html"><span class="doc">CONCAT</span></a> of more
+than two strings, as in <code class="docutils literal notranslate"><span class="pre">CONCAT(a,</span> <span class="pre">b,</span> <span class="pre">c)</span></code>. IEC 61131-3 declares
+<code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> extensible, so the <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed2</span></code>, <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code> and
+<code class="docutils literal notranslate"><span class="pre">rusty</span></code> dialects turn this flag on. CODESYS and TwinCAT declare
+<code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> with two inputs, so the <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialects
+leave it off. Without this flag a third input produces
+<a class="reference internal" href="problems/P4018.html"><span class="doc">P4018</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code></dt><dd><p>Allow a library prefix on a type name, as in <code class="docutils literal notranslate"><span class="pre">TcUnit.FB_TestSuite</span></code> or
+<code class="docutils literal notranslate"><span class="pre">BROTLib.E_Blink.slow</span></code>. IEC 61131-3 Edition 2 names a type by its bare
+identifier. The prefix must name the library or project that declares the
+type (<a class="reference internal" href="problems/P2046.html"><span class="doc">P2046</span></a>), and not the one
+the name is written in (<a class="reference internal" href="problems/P2047.html"><span class="doc">P2047</span></a>).
+Without this flag it produces
+<a class="reference internal" href="problems/P4105.html"><span class="doc">P4105</span></a>.</p>
 </dd>
 </dl>
 <dl class="simple">

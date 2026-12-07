@@ -7,8 +7,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://www.ironplc.com/reference/standard-library/functions/concat.html" />
 <meta property="og:site_name" content="IronPLC" />
-<meta property="og:description" content="Concatenates two strings. Signature: The return type matches the input type. CONCAT accepts STRING. Both inputs must share the same type. Inputs,,, Name, Type, Description,,, IN1, ANY_STRING, The f..." />
-<meta name="description" content="Concatenates two strings. Signature: The return type matches the input type. CONCAT accepts STRING. Both inputs must share the same type. Inputs,,, Name, Type, Description,,, IN1, ANY_STRING, The f..." />
+<meta property="og:description" content="Concatenates two or more strings. Signature: The return type matches the input type. CONCAT accepts STRING. All inputs must share the same type. Inputs,,, Name, Type, Description,,, IN1, ANY_STRING..." />
+<meta name="description" content="Concatenates two or more strings. Signature: The return type matches the input type. CONCAT accepts STRING. All inputs must share the same type. Inputs,,, Name, Type, Description,,, IN1, ANY_STRING..." />
 <link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="INSERT" href="insert.html"><link rel="prev" title="MID" href="mid.html">
         <link rel="canonical" href="https://www.ironplc.com/reference/standard-library/functions/concat.html">
 
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -777,7 +781,7 @@
         <article role="main" id="furo-main-content">
           <section id="concat">
 <h1>CONCAT<a class="headerlink" href="#concat" title="Link to this heading">¶</a></h1>
-<p>Concatenates two strings.</p>
+<p>Concatenates two or more strings.</p>
 <section id="signature">
 <h2>Signature<a class="headerlink" href="#signature" title="Link to this heading">¶</a></h2>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>     ┌─────────┐
@@ -791,12 +795,13 @@ IN2 ─┤         │
   VAR_INPUT
     IN1 : ANY_STRING;
     IN2 : ANY_STRING;
+    (* ... INn ... *)
   END_VAR
 END_FUNCTION
 </pre></div>
 </div>
 <p>The return type matches the input type. <code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> accepts <code class="docutils literal notranslate"><span class="pre">STRING</span></code>.
-Both inputs must share the same type.</p>
+All inputs must share the same type.</p>
 <p class="rubric">Inputs</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-left">
@@ -820,6 +825,11 @@ Both inputs must share the same type.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">ANY_STRING</span></code></p></td>
 <td><p>The string to append to IN1.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">IN3</span></code>, …, <code class="docutils literal notranslate"><span class="pre">INn</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ANY_STRING</span></code></p></td>
+<td><p>Further strings to append, in order; the function is extensible, so
+any number of inputs may follow <code class="docutils literal notranslate"><span class="pre">IN2</span></code>.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -840,7 +850,7 @@ Both inputs must share the same type.</p>
 <tbody>
 <tr class="row-even"><td><p>Return value</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ANY_STRING</span></code></p></td>
-<td><p>IN1 followed by IN2. Same type as the inputs.</p></td>
+<td><p>The inputs joined in order. Same type as the inputs.</p></td>
 </tr>
 </tbody>
 </table>
@@ -848,16 +858,24 @@ Both inputs must share the same type.</p>
 </section>
 <section id="description">
 <h2>Description<a class="headerlink" href="#description" title="Link to this heading">¶</a></h2>
-<p>Returns a new string formed by appending <em>IN2</em> to the end of <em>IN1</em>.</p>
+<p>Returns a new string formed by appending <em>IN2</em> to the end of <em>IN1</em>, then
+each further input in order. <code class="docutils literal notranslate"><span class="pre">CONCAT(a,</span> <span class="pre">b,</span> <span class="pre">c)</span></code> is the same string as
+<code class="docutils literal notranslate"><span class="pre">CONCAT(CONCAT(a,</span> <span class="pre">b),</span> <span class="pre">c)</span></code>.</p>
+<p>IEC 61131-3 and RuSTy declare <code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> extensible. CODESYS and TwinCAT
+declare it with exactly two inputs, so under the <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code>
+dialects a third input is
+<a class="reference internal" href="../../compiler/problems/P4018.html"><span class="doc">P4018</span></a>; nest the calls instead.
+The <code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code> flag selects the extensible form.</p>
 </section>
 <section id="example">
 <h2>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
 <div class="tab-set docutils">
 <input checked="True" class="tab-input" id="tab-set--0-input--1" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--1">Try it</label><div class="tab-content docutils">
-<iframe src="https://playground.ironplc.com/?embed=true&scaffold=true&source=ironplc-docs&host=reference%2Fstandard-library%2Ffunctions%2Fconcat&code=cmVzdWx0IDo9IENPTkNBVCgnSGVsbG8nLCAnIFdvcmxkJyk7ICAgICgqIHJlc3VsdCA9ICdIZWxsbyBXb3JsZCcgKikKcmVzdWx0IDo9IENPTkNBVCgnQScsICdCJyk7ICAgICAgICAgICAgICgqIHJlc3VsdCA9ICdBQicgKik%3D&vars=cmVzdWx0IDogU1RSSU5HOw%3D%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:403px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<iframe src="https://playground.ironplc.com/?embed=true&scaffold=true&source=ironplc-docs&host=reference%2Fstandard-library%2Ffunctions%2Fconcat&code=cmVzdWx0IDo9IENPTkNBVCgnSGVsbG8nLCAnIFdvcmxkJyk7ICAgICgqIHJlc3VsdCA9ICdIZWxsbyBXb3JsZCcgKikKcmVzdWx0IDo9IENPTkNBVCgnQScsICdCJyk7ICAgICAgICAgICAgICgqIHJlc3VsdCA9ICdBQicgKikKcmVzdWx0IDo9IENPTkNBVCgnQScsICdCJywgJ0MnLCAnRCcpOyAgICgqIHJlc3VsdCA9ICdBQkNEJyAqKQ%3D%3D&vars=cmVzdWx0IDogU1RSSU5HOw%3D%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:423px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
 <input class="tab-input" id="tab-set--0-input--2" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--2">Source</label><div class="tab-content docutils">
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">:=</span> <span class="n">CONCAT</span><span class="p">(</span><span class="s1">'Hello'</span><span class="p">,</span> <span class="s1">' World'</span><span class="p">);</span>    <span class="p">(</span><span class="o">*</span> <span class="n">result</span> <span class="o">=</span> <span class="s1">'Hello World'</span> <span class="o">*</span><span class="p">)</span>
 <span class="n">result</span> <span class="o">:=</span> <span class="n">CONCAT</span><span class="p">(</span><span class="s1">'A'</span><span class="p">,</span> <span class="s1">'B'</span><span class="p">);</span>             <span class="p">(</span><span class="o">*</span> <span class="n">result</span> <span class="o">=</span> <span class="s1">'AB'</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">:=</span> <span class="n">CONCAT</span><span class="p">(</span><span class="s1">'A'</span><span class="p">,</span> <span class="s1">'B'</span><span class="p">,</span> <span class="s1">'C'</span><span class="p">,</span> <span class="s1">'D'</span><span class="p">);</span>   <span class="p">(</span><span class="o">*</span> <span class="n">result</span> <span class="o">=</span> <span class="s1">'ABCD'</span> <span class="o">*</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>

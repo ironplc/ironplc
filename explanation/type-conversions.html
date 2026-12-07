@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6003.html">P6003</a></li>
@@ -1103,6 +1107,29 @@ above.</p>
 <p><code class="docutils literal notranslate"><span class="pre">BOOL</span></code> is excluded from bit-string widening. Although IEC 61131-3 places
 <code class="docutils literal notranslate"><span class="pre">BOOL</span></code> under <code class="docutils literal notranslate"><span class="pre">ANY_BIT</span></code>, it has boolean semantics and is not treated as a
 numeric bit container.</p>
+<section id="integer-literals-as-bit-strings">
+<h3>Integer literals as bit strings<a class="headerlink" href="#integer-literals-as-bit-strings" title="Link to this heading">¶</a></h3>
+<p>IEC 61131-3 lets an integer literal represent a bit-string value. IronPLC
+accepts an integer literal written without a type prefix wherever a <code class="docutils literal notranslate"><span class="pre">BYTE</span></code>,
+<code class="docutils literal notranslate"><span class="pre">WORD</span></code>, <code class="docutils literal notranslate"><span class="pre">DWORD</span></code> or <code class="docutils literal notranslate"><span class="pre">LWORD</span></code> is expected. The literal can be decimal or
+based (<code class="docutils literal notranslate"><span class="pre">2#</span></code>, <code class="docutils literal notranslate"><span class="pre">8#</span></code>, <code class="docutils literal notranslate"><span class="pre">16#</span></code>):</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--0-input--1" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&scaffold=true&source=ironplc-docs&host=explanation%2Ftype-conversions&code=bWFzayA6PSAxNiMwRjsgICAgICAgICAgICAgICAgICAgICAgICAgKCogbWFzayA9IDE2IzBGICopCmxvd19ieXRlIDo9IGZsYWdzIEFORCAyNTU7ICAgICAgICAgICAgICgqIGxvd19ieXRlID0gMTYjMDA1NSAqKQppc181NSA6PSAoZmxhZ3MgQU5EIDE2IzAwRkYpID0gMTYjMDA1NTsgICgqIGlzXzU1ID0gVFJVRSAqKQ%3D%3D&vars=ZmxhZ3MgOiBXT1JEIDo9IDE2IzEyNTU7IG1hc2sgOiBCWVRFOyBsb3dfYnl0ZSA6IFdPUkQ7IGlzXzU1IDogQk9PTDs%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:573px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--0-input--2" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">mask</span> <span class="o">:=</span> <span class="mi">16</span><span class="c1">#0F;                         (* mask = 16#0F *)</span>
+<span class="n">low_byte</span> <span class="o">:=</span> <span class="n">flags</span> <span class="n">AND</span> <span class="mi">255</span><span class="p">;</span>             <span class="p">(</span><span class="o">*</span> <span class="n">low_byte</span> <span class="o">=</span> <span class="mi">16</span><span class="c1">#0055 *)</span>
+<span class="n">is_55</span> <span class="o">:=</span> <span class="p">(</span><span class="n">flags</span> <span class="n">AND</span> <span class="mi">16</span><span class="c1">#00FF) = 16#0055;  (* is_55 = TRUE *)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>A literal with a sign, such as <code class="docutils literal notranslate"><span class="pre">-1</span></code>, is an integer and not a bit-string
+literal. A bitwise operation on literals, such as <code class="docutils literal notranslate"><span class="pre">16#0F</span> <span class="pre">AND</span> <span class="pre">16#F0</span></code>, is a
+bit string, so a bit-string variable accepts it and an integer variable does
+not. An arithmetic operation on literals, such as <code class="docutils literal notranslate"><span class="pre">16#0F</span> <span class="pre">+</span> <span class="pre">1</span></code>, is an
+integer.</p>
+</section>
 <section id="cross-family-widening">
 <h3>Cross-family widening<a class="headerlink" href="#cross-family-widening" title="Link to this heading">¶</a></h3>
 <p>Widening from a bit-string type to an integer type crosses the <code class="docutils literal notranslate"><span class="pre">ANY_BIT</span></code> /
@@ -1110,7 +1137,8 @@ numeric bit container.</p>
 supports this as an extension behind three flags, one per rule:
 <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-widening</span></code> for widening to a strictly wider integer,
 <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code> for the one equal-width pair, and
-<code class="docutils literal notranslate"><span class="pre">--allow-int-literal-to-bit-string</span></code> for bare integer literals. All three are
+<code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code> for an integer whose width its context
+decides. All three are
 enabled by default in the <code class="docutils literal notranslate"><span class="pre">Rusty</span></code>, <code class="docutils literal notranslate"><span class="pre">CODESYS</span></code> and <code class="docutils literal notranslate"><span class="pre">TwinCAT</span></code> dialects. See
 <a class="reference internal" href="enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a> for how to enable them.</p>
 <p>When the flag is enabled, a bit-string type can widen to an integer type of
@@ -1198,9 +1226,12 @@ unsigned-integer pairs — <code class="docutils literal notranslate"><span clas
 directions, as do all signed integer types. Without the flag, IronPLC reports
 <a class="reference internal" href="../reference/compiler/problems/P4035.html"><span class="doc">P4035</span></a> for <code class="docutils literal notranslate"><span class="pre">UDINT</span></code> and <code class="docutils literal notranslate"><span class="pre">DWORD</span></code>
 too.</p>
-<p>Bare integer literals (e.g. <code class="docutils literal notranslate"><span class="pre">0</span></code>) can also be passed to bit-string parameters
-when <code class="docutils literal notranslate"><span class="pre">--allow-int-literal-to-bit-string</span></code> is enabled. This is literal typing
-rather than widening, so it has its own flag.</p>
+<p>An integer whose width its context decides is accepted where a bit-string
+type is expected only when <code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code> is enabled.
+Such an integer is the result of <code class="docutils literal notranslate"><span class="pre">TRUNC</span></code>, <code class="docutils literal notranslate"><span class="pre">BCD_TO_INT</span></code> or <code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code>, or
+of an arithmetic operation on literals: <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">:=</span> <span class="pre">TRUNC(r)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">b</span> <span class="pre">:=</span> <span class="pre">16#0F</span> <span class="pre">+</span> <span class="pre">1</span></code> need the flag. An integer literal itself needs no flag
+(see <a class="reference internal" href="#integer-literals-as-bit-strings">Integer literals as bit strings</a>).</p>
 </section>
 <section id="bit-string-arithmetic">
 <h3>Bit-string arithmetic<a class="headerlink" href="#bit-string-arithmetic" title="Link to this heading">¶</a></h3>
@@ -1325,6 +1356,7 @@ convention is <code class="docutils literal notranslate"><span class="pre">&lt;S
 </li>
 <li><a class="reference internal" href="#narrowing-conversions">Narrowing Conversions</a></li>
 <li><a class="reference internal" href="#bit-string-types">Bit-String Types</a><ul>
+<li><a class="reference internal" href="#integer-literals-as-bit-strings">Integer literals as bit strings</a></li>
 <li><a class="reference internal" href="#cross-family-widening">Cross-family widening</a></li>
 <li><a class="reference internal" href="#bit-string-arithmetic">Bit-string arithmetic</a></li>
 </ul>

@@ -7,8 +7,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://www.ironplc.com/reference/compiler/problems/P4018.html" />
 <meta property="og:site_name" content="IronPLC" />
-<meta property="og:description" content="Code, P4018,, Message, Function call has wrong number of arguments,. This error occurs when calling a function with the wrong number of arguments, or when a method call does not supply every VAR_IN..." />
-<meta name="description" content="Code, P4018,, Message, Function call has wrong number of arguments,. This error occurs when calling a function with the wrong number of arguments, or when a method call does not supply every VAR_IN..." />
+<meta property="og:description" content="Code, P4018,, Message, Function call has wrong number of arguments,. This error occurs when a call has the wrong number of arguments: a positional function call that supplies more or fewer argument..." />
+<meta name="description" content="Code, P4018,, Message, Function call has wrong number of arguments,. This error occurs when a call has the wrong number of arguments: a positional function call that supplies more or fewer argument..." />
 <link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="P4019" href="P4019.html"><link rel="prev" title="P4017" href="P4017.html">
         <link rel="canonical" href="https://www.ironplc.com/reference/compiler/problems/P4018.html">
 
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6003.html">P6003</a></li>
@@ -783,9 +787,21 @@
 <dt><strong>Message</strong></dt><dd><p>Function call has wrong number of arguments</p>
 </dd>
 </dl>
-<p>This error occurs when calling a function with the wrong number of arguments,
-or when a method call does not supply every <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span></code> and <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>
-of the method.</p>
+<p>This error occurs when a call has the wrong number of arguments:</p>
+<ul class="simple">
+<li><p>a positional function call that supplies more or fewer arguments than the
+function declares;</p></li>
+<li><p>a named function call that leaves out a <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>;</p></li>
+<li><p>a named call of a standard function that leaves out an input no input it
+supplies gives a type, such as both inputs of <code class="docutils literal notranslate"><span class="pre">MAX()</span></code>;</p></li>
+<li><p>a method call that does not supply every <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span></code> and <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>
+of the method.</p></li>
+</ul>
+<p>A named call of a user-defined function may leave out a <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span></code>, which
+then starts from its initial value. A named call of a standard function may
+leave out an input that has the type of the inputs it supplies, which then
+starts from that type’s initial value: <code class="docutils literal notranslate"><span class="pre">LIMIT(IN</span> <span class="pre">:=</span> <span class="pre">b,</span> <span class="pre">MX</span> <span class="pre">:=</span> <span class="pre">5)</span></code> is valid
+(see <a class="reference internal" href="../../language/pous/function.html"><span class="doc">FUNCTION</span></a>).</p>
 <section id="example">
 <h2>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
 <p>The following code will generate error P4018:</p>
@@ -823,6 +839,55 @@ of the method.</p>
 <span class="n">END_FUNCTION_BLOCK</span>
 </pre></div>
 </div>
+<p>A named call supplies every <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>, because the parameter refers to
+the caller’s variable and has no initial value to start from:</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--0-input--1" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Fcompiler%2Fproblems%2FP4018&code=RlVOQ1RJT04gQUREX1RPIDogSU5UClZBUl9JTlBVVAogICAgQU1PVU5UIDogSU5UIDo9IDE7CkVORF9WQVIKVkFSX0lOX09VVAogICAgVE9UQUwgOiBJTlQ7CkVORF9WQVIKICAgIFRPVEFMIDo9IFRPVEFMICsgQU1PVU5UOwogICAgQUREX1RPIDo9IFRPVEFMOwpFTkRfRlVOQ1RJT04KClBST0dSQU0gbWFpbgpWQVIKICAgIHN1bSA6IElOVDsKICAgIHJlc3VsdCA6IElOVDsKRU5EX1ZBUgogICAgcmVzdWx0IDo9IEFERF9UTyhBTU9VTlQgOj0gMik7ICAoKiBFcnJvcjogVE9UQUwgaXMgbm90IHN1cHBsaWVkICopCkVORF9QUk9HUkFN" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--0-input--2" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">FUNCTION</span> <span class="n">ADD_TO</span> <span class="p">:</span> <span class="n">INT</span>
+<span class="n">VAR_INPUT</span>
+    <span class="n">AMOUNT</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="mi">1</span><span class="p">;</span>
+<span class="n">END_VAR</span>
+<span class="n">VAR_IN_OUT</span>
+    <span class="n">TOTAL</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+<span class="n">END_VAR</span>
+    <span class="n">TOTAL</span> <span class="o">:=</span> <span class="n">TOTAL</span> <span class="o">+</span> <span class="n">AMOUNT</span><span class="p">;</span>
+    <span class="n">ADD_TO</span> <span class="o">:=</span> <span class="n">TOTAL</span><span class="p">;</span>
+<span class="n">END_FUNCTION</span>
+
+<span class="n">PROGRAM</span> <span class="n">main</span>
+<span class="n">VAR</span>
+    <span class="nb">sum</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">result</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+<span class="n">END_VAR</span>
+    <span class="n">result</span> <span class="o">:=</span> <span class="n">ADD_TO</span><span class="p">(</span><span class="n">AMOUNT</span> <span class="o">:=</span> <span class="mi">2</span><span class="p">);</span>  <span class="p">(</span><span class="o">*</span> <span class="n">Error</span><span class="p">:</span> <span class="n">TOTAL</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">supplied</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>To fix this error, supply the variable: <code class="docutils literal notranslate"><span class="pre">ADD_TO(AMOUNT</span> <span class="pre">:=</span> <span class="pre">2,</span> <span class="pre">TOTAL</span> <span class="pre">:=</span> <span class="pre">sum)</span></code>.
+<code class="docutils literal notranslate"><span class="pre">ADD_TO(TOTAL</span> <span class="pre">:=</span> <span class="pre">sum)</span></code> is valid too: <code class="docutils literal notranslate"><span class="pre">AMOUNT</span></code> starts from 1.</p>
+<p>A named call of a standard function gives each input it leaves out the
+type of the inputs it supplies. With no input supplied to say which type
+that is, the input has no initial value to start from:</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--1-input--1" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Fcompiler%2Fproblems%2FP4018&code=UFJPR1JBTSBtYWluClZBUgogICAgcmVzdWx0IDogSU5UOwpFTkRfVkFSCiAgICByZXN1bHQgOj0gTUFYKCk7ICAoKiBFcnJvcjogSU4xIGFuZCBJTjIgaGF2ZSBubyB0eXBlICopCkVORF9QUk9HUkFN" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:353px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--1-input--2" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">PROGRAM</span> <span class="n">main</span>
+<span class="n">VAR</span>
+    <span class="n">result</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+<span class="n">END_VAR</span>
+    <span class="n">result</span> <span class="o">:=</span> <span class="n">MAX</span><span class="p">();</span>  <span class="p">(</span><span class="o">*</span> <span class="n">Error</span><span class="p">:</span> <span class="n">IN1</span> <span class="ow">and</span> <span class="n">IN2</span> <span class="n">have</span> <span class="n">no</span> <span class="nb">type</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>To fix this error, supply an input: <code class="docutils literal notranslate"><span class="pre">MAX(IN1</span> <span class="pre">:=</span> <span class="pre">result)</span></code> is valid, and
+<code class="docutils literal notranslate"><span class="pre">IN2</span></code> starts from 0.</p>
 <p>A method call names every input of the method, because a method keeps
 nothing between calls. An initial value on an input is not a default:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">FUNCTION_BLOCK</span> <span class="n">SCALER</span>
@@ -845,6 +910,14 @@ nothing between calls. An initial value on an input is not a default:</p>
 </pre></div>
 </div>
 <p>To fix this error, supply every input: <code class="docutils literal notranslate"><span class="pre">s.SCALE(V</span> <span class="pre">:=</span> <span class="pre">3,</span> <span class="pre">K</span> <span class="pre">:=</span> <span class="pre">2)</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> takes two or more inputs in the IEC 61131-3 dialects and in
+<code class="docutils literal notranslate"><span class="pre">rusty</span></code>, and exactly two in <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code>, as those toolchains
+declare it. In those dialects, nest the calls:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">s</span> <span class="o">:=</span> <span class="n">CONCAT</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">);</span>          <span class="p">(</span><span class="o">*</span> <span class="n">Error</span> <span class="ow">in</span> <span class="n">codesys</span> <span class="ow">and</span> <span class="n">twincat</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">s</span> <span class="o">:=</span> <span class="n">CONCAT</span><span class="p">(</span><span class="n">CONCAT</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">c</span><span class="p">);</span>  <span class="p">(</span><span class="o">*</span> <span class="n">Valid</span> <span class="ow">in</span> <span class="n">every</span> <span class="n">dialect</span> <span class="o">*</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>See <code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code> in <a class="reference internal" href="../../../explanation/enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a>.</p>
 <div class="tip admonition">
 <p class="admonition-title">Think IronPLC is wrong about this?</p>
 <p>If you believe this diagnostic is incorrect, <a class="reference external" href="https://github.com/ironplc/ironplc/issues/new?template=compatibility_gap.md&amp;title=Diagnostic%20P4018%20appears%20incorrect&amp;labels=problem-code-feedback">open an issue on GitHub</a>

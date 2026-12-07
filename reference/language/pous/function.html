@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -890,12 +894,70 @@ of the calling POU (<a class="reference internal" href="../../compiler/problems/
 </pre></div>
 </div>
 <p>Positional arguments go to the <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span></code> and <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code> parameters in
-the order the function declares them. A call supplies every one of them
-(<a class="reference internal" href="../../compiler/problems/P4018.html"><span class="doc">P4018</span></a>), even one that declares an
-initial value: a function keeps nothing between calls. Named arguments may be
-written in any order, each parameter at most once
+the order the function declares them. A positional call supplies every one of
+them (<a class="reference internal" href="../../compiler/problems/P4018.html"><span class="doc">P4018</span></a>). Named arguments may
+be written in any order, each parameter at most once
 (<a class="reference internal" href="../../compiler/problems/P4024.html"><span class="doc">P4024</span></a>), and the call evaluates
 them in the order the function declares its parameters.</p>
+<p>A named call may leave out a <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span></code>. The input then starts from its
+initial value: the one it declares, or its type’s initial value when it
+declares none. A named call always supplies each <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>
+(<a class="reference internal" href="../../compiler/problems/P4018.html"><span class="doc">P4018</span></a>), because the parameter
+refers to the caller’s variable.</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--0-input--1" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fpous%2Ffunction&code=RlVOQ1RJT04gU0NBTEUgOiBJTlQKICBWQVJfSU5QVVQKICAgIHggOiBJTlQ7CiAgICBrIDogSU5UIDo9IDM7CiAgICBvZmYgOiBJTlQgOj0gLTE7CiAgRU5EX1ZBUgogIFNDQUxFIDo9IHggKiBrICsgb2ZmOwpFTkRfRlVOQ1RJT04KClBST0dSQU0gbWFpbgogIFZBUgogICAgYSA6IElOVDsKICAgIGIgOiBJTlQ7CiAgRU5EX1ZBUgogIGEgOj0gU0NBTEUoeCA6PSA0KTsgICAoKiBrIGlzIDMgYW5kIG9mZiBpcyAtMSwgc28gYSBpcyAxMSAqKQogIGIgOj0gU0NBTEUoayA6PSA1KTsgICAoKiB4IGlzIDAsIHRoZSBpbml0aWFsIHZhbHVlIG9mIGFuIElOVCwgc28gYiBpcyAtMSAqKQpFTkRfUFJPR1JBTQ%3D%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--0-input--2" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">FUNCTION</span> <span class="n">SCALE</span> <span class="p">:</span> <span class="n">INT</span>
+  <span class="n">VAR_INPUT</span>
+    <span class="n">x</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">k</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="mi">3</span><span class="p">;</span>
+    <span class="n">off</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="o">-</span><span class="mi">1</span><span class="p">;</span>
+  <span class="n">END_VAR</span>
+  <span class="n">SCALE</span> <span class="o">:=</span> <span class="n">x</span> <span class="o">*</span> <span class="n">k</span> <span class="o">+</span> <span class="n">off</span><span class="p">;</span>
+<span class="n">END_FUNCTION</span>
+
+<span class="n">PROGRAM</span> <span class="n">main</span>
+  <span class="n">VAR</span>
+    <span class="n">a</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">b</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+  <span class="n">END_VAR</span>
+  <span class="n">a</span> <span class="o">:=</span> <span class="n">SCALE</span><span class="p">(</span><span class="n">x</span> <span class="o">:=</span> <span class="mi">4</span><span class="p">);</span>   <span class="p">(</span><span class="o">*</span> <span class="n">k</span> <span class="ow">is</span> <span class="mi">3</span> <span class="ow">and</span> <span class="n">off</span> <span class="ow">is</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">so</span> <span class="n">a</span> <span class="ow">is</span> <span class="mi">11</span> <span class="o">*</span><span class="p">)</span>
+  <span class="n">b</span> <span class="o">:=</span> <span class="n">SCALE</span><span class="p">(</span><span class="n">k</span> <span class="o">:=</span> <span class="mi">5</span><span class="p">);</span>   <span class="p">(</span><span class="o">*</span> <span class="n">x</span> <span class="ow">is</span> <span class="mi">0</span><span class="p">,</span> <span class="n">the</span> <span class="n">initial</span> <span class="n">value</span> <span class="n">of</span> <span class="n">an</span> <span class="n">INT</span><span class="p">,</span> <span class="n">so</span> <span class="n">b</span> <span class="ow">is</span> <span class="o">-</span><span class="mi">1</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>A named call of a standard function may leave out an input too. A standard
+function declares no initial values, so the input starts from the initial
+value of the type it has in the call: <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>, <code class="docutils literal notranslate"><span class="pre">''</span></code> or <code class="docutils literal notranslate"><span class="pre">T#0s</span></code>.
+An input of a generic type, such as <code class="docutils literal notranslate"><span class="pre">MN</span></code> of <code class="docutils literal notranslate"><span class="pre">LIMIT</span></code>, has the type of the
+inputs the call supplies with it. An input such as <code class="docutils literal notranslate"><span class="pre">MUX</span></code>’s selector <code class="docutils literal notranslate"><span class="pre">K</span></code> is
+an integer, so it is 0.</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--1-input--1" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fpous%2Ffunction&code=UFJPR1JBTSBtYWluCiAgVkFSCiAgICBiIDogSU5UIDo9IDk7CiAgICBhIDogSU5UOwogICAgbSA6IElOVDsKICBFTkRfVkFSCiAgYSA6PSBMSU1JVChJTiA6PSBiLCBNWCA6PSA1KTsgICAoKiBNTiBpcyAwLCBzbyBhIGlzIDUgKikKICBtIDo9IE1VWChJTjAgOj0gNCwgSU4xIDo9IDYpOyAgICgqIEsgaXMgMCwgc28gbSBpcyA0ICopCkVORF9QUk9HUkFN" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:413px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--1-input--2" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">PROGRAM</span> <span class="n">main</span>
+  <span class="n">VAR</span>
+    <span class="n">b</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="mi">9</span><span class="p">;</span>
+    <span class="n">a</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">m</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+  <span class="n">END_VAR</span>
+  <span class="n">a</span> <span class="o">:=</span> <span class="n">LIMIT</span><span class="p">(</span><span class="n">IN</span> <span class="o">:=</span> <span class="n">b</span><span class="p">,</span> <span class="n">MX</span> <span class="o">:=</span> <span class="mi">5</span><span class="p">);</span>   <span class="p">(</span><span class="o">*</span> <span class="n">MN</span> <span class="ow">is</span> <span class="mi">0</span><span class="p">,</span> <span class="n">so</span> <span class="n">a</span> <span class="ow">is</span> <span class="mi">5</span> <span class="o">*</span><span class="p">)</span>
+  <span class="n">m</span> <span class="o">:=</span> <span class="n">MUX</span><span class="p">(</span><span class="n">IN0</span> <span class="o">:=</span> <span class="mi">4</span><span class="p">,</span> <span class="n">IN1</span> <span class="o">:=</span> <span class="mi">6</span><span class="p">);</span>   <span class="p">(</span><span class="o">*</span> <span class="n">K</span> <span class="ow">is</span> <span class="mi">0</span><span class="p">,</span> <span class="n">so</span> <span class="n">m</span> <span class="ow">is</span> <span class="mi">4</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>A call that leaves out every input that gives the function its type, such as
+<code class="docutils literal notranslate"><span class="pre">MAX()</span></code> or <code class="docutils literal notranslate"><span class="pre">SEL(G</span> <span class="pre">:=</span> <span class="pre">TRUE)</span></code>, has no type for the inputs to start from, and
+reports <a class="reference internal" href="../../compiler/problems/P4018.html"><span class="doc">P4018</span></a>. An input of an
+array or a structure type that <code class="docutils literal notranslate"><span class="pre">SEL</span></code> or <code class="docutils literal notranslate"><span class="pre">MUX</span></code> leaves out starts from the
+initial value of its type, field by field and element by element:
+<code class="docutils literal notranslate"><span class="pre">SEL(G</span> <span class="pre">:=</span> <span class="pre">FALSE,</span> <span class="pre">IN1</span> <span class="pre">:=</span> <span class="pre">p)</span></code> gives the initial value of <code class="docutils literal notranslate"><span class="pre">p</span></code>’s type.</p>
 </section>
 <section id="related-problem-codes">
 <h2>Related Problem Codes<a class="headerlink" href="#related-problem-codes" title="Link to this heading">¶</a></h2>

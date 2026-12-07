@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6003.html">P6003</a></li>
@@ -796,6 +800,11 @@ same way, against the declared type of the input or parameter that receives them
 <code class="docutils literal notranslate"><span class="pre">counter(step</span> <span class="pre">:=</span> <span class="pre">u)</span></code> with <code class="docutils literal notranslate"><span class="pre">step</span> <span class="pre">:</span> <span class="pre">DINT</span></code> and <code class="docutils literal notranslate"><span class="pre">u</span> <span class="pre">:</span> <span class="pre">UDINT</span></code> is this error, as
 <code class="docutils literal notranslate"><span class="pre">F(u)</span></code> is for a function’s <code class="docutils literal notranslate"><span class="pre">DINT</span></code> parameter, because a <code class="docutils literal notranslate"><span class="pre">UDINT</span></code> does not fit a
 <code class="docutils literal notranslate"><span class="pre">DINT</span></code>.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">REF_TO</span></code> parameter or input takes a reference to the type it names, written as a
+reference variable or as <code class="docutils literal notranslate"><span class="pre">REF()</span></code> of a variable of that type, or <code class="docutils literal notranslate"><span class="pre">NULL</span></code>. A reference
+to another type is this error: <code class="docutils literal notranslate"><span class="pre">counter(rr</span> <span class="pre">:=</span> <span class="pre">REF(d))</span></code> with <code class="docutils literal notranslate"><span class="pre">rr</span> <span class="pre">:</span> <span class="pre">REF_TO</span> <span class="pre">INT</span></code> and
+<code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">:</span> <span class="pre">DINT</span></code> is, as <code class="docutils literal notranslate"><span class="pre">F(rd)</span></code> is with <code class="docutils literal notranslate"><span class="pre">rd</span> <span class="pre">:</span> <span class="pre">REF_TO</span> <span class="pre">DINT</span></code> for a function’s <code class="docutils literal notranslate"><span class="pre">REF_TO</span> <span class="pre">INT</span></code>
+parameter, because a <code class="docutils literal notranslate"><span class="pre">REF_TO</span> <span class="pre">DINT</span></code> is not a <code class="docutils literal notranslate"><span class="pre">REF_TO</span> <span class="pre">INT</span></code>.</p>
 <p>A whole array, a structure, an enumeration or a function block instance is only ever
 its own type, and no conversion applies to it. Passing one for a parameter of any other
 type, including a generic category such as <code class="docutils literal notranslate"><span class="pre">ANY_NUM</span></code> or <code class="docutils literal notranslate"><span class="pre">ANY_STRING</span></code>, is this error.

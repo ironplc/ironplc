@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -782,8 +786,8 @@ on. <code class="docutils literal notranslate"><span class="pre">THIS^</span></c
 variable of the function block that one of its own parameters or locals
 hides. <code class="docutils literal notranslate"><span class="pre">SUPER^</span></code> is the same instance seen as its
 <a class="reference internal" href="extends.html"><span class="doc">base type</span></a>, which is how a derived type calls the method it
-overrode. Both are pointers, so both are written with the dereference
-operator <code class="docutils literal notranslate"><span class="pre">^</span></code>.</p>
+overrode, or runs the body of its base type. Both are pointers, so both are
+written with the dereference operator <code class="docutils literal notranslate"><span class="pre">^</span></code>.</p>
 <p>Neither is a way to reach a second variable of an inherited name: a derived
 type cannot redeclare a variable it inherits
 (<a class="reference internal" href="../../compiler/problems/P4044.html"><span class="doc">P4044</span></a>).</p>
@@ -808,7 +812,8 @@ flags reference.</p>
 </tr>
 <tr class="row-even"><td><p><strong>Support</strong></p></td>
 <td><p>Analyzed when followed by a member or a method call
-(<code class="docutils literal notranslate"><span class="pre">THIS^.speed</span></code>, <code class="docutils literal notranslate"><span class="pre">SUPER^.Stop()</span></code>); not yet compiled, and not
+(<code class="docutils literal notranslate"><span class="pre">THIS^.speed</span></code>, <code class="docutils literal notranslate"><span class="pre">SUPER^.Stop()</span></code>), and in a call of the base
+type’s body (<code class="docutils literal notranslate"><span class="pre">SUPER^()</span></code>); not yet compiled, and not
 yet supported as a value on its own
 (<a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a>). Enable with
 <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>; see
@@ -824,10 +829,13 @@ so <code class="docutils literal notranslate"><span class="pre">THIS.count</span
 the keyword and the <code class="docutils literal notranslate"><span class="pre">^</span></code> is accepted:</p>
 <div class="highlight-bnf notranslate"><div class="highlight"><pre><span></span>THIS ^ . member
 SUPER ^ . member
+SUPER ^ ( ) ;
 </pre></div>
 </div>
 <p>A dereferenced reference is used wherever a variable is: read from, assigned
 to, subscripted, or called.</p>
+<p><code class="docutils literal notranslate"><span class="pre">SUPER^();</span></code> is a statement that runs the body of the base type on the same
+instance. Its argument list is always empty. <code class="docutils literal notranslate"><span class="pre">THIS^()</span></code> is not valid.</p>
 </section>
 <section id="example">
 <h2>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -851,6 +859,17 @@ to, subscripted, or called.</p>
 <p><code class="docutils literal notranslate"><span class="pre">FB_LoggingMotor</span></code> declares its own <code class="docutils literal notranslate"><span class="pre">Stop</span></code>, which overrides the one it
 inherits. <code class="docutils literal notranslate"><span class="pre">SUPER^.Stop()</span></code> calls the overridden base implementation;
 writing <code class="docutils literal notranslate"><span class="pre">Stop()</span></code> there would call itself.</p>
+<p><code class="docutils literal notranslate"><span class="pre">SUPER^()</span></code> runs the body of the base type from the body of a derived type,
+here before the derived type’s own statements:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">FUNCTION_BLOCK</span> <span class="n">FB_CountingMotor</span> <span class="n">EXTENDS</span> <span class="n">FB_Motor</span>
+    <span class="n">VAR</span>
+        <span class="n">runs</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+    <span class="n">SUPER</span><span class="o">^</span><span class="p">();</span>
+    <span class="n">runs</span> <span class="o">:=</span> <span class="n">runs</span> <span class="o">+</span> <span class="mi">1</span><span class="p">;</span>
+<span class="n">END_FUNCTION_BLOCK</span>
+</pre></div>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">THIS^</span></code> is most useful when a local name hides a member of the instance —
 for example a method parameter named after a variable of the function block.
 <code class="docutils literal notranslate"><span class="pre">THIS^.speed</span></code> then names the function block’s variable, and <code class="docutils literal notranslate"><span class="pre">speed</span></code> alone

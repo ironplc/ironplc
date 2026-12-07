@@ -17,7 +17,9 @@ Supported Dialects
    Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
    This is the default when no dialect is specified.
 
-   **Enables:** nothing beyond strict IEC 61131-3 (no extensions).
+   **Enables:** nothing beyond strict IEC 61131-3 (no extensions). Its one
+   flag, ``--allow-extensible-concat``, names a standard feature that the
+   ``codesys`` and ``twincat`` dialects leave off.
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
@@ -38,8 +40,8 @@ Supported Dialects
 
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``, and
-   ``--allow-continue``.
+   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-continue``, and, as in Edition 2, ``--allow-extensible-concat``.
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
@@ -57,7 +59,7 @@ Supported Dialects
    ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
    ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
    ``--allow-system-uptime-global``, ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-int-literal-to-bit-string``,
+   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
    ``--allow-bit-string-arithmetic``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
    ``--allow-short-circuit-operators``,
@@ -67,7 +69,8 @@ Supported Dialects
    ``--allow-struct-initializer-expressions``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
-   ``--allow-keywords-as-names``, and ``--allow-radix-subrange-bounds``.
+   ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``, and
+   ``--allow-extensible-concat``.
 
    **Selects:** ``--policy-string-to-num-non-numeric reject`` and
    ``--policy-string-to-num-failure zero`` — RuSTy rejects a string with
@@ -94,7 +97,7 @@ Supported Dialects
    ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
    ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
    ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-int-literal-to-bit-string``,
+   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
    ``--allow-bit-string-arithmetic``, ``--allow-partial-access-syntax``,
    ``--allow-pragmas``, ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
@@ -104,8 +107,9 @@ Supported Dialects
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
-   ``--allow-conditional-return``, ``--allow-omitted-call-argument``, and
-   ``--allow-trailing-call-comma``.
+   ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
+   ``--allow-trailing-call-comma``, ``--allow-dotted-enum-value``, and
+   ``--allow-qualified-type-names``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing`` and
    ``--policy-string-to-num-failure zero`` — CODESYS stops parsing at the
@@ -139,7 +143,7 @@ Supported Dialects
    ``--allow-persistent-var``,
    ``--allow-int-to-bool-initializer``,
    ``--allow-sizeof``, ``--allow-cross-family-widening``,
-   ``--allow-cross-family-conversion``, ``--allow-int-literal-to-bit-string``,
+   ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
    ``--allow-bit-string-arithmetic``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
    ``--allow-short-circuit-operators``,
@@ -151,8 +155,8 @@ Supported Dialects
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
-   ``--allow-omitted-call-argument``, and
-   ``--allow-trailing-call-comma``.
+   ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
+   ``--allow-dotted-enum-value``, and ``--allow-qualified-type-names``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing`` and
    ``--policy-string-to-num-failure zero``, as ``codesys``.
@@ -217,6 +221,7 @@ features — they never disable features that a dialect already includes. To see
 which flags a dialect already enables by default, see `Supported Dialects`_.
 
 .. include:: /includes/allow-flags.rst
+
 
 Pass the flag when running :program:`ironplcc`:
 

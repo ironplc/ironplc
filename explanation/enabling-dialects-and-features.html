@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6003.html">P6003</a></li>
@@ -788,7 +792,9 @@ selected dialect.</p>
 <dl>
 <dt><strong>iec61131-3-ed2</strong> <em>(default)</em></dt><dd><p>Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
 This is the default when no dialect is specified.</p>
-<p><strong>Enables:</strong> nothing beyond strict IEC 61131-3 (no extensions).</p>
+<p><strong>Enables:</strong> nothing beyond strict IEC 61131-3 (no extensions). Its one
+flag, <code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code>, names a standard feature that the
+<code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialects leave off.</p>
 <p><strong>Selects:</strong> the default of every behavior policy
 (<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">reject</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">trap</span></code>).</p>
@@ -806,8 +812,8 @@ including <a class="reference internal" href="../reference/language/data-types/e
 <code class="docutils literal notranslate"><span class="pre">PROPERTY</span></code>, <code class="docutils literal notranslate"><span class="pre">THIS</span></code>, and <code class="docutils literal notranslate"><span class="pre">SUPER</span></code>). No extensions.</p>
 <p><strong>Enables:</strong> <code class="docutils literal notranslate"><span class="pre">--allow-long-time-types</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ref-to</span></code> (the
 Edition 3 keywords), <code class="docutils literal notranslate"><span class="pre">--allow-partial-access-syntax</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>, and, as in Edition 2, <code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code>.</p>
 <p><strong>Selects:</strong> the default of every behavior policy
 (<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">reject</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">trap</span></code>).</p>
@@ -822,7 +828,7 @@ names like <a class="reference internal" href="../reference/language/data-types/
 <code class="docutils literal notranslate"><span class="pre">--allow-ref-stack-variables</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ref-type-punning</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-int-to-bool-initializer</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-sizeof</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-system-uptime-global</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-widening</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-int-literal-to-bit-string</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-bit-string-arithmetic</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-partial-access-syntax</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-pragmas</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-short-circuit-operators</span></code>,
@@ -832,7 +838,8 @@ names like <a class="reference internal" href="../reference/language/data-types/
 <code class="docutils literal notranslate"><span class="pre">--allow-struct-initializer-expressions</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, and <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code>.</p>
 <p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">reject</span></code> and
 <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code> — RuSTy rejects a string with
 trailing characters and never faults.</p>
@@ -856,7 +863,7 @@ runtime convention rather than a CODESYS feature.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-ref-stack-variables</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ref-type-punning</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-int-to-bool-initializer</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-sizeof</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-widening</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-int-literal-to-bit-string</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-bit-string-arithmetic</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-partial-access-syntax</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-pragmas</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-short-circuit-operators</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-mixed-located-var-declarations</span></code>,
@@ -866,8 +873,9 @@ runtime convention rather than a CODESYS feature.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-conditional-return</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">--allow-conditional-return</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code>.</p>
 <p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">ignore-trailing</span></code> and
 <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code> — CODESYS stops parsing at the
 first invalid character and returns 0 for a string that is not valid in
@@ -898,7 +906,7 @@ rather than a TwinCAT feature.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-persistent-var</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-int-to-bool-initializer</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-sizeof</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-widening</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-int-literal-to-bit-string</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-bit-string-arithmetic</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-partial-access-syntax</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-pragmas</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-short-circuit-operators</span></code>,
@@ -910,8 +918,8 @@ rather than a TwinCAT feature.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-conditional-return</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-pou-header-semicolon</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code>, and <code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code>.</p>
 <p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">ignore-trailing</span></code> and
 <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code>, as <code class="docutils literal notranslate"><span class="pre">codesys</span></code>.</p>
 </dd>
@@ -1074,9 +1082,13 @@ than widens, and it is the one case where an integer converts implicitly
 to a bit-string. See <a class="reference internal" href="type-conversions.html"><span class="doc">Type Conversions</span></a>. This is an
 extension supported by CODESYS, TwinCAT, and RuSTy.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">--allow-int-literal-to-bit-string</span></code></dt><dd><p>Allow a bare integer literal where a bit-string type is expected. For
-example, passing <code class="docutils literal notranslate"><span class="pre">0</span></code> where a <code class="docutils literal notranslate"><span class="pre">BYTE</span></code> parameter is expected. This is
-an extension supported by CODESYS, TwinCAT, and RuSTy.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code></dt><dd><p>Allow an integer whose width its context decides where a bit-string type
+is expected. Such an integer is the result of <code class="docutils literal notranslate"><span class="pre">TRUNC</span></code>, <code class="docutils literal notranslate"><span class="pre">BCD_TO_INT</span></code> or
+<code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code>, or of an arithmetic operation on literals. For example,
+<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">:=</span> <span class="pre">TRUNC(r)</span></code> where <code class="docutils literal notranslate"><span class="pre">w</span></code> is a <code class="docutils literal notranslate"><span class="pre">WORD</span></code>. An integer literal such as
+<code class="docutils literal notranslate"><span class="pre">16#A5</span></code> is accepted as a bit string without this flag. See
+<a class="reference internal" href="type-conversions.html"><span class="doc">Type Conversions</span></a>. This is an extension; the
+<code class="docutils literal notranslate"><span class="pre">codesys</span></code>, <code class="docutils literal notranslate"><span class="pre">twincat</span></code> and <code class="docutils literal notranslate"><span class="pre">rusty</span></code> dialects enable it.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-bit-string-arithmetic</span></code></dt><dd><p>Allow the arithmetic operators <code class="docutils literal notranslate"><span class="pre">+</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">*</span></code> and <code class="docutils literal notranslate"><span class="pre">/</span></code> (and
 <code class="docutils literal notranslate"><span class="pre">ADD</span></code>, <code class="docutils literal notranslate"><span class="pre">SUB</span></code>, <code class="docutils literal notranslate"><span class="pre">MUL</span></code> and <code class="docutils literal notranslate"><span class="pre">DIV</span></code>) on bit-string operands. For
@@ -1268,6 +1280,26 @@ standard grammar gives every argument a value. Without this flag it produces
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code></dt><dd><p>Allow a comma before the closing parenthesis of a call’s argument list. The
 IEC 61131-3 standard grammar has no comma after the last argument. Without
 this flag it produces <a class="reference internal" href="../reference/compiler/problems/P4103.html"><span class="doc">P4103</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">Type.value</span></code> as the spelling of a qualified enumerated value,
+besides the standard <code class="docutils literal notranslate"><span class="pre">Type#value</span></code>. Without this flag it produces
+<a class="reference internal" href="../reference/compiler/problems/P4104.html"><span class="doc">P4104</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code></dt><dd><p>Allow <a class="reference internal" href="../reference/standard-library/functions/concat.html"><span class="doc">CONCAT</span></a> of more
+than two strings, as in <code class="docutils literal notranslate"><span class="pre">CONCAT(a,</span> <span class="pre">b,</span> <span class="pre">c)</span></code>. IEC 61131-3 declares
+<code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> extensible, so the <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed2</span></code>, <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code> and
+<code class="docutils literal notranslate"><span class="pre">rusty</span></code> dialects turn this flag on. CODESYS and TwinCAT declare
+<code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> with two inputs, so the <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialects
+leave it off. Without this flag a third input produces
+<a class="reference internal" href="../reference/compiler/problems/P4018.html"><span class="doc">P4018</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code></dt><dd><p>Allow a library prefix on a type name, as in <code class="docutils literal notranslate"><span class="pre">TcUnit.FB_TestSuite</span></code> or
+<code class="docutils literal notranslate"><span class="pre">BROTLib.E_Blink.slow</span></code>. IEC 61131-3 Edition 2 names a type by its bare
+identifier. The prefix must name the library or project that declares the
+type (<a class="reference internal" href="../reference/compiler/problems/P2046.html"><span class="doc">P2046</span></a>), and not the one
+the name is written in (<a class="reference internal" href="../reference/compiler/problems/P2047.html"><span class="doc">P2047</span></a>).
+Without this flag it produces
+<a class="reference internal" href="../reference/compiler/problems/P4105.html"><span class="doc">P4105</span></a>.</p>
 </dd>
 </dl>
 <p>Pass the flag when running <strong class="program">ironplcc</strong>:</p>

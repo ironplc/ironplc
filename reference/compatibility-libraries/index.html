@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.254.0">
+<meta name="ironplc-version" content="0.257.0">
 </head>
   <body>
     
@@ -539,6 +539,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2043.html">P2043</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2044.html">P2044</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2045.html">P2045</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2046.html">P2046</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2047.html">P2047</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4003.html">P4003</a></li>
@@ -637,6 +639,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4101.html">P4101</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4102.html">P4102</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4103.html">P4103</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4104.html">P4104</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4105.html">P4105</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6003.html">P6003</a></li>
@@ -837,6 +841,22 @@ matched exactly and case-sensitively.</p>
 <div class="toctree-wrapper compound">
 </div>
 </section>
+<section id="library-prefixes">
+<h2>Library Prefixes<a class="headerlink" href="#library-prefixes" title="Link to this heading">¶</a></h2>
+<p>Source written for TwinCAT or CODESYS may put the library a type comes from
+before the type’s name, as in <code class="docutils literal notranslate"><span class="pre">BROTLib.E_Blink</span></code>. IronPLC finds the type by
+its name and checks that the prefix names the library that declares it: an
+activated compatibility library, or a project loaded alongside the one being
+compiled. Names compare ignoring case. A prefix needs
+<code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code>, which the <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code>
+dialects enable; a prefix that names another library, or none, is
+<a class="reference internal" href="../compiler/problems/P2046.html"><span class="doc">P2046</span></a>. A project does not write its
+own name before its own types: that prefix is
+<a class="reference internal" href="../compiler/problems/P2047.html"><span class="doc">P2047</span></a>.</p>
+<p>The bundled libraries declare no types, so a prefix that names one of them
+never resolves a type. A type IronPLC provides itself, such as <code class="docutils literal notranslate"><span class="pre">TON</span></code>,
+belongs to no library: <code class="docutils literal notranslate"><span class="pre">Tc2_Standard.TON</span></code> is reported.</p>
+</section>
 <section id="independence">
 <h2>Independence<a class="headerlink" href="#independence" title="Link to this heading">¶</a></h2>
 <p>IronPLC is an independent open-source project and is not affiliated with,
@@ -912,6 +932,7 @@ vendor code. See <a class="reference internal" href="../../trademarks.html"><spa
             <ul>
 <li><a class="reference internal" href="#">Compatibility Libraries</a><ul>
 <li><a class="reference internal" href="#bundled-libraries">Bundled Libraries</a></li>
+<li><a class="reference internal" href="#library-prefixes">Library Prefixes</a></li>
 <li><a class="reference internal" href="#independence">Independence</a></li>
 </ul>
 </li>

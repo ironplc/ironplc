@@ -4,9 +4,21 @@ P4018
 
 .. problem-summary:: P4018
 
-This error occurs when calling a function with the wrong number of arguments,
-or when a method call does not supply every ``VAR_INPUT`` and ``VAR_IN_OUT``
-of the method.
+This error occurs when a call has the wrong number of arguments:
+
+- a positional function call that supplies more or fewer arguments than the
+  function declares;
+- a named function call that leaves out a ``VAR_IN_OUT``;
+- a named call of a standard function that leaves out an input no input it
+  supplies gives a type, such as both inputs of ``MAX()``;
+- a method call that does not supply every ``VAR_INPUT`` and ``VAR_IN_OUT``
+  of the method.
+
+A named call of a user-defined function may leave out a ``VAR_INPUT``, which
+then starts from its initial value. A named call of a standard function may
+leave out an input that has the type of the inputs it supplies, which then
+starts from that type's initial value: ``LIMIT(IN := b, MX := 5)`` is valid
+(see :doc:`/reference/language/pous/function`).
 
 Example
 -------
@@ -51,6 +63,49 @@ To fix this error, provide the correct number of arguments:
        result := ADD_INTS(1, 2);  (* Now valid: 2 arguments provided *)
    END_FUNCTION_BLOCK
 
+A named call supplies every ``VAR_IN_OUT``, because the parameter refers to
+the caller's variable and has no initial value to start from:
+
+.. playground::
+
+   FUNCTION ADD_TO : INT
+   VAR_INPUT
+       AMOUNT : INT := 1;
+   END_VAR
+   VAR_IN_OUT
+       TOTAL : INT;
+   END_VAR
+       TOTAL := TOTAL + AMOUNT;
+       ADD_TO := TOTAL;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR
+       sum : INT;
+       result : INT;
+   END_VAR
+       result := ADD_TO(AMOUNT := 2);  (* Error: TOTAL is not supplied *)
+   END_PROGRAM
+
+To fix this error, supply the variable: ``ADD_TO(AMOUNT := 2, TOTAL := sum)``.
+``ADD_TO(TOTAL := sum)`` is valid too: ``AMOUNT`` starts from 1.
+
+A named call of a standard function gives each input it leaves out the
+type of the inputs it supplies. With no input supplied to say which type
+that is, the input has no initial value to start from:
+
+.. playground::
+
+   PROGRAM main
+   VAR
+       result : INT;
+   END_VAR
+       result := MAX();  (* Error: IN1 and IN2 have no type *)
+   END_PROGRAM
+
+To fix this error, supply an input: ``MAX(IN1 := result)`` is valid, and
+``IN2`` starts from 0.
+
 A method call names every input of the method, because a method keeps
 nothing between calls. An initial value on an input is not a default:
 
@@ -75,3 +130,14 @@ nothing between calls. An initial value on an input is not a default:
    END_PROGRAM
 
 To fix this error, supply every input: ``s.SCALE(V := 3, K := 2)``.
+
+``CONCAT`` takes two or more inputs in the IEC 61131-3 dialects and in
+``rusty``, and exactly two in ``codesys`` and ``twincat``, as those toolchains
+declare it. In those dialects, nest the calls:
+
+.. code-block::
+
+   s := CONCAT(a, b, c);          (* Error in codesys and twincat *)
+   s := CONCAT(CONCAT(a, b), c);  (* Valid in every dialect *)
+
+See ``--allow-extensible-concat`` in :doc:`/explanation/enabling-dialects-and-features`.
