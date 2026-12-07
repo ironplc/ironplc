@@ -25,6 +25,16 @@
 //! slot of the array's variable (REQ-LOW-codegen-205). An element of an array
 //! that an element of another holds, `qs[i].ps[j]`, is not supported yet.
 //!
+//! An inner array of an array of arrays, `rows[i]`, is a region the same
+//! way: the array is laid out as the array it flattens to (ADR-0023), so the
+//! inner array is the run of elements its outer subscripts select, at the
+//! flat index of those subscripts, checked first. It is reached through the
+//! scratch slot of the array's variable, or of the structure that holds the
+//! array as a field, and sized by the descriptor the declaration registers
+//! for the inner array type (REQ-LOW-codegen-216). An inner array of STRING,
+//! and one of an array of arrays that an element of an array of structures
+//! holds, `recs[i].m[j]`, are not supported yet.
+//!
 //! A `Copy` to what a reference variable refers to, `p^ := z`, copies `z`
 //! into it with `COPY_REGION_DEREF`, through the reference, sized by the
 //! descriptor `p`'s declaration registers (REQ-LOW-codegen-193).

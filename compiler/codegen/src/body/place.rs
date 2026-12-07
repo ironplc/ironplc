@@ -252,7 +252,12 @@ pub(super) fn struct_element<'l>(
     ctx: &CompileContext,
     place: &'l LoweredPlace,
 ) -> Option<ElementRegion<LoweredSubscript<'l>>> {
-    element_region(lowering.types(), ctx, &access(lowering, ctx, place)?)
+    element_region(
+        lowering.types(),
+        ctx,
+        &access(lowering, ctx, place)?,
+        place.ty(),
+    )
 }
 
 /// The reference variable `place` is what it refers to, `p^`, as this
