@@ -107,6 +107,18 @@ pub enum Trap {
         target: str_to_num::Target,
         value: StringPreview,
     },
+    /// A value stored into a `STRING` or `WSTRING` from outside the program
+    /// ([`VmRunning::write_string`](crate::VmRunning::write_string)) has
+    /// more code units than the string's `max_length`.
+    ///
+    /// An assignment in the program cuts an over-long value to fit; a value
+    /// from outside is refused instead, and its caller checks the length
+    /// before storing it. Reaching this trap means that check was missed,
+    /// so it is a defect in the caller.
+    StringCapacityExceeded {
+        capacity: u16,
+        length: usize,
+    },
 }
 
 /// The start of a `STRING` value, carried in a [`Trap`] so a message can
@@ -260,6 +272,12 @@ impl fmt::Display for Trap {
                     target_type_name(*target)
                 )
             }
+            Trap::StringCapacityExceeded { capacity, length } => {
+                write!(
+                    f,
+                    "string value of {length} code units exceeds its capacity of {capacity}"
+                )
+            }
         }
     }
 }
@@ -409,6 +427,10 @@ mod tests {
         Trap::VariableTableTooSmall { required: 2, available: 1 },
         "variable table too small: container requires 2 slots but 1 are available"
     )]
+    #[case(
+        Trap::StringCapacityExceeded { capacity: 4, length: 5 },
+        "string value of 5 code units exceeds its capacity of 4"
+    )]
     fn trap_display_when_variant_then_expected(#[case] trap: Trap, #[case] expected: &str) {
         assert_eq!(format!("{trap}"), expected);
     }
@@ -453,6 +475,7 @@ mod tests {
     #[case(Trap::ZeroCallDepth, "V9017")]
     #[case(Trap::VariableTableTooSmall { required: 2, available: 1 }, "V9019")]
     #[case(Trap::CallStackUnderflow, "V9020")]
+    #[case(Trap::StringCapacityExceeded { capacity: 4, length: 5 }, "V9021")]
     fn v_code_when_variant_then_expected(#[case] trap: Trap, #[case] expected: &str) {
         assert_eq!(trap.v_code(), expected);
     }
@@ -520,5 +543,13 @@ mod tests {
             3
         );
         assert_eq!(Trap::CallStackUnderflow.exit_code(), 3);
+        assert_eq!(
+            Trap::StringCapacityExceeded {
+                capacity: 4,
+                length: 5,
+            }
+            .exit_code(),
+            3
+        );
     }
 }
