@@ -418,7 +418,7 @@ Update `compiler/vm/resources/problem-codes.csv` to add:
 V4004,NullDereference,Null reference dereference during program execution,false
 ```
 
-### Slot Helpers — `compiler/vm/src/value.rs`
+### Slot Helpers — `compiler/container/src/slot.rs`
 
 ```rust
 impl Slot {

@@ -13,6 +13,7 @@ use log::debug;
 
 use crate::{
     function_environment::FunctionEnvironmentBuilder,
+    intermediates::stdlib_function_block::get_optional_stdlib_function_blocks,
     ironplc_dsl::common::Library,
     library_files::LibraryFiles,
     result::SemanticResult,
@@ -190,6 +191,12 @@ pub fn resolve_types(
         .build()
         .map_err(|err| vec![err])?;
 
+    // Register the standard function blocks only some dialects name, before
+    // any declaration, so that one named like them is a duplicate (P4013).
+    for (name, block) in get_optional_stdlib_function_blocks(options) {
+        type_environment.insert_standard_block(name, block);
+    }
+
     let mut function_environment = FunctionEnvironmentBuilder::new()
         .with_stdlib_functions()
         .build();
@@ -307,7 +314,7 @@ pub fn resolve_types(
     // field, the implicit input of a property accessor). Runs before the
     // passes that need bare names to already be variables.
     library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_resolve_late_bound_expr_kind::apply(lib, &symbol_environment)
+        xform_resolve_late_bound_expr_kind::apply(lib, &symbol_environment, &type_environment)
     });
 
     // Give TwinCAT `REFERENCE TO` variables their auto-dereferencing semantics

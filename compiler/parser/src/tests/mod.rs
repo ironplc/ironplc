@@ -5,6 +5,7 @@
 
 mod common;
 
+mod array_of_structure_initializers;
 mod arrays;
 mod base_body_call;
 mod case;
@@ -19,9 +20,11 @@ mod dialect_flags;
 mod direct_address;
 mod dotted_enum_value;
 mod duration;
+mod enum_value_expressions;
 mod enums;
 mod expression_spans;
 mod fb_inheritance;
+mod fb_member_order;
 mod function_calls;
 mod global_initializers;
 mod inline_subrange;

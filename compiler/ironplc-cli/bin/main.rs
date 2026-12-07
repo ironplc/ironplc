@@ -320,6 +320,12 @@ struct FileArgs {
     #[arg(long)]
     allow_var_temp_fb_instances: bool,
 
+    /// Allow `CTU_INT`, `CTD_INT` and `CTUD_INT`, the names IEC 61131-3:2013
+    /// gives the `INT` counters `CTU`, `CTD` and `CTUD`. Not part of
+    /// Edition 2. Enabled by `--dialect=iec61131-3-ed3`.
+    #[arg(long)]
+    allow_int_counter_names: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -431,6 +437,7 @@ impl FileArgs {
         options.allow_extensible_concat |= self.allow_extensible_concat;
         options.allow_qualified_type_names |= self.allow_qualified_type_names;
         options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;
+        options.allow_int_counter_names |= self.allow_int_counter_names;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;

@@ -19,9 +19,15 @@ it.
 ## Ownership
 
 `ironplc_container::debug_format::VariableRenderer` is the **only** renderer.
-The per-tag match, the data-region string reader and the enumeration lookup are
-private to that module; a surface holds a `VariableRenderer` and calls
+The per-tag formatting, the data-region string reader and the enumeration lookup
+are private to that module; a surface holds a `VariableRenderer` and calls
 `name`, `render` or `line`.
+
+Decoding a slot is shared. For each type that has a `ValueType`, the renderer
+decodes the slot through the codec that
+[Value-Level Variable Access](vm-variable-access.md) defines
+(`debug_format::{Value, ValueType}`, §3.3 there) and then formats the value, so
+the text rendered and the value read cannot disagree about what a slot holds.
 
 This is a structural rule, not a stylistic one. The rules below are policy —
 which literal syntax, which unit, what to show when a value cannot be read —

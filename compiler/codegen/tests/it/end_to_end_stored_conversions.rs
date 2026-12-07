@@ -129,7 +129,6 @@ e2e_i64_with!(
     "TYPE R : LINT(0..9000000000); END_TYPE
      FUNCTION_BLOCK Keep
      VAR_INPUT x : R; END_VAR VAR_OUTPUT y : LINT; END_VAR VAR v : LINT; END_VAR
-       y := x;
      METHOD Set
      VAR_INPUT m : R; END_VAR
        v := m;
@@ -137,6 +136,7 @@ e2e_i64_with!(
      METHOD Get : LINT
        Get := v;
      END_METHOD
+       y := x;
      END_FUNCTION_BLOCK
      PROGRAM main VAR k : Keep; u : UDINT := 4000000000; a : LINT; b : LINT; c : LINT; END_VAR
        k(x := 4000000001); a := k.y;

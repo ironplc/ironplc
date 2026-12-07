@@ -35,6 +35,7 @@ pub mod integrity;
 pub mod opcode;
 pub mod policy;
 pub mod reference;
+mod slot;
 mod string_layout;
 mod task_type;
 
@@ -82,7 +83,11 @@ pub use id_types::{
     SourceLine, TaskId, VarIndex,
 };
 pub use opcode::Opcode;
-pub use string_layout::{string_region_size, DEFAULT_STRING_MAX_LENGTH, STRING_HEADER_BYTES};
+pub use slot::Slot;
+pub use string_layout::{
+    string_region_size, StoredString, StringReadError, DEFAULT_STRING_MAX_LENGTH,
+    STRING_HEADER_BYTES,
+};
 pub use task_type::TaskType;
 
 // std-only re-exports

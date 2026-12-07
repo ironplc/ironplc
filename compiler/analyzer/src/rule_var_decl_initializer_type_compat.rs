@@ -125,14 +125,33 @@ fn is_compatible(constant: &ConstantKind, target: &SemanticType) -> bool {
 }
 
 /// Whether the innermost elements of the array `representation` are
-/// structures or function block instances.
-fn has_aggregate_elements(representation: &SemanticType) -> bool {
+/// structures or function block instances. `None` for anything but an
+/// array.
+fn has_aggregate_elements(representation: &SemanticType) -> Option<bool> {
     match representation {
         SemanticType::Array { element_type, .. } => match element_type.as_ref() {
             inner @ SemanticType::Array { .. } => has_aggregate_elements(inner),
-            element => element.has_members(),
+            element => Some(element.has_members()),
         },
-        _ => false,
+        _ => None,
+    }
+}
+
+/// Whether `element`, an element of an array initializer, has the form an
+/// element of the array takes: the fields of a structure or function block
+/// instance when the elements are `aggregate`, a constant or an enumerated
+/// value when they are not.
+fn element_has_form(element: &ArrayInitialElementKind, aggregate: bool) -> bool {
+    match element {
+        ArrayInitialElementKind::Structure(_) => aggregate,
+        ArrayInitialElementKind::Constant(_) | ArrayInitialElementKind::EnumValue(_) => !aggregate,
+        ArrayInitialElementKind::Repeated(repeated) => repeated
+            .init
+            .as_ref()
+            .as_ref()
+            .is_none_or(|inner| element_has_form(inner, aggregate)),
+        // Only the analyzer makes one, after this rule runs.
+        ArrayInitialElementKind::Expression(_) => true,
     }
 }
 
@@ -149,15 +168,20 @@ impl Visitor<Infallible> for RuleInitializerTypeCompat<'_> {
         // - Subrange: validate subrange initializer value is within bounds
         // - Structure: validate structure field initializer types
         // - Array: validate array element initializer types
-        // An array initializer lists constants and enumerated values, which
-        // no element that is a structure or function block instance can
-        // take.
+        // An element that is a structure or function block instance takes
+        // a structure initializer, `(a := 1)`, and no other element does.
         if let InitialValueAssignmentKind::Array(array) = &node.initializer {
-            let element_is_aggregate = node
+            let aggregate = node
                 .type_id
                 .and_then(|id| self.type_environment.get_by_id(id))
-                .is_some_and(|attributes| has_aggregate_elements(&attributes.representation));
-            if element_is_aggregate && !array.initial_values.is_empty() {
+                .and_then(|attributes| has_aggregate_elements(&attributes.representation));
+            let mismatch = aggregate.is_some_and(|aggregate| {
+                !array
+                    .initial_values
+                    .iter()
+                    .all(|element| element_has_form(element, aggregate))
+            });
+            if mismatch {
                 self.diagnostics.push(
                     Diagnostic::problem(
                         Problem::InitializerTypeMismatch,
@@ -242,6 +266,41 @@ TYPE Item : STRUCT a : DINT; END_STRUCT; END_TYPE
 PROGRAM main
 VAR
     arr : ARRAY[1..2] OF Item := [1, 2];
+END_VAR
+END_PROGRAM",
+        [Problem::InitializerTypeMismatch]
+    );
+
+    rule_ok!(
+        apply_when_array_of_structures_initialized_with_structures_then_ok,
+        "
+TYPE Item : STRUCT a : DINT; END_STRUCT; Row : ARRAY[1..2] OF Item; END_TYPE
+PROGRAM main
+VAR
+    arr : ARRAY[1..3] OF Item := [(a := 1), 2((a := 2))];
+    rows : ARRAY[1..2] OF Row := [(a := 1), 3()];
+END_VAR
+END_PROGRAM"
+    );
+
+    rule_err!(
+        apply_when_array_of_structures_mixes_structure_and_constant_then_error,
+        "
+TYPE Item : STRUCT a : DINT; END_STRUCT; END_TYPE
+PROGRAM main
+VAR
+    arr : ARRAY[1..2] OF Item := [(a := 1), 2(5)];
+END_VAR
+END_PROGRAM",
+        [Problem::InitializerTypeMismatch]
+    );
+
+    rule_err!(
+        apply_when_array_of_integers_initialized_with_structure_then_error,
+        "
+PROGRAM main
+VAR
+    arr : ARRAY[1..2] OF DINT := [1, (a := 2)];
 END_VAR
 END_PROGRAM",
         [Problem::InitializerTypeMismatch]

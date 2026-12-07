@@ -61,9 +61,10 @@ fn run_pass_with_options(program: &str, options: &CompilerOptions) -> Resolved {
         &mut type_environment,
     )
     .unwrap();
-    let library = xform_resolve_late_bound_expr_kind::apply(library, &symbol_environment)
-        .unwrap()
-        .0;
+    let library =
+        xform_resolve_late_bound_expr_kind::apply(library, &symbol_environment, &type_environment)
+            .unwrap()
+            .0;
     let (library, diagnostics) = apply(
         library,
         &symbol_environment,
@@ -626,13 +627,13 @@ FUNCTION_BLOCK FB_TEST
 VAR
     target : INT;
 END_VAR
-    target := q;
 METHOD m
 VAR
     q : INT;
 END_VAR
     q := 1;
 END_METHOD
+    target := q;
 END_FUNCTION_BLOCK";
 
     let result = run_pass_with_options(program, &opts_with_fb_inheritance());

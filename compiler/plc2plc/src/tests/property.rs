@@ -97,6 +97,23 @@ END_METHOD
 END_FUNCTION_BLOCK
 "
 )]
+// The block's own body renders after its properties, the only place the
+// grammar accepts it.
+#[case::property_and_block_body(
+    "
+FUNCTION_BLOCK FB_Motor
+VAR
+    _speed : REAL;
+END_VAR
+PROPERTY Speed : REAL
+GET
+    Speed := _speed;
+END_GET
+END_PROPERTY
+    _speed := _speed * 0.5;
+END_FUNCTION_BLOCK
+"
+)]
 fn write_to_string_when_property_then_round_trips(#[case] source: &str) {
     let options = CompilerOptions {
         allow_fb_inheritance: true,

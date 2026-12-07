@@ -1,6 +1,11 @@
-use ironplc_container::VarIndex;
+use crate::VarIndex;
 
 /// A 64-bit slot that holds any VM value.
+///
+/// It lives in the container crate, not the VM, so that code reading a
+/// variable outside the VM decodes the slot the way the VM encoded it (see
+/// `specs/design/vm-variable-access.md`, "One encoding of storage").
+/// `ironplc-vm` re-exports it.
 ///
 /// I32 values are sign-extended into the slot so that negative values
 /// roundtrip correctly: `v as i64 as u64`.

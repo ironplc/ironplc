@@ -38,8 +38,8 @@ e2e_i64_with!(
     end_to_end_when_max_of_udints_in_dint_context_then_selects_the_larger,
     fb_inheritance_options(),
     "FUNCTION_BLOCK Keep VAR_INPUT x : DINT; END_VAR VAR_OUTPUT y : DINT; END_VAR
-       y := x;
      METHOD keep : DINT VAR_INPUT x : DINT; END_VAR keep := x; END_METHOD
+       y := x;
      END_FUNCTION_BLOCK
      PROGRAM main
      VAR u1 : UDINT := 3000000000; u2 : UDINT := 1; k : Keep;

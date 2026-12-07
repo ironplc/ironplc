@@ -6,6 +6,7 @@
 mod common;
 
 mod adr;
+mod array_of_structure_initializers;
 mod array_type_initializers;
 mod case;
 mod conditional_return;
@@ -17,6 +18,7 @@ mod corpus;
 mod declarations;
 mod direct_address;
 mod dotted_enum_value;
+mod enum_value_expressions;
 mod enums;
 mod exit_return;
 mod expression_types;

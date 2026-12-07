@@ -430,6 +430,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK FB_X\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR_TEMP\nf : FB_X;\nEND_VAR\nf();\nEND_PROGRAM",
         project_files: &[],
     },
+    // `CTU_INT`: an undeclared type (P2008) when the flag is off, as Edition
+    // 2 names the `INT` counter only `CTU`.
+    FlagFixture {
+        key: "allow_int_counter_names",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nc : CTU_INT;\nEND_VAR\nc(CU := TRUE, PV := 1);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

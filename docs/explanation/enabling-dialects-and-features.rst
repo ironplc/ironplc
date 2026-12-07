@@ -42,7 +42,8 @@ Supported Dialects
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-continue``, and, as in Edition 2, ``--allow-extensible-concat``.
+   ``--allow-continue``, ``--allow-int-counter-names``, and, as in Edition 2,
+   ``--allow-extensible-concat``.
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,

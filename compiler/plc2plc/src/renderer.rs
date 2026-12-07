@@ -1202,11 +1202,8 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         self.outdent();
 
-        self.indent();
-        node.body.recurse_visit(self)?;
-        self.outdent();
-        self.newline();
-
+        // Methods and properties go before the body, the only place the
+        // grammar accepts them.
         for method in node.methods.iter() {
             self.visit_method_declaration(method)?;
         }
@@ -1214,6 +1211,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         for property in node.properties.iter() {
             self.visit_property_declaration(property)?;
         }
+
+        self.indent();
+        node.body.recurse_visit(self)?;
+        self.outdent();
+        self.newline();
 
         self.write_ws("END_FUNCTION_BLOCK");
         self.newline();

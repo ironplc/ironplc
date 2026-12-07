@@ -63,6 +63,12 @@ a ``CV`` of -32768 unchanged.
 Typed variants ``CTD_DINT``, ``CTD_LINT``, ``CTD_UDINT``, and ``CTD_ULINT``
 use the corresponding integer type for ``PV`` and ``CV``.
 
+``CTD_INT`` is the name IEC 61131-3 Edition 3 also gives ``CTD``, and it
+behaves exactly as ``CTD`` does. Edition 2 does not have this name.
+
+.. |flag| replace:: ``--allow-int-counter-names``
+.. include:: /includes/enabled-by-flag.rst
+
 Example
 -------
 

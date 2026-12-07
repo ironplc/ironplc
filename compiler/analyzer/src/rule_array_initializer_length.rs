@@ -12,7 +12,8 @@
 //! The rule checks every place an array initializer can appear: a variable
 //! declaration, the default of an array type or alias, the default of an
 //! array field of a structure, and an array member of a structure or
-//! function block instance initializer.
+//! function block instance initializer, including one that initializes an
+//! element of an array of structures.
 //!
 //! See section 2.4.3.2.
 //!
@@ -114,16 +115,18 @@ fn element_count(representation: &SemanticType) -> Option<u128> {
 }
 
 impl RuleArrayInitializerLength<'_> {
-    /// Reports `elements` when an array of `declared` has fewer elements
-    /// than they list values. `span` locates what the initializer
+    /// Reports `elements` when an array of the type `array` has fewer
+    /// elements than they list values, and checks the array members of each
+    /// element that is a structure. `span` locates what the initializer
     /// initializes.
-    fn check(
-        &mut self,
-        declared: &SemanticType,
-        elements: &[ArrayInitialElementKind],
-        span: SourceSpan,
-    ) {
-        let Some(capacity) = element_count(declared) else {
+    fn check(&mut self, array: TypeId, elements: &[ArrayInitialElementKind], span: SourceSpan) {
+        if let Some(record) = self.types.innermost_element_type(array) {
+            self.check_element_members(record, elements);
+        }
+        let Some(capacity) = self
+            .representation_of(array)
+            .and_then(|declared| element_count(&declared))
+        else {
             return;
         };
         let given = value_count(elements);
@@ -139,6 +142,22 @@ impl RuleArrayInitializerLength<'_> {
         }
     }
 
+    /// Checks the array members of each element of `elements` that is a
+    /// structure against the fields of the type `record`.
+    fn check_element_members(&mut self, record: TypeId, elements: &[ArrayInitialElementKind]) {
+        for element in elements {
+            match element {
+                ArrayInitialElementKind::Structure(members) => self.check_members(record, members),
+                ArrayInitialElementKind::Repeated(repeated) => {
+                    if let Some(inner) = repeated.init.as_ref() {
+                        self.check_element_members(record, std::slice::from_ref(inner));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Checks the array members of a structure or function block instance
     /// initializer against the fields of the type `record`, each of the type
     /// the environment records for it.
@@ -149,9 +168,7 @@ impl RuleArrayInitializerLength<'_> {
             };
             match &element.init {
                 StructInitialValueAssignmentKind::Array(values) => {
-                    if let Some(declared) = self.representation_of(field) {
-                        self.check(&declared, values, element.name.span());
-                    }
+                    self.check(field, values, element.name.span())
                 }
                 StructInitialValueAssignmentKind::Structure(members) => {
                     self.check_members(field, members)
@@ -171,9 +188,7 @@ impl RuleArrayInitializerLength<'_> {
     ) {
         match initializer {
             InitialValueAssignmentKind::Array(array) => {
-                if let Some(representation) = self.representation_of(declared) {
-                    self.check(&representation, &array.initial_values, span);
-                }
+                self.check(declared, &array.initial_values, span)
             }
             InitialValueAssignmentKind::Structure(structure) => {
                 self.check_members(declared, &structure.elements_init)
@@ -209,12 +224,8 @@ impl Visitor<Infallible> for RuleArrayInitializerLength<'_> {
     }
 
     fn visit_array_declaration(&mut self, node: &ArrayDeclaration) -> Result<(), Infallible> {
-        let declared = self
-            .types
-            .id_of(&node.type_name)
-            .and_then(|id| self.representation_of(id));
-        if let Some(declared) = declared {
-            self.check(&declared, &node.init, node.type_name.span());
+        if let Some(declared) = self.types.id_of(&node.type_name) {
+            self.check(declared, &node.init, node.type_name.span());
         }
         node.recurse_visit(self)
     }
@@ -301,6 +312,58 @@ VAR
     s : S := (arr := [1, 2, 3]);
 END_VAR
 END_PROGRAM",
+        [Problem::ArrayInitializerTooManyValues]
+    );
+
+    rule_err!(
+        apply_when_array_of_structures_has_more_structures_than_elements_then_error,
+        "
+TYPE
+    S : STRUCT a : INT; END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    x : ARRAY[1..2] OF S := [(a := 1), 2((a := 2))];
+END_VAR
+END_PROGRAM",
+        [Problem::ArrayInitializerTooManyValues]
+    );
+
+    rule_ok!(
+        apply_when_array_of_structures_element_array_field_fits_then_ok,
+        "
+TYPE
+    S : STRUCT arr : ARRAY[1..2] OF INT; END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    x : ARRAY[1..2] OF S := [(arr := [1, 2]), 1((arr := [3]))];
+END_VAR
+END_PROGRAM"
+    );
+
+    rule_err!(
+        apply_when_array_of_structures_element_array_field_has_too_many_values_then_error,
+        "
+TYPE
+    S : STRUCT arr : ARRAY[1..2] OF INT; END_STRUCT;
+    ROW : ARRAY[1..2] OF S;
+END_TYPE
+PROGRAM main
+VAR
+    x : ARRAY[1..2] OF ROW := [(arr := [1, 2]), 2((arr := [1, 2, 3]))];
+END_VAR
+END_PROGRAM",
+        [Problem::ArrayInitializerTooManyValues]
+    );
+
+    rule_err!(
+        apply_when_array_type_default_element_array_field_has_too_many_values_then_error,
+        "
+TYPE
+    S : STRUCT arr : ARRAY[1..2] OF INT; END_STRUCT;
+    A : ARRAY[1..2] OF S := [(arr := [1, 2, 3])];
+END_TYPE",
         [Problem::ArrayInitializerTooManyValues]
     );
 

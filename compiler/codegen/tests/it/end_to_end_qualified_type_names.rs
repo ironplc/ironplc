@@ -1,7 +1,8 @@
 //! End-to-end test for type names written with a library prefix
 //! (`--allow-qualified-type-names`): a prefixed type is the type the library
 //! that declares it names, so a program using `BROTLib.FB_Blinker` and
-//! `BROTLib.E_Blink.slow` runs as one using `FB_Blinker` and `E_Blink.slow`.
+//! `BROTLib.E_Blink.slow` runs as one using `FB_Blinker` and `E_Blink.slow`,
+//! in an initial value and in an expression.
 
 use ironplc_analyzer::{stages::analyze_with_library_files, LibraryFiles};
 use ironplc_dsl::core::FileId;
@@ -45,9 +46,11 @@ VAR
     mode : BROTLib.E_Blink := BROTLib.E_Blink.slow;
     blinker : BROTLib.FB_Blinker;
     period : DINT;
+    fast : BROTLib.E_Blink;
 END_VAR
 blinker(mode := mode);
 period := blinker.period;
+fast := BROTLib.E_Blink.fast;
 END_PROGRAM",
         &FileId::from_string("main.st"),
         &options,
@@ -66,4 +69,5 @@ END_PROGRAM",
     let snapshot = Snapshot::run_analyzed(&analyzed, &context, &options);
     assert_eq!(snapshot.read_as::<i32>("mode"), 1);
     assert_eq!(snapshot.read_as::<i32>("period"), 1000);
+    assert_eq!(snapshot.read_as::<i32>("fast"), 2);
 }
