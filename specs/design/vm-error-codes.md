@@ -79,6 +79,7 @@ Errors that indicate a VM invariant was violated.
 | V9005 | InvalidVariableIndex | Invalid variable index |
 | V9006 | InvalidFunctionId | Invalid function ID |
 | V9007 | InvalidBuiltinFunction | Invalid built-in function |
+| V9021 | StringCapacityExceeded | String value exceeds its capacity |
 
 **Total: 17 codes** (3 execution + 7 IO + 7 internal).
 
