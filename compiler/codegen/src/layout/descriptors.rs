@@ -2,16 +2,19 @@
 //! (`specs/design/lowered-program.md`, "`CompileContext`").
 //!
 //! The container keeps each shape of array once, and numbers the shapes in
-//! the order the layout first adds them: an array's
-//! own; a structure's, as a flat array of slots, then one for each field
-//! that is an array of strings, then one for each string field of the
-//! elements of each array of structures it holds, strided by the element,
-//! then one that sizes each structure or array it holds, as a field or as
-//! an element of an array of structures, which a copy into or out of it is
-//! sized by; an array of structures', as a flat array of slots, then one for
-//! each string field of its elements, then one that sizes each structure or
-//! array it holds the same way; and the ones a reference reaches its target
-//! through (`compile_reference.rs`).
+//! the order the layout first adds them: an array's own, then, for an array
+//! of arrays, one that sizes each inner array, which a copy into or out of
+//! one is sized by; a structure's, as a flat array of slots, then one for
+//! each field that is an array of strings, then one for each string field of
+//! the elements of each array of structures it holds, strided by the element,
+//! then one that sizes each structure or array it holds, as a field or as an
+//! element of an array of structures, which a copy into or out of it is sized
+//! by; an array of structures', as a flat array of slots, then one for each
+//! string field of its elements, then one that sizes each structure or array
+//! it holds the same way; and the ones a reference reaches its target through
+//! (`compile_reference.rs`).
+
+use std::collections::HashMap;
 
 use ironplc_container::{ArrayDescriptor, CharWidth, FieldType, VarIndex};
 use ironplc_ir::lowered::{Field, FieldIdx, StringShape, TypeId, TypeKind, TypeTable};
@@ -175,8 +178,9 @@ impl<'a> Descriptors<'a> {
 
     /// Adds the descriptor that sizes a whole value of each structure or
     /// array that a value of the type `ty` holds, to any depth: each
-    /// structure or array field of a structure, and each element of an array
-    /// of structures; and records each in `out` by its type. A value is sized
+    /// structure or array field of a structure, each element of an array of
+    /// structures, and each inner array of an array of arrays; and records
+    /// each in `out` by its type. A value is sized
     /// as a variable of its type is: a structure, or an array of structures,
     /// as a flat array of slots, an array of strings by its strings, and any
     /// other array by its one-slot elements, which a flat array of slots
@@ -187,7 +191,9 @@ impl<'a> Descriptors<'a> {
             TypeKind::Structure { fields } => fields.iter().map(|field| field.ty).collect(),
             TypeKind::Array { element, .. } => {
                 match types.kind(*element)? {
-                    TypeKind::Structure { .. } => vec![*element],
+                    // An element of an array of structures, and an inner
+                    // array of an array of arrays.
+                    TypeKind::Structure { .. } | TypeKind::Array { .. } => vec![*element],
                     // An element of any other array is no region of its own.
                     TypeKind::Bool
                     | TypeKind::Integer { .. }
@@ -197,7 +203,6 @@ impl<'a> Descriptors<'a> {
                     | TypeKind::Enumeration { .. }
                     | TypeKind::Subrange { .. }
                     | TypeKind::String(_)
-                    | TypeKind::Array { .. }
                     | TypeKind::FunctionBlock { .. }
                     | TypeKind::Program { .. }
                     | TypeKind::Reference { .. } => Vec::new(),
@@ -303,6 +308,9 @@ impl<'a> Descriptors<'a> {
                     string_max_len: 0,
                     string_char_width: CharWidth::Narrow,
                     is_ref: true,
+                    element,
+                    scratch_var_index: None,
+                    regions: HashMap::new(),
                 };
                 Some(Reached {
                     array: Some(array),
@@ -380,6 +388,8 @@ impl<'a> Descriptors<'a> {
         };
         let desc_index = self.add(descriptor);
         let (string_max_len, string_char_width) = string.unwrap_or((0, CharWidth::Narrow));
+        let mut regions = Vec::new();
+        self.regions(ty, &mut regions)?;
         Some(ArrayVarInfo {
             var_index,
             desc_index,
@@ -391,6 +401,10 @@ impl<'a> Descriptors<'a> {
             string_max_len,
             string_char_width,
             is_ref: false,
+            element,
+            // The layout gives an array of arrays its scratch slot.
+            scratch_var_index: None,
+            regions: regions.into_iter().collect(),
         })
     }
 
