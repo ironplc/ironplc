@@ -9,11 +9,11 @@ use ironplc_dsl::{
         ConstantKind, DataTypeDeclarationKind, DeclarationQualifier, ElementaryTypeName,
         EnumeratedSpecificationInit, EnumeratedSpecificationValues, EnumeratedValue,
         EnumerationDeclaration, FunctionBlockBodyKind, FunctionBlockDeclaration,
-        FunctionDeclaration, FunctionReturnType, InitialValueAssignmentKind, Integer, Library,
-        LibraryElementKind, ProgramDeclaration, SignedInteger, SignedIntegerRef, SimpleDeclaration,
-        SimpleInitializer, SpecificationKind, StructureDeclaration, StructureElementDeclaration,
-        Subrange, SubrangeDeclaration, SubrangeSpecification, TypeName, VarDecl,
-        VariableIdentifier, VariableType,
+        FunctionDeclaration, FunctionReturnType, InitialValueAssignmentKind, Integer,
+        LateResolvedInitializer, Library, LibraryElementKind, ProgramDeclaration, SignedInteger,
+        SignedIntegerRef, SimpleDeclaration, SimpleInitializer, SpecificationKind,
+        StructureDeclaration, StructureElementDeclaration, Subrange, SubrangeDeclaration,
+        SubrangeSpecification, TypeName, VarDecl, VariableIdentifier, VariableType,
     },
     configuration::{
         ConfigurationDeclaration, ProgramConfiguration, ResourceDeclaration, TaskConfiguration,
@@ -620,10 +620,18 @@ fn transform_variable(
     let identifier = VariableIdentifier::Symbol(make_id(&var.name, file_id));
     let type_name = transform_data_type(&var.var_type, file_id)?;
 
-    let initializer = InitialValueAssignmentKind::Simple(SimpleInitializer {
-        type_name,
-        initial_value: None, // TODO: Handle initial values
-    });
+    // A `<derived>` type names a function block, a structure, an enumeration
+    // or an alias, and only the type resolver can tell which, as for
+    // `x : T` in structured text.
+    let initializer = match &var.var_type {
+        DataType::Derived(_) => {
+            InitialValueAssignmentKind::LateResolvedType(LateResolvedInitializer::bare(type_name))
+        }
+        _ => InitialValueAssignmentKind::Simple(SimpleInitializer {
+            type_name,
+            initial_value: None, // TODO: Handle initial values
+        }),
+    };
 
     Ok(VarDecl {
         identifier,

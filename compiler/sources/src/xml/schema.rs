@@ -337,6 +337,9 @@ pub struct PouMethod {
     /// The access modifier CODESYS writes in the interface's `<addData>`,
     /// or `None` when it writes none.
     pub access: Option<AccessModifier>,
+    /// Whether the method is ABSTRACT, which CODESYS writes only in the
+    /// declaration it copies into `<InterfaceAsPlainText>`.
+    pub is_abstract: bool,
     pub body: Option<Body>,
     /// Byte range of the `<Method>` element in the source XML.
     pub range: Range<usize>,
@@ -361,6 +364,8 @@ pub struct PouProperty {
     pub interface: Option<Interface>,
     pub get: Option<PropertyAccessor>,
     pub set: Option<PropertyAccessor>,
+    /// Whether the property is ABSTRACT, as for [`PouMethod::is_abstract`].
+    pub is_abstract: bool,
     /// Byte range of the `<Property>` element in the source XML.
     pub range: Range<usize>,
 }

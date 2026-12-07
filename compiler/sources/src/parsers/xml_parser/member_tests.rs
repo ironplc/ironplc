@@ -287,3 +287,114 @@ fn parse_when_property_has_no_return_type_then_p0007() {
 
     assert_eq!(diagnostic.code, Problem::XmlSchemaViolation.code());
 }
+
+/// A POU's `<addData>` with one method, `Area`, whose declaration CODESYS
+/// copied into `<InterfaceAsPlainText>` as `plain_text`. The method's body is
+/// empty, as CODESYS exports an ABSTRACT method's.
+fn method_with_plain_text(plain_text: &str) -> String {
+    format!(
+        r#"
+        <addData>
+          <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
+            <Method name="Area" ObjectId="00000000-0000-0000-0000-000000000004">
+              <interface>
+                <returnType><REAL /></returnType>
+              </interface>
+              <body>
+                <ST><xhtml xmlns="http://www.w3.org/1999/xhtml" /></ST>
+              </body>
+              <InterfaceAsPlainText>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml">{plain_text}</xhtml>
+              </InterfaceAsPlainText>
+              <addData />
+            </Method>
+          </data>
+        </addData>"#
+    )
+}
+
+fn parse_method_with_plain_text(
+    plain_text: &str,
+) -> Result<ironplc_dsl::common::Library, ironplc_dsl::diagnostic::Diagnostic> {
+    let xml = project_with_pou(&pou(
+        "FB_Shape",
+        "functionBlock",
+        &method_with_plain_text(plain_text),
+    ));
+    parse(&xml, &test_file_id(), &CompilerOptions::default())
+}
+
+/// CODESYS writes ABSTRACT only in the declaration's text. The method is
+/// reported rather than read as a concrete method that does nothing.
+#[test]
+fn parse_when_method_plain_text_says_abstract_then_p9999() {
+    for plain_text in [
+        "METHOD PUBLIC ABSTRACT Area : REAL\n",
+        "method abstract Area : REAL\n",
+        "{attribute 'hide'}\n// The area\nMETHOD ABSTRACT Area : REAL\nVAR_INPUT\nEND_VAR\n",
+    ] {
+        let diagnostic = parse_method_with_plain_text(plain_text).unwrap_err();
+
+        assert_eq!(diagnostic.code, "P9999", "{plain_text}");
+        assert!(
+            diagnostic
+                .primary
+                .message
+                .contains("ABSTRACT method 'Area'"),
+            "{plain_text}"
+        );
+    }
+}
+
+#[test]
+fn parse_when_method_plain_text_not_abstract_then_method_kept() {
+    for plain_text in [
+        "METHOD PUBLIC FINAL Area : REAL\n",
+        "METHOD Area : REAL // ABSTRACT in FB_Base\n",
+        "(* METHOD ABSTRACT Area : REAL *)\nMETHOD Area : REAL\n",
+        "METHOD Area : REAL\nVAR\n    abstract_count : INT;\nEND_VAR\n",
+    ] {
+        let library = parse_method_with_plain_text(plain_text).unwrap();
+
+        match &library.elements[0] {
+            LibraryElementKind::FunctionBlockDeclaration(fb) => {
+                assert_eq!(fb.methods.len(), 1, "{plain_text}");
+            }
+            other => panic!("expected FunctionBlockDeclaration, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn parse_when_property_plain_text_says_abstract_then_p9999() {
+    let abstract_property = r#"
+        <addData>
+          <data name="http://www.3s-software.com/plcopenxml/property" handleUnknown="implementation">
+            <Property name="Count" ObjectId="00000000-0000-0000-0000-000000000005">
+              <interface>
+                <returnType><INT /></returnType>
+              </interface>
+              <GetAccessor>
+                <interface />
+                <body>
+                  <ST><xhtml xmlns="http://www.w3.org/1999/xhtml" /></ST>
+                </body>
+                <addData />
+              </GetAccessor>
+              <InterfaceAsPlainText>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml">PROPERTY PUBLIC ABSTRACT Count : INT</xhtml>
+              </InterfaceAsPlainText>
+              <addData />
+            </Property>
+          </data>
+        </addData>"#;
+    let xml = project_with_pou(&pou("FB_Counter", "functionBlock", abstract_property));
+
+    let diagnostic = parse(&xml, &test_file_id(), &CompilerOptions::default()).unwrap_err();
+
+    assert_eq!(diagnostic.code, "P9999");
+    assert!(diagnostic
+        .primary
+        .message
+        .contains("ABSTRACT property 'Count'"));
+}

@@ -37,6 +37,12 @@ program, along with a method's access modifier. Without
 Structured Text is rejected. CODESYS also exports ``EXTENDS`` and
 ``IMPLEMENTS`` in ``<addData>``. IronPLC does not read those yet.
 
+CODESYS writes ``ABSTRACT`` only in the copy of a member's declaration that
+it exports as text, ``<InterfaceAsPlainText>``. IronPLC reads that copy for
+``ABSTRACT`` alone, and reports an abstract method or property as
+:doc:`P9999 </reference/compiler/problems/P9999>` rather than reading it as
+a member that does nothing.
+
 -----------------
 Project Discovery
 -----------------

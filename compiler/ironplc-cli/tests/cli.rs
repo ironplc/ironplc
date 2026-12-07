@@ -601,6 +601,175 @@ fn check_when_twincat_solution_declares_pou_methods_then_ok(
     Ok(())
 }
 
+/// Copies `twincat_method_solution` into a temporary directory and gives its
+/// `MAIN` program a `<Method>` and a `<Property>`, siblings after its
+/// `<Implementation>` as TwinCAT stores them.
+fn twincat_solution_with_program_members() -> Result<tempfile::TempDir, Box<dyn std::error::Error>>
+{
+    let temp = tempfile::tempdir()?;
+    copy_dir_recursive(
+        &path_to_test_resource("twincat_method_solution"),
+        temp.path(),
+    )?;
+    let main = temp
+        .path()
+        .join("MotorSolution")
+        .join("PlcMotor")
+        .join("POUs")
+        .join("MAIN.TcPOU");
+    let content = std::fs::read_to_string(&main)?;
+    let members = r#"    <Method Name="Restart" Id="{e5a1c937-4d0b-4f28-86e3-2c9b7f1a0d54}">
+      <Declaration><![CDATA[METHOD Restart
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[motor.Stop();]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="Running" Id="{7b2f9e04-c816-4d3a-a057-f4e1b8d29c63}">
+      <Declaration><![CDATA[PROPERTY Running : BOOL
+]]></Declaration>
+      <Get Name="Get" Id="{1f6d0a83-9e42-4b7c-8d15-a3c9e7f20b46}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Running := TRUE;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+  </POU>"#;
+    assert_eq!(
+        content.matches("</POU>").count(),
+        1,
+        "fixture MAIN.TcPOU must close its POU once"
+    );
+    std::fs::write(&main, content.replace("  </POU>", members))?;
+    Ok(temp)
+}
+
+/// End-to-end coverage for a TwinCAT PROGRAM with `<Method>` and
+/// `<Property>` elements: the solution's `MAIN` declares both, and the
+/// TwinCAT dialect allows members in a program.
+#[test]
+fn check_when_twincat_solution_program_declares_members_then_ok(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = twincat_solution_with_program_members()?;
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--dialect")
+        .arg("twincat")
+        .arg(temp.path());
+    cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
+/// The same solution compiles to a container: the program's members are
+/// read and checked, and its body and the block's methods are compiled.
+#[test]
+fn compile_when_twincat_solution_program_declares_members_then_creates_output(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = twincat_solution_with_program_members()?;
+    let output = temp.path().join("solution.iplc");
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("compile")
+        .arg("--dialect")
+        .arg("twincat")
+        .arg(temp.path().join("MotorSolution"))
+        .arg("--output")
+        .arg(&output);
+    cmd.assert().success();
+    assert!(output.exists());
+
+    Ok(())
+}
+
+/// A PLCopen XML program with an instance of a function block from the same
+/// file, which a `<derived>` type names, checks: the instance is resolved as
+/// a function block instance, so the block is compiled.
+#[test]
+fn check_when_plcopen_program_instantiates_plcopen_block_then_ok(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check").arg(path_to_test_resource("simple.xml"));
+    cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
+/// The same file compiles to a container.
+#[test]
+fn compile_when_plcopen_program_instantiates_plcopen_block_then_creates_output(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let output = temp.path().join("simple.iplc");
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("compile")
+        .arg(path_to_test_resource("simple.xml"))
+        .arg("--output")
+        .arg(&output);
+    cmd.assert().success();
+    assert!(output.exists());
+
+    Ok(())
+}
+
+/// End-to-end coverage for methods and properties in a PLCopen XML file as
+/// CODESYS exports them, in each POU's `<addData>`: the function block
+/// declares a method, a PRIVATE method and a property, and the program a
+/// method. The CODESYS dialect allows all of them.
+#[test]
+fn check_when_codesys_plcopen_members_and_codesys_dialect_then_ok(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--dialect")
+        .arg("codesys")
+        .arg(path_to_test_resource("codesys_members.xml"));
+    cmd.assert().success().stdout(predicate::str::is_empty());
+
+    Ok(())
+}
+
+/// Without `--allow-fb-inheritance` each member read from the file is
+/// reported (P4107) rather than silently dropped.
+#[test]
+fn check_when_codesys_plcopen_members_and_default_dialect_then_p4107(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg(path_to_test_resource("codesys_members.xml"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P4107"));
+
+    Ok(())
+}
+
+/// Edition 3 allows the function block's members but not the program's
+/// method (P4108).
+#[test]
+fn check_when_codesys_plcopen_members_and_ed3_dialect_then_p4108(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg("--dialect")
+        .arg("iec61131-3-ed3")
+        .arg(path_to_test_resource("codesys_members.xml"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P4108").and(predicate::str::contains("P4107").not()));
+
+    Ok(())
+}
+
 /// End-to-end coverage for a real TwinCAT `.TcIO` interface file: a
 /// realistic solution whose `I_Drivable.TcIO` declares a bare
 /// `INTERFACE`, and whose `FB_Axis.TcPOU` `IMPLEMENTS` it. Both are

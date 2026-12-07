@@ -50,6 +50,9 @@ fn transform_method(
     options: &CompilerOptions,
 ) -> Result<MethodDeclaration, Diagnostic> {
     let name = make_id(&method.name, file_id);
+    if method.is_abstract {
+        return Err(abstract_member("method", &name));
+    }
     Ok(MethodDeclaration {
         qualifiers: qualifiers(method.access, &name),
         accessor: None,
@@ -88,6 +91,9 @@ fn transform_property(
     options: &CompilerOptions,
 ) -> Result<PropertyDeclaration, Diagnostic> {
     let name = make_id(&property.name, file_id);
+    if property.is_abstract {
+        return Err(abstract_member("property", &name));
+    }
     let span = element_span(&property.range, file_id);
     let Some(property_type) = return_type(property.interface.as_ref(), file_id)? else {
         return Err(Diagnostic::problem(
@@ -129,6 +135,17 @@ fn transform_property(
         set,
         span,
     })
+}
+
+/// Builds the P9999 for an ABSTRACT member. Reading it as a concrete member
+/// would give the block a member that does nothing, so it is reported
+/// instead.
+#[track_caller]
+fn abstract_member(kind: &str, name: &Id) -> Diagnostic {
+    Diagnostic::not_implemented(Label::span(
+        name.span(),
+        format!("ABSTRACT {kind} '{name}' in PLCopen XML"),
+    ))
 }
 
 /// The `<returnType>` of an interface, if it has one.

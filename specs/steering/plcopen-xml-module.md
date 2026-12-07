@@ -170,6 +170,13 @@ Dropping it would compile the file without code the author wrote.
 CODESYS also exports `EXTENDS` (`.../pouinheritance`) and `IMPLEMENTS`
 (`.../interface`) this way. The reader does not read them yet.
 
+CODESYS writes `ABSTRACT` in no element or attribute, only in the copy of a
+member's declaration it exports as text (`<InterfaceAsPlainText>`). The
+reader scans that copy's header line for the keyword and nothing else: the
+structured elements stay the source of the member's name, type, variables
+and body. An abstract member is reported as P9999 rather than read as a
+concrete member with an empty body.
+
 ## Error Handling
 
 Use specific problem codes for XML-related errors:
