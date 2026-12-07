@@ -179,3 +179,4 @@ P4105,QualifiedTypeNameNotAllowed,Library prefix on a type name requires choosin
 P4106,VarTempFunctionBlockNotAllowed,Function block instance in VAR_TEMP requires choosing a dialect or --allow-var-temp-fb-instances flag
 P4107,MemberDeclarationNotAllowed,METHOD or PROPERTY declaration requires choosing a dialect or --allow-fb-inheritance flag
 P4108,ProgramMemberNotAllowed,METHOD or PROPERTY in a PROGRAM requires choosing a dialect or --allow-program-methods flag
+P4109,InitializerFieldNotFound,Structure or function block instance initializer names a field the type does not declare

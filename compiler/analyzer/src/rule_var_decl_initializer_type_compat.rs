@@ -1,6 +1,14 @@
 //! Semantic rule that variable initializers must be type-compatible
 //! with the declared variable type.
 //!
+//! A variable's constant initial value is checked against the variable's
+//! type. The elements of every array initializer are checked against the
+//! array's element type: a structure or function block instance element
+//! takes a structure initializer, `(a := 1)`, and no other element does.
+//! [`crate::initializer_walk`] finds each array initializer: of a variable,
+//! of an array or alias `TYPE`, of a structure field's default, and an array
+//! member of a structure or function block instance initializer.
+//!
 //! See section 2.4.3.
 //!
 //! ## Passes
@@ -24,15 +32,17 @@
 //! ```
 use ironplc_dsl::{
     common::*,
-    core::Located,
+    core::{Located, SourceSpan},
     diagnostic::{Diagnostic, Label},
     time::TemporalWidth,
+    type_id::TypeId,
     visitor::Visitor,
 };
 use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
+    initializer_walk::{run_initializer_rule, InitializerChecks},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -46,13 +56,32 @@ pub fn apply(
     context: &SemanticContext,
     _options: &CompilerOptions,
 ) -> SemanticResult {
-    run_rule(
+    let mut diagnostics = run_rule(
         RuleInitializerTypeCompat {
             type_environment: context.types(),
             diagnostics: Vec::new(),
         },
         lib,
     )
+    .err()
+    .unwrap_or_default();
+    diagnostics.extend(
+        run_initializer_rule(
+            context.types(),
+            RuleArrayElementForm {
+                types: context.types(),
+                diagnostics: Vec::new(),
+            },
+            lib,
+        )
+        .err()
+        .unwrap_or_default(),
+    );
+    if diagnostics.is_empty() {
+        Ok(())
+    } else {
+        Err(diagnostics)
+    }
 }
 
 struct RuleInitializerTypeCompat<'a> {
@@ -167,30 +196,9 @@ impl Visitor<Infallible> for RuleInitializerTypeCompat<'_> {
         // - EnumeratedType: validate named enumeration initializer
         // - Subrange: validate subrange initializer value is within bounds
         // - Structure: validate structure field initializer types
-        // - Array: validate array element initializer types
-        // An element that is a structure or function block instance takes
-        // a structure initializer, `(a := 1)`, and no other element does.
-        if let InitialValueAssignmentKind::Array(array) = &node.initializer {
-            let aggregate = node
-                .type_id
-                .and_then(|id| self.type_environment.get_by_id(id))
-                .and_then(|attributes| has_aggregate_elements(&attributes.representation));
-            let mismatch = aggregate.is_some_and(|aggregate| {
-                !array
-                    .initial_values
-                    .iter()
-                    .all(|element| element_has_form(element, aggregate))
-            });
-            if mismatch {
-                self.diagnostics.push(
-                    Diagnostic::problem(
-                        Problem::InitializerTypeMismatch,
-                        Label::span(node.span(), "Variable declaration"),
-                    )
-                    .with_context("variable", &node.identifier.to_string()),
-                );
-            }
-        }
+        // - Array: validate the constants of array elements against the
+        //   element type (the form of each element is checked by
+        //   `RuleArrayElementForm`)
         if let InitialValueAssignmentKind::Simple(si) = &node.initializer {
             if let Some(constant) = &si.initial_value {
                 if let Some(type_attrs) = self.type_environment.get(&si.type_name) {
@@ -208,6 +216,49 @@ impl Visitor<Infallible> for RuleInitializerTypeCompat<'_> {
         }
 
         node.recurse_visit(self)
+    }
+}
+
+/// Checks the form of the elements of every array initializer against the
+/// array's element type.
+struct RuleArrayElementForm<'a> {
+    types: &'a TypeEnvironment,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl InitializerChecks for RuleArrayElementForm<'_> {
+    /// Reports `elements` when one of them does not have the form an
+    /// element of the array type `array` takes.
+    fn array(&mut self, array: TypeId, elements: &[ArrayInitialElementKind], span: SourceSpan) {
+        let Some(aggregate) = self
+            .types
+            .get_by_id(array)
+            .and_then(|attributes| has_aggregate_elements(&attributes.representation))
+        else {
+            return;
+        };
+        if elements
+            .iter()
+            .all(|element| element_has_form(element, aggregate))
+        {
+            return;
+        }
+        let mut diagnostic = Diagnostic::problem(
+            Problem::InitializerTypeMismatch,
+            Label::span(span, "Array initializer"),
+        );
+        if let Some(element) = self
+            .types
+            .innermost_element_type(array)
+            .and_then(|element| self.types.name_of(element))
+        {
+            diagnostic = diagnostic.with_context("element type", &element.to_string());
+        }
+        self.diagnostics.push(diagnostic);
+    }
+
+    fn into_diagnostics(self) -> Vec<Diagnostic> {
+        self.diagnostics
     }
 }
 
@@ -304,6 +355,153 @@ VAR
 END_VAR
 END_PROGRAM",
         [Problem::InitializerTypeMismatch]
+    );
+
+    rule_err_at!(
+        apply_when_array_type_of_structures_given_constants_then_error,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    A : ARRAY[1..2] OF S := [1, 2];
+END_TYPE",
+        Problem::InitializerTypeMismatch,
+        "A"
+    );
+
+    rule_err_at!(
+        apply_when_array_type_of_integers_given_structure_then_error,
+        "
+TYPE
+    B : ARRAY[1..2] OF DINT := [(a := 1)];
+END_TYPE",
+        Problem::InitializerTypeMismatch,
+        "B"
+    );
+
+    rule_err_at!(
+        apply_when_structure_field_default_array_of_structures_given_constants_then_error,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    H : STRUCT items : ARRAY[1..2] OF S := [1, 2]; END_STRUCT;
+END_TYPE",
+        Problem::InitializerTypeMismatch,
+        "items"
+    );
+
+    rule_err!(
+        apply_when_alias_of_array_of_structures_given_constants_then_error,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    A : ARRAY[1..2] OF S;
+    B : A := [1, 2];
+END_TYPE",
+        [Problem::InitializerTypeMismatch]
+    );
+
+    rule_err_at!(
+        apply_when_structure_initializer_array_member_given_constants_then_error,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    H : STRUCT items : ARRAY[1..2] OF S; END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    h : H := (ITEMS := [1, 2]);
+END_VAR
+END_PROGRAM",
+        Problem::InitializerTypeMismatch,
+        "ITEMS"
+    );
+
+    rule_err!(
+        apply_when_type_declared_from_structure_array_member_given_constants_then_error,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    H : STRUCT items : ARRAY[1..2] OF S; END_STRUCT;
+    H2 : H := (items := [1, 2]);
+END_TYPE",
+        [Problem::InitializerTypeMismatch]
+    );
+
+    rule_err!(
+        apply_when_function_block_initializer_array_member_given_structure_then_error,
+        "
+FUNCTION_BLOCK Block
+VAR_INPUT items : ARRAY[1..2] OF DINT; END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR
+    b : Block := (items := [(a := 1)]);
+END_VAR
+END_PROGRAM",
+        [Problem::InitializerTypeMismatch]
+    );
+
+    rule_err!(
+        apply_when_array_element_array_member_given_constants_then_error,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    H : STRUCT items : ARRAY[1..2] OF S; END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    list : ARRAY[1..2] OF H := [(items := [1, 2])];
+END_VAR
+END_PROGRAM",
+        [Problem::InitializerTypeMismatch]
+    );
+
+    /// The field default example of
+    /// `docs/reference/compiler/problems/P4022.rst`.
+    const DOCUMENTED_FIELD_DEFAULT: &str = "
+TYPE
+    Point : STRUCT
+        x : DINT;
+        y : DINT;
+    END_STRUCT;
+    Route : STRUCT
+        stops : ARRAY [1..2] OF Point := [0, 0];
+    END_STRUCT;
+END_TYPE
+
+PROGRAM main
+VAR
+    commute : Route;
+END_VAR
+END_PROGRAM";
+
+    rule_err_at!(
+        apply_when_documented_field_default_example_then_error,
+        DOCUMENTED_FIELD_DEFAULT,
+        Problem::InitializerTypeMismatch,
+        "stops"
+    );
+
+    rule_ok!(
+        apply_when_documented_fixed_field_default_example_then_ok,
+        &DOCUMENTED_FIELD_DEFAULT.replace("[0, 0]", "[(x := 0, y := 0), (x := 1, y := 1)]")
+    );
+
+    rule_ok!(
+        apply_when_type_declarations_give_elements_their_form_then_ok,
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    A : ARRAY[1..2] OF S := [(a := 1), (a := 2)];
+    B : ARRAY[1..2] OF DINT := [1, 2];
+    H : STRUCT items : ARRAY[1..2] OF S := [(a := 1)]; END_STRUCT;
+    H2 : H := (items := [1((a := 2))]);
+END_TYPE
+PROGRAM main
+VAR
+    h : H := (items := [(a := 3)]);
+END_VAR
+END_PROGRAM"
     );
 
     rule_ok!(

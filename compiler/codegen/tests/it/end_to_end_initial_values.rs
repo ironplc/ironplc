@@ -296,6 +296,58 @@ fn end_to_end_when_array_has_more_values_than_elements_then_check_error() {
     assert_eq!(codes, vec![Problem::ArrayInitializerTooManyValues.code()]);
 }
 
+/// The codes analysis reports for `program`.
+fn check_codes(program: &str) -> Vec<String> {
+    let (_, context) = parse(program, &CompilerOptions::default());
+    context
+        .diagnostics()
+        .iter()
+        .map(|d| d.code.clone())
+        .collect()
+}
+
+#[spec_test(REQ_IV_codegen_035)]
+fn end_to_end_when_structure_initializer_names_no_field_then_check_error() {
+    let codes = check_codes(
+        "
+TYPE S : STRUCT a : DINT; END_STRUCT; END_TYPE
+FUNCTION_BLOCK F VAR_INPUT a : DINT; END_VAR END_FUNCTION_BLOCK
+PROGRAM main
+VAR
+    x : S := (b := 1);
+    f : F := (b := 2);
+    list : ARRAY[1..2] OF S := [(b := 3)];
+END_VAR
+END_PROGRAM",
+    );
+
+    assert_eq!(codes, vec![Problem::InitializerFieldNotFound.code(); 3]);
+}
+
+#[spec_test(REQ_IV_codegen_036)]
+fn end_to_end_when_array_element_has_wrong_form_then_check_error() {
+    let codes = check_codes(
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    A : ARRAY[1..2] OF S := [1, 2];
+    B : ARRAY[1..2] OF DINT := [(a := 1)];
+    H : STRUCT items : ARRAY[1..2] OF S := [1, 2]; END_STRUCT;
+    J : STRUCT items : ARRAY[1..2] OF S; END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    a : A;
+    b : B;
+    h : H;
+    j : J := (items := [1, 2]);
+END_VAR
+END_PROGRAM",
+    );
+
+    assert_eq!(codes, vec![Problem::InitializerTypeMismatch.code(); 4]);
+}
+
 // --- Function block instances ---
 
 #[spec_test(REQ_IV_codegen_040)]
