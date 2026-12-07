@@ -10,9 +10,5 @@ fn main() {
         // Behavior policies (`REQ-BP-container-*`): the policy enums and the
         // STRING_TO_<numeric> func_id block.
         "behavior-policies.md",
-        // Value-level variable access (`REQ-VA-container-*`): the read-only
-        // variables sub-table. Codegen and the VM own the rest of the
-        // document.
-        "vm-variable-access.md",
     ]);
 }

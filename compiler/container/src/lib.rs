@@ -125,8 +125,8 @@ mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
 #[cfg(test)]
+mod read_only_vars_tests;
+#[cfg(test)]
 mod spec_conformance;
 #[cfg(test)]
 mod spec_conformance_behavior_policies;
-#[cfg(test)]
-mod spec_conformance_variable_access;

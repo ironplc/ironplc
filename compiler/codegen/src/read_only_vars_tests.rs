@@ -1,10 +1,10 @@
-//! Spec conformance tests for the read-only variables the compiler records
-//! in the debug section's Tag 11 (`REQ-VA-codegen-*`).
+//! Tests for the read-only variables the compiler records in the debug
+//! section's Tag 11.
 //!
-//! The container crate owns the sub-table's format; the requirements here
-//! are claims about which variables the compiler lists, so they are verified
-//! where the output is produced.
-//!
+//! Each test names the codegen-owned requirement of value-level variable
+//! access (`REQ-VA-codegen-*`) that it checks. The container crate owns the
+//! sub-table's format; these requirements are claims about which variables
+//! the compiler lists, so they are verified where the output is produced.
 //! See `specs/design/vm-variable-access.md` §3.1.
 
 use std::io::Cursor;
@@ -13,7 +13,6 @@ use ironplc_container::debug_section::read_only_reason;
 use ironplc_container::Container;
 use ironplc_ir::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
-use spec_test_macro::spec_test;
 
 /// Compiles `source` under `options`, writes the container and reads it
 /// back, so every assertion is about what reaches the file.
@@ -49,8 +48,8 @@ fn read_only(container: &Container) -> Vec<(String, u8)> {
 
 /// REQ-VA-codegen-010: the compiler records the read-only variables even
 /// when none is, as a table with no entries.
-#[spec_test(REQ_VA_codegen_010)]
-fn codegen_spec_req_va_010_no_read_only_variable_then_empty_table() {
+#[test]
+fn compile_when_no_read_only_variable_then_empty_table() {
     let container = compiled(
         "PROGRAM main
          VAR
@@ -68,8 +67,8 @@ fn codegen_spec_req_va_010_no_read_only_variable_then_empty_table() {
 /// REQ-VA-codegen-011: every program variable and global that is `CONSTANT`,
 /// declared or inferred, is read-only because it is `CONSTANT`; one the
 /// program writes is not read-only.
-#[spec_test(REQ_VA_codegen_011)]
-fn codegen_spec_req_va_011_constant_variables_are_read_only() {
+#[test]
+fn compile_when_constant_variables_then_read_only_because_constant() {
     let container = compiled(
         "CONFIGURATION config
            VAR_GLOBAL CONSTANT limit : DINT := 10; END_VAR
@@ -104,8 +103,8 @@ fn codegen_spec_req_va_011_constant_variables_are_read_only() {
 
 /// REQ-VA-codegen-012: every global the compiler provides is read-only
 /// because the VM maintains it.
-#[spec_test(REQ_VA_codegen_012)]
-fn codegen_spec_req_va_012_compiler_provided_globals_are_read_only() {
+#[test]
+fn compile_when_compiler_provided_globals_then_read_only_because_maintained() {
     let container = compiled(
         "CONFIGURATION config
            RESOURCE res ON PLC

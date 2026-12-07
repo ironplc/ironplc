@@ -1,20 +1,12 @@
-//! Spec conformance tests for the read-only variables sub-table, debug
-//! section Tag 11 (container-owned requirements of value-level variable
-//! access).
+//! Tests for the read-only variables sub-table, debug section Tag 11.
 //!
-//! Each test is annotated with `#[spec_test(REQ_VA_container_NNN)]`, which
-//! adds `#[test]` and references a build-script-generated constant so the
-//! test fails to compile if the requirement is removed from the spec. The
-//! `all_spec_requirements_have_tests` meta-test in `spec_conformance` asserts
-//! every container-owned requirement has a test.
-//!
-//! See `specs/design/vm-variable-access.md` §3.1.
+//! Each test names the container-owned requirement of value-level variable
+//! access (`REQ-VA-container-*`) that it checks. See
+//! `specs/design/vm-variable-access.md` §3.1.
 
 use std::io::Cursor;
 use std::vec;
 use std::vec::Vec;
-
-use spec_test_macro::spec_test;
 
 use crate::builder::ContainerBuilder;
 use crate::debug_section::{read_only_reason, DebugSection, ReadOnlyVarEntry, VarNameEntry};
@@ -65,8 +57,8 @@ fn payload(bytes: &[u8], tag: u16) -> Option<&[u8]> {
 
 /// REQ-VA-container-010: the payload starts with the number of entries, a
 /// u16.
-#[spec_test(REQ_VA_container_010)]
-fn container_spec_req_va_010_payload_starts_with_entry_count() {
+#[test]
+fn write_to_when_read_only_vars_then_payload_starts_with_entry_count() {
     let section = section_with(vec![
         entry(0, read_only_reason::CONSTANT),
         entry(3, read_only_reason::MAINTAINED_BY_VM),
@@ -79,8 +71,8 @@ fn container_spec_req_va_010_payload_starts_with_entry_count() {
 }
 
 /// REQ-VA-container-011: the entries follow the count, 4 bytes each.
-#[spec_test(REQ_VA_container_011)]
-fn container_spec_req_va_011_entries_are_four_bytes_each() {
+#[test]
+fn write_to_when_read_only_vars_then_entries_are_four_bytes_each() {
     let section = section_with(vec![
         entry(0, read_only_reason::CONSTANT),
         entry(1, read_only_reason::CONSTANT),
@@ -93,8 +85,8 @@ fn container_spec_req_va_011_entries_are_four_bytes_each() {
 }
 
 /// REQ-VA-container-012: an entry starts with the variable's index, a u16.
-#[spec_test(REQ_VA_container_012)]
-fn container_spec_req_va_012_entry_starts_with_var_index() {
+#[test]
+fn write_to_when_read_only_var_then_entry_starts_with_var_index() {
     let section = section_with(vec![entry(0x0102, read_only_reason::CONSTANT)]);
 
     let bytes = written(&section);
@@ -111,8 +103,8 @@ fn container_spec_req_va_012_entry_starts_with_var_index() {
 /// REQ-VA-container-013: the variable's index is followed by the reason, a
 /// u8 (0 for `CONSTANT`, 1 for a variable the VM maintains), and a reserved
 /// zero byte.
-#[spec_test(REQ_VA_container_013)]
-fn container_spec_req_va_013_entry_holds_reason_then_reserved_zero() {
+#[test]
+fn write_to_when_read_only_var_then_entry_holds_reason_then_reserved_zero() {
     let section = section_with(vec![
         entry(5, read_only_reason::CONSTANT),
         entry(6, read_only_reason::MAINTAINED_BY_VM),
@@ -132,8 +124,8 @@ fn container_spec_req_va_013_entry_holds_reason_then_reserved_zero() {
 /// REQ-VA-container-014: a section with no Tag 11 payload reads as not
 /// knowing the read-only variables, which is not the same as an empty table;
 /// an empty table is written and read back as one.
-#[spec_test(REQ_VA_container_014)]
-fn container_spec_req_va_014_missing_table_is_unknown_not_empty() {
+#[test]
+fn read_from_when_no_read_only_var_table_then_unknown_not_empty() {
     let without = DebugSection {
         var_names: vec![VarNameEntry {
             var_index: VarIndex::new(0),
@@ -164,8 +156,8 @@ fn container_spec_req_va_014_missing_table_is_unknown_not_empty() {
 
 /// REQ-VA-container-015: an entry with a reason the reader does not know
 /// still reads, so the variable is still read-only.
-#[spec_test(REQ_VA_container_015)]
-fn container_spec_req_va_015_unknown_reason_still_reads_as_read_only() {
+#[test]
+fn read_from_when_unknown_reason_then_entry_still_reads() {
     let section = section_with(vec![entry(7, 0x7F)]);
 
     let bytes = written(&section);
