@@ -28,6 +28,7 @@ mod constant_folding;
 mod enumerated_value_type;
 pub mod enumeration_members;
 mod function_environment;
+mod initializer_walk;
 mod library_files;
 mod result;
 mod rule_abstract_not_instantiated;
