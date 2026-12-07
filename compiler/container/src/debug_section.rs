@@ -15,11 +15,11 @@ const TAG_SOURCE_FILE: u16 = 6;
 const TAG_ENUM_DEF: u16 = 9;
 
 /// Size of each StringLayoutEntry on disk: var_index(2) + data_offset(4) + max_length(2) = 8 bytes.
-const STRING_LAYOUT_ENTRY_SIZE: u32 = 8;
+const STRING_LAYOUT_ENTRY_SIZE: usize = 8;
 
 /// Size of each LineMapEntry on disk: function_id(2) + bytecode_offset(2)
 /// + file_id(2) + source_line(2) + source_column(2) = 10 bytes.
-const LINE_MAP_ENTRY_SIZE: u32 = 10;
+const LINE_MAP_ENTRY_SIZE: usize = 10;
 
 /// BLAKE3 digest size in bytes (32, default output length).
 pub const SOURCE_FILE_HASH_LEN: usize = 32;
@@ -212,83 +212,76 @@ pub(crate) fn sort_line_map(entries: &mut [LineMapEntry]) {
 impl DebugSection {
     /// Returns the serialized size of this debug section in bytes.
     pub fn section_size(&self) -> u32 {
-        let sub_table_count: u32 = self.num_sub_tables() as u32;
+        let sub_tables = self.sub_tables();
         // Header: sub_table_count(2) + directory entries
-        let header_size = 2 + sub_table_count * DIR_ENTRY_SIZE;
+        let header_size = 2 + sub_tables.len() as u32 * DIR_ENTRY_SIZE;
         header_size
-            + self.line_map_payload_size()
-            + self.var_name_payload_size()
-            + self.func_name_payload_size()
-            + self.string_layout_payload_size()
-            + self.source_file_payload_size()
-            + self.enum_def_payload_size()
+            + sub_tables
+                .iter()
+                .map(|(_, payload)| payload.len() as u32)
+                .sum::<u32>()
     }
 
     /// Writes the debug section to the given writer.
     pub fn write_to(&self, w: &mut impl Write) -> Result<(), ContainerError> {
-        let sub_table_count = self.num_sub_tables();
-        w.write_all(&(sub_table_count as u16).to_le_bytes())?;
+        let sub_tables = self.sub_tables();
+        w.write_all(&(sub_tables.len() as u16).to_le_bytes())?;
 
-        // Write directory entries for present sub-tables.
-        if !self.line_map.is_empty() {
-            w.write_all(&TAG_LINE_MAP.to_le_bytes())?;
+        // Write a directory entry for each sub-table, then the payloads in
+        // directory order.
+        for (tag, payload) in &sub_tables {
+            w.write_all(&tag.to_le_bytes())?;
             w.write_all(&0u16.to_le_bytes())?; // reserved
-            w.write_all(&self.line_map_payload_size().to_le_bytes())?;
+            w.write_all(&(payload.len() as u32).to_le_bytes())?;
         }
-        if !self.var_names.is_empty() {
-            w.write_all(&TAG_VAR_NAME.to_le_bytes())?;
-            w.write_all(&0u16.to_le_bytes())?; // reserved
-            w.write_all(&self.var_name_payload_size().to_le_bytes())?;
-        }
-        if !self.func_names.is_empty() {
-            w.write_all(&TAG_FUNC_NAME.to_le_bytes())?;
-            w.write_all(&0u16.to_le_bytes())?; // reserved
-            w.write_all(&self.func_name_payload_size().to_le_bytes())?;
-        }
-        if !self.string_layouts.is_empty() {
-            w.write_all(&TAG_STRING_LAYOUT.to_le_bytes())?;
-            w.write_all(&0u16.to_le_bytes())?; // reserved
-            w.write_all(&self.string_layout_payload_size().to_le_bytes())?;
-        }
-        if !self.source_files.is_empty() {
-            w.write_all(&TAG_SOURCE_FILE.to_le_bytes())?;
-            w.write_all(&0u16.to_le_bytes())?; // reserved
-            w.write_all(&self.source_file_payload_size().to_le_bytes())?;
-        }
-        if !self.enum_defs.is_empty() {
-            w.write_all(&TAG_ENUM_DEF.to_le_bytes())?;
-            w.write_all(&0u16.to_le_bytes())?; // reserved
-            w.write_all(&self.enum_def_payload_size().to_le_bytes())?;
-        }
-
-        // Write payloads in directory order.
-        if !self.line_map.is_empty() {
-            self.write_line_map(w)?;
-        }
-        if !self.var_names.is_empty() {
-            self.write_var_names(w)?;
-        }
-        if !self.func_names.is_empty() {
-            self.write_func_names(w)?;
-        }
-        if !self.string_layouts.is_empty() {
-            self.write_string_layouts(w)?;
-        }
-        if !self.source_files.is_empty() {
-            self.write_source_files(w)?;
-        }
-        if !self.enum_defs.is_empty() {
-            self.write_enum_defs(w)?;
+        for (_, payload) in &sub_tables {
+            w.write_all(payload)?;
         }
 
         Ok(())
     }
 
+    /// The sub-tables this section writes, in directory order, each with its
+    /// encoded payload. A sub-table with no entries is left out.
+    ///
+    /// This is the one place that lists the sub-tables a section writes, so
+    /// the directory, the payloads and [`section_size`](Self::section_size)
+    /// cannot disagree.
+    fn sub_tables(&self) -> Vec<(u16, Vec<u8>)> {
+        [
+            (
+                TAG_LINE_MAP,
+                encode_non_empty(&self.line_map, encode_line_map_entry),
+            ),
+            (
+                TAG_VAR_NAME,
+                encode_non_empty(&self.var_names, encode_var_name_entry),
+            ),
+            (
+                TAG_FUNC_NAME,
+                encode_non_empty(&self.func_names, encode_func_name_entry),
+            ),
+            (
+                TAG_STRING_LAYOUT,
+                encode_non_empty(&self.string_layouts, encode_string_layout_entry),
+            ),
+            (
+                TAG_SOURCE_FILE,
+                encode_non_empty(&self.source_files, encode_source_file_entry),
+            ),
+            (
+                TAG_ENUM_DEF,
+                encode_non_empty(&self.enum_defs, encode_enum_def_entry),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(tag, payload)| Some((tag, payload?)))
+        .collect()
+    }
+
     /// Reads a debug section from the given reader.
     pub fn read_from(r: &mut impl Read) -> Result<Self, ContainerError> {
-        let mut buf2 = [0u8; 2];
-        r.read_exact(&mut buf2)?;
-        let sub_table_count = u16::from_le_bytes(buf2) as usize;
+        let sub_table_count = read_u16(r)? as usize;
 
         // Read directory entries.
         let mut directory = Vec::with_capacity(sub_table_count);
@@ -301,34 +294,19 @@ impl DebugSection {
             directory.push((tag, size));
         }
 
-        let mut var_names = Vec::new();
-        let mut func_names = Vec::new();
-        let mut line_map = Vec::new();
-        let mut string_layouts = Vec::new();
-        let mut source_files = Vec::new();
-        let mut enum_defs = Vec::new();
+        let mut section = DebugSection::default();
 
         // Read payloads in directory order, skipping unknown tags.
         for (tag, size) in &directory {
             match *tag {
-                TAG_LINE_MAP => {
-                    line_map = Self::read_line_map(r, *size)?;
-                }
-                TAG_VAR_NAME => {
-                    var_names = Self::read_var_names(r, *size)?;
-                }
-                TAG_FUNC_NAME => {
-                    func_names = Self::read_func_names(r, *size)?;
-                }
+                TAG_LINE_MAP => section.line_map = read_entries(r, read_line_map_entry)?,
+                TAG_VAR_NAME => section.var_names = read_entries(r, read_var_name_entry)?,
+                TAG_FUNC_NAME => section.func_names = read_entries(r, read_func_name_entry)?,
                 TAG_STRING_LAYOUT => {
-                    string_layouts = Self::read_string_layouts(r, *size)?;
+                    section.string_layouts = read_entries(r, read_string_layout_entry)?
                 }
-                TAG_SOURCE_FILE => {
-                    source_files = Self::read_source_files(r, *size)?;
-                }
-                TAG_ENUM_DEF => {
-                    enum_defs = Self::read_enum_defs(r)?;
-                }
+                TAG_SOURCE_FILE => section.source_files = read_entries(r, read_source_file_entry)?,
+                TAG_ENUM_DEF => section.enum_defs = read_entries(r, read_enum_def_entry)?,
                 _ => {
                     // Skip unknown tags by reading and discarding their payload.
                     let mut skip_buf = vec![0u8; *size as usize];
@@ -337,77 +315,7 @@ impl DebugSection {
             }
         }
 
-        Ok(DebugSection {
-            var_names,
-            func_names,
-            line_map,
-            string_layouts,
-            source_files,
-            enum_defs,
-        })
-    }
-
-    fn num_sub_tables(&self) -> usize {
-        let mut count = 0;
-        if !self.line_map.is_empty() {
-            count += 1;
-        }
-        if !self.var_names.is_empty() {
-            count += 1;
-        }
-        if !self.func_names.is_empty() {
-            count += 1;
-        }
-        if !self.string_layouts.is_empty() {
-            count += 1;
-        }
-        if !self.source_files.is_empty() {
-            count += 1;
-        }
-        if !self.enum_defs.is_empty() {
-            count += 1;
-        }
-        count
-    }
-
-    fn line_map_payload_size(&self) -> u32 {
-        if self.line_map.is_empty() {
-            return 0;
-        }
-        // count(2) + entries
-        2 + self.line_map.len() as u32 * LINE_MAP_ENTRY_SIZE
-    }
-
-    fn write_line_map(&self, w: &mut impl Write) -> Result<(), ContainerError> {
-        w.write_all(&(self.line_map.len() as u16).to_le_bytes())?;
-        for entry in &self.line_map {
-            w.write_all(&entry.function_id.to_le_bytes())?;
-            w.write_all(&entry.bytecode_offset.to_le_bytes())?;
-            w.write_all(&entry.file_id.to_le_bytes())?;
-            w.write_all(&entry.source_line.to_le_bytes())?;
-            w.write_all(&entry.source_column.to_le_bytes())?;
-        }
-        Ok(())
-    }
-
-    fn read_line_map(r: &mut impl Read, _size: u32) -> Result<Vec<LineMapEntry>, ContainerError> {
-        let mut buf2 = [0u8; 2];
-        r.read_exact(&mut buf2)?;
-        let count = u16::from_le_bytes(buf2) as usize;
-
-        let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            let mut entry_buf = [0u8; 10];
-            r.read_exact(&mut entry_buf)?;
-            entries.push(LineMapEntry {
-                function_id: FunctionId::new(u16::from_le_bytes([entry_buf[0], entry_buf[1]])),
-                bytecode_offset: u16::from_le_bytes([entry_buf[2], entry_buf[3]]),
-                file_id: SourceFileId::new(u16::from_le_bytes([entry_buf[4], entry_buf[5]])),
-                source_line: SourceLine::new(u16::from_le_bytes([entry_buf[6], entry_buf[7]])),
-                source_column: SourceColumn::new(u16::from_le_bytes([entry_buf[8], entry_buf[9]])),
-            });
-        }
-        Ok(entries)
+        Ok(section)
     }
 
     /// Looks up the source location for a given function and bytecode offset.
@@ -439,733 +347,163 @@ impl DebugSection {
             None
         }
     }
+}
 
-    fn var_name_payload_size(&self) -> u32 {
-        if self.var_names.is_empty() {
-            return 0;
-        }
-        let mut size: u32 = 2; // count
-        for entry in &self.var_names {
-            // var_index(2) + function_id(2) + var_section(1) + iec_type_tag(1)
-            // + name_len(1) + name + type_name_len(1) + type_name
-            size += 8 + entry.name.len() as u32 + entry.type_name.len() as u32;
-        }
-        size
+// Every sub-table's payload is a u16 entry count followed by the entries. The
+// functions below are the on-disk layout of each kind of entry, which
+// `specs/design/bytecode-container-format.md` specifies per tag.
+
+/// Encodes `entries` as a sub-table payload, or `None` when there are none.
+fn encode_non_empty<T>(entries: &[T], encode_entry: fn(&T, &mut Vec<u8>)) -> Option<Vec<u8>> {
+    if entries.is_empty() {
+        return None;
     }
-
-    fn func_name_payload_size(&self) -> u32 {
-        if self.func_names.is_empty() {
-            return 0;
-        }
-        let mut size: u32 = 2; // count
-        for entry in &self.func_names {
-            // function_id(2) + name_len(1) + name
-            size += 3 + entry.name.len() as u32;
-        }
-        size
+    let mut payload = Vec::new();
+    payload.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    for entry in entries {
+        encode_entry(entry, &mut payload);
     }
+    Some(payload)
+}
 
-    fn write_var_names(&self, w: &mut impl Write) -> Result<(), ContainerError> {
-        w.write_all(&(self.var_names.len() as u16).to_le_bytes())?;
-        for entry in &self.var_names {
-            w.write_all(&entry.var_index.to_le_bytes())?;
-            w.write_all(&entry.function_id.to_le_bytes())?;
-            w.write_all(&[entry.var_section])?;
-            w.write_all(&[entry.iec_type_tag])?;
-            w.write_all(&[entry.name.len() as u8])?;
-            w.write_all(entry.name.as_bytes())?;
-            w.write_all(&[entry.type_name.len() as u8])?;
-            w.write_all(entry.type_name.as_bytes())?;
-        }
-        Ok(())
+/// Reads a sub-table payload: the entry count, then each entry.
+fn read_entries<R: Read, T>(
+    r: &mut R,
+    read_entry: fn(&mut R) -> Result<T, ContainerError>,
+) -> Result<Vec<T>, ContainerError> {
+    let count = read_u16(r)? as usize;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        entries.push(read_entry(r)?);
     }
+    Ok(entries)
+}
 
-    fn write_func_names(&self, w: &mut impl Write) -> Result<(), ContainerError> {
-        w.write_all(&(self.func_names.len() as u16).to_le_bytes())?;
-        for entry in &self.func_names {
-            w.write_all(&entry.function_id.to_le_bytes())?;
-            w.write_all(&[entry.name.len() as u8])?;
-            w.write_all(entry.name.as_bytes())?;
-        }
-        Ok(())
+fn read_u16(r: &mut impl Read) -> Result<u16, ContainerError> {
+    let mut buf2 = [0u8; 2];
+    r.read_exact(&mut buf2)?;
+    Ok(u16::from_le_bytes(buf2))
+}
+
+/// Writes a name as a one-byte length and its UTF-8 bytes.
+fn encode_short_string(text: &str, out: &mut Vec<u8>) {
+    out.push(text.len() as u8);
+    out.extend_from_slice(text.as_bytes());
+}
+
+/// Reads a name written by [`encode_short_string`].
+fn read_short_string(r: &mut impl Read) -> Result<String, ContainerError> {
+    let mut len_buf = [0u8; 1];
+    r.read_exact(&mut len_buf)?;
+    let mut text_buf = vec![0u8; len_buf[0] as usize];
+    r.read_exact(&mut text_buf)?;
+    String::from_utf8(text_buf).map_err(|_| ContainerError::InvalidDebugSection)
+}
+
+fn encode_line_map_entry(entry: &LineMapEntry, out: &mut Vec<u8>) {
+    out.extend_from_slice(&entry.function_id.to_le_bytes());
+    out.extend_from_slice(&entry.bytecode_offset.to_le_bytes());
+    out.extend_from_slice(&entry.file_id.to_le_bytes());
+    out.extend_from_slice(&entry.source_line.to_le_bytes());
+    out.extend_from_slice(&entry.source_column.to_le_bytes());
+}
+
+fn read_line_map_entry(r: &mut impl Read) -> Result<LineMapEntry, ContainerError> {
+    let mut entry_buf = [0u8; LINE_MAP_ENTRY_SIZE];
+    r.read_exact(&mut entry_buf)?;
+    Ok(LineMapEntry {
+        function_id: FunctionId::new(u16::from_le_bytes([entry_buf[0], entry_buf[1]])),
+        bytecode_offset: u16::from_le_bytes([entry_buf[2], entry_buf[3]]),
+        file_id: SourceFileId::new(u16::from_le_bytes([entry_buf[4], entry_buf[5]])),
+        source_line: SourceLine::new(u16::from_le_bytes([entry_buf[6], entry_buf[7]])),
+        source_column: SourceColumn::new(u16::from_le_bytes([entry_buf[8], entry_buf[9]])),
+    })
+}
+
+fn encode_var_name_entry(entry: &VarNameEntry, out: &mut Vec<u8>) {
+    out.extend_from_slice(&entry.var_index.to_le_bytes());
+    out.extend_from_slice(&entry.function_id.to_le_bytes());
+    out.push(entry.var_section);
+    out.push(entry.iec_type_tag);
+    encode_short_string(&entry.name, out);
+    encode_short_string(&entry.type_name, out);
+}
+
+fn read_var_name_entry(r: &mut impl Read) -> Result<VarNameEntry, ContainerError> {
+    let mut hdr = [0u8; 6];
+    r.read_exact(&mut hdr)?;
+    Ok(VarNameEntry {
+        var_index: VarIndex::new(u16::from_le_bytes([hdr[0], hdr[1]])),
+        function_id: FunctionId::new(u16::from_le_bytes([hdr[2], hdr[3]])),
+        var_section: hdr[4],
+        iec_type_tag: hdr[5],
+        name: read_short_string(r)?,
+        type_name: read_short_string(r)?,
+    })
+}
+
+fn encode_func_name_entry(entry: &FuncNameEntry, out: &mut Vec<u8>) {
+    out.extend_from_slice(&entry.function_id.to_le_bytes());
+    encode_short_string(&entry.name, out);
+}
+
+fn read_func_name_entry(r: &mut impl Read) -> Result<FuncNameEntry, ContainerError> {
+    Ok(FuncNameEntry {
+        function_id: FunctionId::new(read_u16(r)?),
+        name: read_short_string(r)?,
+    })
+}
+
+fn encode_string_layout_entry(entry: &StringLayoutEntry, out: &mut Vec<u8>) {
+    out.extend_from_slice(&entry.var_index.to_le_bytes());
+    out.extend_from_slice(&entry.data_offset.to_le_bytes());
+    out.extend_from_slice(&entry.max_length.to_le_bytes());
+}
+
+fn read_string_layout_entry(r: &mut impl Read) -> Result<StringLayoutEntry, ContainerError> {
+    let mut entry_buf = [0u8; STRING_LAYOUT_ENTRY_SIZE];
+    r.read_exact(&mut entry_buf)?;
+    Ok(StringLayoutEntry {
+        var_index: VarIndex::new(u16::from_le_bytes([entry_buf[0], entry_buf[1]])),
+        data_offset: u32::from_le_bytes([entry_buf[2], entry_buf[3], entry_buf[4], entry_buf[5]]),
+        max_length: u16::from_le_bytes([entry_buf[6], entry_buf[7]]),
+    })
+}
+
+fn encode_source_file_entry(entry: &SourceFileEntry, out: &mut Vec<u8>) {
+    let path_bytes = entry.path.as_bytes();
+    out.extend_from_slice(&(path_bytes.len() as u16).to_le_bytes());
+    out.extend_from_slice(path_bytes);
+    out.extend_from_slice(&entry.content_hash);
+}
+
+fn read_source_file_entry(r: &mut impl Read) -> Result<SourceFileEntry, ContainerError> {
+    let path_len = read_u16(r)? as usize;
+    let mut path_bytes = vec![0u8; path_len];
+    r.read_exact(&mut path_bytes)?;
+    let path = String::from_utf8(path_bytes).map_err(|_| ContainerError::InvalidDebugSection)?;
+    let mut content_hash = [0u8; SOURCE_FILE_HASH_LEN];
+    r.read_exact(&mut content_hash)?;
+    Ok(SourceFileEntry { path, content_hash })
+}
+
+fn encode_enum_def_entry(entry: &EnumDefEntry, out: &mut Vec<u8>) {
+    encode_short_string(&entry.type_name, out);
+    out.extend_from_slice(&(entry.values.len() as u16).to_le_bytes());
+    for value in &entry.values {
+        encode_short_string(value, out);
     }
+}
 
-    fn read_var_names(r: &mut impl Read, _size: u32) -> Result<Vec<VarNameEntry>, ContainerError> {
-        let mut buf2 = [0u8; 2];
-        r.read_exact(&mut buf2)?;
-        let count = u16::from_le_bytes(buf2) as usize;
-
-        let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            let mut hdr = [0u8; 6];
-            r.read_exact(&mut hdr)?;
-            let var_index = VarIndex::new(u16::from_le_bytes([hdr[0], hdr[1]]));
-            let function_id = FunctionId::new(u16::from_le_bytes([hdr[2], hdr[3]]));
-            let var_section_val = hdr[4];
-            let iec_type_tag_val = hdr[5];
-
-            let mut len_buf = [0u8; 1];
-            r.read_exact(&mut len_buf)?;
-            let name_len = len_buf[0] as usize;
-            let mut name_buf = vec![0u8; name_len];
-            r.read_exact(&mut name_buf)?;
-            let name =
-                String::from_utf8(name_buf).map_err(|_| ContainerError::InvalidDebugSection)?;
-
-            r.read_exact(&mut len_buf)?;
-            let type_name_len = len_buf[0] as usize;
-            let mut type_name_buf = vec![0u8; type_name_len];
-            r.read_exact(&mut type_name_buf)?;
-            let type_name = String::from_utf8(type_name_buf)
-                .map_err(|_| ContainerError::InvalidDebugSection)?;
-
-            entries.push(VarNameEntry {
-                var_index,
-                function_id,
-                var_section: var_section_val,
-                iec_type_tag: iec_type_tag_val,
-                name,
-                type_name,
-            });
-        }
-        Ok(entries)
+fn read_enum_def_entry(r: &mut impl Read) -> Result<EnumDefEntry, ContainerError> {
+    let type_name = read_short_string(r)?;
+    let value_count = read_u16(r)? as usize;
+    let mut values = Vec::with_capacity(value_count);
+    for _ in 0..value_count {
+        values.push(read_short_string(r)?);
     }
-
-    fn read_func_names(
-        r: &mut impl Read,
-        _size: u32,
-    ) -> Result<Vec<FuncNameEntry>, ContainerError> {
-        let mut buf2 = [0u8; 2];
-        r.read_exact(&mut buf2)?;
-        let count = u16::from_le_bytes(buf2) as usize;
-
-        let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            let mut id_buf = [0u8; 2];
-            r.read_exact(&mut id_buf)?;
-            let function_id = FunctionId::new(u16::from_le_bytes(id_buf));
-
-            let mut len_buf = [0u8; 1];
-            r.read_exact(&mut len_buf)?;
-            let name_len = len_buf[0] as usize;
-            let mut name_buf = vec![0u8; name_len];
-            r.read_exact(&mut name_buf)?;
-            let name =
-                String::from_utf8(name_buf).map_err(|_| ContainerError::InvalidDebugSection)?;
-
-            entries.push(FuncNameEntry { function_id, name });
-        }
-        Ok(entries)
-    }
-
-    fn string_layout_payload_size(&self) -> u32 {
-        if self.string_layouts.is_empty() {
-            return 0;
-        }
-        // count(2) + entries
-        2 + self.string_layouts.len() as u32 * STRING_LAYOUT_ENTRY_SIZE
-    }
-
-    fn write_string_layouts(&self, w: &mut impl Write) -> Result<(), ContainerError> {
-        w.write_all(&(self.string_layouts.len() as u16).to_le_bytes())?;
-        for entry in &self.string_layouts {
-            w.write_all(&entry.var_index.to_le_bytes())?;
-            w.write_all(&entry.data_offset.to_le_bytes())?;
-            w.write_all(&entry.max_length.to_le_bytes())?;
-        }
-        Ok(())
-    }
-
-    fn read_string_layouts(
-        r: &mut impl Read,
-        _size: u32,
-    ) -> Result<Vec<StringLayoutEntry>, ContainerError> {
-        let mut buf2 = [0u8; 2];
-        r.read_exact(&mut buf2)?;
-        let count = u16::from_le_bytes(buf2) as usize;
-
-        let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            let mut entry_buf = [0u8; 8];
-            r.read_exact(&mut entry_buf)?;
-            entries.push(StringLayoutEntry {
-                var_index: VarIndex::new(u16::from_le_bytes([entry_buf[0], entry_buf[1]])),
-                data_offset: u32::from_le_bytes([
-                    entry_buf[2],
-                    entry_buf[3],
-                    entry_buf[4],
-                    entry_buf[5],
-                ]),
-                max_length: u16::from_le_bytes([entry_buf[6], entry_buf[7]]),
-            });
-        }
-        Ok(entries)
-    }
-
-    fn source_file_payload_size(&self) -> u32 {
-        if self.source_files.is_empty() {
-            return 0;
-        }
-        // count(2) + entries
-        let mut size: u32 = 2;
-        for entry in &self.source_files {
-            // path_len(2) + path bytes + content_hash(32)
-            size += 2 + entry.path.len() as u32 + SOURCE_FILE_HASH_LEN as u32;
-        }
-        size
-    }
-
-    fn write_source_files(&self, w: &mut impl Write) -> Result<(), ContainerError> {
-        w.write_all(&(self.source_files.len() as u16).to_le_bytes())?;
-        for entry in &self.source_files {
-            let path_bytes = entry.path.as_bytes();
-            w.write_all(&(path_bytes.len() as u16).to_le_bytes())?;
-            w.write_all(path_bytes)?;
-            w.write_all(&entry.content_hash)?;
-        }
-        Ok(())
-    }
-
-    fn read_source_files(
-        r: &mut impl Read,
-        _size: u32,
-    ) -> Result<Vec<SourceFileEntry>, ContainerError> {
-        let mut buf2 = [0u8; 2];
-        r.read_exact(&mut buf2)?;
-        let count = u16::from_le_bytes(buf2) as usize;
-
-        let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            r.read_exact(&mut buf2)?;
-            let path_len = u16::from_le_bytes(buf2) as usize;
-            let mut path_bytes = vec![0u8; path_len];
-            r.read_exact(&mut path_bytes)?;
-            let path =
-                String::from_utf8(path_bytes).map_err(|_| ContainerError::InvalidDebugSection)?;
-            let mut content_hash = [0u8; SOURCE_FILE_HASH_LEN];
-            r.read_exact(&mut content_hash)?;
-            entries.push(SourceFileEntry { path, content_hash });
-        }
-        Ok(entries)
-    }
-
-    fn enum_def_payload_size(&self) -> u32 {
-        if self.enum_defs.is_empty() {
-            return 0;
-        }
-        let mut size: u32 = 2; // count
-        for entry in &self.enum_defs {
-            // type_name_len(1) + type_name + value_count(2)
-            size += 1 + entry.type_name.len() as u32 + 2;
-            for value in &entry.values {
-                // name_len(1) + name
-                size += 1 + value.len() as u32;
-            }
-        }
-        size
-    }
-
-    fn write_enum_defs(&self, w: &mut impl Write) -> Result<(), ContainerError> {
-        w.write_all(&(self.enum_defs.len() as u16).to_le_bytes())?;
-        for entry in &self.enum_defs {
-            w.write_all(&[entry.type_name.len() as u8])?;
-            w.write_all(entry.type_name.as_bytes())?;
-            w.write_all(&(entry.values.len() as u16).to_le_bytes())?;
-            for value in &entry.values {
-                w.write_all(&[value.len() as u8])?;
-                w.write_all(value.as_bytes())?;
-            }
-        }
-        Ok(())
-    }
-
-    fn read_enum_defs(r: &mut impl Read) -> Result<Vec<EnumDefEntry>, ContainerError> {
-        let mut buf2 = [0u8; 2];
-        r.read_exact(&mut buf2)?;
-        let count = u16::from_le_bytes(buf2) as usize;
-
-        let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            let mut len_buf = [0u8; 1];
-            r.read_exact(&mut len_buf)?;
-            let type_name_len = len_buf[0] as usize;
-            let mut type_name_buf = vec![0u8; type_name_len];
-            r.read_exact(&mut type_name_buf)?;
-            let type_name = String::from_utf8(type_name_buf)
-                .map_err(|_| ContainerError::InvalidDebugSection)?;
-
-            r.read_exact(&mut buf2)?;
-            let value_count = u16::from_le_bytes(buf2) as usize;
-
-            let mut values = Vec::with_capacity(value_count);
-            for _ in 0..value_count {
-                r.read_exact(&mut len_buf)?;
-                let name_len = len_buf[0] as usize;
-                let mut name_buf = vec![0u8; name_len];
-                r.read_exact(&mut name_buf)?;
-                let name =
-                    String::from_utf8(name_buf).map_err(|_| ContainerError::InvalidDebugSection)?;
-                values.push(name);
-            }
-
-            entries.push(EnumDefEntry { type_name, values });
-        }
-        Ok(entries)
-    }
+    Ok(EnumDefEntry { type_name, values })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Cursor;
-
-    #[test]
-    fn debug_section_write_read_when_var_names_then_roundtrips() {
-        let section = DebugSection {
-            var_names: vec![
-                VarNameEntry {
-                    var_index: VarIndex::new(0),
-                    function_id: function_id::GLOBAL_SCOPE,
-                    var_section: var_section::VAR,
-                    iec_type_tag: iec_type_tag::DINT,
-                    name: "counter".into(),
-                    type_name: "DINT".into(),
-                },
-                VarNameEntry {
-                    var_index: VarIndex::new(1),
-                    function_id: function_id::GLOBAL_SCOPE,
-                    var_section: var_section::VAR,
-                    iec_type_tag: iec_type_tag::REAL,
-                    name: "temp".into(),
-                    type_name: "REAL".into(),
-                },
-            ],
-            func_names: vec![],
-            line_map: vec![],
-            string_layouts: vec![],
-            source_files: vec![],
-            enum_defs: vec![],
-        };
-
-        let mut buf = Vec::new();
-        section.write_to(&mut buf).unwrap();
-
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert_eq!(decoded.var_names.len(), 2);
-        assert_eq!(decoded.var_names[0].name, "counter");
-        assert_eq!(decoded.var_names[0].iec_type_tag, iec_type_tag::DINT);
-        assert_eq!(decoded.var_names[0].type_name, "DINT");
-        assert_eq!(decoded.var_names[1].name, "temp");
-        assert_eq!(decoded.var_names[1].iec_type_tag, iec_type_tag::REAL);
-        assert!(decoded.func_names.is_empty());
-    }
-
-    #[test]
-    fn debug_section_write_read_when_func_names_then_roundtrips() {
-        let section = DebugSection {
-            var_names: vec![],
-            func_names: vec![
-                FuncNameEntry {
-                    function_id: FunctionId::INIT,
-                    name: "MAIN_init".into(),
-                },
-                FuncNameEntry {
-                    function_id: FunctionId::SCAN,
-                    name: "MAIN".into(),
-                },
-            ],
-            line_map: vec![],
-            string_layouts: vec![],
-            source_files: vec![],
-            enum_defs: vec![],
-        };
-
-        let mut buf = Vec::new();
-        section.write_to(&mut buf).unwrap();
-
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert!(decoded.var_names.is_empty());
-        assert_eq!(decoded.func_names.len(), 2);
-        assert_eq!(decoded.func_names[0].function_id, FunctionId::INIT);
-        assert_eq!(decoded.func_names[0].name, "MAIN_init");
-        assert_eq!(decoded.func_names[1].function_id, FunctionId::SCAN);
-        assert_eq!(decoded.func_names[1].name, "MAIN");
-    }
-
-    #[test]
-    fn debug_section_write_read_when_both_tables_then_roundtrips() {
-        let section = DebugSection {
-            var_names: vec![VarNameEntry {
-                var_index: VarIndex::new(0),
-                function_id: FunctionId::SCAN,
-                var_section: var_section::VAR_INPUT,
-                iec_type_tag: iec_type_tag::BOOL,
-                name: "active".into(),
-                type_name: "BOOL".into(),
-            }],
-            func_names: vec![FuncNameEntry {
-                function_id: FunctionId::SCAN,
-                name: "MAIN".into(),
-            }],
-            line_map: vec![],
-            string_layouts: vec![],
-            source_files: vec![],
-            enum_defs: vec![],
-        };
-
-        let mut buf = Vec::new();
-        section.write_to(&mut buf).unwrap();
-
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert_eq!(decoded.var_names.len(), 1);
-        assert_eq!(decoded.func_names.len(), 1);
-        assert_eq!(decoded.var_names[0], section.var_names[0]);
-        assert_eq!(decoded.func_names[0], section.func_names[0]);
-    }
-
-    #[test]
-    fn debug_section_read_when_unknown_tag_then_skips() {
-        // Build a debug section with an unknown tag (tag=99) followed by FUNC_NAME.
-        let mut buf = Vec::new();
-        // sub_table_count = 2
-        buf.extend_from_slice(&2u16.to_le_bytes());
-        // Directory entry 1: unknown tag 99, 4 bytes of payload
-        buf.extend_from_slice(&99u16.to_le_bytes());
-        buf.extend_from_slice(&0u16.to_le_bytes());
-        buf.extend_from_slice(&4u32.to_le_bytes());
-        // Directory entry 2: FUNC_NAME
-        let func_payload_size: u32 = 2 + 3 + 4; // count(2) + id(2)+len(1)+name(4)
-        buf.extend_from_slice(&TAG_FUNC_NAME.to_le_bytes());
-        buf.extend_from_slice(&0u16.to_le_bytes());
-        buf.extend_from_slice(&func_payload_size.to_le_bytes());
-        // Unknown payload: 4 garbage bytes
-        buf.extend_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF]);
-        // FUNC_NAME payload: count=1, function_id=0, name="MAIN"
-        buf.extend_from_slice(&1u16.to_le_bytes());
-        buf.extend_from_slice(&0u16.to_le_bytes());
-        buf.push(4); // name_len
-        buf.extend_from_slice(b"MAIN");
-
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert!(decoded.var_names.is_empty());
-        assert_eq!(decoded.func_names.len(), 1);
-        assert_eq!(decoded.func_names[0].name, "MAIN");
-    }
-
-    #[test]
-    fn debug_section_read_when_empty_then_empty_tables() {
-        // sub_table_count = 0
-        let buf: Vec<u8> = vec![0, 0];
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert!(decoded.var_names.is_empty());
-        assert!(decoded.func_names.is_empty());
-    }
-
-    #[test]
-    fn debug_section_write_read_when_line_map_then_roundtrips() {
-        let section = DebugSection {
-            var_names: vec![],
-            func_names: vec![],
-            line_map: vec![
-                LineMapEntry {
-                    function_id: FunctionId::SCAN,
-                    bytecode_offset: 0,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(10),
-                    source_column: SourceColumn::new(1),
-                },
-                LineMapEntry {
-                    function_id: FunctionId::SCAN,
-                    bytecode_offset: 5,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(11),
-                    source_column: SourceColumn::new(3),
-                },
-                LineMapEntry {
-                    function_id: FunctionId::SCAN,
-                    bytecode_offset: 12,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(12),
-                    source_column: SourceColumn::new(0),
-                },
-            ],
-            string_layouts: vec![],
-            source_files: vec![],
-            enum_defs: vec![],
-        };
-
-        let mut buf = Vec::new();
-        section.write_to(&mut buf).unwrap();
-        assert_eq!(section.section_size(), buf.len() as u32);
-
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert_eq!(decoded.line_map, section.line_map);
-        assert!(decoded.var_names.is_empty());
-        assert!(decoded.func_names.is_empty());
-    }
-
-    #[test]
-    fn debug_section_write_read_when_source_files_then_roundtrips() {
-        let section = DebugSection {
-            var_names: vec![],
-            func_names: vec![],
-            line_map: vec![],
-            string_layouts: vec![],
-            source_files: vec![
-                SourceFileEntry {
-                    path: "src/main.st".into(),
-                    content_hash: *blake3::hash(b"PROGRAM main\nEND_PROGRAM\n").as_bytes(),
-                },
-                SourceFileEntry {
-                    path: "src/lib/helpers.st".into(),
-                    content_hash: [0u8; SOURCE_FILE_HASH_LEN],
-                },
-            ],
-            enum_defs: vec![],
-        };
-
-        let mut buf = Vec::new();
-        section.write_to(&mut buf).unwrap();
-        assert_eq!(section.section_size(), buf.len() as u32);
-
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert_eq!(decoded.source_files, section.source_files);
-    }
-
-    #[test]
-    fn debug_section_write_read_when_line_map_carries_file_id_then_roundtrips() {
-        let section = DebugSection {
-            var_names: vec![],
-            func_names: vec![],
-            line_map: vec![
-                LineMapEntry {
-                    function_id: FunctionId::SCAN,
-                    bytecode_offset: 0,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(1),
-                    source_column: SourceColumn::new(1),
-                },
-                LineMapEntry {
-                    function_id: FunctionId::SCAN,
-                    bytecode_offset: 6,
-                    file_id: SourceFileId::new(1),
-                    source_line: SourceLine::new(7),
-                    source_column: SourceColumn::new(1),
-                },
-            ],
-            string_layouts: vec![],
-            source_files: vec![],
-            enum_defs: vec![],
-        };
-
-        let mut buf = Vec::new();
-        section.write_to(&mut buf).unwrap();
-        assert_eq!(section.section_size(), buf.len() as u32);
-
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert_eq!(decoded.line_map, section.line_map);
-        assert_eq!(decoded.line_map[0].file_id.raw(), 0);
-        assert_eq!(decoded.line_map[1].file_id.raw(), 1);
-    }
-
-    #[test]
-    fn debug_section_source_file_content_hash_when_known_input_then_matches_blake3() {
-        // BLAKE3 is collision-resistant; this test pins down that the
-        // crate uses the algorithm we documented in the spec/ADR. If we
-        // ever swap to a different algorithm, this needs to be updated
-        // intentionally — not silently.
-        let source = b"PROGRAM main\nVAR x : DINT; END_VAR\nEND_PROGRAM\n";
-        let expected = *blake3::hash(source).as_bytes();
-        let entry = SourceFileEntry {
-            path: "p.st".into(),
-            content_hash: expected,
-        };
-        assert_eq!(entry.content_hash, expected);
-        // Sanity: BLAKE3 produces a non-zero digest for non-empty input.
-        assert_ne!(entry.content_hash, [0u8; SOURCE_FILE_HASH_LEN]);
-    }
-
-    #[test]
-    fn debug_section_read_when_unknown_high_tag_then_skips_and_continues() {
-        // Cover the unknown-tag path with a tag the reader doesn't
-        // recognize alongside tag 6, so the SOURCE_FILE_TABLE still loads.
-        let mut buf = Vec::new();
-        // sub_table_count = 2
-        buf.extend_from_slice(&2u16.to_le_bytes());
-        // Directory entry 1: unknown tag 99, 4 bytes of payload
-        buf.extend_from_slice(&99u16.to_le_bytes());
-        buf.extend_from_slice(&0u16.to_le_bytes());
-        buf.extend_from_slice(&4u32.to_le_bytes());
-        // Directory entry 2: TAG_SOURCE_FILE, one entry "p.st" + 32-byte hash
-        let payload_size: u32 = 2 + 2 + 4 + SOURCE_FILE_HASH_LEN as u32;
-        buf.extend_from_slice(&TAG_SOURCE_FILE.to_le_bytes());
-        buf.extend_from_slice(&0u16.to_le_bytes());
-        buf.extend_from_slice(&payload_size.to_le_bytes());
-        // Unknown payload: 4 garbage bytes
-        buf.extend_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF]);
-        // SOURCE_FILE payload: count=1, path_len=4, "p.st", 32-byte hash
-        buf.extend_from_slice(&1u16.to_le_bytes());
-        buf.extend_from_slice(&4u16.to_le_bytes());
-        buf.extend_from_slice(b"p.st");
-        let hash = [0xABu8; SOURCE_FILE_HASH_LEN];
-        buf.extend_from_slice(&hash);
-
-        let decoded = DebugSection::read_from(&mut Cursor::new(&buf)).unwrap();
-        assert_eq!(decoded.source_files.len(), 1);
-        assert_eq!(decoded.source_files[0].path, "p.st");
-        assert_eq!(decoded.source_files[0].content_hash, hash);
-    }
-
-    #[test]
-    fn debug_section_lookup_source_location_when_offset_between_entries_then_returns_lower() {
-        let section = DebugSection {
-            var_names: vec![],
-            func_names: vec![],
-            // Sorted by (function_id, bytecode_offset) per the line_map
-            // invariant.
-            line_map: vec![
-                LineMapEntry {
-                    function_id: FunctionId::INIT,
-                    bytecode_offset: 0,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(99),
-                    source_column: SourceColumn::new(1),
-                },
-                LineMapEntry {
-                    function_id: FunctionId::SCAN,
-                    bytecode_offset: 0,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(10),
-                    source_column: SourceColumn::new(1),
-                },
-                LineMapEntry {
-                    function_id: FunctionId::SCAN,
-                    bytecode_offset: 8,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(11),
-                    source_column: SourceColumn::new(1),
-                },
-            ],
-            string_layouts: vec![],
-            source_files: vec![],
-            enum_defs: vec![],
-        };
-
-        // Exact match
-        let hit = section.lookup_source_location(FunctionId::SCAN, 0).unwrap();
-        assert_eq!(hit.source_line.raw(), 10);
-
-        // Between entries: should pick the largest bytecode_offset <= 5 (which is 0)
-        let hit = section.lookup_source_location(FunctionId::SCAN, 5).unwrap();
-        assert_eq!(hit.source_line.raw(), 10);
-
-        // At/after the second entry
-        let hit = section
-            .lookup_source_location(FunctionId::SCAN, 20)
-            .unwrap();
-        assert_eq!(hit.source_line.raw(), 11);
-
-        // Different function uses its own entries
-        let hit = section.lookup_source_location(FunctionId::INIT, 0).unwrap();
-        assert_eq!(hit.source_line.raw(), 99);
-
-        // Function with no entries returns None
-        assert!(section
-            .lookup_source_location(FunctionId::new(123), 0)
-            .is_none());
-    }
-
-    #[test]
-    fn debug_section_section_size_when_both_tables_then_correct() {
-        let section = DebugSection {
-            var_names: vec![VarNameEntry {
-                var_index: VarIndex::new(0),
-                function_id: function_id::GLOBAL_SCOPE,
-                var_section: var_section::VAR,
-                iec_type_tag: iec_type_tag::DINT,
-                name: "x".into(),
-                type_name: "DINT".into(),
-            }],
-            func_names: vec![FuncNameEntry {
-                function_id: FunctionId::INIT,
-                name: "MAIN".into(),
-            }],
-            line_map: vec![],
-            string_layouts: vec![],
-            source_files: vec![],
-            enum_defs: vec![],
-        };
-
-        let mut buf = Vec::new();
-        section.write_to(&mut buf).unwrap();
-        assert_eq!(section.section_size(), buf.len() as u32);
-    }
-
-    #[test]
-    fn debug_section_lookup_source_location_when_multiple_entries_then_returns_greatest_leq() {
-        let section = DebugSection {
-            var_names: vec![],
-            func_names: vec![],
-            line_map: vec![
-                LineMapEntry {
-                    function_id: FunctionId::INIT,
-                    bytecode_offset: 0,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(10),
-                    source_column: SourceColumn::new(1),
-                },
-                LineMapEntry {
-                    function_id: FunctionId::INIT,
-                    bytecode_offset: 8,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(20),
-                    source_column: SourceColumn::new(1),
-                },
-                LineMapEntry {
-                    function_id: FunctionId::INIT,
-                    bytecode_offset: 12,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(30),
-                    source_column: SourceColumn::new(1),
-                },
-                // Entry for a different function that must never be returned.
-                LineMapEntry {
-                    function_id: FunctionId::GLOBAL_SCOPE,
-                    bytecode_offset: 4,
-                    file_id: SourceFileId::new(0),
-                    source_line: SourceLine::new(99),
-                    source_column: SourceColumn::new(1),
-                },
-            ],
-            string_layouts: vec![],
-            source_files: vec![],
-            enum_defs: vec![],
-        };
-
-        // Offset 0: matches the first entry exactly.
-        let hit = section.lookup_source_location(FunctionId::INIT, 0).unwrap();
-        assert_eq!(hit.source_line.raw(), 10);
-
-        // Offset 5: before the second entry, should return the first.
-        let hit = section.lookup_source_location(FunctionId::INIT, 5).unwrap();
-        assert_eq!(hit.source_line.raw(), 10);
-
-        // Offset 10: between second and third entry, should return the second.
-        let hit = section
-            .lookup_source_location(FunctionId::INIT, 10)
-            .unwrap();
-        assert_eq!(hit.source_line.raw(), 20);
-
-        // Offset 12: matches the third entry exactly.
-        let hit = section
-            .lookup_source_location(FunctionId::INIT, 12)
-            .unwrap();
-        assert_eq!(hit.source_line.raw(), 30);
-
-        // Offset 100: beyond the last entry, should still return the third.
-        let hit = section
-            .lookup_source_location(FunctionId::INIT, 100)
-            .unwrap();
-        assert_eq!(hit.source_line.raw(), 30);
-    }
-}
+mod tests;
