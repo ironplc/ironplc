@@ -15,6 +15,7 @@ use super::compile::{CompileContext, VarTypeInfo};
 use super::compile_subscript::Subscript;
 use crate::body::slot_type;
 use crate::emit::Emitter;
+use crate::layout::ArrayShape;
 use ironplc_ir::lowered::{TypeKind, TypeTable};
 
 /// Metadata for a single dimension of an array, used for index computation.
@@ -253,10 +254,10 @@ pub(crate) fn resolve_struct_field_array<'ctx, S>(
     let (root_name, slot_offset, field_type) =
         crate::compile_struct::walk_struct_chain(types, ctx, structured, 0)?;
 
-    let Some(TypeKind::Array {
+    let Some(ArrayShape {
         element,
         dimensions: array_dims,
-    }) = types.kind(field_type)
+    }) = ArrayShape::of(types, field_type)
     else {
         return Err(Diagnostic::not_implemented(Label::span(
             structured.field.span(),
@@ -273,7 +274,7 @@ pub(crate) fn resolve_struct_field_array<'ctx, S>(
 
     // STRING array fields use dedicated STR_LOAD/STORE_ARRAY_ELEM opcodes
     // with a scratch variable and a STRING-specific array descriptor.
-    if let Some(TypeKind::String(_)) = types.kind(*element) {
+    if let Some(TypeKind::String(_)) = types.kind(element) {
         // The structure registers a descriptor for each of its own fields
         // that is an array of strings, not for those of a structure it holds.
         let own_field = matches!(structured.record.as_ref(), Access::Named(_));
@@ -293,7 +294,7 @@ pub(crate) fn resolve_struct_field_array<'ctx, S>(
                 "Scratch variable not allocated for struct",
             ))
         })?;
-        let dimensions = dimensions_of_bounds(array_dims);
+        let dimensions = dimensions_of_bounds(&array_dims);
         let field_byte_offset = slot_offset.raw() * 8;
         return Ok(ResolvedAccess::StructFieldStringArrayElement(
             StructStringElement {
@@ -307,14 +308,14 @@ pub(crate) fn resolve_struct_field_array<'ctx, S>(
         ));
     }
 
-    let type_info = slot_type(types, *element).ok_or_else(|| {
+    let type_info = slot_type(types, element).ok_or_else(|| {
         Diagnostic::not_implemented(Label::span(
             structured.field.span(),
             "Array element type is not a primitive (nested struct/array elements not supported)",
         ))
     })?;
 
-    let dimensions = dimensions_of_bounds(array_dims);
+    let dimensions = dimensions_of_bounds(&array_dims);
 
     Ok(ResolvedAccess::StructFieldArrayElement {
         var_index: struct_info.var_index,

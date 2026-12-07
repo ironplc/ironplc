@@ -57,6 +57,7 @@ use super::entries;
 use super::names::{ScopeId, Scoped};
 use super::pous::{block_frame, frame, globals, instance_type, named, named_field, Pous};
 use super::region::{string_at, Region};
+use super::shape::ArrayShape;
 use super::var_table::Counter;
 use super::{BlockLayout, FunctionLayout, MethodLayout};
 use crate::access::{Named, Stored};
@@ -755,10 +756,12 @@ fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
 fn keeps_own(types: &TypeTable, section: Section, ty: TypeId) -> bool {
     let aggregate = match types.kind(ty) {
         Some(TypeKind::Structure { .. }) => true,
-        Some(TypeKind::Array { element, .. }) => !matches!(
-            types.kind(*element),
-            Some(TypeKind::FunctionBlock { .. } | TypeKind::Program { .. })
-        ),
+        Some(TypeKind::Array { .. }) => !ArrayShape::of(types, ty).is_some_and(|shape| {
+            matches!(
+                types.kind(shape.element),
+                Some(TypeKind::FunctionBlock { .. } | TypeKind::Program { .. })
+            )
+        }),
         Some(
             TypeKind::Bool
             | TypeKind::Integer { .. }
@@ -793,9 +796,9 @@ fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
                 Some(TypeKind::Structure { .. } | TypeKind::Array { .. })
             )
         }),
-        Some(TypeKind::Array { element, .. }) => {
-            matches!(types.kind(*element), Some(TypeKind::Structure { .. }))
-        }
+        Some(TypeKind::Array { .. }) => ArrayShape::of(types, ty).is_some_and(|shape| {
+            matches!(types.kind(shape.element), Some(TypeKind::Structure { .. }))
+        }),
         Some(
             TypeKind::Bool
             | TypeKind::Integer { .. }

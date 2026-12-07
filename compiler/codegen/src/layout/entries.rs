@@ -8,6 +8,7 @@ use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
 
 use super::descriptors::Slots;
 use super::region::string_shape;
+use super::shape::ArrayShape;
 use crate::compile_array_struct::{ElementStringField, StructArrayVarInfo};
 use crate::compile_struct::StructVarInfo;
 
@@ -43,19 +44,16 @@ pub(super) fn struct_array(
     scratch_var_index: Option<VarIndex>,
     slots: Slots,
 ) -> Option<StructArrayVarInfo> {
-    let TypeKind::Array {
+    let ArrayShape {
         element,
         dimensions,
-    } = types.kind(ty)?
-    else {
-        return None;
-    };
+    } = ArrayShape::of(types, ty)?;
     Some(StructArrayVarInfo {
         var_index,
         desc_index: slots.desc_index,
         data_offset,
-        element: *element,
-        dimensions: dimensions.clone(),
+        element,
+        dimensions,
         scratch_var_index,
         element_strings: element_strings(slots.element_strings),
         regions: slots.regions.into_iter().collect(),

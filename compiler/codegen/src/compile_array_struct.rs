@@ -23,6 +23,7 @@ use super::compile::CompileContext;
 use super::compile_array::{
     dimensions_of_bounds, DimensionInfo, ResolvedAccess, StructStringElement,
 };
+use crate::layout::ArrayShape;
 
 /// Metadata for a top-level `ARRAY OF <struct>` variable.
 ///
@@ -287,10 +288,10 @@ fn locate_array_of_struct<'ctx, S: Clone>(
             let (root_name, field_slot_offset, field_type) =
                 crate::compile_struct::walk_struct_chain(types, ctx, base, 0)?;
 
-            let Some(TypeKind::Array {
+            let Some(ArrayShape {
                 element,
                 dimensions,
-            }) = types.kind(field_type)
+            }) = ArrayShape::of(types, field_type)
             else {
                 return Err(Diagnostic::not_implemented(Label::span(
                     base.field.span(),
@@ -314,8 +315,8 @@ fn locate_array_of_struct<'ctx, S: Clone>(
                     regions: &struct_info.regions,
                 },
                 base_slot_offset: field_slot_offset.raw(),
-                element: *element,
-                dimensions: dimensions.clone(),
+                element,
+                dimensions,
                 subscripts,
                 span: base.field.span(),
                 array_desc: struct_info.regions.get(&field_type).copied(),
@@ -444,19 +445,19 @@ fn struct_array_element_field<'ctx, S>(
     let value_type = if field_subscripts.is_empty() {
         leaf_type
     } else {
-        let Some(TypeKind::Array {
+        let Some(ArrayShape {
             element: inner_element,
             dimensions: inner_dims,
-        }) = types.kind(leaf_type)
+        }) = ArrayShape::of(types, leaf_type)
         else {
             return Err(Diagnostic::not_implemented(Label::span(
                 field.span(),
                 format!("Field '{}' is not an array type", field),
             )));
         };
-        dimensions.extend(dimensions_of_bounds(inner_dims));
+        dimensions.extend(dimensions_of_bounds(&inner_dims));
         subscripts.extend(field_subscripts);
-        *inner_element
+        inner_element
     };
 
     // `a[i].names[j]` -- an array of STRING inside the element. Its elements

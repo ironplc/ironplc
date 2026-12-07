@@ -18,6 +18,7 @@ use ironplc_ir::lowered::{Field, FieldIdx, StringShape, TypeId, TypeKind, TypeTa
 use ironplc_ir::SourceSpan;
 
 use super::region::{elements, slots, string_shape};
+use super::shape::ArrayShape;
 use crate::compile::{OpWidth, Signedness, VarTypeInfo};
 use crate::compile_array::{compute_dimensions, var_type_info_to_type_byte, ArrayVarInfo};
 use crate::compile_reference::StringRefInfo;
@@ -102,9 +103,10 @@ impl<'a> Descriptors<'a> {
                     ..Reached::default()
                 })
             }
-            TypeKind::Array { element, .. } => {
-                if matches!(types.kind(*element)?, TypeKind::Structure { .. }) {
-                    let total = elements(types, ty)?.checked_mul(slots(types, *element)?)?;
+            TypeKind::Array { .. } => {
+                let element = ArrayShape::of(types, ty)?.element;
+                if matches!(types.kind(element)?, TypeKind::Structure { .. }) {
+                    let total = elements(types, ty)?.checked_mul(slots(types, element)?)?;
                     let desc_index = self.add(slot_array(total));
                     let mut element_strings = Vec::new();
                     self.element_strings(ty, 0, &mut element_strings)?;
@@ -148,10 +150,10 @@ impl<'a> Descriptors<'a> {
         let fields = types.fields(ty)?;
         let mut string_arrays = Vec::new();
         for (position, field) in fields.iter().enumerate() {
-            let TypeKind::Array { element, .. } = types.kind(field.ty)? else {
+            let Some(array) = ArrayShape::of(types, field.ty) else {
                 continue;
             };
-            if let TypeKind::String(shape) = types.kind(*element)? {
+            if let TypeKind::String(shape) = types.kind(array.element)? {
                 let (max_length, char_width) = string_shape(*shape)?;
                 let total = elements(types, field.ty)?;
                 let desc = self.add(string_array(char_width, total, max_length));
@@ -217,7 +219,7 @@ impl<'a> Descriptors<'a> {
             let size = slots(types, held)?;
             let descriptor = match types.kind(held)? {
                 TypeKind::Structure { .. } => slot_array(size),
-                TypeKind::Array { element, .. } => match types.kind(*element)? {
+                TypeKind::Array { .. } => match types.kind(ArrayShape::of(types, held)?.element)? {
                     TypeKind::String(shape) => {
                         let (max_length, char_width) = string_shape(*shape)?;
                         string_array(char_width, elements(types, held)?, max_length)
@@ -259,16 +261,17 @@ impl<'a> Descriptors<'a> {
     pub(super) fn reference(&mut self, target: TypeId, var_index: VarIndex) -> Option<Reached> {
         let types = self.types;
         match types.kind(target)? {
-            TypeKind::Array { element, .. } => {
-                let total = elements(types, target)?;
-                let (dimensions, _) =
-                    compute_dimensions(&bounds(types, target)?, &no_span()).ok()?;
-                let element_type = if matches!(types.kind(*element)?, TypeKind::Reference { .. }) {
+            TypeKind::Array { .. } => {
+                let shape = ArrayShape::of(types, target)?;
+                let element = shape.element;
+                let total = shape.elements()?;
+                let (dimensions, _) = compute_dimensions(&shape.dimensions, &no_span()).ok()?;
+                let element_type = if matches!(types.kind(element)?, TypeKind::Reference { .. }) {
                     REFERENCE_TYPE
                 } else {
                     // An element that is not operated on as a value is a
                     // 32-bit unsigned element.
-                    crate::body::slot_type(types, *element).unwrap_or(VarTypeInfo {
+                    crate::body::slot_type(types, element).unwrap_or(VarTypeInfo {
                         op_width: OpWidth::W32,
                         signedness: Signedness::Unsigned,
                         storage_bits: 32,
@@ -281,7 +284,7 @@ impl<'a> Descriptors<'a> {
                 ));
                 // An array of strings, not of references to them, is sized
                 // by its string descriptor.
-                let string_ref = if let TypeKind::String(shape) = types.kind(*element)? {
+                let string_ref = if let TypeKind::String(shape) = types.kind(element)? {
                     Some(self.string_ref(*shape, total)?)
                 } else {
                     None
@@ -345,11 +348,12 @@ impl<'a> Descriptors<'a> {
     /// and whose run starts at `data_offset` is reached.
     fn array(&mut self, ty: TypeId, var_index: VarIndex, data_offset: u32) -> Option<ArrayVarInfo> {
         let types = self.types;
-        let TypeKind::Array { element, .. } = types.kind(ty)? else {
-            return None;
-        };
-        let (dimensions, total) = compute_dimensions(&bounds(types, ty)?, &no_span()).ok()?;
-        let string = if let TypeKind::String(shape) = types.kind(*element)? {
+        let ArrayShape {
+            element,
+            dimensions,
+        } = ArrayShape::of(types, ty)?;
+        let (dimensions, total) = compute_dimensions(&dimensions, &no_span()).ok()?;
+        let string = if let TypeKind::String(shape) = types.kind(element)? {
             Some(string_shape(*shape)?)
         } else {
             None
@@ -366,10 +370,10 @@ impl<'a> Descriptors<'a> {
                 string_array(char_width, total, max_length),
             )
         } else {
-            let element_type = if matches!(types.kind(*element)?, TypeKind::Reference { .. }) {
+            let element_type = if matches!(types.kind(element)?, TypeKind::Reference { .. }) {
                 REFERENCE_TYPE
             } else {
-                crate::body::slot_type(types, *element)?
+                crate::body::slot_type(types, element)?
             };
             let byte = var_type_info_to_type_byte(&element_type);
             (element_type, ArrayDescriptor::new(byte, total, 0))
@@ -429,14 +433,12 @@ impl<'a> Descriptors<'a> {
     /// element has none.
     fn element_strings(&mut self, ty: TypeId, base: u32, out: &mut Vec<(u32, u16)>) -> Option<()> {
         let types = self.types;
-        let TypeKind::Array { element, .. } = types.kind(ty)? else {
-            return None;
-        };
-        let TypeKind::Structure { fields } = types.kind(*element)? else {
+        let shape = ArrayShape::of(types, ty)?;
+        let TypeKind::Structure { fields } = types.kind(shape.element)? else {
             return Some(());
         };
-        let stride = slots(types, *element)?.checked_mul(8)?;
-        let total = elements(types, ty)?;
+        let stride = slots(types, shape.element)?.checked_mul(8)?;
+        let total = shape.elements()?;
         let mut slot = base;
         for field in fields {
             if let TypeKind::String(shape) = types.kind(field.ty)? {
@@ -473,14 +475,6 @@ fn slot_array(total: u32) -> ArrayDescriptor {
 /// `char_width` wide each, back to back.
 fn string_array(char_width: CharWidth, total: u32, max_length: u16) -> ArrayDescriptor {
     ArrayDescriptor::new(FieldType::string(char_width) as u8, total, max_length)
-}
-
-/// The bounds of each dimension of the array of the type `ty`.
-fn bounds(types: &TypeTable, ty: TypeId) -> Option<Vec<(i32, i32)>> {
-    let TypeKind::Array { dimensions, .. } = types.kind(ty)? else {
-        return None;
-    };
-    Some(dimensions.clone())
 }
 
 /// The span a limit of an array would be reported at: none, since an
