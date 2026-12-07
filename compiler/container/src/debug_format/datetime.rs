@@ -1,20 +1,22 @@
 //! Rendering of the IEC 61131-3 duration and calendar types.
 //!
-//! Every value here arrives as a raw variable-table slot, so this module owns
-//! the two facts a renderer needs about each type: the unit the VM stores it in
-//! and the literal syntax it displays as. Both are fixed by codegen — see
+//! A calendar value arrives as a raw variable-table slot, so this module owns
+//! the two facts a renderer needs about each calendar type: the unit the VM
+//! stores it in and the literal syntax it displays as. Both are fixed by
+//! codegen — see
 //! [ADR-0025](../../../../specs/adrs/0025-datetime-unsigned-representation.md)
 //! and its amendment:
 //!
 //! | Type | Slot | Unit |
 //! |------|------|------|
-//! | `TIME` | i32 | milliseconds |
-//! | `LTIME` | i64 | milliseconds |
 //! | `DATE`, `DATE_AND_TIME` | u32 | seconds since 1970-01-01 |
 //! | `LDATE`, `LDT` | u64 | seconds since 1970-01-01 |
 //! | `TIME_OF_DAY` | u32 | milliseconds since midnight |
 //! | `LTOD` | u64 | milliseconds since midnight |
 //!
+//! A duration is decoded by
+//! [`ValueType::decode_slot`](super::ValueType::decode_slot) and reaches this
+//! module as whole milliseconds, so this module owns only its literal syntax.
 //! Durations render in milliseconds rather than in the largest unit that fits
 //! (`T#1500ms`, not `T#1.5s`): the value is then exact, unit-stable across the
 //! whole range, and reparses as the same literal. Note that IEC puts the sign
