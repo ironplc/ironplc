@@ -44,7 +44,6 @@
 
 use std::collections::HashMap;
 
-use ironplc_container::debug_section::EnumDefEntry;
 use ironplc_container::{ArrayDescriptor, ContainerBuilder, VarIndex};
 use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{Declaration, Program};
@@ -97,10 +96,9 @@ pub(crate) struct Layout {
     /// What a call of each user function block and its methods needs, by
     /// the block's lowered POU.
     pub(super) user_fb_types: HashMap<PouId, UserFbTypeInfo>,
-    /// The debug entries of the variables and the strings.
+    /// The debug entries of the variables, the strings and the
+    /// enumeration types.
     pub(super) debug: DebugVars,
-    /// The debug entry of each enumeration type.
-    pub(super) enum_defs: Vec<EnumDefEntry>,
     /// Where each user function's variables are, in library order.
     pub(super) functions: Vec<FunctionLayout>,
     /// Where each user function block's copy slots and its methods'
@@ -415,7 +413,7 @@ impl Layout {
         layout.slot_end = next;
         layout.data_end = storage.region.end();
         layout.descriptors = storage.descriptors.into_added();
-        layout.enum_defs = super::debug_vars::enum_definitions(types);
+        layout.debug.enumerations(types);
         Some(layout)
     }
 
@@ -454,9 +452,7 @@ impl Layout {
         ctx.data_region_offset = self.data_end;
         ctx.max_string_capacity = max_string_capacity;
         ctx.has_wide_string = has_wide_string;
-        ctx.debug_var_names = self.debug.var_names;
-        ctx.debug_string_layouts = self.debug.string_layouts;
-        ctx.debug_enum_defs = self.enum_defs;
+        *builder = self.debug.add_to(std::mem::take(builder));
         Ok(Bodies {
             functions: self.functions,
             blocks: self.blocks,
