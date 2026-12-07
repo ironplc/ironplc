@@ -867,6 +867,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         let var_type = match node.var_type {
             VariableType::Var => "VAR",
             VariableType::VarTemp => "VAR_TEMP",
+            VariableType::VarInst => "VAR_INST",
             VariableType::Input => "VAR_INPUT",
             VariableType::Output => "VAR_OUTPUT",
             VariableType::InOut => "VAR_IN_OUT",

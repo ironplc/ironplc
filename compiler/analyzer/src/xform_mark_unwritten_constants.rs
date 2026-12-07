@@ -168,7 +168,7 @@ impl<'a> Marker<'a> {
             return false;
         };
         match decl.var_type {
-            VariableType::Var | VariableType::VarTemp => {
+            VariableType::Var | VariableType::VarTemp | VariableType::VarInst => {
                 may_be_constant(&decl.initializer)
                     && !self.written.contains(&self.scope.current(), name)
             }

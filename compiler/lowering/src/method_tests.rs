@@ -279,3 +279,19 @@ fn lower_statement_when_value_for_narrow_method_input_then_truncated_unless_fits
         ]
     );
 }
+
+/// A `VAR_INST` is not lowered yet. A statement that names one is
+/// unsupported, rather than working on a local that starts again on every
+/// call.
+#[test]
+fn lower_statement_when_var_inst_then_unsupported() {
+    let outcome = lower(
+        "FUNCTION_BLOCK FB
+         METHOD M VAR_INST n : DINT; END_VAR
+           n := n + 1;
+         END_METHOD
+         END_FUNCTION_BLOCK",
+        "FB.M",
+    );
+    assert_eq!(outcome.statements, ["unsupported"]);
+}

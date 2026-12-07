@@ -200,3 +200,5 @@ mod spec_conformance_keyword_function_forms;
 mod spec_conformance_pointer_to;
 #[cfg(test)]
 mod spec_conformance_variable_binding;
+#[cfg(test)]
+mod var_inst_tests;

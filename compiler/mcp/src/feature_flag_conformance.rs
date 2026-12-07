@@ -357,6 +357,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "VAR_GLOBAL PERSISTENT\nnCounter : DINT;\nEND_VAR",
         project_files: &[],
     },
+    // A VAR_INST section in a method. With the flag off, VAR_INST demotes to
+    // a plain identifier and the section does not parse.
+    FlagFixture {
+        key: "allow_var_inst",
+        prereqs: &["allow_fb_inheritance"],
+        source: "FUNCTION_BLOCK fb\nMETHOD m\nVAR_INST\nn : INT;\nEND_VAR\nn := 1;\nEND_METHOD\nEND_FUNCTION_BLOCK",
+        project_files: &[],
+    },
     // The Edition 3 CONTINUE statement. With the flag off, CONTINUE demotes
     // to a plain identifier, and an identifier alone is not a statement.
     FlagFixture {

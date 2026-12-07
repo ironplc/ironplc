@@ -140,6 +140,7 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
         VariableType::InOut => FunctionBlockVarType::InOut,
         VariableType::Var => FunctionBlockVarType::Internal,
         VariableType::VarTemp
+        | VariableType::VarInst
         | VariableType::External
         | VariableType::Global
         | VariableType::Access => return None,

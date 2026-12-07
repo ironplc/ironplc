@@ -57,5 +57,6 @@ mod time_functions;
 mod type_alias;
 mod types_and_returns;
 mod var_declarations;
+mod var_inst;
 mod variable_spans;
 mod whitespace;

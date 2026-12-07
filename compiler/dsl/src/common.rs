@@ -2400,6 +2400,9 @@ pub enum VariableType {
     /// Local to a POU. Does not need to be maintained
     /// between calls to a POU.
     VarTemp,
+    /// Declared by a method and kept in the instance of its function block,
+    /// so it keeps its value between calls. Only the method can name it.
+    VarInst,
     /// Variable that is visible to a calling POU as an input.
     Input,
     /// Variable that is visible to calling POU and can only

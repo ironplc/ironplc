@@ -44,6 +44,9 @@ Scope Keywords
    * - ``VAR_TEMP``
      - Temporary variable, initialized again on every execution
      - Partial
+   * - ``VAR_INST``
+     - Method variable that keeps its value between calls (language extension)
+     - Partial
 
 Example
 -------
@@ -99,6 +102,35 @@ structure declared in :code:`VAR_TEMP`; that is reported as
 IEC 61131-3 declares no function block instance in :code:`VAR_TEMP`;
 declaring one is reported as :doc:`P4106 </reference/compiler/problems/P4106>`.
 Declare the instance in :code:`VAR` instead, where it keeps its state.
+
+Method Instance Variables (Language Extension)
+----------------------------------------------
+
+.. include:: ../../../includes/requires-dialect-extension.rst
+
+A :code:`METHOD` of a function block can declare variables with
+:code:`VAR_INST`. They keep their values between calls, one copy for each
+instance of the block, and only the method that declares them can name them.
+The section takes no qualifier such as :code:`CONSTANT` or :code:`RETAIN`.
+
+.. code-block::
+
+   FUNCTION_BLOCK Sequence
+       METHOD Advance : INT
+           VAR_INST
+               stage : INT := 0;
+           END_VAR
+
+           stage := stage + 1;
+           Advance := stage;
+       END_METHOD
+   END_FUNCTION_BLOCK
+
+Enable with ``--allow-var-inst`` on the command line.
+
+IronPLC checks a :code:`VAR_INST` section but cannot run it yet: a program
+that uses a function block with such a method is reported as
+:doc:`P9999 </reference/compiler/problems/P9999>`.
 
 Global Variables
 ----------------
