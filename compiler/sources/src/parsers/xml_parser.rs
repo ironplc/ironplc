@@ -12,7 +12,7 @@ use log::debug;
 
 use ironplc_parser::options::CompilerOptions;
 
-use crate::xml::{position::parse_plcopen_xml, transform::transform_project};
+use crate::xml::{position::parse_plcopen_xml, schema::Body, transform::transform_project};
 
 /// Parse PLCopen XML (.xml) files into an IronPLC Library
 ///
@@ -46,29 +46,20 @@ pub fn parse(
     // Check for unsupported body languages
     for pou in &project.types.pous.pou {
         if let Some(ref body) = pou.body {
-            if let Some((lang, range)) = body.unsupported_language() {
-                let label = if let Some(range) = range {
-                    Label::span(
-                        SourceSpan {
-                            start: range.start,
-                            end: range.end,
-                            file_id: file_id.clone(),
-                        },
-                        format!(
-                            "POU '{}' uses {} which is not supported. Use ST (Structured Text) instead.",
-                            pou.name, lang
-                        ),
-                    )
-                } else {
-                    Label::file(
-                        file_id.clone(),
-                        format!(
-                            "POU '{}' uses {} which is not supported. Use ST (Structured Text) instead.",
-                            pou.name, lang
-                        ),
-                    )
-                };
-                return Err(Diagnostic::problem(Problem::XmlBodyTypeNotSupported, label));
+            check_body_language(&format!("POU '{}'", pou.name), body, false, file_id)?;
+        }
+        for method in &pou.methods {
+            if let Some(ref body) = method.body {
+                let owner = format!("Method '{}' of POU '{}'", method.name, pou.name);
+                check_body_language(&owner, body, true, file_id)?;
+            }
+        }
+        for property in &pou.properties {
+            for accessor in [&property.get, &property.set].into_iter().flatten() {
+                if let Some(ref body) = accessor.body {
+                    let owner = format!("Property '{}' of POU '{}'", property.name, pou.name);
+                    check_body_language(&owner, body, true, file_id)?;
+                }
             }
         }
     }
@@ -76,6 +67,45 @@ pub fn parse(
     // Transform to IronPLC DSL
     transform_project(&project, file_id, compiler_options)
 }
+
+/// Reports a body `owner` writes in a language the compiler does not read
+/// (P9003). A member's body is a list of statements, so for a member
+/// (`is_member`) SFC is one of those languages too.
+fn check_body_language(
+    owner: &str,
+    body: &Body,
+    is_member: bool,
+    file_id: &FileId,
+) -> Result<(), Diagnostic> {
+    let unsupported = body.unsupported_language().or_else(|| {
+        body.sfc
+            .as_ref()
+            .filter(|_| is_member)
+            .map(|_| ("SFC", body.range.clone()))
+    });
+    let Some((lang, range)) = unsupported else {
+        return Ok(());
+    };
+    let message = format!(
+        "{} uses {} which is not supported. Use ST (Structured Text) instead.",
+        owner, lang
+    );
+    let label = match range {
+        Some(range) => Label::span(
+            SourceSpan {
+                start: range.start,
+                end: range.end,
+                file_id: file_id.clone(),
+            },
+            message,
+        ),
+        None => Label::file(file_id.clone(), message),
+    };
+    Err(Diagnostic::problem(Problem::XmlBodyTypeNotSupported, label))
+}
+
+#[cfg(test)]
+mod member_tests;
 
 #[cfg(test)]
 mod tests {
@@ -380,5 +410,56 @@ END_IF;
 
         let result = parse(xml, &test_file_id(), &CompilerOptions::default());
         assert!(result.is_ok());
+    }
+    #[test]
+    fn parse_when_variable_has_derived_type_then_type_resolver_decides_its_kind() {
+        // A `<derived>` type may name a function block, so the variable must
+        // reach the type resolver as `x : T` in structured text does. As a
+        // simple variable, a function block instance is not compiled.
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://www.plcopen.org/xml/tc6_0201">
+  <fileHeader companyName="Test" productName="Test" productVersion="1.0" creationDateTime="2024-01-01T00:00:00"/>
+  <contentHeader name="TestProject">
+    <coordinateInfo>
+      <fbd><scaling x="1" y="1"/></fbd>
+      <ld><scaling x="1" y="1"/></ld>
+      <sfc><scaling x="1" y="1"/></sfc>
+    </coordinateInfo>
+  </contentHeader>
+  <types>
+    <dataTypes/>
+    <pous>
+      <pou name="Main" pouType="program">
+        <interface>
+          <localVars>
+            <variable name="counter"><type><derived name="FB_Counter"/></type></variable>
+            <variable name="total"><type><INT/></type></variable>
+          </localVars>
+        </interface>
+        <body>
+          <ST><xhtml xmlns="http://www.w3.org/1999/xhtml">total := 1;</xhtml></ST>
+        </body>
+      </pou>
+    </pous>
+  </types>
+</project>"#;
+
+        let library = parse(xml, &test_file_id(), &CompilerOptions::default()).unwrap();
+
+        let program = match &library.elements[0] {
+            ironplc_dsl::common::LibraryElementKind::ProgramDeclaration(program) => program,
+            other => panic!("expected ProgramDeclaration, got {other:?}"),
+        };
+        match &program.variables[0].initializer {
+            ironplc_dsl::common::InitialValueAssignmentKind::LateResolvedType(init) => {
+                assert_eq!(init.type_name.to_string(), "FB_Counter");
+                assert!(init.initial_value.is_none());
+            }
+            other => panic!("expected LateResolvedType, got {other:?}"),
+        }
+        assert!(matches!(
+            program.variables[1].initializer,
+            ironplc_dsl::common::InitialValueAssignmentKind::Simple(_)
+        ));
     }
 }

@@ -38,7 +38,8 @@ Syntax
 
 A property is declared inside the function block it belongs to, after the
 function block's variable blocks and before its body, in any order with its
-:doc:`methods <method>`:
+:doc:`methods <method>`. With ``--allow-program-methods``, a ``PROGRAM``
+declares properties in the same place:
 
 .. code-block:: bnf
 

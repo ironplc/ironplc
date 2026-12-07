@@ -1054,32 +1054,3 @@ fn parse_when_pou_with_method_and_default_dialect_then_err() {
     let result = parse(FB_WITH_METHOD, &test_file_id(), &CompilerOptions::default());
     assert!(result.is_err());
 }
-
-#[test]
-fn parse_when_program_pou_with_method_element_then_method_is_dropped() {
-    // `method_declaration` is reachable only from
-    // `function_block_declaration`, so a method on a PROGRAM has nowhere
-    // to go in the grammar and is left alone rather than turned into a
-    // parse error.
-    let xml = r#"<?xml version="1.0" encoding="utf-8"?>
-<TcPlcObject Version="1.1.0.1">
-  <POU Name="MAIN" Id="{00000000-0000-0000-0000-000000000000}" SpecialFunc="None">
-    <Declaration><![CDATA[PROGRAM MAIN
-VAR
-    speed : REAL;
-END_VAR]]></Declaration>
-    <Implementation>
-      <ST><![CDATA[speed := 0.0;]]></ST>
-    </Implementation>
-    <Method Name="SetSpeed" Id="{00000000-0000-0000-0000-000000000001}">
-      <Declaration><![CDATA[METHOD SetSpeed]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[speed := 1.0;]]></ST>
-      </Implementation>
-    </Method>
-  </POU>
-</TcPlcObject>"#;
-
-    let result = parse(xml, &test_file_id(), &opts_with_fb_inheritance());
-    assert!(result.is_ok(), "Expected Ok, got: {:?}", result.err());
-}

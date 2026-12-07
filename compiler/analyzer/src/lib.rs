@@ -78,6 +78,7 @@ mod rule_operator_operand_type_check;
 mod rule_override_signature;
 mod rule_persistent_var_owner;
 mod rule_pou_hierarchy;
+mod rule_pou_member_allowed;
 mod rule_program_task_definition_exists;
 mod rule_program_var_hides_global;
 mod rule_qualified_type_name_allowed;

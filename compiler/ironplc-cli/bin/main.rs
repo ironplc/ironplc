@@ -326,6 +326,13 @@ struct FileArgs {
     #[arg(long)]
     allow_int_counter_names: bool,
 
+    /// Allow METHOD and PROPERTY declarations in a PROGRAM, between its
+    /// variable blocks and its body. Not part of IEC 61131-3. Needs
+    /// `--allow-fb-inheritance` as well, which recognizes METHOD and
+    /// PROPERTY at all.
+    #[arg(long)]
+    allow_program_methods: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -438,6 +445,7 @@ impl FileArgs {
         options.allow_qualified_type_names |= self.allow_qualified_type_names;
         options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;
         options.allow_int_counter_names |= self.allow_int_counter_names;
+        options.allow_program_methods |= self.allow_program_methods;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;

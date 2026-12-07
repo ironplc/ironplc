@@ -319,6 +319,65 @@ pub struct Pou {
     pub body: Option<Body>,
     pub actions: Option<Actions>,
     pub transitions: Option<Transitions>,
+    /// Methods CODESYS stores in the POU's `<addData>` (see [`PouMethod`]).
+    pub methods: Vec<PouMethod>,
+    /// Properties CODESYS stores in the POU's `<addData>` (see
+    /// [`PouProperty`]).
+    pub properties: Vec<PouProperty>,
+}
+
+/// A method of a POU, which CODESYS exports as a `<Method>` element under
+/// `<addData><data name="http://www.3s-software.com/plcopenxml/method">`.
+/// TC6 has no element for a method, so this is the vendor's extension.
+#[derive(Debug)]
+pub struct PouMethod {
+    pub name: LocatedString,
+    /// The return type and parameters, in the same form as a POU's.
+    pub interface: Option<Interface>,
+    /// The access modifier CODESYS writes in the interface's `<addData>`,
+    /// or `None` when it writes none.
+    pub access: Option<AccessModifier>,
+    /// Whether the method is ABSTRACT, which CODESYS writes only in the
+    /// declaration it copies into `<InterfaceAsPlainText>`.
+    pub is_abstract: bool,
+    pub body: Option<Body>,
+    /// Byte range of the `<Method>` element in the source XML.
+    pub range: Range<usize>,
+}
+
+/// An access modifier, which CODESYS writes as an attribute of an
+/// `<AccessModifiers>` element, as in `<AccessModifiers Private="true" />`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccessModifier {
+    Public,
+    Private,
+    Protected,
+    Internal,
+}
+
+/// A property of a POU, which CODESYS exports as a `<Property>` element
+/// under `<addData><data name="http://www.3s-software.com/plcopenxml/property">`.
+#[derive(Debug)]
+pub struct PouProperty {
+    pub name: LocatedString,
+    /// The `<returnType>` is the property's type.
+    pub interface: Option<Interface>,
+    pub get: Option<PropertyAccessor>,
+    pub set: Option<PropertyAccessor>,
+    /// Whether the property is ABSTRACT, as for [`PouMethod::is_abstract`].
+    pub is_abstract: bool,
+    /// Byte range of the `<Property>` element in the source XML.
+    pub range: Range<usize>,
+}
+
+/// A `<GetAccessor>` or `<SetAccessor>` of a [`PouProperty`].
+#[derive(Debug)]
+pub struct PropertyAccessor {
+    /// The accessor's local variables.
+    pub interface: Option<Interface>,
+    pub body: Option<Body>,
+    /// Byte range of the accessor element in the source XML.
+    pub range: Range<usize>,
 }
 
 /// POU type enumeration

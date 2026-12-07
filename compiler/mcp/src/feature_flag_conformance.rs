@@ -438,6 +438,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nc : CTU_INT;\nEND_VAR\nc(CU := TRUE, PV := 1);\nEND_PROGRAM",
         project_files: &[],
     },
+    // A METHOD in a PROGRAM: rejected (P4108) when the flag is off.
+    // `allow_fb_inheritance` is what recognizes METHOD at all.
+    FlagFixture {
+        key: "allow_program_methods",
+        prereqs: &["allow_fb_inheritance"],
+        source: "PROGRAM main\nVAR\nx : INT;\nEND_VAR\nMETHOD Reset\nx := 0;\nEND_METHOD\nx := x + 1;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

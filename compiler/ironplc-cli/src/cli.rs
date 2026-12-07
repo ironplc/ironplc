@@ -538,6 +538,9 @@ fn diagnostic(problem: Problem, path: &Path, message: String) -> Vec<Diagnostic>
 }
 
 #[cfg(test)]
+mod xml_member_tests;
+
+#[cfg(test)]
 mod tests {
     use ironplc_test::shared_resource_path;
 

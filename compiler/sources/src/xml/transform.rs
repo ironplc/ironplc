@@ -9,11 +9,11 @@ use ironplc_dsl::{
         ConstantKind, DataTypeDeclarationKind, DeclarationQualifier, ElementaryTypeName,
         EnumeratedSpecificationInit, EnumeratedSpecificationValues, EnumeratedValue,
         EnumerationDeclaration, FunctionBlockBodyKind, FunctionBlockDeclaration,
-        FunctionDeclaration, FunctionReturnType, InitialValueAssignmentKind, Integer, Library,
-        LibraryElementKind, ProgramDeclaration, SignedInteger, SignedIntegerRef, SimpleDeclaration,
-        SimpleInitializer, SpecificationKind, StructureDeclaration, StructureElementDeclaration,
-        Subrange, SubrangeDeclaration, SubrangeSpecification, TypeName, VarDecl,
-        VariableIdentifier, VariableType,
+        FunctionDeclaration, FunctionReturnType, InitialValueAssignmentKind, Integer,
+        LateResolvedInitializer, Library, LibraryElementKind, ProgramDeclaration, SignedInteger,
+        SignedIntegerRef, SimpleDeclaration, SimpleInitializer, SpecificationKind,
+        StructureDeclaration, StructureElementDeclaration, Subrange, SubrangeDeclaration,
+        SubrangeSpecification, TypeName, VarDecl, VariableIdentifier, VariableType,
     },
     configuration::{
         ConfigurationDeclaration, ProgramConfiguration, ResourceDeclaration, TaskConfiguration,
@@ -29,6 +29,8 @@ use ironplc_dsl::{
 };
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
+
+mod members;
 
 use super::schema::{
     ArrayType, Configuration, DataType, DataTypeDecl, Dimension, EnumType, Instances, Interface,
@@ -493,13 +495,12 @@ fn transform_function_block(
             edge_variables: vec![],
             body,
             span,
-            // PLCopen XML has no EXTENDS/IMPLEMENTS/ABSTRACT concept.
+            // TC6 has no EXTENDS, IMPLEMENTS or ABSTRACT. CODESYS exports
+            // EXTENDS and IMPLEMENTS in the POU's <addData>, which is not
+            // read yet.
             oop: None,
-            // TwinCAT's .TcPOU XML stores each method as a separate
-            // <Method> element, not nested under the POU body handled
-            // here. Wiring those into `methods` is a follow-up slice.
-            methods: vec![],
-            properties: vec![],
+            methods: members::transform_methods(pou, file_id, compiler_options)?,
+            properties: members::transform_properties(pou, file_id, compiler_options)?,
         },
     ))
 }
@@ -520,6 +521,8 @@ fn transform_program(
         variables,
         access_variables: vec![],
         body,
+        methods: members::transform_methods(pou, file_id, compiler_options)?,
+        properties: members::transform_properties(pou, file_id, compiler_options)?,
     }))
 }
 
@@ -617,10 +620,18 @@ fn transform_variable(
     let identifier = VariableIdentifier::Symbol(make_id(&var.name, file_id));
     let type_name = transform_data_type(&var.var_type, file_id)?;
 
-    let initializer = InitialValueAssignmentKind::Simple(SimpleInitializer {
-        type_name,
-        initial_value: None, // TODO: Handle initial values
-    });
+    // A `<derived>` type names a function block, a structure, an enumeration
+    // or an alias, and only the type resolver can tell which, as for
+    // `x : T` in structured text.
+    let initializer = match &var.var_type {
+        DataType::Derived(_) => {
+            InitialValueAssignmentKind::LateResolvedType(LateResolvedInitializer::bare(type_name))
+        }
+        _ => InitialValueAssignmentKind::Simple(SimpleInitializer {
+            type_name,
+            initial_value: None, // TODO: Handle initial values
+        }),
+    };
 
     Ok(VarDecl {
         identifier,
