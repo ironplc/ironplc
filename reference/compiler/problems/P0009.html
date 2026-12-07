@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6003.html">P6003</a></li>
@@ -787,7 +791,7 @@
 <dt><strong>Message</strong></dt><dd><p>TwinCAT XML file has invalid structure</p>
 </dd>
 </dl>
-<p>This error occurs when a TwinCAT XML file (<code class="docutils literal notranslate"><span class="pre">.TcPOU</span></code>, <code class="docutils literal notranslate"><span class="pre">.TcGVL</span></code>, or <code class="docutils literal notranslate"><span class="pre">.TcDUT</span></code>) does not have the expected structure. TwinCAT files must have a <code class="docutils literal notranslate"><span class="pre">TcPlcObject</span></code> root element containing a POU, GVL, or DUT child element with a <code class="docutils literal notranslate"><span class="pre">Declaration</span></code> section.</p>
+<p>This error occurs when a TwinCAT XML file (<code class="docutils literal notranslate"><span class="pre">.TcPOU</span></code>, <code class="docutils literal notranslate"><span class="pre">.TcGVL</span></code>, or <code class="docutils literal notranslate"><span class="pre">.TcDUT</span></code>) does not have the expected structure. TwinCAT files must have a <code class="docutils literal notranslate"><span class="pre">TcPlcObject</span></code> root element containing a POU, GVL, or DUT child element with a <code class="docutils literal notranslate"><span class="pre">Declaration</span></code> section. A GVL element must also have a <code class="docutils literal notranslate"><span class="pre">Name</span></code> attribute, and its <code class="docutils literal notranslate"><span class="pre">Declaration</span></code> must hold only <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> blocks.</p>
 <section id="example">
 <h2>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
 <p>The following XML is missing the required <code class="docutils literal notranslate"><span class="pre">Declaration</span></code> element:</p>

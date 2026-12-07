@@ -7,8 +7,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://www.ironplc.com/reference/compiler/problems/P4028.html" />
 <meta property="og:site_name" content="IronPLC" />
-<meta property="og:description" content="Code, P4028,, Message, Top-level VAR_GLOBAL requires choosing a dialect or –allow-top-level-var-global flag,. This error occurs when VAR_GLOBAL declarations appear at the top level (outside a CONFI..." />
-<meta name="description" content="Code, P4028,, Message, Top-level VAR_GLOBAL requires choosing a dialect or –allow-top-level-var-global flag,. This error occurs when VAR_GLOBAL declarations appear at the top level (outside a CONFI..." />
+<meta property="og:description" content="Code, P4028,, Message, VAR_GLOBAL outside a CONFIGURATION requires choosing a dialect or –allow-top-level-var-global flag,. This error occurs when VAR_GLOBAL declarations appear outside a CONFIGURA..." />
+<meta name="description" content="Code, P4028,, Message, VAR_GLOBAL outside a CONFIGURATION requires choosing a dialect or –allow-top-level-var-global flag,. This error occurs when VAR_GLOBAL declarations appear outside a CONFIGURA..." />
 <link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="P4029" href="P4029.html"><link rel="prev" title="P4027" href="P4027.html">
         <link rel="canonical" href="https://www.ironplc.com/reference/compiler/problems/P4028.html">
 
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="P6003.html">P6003</a></li>
@@ -784,10 +788,14 @@
 <dl class="simple">
 <dt><strong>Code</strong></dt><dd><p>P4028</p>
 </dd>
-<dt><strong>Message</strong></dt><dd><p>Top-level VAR_GLOBAL requires choosing a dialect or –allow-top-level-var-global flag</p>
+<dt><strong>Message</strong></dt><dd><p>VAR_GLOBAL outside a CONFIGURATION requires choosing a dialect or –allow-top-level-var-global flag</p>
 </dd>
 </dl>
-<p>This error occurs when <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> declarations appear at the top level (outside a <code class="docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> block) without the <code class="docutils literal notranslate"><span class="pre">--allow-top-level-var-global</span></code> compiler flag. In the IEC 61131-3 standard, <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> declarations are only permitted inside <code class="docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> and <code class="docutils literal notranslate"><span class="pre">RESOURCE</span></code> blocks. Top-level <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> is an extension.</p>
+<p>This error occurs when <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> declarations appear outside a <code class="docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> block without the <code class="docutils literal notranslate"><span class="pre">--allow-top-level-var-global</span></code> compiler flag. In the IEC 61131-3 standard, <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> declarations are only permitted inside <code class="docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> and <code class="docutils literal notranslate"><span class="pre">RESOURCE</span></code> blocks. Declaring them outside is an extension, written in one of two ways:</p>
+<ul class="simple">
+<li><p>a <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> block at the top level of a Structured Text file</p></li>
+<li><p>a TwinCAT global variable list (a <code class="file docutils literal notranslate"><span class="pre">.TcGVL</span></code> file), whose <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> blocks have no <code class="docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> around them</p></li>
+</ul>
 <section id="example">
 <h2>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
 <p>The following code will generate error P4028:</p>
@@ -803,7 +811,7 @@
 <span class="n">END_PROGRAM</span>
 </pre></div>
 </div>
-<p>To fix this error, either wrap the declaration in a <code class="docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> block:</p>
+<p>To fix this error in a Structured Text file, either wrap the declaration in a <code class="docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> block:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">CONFIGURATION</span> <span class="n">config</span>
     <span class="n">VAR_GLOBAL</span> <span class="n">CONSTANT</span>
         <span class="n">MY_CONST</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="mi">42</span><span class="p">;</span>
@@ -816,6 +824,9 @@
 </pre></div>
 </div>
 <p>Or enable the extension with the <code class="docutils literal notranslate"><span class="pre">--allow-top-level-var-global</span></code> flag.</p>
+<p>A global variable list has no <code class="docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> to move its blocks into.
+To check a TwinCAT project that has one, choose the TwinCAT dialect with
+<code class="docutils literal notranslate"><span class="pre">--dialect</span> <span class="pre">twincat</span></code>, which enables the flag.</p>
 <div class="tip admonition">
 <p class="admonition-title">Think IronPLC is wrong about this?</p>
 <p>If you believe this diagnostic is incorrect, <a class="reference external" href="https://github.com/ironplc/ironplc/issues/new?template=compatibility_gap.md&amp;title=Diagnostic%20P4028%20appears%20incorrect&amp;labels=problem-code-feedback">open an issue on GitHub</a>

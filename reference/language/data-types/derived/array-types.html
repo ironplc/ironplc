@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P6003.html">P6003</a></li>
@@ -844,6 +848,10 @@ subscript such as <code class="docutils literal notranslate"><span class="pre">v
 selects from one array. An element of an array of arrays takes one list for
 each array, and an element of a multi-dimensional array takes one list with a
 subscript for each dimension:</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--1-input--1" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fdata-types%2Fderived%2Farray-types&code=VFlQRQogICAgUm93IDogQVJSQVkgWzEuLjNdIE9GIERJTlQ7CkVORF9UWVBFCgpQUk9HUkFNIG1haW4KICAgIFZBUgogICAgICAgIHJvd3MgOiBBUlJBWSBbMS4uMl0gT0YgUm93OwogICAgICAgIG1hdHJpeCA6IEFSUkFZIFsxLi4yLCAxLi4zXSBPRiBESU5UOwogICAgICAgIHJvdyA6IFJvdzsKICAgIEVORF9WQVIKCiAgICByb3dzWzJdWzNdIDo9IDc7ICAgICgqIGFuIGVsZW1lbnQgb2YgdGhlIGlubmVyIGFycmF5ICopCiAgICByb3cgOj0gcm93c1syXTsgICAgICgqIGEgd2hvbGUgaW5uZXIgYXJyYXksIGEgUm93ICopCiAgICBtYXRyaXhbMiwgM10gOj0gNzsgICgqIG9uZSBsaXN0IGZvciBib3RoIGRpbWVuc2lvbnMgKikKRU5EX1BST0dSQU0%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--1-input--2" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--2">Source</label><div class="tab-content docutils">
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TYPE</span>
     <span class="n">Row</span> <span class="p">:</span> <span class="n">ARRAY</span> <span class="p">[</span><span class="mf">1..3</span><span class="p">]</span> <span class="n">OF</span> <span class="n">DINT</span><span class="p">;</span>
 <span class="n">END_TYPE</span>
@@ -861,6 +869,8 @@ subscript for each dimension:</p>
 <span class="n">END_PROGRAM</span>
 </pre></div>
 </div>
+</div>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">rows[2,</span> <span class="pre">3]</span></code> and <code class="docutils literal notranslate"><span class="pre">matrix[2][3]</span></code> give the wrong number of subscripts for
 their arrays, which is error <a class="reference internal" href="../../../compiler/problems/P4085.html"><span class="doc">P4085</span></a>.</p>
 </section>
@@ -875,9 +885,9 @@ elements. Each remaining element starts at its type’s default value.</p>
 place or the name of an array type. The declaration of an array type and a
 structure field of an array type take a list the same way.</p>
 <div class="tab-set docutils">
-<input checked="True" class="tab-input" id="tab-set--1-input--1" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--1">Try it</label><div class="tab-content docutils">
+<input checked="True" class="tab-input" id="tab-set--2-input--1" name="tab-set--2" type="radio" /><label class="tab-label" for="tab-set--2-input--1">Try it</label><div class="tab-content docutils">
 <iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fdata-types%2Fderived%2Farray-types&code=VFlQRQogICAgVHJpcGxlIDogQVJSQVkgWzEuLjNdIE9GIERJTlQ7CkVORF9UWVBFCgpQUk9HUkFNIG1haW4KICAgIFZBUgogICAgICAgIGxpbWl0cyA6IEFSUkFZIFsxLi4zXSBPRiBESU5UIDo9IFsxMCwgMjAsIDMwXTsKICAgICAgICBvZmZzZXRzIDogVHJpcGxlIDo9IFsyKDApLCA1XTsKICAgICAgICBncmlkIDogQVJSQVkgWzEuLjIsIDEuLjJdIE9GIElOVCA6PSBbMTEsIDEyLCAyMSwgMjJdOwogICAgICAgIHRvdGFsIDogRElOVDsKICAgIEVORF9WQVIKCiAgICB0b3RhbCA6PSBsaW1pdHNbMl0gKyBvZmZzZXRzWzNdICsgZ3JpZFsyLCAxXTsgICgqIDIwICsgNSArIDIxICopCkVORF9QUk9HUkFN" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:513px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
-<input class="tab-input" id="tab-set--1-input--2" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--2">Source</label><div class="tab-content docutils">
+<input class="tab-input" id="tab-set--2-input--2" name="tab-set--2" type="radio" /><label class="tab-label" for="tab-set--2-input--2">Source</label><div class="tab-content docutils">
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TYPE</span>
     <span class="n">Triple</span> <span class="p">:</span> <span class="n">ARRAY</span> <span class="p">[</span><span class="mf">1..3</span><span class="p">]</span> <span class="n">OF</span> <span class="n">DINT</span><span class="p">;</span>
 <span class="n">END_TYPE</span>
@@ -896,10 +906,39 @@ structure field of an array type take a list the same way.</p>
 </div>
 </div>
 </div>
+<p>An element that is a structure takes a structure initializer: field values in
+parentheses, such as <code class="docutils literal notranslate"><span class="pre">(x</span> <span class="pre">:=</span> <span class="pre">5)</span></code>. Each field the initializer leaves out starts
+at its default, and a count repeats a structure initializer as it repeats any
+other value.</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--3-input--1" name="tab-set--3" type="radio" /><label class="tab-label" for="tab-set--3-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fdata-types%2Fderived%2Farray-types&code=VFlQRQogICAgUG9pbnQgOiBTVFJVQ1QKICAgICAgICB4IDogRElOVDsKICAgICAgICB5IDogRElOVCA6PSAxOwogICAgRU5EX1NUUlVDVDsKRU5EX1RZUEUKClBST0dSQU0gbWFpbgogICAgVkFSCiAgICAgICAgY29ybmVycyA6IEFSUkFZIFsxLi40XSBPRiBQb2ludCA6PSBbKHggOj0gMCwgeSA6PSAwKSwgMigoeCA6PSA1KSksICh5IDo9IDkpXTsKICAgICAgICB0b3RhbCA6IERJTlQ7CiAgICBFTkRfVkFSCgogICAgdG90YWwgOj0gY29ybmVyc1syXS54ICsgY29ybmVyc1szXS55ICsgY29ybmVyc1s0XS55OyAgKCogNSArIDEgKyA5ICopCkVORF9QUk9HUkFN" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--3-input--2" name="tab-set--3" type="radio" /><label class="tab-label" for="tab-set--3-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TYPE</span>
+    <span class="n">Point</span> <span class="p">:</span> <span class="n">STRUCT</span>
+        <span class="n">x</span> <span class="p">:</span> <span class="n">DINT</span><span class="p">;</span>
+        <span class="n">y</span> <span class="p">:</span> <span class="n">DINT</span> <span class="o">:=</span> <span class="mi">1</span><span class="p">;</span>
+    <span class="n">END_STRUCT</span><span class="p">;</span>
+<span class="n">END_TYPE</span>
+
+<span class="n">PROGRAM</span> <span class="n">main</span>
+    <span class="n">VAR</span>
+        <span class="n">corners</span> <span class="p">:</span> <span class="n">ARRAY</span> <span class="p">[</span><span class="mf">1..4</span><span class="p">]</span> <span class="n">OF</span> <span class="n">Point</span> <span class="o">:=</span> <span class="p">[(</span><span class="n">x</span> <span class="o">:=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">y</span> <span class="o">:=</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">2</span><span class="p">((</span><span class="n">x</span> <span class="o">:=</span> <span class="mi">5</span><span class="p">)),</span> <span class="p">(</span><span class="n">y</span> <span class="o">:=</span> <span class="mi">9</span><span class="p">)];</span>
+        <span class="n">total</span> <span class="p">:</span> <span class="n">DINT</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+
+    <span class="n">total</span> <span class="o">:=</span> <span class="n">corners</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">corners</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">y</span> <span class="o">+</span> <span class="n">corners</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="o">.</span><span class="n">y</span><span class="p">;</span>  <span class="p">(</span><span class="o">*</span> <span class="mi">5</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">+</span> <span class="mi">9</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
 <p>More values than the array has elements is error
 <a class="reference internal" href="../../../compiler/problems/P4077.html"><span class="doc">P4077</span></a>. A list after the name of a
 type that is not an array, such as a structure, is error
-<a class="reference internal" href="../../../compiler/problems/P4022.html"><span class="doc">P4022</span></a>.</p>
+<a class="reference internal" href="../../../compiler/problems/P4022.html"><span class="doc">P4022</span></a>. So is a constant for an
+element that is a structure, or a structure initializer for an element that
+is not.</p>
 </section>
 <section id="constant-bounds-language-extension">
 <h2>Constant Bounds (Language Extension)<a class="headerlink" href="#constant-bounds-language-extension" title="Link to this heading">¶</a></h2>
@@ -913,9 +952,9 @@ array bounds. IronPLC supports this with the <code class="docutils literal notra
 flag. The constant must be declared in a
 <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span> <span class="pre">CONSTANT</span></code> block.</p>
 <div class="tab-set docutils">
-<input checked="True" class="tab-input" id="tab-set--2-input--1" name="tab-set--2" type="radio" /><label class="tab-label" for="tab-set--2-input--1">Try it</label><div class="tab-content docutils">
+<input checked="True" class="tab-input" id="tab-set--4-input--1" name="tab-set--4" type="radio" /><label class="tab-label" for="tab-set--4-input--1">Try it</label><div class="tab-content docutils">
 <iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fdata-types%2Fderived%2Farray-types&code=VkFSX0dMT0JBTCBDT05TVEFOVAogIEFSUkFZX1NJWkUgOiBJTlQgOj0gMTA7CkVORF9WQVIKCkZVTkNUSU9OX0JMT0NLIGZiMQogIFZBUl9FWFRFUk5BTCBDT05TVEFOVAogICAgQVJSQVlfU0laRSA6IElOVDsKICBFTkRfVkFSCiAgVkFSCiAgICBkYXRhIDogQVJSQVlbMS4uQVJSQVlfU0laRV0gT0YgSU5UOwogIEVORF9WQVIKRU5EX0ZVTkNUSU9OX0JMT0NLCgpQUk9HUkFNIG1haW4KICBWQVIKICAgIGluc3RhbmNlIDogZmIxOwogIEVORF9WQVIKRU5EX1BST0dSQU0%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
-<input class="tab-input" id="tab-set--2-input--2" name="tab-set--2" type="radio" /><label class="tab-label" for="tab-set--2-input--2">Source</label><div class="tab-content docutils">
+<input class="tab-input" id="tab-set--4-input--2" name="tab-set--4" type="radio" /><label class="tab-label" for="tab-set--4-input--2">Source</label><div class="tab-content docutils">
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">VAR_GLOBAL</span> <span class="n">CONSTANT</span>
   <span class="n">ARRAY_SIZE</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="mi">10</span><span class="p">;</span>
 <span class="n">END_VAR</span>

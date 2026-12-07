@@ -60,7 +60,7 @@ selects from one array. An element of an array of arrays takes one list for
 each array, and an element of a multi-dimensional array takes one list with a
 subscript for each dimension:
 
-.. code-block::
+.. playground::
 
    TYPE
        Row : ARRAY [1..3] OF DINT;
@@ -111,10 +111,35 @@ structure field of an array type take a list the same way.
        total := limits[2] + offsets[3] + grid[2, 1];  (* 20 + 5 + 21 *)
    END_PROGRAM
 
+An element that is a structure takes a structure initializer: field values in
+parentheses, such as ``(x := 5)``. Each field the initializer leaves out starts
+at its default, and a count repeats a structure initializer as it repeats any
+other value.
+
+.. playground::
+
+   TYPE
+       Point : STRUCT
+           x : DINT;
+           y : DINT := 1;
+       END_STRUCT;
+   END_TYPE
+
+   PROGRAM main
+       VAR
+           corners : ARRAY [1..4] OF Point := [(x := 0, y := 0), 2((x := 5)), (y := 9)];
+           total : DINT;
+       END_VAR
+
+       total := corners[2].x + corners[3].y + corners[4].y;  (* 5 + 1 + 9 *)
+   END_PROGRAM
+
 More values than the array has elements is error
 :doc:`P4077 </reference/compiler/problems/P4077>`. A list after the name of a
 type that is not an array, such as a structure, is error
-:doc:`P4022 </reference/compiler/problems/P4022>`.
+:doc:`P4022 </reference/compiler/problems/P4022>`. So is a constant for an
+element that is a structure, or a structure initializer for an element that
+is not.
 
 Constant Bounds (Language Extension)
 ------------------------------------

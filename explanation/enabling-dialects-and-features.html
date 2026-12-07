@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6003.html">P6003</a></li>
@@ -797,7 +801,8 @@ flag, <code class="docutils literal notranslate"><span class="pre">--allow-exten
 <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialects leave off.</p>
 <p><strong>Selects:</strong> the default of every behavior policy
 (<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">reject</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">trap</span></code>).</p>
+<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">trap</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--policy-f-trig-first-call</span> <span class="pre">edge</span></code>).</p>
 </dd>
 <dt><strong>iec61131-3-ed3</strong></dt><dd><p>Strict IEC 61131-3:2013 (Edition 3). Enables Edition 3 keywords
 including <a class="reference internal" href="../reference/language/data-types/elementary/ltime.html"><span class="doc">LTIME</span></a>,
@@ -813,10 +818,12 @@ including <a class="reference internal" href="../reference/language/data-types/e
 <p><strong>Enables:</strong> <code class="docutils literal notranslate"><span class="pre">--allow-long-time-types</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ref-to</span></code> (the
 Edition 3 keywords), <code class="docutils literal notranslate"><span class="pre">--allow-partial-access-syntax</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>, and, as in Edition 2, <code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-int-counter-names</span></code>, and, as in Edition 2,
+<code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code>.</p>
 <p><strong>Selects:</strong> the default of every behavior policy
 (<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">reject</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">trap</span></code>).</p>
+<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">trap</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--policy-f-trig-first-call</span> <span class="pre">edge</span></code>).</p>
 </dd>
 <dt><strong>rusty</strong></dt><dd><p>RuSTy-compatible dialect. Uses Edition 2 as a base (so Edition 3 type
 names like <a class="reference internal" href="../reference/language/data-types/elementary/ldate-and-time.html"><span class="doc">LDT</span></a> remain available as identifiers) and enables
@@ -838,11 +845,14 @@ names like <a class="reference internal" href="../reference/language/data-types/
 <code class="docutils literal notranslate"><span class="pre">--allow-struct-initializer-expressions</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code>.</p>
-<p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">reject</span></code> and
-<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code> — RuSTy rejects a string with
-trailing characters and never faults.</p>
+<code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-var-temp-fb-instances</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code>.</p>
+<p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">reject</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code> and
+<code class="docutils literal notranslate"><span class="pre">--policy-f-trig-first-call</span> <span class="pre">no-edge</span></code> — RuSTy rejects a string with
+trailing characters and never faults, and its <code class="docutils literal notranslate"><span class="pre">F_TRIG</span></code> reports no edge
+on its first call.</p>
 </dd>
 <dt><strong>codesys</strong></dt><dd><p>CODESYS-compatible dialect. Uses Edition 2 as a base and enables the
 long-time-type keywords
@@ -874,12 +884,15 @@ runtime convention rather than a CODESYS feature.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-enum-base-type</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-continue</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-conditional-return</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code>.</p>
-<p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">ignore-trailing</span></code> and
-<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code> — CODESYS stops parsing at the
+<code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-var-temp-fb-instances</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code>.</p>
+<p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">ignore-trailing</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code> and
+<code class="docutils literal notranslate"><span class="pre">--policy-f-trig-first-call</span> <span class="pre">no-edge</span></code> — CODESYS stops parsing at the
 first invalid character and returns 0 for a string that is not valid in
-the target type.</p>
+the target type, and its <code class="docutils literal notranslate"><span class="pre">F_TRIG</span></code> follows IEC 61131-3 Edition 1,
+reporting no edge on its first call.</p>
 </dd>
 <dt><strong>twincat</strong></dt><dd><p>Beckhoff TwinCAT-compatible dialect. TwinCAT 3 is built on the CODESYS V3
 runtime, so it uses an Edition 2 base and enables the long-time-type
@@ -919,9 +932,11 @@ rather than a TwinCAT feature.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-radix-subrange-bounds</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-conditional-return</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-pou-header-semicolon</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-trailing-call-comma</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code>, and <code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code>.</p>
-<p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">ignore-trailing</span></code> and
-<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code>, as <code class="docutils literal notranslate"><span class="pre">codesys</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">--allow-dotted-enum-value</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-qualified-type-names</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-var-temp-fb-instances</span></code>, and <code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code>.</p>
+<p><strong>Selects:</strong> <code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span> <span class="pre">ignore-trailing</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span> <span class="pre">zero</span></code> and
+<code class="docutils literal notranslate"><span class="pre">--policy-f-trig-first-call</span> <span class="pre">no-edge</span></code>, as <code class="docutils literal notranslate"><span class="pre">codesys</span></code>.</p>
 </dd>
 </dl>
 <p>Editions are additive — enabling a later edition includes all features from
@@ -1008,6 +1023,15 @@ clock. This is an extension, not part of the IEC 61131-3 standard.</p>
 <a class="reference internal" href="../reference/language/data-types/elementary/ldate-and-time.html"><span class="doc">LDATE_AND_TIME</span></a>
 (<code class="docutils literal notranslate"><span class="pre">LDT</span></code>). Without this flag those words remain available as ordinary
 identifiers, so Edition 2 code may use them as names.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-int-counter-names</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">CTU_INT</span></code>, <code class="docutils literal notranslate"><span class="pre">CTD_INT</span></code> and <code class="docutils literal notranslate"><span class="pre">CTUD_INT</span></code>, the names IEC 61131-3:2013
+gives the <code class="docutils literal notranslate"><span class="pre">INT</span></code> counters
+<a class="reference internal" href="../reference/standard-library/function-blocks/ctu.html"><span class="doc">CTU</span></a>,
+<a class="reference internal" href="../reference/standard-library/function-blocks/ctd.html"><span class="doc">CTD</span></a> and
+<a class="reference internal" href="../reference/standard-library/function-blocks/ctud.html"><span class="doc">CTUD</span></a>. Each
+behaves exactly as the counter it names. Without this flag those names
+remain available as ordinary identifiers, so Edition 2 code may declare a
+function block of its own with one of them.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-ref-to</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">REF_TO</span></code>, <code class="docutils literal notranslate"><span class="pre">REF()</span></code>, and <code class="docutils literal notranslate"><span class="pre">NULL</span></code> syntax (standardized in
 IEC 61131-3:2013) without enabling the rest of Edition 3. This is useful
@@ -1216,8 +1240,21 @@ analyzed produce problem
 <a class="reference internal" href="../reference/compiler/problems/P9999.html"><span class="doc">P9999</span></a> rather than a parse
 error. A function block qualifier produces
 <a class="reference internal" href="../reference/compiler/problems/P4062.html"><span class="doc">P4062</span></a> when used without this
-flag. Enabled by <code class="docutils literal notranslate"><span class="pre">--dialect=iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>,
+flag, and a method or property in a PLCopen XML file produces
+<a class="reference internal" href="../reference/compiler/problems/P4107.html"><span class="doc">P4107</span></a>. Enabled by
+<code class="docutils literal notranslate"><span class="pre">--dialect=iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code>, and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code></dt><dd><p>Allow <a class="reference internal" href="../reference/language/object-orientation/method.html"><span class="doc">METHOD</span></a> and
+<a class="reference internal" href="../reference/language/object-orientation/property.html"><span class="doc">PROPERTY</span></a>
+declarations in a <code class="docutils literal notranslate"><span class="pre">PROGRAM</span></code>, between its variable blocks and its body,
+as in a function block. IEC 61131-3:2013 declares members only in a
+function block, so the <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code> dialect leaves this flag off.
+Members also need <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>. Calling a program’s method
+is not yet supported and produces
+<a class="reference internal" href="../reference/compiler/problems/P9999.html"><span class="doc">P9999</span></a>. Without this flag a
+member in a program produces
+<a class="reference internal" href="../reference/compiler/problems/P4108.html"><span class="doc">P4108</span></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code></dt><dd><p>Allow a member of an <a class="reference internal" href="../reference/language/data-types/derived/enumerated-types.html"><span class="doc">enumeration</span></a> declaration to
 be given an explicit value (e.g. <code class="docutils literal notranslate"><span class="pre">(Deutsch</span> <span class="pre">:=</span> <span class="pre">1,</span> <span class="pre">English</span> <span class="pre">:=</span> <span class="pre">2)</span></code>). The
@@ -1301,6 +1338,14 @@ the name is written in (<a class="reference internal" href="../reference/compile
 Without this flag it produces
 <a class="reference internal" href="../reference/compiler/problems/P4105.html"><span class="doc">P4105</span></a>.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-var-temp-fb-instances</span></code></dt><dd><p>Allow a function block instance declared in <code class="docutils literal notranslate"><span class="pre">VAR_TEMP</span></code>. IEC 61131-3
+declares no instance there. Like any temporary variable, the instance
+starts again on every execution of the POU that declares it: a program’s
+at the head of every scan. Code generation does not support one a
+function block or a method declares yet, which is reported as
+<a class="reference internal" href="../reference/compiler/problems/P9999.html"><span class="doc">P9999</span></a>. Without this flag it
+produces <a class="reference internal" href="../reference/compiler/problems/P4106.html"><span class="doc">P4106</span></a>.</p>
+</dd>
 </dl>
 <p>Pass the flag when running <strong class="program">ironplcc</strong>:</p>
 <div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>ironplcc<span class="w"> </span>check<span class="w"> </span>--allow-c-style-comments<span class="w"> </span>--allow-empty-var-blocks<span class="w"> </span>main.st
@@ -1315,11 +1360,13 @@ Without this flag it produces
 <section id="selecting-behavior-policies">
 <h2>Selecting Behavior Policies<a class="headerlink" href="#selecting-behavior-policies" title="Link to this heading">¶</a></h2>
 <p>An extension is syntax the parser accepts. A <strong>behavior policy</strong> is
-different: it selects what a standard operation <em>does</em> where IEC 61131-3
-leaves the result to the implementer and real platforms disagree. Each
-policy has a small set of documented alternatives, the strict default is
-the standard’s result (or a runtime error where the standard says
-“error”), and each dialect selects the alternative its platform documents.</p>
+different: it selects what a standard operation <em>does</em> where real
+platforms disagree, either because IEC 61131-3 leaves the result to the
+implementer or because platforms keep a result the standard has since
+changed. Each policy has a small set of documented alternatives, the strict
+default is the standard’s result (or a runtime error where the standard
+says “error”), and each dialect selects the alternative its platform
+documents.</p>
 <p>Unlike a flag, which can only enable, a <code class="docutils literal notranslate"><span class="pre">--policy-*</span></code> selection replaces
 the dialect’s. Policies compose freely with each other and with any
 dialect, and the selected alternative is compiled into the program, so a
@@ -1333,9 +1380,14 @@ characters that are not part of a numeric literal: <code class="docutils literal
 <code class="docutils literal notranslate"><span class="pre">trap</span></code> (default, runtime error
 <a class="reference internal" href="../reference/runtime/problems/V4006.html"><span class="doc">V4006</span></a>) or <code class="docutils literal notranslate"><span class="pre">zero</span></code>.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--policy-f-trig-first-call</span></code></dt><dd><p>Whether <code class="docutils literal notranslate"><span class="pre">F_TRIG</span></code> reports a falling edge on its first call when <code class="docutils literal notranslate"><span class="pre">CLK</span></code>
+is <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>: <code class="docutils literal notranslate"><span class="pre">edge</span></code> (default, as IEC 61131-3 Edition 2 and 3 declare
+the block) or <code class="docutils literal notranslate"><span class="pre">no-edge</span></code> (as Edition 1 did).</p>
+</dd>
 </dl>
 <p>The alternatives, their results, and the dialects’ selections are on
-<a class="reference internal" href="../reference/standard-library/functions/type-conversions.html"><span class="doc">Type Conversions</span></a>. To compile a
+<a class="reference internal" href="../reference/standard-library/functions/type-conversions.html"><span class="doc">Type Conversions</span></a> and
+<a class="reference internal" href="../reference/standard-library/function-blocks/f-trig.html"><span class="doc">F_TRIG</span></a>. To compile a
 CODESYS program with the strict failure behavior:</p>
 <div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>ironplcc<span class="w"> </span>compile<span class="w"> </span>--dialect<span class="w"> </span>codesys<span class="w"> </span>--policy-string-to-num-failure<span class="w"> </span><span class="nb">trap</span><span class="w"> </span>-o<span class="w"> </span>main.iplc<span class="w"> </span>main.st
 </pre></div>

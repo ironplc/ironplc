@@ -38,9 +38,14 @@ introduced in IEC 61131-3 Edition 3.
 Syntax
 ------
 
-A method is declared inside the function block it belongs to, between the
-function block's variable blocks and ``END_FUNCTION_BLOCK``. The return type
-is optional — a method without one is called for its effect rather than its
+A method is declared inside the function block it belongs to, after the
+function block's variable blocks and before its body, in any order with its
+:doc:`properties <property>`. A method after the body is a syntax error
+(:doc:`P0002 </reference/compiler/problems/P0002>`). With
+``--allow-program-methods``, a ``PROGRAM`` declares methods in the same
+place; without it, a method in a program reports
+:doc:`P4108 </reference/compiler/problems/P4108>`. The return type is
+optional — a method without one is called for its effect rather than its
 value:
 
 .. code-block:: bnf
@@ -143,6 +148,11 @@ Current limitations
 
 A method with a ``STRING`` or ``WSTRING`` return type reports
 :doc:`P9999 </reference/compiler/problems/P9999>` when compiled.
+
+A call of a method by its bare name from inside the function block or
+program that declares it (``Stop();`` rather than ``motor.Stop();``) reports
+:doc:`P9999 </reference/compiler/problems/P9999>`. A program's methods are
+checked, but cannot be called yet.
 
 A call to a method the instance's type inherits through
 :doc:`EXTENDS <extends>` from a type that declares variables passes

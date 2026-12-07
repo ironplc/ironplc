@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -893,6 +897,9 @@ from its initial value, or from its type’s default when it has none.</p>
 yet support reading or writing an element or a field of an array or a
 structure declared in <code class="code docutils literal notranslate"><span class="pre">VAR_TEMP</span></code>; that is reported as
 <a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a>.</p>
+<p>IEC 61131-3 declares no function block instance in <code class="code docutils literal notranslate"><span class="pre">VAR_TEMP</span></code>;
+declaring one is reported as <a class="reference internal" href="../../compiler/problems/P4106.html"><span class="doc">P4106</span></a>.
+Declare the instance in <code class="code docutils literal notranslate"><span class="pre">VAR</span></code> instead, where it keeps its state.</p>
 </section>
 <section id="global-variables">
 <h2>Global Variables<a class="headerlink" href="#global-variables" title="Link to this heading">¶</a></h2>

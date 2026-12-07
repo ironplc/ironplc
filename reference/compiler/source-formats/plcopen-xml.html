@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6003.html">P6003</a></li>
@@ -824,6 +828,9 @@ compiling one reports <a class="reference internal" href="../problems/P9999.html
 <li><p>Functions</p></li>
 <li><p>Function Blocks</p></li>
 <li><p>Programs</p></li>
+<li><p>Methods and properties of function blocks and programs (with
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, and in a program also
+<code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code>)</p></li>
 </ul>
 <p><strong>Configuration:</strong></p>
 <ul class="simple">
@@ -839,6 +846,21 @@ compiling one reports <a class="reference internal" href="../problems/P9999.html
 <li><p>Actions with ST bodies</p></li>
 <li><p>Action associations with qualifiers (N, R, S, L, D, P)</p></li>
 </ul>
+</section>
+<section id="methods-and-properties">
+<h2>Methods and Properties<a class="headerlink" href="#methods-and-properties" title="Link to this heading">¶</a></h2>
+<p>TC6 has no element for a method or a property. IronPLC reads the ones
+CODESYS exports in a POU’s <code class="docutils literal notranslate"><span class="pre">&lt;addData&gt;</span></code>, for a function block and for a
+program, along with a method’s access modifier. Without
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code> a method or property is reported as
+<a class="reference internal" href="../problems/P4107.html"><span class="doc">P4107</span></a>, as one written in
+Structured Text is rejected. CODESYS also exports <code class="docutils literal notranslate"><span class="pre">EXTENDS</span></code> and
+<code class="docutils literal notranslate"><span class="pre">IMPLEMENTS</span></code> in <code class="docutils literal notranslate"><span class="pre">&lt;addData&gt;</span></code>. IronPLC does not read those yet.</p>
+<p>CODESYS writes <code class="docutils literal notranslate"><span class="pre">ABSTRACT</span></code> only in the copy of a member’s declaration that
+it exports as text, <code class="docutils literal notranslate"><span class="pre">&lt;InterfaceAsPlainText&gt;</span></code>. IronPLC reads that copy for
+<code class="docutils literal notranslate"><span class="pre">ABSTRACT</span></code> alone, and reports an abstract method or property as
+<a class="reference internal" href="../problems/P9999.html"><span class="doc">P9999</span></a> rather than reading it as
+a member that does nothing.</p>
 </section>
 <section id="project-discovery">
 <h2>Project Discovery<a class="headerlink" href="#project-discovery" title="Link to this heading">¶</a></h2>
@@ -915,6 +937,7 @@ as a PLCopen XML file.</p>
 <li><a class="reference internal" href="#file-extensions">File Extensions</a></li>
 <li><a class="reference internal" href="#supported-languages">Supported Languages</a></li>
 <li><a class="reference internal" href="#supported-elements">Supported Elements</a></li>
+<li><a class="reference internal" href="#methods-and-properties">Methods and Properties</a></li>
 <li><a class="reference internal" href="#project-discovery">Project Discovery</a></li>
 </ul>
 </li>

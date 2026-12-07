@@ -1,0 +1,65 @@
+=====
+P4106
+=====
+
+.. problem-summary:: P4106
+
+This error occurs when a ``VAR_TEMP`` block declares a function block
+instance without the ``--allow-var-temp-fb-instances`` compiler flag.
+
+IEC 61131-3 declares only variables of other types in ``VAR_TEMP``. A
+temporary variable starts again on every execution of the POU that declares
+it, so an instance there would lose its state between executions, which is
+rarely what a function block is for.
+
+Example
+-------
+
+The following code will generate error P4106:
+
+.. code-block::
+
+   FUNCTION_BLOCK Counter
+       VAR_OUTPUT
+           count : INT;
+       END_VAR
+       count := count + 1;
+   END_FUNCTION_BLOCK
+
+   PROGRAM main
+       VAR
+           total : INT;
+       END_VAR
+       VAR_TEMP
+           counter : Counter;   (* Error: an instance in VAR_TEMP *)
+       END_VAR
+       counter();
+       total := counter.count;
+   END_PROGRAM
+
+To fix this error, declare the instance in ``VAR``, where it keeps its state
+from one execution to the next:
+
+.. code-block::
+
+   PROGRAM main
+       VAR
+           total : INT;
+           counter : Counter;
+       END_VAR
+       counter();
+       total := counter.count;
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-var-temp-fb-instances``
+.. include:: /includes/enabled-by-flag.rst
+
+With the extension enabled, a program's instance in ``VAR_TEMP`` starts again
+at the head of every scan, as every temporary variable does. Code generation
+does not yet support one a function block or a method declares, which is
+reported as :doc:`P9999 </reference/compiler/problems/P9999>`.
+
+A function reports a function block instance it declares as
+:doc:`P4054 </reference/compiler/problems/P4054>`, in ``VAR_TEMP`` or not.

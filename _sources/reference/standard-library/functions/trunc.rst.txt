@@ -67,6 +67,9 @@ are rounded up (toward zero).
 
 The return type is determined by the variable being assigned to.
 
+A conversion function such as ``REAL_TO_INT`` rounds to the nearest integer
+instead, so ``REAL_TO_INT(3.7)`` returns ``4``.
+
 Example
 -------
 

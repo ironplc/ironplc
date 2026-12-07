@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6003.html">P6003</a></li>
@@ -942,6 +946,15 @@ clock. This is an extension, not part of the IEC 61131-3 standard.</p>
 (<code class="docutils literal notranslate"><span class="pre">LDT</span></code>). Without this flag those words remain available as ordinary
 identifiers, so Edition 2 code may use them as names.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-int-counter-names</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">CTU_INT</span></code>, <code class="docutils literal notranslate"><span class="pre">CTD_INT</span></code> and <code class="docutils literal notranslate"><span class="pre">CTUD_INT</span></code>, the names IEC 61131-3:2013
+gives the <code class="docutils literal notranslate"><span class="pre">INT</span></code> counters
+<a class="reference internal" href="../standard-library/function-blocks/ctu.html"><span class="doc">CTU</span></a>,
+<a class="reference internal" href="../standard-library/function-blocks/ctd.html"><span class="doc">CTD</span></a> and
+<a class="reference internal" href="../standard-library/function-blocks/ctud.html"><span class="doc">CTUD</span></a>. Each
+behaves exactly as the counter it names. Without this flag those names
+remain available as ordinary identifiers, so Edition 2 code may declare a
+function block of its own with one of them.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-ref-to</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">REF_TO</span></code>, <code class="docutils literal notranslate"><span class="pre">REF()</span></code>, and <code class="docutils literal notranslate"><span class="pre">NULL</span></code> syntax (standardized in
 IEC 61131-3:2013) without enabling the rest of Edition 3. This is useful
 when you need references but want to keep Edition 2 keyword handling for the
@@ -1149,8 +1162,21 @@ analyzed produce problem
 <a class="reference internal" href="problems/P9999.html"><span class="doc">P9999</span></a> rather than a parse
 error. A function block qualifier produces
 <a class="reference internal" href="problems/P4062.html"><span class="doc">P4062</span></a> when used without this
-flag. Enabled by <code class="docutils literal notranslate"><span class="pre">--dialect=iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>,
+flag, and a method or property in a PLCopen XML file produces
+<a class="reference internal" href="problems/P4107.html"><span class="doc">P4107</span></a>. Enabled by
+<code class="docutils literal notranslate"><span class="pre">--dialect=iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code>, and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code></dt><dd><p>Allow <a class="reference internal" href="../language/object-orientation/method.html"><span class="doc">METHOD</span></a> and
+<a class="reference internal" href="../language/object-orientation/property.html"><span class="doc">PROPERTY</span></a>
+declarations in a <code class="docutils literal notranslate"><span class="pre">PROGRAM</span></code>, between its variable blocks and its body,
+as in a function block. IEC 61131-3:2013 declares members only in a
+function block, so the <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code> dialect leaves this flag off.
+Members also need <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>. Calling a program’s method
+is not yet supported and produces
+<a class="reference internal" href="problems/P9999.html"><span class="doc">P9999</span></a>. Without this flag a
+member in a program produces
+<a class="reference internal" href="problems/P4108.html"><span class="doc">P4108</span></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code></dt><dd><p>Allow a member of an <a class="reference internal" href="../language/data-types/derived/enumerated-types.html"><span class="doc">enumeration</span></a> declaration to
 be given an explicit value (e.g. <code class="docutils literal notranslate"><span class="pre">(Deutsch</span> <span class="pre">:=</span> <span class="pre">1,</span> <span class="pre">English</span> <span class="pre">:=</span> <span class="pre">2)</span></code>). The
@@ -1234,6 +1260,14 @@ the name is written in (<a class="reference internal" href="problems/P2047.html"
 Without this flag it produces
 <a class="reference internal" href="problems/P4105.html"><span class="doc">P4105</span></a>.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-var-temp-fb-instances</span></code></dt><dd><p>Allow a function block instance declared in <code class="docutils literal notranslate"><span class="pre">VAR_TEMP</span></code>. IEC 61131-3
+declares no instance there. Like any temporary variable, the instance
+starts again on every execution of the POU that declares it: a program’s
+at the head of every scan. Code generation does not support one a
+function block or a method declares yet, which is reported as
+<a class="reference internal" href="problems/P9999.html"><span class="doc">P9999</span></a>. Without this flag it
+produces <a class="reference internal" href="problems/P4106.html"><span class="doc">P4106</span></a>.</p>
+</dd>
 </dl>
 <dl class="simple">
 <dt><code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-non-numeric</span></code> <em>ALTERNATIVE</em></dt><dd><p>Select what <code class="docutils literal notranslate"><span class="pre">STRING_TO_&lt;numeric&gt;</span></code> treats as convertible when the string
@@ -1250,6 +1284,13 @@ convertible: <code class="docutils literal notranslate"><span class="pre">trap</
 (produce zero and continue). A behavior policy: the dialect selects an
 alternative and this flag replaces it. See
 <a class="reference internal" href="../standard-library/functions/type-conversions.html"><span class="doc">Type Conversions</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--policy-f-trig-first-call</span></code> <em>ALTERNATIVE</em></dt><dd><p>Select whether <code class="docutils literal notranslate"><span class="pre">F_TRIG</span></code> reports a falling edge on its first call when
+<code class="docutils literal notranslate"><span class="pre">CLK</span></code> is <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>: <code class="docutils literal notranslate"><span class="pre">edge</span></code> (<code class="docutils literal notranslate"><span class="pre">Q</span></code> is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> after that call, as
+IEC 61131-3 Edition 2 and 3 declare the block; the default) or
+<code class="docutils literal notranslate"><span class="pre">no-edge</span></code> (<code class="docutils literal notranslate"><span class="pre">Q</span></code> stays <code class="docutils literal notranslate"><span class="pre">FALSE</span></code> until <code class="docutils literal notranslate"><span class="pre">CLK</span></code> has been <code class="docutils literal notranslate"><span class="pre">TRUE</span></code>). A
+behavior policy: the dialect selects an alternative and this flag
+replaces it. See <a class="reference internal" href="../standard-library/function-blocks/f-trig.html"><span class="doc">F_TRIG</span></a>.</p>
 </dd>
 </dl>
 </section>

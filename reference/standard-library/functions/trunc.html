@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -856,6 +860,8 @@ are rounded up (toward zero).</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">TRUNC(0.9)</span></code> returns <code class="docutils literal notranslate"><span class="pre">0</span></code></p></li>
 </ul>
 <p>The return type is determined by the variable being assigned to.</p>
+<p>A conversion function such as <code class="docutils literal notranslate"><span class="pre">REAL_TO_INT</span></code> rounds to the nearest integer
+instead, so <code class="docutils literal notranslate"><span class="pre">REAL_TO_INT(3.7)</span></code> returns <code class="docutils literal notranslate"><span class="pre">4</span></code>.</p>
 </section>
 <section id="example">
 <h2>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>

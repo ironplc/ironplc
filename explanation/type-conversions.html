@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6003.html">P6003</a></li>
@@ -1261,8 +1265,11 @@ is an error with or without the flag, as <code class="docutils literal notransla
 <p>Integer types can implicitly widen to <code class="docutils literal notranslate"><span class="pre">REAL</span></code> or <code class="docutils literal notranslate"><span class="pre">LREAL</span></code> when the conversion
 is lossless — see the integer to real widening matrix above.</p>
 <p>Converting from a real type to an integer type is never implicit because it
-truncates the fractional part. Use explicit conversion functions such as
-<code class="docutils literal notranslate"><span class="pre">REAL_TO_INT</span></code>.</p>
+loses the fractional part. Use an explicit conversion function such as
+<code class="docutils literal notranslate"><span class="pre">REAL_TO_INT</span></code>, which rounds to the nearest integer, or <code class="docutils literal notranslate"><span class="pre">TRUNC</span></code>, which
+truncates toward zero. See
+<a class="reference internal" href="../reference/standard-library/functions/type-conversions.html"><span class="doc">Type Conversions</span></a> for how a tie
+rounds.</p>
 <p>Bare (untyped) integer literals like <code class="docutils literal notranslate"><span class="pre">0</span></code> or <code class="docutils literal notranslate"><span class="pre">42</span></code> can be passed to <code class="docutils literal notranslate"><span class="pre">REAL</span></code>
 or <code class="docutils literal notranslate"><span class="pre">LREAL</span></code> parameters because the literal has no declared type and the
 compiler infers the target type.</p>
@@ -1274,7 +1281,7 @@ convention is <code class="docutils literal notranslate"><span class="pre">&lt;S
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">INT_TO_REAL</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>      <span class="p">(</span><span class="o">*</span> <span class="n">integer</span> <span class="n">to</span> <span class="n">real</span> <span class="o">*</span><span class="p">)</span>
 <span class="n">DINT_TO_INT</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>      <span class="p">(</span><span class="o">*</span> <span class="n">narrowing</span><span class="p">:</span> <span class="n">DINT</span> <span class="n">to</span> <span class="n">INT</span> <span class="o">*</span><span class="p">)</span>
 <span class="n">BYTE_TO_INT</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>      <span class="p">(</span><span class="o">*</span> <span class="n">bit</span><span class="o">-</span><span class="n">string</span> <span class="n">to</span> <span class="n">integer</span> <span class="o">*</span><span class="p">)</span>
-<span class="n">REAL_TO_INT</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>      <span class="p">(</span><span class="o">*</span> <span class="n">real</span> <span class="n">to</span> <span class="n">integer</span><span class="p">,</span> <span class="n">truncates</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">REAL_TO_INT</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>      <span class="p">(</span><span class="o">*</span> <span class="n">real</span> <span class="n">to</span> <span class="n">integer</span><span class="p">,</span> <span class="n">rounds</span> <span class="n">to</span> <span class="n">nearest</span> <span class="o">*</span><span class="p">)</span>
 </pre></div>
 </div>
 </section>

@@ -58,8 +58,17 @@ On each rising edge of ``CU``, the counter value ``CV`` is incremented by one.
 When ``R`` is ``TRUE``, ``CV`` is reset to zero. The output ``Q`` is ``TRUE``
 when ``CV`` is greater than or equal to the preset value ``PV``.
 
+``CV`` stops at the largest value of its type: a rising edge of ``CU`` leaves
+a ``CV`` of 32767 unchanged.
+
 Typed variants ``CTU_DINT``, ``CTU_LINT``, ``CTU_UDINT``, and ``CTU_ULINT``
 use the corresponding integer type for ``PV`` and ``CV``.
+
+``CTU_INT`` is the name IEC 61131-3 Edition 3 also gives ``CTU``, and it
+behaves exactly as ``CTU`` does. Edition 2 does not have this name.
+
+.. |flag| replace:: ``--allow-int-counter-names``
+.. include:: /includes/enabled-by-flag.rst
 
 Example
 -------

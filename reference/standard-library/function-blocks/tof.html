@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -842,7 +846,7 @@ input <code class="docutils literal notranslate"><span class="pre">IN</span></co
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Q</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">BOOL</span></code></p></td>
-<td><p>TRUE while IN is TRUE and remains TRUE during the off-delay until ET reaches PT.</p></td>
+<td><p>TRUE while IN is TRUE and remains TRUE during the off-delay until ET reaches PT. FALSE until IN is first TRUE.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ET</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">TIME</span></code></p></td>
@@ -856,9 +860,13 @@ input <code class="docutils literal notranslate"><span class="pre">IN</span></co
 <p>When <code class="docutils literal notranslate"><span class="pre">IN</span></code> is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code>, the output <code class="docutils literal notranslate"><span class="pre">Q</span></code> is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> and the elapsed time
 <code class="docutils literal notranslate"><span class="pre">ET</span></code> is <code class="docutils literal notranslate"><span class="pre">T#0s</span></code>. When <code class="docutils literal notranslate"><span class="pre">IN</span></code> transitions to <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>, <code class="docutils literal notranslate"><span class="pre">ET</span></code> begins
 counting from <code class="docutils literal notranslate"><span class="pre">T#0s</span></code>. The output <code class="docutils literal notranslate"><span class="pre">Q</span></code> remains <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> until <code class="docutils literal notranslate"><span class="pre">ET</span></code> reaches
-the preset time <code class="docutils literal notranslate"><span class="pre">PT</span></code>, at which point <code class="docutils literal notranslate"><span class="pre">Q</span></code> becomes <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>. If <code class="docutils literal notranslate"><span class="pre">IN</span></code>
-returns to <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> before <code class="docutils literal notranslate"><span class="pre">ET</span></code> reaches <code class="docutils literal notranslate"><span class="pre">PT</span></code>, <code class="docutils literal notranslate"><span class="pre">ET</span></code> is reset and <code class="docutils literal notranslate"><span class="pre">Q</span></code>
-stays <code class="docutils literal notranslate"><span class="pre">TRUE</span></code>.</p>
+the preset time <code class="docutils literal notranslate"><span class="pre">PT</span></code>, at which point <code class="docutils literal notranslate"><span class="pre">Q</span></code> becomes <code class="docutils literal notranslate"><span class="pre">FALSE</span></code> and <code class="docutils literal notranslate"><span class="pre">ET</span></code> stays
+at <code class="docutils literal notranslate"><span class="pre">PT</span></code> until <code class="docutils literal notranslate"><span class="pre">IN</span></code> is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> again. If <code class="docutils literal notranslate"><span class="pre">IN</span></code> returns to <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> before
+<code class="docutils literal notranslate"><span class="pre">ET</span></code> reaches <code class="docutils literal notranslate"><span class="pre">PT</span></code>, <code class="docutils literal notranslate"><span class="pre">ET</span></code> is reset and <code class="docutils literal notranslate"><span class="pre">Q</span></code> stays <code class="docutils literal notranslate"><span class="pre">TRUE</span></code>.</p>
+<p>Only a transition of <code class="docutils literal notranslate"><span class="pre">IN</span></code> from <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> to <code class="docutils literal notranslate"><span class="pre">FALSE</span></code> starts the off-delay.
+Until <code class="docutils literal notranslate"><span class="pre">IN</span></code> is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> for the first time, <code class="docutils literal notranslate"><span class="pre">Q</span></code> is <code class="docutils literal notranslate"><span class="pre">FALSE</span></code> and <code class="docutils literal notranslate"><span class="pre">ET</span></code> is
+<code class="docutils literal notranslate"><span class="pre">T#0s</span></code>, so an <code class="docutils literal notranslate"><span class="pre">IN</span></code> that is <code class="docutils literal notranslate"><span class="pre">FALSE</span></code> at start-up does not hold <code class="docutils literal notranslate"><span class="pre">Q</span></code>
+<code class="docutils literal notranslate"><span class="pre">TRUE</span></code> for <code class="docutils literal notranslate"><span class="pre">PT</span></code>.</p>
 </section>
 <section id="example">
 <h2>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>

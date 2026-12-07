@@ -70,8 +70,18 @@ On each rising edge of ``CD``, ``CV`` is decremented by one. When ``R`` is
 greater than or equal to ``PV``. The output ``QD`` is ``TRUE`` when ``CV`` is
 less than or equal to zero.
 
+``CV`` stops at the largest and the smallest values of its type: a rising edge
+of ``CU`` leaves a ``CV`` of 32767 unchanged, and a rising edge of ``CD`` leaves
+a ``CV`` of -32768 unchanged.
+
 Typed variants ``CTUD_DINT``, ``CTUD_LINT``, ``CTUD_UDINT``, and ``CTUD_ULINT``
 use the corresponding integer type for ``PV`` and ``CV``.
+
+``CTUD_INT`` is the name IEC 61131-3 Edition 3 also gives ``CTUD``, and it
+behaves exactly as ``CTUD`` does. Edition 2 does not have this name.
+
+.. |flag| replace:: ``--allow-int-counter-names``
+.. include:: /includes/enabled-by-flag.rst
 
 Example
 -------

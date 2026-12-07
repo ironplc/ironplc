@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.257.0">
+<meta name="ironplc-version" content="0.258.0">
 </head>
   <body>
     
@@ -641,6 +641,10 @@
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4103.html">P4103</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4104.html">P4104</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4105.html">P4105</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4106.html">P4106</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4107.html">P4107</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4108.html">P4108</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4109.html">P4109</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6003.html">P6003</a></li>
@@ -830,6 +834,9 @@ compiling one reports <a class="reference internal" href="../problems/P9999.html
 <li><p>Functions</p></li>
 <li><p>Function Blocks</p></li>
 <li><p>Programs</p></li>
+<li><p>Methods and properties of function blocks and programs (with
+<code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, and in a program also
+<code class="docutils literal notranslate"><span class="pre">--allow-program-methods</span></code>)</p></li>
 </ul>
 <p><strong>Configuration:</strong></p>
 <ul class="simple">
@@ -844,6 +851,35 @@ compiling one reports <a class="reference internal" href="../problems/P9999.html
 <li><p>Transitions with ST conditions</p></li>
 <li><p>Actions with ST bodies</p></li>
 <li><p>Action associations with qualifiers (N, R, S, L, D, P)</p></li>
+</ul>
+</section>
+<section id="global-variable-lists">
+<h2>Global Variable Lists<a class="headerlink" href="#global-variable-lists" title="Link to this heading">¶</a></h2>
+<p>IronPLC reads a <code class="file docutils literal notranslate"><span class="pre">.TcGVL</span></code> file as a global variable list named by
+the GVL’s <code class="docutils literal notranslate"><span class="pre">Name</span></code> attribute. Code reaches a variable of the list through
+that name, such as <code class="docutils literal notranslate"><span class="pre">GVL.cLimit</span></code>. Two lists may declare variables with
+the same name.</p>
+<p>A variable initializer can use a constant of a list through the list’s
+name, alone or in a constant expression:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>PROGRAM MAIN
+VAR
+    nLimit : INT := GVL.cLimit;
+    nNext : INT := GVL.cLimit + 1;
+END_VAR
+</pre></div>
+</div>
+<p>The declaration of a GVL holds only <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> blocks. A GVL with no
+<code class="docutils literal notranslate"><span class="pre">Name</span></code> attribute, or whose declaration holds anything else, reports
+<a class="reference internal" href="../problems/P0009.html"><span class="doc">P0009</span></a>.</p>
+<p>Not yet supported:</p>
+<ul class="simple">
+<li><p>A variable of a list used in a statement, such as <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">:=</span> <span class="pre">GVL.nVar;</span></code>.</p></li>
+<li><p>A variable of a list reached by its name alone, such as <code class="docutils literal notranslate"><span class="pre">cLimit</span></code>,
+which TwinCAT accepts for a list without
+<code class="docutils literal notranslate"><span class="pre">{attribute</span> <span class="pre">'qualified_only'}</span></code>.</p></li>
+<li><p>A variable of a list that is not a constant, used as an initializer.</p></li>
+<li><p>A constant of a list used in a type, such as
+<code class="docutils literal notranslate"><span class="pre">ARRAY[0..GVL.cLimit]</span> <span class="pre">OF</span> <span class="pre">INT</span></code>.</p></li>
 </ul>
 </section>
 <section id="project-discovery">
@@ -995,6 +1031,7 @@ a package. Precompiled library files (<code class="file docutils literal notrans
 <li><a class="reference internal" href="#file-extensions">File Extensions</a></li>
 <li><a class="reference internal" href="#supported-languages">Supported Languages</a></li>
 <li><a class="reference internal" href="#supported-elements">Supported Elements</a></li>
+<li><a class="reference internal" href="#global-variable-lists">Global Variable Lists</a></li>
 <li><a class="reference internal" href="#project-discovery">Project Discovery</a><ul>
 <li><a class="reference internal" href="#solutions-with-several-plc-projects">Solutions with Several PLC Projects</a></li>
 <li><a class="reference internal" href="#directories-that-name-no-project">Directories That Name No Project</a></li>
