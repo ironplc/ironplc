@@ -16,7 +16,8 @@ use std::fmt;
 use std::str::FromStr;
 
 pub use ironplc_container::policy::{
-    BehaviorPolicy, FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
+    StringToNumNonNumeric, UnknownAlternative,
 };
 
 /// A named configuration preset that sets the IEC edition and
@@ -595,6 +596,18 @@ define_compiler_options! {
         FTrigFirstCall,
         [Rusty => NoEdge, Codesys => NoEdge, TwinCat => NoEdge],
         policy_f_trig_first_call,
+
+        "What BCD_TO_INT does when a nibble of the bit string is above 9",
+        "--policy-bcd-invalid-digit",
+        BcdInvalidDigit,
+        [],
+        policy_bcd_invalid_digit,
+
+        "What INT_TO_BCD does when the value has more digits than the bit string holds",
+        "--policy-bcd-overflow",
+        BcdOverflow,
+        [],
+        policy_bcd_overflow,
     }
 }
 

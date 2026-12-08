@@ -537,7 +537,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x0462–0x0470 | `MUX` on F64 (base 0x0460 + arity) |
 | 0x0471–0x047F | Unassigned |
 | 0x0480–0x04FF | `STRING_TO_<numeric>` under behavior policies (base 0x0480 + target × 8 + policies); see [String-to-number under behavior policies](#string-to-number-under-behavior-policies) |
-| 0x0500–0xFFFF | Unassigned |
+| 0x0500–0x051F | BCD conversions under behavior policies (base 0x0500 + conversion × 16 + width × 4 + alternative); see [BCD conversion under behavior policies](#bcd-conversion-under-behavior-policies) |
+| 0x0520–0xFFFF | Unassigned |
 
 #### Numeric and selection builtins
 
@@ -641,7 +642,7 @@ All take one argument.
 
 Float-to-integer conversions truncate toward zero and follow Rust's `as` saturating-cast semantics (see [Float-to-integer overflow](#float-to-integer-overflow)). An explicit conversion such as `REAL_TO_INT`, which IEC 61131-3 rounds half to even, is `ROUND_EVEN_F32` or `ROUND_EVEN_F64` followed by the conversion builtin; `TRUNC` is the conversion builtin alone. `CONV_*_TO_BOOL` maps zero to 0 and any non-zero value to 1.
 
-BCD conversion:
+BCD conversion (legacy):
 
 | func_id | Name | func_id | Name |
 |---------|------|---------|------|
@@ -649,6 +650,8 @@ BCD conversion:
 | 0x0392 | BCD_TO_INT_16 (WORD → UINT) | 0x0396 | INT_TO_BCD_16 (UINT → WORD) |
 | 0x0393 | BCD_TO_INT_32 (DWORD → UDINT) | 0x0397 | INT_TO_BCD_32 (UDINT → DWORD) |
 | 0x0394 | BCD_TO_INT_64 (LWORD → ULINT) | 0x0398 | INT_TO_BCD_64 (ULINT → LWORD) |
+
+These count a nibble above 9 as 0 and keep the low digits of a value that does not fit. Codegen no longer emits them (every BCD conversion is on the [policy block](#bcd-conversion-under-behavior-policies)); the VM keeps their handlers because a func_id is a permanent wire-format commitment.
 
 #### Array subscript check builtins
 
@@ -768,6 +771,25 @@ The targets, at the positions the block fixes (even positions unsigned, the odd 
 | 7 | I64 | `STRING_TO_LINT` | 0x04B8–0x04BD |
 | 8 | F32 | `STRING_TO_REAL` | 0x04C0–0x04C5 |
 | 9 | F64 | `STRING_TO_LREAL` | 0x04C8–0x04CD |
+
+#### BCD conversion under behavior policies
+
+A `BCD_TO_INT` or `INT_TO_BCD` conversion whose behavior on bad input is selected at compile time ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)) is encoded as a func_id that names the conversion, the bit-string width and the selected alternative:
+
+```text
+func_id = 0x0500 + conversion * 16 + width * 4 + alternative
+```
+
+`conversion` is 0 `BCD_TO_INT`, 1 `INT_TO_BCD`; `width` is 0 `BYTE`, 1 `WORD`, 2 `DWORD`, 3 `LWORD`. For `BCD_TO_INT`, `alternative` is the `--policy-bcd-invalid-digit` value: 0 `trap` (`V4008`), 1 `zero`, 2 `digit-value`. For `INT_TO_BCD`, it is the `--policy-bcd-overflow` value: 0 `trap` (`V4009`), 1 `low-digits`. Each width owns a stride of four, so `BCD_TO_INT` leaves one slot spare per width and `INT_TO_BCD` two. The block runs to 0x051F; `builtin::bcd::decode` recovers the conversion, width and alternative from an ID, and an ID in the block that names no conversion traps `V9007` like any other unassigned func_id. The semantics of each alternative are specified in [behavior-policies.md](behavior-policies.md#third-application-bcd-conversions).
+
+| Width | `BCD_TO_INT` trap / zero / digit-value | Stack effect | `INT_TO_BCD` trap / low-digits | Stack effect |
+|-------|----------------------------------------|--------------|--------------------------------|--------------|
+| `BYTE` | 0x0500 / 0x0501 / 0x0502 | [I32] → [I32] | 0x0510 / 0x0511 | [I64] → [I32] |
+| `WORD` | 0x0504 / 0x0505 / 0x0506 | [I32] → [I32] | 0x0514 / 0x0515 | [I64] → [I32] |
+| `DWORD` | 0x0508 / 0x0509 / 0x050A | [I32] → [I32] | 0x0518 / 0x0519 | [I64] → [I32] |
+| `LWORD` | 0x050C / 0x050D / 0x050E | [I64] → [I64] | 0x051C / 0x051D | [I64] → [I64] |
+
+`BCD_TO_INT` reads only the low `width` bits of its operand. `INT_TO_BCD` reads its operand as an unsigned 64-bit value; codegen converts a signed operand to unsigned at its own width before widening, so `INT_TO_BCD` of a `SINT` −1 encodes 255.
 
 #### MUX
 

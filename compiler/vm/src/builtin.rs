@@ -605,15 +605,28 @@ pub fn dispatch(func_id: u16, stack: &mut OperandStack) -> Result<(), Trap> {
             stack.push(Slot::from_i64(bcd::int_to_bcd_u64(a) as i64))?;
             Ok(())
         }
-        // MUX (multiplexer) for all type widths. Its IDs are a range per
-        // type, so they cannot be match arms: `mux_info` recognises them.
-        id => match opcode::builtin::mux_info(id) {
-            Some(n) if id >= opcode::builtin::MUX_F64_BASE => dispatch_mux_f64(n as usize, stack),
-            Some(n) if id >= opcode::builtin::MUX_F32_BASE => dispatch_mux_f32(n as usize, stack),
-            Some(n) if id >= opcode::builtin::MUX_I64_BASE => dispatch_mux_i64(n as usize, stack),
-            Some(n) => dispatch_mux_i32(n as usize, stack),
-            None => Err(Trap::InvalidBuiltinFunction(FunctionId::new(func_id))),
-        },
+        id => {
+            // The BCD conversions under behavior policies decode their
+            // alternative from the ID, so they are not match arms.
+            if let Some(encoding) = opcode::builtin::bcd::decode(id) {
+                return bcd::dispatch(encoding, stack);
+            }
+            // MUX (multiplexer) for all type widths. Its IDs are a range per
+            // type, so they cannot be match arms: `mux_info` recognises them.
+            match opcode::builtin::mux_info(id) {
+                Some(n) if id >= opcode::builtin::MUX_F64_BASE => {
+                    dispatch_mux_f64(n as usize, stack)
+                }
+                Some(n) if id >= opcode::builtin::MUX_F32_BASE => {
+                    dispatch_mux_f32(n as usize, stack)
+                }
+                Some(n) if id >= opcode::builtin::MUX_I64_BASE => {
+                    dispatch_mux_i64(n as usize, stack)
+                }
+                Some(n) => dispatch_mux_i32(n as usize, stack),
+                None => Err(Trap::InvalidBuiltinFunction(FunctionId::new(func_id))),
+            }
+        }
     }
 }
 

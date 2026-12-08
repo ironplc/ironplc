@@ -1,6 +1,7 @@
 //! Emits a lowered expression.
 
 use ironplc_container::opcode::builtin;
+use ironplc_container::opcode::builtin::bcd::Width;
 use ironplc_container::opcode::builtin::str_to_num::Target;
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
@@ -14,7 +15,7 @@ use super::call_args::emit_passed;
 use super::fn_call::emit_in_place;
 use super::method::{emit_method_call, method_site};
 use super::place::{resolve_load, variable_name, Load};
-use super::policy::parse_builtin;
+use super::policy::{bcd_to_int_builtin, int_to_bcd_builtin, parse_builtin};
 use super::string::str_arg_offset;
 use super::{op_type, user_function};
 use crate::compile::{CompileContext, OpWidth, Signedness, UserFunctionInfo};
@@ -460,15 +461,14 @@ pub(super) fn instruction_of(intrinsic: Intrinsic, args: usize) -> Option<Instru
         Intrinsic::MuxI64 | Intrinsic::MuxU64 => return mux(builtin::MUX_I64_BASE),
         Intrinsic::MuxF32 => return mux(builtin::MUX_F32_BASE),
         Intrinsic::MuxF64 => return mux(builtin::MUX_F64_BASE),
-        Intrinsic::BcdToIntU8 => builtin::BCD_TO_INT_8,
-        Intrinsic::BcdToIntU16 => builtin::BCD_TO_INT_16,
-        Intrinsic::BcdToIntU32 => builtin::BCD_TO_INT_32,
-        Intrinsic::BcdToIntU64 => builtin::BCD_TO_INT_64,
-        // `INT_TO_BCD` reads its input's bits as unsigned whatever its sign.
-        Intrinsic::IntToBcdI8 | Intrinsic::IntToBcdU8 => builtin::INT_TO_BCD_8,
-        Intrinsic::IntToBcdI16 | Intrinsic::IntToBcdU16 => builtin::INT_TO_BCD_16,
-        Intrinsic::IntToBcdI32 | Intrinsic::IntToBcdU32 => builtin::INT_TO_BCD_32,
-        Intrinsic::IntToBcdI64 | Intrinsic::IntToBcdU64 => builtin::INT_TO_BCD_64,
+        Intrinsic::BcdToIntU8(invalid_digit) => bcd_to_int_builtin(Width::B8, invalid_digit),
+        Intrinsic::BcdToIntU16(invalid_digit) => bcd_to_int_builtin(Width::B16, invalid_digit),
+        Intrinsic::BcdToIntU32(invalid_digit) => bcd_to_int_builtin(Width::B32, invalid_digit),
+        Intrinsic::BcdToIntU64(invalid_digit) => bcd_to_int_builtin(Width::B64, invalid_digit),
+        Intrinsic::IntToBcdU8(overflow) => int_to_bcd_builtin(Width::B8, overflow),
+        Intrinsic::IntToBcdU16(overflow) => int_to_bcd_builtin(Width::B16, overflow),
+        Intrinsic::IntToBcdU32(overflow) => int_to_bcd_builtin(Width::B32, overflow),
+        Intrinsic::IntToBcdU64(overflow) => int_to_bcd_builtin(Width::B64, overflow),
         Intrinsic::LenString | Intrinsic::LenWString => {
             return Some(Instruction::OneString(Emitter::emit_len_str))
         }

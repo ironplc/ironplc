@@ -2,9 +2,12 @@
 //! program it makes, and what it reports when a part does not lower yet.
 
 use ironplc_analyzer::CompilerOptions;
-use ironplc_container::policy::FTrigFirstCall;
+use ironplc_container::policy::{BcdInvalidDigit, BcdOverflow, FTrigFirstCall};
 use ironplc_dsl::diagnostic::Diagnostic;
-use ironplc_ir::lowered::{Declaration, FirstCall, Owner, PouId, Section, StandardFunctionBlock};
+use ironplc_ir::lowered::{
+    Callee, Declaration, DigitOverflow, ExprKind, FirstCall, Intrinsic, InvalidDigit, Owner, PouId,
+    Section, StandardFunctionBlock, StmtKind,
+};
 
 use crate::test_support::{lower_whole, lower_whole_with, options};
 use crate::PartialProgram;
@@ -372,6 +375,73 @@ END_PROGRAM
             Some(StandardFunctionBlock::FTrig(lowered)),
             "{selected:?}"
         );
+    }
+}
+
+/// The intrinsic a statement `place := intrinsic(...)` of `pou` calls: its
+/// `index`th top-level statement, lowered to one assignment of a call,
+/// possibly truncated to the place's width.
+fn assigned_intrinsic(program: &PartialProgram, pou: PouId, index: usize) -> Intrinsic {
+    let stmts = program.statement(pou, index).unwrap().unwrap();
+    let [stmt] = stmts else {
+        panic!("statement {index} is not one assignment")
+    };
+    let StmtKind::Assign { value, .. } = stmt.kind() else {
+        panic!("statement {index} is not an assignment")
+    };
+    let mut expr = value;
+    while let ExprKind::Truncate { value, .. } | ExprKind::Convert(value) = expr.kind() {
+        expr = value;
+    }
+    let ExprKind::Call {
+        callee: Callee::Intrinsic(intrinsic),
+        ..
+    } = expr.kind()
+    else {
+        panic!("statement {index} assigns no call of an intrinsic")
+    };
+    *intrinsic
+}
+
+/// REQ-LOW-lowering-073: `BCD_TO_INT` and `INT_TO_BCD` name the alternative
+/// of the BCD policy the options select, so no backend reads the option.
+#[test]
+fn into_program_when_bcd_conversion_then_intrinsic_names_selected_alternative() {
+    let source = format!(
+        "
+PROGRAM main
+  VAR b : BYTE; i : INT; w : WORD; END_VAR
+  i := BCD_TO_INT(b);
+  w := INT_TO_BCD(i);
+END_PROGRAM
+{CONFIGURATION}"
+    );
+    for (invalid_digit, decode) in [
+        (BcdInvalidDigit::Trap, InvalidDigit::Trap),
+        (BcdInvalidDigit::Zero, InvalidDigit::Zero),
+        (BcdInvalidDigit::DigitValue, InvalidDigit::DigitValue),
+    ] {
+        for (overflow, encode) in [
+            (BcdOverflow::Trap, DigitOverflow::Trap),
+            (BcdOverflow::LowDigits, DigitOverflow::LowDigits),
+        ] {
+            let options = CompilerOptions {
+                policy_bcd_invalid_digit: invalid_digit,
+                policy_bcd_overflow: overflow,
+                ..options()
+            };
+            let program = lower_whole_with(&source, &options);
+            let main = pou(&program, "main");
+
+            assert_eq!(
+                assigned_intrinsic(&program, main, 0),
+                Intrinsic::BcdToIntU8(decode)
+            );
+            assert_eq!(
+                assigned_intrinsic(&program, main, 1),
+                Intrinsic::IntToBcdU16(encode)
+            );
+        }
     }
 }
 

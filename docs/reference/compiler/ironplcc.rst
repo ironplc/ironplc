@@ -152,6 +152,23 @@ Options
    behavior policy: the dialect selects an alternative and this flag
    replaces it. See :doc:`/reference/standard-library/function-blocks/f-trig`.
 
+``--policy-bcd-invalid-digit`` *ALTERNATIVE*
+   Select what ``BCD_TO_INT`` does when a nibble of the bit string is above
+   9: ``trap`` (halt with :doc:`V4008 </reference/runtime/problems/V4008>`;
+   the default in every dialect), ``zero`` (the result is 0), or
+   ``digit-value`` (the nibble counts at its value, so ``16#1A`` is 20). A
+   behavior policy: the dialect selects an alternative and this flag
+   replaces it. See :doc:`/reference/standard-library/functions/bcd`.
+
+``--policy-bcd-overflow`` *ALTERNATIVE*
+   Select what ``INT_TO_BCD`` does when the value has more digits than the
+   bit string holds: ``trap`` (halt with
+   :doc:`V4009 </reference/runtime/problems/V4009>`; the default in every
+   dialect) or ``low-digits`` (keep the digits that fit, so 123 to a
+   ``BYTE`` is ``16#23``). A behavior policy: the dialect selects an
+   alternative and this flag replaces it. See
+   :doc:`/reference/standard-library/functions/bcd`.
+
 Examples
 ========
 

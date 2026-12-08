@@ -290,7 +290,13 @@ declare_builtins! {
     /// Zero-extend unsigned 32-bit integer to 64-bit integer.
     CONV_U32_TO_I64 = 0x0390, args 1;
 
-    // --- BCD conversion opcodes ---
+    // --- BCD conversion opcodes, before behavior policies ---
+    //
+    // Codegen no longer emits these: it emits the `bcd` block's rows, which
+    // carry the policy alternative. The VM still runs them, under the
+    // alternatives they always had (a nibble above 9 counts as 0, a value
+    // with too many digits keeps its low digits), so a container compiled
+    // before the block existed runs as it did.
 
     /// BCD_TO_INT for 8-bit (BYTE → USINT): decode 2 BCD digits.
     BCD_TO_INT_8 = 0x0391, args 1;
@@ -581,6 +587,85 @@ declare_builtins! {
     CONV_STR_TO_F64_IGNORE_SURROUNDING_TRAP = 0x04CC, args 1;
     /// As [`CONV_STR_TO_F64_IGNORE_SURROUNDING_TRAP`], but a failure yields 0.0.
     CONV_STR_TO_F64_IGNORE_SURROUNDING_ZERO = 0x04CD, args 1;
+
+    // =========================================================================
+    // BCD conversions under behavior policies (ADR-0049)
+    //
+    // One row per (conversion, width, alternative), laid out in the block
+    // `bcd` describes so the VM can decode them from the ID. BCD_TO_INT pops
+    // the bit string (an I32 slot up to 32 bits, an I64 slot for 64) and
+    // pushes its value in the same slot width. INT_TO_BCD pops the value as an
+    // I64 slot, read as unsigned, and pushes the bit string (an I32 slot up to
+    // 32 bits, an I64 slot for 64).
+    // =========================================================================
+
+    /// Decode a BYTE of 2 BCD digits; a nibble above 9 traps `V4008`
+    /// (`trap`).
+    BCD_TO_INT_8_TRAP = 0x0500, args 1;
+    /// As [`BCD_TO_INT_8_TRAP`], but a bit string with a nibble above 9
+    /// converts to 0 (`zero`).
+    BCD_TO_INT_8_ZERO = 0x0501, args 1;
+    /// As [`BCD_TO_INT_8_TRAP`], but a nibble above 9 counts at its value
+    /// (`digit-value`).
+    BCD_TO_INT_8_DIGIT_VALUE = 0x0502, args 1;
+
+    /// Decode a WORD of 4 BCD digits; a nibble above 9 traps `V4008`
+    /// (`trap`).
+    BCD_TO_INT_16_TRAP = 0x0504, args 1;
+    /// As [`BCD_TO_INT_16_TRAP`], but a bit string with a nibble above 9
+    /// converts to 0 (`zero`).
+    BCD_TO_INT_16_ZERO = 0x0505, args 1;
+    /// As [`BCD_TO_INT_16_TRAP`], but a nibble above 9 counts at its value
+    /// (`digit-value`).
+    BCD_TO_INT_16_DIGIT_VALUE = 0x0506, args 1;
+
+    /// Decode a DWORD of 8 BCD digits; a nibble above 9 traps `V4008`
+    /// (`trap`).
+    BCD_TO_INT_32_TRAP = 0x0508, args 1;
+    /// As [`BCD_TO_INT_32_TRAP`], but a bit string with a nibble above 9
+    /// converts to 0 (`zero`).
+    BCD_TO_INT_32_ZERO = 0x0509, args 1;
+    /// As [`BCD_TO_INT_32_TRAP`], but a nibble above 9 counts at its value
+    /// (`digit-value`).
+    BCD_TO_INT_32_DIGIT_VALUE = 0x050A, args 1;
+
+    /// Decode a LWORD of 16 BCD digits; a nibble above 9 traps `V4008`
+    /// (`trap`).
+    BCD_TO_INT_64_TRAP = 0x050C, args 1;
+    /// As [`BCD_TO_INT_64_TRAP`], but a bit string with a nibble above 9
+    /// converts to 0 (`zero`).
+    BCD_TO_INT_64_ZERO = 0x050D, args 1;
+    /// As [`BCD_TO_INT_64_TRAP`], but a nibble above 9 counts at its value
+    /// (`digit-value`).
+    BCD_TO_INT_64_DIGIT_VALUE = 0x050E, args 1;
+
+    /// Encode a value as a BYTE of 2 BCD digits; a value with more digits
+    /// traps `V4009` (`trap`).
+    INT_TO_BCD_8_TRAP = 0x0510, args 1;
+    /// As [`INT_TO_BCD_8_TRAP`], but only the low 2 digits are kept
+    /// (`low-digits`).
+    INT_TO_BCD_8_LOW_DIGITS = 0x0511, args 1;
+
+    /// Encode a value as a WORD of 4 BCD digits; a value with more digits
+    /// traps `V4009` (`trap`).
+    INT_TO_BCD_16_TRAP = 0x0514, args 1;
+    /// As [`INT_TO_BCD_16_TRAP`], but only the low 4 digits are kept
+    /// (`low-digits`).
+    INT_TO_BCD_16_LOW_DIGITS = 0x0515, args 1;
+
+    /// Encode a value as a DWORD of 8 BCD digits; a value with more digits
+    /// traps `V4009` (`trap`).
+    INT_TO_BCD_32_TRAP = 0x0518, args 1;
+    /// As [`INT_TO_BCD_32_TRAP`], but only the low 8 digits are kept
+    /// (`low-digits`).
+    INT_TO_BCD_32_LOW_DIGITS = 0x0519, args 1;
+
+    /// Encode a value as a LWORD of 16 BCD digits; a value with more digits
+    /// traps `V4009` (`trap`).
+    INT_TO_BCD_64_TRAP = 0x051C, args 1;
+    /// As [`INT_TO_BCD_64_TRAP`], but only the low 16 digits are kept
+    /// (`low-digits`).
+    INT_TO_BCD_64_LOW_DIGITS = 0x051D, args 1;
 }
 
 /// The `STRING_TO_<numeric>` func_id block (ADR-0049).
@@ -600,6 +685,27 @@ declare_builtins! {
 /// The named rows in [`declare_builtins!`] are the pinned encoding; the
 /// arithmetic here must agree with them, and a test checks that it does.
 pub mod str_to_num;
+
+/// The BCD conversion func_id block (ADR-0049).
+///
+/// A conversion's func_id names which way it goes, the width of its bit
+/// string, and the alternative of the policy that governs that way:
+///
+/// ```text
+/// func_id = BASE + conversion * CONVERSION_STRIDE + width * WIDTH_STRIDE + alternative
+/// ```
+///
+/// `BCD_TO_INT` is conversion 0, under [`BcdInvalidDigit`]; `INT_TO_BCD` is
+/// conversion 1, under [`BcdOverflow`]. Each width owns a stride of four IDs,
+/// room for a further alternative of either policy. Only the IDs that name
+/// an alternative decode; the rest are unknown builtins and trap `V9007`.
+///
+/// The named rows in [`declare_builtins!`] are the pinned encoding; the
+/// arithmetic here must agree with them, and a test checks that it does.
+///
+/// [`BcdInvalidDigit`]: crate::policy::BcdInvalidDigit
+/// [`BcdOverflow`]: crate::policy::BcdOverflow
+pub mod bcd;
 
 // =========================================================================
 // MUX (multiplexer) range-based opcodes
