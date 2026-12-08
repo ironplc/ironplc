@@ -128,9 +128,13 @@ The section takes no qualifier such as :code:`CONSTANT` or :code:`RETAIN`.
 
 Enable with ``--allow-var-inst`` on the command line.
 
-IronPLC checks a :code:`VAR_INST` section but cannot run it yet: a program
-that uses a function block with such a method is reported as
-:doc:`P9999 </reference/compiler/problems/P9999>`.
+A :code:`VAR_INST` variable of a function block, array or structure type
+cannot run yet, as a method cannot use a variable of its block of such a type
+either: the statement that uses it is reported as
+:doc:`P9999 </reference/compiler/problems/P9999>`. A :code:`VAR_INST`
+variable of a :code:`STRING` type compiles, but the program stops with a
+runtime error when the method uses it, as with a :code:`STRING` variable of
+the block.
 
 Global Variables
 ----------------

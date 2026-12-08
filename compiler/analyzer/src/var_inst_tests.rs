@@ -1,7 +1,8 @@
 //! What analysis says about a method's `VAR_INST` variables. The expected
 //! outcomes are those of TwinCAT XAE 3.1.4024.66.
 
-use ironplc_dsl::core::FileId;
+use ironplc_dsl::common::TypeName;
+use ironplc_dsl::core::{FileId, Id};
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use rstest::rstest;
 
@@ -65,4 +66,32 @@ fn analyze_when_var_inst_named_outside_its_method_then_diagnostic(
     #[case] code: &str,
 ) {
     assert_codes(&source(block, members, body), &[code]);
+}
+
+/// The block's instance holds the variable under a name no program can
+/// spell, apart from the fields member access searches.
+#[test]
+fn analyze_when_var_inst_then_recorded_as_method_field() {
+    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let library = ironplc_parser::parse_program(&source("", "", ""), &FileId::default(), &options)
+        .expect("parses");
+    let (_, context) = analyze(&[&library], &options).expect("analyzes");
+    let types = context.types();
+    let block = types.id_of(&TypeName::from("FB")).expect("block");
+
+    let names: Vec<String> = types
+        .method_fields(block)
+        .iter()
+        .map(|held| held.field.name.to_string())
+        .collect();
+
+    assert_eq!(names, ["FB.Advance.nStage", "FB.Advance.tonTimeout"]);
+    assert!(types.block_field(block, &Id::from("nStage")).is_none());
+}
+
+#[test]
+fn analyze_when_instance_initializer_names_var_inst_then_diagnostic() {
+    let source = source("", "", "").replace("fb : FB;", "fb : FB := (nStage := 3);");
+
+    assert_codes(&source, &["P4109"]);
 }

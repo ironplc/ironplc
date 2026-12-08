@@ -36,9 +36,12 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use ironplc_analyzer::method_field_name;
 use ironplc_container::policy::FTrigFirstCall;
 use ironplc_dsl::common::TypeName;
-use ironplc_dsl::common::{FunctionBlockBodyKind, LibraryElementKind, VarDecl, VariableType};
+use ironplc_dsl::common::{
+    FunctionBlockBodyKind, FunctionBlockDeclaration, LibraryElementKind, VarDecl, VariableType,
+};
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::StmtKind;
@@ -560,6 +563,11 @@ impl<'a> Lowering<'a> {
             };
             declared.push(declaration);
         }
+        // The fields that hold its methods' `VAR_INST` are the instance's,
+        // though the block's body names none of them.
+        if let Body::FunctionBlock(block) = body {
+            declared.extend(self.method_field_declarations(&frame, block));
+        }
         match body {
             Body::Function(_) | Body::Method { .. } => {
                 self.signature_pou(body, &body_name(body).span())?;
@@ -567,6 +575,34 @@ impl<'a> Lowering<'a> {
             Body::Program(_) | Body::FunctionBlock(_) => {}
         }
         Ok((frame, declared))
+    }
+
+    /// A declaration for each field of the instance of `frame`, the frame of
+    /// the body of `block`, that holds a `VAR_INST` of one of its methods.
+    fn method_field_declarations(
+        &self,
+        frame: &BodyFrame,
+        block: &FunctionBlockDeclaration,
+    ) -> Vec<Declaration> {
+        let Some(instance) = frame.instance.as_ref() else {
+            return Vec::new();
+        };
+        let mut declared = Vec::new();
+        for method in &block.methods {
+            for decl in &method.variables {
+                if decl.var_type != VariableType::VarInst {
+                    continue;
+                }
+                let field = decl.identifier.symbolic_id().and_then(|name| {
+                    let field = method_field_name(&block.name.id, &method.name, name);
+                    self.field_named(&instance.root, &field)
+                });
+                if let Some((field, _)) = field {
+                    declared.push(Declaration::Field(field));
+                }
+            }
+        }
+        declared
     }
 
     /// Lowers each top-level statement of `body`, whose frame is `frame`,
@@ -653,17 +689,15 @@ fn declarations<'a>(body: Body<'a>) -> &'a [VarDecl] {
 /// variable.
 fn is_own_variable(body: Body<'_>, decl: &VarDecl) -> bool {
     match (body, &decl.var_type) {
-        (_, VariableType::Access) => false,
+        // A method's `VAR_INST` is a field of the instance.
+        (_, VariableType::Access | VariableType::VarInst) => false,
         (
             Body::Program(_) | Body::FunctionBlock(_),
             VariableType::Var | VariableType::Input | VariableType::Output | VariableType::InOut,
         ) => false,
         (
             Body::Program(_) | Body::FunctionBlock(_),
-            VariableType::VarTemp
-            | VariableType::VarInst
-            | VariableType::External
-            | VariableType::Global,
+            VariableType::VarTemp | VariableType::External | VariableType::Global,
         ) => true,
         (
             Body::Function(_) | Body::Method { .. },
@@ -672,10 +706,6 @@ fn is_own_variable(body: Body<'_>, decl: &VarDecl) -> bool {
             | VariableType::Output
             | VariableType::InOut
             | VariableType::VarTemp
-            // Not lowered yet (`declared` gives it no section), so a method
-            // that declares one is reported instead of treating it as a
-            // local, which would start again on every call.
-            | VariableType::VarInst
             | VariableType::External
             | VariableType::Global,
         ) => true,

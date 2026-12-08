@@ -25,7 +25,7 @@ use super::value::{Field, Value};
 use crate::initializer_walk::{listing, Listing};
 use crate::intermediates::string;
 use crate::semantic_type::{FunctionBlockVarType, SemanticType};
-use crate::type_environment::TypeEnvironment;
+use crate::type_environment::{method_field_name, TypeEnvironment};
 
 /// The type of a place: what it is, and the id of the type when it has
 /// one, which is where a declared default is found.
@@ -43,7 +43,8 @@ pub(super) struct Place {
 struct Declarations {
     /// The `TYPE` declaration that declares each named type.
     types: HashMap<TypeId, DataTypeDeclarationKind>,
-    /// The variables of each function block, by the block's type id.
+    /// The variables of each function block, and the `VAR_INST` variables of
+    /// its methods ([`held_variables`]), by the block's type id.
     blocks: HashMap<TypeId, Vec<VarDecl>>,
 }
 
@@ -67,7 +68,7 @@ impl Declarations {
                         declarations
                             .blocks
                             .entry(id)
-                            .or_insert_with(|| block.variables.clone());
+                            .or_insert_with(|| held_variables(block));
                     }
                 }
                 _ => {}
@@ -835,13 +836,35 @@ impl Place {
     }
 }
 
+/// The declarations of `block`, then the `VAR_INST` variables of its methods,
+/// each under the name of the field that holds it.
+fn held_variables(block: &FunctionBlockDeclaration) -> Vec<VarDecl> {
+    let mut variables = block.variables.clone();
+    for method in &block.methods {
+        for decl in &method.variables {
+            if decl.var_type != VariableType::VarInst {
+                continue;
+            }
+            if let Some(name) = decl.identifier.symbolic_id() {
+                let field = method_field_name(&block.name.id, &method.name, name);
+                variables.push(VarDecl {
+                    identifier: VariableIdentifier::Symbol(field),
+                    ..decl.clone()
+                });
+            }
+        }
+    }
+    variables
+}
+
 /// The variables of a function block that an instance holds: its inputs,
-/// outputs and internal variables, in declaration order.
+/// outputs and internal variables, and its methods' `VAR_INST` variables, in
+/// that declaration order.
 fn instance_variables(variables: &[VarDecl]) -> impl Iterator<Item = &VarDecl> {
     variables.iter().filter(|variable| {
         matches!(
             variable.var_type,
-            VariableType::Input | VariableType::Output | VariableType::Var
+            VariableType::Input | VariableType::Output | VariableType::Var | VariableType::VarInst
         )
     })
 }

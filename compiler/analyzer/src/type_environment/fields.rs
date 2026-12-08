@@ -23,7 +23,7 @@
 //! built follows the base recorded here.
 
 use ironplc_dsl::common::{AddressAssignment, DeclarationQualifier, TypeName};
-use ironplc_dsl::core::Id;
+use ironplc_dsl::core::{Id, Located};
 use ironplc_dsl::type_id::TypeId;
 
 use super::methods::MethodSignature;
@@ -51,11 +51,34 @@ pub struct BlockField {
     pub address: Option<AddressAssignment>,
 }
 
+/// A `VAR_INST` variable of a method of a function block: a field every
+/// instance of the block holds, which only that method can name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MethodField {
+    /// The method that declares the variable.
+    pub method: Id,
+    /// The variable's name, as the method declares it.
+    pub variable: Id,
+    /// The field of the instance, named [`method_field_name`].
+    pub field: BlockField,
+}
+
+/// The name of the field that holds the `VAR_INST` variable `variable` of the
+/// method `method` of the function block `block`. No identifier can spell
+/// it, so no name in a program reaches the field. It names the block too, so
+/// that a method and the one overriding it have different fields.
+pub fn method_field_name(block: &Id, method: &Id, variable: &Id) -> Id {
+    Id::from(&format!("{block}.{method}.{variable}")).with_position(variable.span())
+}
+
 /// What the environment records about a function block.
 #[derive(Debug)]
 pub(super) struct BlockRecord {
     /// The fields the block declares, in the order it declares them.
     fields: Vec<BlockField>,
+    /// The `VAR_INST` variables of the methods the block declares. They are
+    /// kept apart from `fields`, which member access searches.
+    method_fields: Vec<MethodField>,
     /// The signatures of the properties the block declares, in the order it
     /// declares them. A selection on an instance may name one as it names a
     /// field; property access is not implemented.
@@ -128,11 +151,26 @@ impl TypeEnvironment {
             block,
             BlockRecord {
                 fields,
+                method_fields: Vec::new(),
                 properties,
                 methods,
                 base,
             },
         );
+    }
+
+    /// Records the `VAR_INST` variables of the methods of the function block
+    /// `block`, which [`Self::record_block`] recorded. Like the block, they
+    /// are recorded once, and not on a standard block.
+    pub(crate) fn record_method_fields(&mut self, block: TypeId, fields: Vec<MethodField>) {
+        if !self.is_declared_block(block) {
+            return;
+        }
+        if let Some(record) = self.blocks.get_mut(&block) {
+            if record.method_fields.is_empty() {
+                record.method_fields = fields;
+            }
+        }
     }
 
     /// Records the fields of the standard function block `name`, each of
@@ -164,6 +202,14 @@ impl TypeEnvironment {
     /// fields are recorded.
     pub fn block_fields(&self, block: TypeId) -> Option<&[BlockField]> {
         Some(&self.block_record(block)?.fields)
+    }
+
+    /// The `VAR_INST` variables of the methods the function block `block`
+    /// declares, method by method in declaration order; not those of the
+    /// methods it inherits. Empty when `block` is not a recorded block.
+    pub fn method_fields(&self, block: TypeId) -> &[MethodField] {
+        self.block_record(block)
+            .map_or(&[], |record| record.method_fields.as_slice())
     }
 
     /// The field `name` of an instance of the function block `block`: one

@@ -13,7 +13,8 @@
 //!   is `v^` (REQ-LOW-lowering-033, REQ-LOW-lowering-092);
 //! * a method has the variables a function has, and reaches the fields of
 //!   its function block through its instance parameter, as the block's body
-//!   does;
+//!   does. A method's `VAR_INST` is such a field too, which only that method
+//!   names;
 //! * a global is a variable of its own, and a `VAR_EXTERNAL` names the
 //!   global it refers to rather than a variable of its own
 //!   (REQ-LOW-lowering-022).
@@ -22,6 +23,7 @@
 //! of one name in different scopes are different variables
 //! (REQ-LOW-lowering-020).
 
+use ironplc_analyzer::method_field_name;
 use ironplc_analyzer::symbol_environment::{
     DeclRef, Resolution, ScopeKind, ScopePath, SymbolInfo, SymbolKind,
 };
@@ -354,6 +356,10 @@ impl<'a> Lowering<'a> {
             let root = instance.root.clone();
             return self.field_of(root, &decl.name, span);
         }
+        // A method's `VAR_INST` is a field of the instance it works on.
+        if info.variable_type == Some(VariableType::VarInst) {
+            return self.method_field(frame, &decl, span);
+        }
         if decl.scope != frame.scope {
             // A field a function block inherits through `EXTENDS` is not
             // lowered yet.
@@ -375,6 +381,24 @@ impl<'a> Lowering<'a> {
             return Ok(self.program.deref(parameter, span)?);
         }
         self.declared_variable(decl, info, owner, false, span)
+    }
+
+    /// The field that holds the `VAR_INST` variable `decl` declares, in the
+    /// instance the method of `frame` works on.
+    fn method_field(
+        &mut self,
+        frame: &BodyFrame,
+        decl: &DeclRef,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
+        let (Some(instance), ScopeKind::Named(path)) = (&frame.instance, &decl.scope) else {
+            return Err(Unlowered::NotYet);
+        };
+        let [block, method] = path.segments() else {
+            return Err(Unlowered::NotYet);
+        };
+        let field = method_field_name(block, method, &decl.name);
+        self.field_of(instance.root.clone(), &field, span)
     }
 
     /// The variable of the global `name`, declared in global scope. A
@@ -505,7 +529,8 @@ impl<'a> Lowering<'a> {
 /// owns is a global, a compiler-provided one included, which records no
 /// section. A function's or method's result is an output, as the debug
 /// section shows it. `None` for a declaration that is no variable lowering
-/// expresses yet, a `VAR_ACCESS` or a `VAR_INST`.
+/// expresses as one: a `VAR_ACCESS`, which it does not express yet, and a
+/// `VAR_INST`, which is a field of an instance.
 fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
     let section = if owner == Owner::Global {
         Section::Global

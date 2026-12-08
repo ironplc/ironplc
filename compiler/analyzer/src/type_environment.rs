@@ -24,7 +24,7 @@ mod interfaces;
 mod methods;
 mod properties;
 mod same_type;
-pub use fields::BlockField;
+pub use fields::{method_field_name, BlockField, MethodField};
 pub(crate) use methods::{MethodParameter, MethodResult, MethodSignature};
 pub(crate) use properties::PropertySignature;
 

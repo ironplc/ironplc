@@ -40,7 +40,7 @@ use ironplc_dsl::type_id::TypeId;
 
 use crate::intermediates::{array, enumeration, string, subrange, TypeResolution};
 use crate::semantic_type::FunctionBlockVarType;
-use crate::type_environment::{BlockField, TypeEnvironment};
+use crate::type_environment::{method_field_name, BlockField, MethodField, TypeEnvironment};
 
 pub fn apply(
     lib: Library,
@@ -158,6 +158,34 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
     })
 }
 
+/// The fields of a function block's instance that hold the `VAR_INST`
+/// variables of its methods.
+fn method_fields(block: &FunctionBlockDeclaration) -> Vec<MethodField> {
+    let variables = block.methods.iter().flat_map(|method| {
+        method
+            .variables
+            .iter()
+            .filter(|decl| decl.var_type == VariableType::VarInst)
+            .map(move |decl| (method, decl))
+    });
+    variables
+        .filter_map(|(method, decl)| {
+            let variable = decl.identifier.symbolic_id()?;
+            Some(MethodField {
+                method: method.name.clone(),
+                variable: variable.clone(),
+                field: BlockField {
+                    name: method_field_name(&block.name.id, &method.name, variable),
+                    var_type: FunctionBlockVarType::Internal,
+                    field_type: decl.type_id,
+                    qualifier: decl.qualifier.clone(),
+                    address: None,
+                },
+            })
+        })
+        .collect()
+}
+
 impl Fold<Diagnostic> for DeclTypeResolver<'_> {
     fn fold_var_decl(&mut self, node: VarDecl) -> Result<VarDecl, Diagnostic> {
         let name = match node.identifier.symbolic_id() {
@@ -215,8 +243,11 @@ impl Fold<Diagnostic> for DeclTypeResolver<'_> {
                 .iter()
                 .map(|method| self.type_environment.method_signature(method))
                 .collect();
+            let method_fields = method_fields(&node);
             self.type_environment
                 .record_block(function_block, fields, properties, methods, base);
+            self.type_environment
+                .record_method_fields(function_block, method_fields);
         }
         Ok(node)
     }
