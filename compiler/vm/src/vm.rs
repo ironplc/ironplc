@@ -1585,24 +1585,6 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                             .copy_from_slice(&bytes[..cur_len as usize]);
                         stack.push(Slot::from_i32(buf_idx as i32))?;
                     }
-                    opcode::builtin::CONV_STR_TO_I32 => {
-                        let data_offset = stack.pop()?.as_i32() as usize;
-                        let bytes = string_ops::narrow_str_bytes(data_region, data_offset)?;
-                        let result = core::str::from_utf8(bytes)
-                            .ok()
-                            .and_then(|s| s.trim().parse::<i32>().ok())
-                            .unwrap_or(0);
-                        stack.push(Slot::from_i32(result))?;
-                    }
-                    opcode::builtin::CONV_STR_TO_F32 => {
-                        let data_offset = stack.pop()?.as_i32() as usize;
-                        let bytes = string_ops::narrow_str_bytes(data_region, data_offset)?;
-                        let result = core::str::from_utf8(bytes)
-                            .ok()
-                            .and_then(|s| s.trim().parse::<f32>().ok())
-                            .unwrap_or(0.0);
-                        stack.push(Slot::from_f32(result))?;
-                    }
                     opcode::builtin::CMP_STR => {
                         let right_offset = stack.pop()?.as_i32() as usize;
                         let left_offset = stack.pop()?.as_i32() as usize;

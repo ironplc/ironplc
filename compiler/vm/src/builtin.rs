@@ -564,50 +564,9 @@ pub fn dispatch(func_id: u16, stack: &mut OperandStack) -> Result<(), Trap> {
             stack.push(Slot::from_i32(if a != 0 { 1 } else { 0 }))?;
             Ok(())
         }
-        // --- BCD conversion opcodes ---
-        opcode::builtin::BCD_TO_INT_8 => {
-            let a = stack.pop()?.as_i32() as u8;
-            stack.push(Slot::from_i32(bcd::bcd_to_int_u8(a) as i32))?;
-            Ok(())
-        }
-        opcode::builtin::BCD_TO_INT_16 => {
-            let a = stack.pop()?.as_i32() as u16;
-            stack.push(Slot::from_i32(bcd::bcd_to_int_u16(a) as i32))?;
-            Ok(())
-        }
-        opcode::builtin::BCD_TO_INT_32 => {
-            let a = stack.pop()?.as_i32() as u32;
-            stack.push(Slot::from_i32(bcd::bcd_to_int_u32(a) as i32))?;
-            Ok(())
-        }
-        opcode::builtin::BCD_TO_INT_64 => {
-            let a = stack.pop()?.as_i64() as u64;
-            stack.push(Slot::from_i64(bcd::bcd_to_int_u64(a) as i64))?;
-            Ok(())
-        }
-        opcode::builtin::INT_TO_BCD_8 => {
-            let a = stack.pop()?.as_i32() as u8;
-            stack.push(Slot::from_i32(bcd::int_to_bcd_u8(a) as i32))?;
-            Ok(())
-        }
-        opcode::builtin::INT_TO_BCD_16 => {
-            let a = stack.pop()?.as_i32() as u16;
-            stack.push(Slot::from_i32(bcd::int_to_bcd_u16(a) as i32))?;
-            Ok(())
-        }
-        opcode::builtin::INT_TO_BCD_32 => {
-            let a = stack.pop()?.as_i32() as u32;
-            stack.push(Slot::from_i32(bcd::int_to_bcd_u32(a) as i32))?;
-            Ok(())
-        }
-        opcode::builtin::INT_TO_BCD_64 => {
-            let a = stack.pop()?.as_i64() as u64;
-            stack.push(Slot::from_i64(bcd::int_to_bcd_u64(a) as i64))?;
-            Ok(())
-        }
         id => {
-            // The BCD conversions under behavior policies decode their
-            // alternative from the ID, so they are not match arms.
+            // The BCD conversions decode their alternative from the ID, so
+            // they are not match arms.
             if let Some(encoding) = opcode::builtin::bcd::decode(id) {
                 return bcd::dispatch(encoding, stack);
             }

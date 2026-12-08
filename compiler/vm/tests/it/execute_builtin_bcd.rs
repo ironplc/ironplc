@@ -6,7 +6,7 @@
 //! under every alternative, so the semantics are independent of the
 //! compiler; codegen's `end_to_end_bcd` covers them from source. The rest is
 //! what only hand-assembled bytecode reaches: an ID inside the block that
-//! names no conversion, and the func_ids from before the policies.
+//! names no conversion, and the retired func_ids from before the policies.
 
 use ironplc_container::builtin::bcd::{self, Conversion, Width};
 use ironplc_container::opcode;
@@ -188,41 +188,19 @@ fn vm_spec_req_bp_015_int_to_bcd_when_too_many_digits_then_alternative(
     );
 }
 
-/// REQ-BP-vm-016 (first half): an ID inside the block that names no
-/// conversion is an unknown builtin like any other unassigned ID (ADR-0049
-/// rule 6).
+/// REQ-BP-vm-016: an ID inside the block that names no conversion is an
+/// unknown builtin like any other unassigned ID (ADR-0049 rule 6), and so is
+/// a func_id from before the policies, which format version 5 retired.
 #[spec_test(REQ_BP_vm_016)]
 #[rstest]
 #[case::decode_spare(0x0503)]
 #[case::encode_spare(0x0512)]
 #[case::last_in_block(0x051F)]
-fn execute_when_id_in_bcd_block_names_no_conversion_then_v9007(#[case] func_id: u16) {
+#[case::retired_first(0x0391)]
+#[case::retired_last(0x0398)]
+fn execute_when_id_names_no_bcd_conversion_then_v9007(#[case] func_id: u16) {
     assert_eq!(
         run(func_id, 0x25, true, true),
         Err(Trap::InvalidBuiltinFunction(FunctionId::new(func_id)))
     );
-}
-
-/// REQ-BP-vm-016 (second half): the func_ids from before the policies run as
-/// they did, so a container compiled before the block runs unchanged: a
-/// nibble above 9 counts as 0, and a value with too many digits keeps its
-/// low digits.
-#[spec_test(REQ_BP_vm_016)]
-#[rstest]
-#[case::decode_byte_valid(opcode::builtin::BCD_TO_INT_8, 0x25, false, 25)]
-#[case::decode_byte_invalid_nibble(opcode::builtin::BCD_TO_INT_8, 0x1A, false, 10)]
-#[case::decode_word_invalid_nibble(opcode::builtin::BCD_TO_INT_16, 0x0F69, false, 69)]
-#[case::decode_dword_invalid_nibble(opcode::builtin::BCD_TO_INT_32, 0xA000_0001, false, 1)]
-#[case::decode_lword_invalid_nibble(opcode::builtin::BCD_TO_INT_64, 0xB, true, 0)]
-#[case::encode_byte(opcode::builtin::INT_TO_BCD_8, 123, false, 0x23)]
-#[case::encode_word(opcode::builtin::INT_TO_BCD_16, 12_345, false, 0x2345)]
-#[case::encode_dword(opcode::builtin::INT_TO_BCD_32, 123_456_789, false, 0x2345_6789)]
-#[case::encode_lword(opcode::builtin::INT_TO_BCD_64, 12_345, true, 0x1_2345)]
-fn execute_when_bcd_func_id_from_before_policies_then_runs_as_before(
-    #[case] func_id: u16,
-    #[case] operand: u64,
-    #[case] wide: bool,
-    #[case] expected: u64,
-) {
-    assert_eq!(run(func_id, operand, wide, wide), Ok(expected));
 }

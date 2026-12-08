@@ -114,7 +114,7 @@ The full op-class table (63 of 64 slots used; 0x3F free):
 
 ### Migration status
 
-The encoding migration is complete: every opcode in `opcode.rs` is derived via `encode_opcode(OP_CLASS_*, type_tag)` and matches the byte values in this document. The container `FORMAT_VERSION` is **4**. Tests in `wire_format.rs` assert specific hex bytes to guard against accidental renumbering — any change to an opcode byte requires updating the corresponding test bytes and bumping `FORMAT_VERSION`.
+The encoding migration is complete: every opcode in `opcode.rs` is derived via `encode_opcode(OP_CLASS_*, type_tag)` and matches the byte values in this document. The container `FORMAT_VERSION` is **5**. Tests in `wire_format.rs` assert specific hex bytes to guard against accidental renumbering — any change to an opcode byte, and any change to what a builtin func_id does (retiring one included), requires updating the corresponding test bytes and bumping `FORMAT_VERSION`. A func_id keeps its meaning only within a format version: the VM keeps no handler for a func_id that codegen no longer emits, because the reader rejects every container of an older version.
 
 ## Type System
 
@@ -527,7 +527,7 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | Range | Category |
 |-------|----------|
 | 0x0000–0x033F | Unassigned |
-| 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, BCD, and string-conversion builtins |
+| 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, and string-conversion builtins |
 | 0x03A9–0x03AB | Array subscript checks |
 | 0x03AC–0x03AD | Real rounding, half to even |
 | 0x03AE–0x03FF | Unassigned |
@@ -642,16 +642,7 @@ All take one argument.
 
 Float-to-integer conversions truncate toward zero and follow Rust's `as` saturating-cast semantics (see [Float-to-integer overflow](#float-to-integer-overflow)). An explicit conversion such as `REAL_TO_INT`, which IEC 61131-3 rounds half to even, is `ROUND_EVEN_F32` or `ROUND_EVEN_F64` followed by the conversion builtin; `TRUNC` is the conversion builtin alone. `CONV_*_TO_BOOL` maps zero to 0 and any non-zero value to 1.
 
-BCD conversion (legacy):
-
-| func_id | Name | func_id | Name |
-|---------|------|---------|------|
-| 0x0391 | BCD_TO_INT_8 (BYTE → USINT) | 0x0395 | INT_TO_BCD_8 (USINT → BYTE) |
-| 0x0392 | BCD_TO_INT_16 (WORD → UINT) | 0x0396 | INT_TO_BCD_16 (UINT → WORD) |
-| 0x0393 | BCD_TO_INT_32 (DWORD → UDINT) | 0x0397 | INT_TO_BCD_32 (UDINT → DWORD) |
-| 0x0394 | BCD_TO_INT_64 (LWORD → ULINT) | 0x0398 | INT_TO_BCD_64 (ULINT → LWORD) |
-
-These count a nibble above 9 as 0 and keep the low digits of a value that does not fit. Codegen no longer emits them (every BCD conversion is on the [policy block](#bcd-conversion-under-behavior-policies)); the VM keeps their handlers because a func_id is a permanent wire-format commitment.
+Format version 5 retired the BCD conversions from before behavior policies, `0x0391`–`0x0398`, which counted a nibble above 9 as 0 and kept the low digits of a value that did not fit. Every BCD conversion is now on the [policy block](#bcd-conversion-under-behavior-policies); the retired IDs are unassigned and are not reused.
 
 #### Array subscript check builtins
 
@@ -671,16 +662,14 @@ These are dispatched inline in the VM main loop rather than through the shared b
 |---------|------|------|--------------|-------------|
 | 0x039D | CONV_I32_TO_STR | 1 | [I32] → [buf_idx] | Signed decimal to string |
 | 0x039E | CONV_U32_TO_STR | 1 | [I32] → [buf_idx] | Unsigned decimal to string |
-| 0x039F | CONV_STR_TO_I32 | 1 | [data_offset] → [I32] | Parse decimal; 0 on failure |
 | 0x03A0 | CONV_F32_TO_STR | 1 | [F32] → [buf_idx] | Float to decimal string |
-| 0x03A1 | CONV_STR_TO_F32 | 1 | [data_offset] → [F32] | Parse decimal; 0.0 on failure |
 | 0x03A2 | CMP_STR | 2 | [data_offset, data_offset] → [I32] | Three-way compare by code unit; −1 / 0 / +1 |
 
 `CMP_STR` is how the compiler lowers `=`, `<>`, `<`, `<=`, `>`, `>=` on strings: emit `CMP_STR`, then compare its result to 0 with the ordinary integer comparison opcodes.
 
 The first code unit that differs decides the order, and a string that is a prefix of the other is less. A `WSTRING` code unit is compared as a number, not by its little-endian bytes, so `"$0100"` is greater than `"$00FF"`.
 
-`CONV_STR_TO_I32` and `CONV_STR_TO_F32` trim whitespace, accept Rust's decimal syntax, and yield 0 or 0.0 on failure. Codegen no longer emits either (every `STRING_TO_<numeric>` target is on the policy block below); the VM keeps their handlers because a func_id is a permanent wire-format commitment.
+Format version 5 retired `CONV_STR_TO_I32` (`0x039F`) and `CONV_STR_TO_F32` (`0x03A1`), which trimmed whitespace, accepted Rust's decimal syntax, and yielded 0 or 0.0 on failure. Every `STRING_TO_<numeric>` target is on the [policy block](#string-to-number-under-behavior-policies) below; the retired IDs are unassigned and are not reused.
 
 #### String-to-number under behavior policies
 

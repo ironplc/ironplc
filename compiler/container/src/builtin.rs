@@ -290,38 +290,6 @@ declare_builtins! {
     /// Zero-extend unsigned 32-bit integer to 64-bit integer.
     CONV_U32_TO_I64 = 0x0390, args 1;
 
-    // --- BCD conversion opcodes, before behavior policies ---
-    //
-    // Codegen no longer emits these: it emits the `bcd` block's rows, which
-    // carry the policy alternative. The VM still runs them, under the
-    // alternatives they always had (a nibble above 9 counts as 0, a value
-    // with too many digits keeps its low digits), so a container compiled
-    // before the block existed runs as it did.
-
-    /// BCD_TO_INT for 8-bit (BYTE → USINT): decode 2 BCD digits.
-    BCD_TO_INT_8 = 0x0391, args 1;
-
-    /// BCD_TO_INT for 16-bit (WORD → UINT): decode 4 BCD digits.
-    BCD_TO_INT_16 = 0x0392, args 1;
-
-    /// BCD_TO_INT for 32-bit (DWORD → UDINT): decode 8 BCD digits.
-    BCD_TO_INT_32 = 0x0393, args 1;
-
-    /// BCD_TO_INT for 64-bit (LWORD → ULINT): decode 16 BCD digits.
-    BCD_TO_INT_64 = 0x0394, args 1;
-
-    /// INT_TO_BCD for 8-bit (USINT → BYTE): encode 2 BCD digits.
-    INT_TO_BCD_8 = 0x0395, args 1;
-
-    /// INT_TO_BCD for 16-bit (UINT → WORD): encode 4 BCD digits.
-    INT_TO_BCD_16 = 0x0396, args 1;
-
-    /// INT_TO_BCD for 32-bit (UDINT → DWORD): encode 8 BCD digits.
-    INT_TO_BCD_32 = 0x0397, args 1;
-
-    /// INT_TO_BCD for 64-bit (ULINT → LWORD): encode 16 BCD digits.
-    INT_TO_BCD_64 = 0x0398, args 1;
-
     // --- Integer to boolean conversion opcodes ---
 
     /// Convert 32-bit integer to boolean: 0 → FALSE (0), non-zero → TRUE (1).
@@ -354,17 +322,9 @@ declare_builtins! {
     /// Stack: pop i32 (treated as u32), push buf_idx.
     CONV_U32_TO_STR = 0x039E, args 1;
 
-    /// Parse decimal string to signed 32-bit integer.
-    /// Stack: pop data_offset (i32), push parsed i32 (0 on failure).
-    CONV_STR_TO_I32 = 0x039F, args 1;
-
     /// Convert 32-bit float to decimal string.
     /// Stack: pop f32, push buf_idx (temp buffer with result).
     CONV_F32_TO_STR = 0x03A0, args 1;
-
-    /// Parse decimal string to 32-bit float.
-    /// Stack: pop data_offset (i32), push parsed f32 (0.0 on failure).
-    CONV_STR_TO_F32 = 0x03A1, args 1;
 
     /// Three-way string comparison by code unit: the first code unit that
     /// differs decides, and a string that is a prefix of the other is less.
@@ -807,7 +767,7 @@ mod tests {
 
     #[test]
     fn allocates_temp_buf_when_string_consuming_or_numeric_then_false() {
-        assert!(!allocates_temp_buf(CONV_STR_TO_I32));
+        assert!(!allocates_temp_buf(CONV_STR_TO_I32_REJECT_TRAP));
         assert!(!allocates_temp_buf(CMP_STR));
         assert!(!allocates_temp_buf(EXPT_I32));
     }

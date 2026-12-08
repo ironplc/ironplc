@@ -3,7 +3,7 @@
 status: accepted
 date: 2026-09-03
 supersedes: ADR-0002
-amended: 2026-12-08 (rule 5 admits an alternative a real target is observed to do; the BCD conversions landed)
+amended: 2026-12-08 (rule 5 admits an alternative a real target is observed to do; a func_id is a commitment within one container format version; the BCD conversions landed)
 
 ## Context and Problem Statement
 
@@ -72,8 +72,11 @@ ADR supersedes it.
 * **The embedded VM is small** ([ADR-0010](0010-no-std-vm-for-embedded-targets.md)):
   a target that never runs vendor programs should not pay flash for vendor
   behaviors.
-* **Wire-format stability**: every opcode and builtin func_id is a permanent
-  compiler/VM commitment, so the encoding must not grow without bound.
+* **Wire-format stability**: every opcode and builtin func_id is a
+  compiler/VM commitment for the life of a container format version, so the
+  encoding must not grow without bound. A func_id that codegen no longer
+  emits is retired, with its VM handler, by bumping `FORMAT_VERSION`, not
+  kept running its old behavior.
 
 ## Considered Options
 
@@ -365,7 +368,10 @@ holds encodes to. IEC 61131-3 defines neither, no runtime IronPLC has checked
 documents either, and the runtimes that implement the conversions disagree,
 so the alternatives besides `trap` are the first to rest on observed
 behavior alone (rule 5): `zero` is matiec's, `digit-value` 4diac FORTE's,
-and `low-digits` both. Every dialect selects `trap`.
+and `low-digits` both. Every dialect selects `trap`. The func_ids from
+before the policies, which decoded a nibble above 9 as 0 as no surveyed
+target does, were retired with container format version 5 rather than
+kept running (the wire-format stability driver).
 [behavior-policies.md](../design/behavior-policies.md#third-application-bcd-conversions)
 describes them.
 

@@ -128,9 +128,8 @@ unsigned integer of its width and has no target of its own, so
 | 9 | F64 | `STRING_TO_LREAL` | 0x04C8–0x04CD |
 
 Every `STRING_TO_<numeric>` function is on the block; positions 10 through
-15 are unassigned. Codegen no longer emits `CONV_STR_TO_I32` or
-`CONV_STR_TO_F32`; the VM keeps their handlers because a func_id is a
-permanent wire-format commitment.
+15 are unassigned. The func_ids from before the block, `CONV_STR_TO_I32` and
+`CONV_STR_TO_F32`, were retired in container format version 5.
 
 ### Codegen
 
@@ -333,9 +332,9 @@ under `zero`, gets 0.
 for 8, 16, 32 and 64 bits; `alternative` is the alternative's encoding offset
 in the policy the conversion is under. Each width owns a stride of four, room
 for a further alternative of either policy. The func_ids from before the
-policies, `BCD_TO_INT_8` to `INT_TO_BCD_64` (`0x0391`–`0x0398`), are no
-longer emitted; the VM keeps their handlers, with the behavior they always
-had, because a func_id is a permanent wire-format commitment.
+policies, `BCD_TO_INT_8` to `INT_TO_BCD_64` (`0x0391`–`0x0398`), were retired
+in container format version 5, so no build of the VM runs the old behavior:
+a container compiled before the policies is rejected at load.
 
 ### Codegen
 
@@ -355,7 +354,7 @@ signed operand's bits of its width as unsigned first.
 
 **REQ-BP-vm-015** A value below `10^digits`, where `digits` is a quarter of the bit string's width, encodes as its digits, one per nibble, under both alternatives; a larger value halts with `V4009 BcdOverflow`, whose message names the value and the bit string's type, under `trap`, and encodes as the value modulo `10^digits` under `low-digits`.
 
-**REQ-BP-vm-016** A func_id in `0x0500..=0x051F` that names no conversion traps `V9007 InvalidBuiltinFunction`, and the func_ids `0x0391`–`0x0398` decode a nibble above 9 as 0 and encode a value with too many digits as its low digits.
+**REQ-BP-vm-016** A func_id in `0x0500..=0x051F` that names no conversion, or one of the retired func_ids `0x0391`–`0x0398`, traps `V9007 InvalidBuiltinFunction`.
 
 Under `digit-value` the largest results are 166 666 665 for a `DWORD` and
 16 666 666 666 666 665 for an `LWORD`, every nibble 15, so a decoded value
@@ -373,7 +372,11 @@ fits the slot of its width.
    [bytecode-instruction-set.md](bytecode-instruction-set.md). For a
    standard function block the VM runs natively, give each alternative an
    `FB_CALL` type id in `ironplc_container::fb_type` instead, keeping the
-   block's existing id for the behaviour it already has.
+   block's existing id for the behaviour it already has. An ID the operation
+   had before the policy that names no alternative is retired: remove its row
+   and its VM handler and bump `FORMAT_VERSION`
+   ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md),
+   its wire-format stability driver).
 3. Add the row to the `policies` section of `define_compiler_options!` with
    the alternative each vendor preset selects. The CLI, LSP, MCP and
    `dialects` surfaces follow from `POLICY_DESCRIPTORS`; the CLI needs one

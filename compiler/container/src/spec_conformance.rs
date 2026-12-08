@@ -67,10 +67,10 @@ fn container_spec_req_cf_002_magic_is_iplc() {
     assert_eq!(bytes, [0x43, 0x4C, 0x50, 0x49]);
 }
 
-/// REQ-CF-container-003: Format version is 4.
+/// REQ-CF-container-003: Format version is 5.
 #[spec_test(REQ_CF_container_003)]
-fn container_spec_req_cf_003_format_version_is_4() {
-    assert_eq!(FORMAT_VERSION, 4);
+fn container_spec_req_cf_003_format_version_is_5() {
+    assert_eq!(FORMAT_VERSION, 5);
 }
 
 /// REQ-CF-container-004: All multi-byte values in the header are little-endian.
@@ -83,8 +83,8 @@ fn container_spec_req_cf_004_header_uses_little_endian() {
     // Magic at offset 0: 0x49504C43 in LE is [0x43, 0x4C, 0x50, 0x49]
     assert_eq!(&buf[0..4], &0x49504C43u32.to_le_bytes());
 
-    // Format version at offset 4: 4u16 in LE is [0x04, 0x00]
-    assert_eq!(&buf[4..6], &4u16.to_le_bytes());
+    // Format version at offset 4: 5u16 in LE is [0x05, 0x00]
+    assert_eq!(&buf[4..6], &[0x05, 0x00]);
 }
 
 /// REQ-CF-container-005: Header field offsets match the spec table layout, totaling

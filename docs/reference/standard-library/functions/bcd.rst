@@ -165,7 +165,9 @@ code, which does not document the behavior.
 Before these policies, IronPLC decoded a nibble above 9 as 0 and kept the
 other digits, so ``BCD_TO_INT(BYTE#16#1A)`` was 10, and encoded the low
 digits. No platform IronPLC has checked decodes that way; the nearest
-alternative is ``zero``.
+alternative is ``zero``. A program compiled before these policies must be
+recompiled: the VM rejects its container with
+:doc:`/reference/runtime/problems/V6002`.
 
 Example
 -------
