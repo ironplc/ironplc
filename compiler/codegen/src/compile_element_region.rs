@@ -133,13 +133,7 @@ impl<S: Subscript> IndexedArray<S> {
         ctx: &mut CompileContext,
         var_index: VarIndex,
     ) -> Result<(), Diagnostic> {
-        emit_flat_index(
-            emitter,
-            ctx,
-            &self.subscripts,
-            &self.dimensions,
-            &self.span,
-        )?;
+        emit_flat_index(emitter, ctx, &self.subscripts, &self.dimensions, &self.span)?;
         match self.check {
             Check::Load => {
                 emitter.emit_dup();
