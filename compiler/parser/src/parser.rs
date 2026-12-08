@@ -989,8 +989,7 @@ parser! {
       / tn:non_generic_type_name() { ArrayElementType::Named(tn) }
     rule array_initialization() -> Vec<ArrayInitialElementKind> = tok(TokenType::LeftBracket) _ init:array_initial_elements() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) { init }
     rule array_initial_elements() -> ArrayInitialElementKind = size:integer() _ tok(TokenType::LeftParen) _ ai:array_initial_element()? _ tok(TokenType::RightParen) { ArrayInitialElementKind::repeated(size, ai) } / array_initial_element()
-    // TODO array_initial_element requires array_initialization
-    rule array_initial_element() -> ArrayInitialElementKind = c:constant() { ArrayInitialElementKind::Constant(c) } / e:enumerated_value() { ArrayInitialElementKind::EnumValue(e) } / s:structure_initialization() { ArrayInitialElementKind::Structure(s) }
+    rule array_initial_element() -> ArrayInitialElementKind = c:constant() { ArrayInitialElementKind::Constant(c) } / e:enumerated_value() { ArrayInitialElementKind::EnumValue(e) } / s:structure_initialization() { ArrayInitialElementKind::Structure(s) } / a:array_initialization() { ArrayInitialElementKind::Array(a) }
     rule structure_type_declaration__with_constant() -> DataTypeDeclarationKind =
       type_name:declared_type_name() _ tok(TokenType::Colon) _ decl:structure_declaration() {
         DataTypeDeclarationKind::Structure(StructureDeclaration {

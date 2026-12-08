@@ -323,6 +323,9 @@ impl Reader<'_> {
             ArrayInitialElementKind::Repeated(_) => {
                 Err(self.error("Array initializer has an unexpanded repetition"))
             }
+            ArrayInitialElementKind::Array(_) => {
+                Err(self.error("Array initializer has an element not listed flat"))
+            }
         }
     }
 

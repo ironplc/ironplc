@@ -80,6 +80,7 @@ mod end_to_end_any_int_literals;
 mod end_to_end_arith_identity;
 mod end_to_end_arithmetic_overloads;
 mod end_to_end_array;
+mod end_to_end_array_of_array_initializer;
 mod end_to_end_array_of_arrays;
 mod end_to_end_array_of_struct;
 mod end_to_end_array_of_struct_initializer;

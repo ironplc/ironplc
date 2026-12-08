@@ -1879,6 +1879,11 @@ pub enum ArrayInitialElementKind {
     /// makes one when it completes an initializer (see
     /// `xform_resolve_initial_values`).
     Structure(Vec<StructureElementInit>),
+    /// The elements of an element that is itself an array: `[1, 2]` in
+    /// `[[1, 2], [3, 4]]`. The analyzer lists them flat when it completes
+    /// an initializer (see `xform_resolve_initial_values`), so no later
+    /// stage sees one.
+    Array(Vec<ArrayInitialElementKind>),
     /// An element that is not a literal: `NULL`, or a reference to a
     /// variable. Only the analyzer makes one.
     Expression(Expr),
@@ -1890,6 +1895,23 @@ impl ArrayInitialElementKind {
             size,
             init: Box::new(init),
         })
+    }
+
+    /// Whether the element is an array initializer, `[1, 2]`, or a
+    /// repetition of one, `2([1, 2])`.
+    pub fn is_array(&self) -> bool {
+        match self {
+            ArrayInitialElementKind::Array(_) => true,
+            ArrayInitialElementKind::Repeated(repeated) => repeated
+                .init
+                .as_ref()
+                .as_ref()
+                .is_some_and(ArrayInitialElementKind::is_array),
+            ArrayInitialElementKind::Constant(_)
+            | ArrayInitialElementKind::EnumValue(_)
+            | ArrayInitialElementKind::Structure(_)
+            | ArrayInitialElementKind::Expression(_) => false,
+        }
     }
 }
 

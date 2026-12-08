@@ -3,8 +3,10 @@
 //! An array type's element type is recorded where the array type is
 //! declared, or found from its representation for an elementary element
 //! type. An array initializer lists the values of the innermost elements
-//! flat, whatever the array's shape, so a rule that checks one walks to
-//! them with [`TypeEnvironment::innermost_element_type`].
+//! flat, whatever the array's shape, or, for an array of arrays, an array
+//! initializer for each element, which lists them so in turn. A rule that
+//! checks the values walks to them with
+//! [`TypeEnvironment::innermost_element_type`].
 
 use ironplc_dsl::common::{ArrayElementType, ArraySubranges, SpecificationKind, TypeName};
 use ironplc_dsl::type_id::TypeId;
@@ -77,8 +79,9 @@ impl TypeEnvironment {
 
     /// The type of the values an array initializer lists for a place of the
     /// type `id`: `id` itself when it is not an array, else the type of its
-    /// innermost elements, since an initializer lists them flat whatever the
-    /// array's shape. `None` when an element type is not known.
+    /// innermost elements, which an initializer lists flat whatever the
+    /// array's shape, or in an array initializer for each element of an
+    /// array of arrays. `None` when an element type is not known.
     ///
     /// The walk follows the array's representation, which is finite, and the
     /// id of each element type alongside it.
