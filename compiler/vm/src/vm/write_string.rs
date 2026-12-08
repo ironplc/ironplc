@@ -76,6 +76,7 @@ mod tests {
     use std::vec::Vec;
 
     use ironplc_container::{opcode, Container, ContainerBuilder, FunctionId, StringRef, VarIndex};
+    use spec_test_macro::spec_test;
 
     use crate::error::Trap;
     use crate::test_support::load_and_start;
@@ -175,7 +176,7 @@ mod tests {
 
     /// REQ-VA-vm-012: the value's bytes follow the header, `cur_length` is
     /// the value's length, and no other byte changes.
-    #[test]
+    #[spec_test(REQ_VA_vm_012)]
     fn write_string_when_narrow_value_fits_then_stores_content_and_cur_length() {
         let outcome = write(NARROW_8, AT, StringRef::narrow(b"abc"));
 
@@ -188,7 +189,7 @@ mod tests {
 
     /// REQ-VA-vm-012: a wide value is stored as its UTF-16LE code units, and
     /// `cur_length` counts code units, not bytes.
-    #[test]
+    #[spec_test(REQ_VA_vm_012)]
     fn write_string_when_wide_value_fits_then_stores_code_units() {
         let outcome = write(WIDE_4, AT, StringRef::wide(b"h\0i\0").unwrap());
 
@@ -201,7 +202,8 @@ mod tests {
 
     /// REQ-VA-vm-011, REQ-VA-vm-012: a value exactly as long as the capacity
     /// fits.
-    #[test]
+    #[spec_test(REQ_VA_vm_011)]
+    #[spec_test(REQ_VA_vm_012)]
     fn write_string_when_value_fills_capacity_then_stores_it() {
         let outcome = write(NARROW_8, AT, StringRef::narrow(b"12345678"));
 
@@ -212,7 +214,7 @@ mod tests {
 
     /// REQ-VA-vm-012: an empty value empties the string, and the bytes of the
     /// old content stay where they were.
-    #[test]
+    #[spec_test(REQ_VA_vm_012)]
     fn write_string_when_empty_value_then_cur_length_zero() {
         let outcome = write(NARROW_8, AT, StringRef::narrow(b""));
 
@@ -223,7 +225,7 @@ mod tests {
     }
 
     /// REQ-VA-vm-012: the variable's slot keeps its value.
-    #[test]
+    #[spec_test(REQ_VA_vm_012)]
     fn write_string_when_stored_then_slot_unchanged() {
         let container = container();
         let mut buffers = VmBuffers::from_container(&container);
@@ -242,7 +244,8 @@ mod tests {
 
     /// REQ-VA-vm-011, REQ-VA-vm-013: a value longer than the capacity is
     /// refused, naming both lengths, and nothing is stored.
-    #[test]
+    #[spec_test(REQ_VA_vm_011)]
+    #[spec_test(REQ_VA_vm_013)]
     fn write_string_when_value_longer_than_capacity_then_capacity_exceeded() {
         let outcome = write(NARROW_8, AT, StringRef::narrow(b"123456789"));
 
@@ -256,7 +259,7 @@ mod tests {
     }
 
     /// REQ-VA-vm-011: the capacity of a wide string is in code units.
-    #[test]
+    #[spec_test(REQ_VA_vm_011)]
     fn write_string_when_wide_value_longer_than_capacity_then_capacity_exceeded() {
         let outcome = write(WIDE_4, AT, StringRef::wide(b"a\0b\0c\0d\0e\0").unwrap());
 
@@ -271,7 +274,8 @@ mod tests {
 
     /// REQ-VA-vm-010, REQ-VA-vm-013: a header that runs past the end of the
     /// data region is out of bounds.
-    #[test]
+    #[spec_test(REQ_VA_vm_010)]
+    #[spec_test(REQ_VA_vm_013)]
     fn write_string_when_header_past_region_then_out_of_bounds() {
         let offset = REGION_BYTES - 4;
         let outcome = write(NARROW_8, offset, StringRef::narrow(b""));
@@ -281,7 +285,7 @@ mod tests {
 
     /// REQ-VA-vm-010: an offset at the top of the `u32` range is out of
     /// bounds rather than wrapping round to the start of the region.
-    #[test]
+    #[spec_test(REQ_VA_vm_010)]
     fn write_string_when_offset_near_u32_max_then_out_of_bounds() {
         let outcome = write(NARROW_8, u32::MAX - 2, StringRef::narrow(b""));
 
@@ -291,7 +295,8 @@ mod tests {
     /// REQ-VA-vm-010, REQ-VA-vm-013: a capacity that runs past the end of the
     /// data region is out of bounds, even for a value that would fit inside
     /// the region.
-    #[test]
+    #[spec_test(REQ_VA_vm_010)]
+    #[spec_test(REQ_VA_vm_013)]
     fn write_string_when_capacity_past_region_then_out_of_bounds() {
         let header = Header {
             max_length: 100,
@@ -304,7 +309,8 @@ mod tests {
 
     /// REQ-VA-vm-010, REQ-VA-vm-013: a header whose `char_width` is neither 1
     /// nor 2 is refused.
-    #[test]
+    #[spec_test(REQ_VA_vm_010)]
+    #[spec_test(REQ_VA_vm_013)]
     fn write_string_when_char_width_invalid_then_invalid_char_width() {
         let header = Header {
             char_width: 7,
@@ -317,7 +323,8 @@ mod tests {
 
     /// REQ-VA-vm-010, REQ-VA-vm-013: a narrow value is not stored in a wide
     /// string.
-    #[test]
+    #[spec_test(REQ_VA_vm_010)]
+    #[spec_test(REQ_VA_vm_013)]
     fn write_string_when_narrow_value_into_wide_string_then_encoding_mismatch() {
         let outcome = write(WIDE_4, AT, StringRef::narrow(b"ab"));
 
@@ -332,7 +339,8 @@ mod tests {
 
     /// REQ-VA-vm-010, REQ-VA-vm-013: a wide value is not stored in a narrow
     /// string.
-    #[test]
+    #[spec_test(REQ_VA_vm_010)]
+    #[spec_test(REQ_VA_vm_013)]
     fn write_string_when_wide_value_into_narrow_string_then_encoding_mismatch() {
         let outcome = write(NARROW_8, AT, StringRef::wide(b"a\0").unwrap());
 

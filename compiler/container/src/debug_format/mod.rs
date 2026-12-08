@@ -24,6 +24,7 @@
 //! `specs/design/variable-value-rendering.md` (`REQ-VR-container-*`).
 
 mod datetime;
+mod encode;
 mod string_value;
 mod value;
 
@@ -37,7 +38,8 @@ use crate::{Container, Slot};
 use string_value::read_string_value;
 use value::NANOS_PER_MILLISECOND;
 
-pub use value::{Value, ValueType};
+pub use encode::{EncodeError, Encoded, EncodedString};
+pub use value::{DecodeError, Value, ValueType};
 
 /// Shown for a string variable whose debug section carries no STRING layout
 /// entry, so there is no data-region offset to read from.

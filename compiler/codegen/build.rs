@@ -33,5 +33,8 @@ fn main() {
         "initial-values.md",
         // Call binding (`REQ-CB-codegen-*`): lowering what a call reaches.
         "call-binding.md",
+        // Value-level variable access (`REQ-VA-codegen-*`): which variables
+        // the compiler records as read-only.
+        "vm-variable-access.md",
     ]);
 }
