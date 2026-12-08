@@ -133,5 +133,8 @@ fn main() {
         "behavior-policies.md",
         // Counter widths (`REQ-CW-vm-*`): each width counts in its own type.
         "counter-widths.md",
+        // Value-level variable access (`REQ-VA-vm-*`): storing a string from
+        // outside the program.
+        "vm-variable-access.md",
     ]);
 }

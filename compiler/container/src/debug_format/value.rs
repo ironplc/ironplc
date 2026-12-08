@@ -2,16 +2,17 @@
 //!
 //! [`Value`] and [`ValueType`] are the value-level view of a variable that
 //! `specs/design/vm-variable-access.md` specifies. How a value of each type
-//! sits in a slot is decided here, once: [`VariableRenderer`] decodes a slot
-//! through [`ValueType::decode_slot`] and then formats the [`Value`], so its
-//! text is always the decoded value.
+//! sits in storage is decided here and in `encode`, once: [`VariableRenderer`]
+//! decodes a slot through [`ValueType::decode_slot`] and then formats the
+//! [`Value`], so its text is always the decoded value, and
+//! `ironplc-vm-variables` reads and writes values through the same functions.
 //!
 //! [`VariableRenderer`]: super::VariableRenderer
 
 use std::string::String;
 
 use crate::debug_section::iec_type_tag;
-use crate::Slot;
+use crate::{CharWidth, Slot};
 
 /// Nanoseconds in one millisecond, the unit `TIME` and `LTIME` are stored in
 /// ([ADR-0021](../../../../specs/adrs/0021-time-32bit-ltime-64bit.md)).
@@ -29,6 +30,39 @@ pub enum Value {
     /// Signed nanoseconds.
     Duration(i128),
     String(String),
+}
+
+/// Why stored content has no [`Value`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecodeError {
+    /// A `WSTRING` holds a surrogate code unit that is not part of a pair,
+    /// which a Rust `String` cannot hold.
+    UnpairedSurrogate,
+}
+
+impl Value {
+    /// Decodes the content of a `STRING` or `WSTRING`: `content` holds its
+    /// code units, in the encoding `char_width` names.
+    ///
+    /// A narrow string's bytes are Latin-1, so each is the character of the
+    /// same code. A wide string's code units are UTF-16LE; a trailing odd
+    /// byte, which only a corrupt data region holds, is ignored.
+    pub fn decode_string(char_width: CharWidth, content: &[u8]) -> Result<Value, DecodeError> {
+        let text = match char_width {
+            CharWidth::Narrow => content.iter().map(|&byte| char::from(byte)).collect(),
+            CharWidth::Wide => {
+                let units = content
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| u16::from_le_bytes(*pair));
+                char::decode_utf16(units)
+                    .collect::<Result<String, _>>()
+                    .map_err(|_| DecodeError::UnpairedSurrogate)?
+            }
+        };
+        Ok(Value::String(text))
+    }
 }
 
 /// The IEC type a variable reads and writes as.
@@ -256,6 +290,47 @@ mod tests {
         assert_eq!(
             decode(ValueType::Ltime, i64::MIN as u64),
             Some(Value::Duration(i128::from(i64::MIN) * 1_000_000))
+        );
+    }
+
+    #[test]
+    fn decode_string_when_narrow_then_latin1_characters() {
+        assert_eq!(
+            Value::decode_string(CharWidth::Narrow, &[0x41, 0xB0, 0xFF]),
+            Ok(Value::String(String::from("A°ÿ")))
+        );
+    }
+
+    #[test]
+    fn decode_string_when_wide_then_utf16_characters() {
+        assert_eq!(
+            Value::decode_string(CharWidth::Wide, &[0x41, 0x00, 0x49, 0x7B]),
+            Ok(Value::String(String::from("A等")))
+        );
+    }
+
+    #[test]
+    fn decode_string_when_wide_surrogate_pair_then_one_character() {
+        let content: std::vec::Vec<u8> = "😀".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(
+            Value::decode_string(CharWidth::Wide, &content),
+            Ok(Value::String(String::from("😀")))
+        );
+    }
+
+    #[test]
+    fn decode_string_when_wide_unpaired_surrogate_then_error() {
+        assert_eq!(
+            Value::decode_string(CharWidth::Wide, &[0x41, 0x00, 0x00, 0xD8]),
+            Err(DecodeError::UnpairedSurrogate)
+        );
+    }
+
+    #[test]
+    fn decode_string_when_empty_then_empty_text() {
+        assert_eq!(
+            Value::decode_string(CharWidth::Narrow, &[]),
+            Ok(Value::String(String::new()))
         );
     }
 

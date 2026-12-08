@@ -1,6 +1,6 @@
 # Design: Value-Level Variable Access
 
-status: proposed
+status: approved
 date: 2026-12-04
 
 ## Overview
@@ -71,12 +71,6 @@ Testable claims carry `REQ-VA-<crate>-NNN` identifiers per
 `VA` is for **V**ariable **A**ccess. The crate slugs are `vm-variables` (the
 API), `container` (the debug sub-table and the codec), `codegen` (emitting the
 sub-table) and `vm` (the string store).
-
-The workspace's orphan guard rejects a requirement whose crate does not list
-its design document, so the crates list this file in their `build.rs` together,
-once every crate it names exists. Until then, the test of each implemented
-requirement names the requirement in its doc comment; once listed, each becomes
-a `#[spec_test]` holding a real assertion.
 
 The conformance suite checks the result from outside IronPLC. Once its harness
 uses this API, its records can give `STRING` and `WSTRING` inputs, and a test
@@ -241,9 +235,9 @@ header and content, are byte-for-byte the same, and a read returns the value
 written.
 
 **REQ-VA-vm-variables-043** A `STRING` or `WSTRING` value with more code units
-than the variable's capacity returns
-`AccessError::TooLong { capacity, length }`. It is not cut to the capacity, as
-an assignment in the program would cut it.
+than the variable's capacity returns `AccessError::TooLong`, which gives the
+capacity and the value's length. It is not cut to the capacity, as an
+assignment in the program would cut it.
 
 **REQ-VA-vm-variables-044** A string write first checks that the string's
 header in the data region has the capacity and encoding the debug section
@@ -274,7 +268,8 @@ every scan.
 **REQ-VA-vm-variables-053** Every variable of a container whose debug section
 does not record read-only variables (§3.1). Such a container comes from a
 compiler older than this design, and nothing says which of its variables are
-safe to change.
+safe to change. A reason the container records that this version does not know
+(REQ-VA-container-015) makes the variable read-only in the same way.
 
 Each returns `AccessError::ReadOnly` with the reason. The section a variable is
 declared in (`VAR`, `VAR_INPUT`, `VAR_OUTPUT`, `VAR_GLOBAL`) does not decide
@@ -289,27 +284,37 @@ is never inferred constant (REQ-CVI-analyzer-004).
 #[non_exhaustive]
 pub enum AccessError {
     NoDebugSection,
-    NotFound,
-    Unsupported,
-    TypeMismatch,
-    OutOfRange,
-    CharacterNotRepresentable { character: char, position: usize },
-    TooLong { capacity: u16, length: usize },
-    ReadOnly(ReadOnlyReason),
-    ContainerMismatch,
-    Unrepresentable,
-    Vm(Trap),
+    NotFound { name: String },
+    Unsupported { variable: String, declared_type: String },
+    TypeMismatch { variable: String, declared_type: String },
+    OutOfRange { variable: String, declared_type: String },
+    CharacterNotRepresentable { variable: String, character: char, position: usize },
+    TooLong { variable: String, capacity: u16, length: usize },
+    ReadOnly { variable: String, reason: ReadOnlyReason },
+    ContainerMismatch { variable: String },
+    Unrepresentable { variable: String },
+    Vm { variable: String, trap: Trap },
 }
 
 #[non_exhaustive]
 pub enum ReadOnlyReason { Constant, MaintainedByVm, NotRecorded }
 ```
 
+Every error from `find`, `read` or `write` holds the name of the variable, so a
+caller can report it without keeping the handle beside the error. A caller
+matches the fields it needs and `..` for the rest.
+
+`OutOfRange` is a value of the right kind that the type cannot hold exactly: an
+integer outside the type's range, bits wider than its width, a finite value
+beyond the range of `REAL`, or a duration outside the type's range or finer
+than a millisecond. `CharacterNotRepresentable` counts `position` in characters
+of the value, from 0.
+
 **REQ-VA-vm-variables-060** The `Display` text of an error from `find`, `read`
 or `write` names the variable, and for `TypeMismatch`, `OutOfRange` and
 `Unsupported` its declared type.
 
-`Vm(Trap)` reports a VM check of §3.2 that the checks above did not already
+`Vm` reports a VM check of §3.2 that the checks above did not already
 make. Reaching it means a corrupt data region or a defect in this crate.
 
 ## 2. One path for values
@@ -511,7 +516,7 @@ assert_eq!(state.read(&running)?, Value::Bool(true));
 let label_now = label.read(&running)?;          // Value::String(..)
 
 // A value too long for STRING[10] is refused and nothing is stored:
-// Err(AccessError::TooLong { capacity: 10, length: 15 })
+// Err(AccessError::TooLong { variable: "cmd".into(), capacity: 10, length: 15 })
 cmd.write(&mut running, &Value::String("START_THE_MOTOR".into()));
 ```
 
@@ -561,6 +566,11 @@ business.
 - **`#[non_exhaustive]` on `Value`, `ValueType`, `AccessError` and
   `ReadOnlyReason`**, so IronPLC can add types and reasons without breaking a
   compiled caller.
+- **Errors carry the variable's name.** The project maintainer decided on
+  2026-12-08 that each variant of `AccessError` holds the name, and the
+  declared type where it is the reason, as fields (§1.6). The alternatives were
+  a struct holding the name beside a kind, which every caller would match
+  through `kind()`, and errors that do not name the variable at all.
 - **No surface writes an inferred constant.** The project maintainer decided on
   2026-12-05 that a global the compiler infers to be constant is not writable
   from MCP or any other surface. REQ-TOL-mcp-213 in [MCP Server](mcp-server.md)

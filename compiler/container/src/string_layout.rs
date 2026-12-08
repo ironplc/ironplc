@@ -132,6 +132,13 @@ impl<'a> StringRef<'a> {
         })
     }
 
+    /// A value whose `bytes` the caller knows to be whole code units of
+    /// `char_width`.
+    #[cfg(feature = "std")]
+    pub(crate) fn from_whole_code_units(char_width: CharWidth, bytes: &'a [u8]) -> StringRef<'a> {
+        StringRef { char_width, bytes }
+    }
+
     /// The encoding of [`bytes`](Self::bytes).
     pub fn char_width(&self) -> CharWidth {
         self.char_width
