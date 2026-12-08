@@ -185,7 +185,10 @@ pub enum ExprKind {
     /// it, and is the value stored, which a later `Read` of the place gives
     /// (REQ-LOW-ir-208). Lowering stores in a temporary a value that a
     /// construct uses more than once, so that it is evaluated once.
-    Store { place: Place, value: Box<Expr> },
+    Store {
+        place: Place,
+        value: Box<Expr>,
+    },
     /// A reference to a place.
     RefTo(Place),
     /// The null reference.
