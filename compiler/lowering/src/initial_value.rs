@@ -132,6 +132,7 @@ pub fn block_members(types: &TypeEnvironment) -> BlockMembers {
             let members = types
                 .block_fields(id)?
                 .iter()
+                .chain(types.method_fields(id).iter().map(|method| &method.field))
                 .filter_map(|field| {
                     let field_type = &types.get_by_id(field.field_type?)?.representation;
                     Some((field.name.to_string().to_lowercase(), field_type.clone()))

@@ -280,18 +280,21 @@ fn lower_statement_when_value_for_narrow_method_input_then_truncated_unless_fits
     );
 }
 
-/// A `VAR_INST` is not lowered yet. A statement that names one is
-/// unsupported, rather than working on a local that starts again on every
-/// call.
+/// A `VAR_INST` is a field of the instance, which the method reaches through
+/// its instance parameter, as it reaches the block's own variables.
 #[test]
-fn lower_statement_when_var_inst_then_unsupported() {
+fn lower_statement_when_var_inst_then_field_of_instance() {
     let outcome = lower(
         "FUNCTION_BLOCK FB
+         VAR n : DINT; END_VAR
          METHOD M VAR_INST n : DINT; END_VAR
            n := n + 1;
          END_METHOD
          END_FUNCTION_BLOCK",
         "FB.M",
     );
-    assert_eq!(outcome.statements, ["unsupported"]);
+    assert_eq!(
+        outcome.statements,
+        ["assign v0^.f1 (add i32s (read i32s v0^.f1) (const i32s 1))"]
+    );
 }
