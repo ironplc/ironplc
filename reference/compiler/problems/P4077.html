@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.259.0">
+<meta name="ironplc-version" content="0.260.0">
 </head>
   <body>
     
@@ -710,6 +710,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9018.html">V9018</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9020.html">V9020</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9021.html">V9021</a></li>
 </ul>
 </li>
 </ul>
@@ -821,6 +822,9 @@ array large enough to hold every value:</p>
 <p>The same applies to the default of an array type, and to an array field of a
 structure, whether its default is declared in the structure or set by a
 structure initializer.</p>
+<p>For an array of arrays, an inner list such as <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">2]</span></code> in
+<code class="docutils literal notranslate"><span class="pre">[[1,</span> <span class="pre">2],</span> <span class="pre">[3,</span> <span class="pre">4]]</span></code> counts as one value of the outer list, and its own values
+are counted against the elements of the inner array.</p>
 <div class="tip admonition">
 <p class="admonition-title">Think IronPLC is wrong about this?</p>
 <p>If you believe this diagnostic is incorrect, <a class="reference external" href="https://github.com/ironplc/ironplc/issues/new?template=compatibility_gap.md&amp;title=Diagnostic%20P4077%20appears%20incorrect&amp;labels=problem-code-feedback">open an issue on GitHub</a>

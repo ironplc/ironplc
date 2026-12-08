@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.259.0">
+<meta name="ironplc-version" content="0.260.0">
 </head>
   <body>
     
@@ -710,6 +710,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V9018.html">V9018</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V9020.html">V9020</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V9021.html">V9021</a></li>
 </ul>
 </li>
 </ul>
@@ -868,7 +869,7 @@ runtime convention rather than a CODESYS feature.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-empty-var-blocks</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-time-as-function-name</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-long-time-types</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-ref-to</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-reference-to</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-pointer-to</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-adr</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-persistent-var</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-adr</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-persistent-var</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-var-inst</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-ref-arithmetic</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-ref-stack-variables</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ref-type-punning</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-int-to-bool-initializer</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-sizeof</span></code>,
@@ -916,7 +917,7 @@ rather than a TwinCAT feature.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-empty-var-blocks</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-time-as-function-name</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-long-time-types</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-reference-to</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-pointer-to</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-adr</span></code>,
-<code class="docutils literal notranslate"><span class="pre">--allow-persistent-var</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--allow-persistent-var</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-var-inst</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-int-to-bool-initializer</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-sizeof</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-widening</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code>,
@@ -1068,6 +1069,11 @@ not supported and are rejected with a diagnostic. See
 <code class="docutils literal notranslate"><span class="pre">PERSISTENT</span> <span class="pre">RETAIN</span></code>), on <code class="docutils literal notranslate"><span class="pre">VAR</span></code>, <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code>, <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span></code> and
 <code class="docutils literal notranslate"><span class="pre">VAR_OUTPUT</span></code> blocks. See <a class="reference internal" href="../reference/language/variables/retention.html"><span class="doc">Retention</span></a>.
 This is an extension, not part of the IEC 61131-3 standard.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-var-inst</span></code></dt><dd><p>Allow a <code class="docutils literal notranslate"><span class="pre">VAR_INST</span></code> section in a <code class="docutils literal notranslate"><span class="pre">METHOD</span></code>, whose variables keep their
+values between calls. Running such a method is not supported yet. This is
+an extension, not part of the IEC 61131-3 standard. See
+<a class="reference internal" href="../reference/language/variables/scope.html"><span class="doc">Variable Scope</span></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-ref-arithmetic</span></code></dt><dd><p>Allow arithmetic (<code class="docutils literal notranslate"><span class="pre">+</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code>) and ordering comparisons (<code class="docutils literal notranslate"><span class="pre">&lt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&gt;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&lt;=</span></code>, <code class="docutils literal notranslate"><span class="pre">&gt;=</span></code>) on <code class="docutils literal notranslate"><span class="pre">REF_TO</span></code> types. By default, only <code class="docutils literal notranslate"><span class="pre">=</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;&gt;</span></code>

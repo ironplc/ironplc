@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.259.0">
+<meta name="ironplc-version" content="0.260.0">
 </head>
   <body>
     
@@ -710,6 +710,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9018.html">V9018</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9020.html">V9020</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9021.html">V9021</a></li>
 </ul>
 </li>
 </ul>
@@ -847,6 +848,10 @@ variables within program organization units.</p>
 <td><p>Temporary variable, initialized again on every execution</p></td>
 <td><p>Partial</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">VAR_INST</span></code></p></td>
+<td><p>Method variable that keeps its value between calls (language extension)</p></td>
+<td><p>Partial</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -900,6 +905,34 @@ structure declared in <code class="code docutils literal notranslate"><span clas
 <p>IEC 61131-3 declares no function block instance in <code class="code docutils literal notranslate"><span class="pre">VAR_TEMP</span></code>;
 declaring one is reported as <a class="reference internal" href="../../compiler/problems/P4106.html"><span class="doc">P4106</span></a>.
 Declare the instance in <code class="code docutils literal notranslate"><span class="pre">VAR</span></code> instead, where it keeps its state.</p>
+</section>
+<section id="method-instance-variables-language-extension">
+<h2>Method Instance Variables (Language Extension)<a class="headerlink" href="#method-instance-variables-language-extension" title="Link to this heading">¶</a></h2>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This is an extension not part of the IEC 61131-3 standard.
+See <a class="reference internal" href="../../../explanation/enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a> for how to enable it.</p>
+</div>
+<p>A <code class="code docutils literal notranslate"><span class="pre">METHOD</span></code> of a function block can declare variables with
+<code class="code docutils literal notranslate"><span class="pre">VAR_INST</span></code>. They keep their values between calls, one copy for each
+instance of the block, and only the method that declares them can name them.
+The section takes no qualifier such as <code class="code docutils literal notranslate"><span class="pre">CONSTANT</span></code> or <code class="code docutils literal notranslate"><span class="pre">RETAIN</span></code>.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">FUNCTION_BLOCK</span> <span class="n">Sequence</span>
+    <span class="n">METHOD</span> <span class="n">Advance</span> <span class="p">:</span> <span class="n">INT</span>
+        <span class="n">VAR_INST</span>
+            <span class="n">stage</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="mi">0</span><span class="p">;</span>
+        <span class="n">END_VAR</span>
+
+        <span class="n">stage</span> <span class="o">:=</span> <span class="n">stage</span> <span class="o">+</span> <span class="mi">1</span><span class="p">;</span>
+        <span class="n">Advance</span> <span class="o">:=</span> <span class="n">stage</span><span class="p">;</span>
+    <span class="n">END_METHOD</span>
+<span class="n">END_FUNCTION_BLOCK</span>
+</pre></div>
+</div>
+<p>Enable with <code class="docutils literal notranslate"><span class="pre">--allow-var-inst</span></code> on the command line.</p>
+<p>IronPLC checks a <code class="code docutils literal notranslate"><span class="pre">VAR_INST</span></code> section but cannot run it yet: a program
+that uses a function block with such a method is reported as
+<a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a>.</p>
 </section>
 <section id="global-variables">
 <h2>Global Variables<a class="headerlink" href="#global-variables" title="Link to this heading">¶</a></h2>
@@ -1064,6 +1097,7 @@ through <code class="code docutils literal notranslate"><span class="pre">VAR_EX
 <li><a class="reference internal" href="#scope-keywords">Scope Keywords</a></li>
 <li><a class="reference internal" href="#example">Example</a></li>
 <li><a class="reference internal" href="#temporary-variables">Temporary Variables</a></li>
+<li><a class="reference internal" href="#method-instance-variables-language-extension">Method Instance Variables (Language Extension)</a></li>
 <li><a class="reference internal" href="#global-variables">Global Variables</a></li>
 <li><a class="reference internal" href="#top-level-global-variables-language-extension">Top-Level Global Variables (Language Extension)</a></li>
 <li><a class="reference internal" href="#see-also">See Also</a></li>

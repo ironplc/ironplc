@@ -134,12 +134,38 @@ other value.
        total := corners[2].x + corners[3].y + corners[4].y;  (* 5 + 1 + 9 *)
    END_PROGRAM
 
+An element that is itself an array takes a list of its own, inside the list
+of the outer array. Each inner list gives the values of one element, and may
+give fewer values than the element has: the rest start at their type's
+default. A count repeats an inner list as it repeats any other value, and
+``n()`` leaves ``n`` elements at their default.
+
+.. playground::
+
+   TYPE
+       Row : ARRAY [1..3] OF DINT;
+   END_TYPE
+
+   PROGRAM main
+       VAR
+           rows : ARRAY [1..4] OF Row := [[1, 2, 3], 2([4, 5]), [6]];
+           total : DINT;
+       END_VAR
+
+       total := rows[1][3] + rows[3][2] + rows[4][1] + rows[4][3];  (* 3 + 5 + 6 + 0 *)
+   END_PROGRAM
+
+The list of an array of arrays can instead give the values of the innermost
+elements in order, as the list of a multi-dimensional array does, but one
+list does not mix the two.
+
 More values than the array has elements is error
 :doc:`P4077 </reference/compiler/problems/P4077>`. A list after the name of a
 type that is not an array, such as a structure, is error
 :doc:`P4022 </reference/compiler/problems/P4022>`. So is a constant for an
 element that is a structure, or a structure initializer for an element that
-is not.
+is not. So is an inner list for an element that is not an array, or a list
+that gives both inner lists and values of the innermost elements.
 
 Constant Bounds (Language Extension)
 ------------------------------------

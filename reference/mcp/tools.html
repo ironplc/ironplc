@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.259.0">
+<meta name="ironplc-version" content="0.260.0">
 </head>
   <body>
     
@@ -710,6 +710,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9018.html">V9018</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9020.html">V9020</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9021.html">V9021</a></li>
 </ul>
 </li>
 </ul>
@@ -918,9 +919,10 @@ and the variables at an <code class="docutils literal notranslate"><span class="
 variables, the global variables without an address, and the
 variables at a <code class="docutils literal notranslate"><span class="pre">%Q</span></code> address.</p></li>
 <li><p>A variable at an <code class="docutils literal notranslate"><span class="pre">%M</span></code> address is in neither list.</p></li>
-<li><p>A <code class="docutils literal notranslate"><span class="pre">CONSTANT</span></code> variable, or a global the compiler declares such as
-<code class="docutils literal notranslate"><span class="pre">__SYSTEM_UP_TIME</span></code>, is never an input, because the caller cannot
-change it.</p></li>
+<li><p>A <code class="docutils literal notranslate"><span class="pre">CONSTANT</span></code> variable, a global with an initial value that no code
+writes, which the compiler treats as constant, or a global the
+compiler declares such as <code class="docutils literal notranslate"><span class="pre">__SYSTEM_UP_TIME</span></code>, is never an input,
+because the caller cannot change it.</p></li>
 </ul>
 </section>
 </section>

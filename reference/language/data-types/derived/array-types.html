@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.259.0">
+<meta name="ironplc-version" content="0.260.0">
 </head>
   <body>
     
@@ -710,6 +710,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../runtime/problems/V9018.html">V9018</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../runtime/problems/V9020.html">V9020</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../runtime/problems/V9021.html">V9021</a></li>
 </ul>
 </li>
 </ul>
@@ -933,12 +934,41 @@ other value.</p>
 </div>
 </div>
 </div>
+<p>An element that is itself an array takes a list of its own, inside the list
+of the outer array. Each inner list gives the values of one element, and may
+give fewer values than the element has: the rest start at their type’s
+default. A count repeats an inner list as it repeats any other value, and
+<code class="docutils literal notranslate"><span class="pre">n()</span></code> leaves <code class="docutils literal notranslate"><span class="pre">n</span></code> elements at their default.</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--4-input--1" name="tab-set--4" type="radio" /><label class="tab-label" for="tab-set--4-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fdata-types%2Fderived%2Farray-types&code=VFlQRQogICAgUm93IDogQVJSQVkgWzEuLjNdIE9GIERJTlQ7CkVORF9UWVBFCgpQUk9HUkFNIG1haW4KICAgIFZBUgogICAgICAgIHJvd3MgOiBBUlJBWSBbMS4uNF0gT0YgUm93IDo9IFtbMSwgMiwgM10sIDIoWzQsIDVdKSwgWzZdXTsKICAgICAgICB0b3RhbCA6IERJTlQ7CiAgICBFTkRfVkFSCgogICAgdG90YWwgOj0gcm93c1sxXVszXSArIHJvd3NbM11bMl0gKyByb3dzWzRdWzFdICsgcm93c1s0XVszXTsgICgqIDMgKyA1ICsgNiArIDAgKikKRU5EX1BST0dSQU0%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:473px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--4-input--2" name="tab-set--4" type="radio" /><label class="tab-label" for="tab-set--4-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TYPE</span>
+    <span class="n">Row</span> <span class="p">:</span> <span class="n">ARRAY</span> <span class="p">[</span><span class="mf">1..3</span><span class="p">]</span> <span class="n">OF</span> <span class="n">DINT</span><span class="p">;</span>
+<span class="n">END_TYPE</span>
+
+<span class="n">PROGRAM</span> <span class="n">main</span>
+    <span class="n">VAR</span>
+        <span class="n">rows</span> <span class="p">:</span> <span class="n">ARRAY</span> <span class="p">[</span><span class="mf">1..4</span><span class="p">]</span> <span class="n">OF</span> <span class="n">Row</span> <span class="o">:=</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="mi">2</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">]),</span> <span class="p">[</span><span class="mi">6</span><span class="p">]];</span>
+        <span class="n">total</span> <span class="p">:</span> <span class="n">DINT</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+
+    <span class="n">total</span> <span class="o">:=</span> <span class="n">rows</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">3</span><span class="p">]</span> <span class="o">+</span> <span class="n">rows</span><span class="p">[</span><span class="mi">3</span><span class="p">][</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">rows</span><span class="p">[</span><span class="mi">4</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">rows</span><span class="p">[</span><span class="mi">4</span><span class="p">][</span><span class="mi">3</span><span class="p">];</span>  <span class="p">(</span><span class="o">*</span> <span class="mi">3</span> <span class="o">+</span> <span class="mi">5</span> <span class="o">+</span> <span class="mi">6</span> <span class="o">+</span> <span class="mi">0</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>The list of an array of arrays can instead give the values of the innermost
+elements in order, as the list of a multi-dimensional array does, but one
+list does not mix the two.</p>
 <p>More values than the array has elements is error
 <a class="reference internal" href="../../../compiler/problems/P4077.html"><span class="doc">P4077</span></a>. A list after the name of a
 type that is not an array, such as a structure, is error
 <a class="reference internal" href="../../../compiler/problems/P4022.html"><span class="doc">P4022</span></a>. So is a constant for an
 element that is a structure, or a structure initializer for an element that
-is not.</p>
+is not. So is an inner list for an element that is not an array, or a list
+that gives both inner lists and values of the innermost elements.</p>
 </section>
 <section id="constant-bounds-language-extension">
 <h2>Constant Bounds (Language Extension)<a class="headerlink" href="#constant-bounds-language-extension" title="Link to this heading">¶</a></h2>
@@ -952,9 +982,9 @@ array bounds. IronPLC supports this with the <code class="docutils literal notra
 flag. The constant must be declared in a
 <code class="docutils literal notranslate"><span class="pre">VAR_GLOBAL</span> <span class="pre">CONSTANT</span></code> block.</p>
 <div class="tab-set docutils">
-<input checked="True" class="tab-input" id="tab-set--4-input--1" name="tab-set--4" type="radio" /><label class="tab-label" for="tab-set--4-input--1">Try it</label><div class="tab-content docutils">
+<input checked="True" class="tab-input" id="tab-set--5-input--1" name="tab-set--5" type="radio" /><label class="tab-label" for="tab-set--5-input--1">Try it</label><div class="tab-content docutils">
 <iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fdata-types%2Fderived%2Farray-types&code=VkFSX0dMT0JBTCBDT05TVEFOVAogIEFSUkFZX1NJWkUgOiBJTlQgOj0gMTA7CkVORF9WQVIKCkZVTkNUSU9OX0JMT0NLIGZiMQogIFZBUl9FWFRFUk5BTCBDT05TVEFOVAogICAgQVJSQVlfU0laRSA6IElOVDsKICBFTkRfVkFSCiAgVkFSCiAgICBkYXRhIDogQVJSQVlbMS4uQVJSQVlfU0laRV0gT0YgSU5UOwogIEVORF9WQVIKRU5EX0ZVTkNUSU9OX0JMT0NLCgpQUk9HUkFNIG1haW4KICBWQVIKICAgIGluc3RhbmNlIDogZmIxOwogIEVORF9WQVIKRU5EX1BST0dSQU0%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
-<input class="tab-input" id="tab-set--4-input--2" name="tab-set--4" type="radio" /><label class="tab-label" for="tab-set--4-input--2">Source</label><div class="tab-content docutils">
+<input class="tab-input" id="tab-set--5-input--2" name="tab-set--5" type="radio" /><label class="tab-label" for="tab-set--5-input--2">Source</label><div class="tab-content docutils">
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">VAR_GLOBAL</span> <span class="n">CONSTANT</span>
   <span class="n">ARRAY_SIZE</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="mi">10</span><span class="p">;</span>
 <span class="n">END_VAR</span>
