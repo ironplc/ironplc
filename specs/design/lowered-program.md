@@ -1099,6 +1099,7 @@ pub enum ExprKind {
     ShortCircuit { op: ShortCircuitOp, lhs: Box<Expr>, rhs: Box<Expr> },
     Call { callee: Callee, args: Vec<Arg> },
     InPlaceCall(InPlaceCall),                       // a call, then the stores of its outputs; see In-place calls
+    Store { place: Place, value: Box<Expr> },       // stores the value in a whole variable, and is the value
     RefTo(Place),
     InterfaceOf(Place),                             // the interface value for a function block instance
     Null,                                           // a null reference or a null interface value
@@ -1114,6 +1115,23 @@ it becomes a local read or a load from linear memory. On a register machine it
 names a register when the backend allocated the variable to one, and loads
 from memory otherwise. Which of those applies is the backend's layout, so a
 place the backend keeps in a register costs nothing to read.
+
+`Store` stores its value in a variable, as an `Assign` does, and is the
+value it stored. Lowering uses it where a construct uses one value more than
+once and the source evaluates that value once: it stores the value in a
+temporary of the body the first time and reads the temporary after that, so
+the value is not computed again and any call in it runs once. An expression
+cannot run a statement, and storing the value in a statement before the one
+that holds the expression would evaluate it at another time than the source
+does: before the other operands of the expression, once rather than on every
+iteration of a loop's condition, and even where a short circuit skips the
+operand that holds it.
+
+**REQ-LOW-ir-208** A `Store` stores its value in a whole variable, a place
+with no path, and has the type of its value, which is what an `Assign` to the
+place could store (REQ-LOW-lowering-046, REQ-LOW-lowering-060,
+REQ-LOW-lowering-036). It is the value the variable then holds, so a value
+narrowed to a place's range fits it as a `Read` of the variable does.
 
 `RoundTime` is the time the host gave the current round: an unsigned 64-bit
 count of microseconds, the `uptime_us` that the bytecode VM's `run_round`
@@ -2367,6 +2385,10 @@ primitive: Rust's `f64` methods on the bytecode VM (`vm/src/builtin.rs`), and
 an LLVM intrinsic or the platform's math library on a native target. Results
 can differ between targets in the last bits. So backends are compared with a
 near check for real values, not bit for bit (REQ-LOW-codegen-132).
+
+**REQ-LOW-codegen-217** A `Store` evaluates its value once, stores it in its
+variable, and is that value: a `Read` of the variable after it gives the same
+value, until something stores there again.
 
 **REQ-LOW-codegen-096** Every `RoundTime` evaluated during one round has the
 value the host gave that round.

@@ -211,6 +211,12 @@ impl ProgramBuilder {
         Expr::read(&self.types, place, span)
     }
 
+    /// Stores `value` at `place`, a whole variable, and is the value stored
+    /// (REQ-LOW-ir-208); see [`Expr`] for what the value must be.
+    pub fn store(&self, place: Place, value: Expr, span: SourceSpan) -> Result<Expr, Diagnostic> {
+        Expr::store(&self.types, place, value, span)
+    }
+
     /// Declares the POU `pou` a function that takes each of `parameters`, in
     /// order, and returns the value of `result`. Each is a variable `pou`
     /// owns. A parameter of a non-null reference type is a `VAR_IN_OUT` or

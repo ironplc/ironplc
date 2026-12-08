@@ -13,8 +13,8 @@ use ironplc_ir::lowered::{
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
 
-use super::expr::{emit_constant, emit_expr, emit_truncate};
-use super::place::{variable_name, Load};
+use super::expr::{emit_assign, emit_constant, emit_expr, emit_truncate};
+use super::place::variable_name;
 use super::{constant, op_type, read};
 use crate::compile::{CompileContext, OpType};
 use crate::compile_expr::{
@@ -115,20 +115,7 @@ impl Emission<'_> {
         let span = stmt.span();
         match stmt.kind() {
             StmtKind::Assign { place, value } => {
-                let lowering = self.lowering;
-                let push = |emitter: &mut Emitter, ctx: &mut CompileContext| {
-                    emit_expr(emitter, ctx, lowering, value)
-                };
-                match super::place::resolve_load(lowering, ctx, place, span)? {
-                    Load::Stored(storage) => storage.emit_assign_fitting(emitter, ctx, push),
-                    // A store through a reference that is not in a variable
-                    // (`pp^^ := v`): the value, then the reference, which
-                    // `STORE_INDIRECT` takes above it (REQ-LOW-codegen-203).
-                    referenced @ Load::Referenced(_) => {
-                        push(emitter, ctx)?;
-                        referenced.emit_store_fitting(emitter, ctx)
-                    }
-                }
+                emit_assign(emitter, ctx, self.lowering, place, value, span)
             }
             StmtKind::AssignStr { place, value } => {
                 super::string::emit_assign_str(emitter, ctx, self.lowering, place, value, span)

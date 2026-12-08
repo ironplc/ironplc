@@ -235,6 +235,7 @@ fn untruncated(expr: &Expr) -> Option<&Expr> {
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => None,
     }

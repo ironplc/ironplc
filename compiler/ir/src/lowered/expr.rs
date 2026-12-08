@@ -9,7 +9,7 @@ use super::in_place::InPlaceCall;
 use super::invariant::broken;
 use super::place::Place;
 use super::scalar::{ScalarType, Signedness};
-use super::stmt::{store_narrowing, Stmt};
+use super::stmt::{check_store, store_narrowing, Stmt};
 use super::types::{NarrowWidth, TypeTable};
 use super::variables::{PouTable, VariableTable};
 
@@ -181,6 +181,11 @@ pub enum ExprKind {
     /// the expression is evaluated: the call, then the stores of its
     /// outputs (REQ-LOW-ir-182).
     InPlaceCall(InPlaceCall),
+    /// Stores `value` at `place`, a whole variable, as an `Assign` stores
+    /// it, and is the value stored, which a later `Read` of the place gives
+    /// (REQ-LOW-ir-208). Lowering stores in a temporary a value that a
+    /// construct uses more than once, so that it is evaluated once.
+    Store { place: Place, value: Box<Expr> },
     /// A reference to a place.
     RefTo(Place),
     /// The null reference.
@@ -274,6 +279,37 @@ impl Expr {
             )
         })?;
         Ok(Self::new(ExprKind::Read(place), ty, span))
+    }
+
+    /// Stores `value` at `place`, a whole variable, and is the value stored
+    /// (REQ-LOW-ir-208). The value is one an `Assign` could store at the
+    /// place: of the operation type of the place's type and, where the place
+    /// is stored narrower, already narrowed to it, so it is the value the
+    /// place then holds.
+    pub(crate) fn store(
+        types: &TypeTable,
+        place: Place,
+        value: Expr,
+        span: SourceSpan,
+    ) -> Result<Self, Diagnostic> {
+        const CONSTRUCTOR: &str = "Expr::store";
+        if !place.path().is_empty() {
+            return Err(broken(
+                CONSTRUCTOR,
+                &span,
+                "a value is stored and kept only in a whole variable",
+            ));
+        }
+        check_store(CONSTRUCTOR, types, &place, &value, &span)?;
+        let ty = value.ty;
+        Ok(Self::new(
+            ExprKind::Store {
+                place,
+                value: Box::new(value),
+            },
+            ty,
+            span,
+        ))
     }
 
     /// A reference to `place`.
@@ -571,7 +607,9 @@ impl Expr {
     fn new(kind: ExprKind, ty: ScalarType, span: SourceSpan) -> Self {
         let program = match &kind {
             ExprKind::Const(_) | ExprKind::Null => None,
-            ExprKind::Read(place) | ExprKind::RefTo(place) => Some(place.stamp()),
+            ExprKind::Read(place) | ExprKind::RefTo(place) | ExprKind::Store { place, .. } => {
+                Some(place.stamp())
+            }
             ExprKind::Convert(value)
             | ExprKind::ConvertChecked(value)
             | ExprKind::Truncate { value, .. }
