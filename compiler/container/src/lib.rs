@@ -113,6 +113,7 @@ pub use task_table::{ProgramInstanceEntry, TaskEntry, TaskTable};
 #[cfg(feature = "std")]
 pub use type_section::{
     ArrayDescriptor, FbTypeDescriptor, FieldEntry, FieldType, TypeSection, UserFbDescriptor,
+    SLOT_BYTES,
 };
 #[cfg(feature = "std")]
 pub use verify::{verify_stack_balance, StackImbalance};

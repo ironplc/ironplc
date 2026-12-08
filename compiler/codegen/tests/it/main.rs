@@ -212,6 +212,7 @@ mod end_to_end_named_array_initializer;
 mod end_to_end_named_return_type;
 mod end_to_end_neg;
 mod end_to_end_nested;
+mod end_to_end_nested_element_copy;
 mod end_to_end_numeric_builtin_edges;
 mod end_to_end_operand_kinds;
 mod end_to_end_operation_width;
