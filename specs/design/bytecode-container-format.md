@@ -370,7 +370,8 @@ payload_offset = 2 + (8 × sub_table_count) + sum(directory[0..i].size)
 | 9 | ENUM_DEF | implemented | Enumeration type → ordinal-ordered value names (`compiler/container/src/debug_section.rs`). Format version 4 sorts entries by type name so they can be indexed |
 | 10 | ARRAY_TYPE | in development (format version 4) | Array type layouts: element type reference, element stride and declared bounds per dimension. See [Variable Inspection Model](variable-inspection-model.md) §1.4 |
 | 11 | READ_ONLY_VAR | implemented | Variables nothing outside the program may write, each with the reason (`compiler/container/src/debug_section.rs`). A section without it records nothing of which variables are read-only, which is not an empty table. See [Value-Level Variable Access](vm-variable-access.md) §3.1 |
-| 12–65535 | — | reserved | Future use |
+| 12 | ENUM_VALUE | implemented | The value each member of an enumeration holds, for a type whose members do not all hold their positions (`compiler/container/src/debug_section.rs`). See [Enumeration Code Generation](enumeration-codegen.md) §7 |
+| 13–65535 | — | reserved | Future use |
 
 **Rules:**
 - Each tag may appear **at most once** in the directory. A reader that encounters a duplicate tag discards the debug section.
@@ -567,9 +568,11 @@ Each EnumDefEntry (variable size):
 | 0 | type_name_length | u8 | Length of the enum type name in bytes |
 | 1 | type_name | [u8; type_name_length] | UTF-8 enum type name (e.g., "Color") |
 | 1+N | value_count | u16 | Number of value names |
-| 3+N | values | [EnumValueName; value_count] | Value names in ordinal order |
+| 3+N | values | [EnumValueName; value_count] | Member names in declaration order. A member holds its position unless Tag 12 records another value for it |
 
 Each EnumValueName (variable size): `name_length: u8` followed by `name: [u8; name_length]` (e.g., "RED", "GREEN", "BLUE").
+
+**Tag 12 — ENUM_VALUE:** defined in [Enumeration Code Generation](enumeration-codegen.md) §7.
 
 ### Malformed Debug Section Handling
 

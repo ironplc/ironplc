@@ -1,6 +1,7 @@
 //! The debug section's entry of each variable (`VAR_NAME`), of each
 //! string a global or the program declares (`STRING_LAYOUT`), of each
-//! enumeration type (`ENUM_DEF`) and of each global or program variable that
+//! enumeration type (`ENUM_DEF`, and `ENUM_VALUE` for one whose members do
+//! not hold their positions) and of each global or program variable that
 //! nothing outside the program may write (`READ_ONLY_VAR`), from the lowered
 //! program; and adding them to the container.
 //!
@@ -55,9 +56,9 @@ impl DebugVars {
     }
 
     /// Records the `ENUM_DEF` entries: one for each enumeration type of
-    /// `types`, its values' names in the order the type lists them, sorted
-    /// by type name so one source always gives the same bytes
-    /// (REQ-EN-codegen-064).
+    /// `types`, its values' names in the order the type lists them and the
+    /// ordinal each holds, sorted by type name so one source always gives
+    /// the same bytes (REQ-EN-codegen-064, REQ-EN-codegen-066).
     pub(super) fn enumerations(&mut self, types: &TypeTable) {
         self.enum_defs = types
             .iter()
@@ -71,6 +72,7 @@ impl DebugVars {
                         .iter()
                         .map(|value| value.name.to_string().to_uppercase())
                         .collect(),
+                    ordinals: values.iter().map(|value| value.ordinal).collect(),
                 })
             })
             .collect();
