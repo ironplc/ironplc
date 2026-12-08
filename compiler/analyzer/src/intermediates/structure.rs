@@ -292,7 +292,8 @@ mod tests {
             .build()
             .unwrap();
         let result = apply(input, &mut env);
-        assert!(result.is_ok(), "Expected Ok, got error: {:?}", result.err());
+        let (_, diagnostics) = result.unwrap();
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
         env
     }
 
@@ -307,8 +308,7 @@ mod tests {
             .build()
             .unwrap();
         let result = apply(input, &mut env);
-        assert!(result.is_err());
-        result.unwrap_err()
+        result.unwrap().1
     }
 
     // Parser-based tests (more readable and maintainable)

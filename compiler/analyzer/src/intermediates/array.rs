@@ -103,19 +103,21 @@ pub fn element_type(
 
 /// Resolves a `SignedIntegerRef` to a `SignedInteger` reference.
 ///
-/// The transform pass resolves all `Constant` variants before analysis runs,
-/// so encountering one here indicates an internal error.
+/// `xform_resolve_constant_expressions` replaces every constant it can. One
+/// that remains here did not resolve.
 fn resolve_signed_integer_ref<'a>(
     sir: &'a SignedIntegerRef,
     context: &TypeName,
 ) -> Result<&'a SignedInteger, Diagnostic> {
     sir.as_signed_integer().ok_or_else(|| {
+        // The name of an array declared in place has no location of its own.
+        let span = match sir {
+            SignedIntegerRef::Constant(name) => name.span(),
+            _ => context.span(),
+        };
         Diagnostic::problem(
             Problem::ArrayDimensionInvalid,
-            Label::span(
-                context.span(),
-                "Array dimension contains unresolved constant",
-            ),
+            Label::span(span, "Array dimension contains unresolved constant"),
         )
     })
 }

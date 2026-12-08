@@ -590,7 +590,7 @@ END_TYPE
             .unwrap();
         let result = apply(input, &mut env);
 
-        let error = result.unwrap_err();
+        let (_, error) = result.unwrap();
         assert_eq!(
             Problem::SubrangeOutOfBounds.code(),
             error.first().unwrap().code
@@ -610,7 +610,7 @@ END_TYPE
         let mut env = TypeEnvironment::new();
         let result = apply(input, &mut env);
 
-        let error = result.unwrap_err();
+        let (_, error) = result.unwrap();
         assert_eq!(
             Problem::ParentTypeNotDeclared.code(),
             error.first().unwrap().code

@@ -9,6 +9,7 @@ use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::{common::*, core::FileId};
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
+use rstest::rstest;
 
 #[test]
 fn apply_when_ambiguous_enum_then_resolves_type() {
@@ -128,7 +129,8 @@ END_TYPE
         .with_elementary_types()
         .build()
         .unwrap();
-    let _library = apply(input, &mut env).unwrap();
+    let (_, diagnostics) = apply(input, &mut env).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
@@ -163,8 +165,7 @@ END_TYPE
     ";
     let (result, _env) = parse_and_apply_with_elementary_types(program);
 
-    assert!(result.is_err());
-    let error = result.unwrap_err();
+    let (_, error) = result.unwrap();
     assert_eq!(
         Problem::ParentTypeNotDeclared.code(),
         error.first().unwrap().code
@@ -199,8 +200,7 @@ MY_TYPE : UNKNOWN_TYPE := 0;
 END_TYPE
     ";
     let (result, _env) = parse_and_apply_with_empty_env(program);
-    assert!(result.is_err());
-    let error = result.unwrap_err();
+    let (_, error) = result.unwrap();
     assert_eq!(
         Problem::ParentTypeNotDeclared.code(),
         error.first().unwrap().code
@@ -333,8 +333,8 @@ END_TYPE
     ));
 }
 
-/// What `apply` returns: the resolved library with the repeats it met, or
-/// the failure that reverted it.
+/// What `apply` returns: the resolved library with the problems it
+/// met.
 type Applied = Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>>;
 
 /// Helper function to parse 61131-3 code and apply type resolution with elementary types
@@ -512,9 +512,8 @@ fn apply_when_simple_decl_without_type_spec_then_error() {
 
     let result = apply(input, &mut env);
 
-    // Should return an error
-    assert!(result.is_err());
-    let errors = result.unwrap_err();
+    // Should report an error
+    let (_, errors) = result.unwrap();
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].code, "P2019"); // InvalidSimpleTypeDecl
 }
@@ -569,10 +568,9 @@ END_TYPE
     ";
     let (result, _env) = parse_and_apply_with_elementary_types(program);
 
-    assert!(result.is_err());
     assert_eq!(
         Problem::ParentTypeNotDeclared.code(),
-        result.unwrap_err().first().unwrap().code
+        result.unwrap().1.first().unwrap().code
     );
 }
 
@@ -585,8 +583,7 @@ END_TYPE
     ";
     let (result, _env) = parse_and_apply_with_elementary_types(program);
 
-    assert!(result.is_err());
-    let error = result.unwrap_err();
+    let (_, error) = result.unwrap();
     assert_eq!(
         Problem::ParentTypeNotDeclared.code(),
         error.first().unwrap().code
@@ -614,7 +611,8 @@ END_INTERFACE
         .build()
         .unwrap();
     let result = apply(input, &mut env);
-    assert!(result.is_ok(), "{:?}", result.err());
+    let (_, diagnostics) = result.unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
     let interface_type = env.get(&TypeName::from("I_Drivable")).unwrap();
     assert!(interface_type.representation.is_interface());
@@ -645,5 +643,37 @@ END_FUNCTION_BLOCK
         .build()
         .unwrap();
     let result = apply(input, &mut env);
-    assert!(result.is_ok(), "{:?}", result.err());
+    let (_, diagnostics) = result.unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[rstest]
+#[case::unknown_field_type("TYPE Bad : STRUCT a : NOPE; END_STRUCT; END_TYPE")]
+#[case::unknown_element_type("TYPE Bad : ARRAY[0..1] OF NOPE; END_TYPE")]
+#[case::unknown_base_type("TYPE Bad : NOPE := 1; END_TYPE")]
+#[case::inverted_range("TYPE Bad : ARRAY[5..1] OF INT; END_TYPE")]
+#[case::unresolved_bound("TYPE Bad : STRUCT a : ARRAY[0..NOPE] OF INT; END_STRUCT; END_TYPE")]
+fn apply_when_type_does_not_resolve_then_later_declarations_registered(#[case] bad: &str) {
+    let program = format!("{bad}\nFUNCTION_BLOCK FB_After\nEND_FUNCTION_BLOCK");
+
+    let (result, env) = parse_and_apply_with_elementary_types(&program);
+    let (library, diagnostics) = result.unwrap();
+
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(library.elements.len(), 2);
+    assert!(env.get(&TypeName::from("FB_After")).is_some());
+}
+
+#[test]
+fn apply_when_structure_array_bound_unresolved_then_p2024_labels_bound() {
+    let program = "TYPE Bad : STRUCT a : ARRAY[0..NOPE] OF INT; END_STRUCT; END_TYPE";
+
+    let (result, _env) = parse_and_apply_with_elementary_types(program);
+    let (_, diagnostics) = result.unwrap();
+
+    assert_eq!(diagnostics[0].code, Problem::ArrayDimensionInvalid.code());
+    assert_eq!(
+        diagnostics[0].primary.location.start,
+        program.find("NOPE").unwrap()
+    );
 }
