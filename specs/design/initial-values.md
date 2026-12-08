@@ -60,6 +60,9 @@ An initializer may state less than the whole value:
   name at their defaults;
 - an array initializer is expanded: a repetition `2(5)` is two elements, and
   `n()` is `n` elements at the element default;
+- an element of an array of arrays that the initializer gives an array
+  initializer (`[[1, 2], [3]]`) starts at the value a variable of the
+  element's type with that initializer starts at;
 - an array initializer with fewer values than elements leaves the rest at
   the element default; one with more cannot be completed, and is left as
   written.
@@ -102,9 +105,11 @@ An element or field holds a value of the same form: a literal, a member, an
 `Expression` (`NULL`, or a member expression, which is evaluated when the
 variable is initialized; `--allow-struct-initializer-expressions`), a list of
 elements, or a list of fields. `ArrayInitialElementKind::Structure` holds an
-element that is a structure. A literal that initializes a type of another
-form is rewritten as one of that type (`r : REAL := 2` holds `2.0`), at the
-span it was written at.
+element that is a structure. An element the program gave as an array
+initializer (`ArrayInitialElementKind::Array`) is listed flat with the
+others, so no completed initializer holds one. A literal that initializes a
+type of another form is rewritten as one of that type (`r : REAL := 2` holds
+`2.0`), at the span it was written at.
 
 Every part the program did not write at the declaration -- the type's
 default, a field a partial initializer leaves out, the elements an array
@@ -195,9 +200,11 @@ and written back as the initializer; it is not kept anywhere else.
 
 **REQ-IV-analyzer-033** An array initializer with more values than the array has elements is left as written.
 
-**REQ-IV-analyzer-034** An array's value lists every element flat, in storage order, whatever the array's shape: an array of arrays lists the elements of its innermost arrays, as an initializer does.
+**REQ-IV-analyzer-034** An array's value lists every element flat, in storage order, whatever the array's shape: an array of arrays lists the elements of its innermost arrays, as an initializer may.
 
 **REQ-IV-analyzer-035** An element of an array of structures that the initializer gives a structure initializer (`(y := 4)`) starts with those fields applied over the structure's default, and a repetition of one (`2((x := 20))`) gives each element it covers the same fields.
+
+**REQ-IV-analyzer-036** An element of an array of arrays that the initializer gives an array initializer (`[[1, 2], [3]]`) starts at the value a variable of the element's type with that initializer starts at, a repetition of one (`2([4, 5])`) gives each element it covers the same values, and an empty repetition `n()` in such an initializer gives `n` elements at their default.
 
 ### Function block instances and references
 
@@ -281,6 +288,10 @@ is, since it overwrites what the last call left.
 **REQ-IV-codegen-035** A program whose structure or function block instance initializer names a field its type does not have does not reach code generation: analysis reports P4109.
 
 **REQ-IV-codegen-036** A program whose array initializer gives an element a value of the wrong form -- a constant for a structure element, a structure initializer for any other -- does not reach code generation, whether the initializer is a variable's, a type's default or a structure field's: analysis reports P4022.
+
+**REQ-IV-codegen-037** An element of an array of arrays that the initializer gives an array initializer starts at the values it lists, and at the default of the inner array's element type for the rest; an element the initializer does not reach starts at the inner array type's default.
+
+**REQ-IV-codegen-038** A program whose array initializer gives an array initializer to an element that is not an array, or gives the elements of an array of arrays both array initializers and values of their innermost elements, does not reach code generation: analysis reports P4022.
 
 **REQ-IV-codegen-040** A function block instance starts with the values its block declares for its variables, with the instance's member initializer applied over them.
 

@@ -90,6 +90,12 @@
 ``--allow-persistent-var``
    .. include:: /includes/persistent-var-flag.rst
 
+``--allow-var-inst``
+   Allow a ``VAR_INST`` section in a ``METHOD``, whose variables keep their
+   values between calls. Running such a method is not supported yet. This is
+   an extension, not part of the IEC 61131-3 standard. See
+   :doc:`/reference/language/variables/scope`.
+
 ``--allow-ref-arithmetic``
    Allow arithmetic (``+``, ``-``) and ordering comparisons (``<``, ``>``,
    ``<=``, ``>=``) on ``REF_TO`` types. By default, only ``=`` and ``<>``

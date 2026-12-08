@@ -7,6 +7,7 @@ mod common;
 
 mod adr;
 mod array_bound_expressions;
+mod array_of_array_initializers;
 mod array_of_structure_initializers;
 mod array_type_initializers;
 mod case;
@@ -50,3 +51,4 @@ mod tc2_math_calls;
 mod tc2_utilities_calls;
 mod this_super;
 mod time_and_sizeof;
+mod var_inst;

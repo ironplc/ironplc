@@ -403,6 +403,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_persistent_var,
 
+    "Allow a VAR_INST section in a method, whose variables keep their values between calls",
+    "--allow-var-inst",
+    [Codesys, TwinCat],
+    allow_var_inst,
+
     "Allow arithmetic (+, -) and ordering comparisons (<, >, <=, >=) on REF_TO types",
     "--allow-ref-arithmetic",
     [Rusty, Codesys],

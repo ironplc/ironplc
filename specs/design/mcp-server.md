@@ -313,7 +313,7 @@ Returns every variable the caller can drive (`inputs`) and every variable the ca
 
 **REQ-TOL-mcp-212** Each entry in the `inputs` and `outputs` arrays contains `name` (fully qualified; see Variable Naming in Architecture), `type`, and `address` (the direct-variable string as IEC 61131-3 writes it, such as `"%IX0.0"`, or `"%I*"` for an incomplete address, when present, otherwise `null`).
 
-**REQ-TOL-mcp-213** A variable the caller cannot write is not in `inputs`, whatever its declaration otherwise qualifies it for: a `CONSTANT` global, a Program's `VAR_EXTERNAL CONSTANT` reference, and a global the compiler provides rather than the sources declare (such as `__SYSTEM_UP_TIME`, which the VM updates every scan). A `CONSTANT` or compiler-provided global without a direct-variable address is still observable, so it appears in `outputs` only. A global declared without `CONSTANT` is an input even when the compiler infers it constant because no code writes it.
+**REQ-TOL-mcp-213** A variable the caller cannot write is not in `inputs`, whatever its declaration otherwise qualifies it for: a `CONSTANT` global, a global the compiler infers to be constant because no code writes it (see [Constant Variable Inference](constant-variable-inference.md)), a Program's `VAR_EXTERNAL` reference to either, and a global the compiler provides rather than the sources declare (such as `__SYSTEM_UP_TIME`, which the VM updates every scan). Such a global without a direct-variable address is still observable, so it appears in `outputs` only.
 
 **Output:**
 ```json

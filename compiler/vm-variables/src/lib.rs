@@ -1,0 +1,29 @@
+//! Reading and writing the variables of a program running in the IronPLC VM,
+//! by value.
+//!
+//! A caller finds a variable by name, then reads a [`Value`] from it or writes
+//! one to it:
+//!
+//! ```ignore
+//! let vars = Variables::new(&container)?;
+//! let cmd = vars.find("cmd")?;        // STRING[10]
+//! cmd.write(&mut running, &Value::String("START".into()))?;
+//! running.run_round(uptime_us, &mut clock)?;
+//! let state = vars.find("state")?.read(&running)?;
+//! ```
+//!
+//! How each value is stored (slots, data-region offsets, string headers, the
+//! debug section's sub-tables) stays private to IronPLC, so it can change
+//! without breaking a caller. Every IronPLC surface that reads or writes a
+//! variable's value goes through this crate.
+//!
+//! See `specs/design/vm-variable-access.md` (`REQ-VA-vm-variables-*`).
+
+mod error;
+mod variable;
+mod variables;
+
+pub use error::{AccessError, ReadOnlyReason};
+pub use ironplc_container::debug_format::{Value, ValueType};
+pub use variable::Variable;
+pub use variables::Variables;

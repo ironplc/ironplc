@@ -440,7 +440,7 @@ parser! {
     // this rule: there it is the standard empty statement that begins the
     // body, and the body rules parse it exactly as they did before.
     rule pou_header_semicolon() -> () = semicolon() &(_ var_block_keyword())
-    rule var_block_keyword() -> () = (tok(TokenType::Var) / tok(TokenType::VarInput) / tok(TokenType::VarOutput) / tok(TokenType::VarInOut) / tok(TokenType::VarTemp) / tok(TokenType::VarExternal) / tok(TokenType::VarAccess) / tok(TokenType::VarGlobal) / tok(TokenType::VarConfig)) ()
+    rule var_block_keyword() -> () = (tok(TokenType::Var) / tok(TokenType::VarInput) / tok(TokenType::VarOutput) / tok(TokenType::VarInOut) / tok(TokenType::VarTemp) / tok(TokenType::VarInst) / tok(TokenType::VarExternal) / tok(TokenType::VarAccess) / tok(TokenType::VarGlobal) / tok(TokenType::VarConfig)) ()
     rule comma() -> () = tok(TokenType::Comma) ()
     rule whitespace() -> () = tok(TokenType::Whitespace) {} / tok(TokenType::Newline) {}
 
@@ -1002,8 +1002,7 @@ parser! {
       / tn:non_generic_type_name() { ArrayElementType::Named(tn) }
     rule array_initialization() -> Vec<ArrayInitialElementKind> = tok(TokenType::LeftBracket) _ init:array_initial_elements() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) { init }
     rule array_initial_elements() -> ArrayInitialElementKind = size:integer() _ tok(TokenType::LeftParen) _ ai:array_initial_element()? _ tok(TokenType::RightParen) { ArrayInitialElementKind::repeated(size, ai) } / array_initial_element()
-    // TODO array_initial_element requires array_initialization
-    rule array_initial_element() -> ArrayInitialElementKind = c:constant() { ArrayInitialElementKind::Constant(c) } / e:enumerated_value() { ArrayInitialElementKind::EnumValue(e) } / s:structure_initialization() { ArrayInitialElementKind::Structure(s) }
+    rule array_initial_element() -> ArrayInitialElementKind = c:constant() { ArrayInitialElementKind::Constant(c) } / e:enumerated_value() { ArrayInitialElementKind::EnumValue(e) } / s:structure_initialization() { ArrayInitialElementKind::Structure(s) } / a:array_initialization() { ArrayInitialElementKind::Array(a) }
     rule structure_type_declaration__with_constant() -> DataTypeDeclarationKind =
       type_name:declared_type_name() _ tok(TokenType::Colon) _ decl:structure_declaration() {
         DataTypeDeclarationKind::Structure(StructureDeclaration {
@@ -1805,7 +1804,7 @@ parser! {
 
     // Unlike a function, a method may have an empty body: an `ABSTRACT`
     // method has none, and TwinCAT writes a do-nothing method that way.
-    rule method_declaration() -> MethodDeclaration = header:method_header() _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ body:function_body()? _ end:tok(TokenType::EndMethod) {
+    rule method_declaration() -> MethodDeclaration = header:method_header() _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / inst:inst_var_decls() { vec![inst] }) ** _ _ body:function_body()? _ end:tok(TokenType::EndMethod) {
       let decls = VarDeclarations::flatten(decls);
       let (variables, remainder) = VarDeclarations::drain_var_decl(decls);
       let (edge_variables, _) = VarDeclarations::drain_edge_decl(remainder);
@@ -1969,6 +1968,10 @@ parser! {
     rule other_var_declarations() -> VarDeclarations = external_var_declarations() / var_declarations() / retentive_var_declarations() / non_retentive_var_declarations() / persistent_var_declarations() / incompl_located_var_declarations()
     rule temp_var_decls() -> VarDeclarations = tok(TokenType::VarTemp) _ declarations:semisep_or_empty(<var2_init_decl()>) _ tok(TokenType::EndVar) {
       VarDeclarations::Var(VarDeclarations::flat_map(declarations, VariableType::VarTemp, None))
+    }
+    // Only a method has this section, and it takes no qualifier.
+    rule inst_var_decls() -> VarDeclarations = tok(TokenType::VarInst) _ declarations:semisep_or_empty(<var_init_decl()>) _ tok(TokenType::EndVar) {
+      VarDeclarations::Var(VarDeclarations::flat_map(declarations, VariableType::VarInst, None))
     }
     rule non_retentive_var_declarations() -> VarDeclarations = tok(TokenType::Var) _ tok(TokenType::NonRetain) _ declarations:semisep_or_empty(<var_init_decl()>) _ tok(TokenType::EndVar) {
       let qualifier = Option::Some(DeclarationQualifier::NonRetain);

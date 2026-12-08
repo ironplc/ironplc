@@ -13,7 +13,7 @@ use ironplc_ir::{Diagnostic, Label};
 use super::call_args::emit_passed;
 use super::fn_call::emit_in_place;
 use super::method::{emit_method_call, method_site};
-use super::place::{resolve_load, variable_name};
+use super::place::{resolve_load, variable_name, Load};
 use super::policy::parse_builtin;
 use super::string::str_arg_offset;
 use super::{op_type, user_function};
@@ -146,8 +146,37 @@ pub(super) fn emit_expr(
             args,
         } => emit_intrinsic_call(emitter, ctx, lowering, *intrinsic, args, expr.span())?,
         ExprKind::InPlaceCall(call) => emit_in_place(emitter, ctx, lowering, call, expr.span())?,
+        // The value is stored, then loaded back from the whole variable it
+        // was stored in, which has no subscript to evaluate again.
+        ExprKind::Store { place, value } => {
+            emit_assign(emitter, ctx, lowering, place, value, expr.span())?;
+            resolve_load(lowering, ctx, place, expr.span())?.emit_load(emitter, ctx)?
+        }
     }
     Ok(())
+}
+
+/// Stores `value` at `place`, as an `Assign` and a `Store` expression do.
+pub(super) fn emit_assign(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    lowering: &Program,
+    place: &Place,
+    value: &Expr,
+    span: &SourceSpan,
+) -> Result<(), Diagnostic> {
+    let push =
+        |emitter: &mut Emitter, ctx: &mut CompileContext| emit_expr(emitter, ctx, lowering, value);
+    match resolve_load(lowering, ctx, place, span)? {
+        Load::Stored(storage) => storage.emit_assign_fitting(emitter, ctx, push),
+        // A store through a reference that is not in a variable
+        // (`pp^^ := v`): the value, then the reference, which
+        // `STORE_INDIRECT` takes above it (REQ-LOW-codegen-203).
+        referenced @ Load::Referenced(_) => {
+            push(emitter, ctx)?;
+            referenced.emit_store_fitting(emitter, ctx)
+        }
+    }
 }
 
 /// Applies `expr`, an operation of one operand, to the value of its operand
@@ -184,6 +213,7 @@ pub(super) fn emit_operation(emitter: &mut Emitter, expr: &Expr) -> Result<(), D
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => {
             return Err(Diagnostic::internal_error_at(Label::span(

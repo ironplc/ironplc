@@ -123,6 +123,8 @@ rule_err!(
 #[case::named_array("r : Row := [green, E_Size#red];")]
 // An array of arrays lists the elements of its innermost arrays.
 #[case::array_of_arrays("g : ARRAY[1..2] OF Row := [red, green, E_Size#red, green];")]
+#[case::array_of_arrays_given_arrays("g : ARRAY[1..2] OF Row := [[red, green], [E_Size#red]];")]
+#[case::array_of_arrays_given_repeated_array("g : ARRAY[1..2] OF Row := [2([green, E_Size#red])];")]
 #[case::two_dimensions("g : ARRAY[1..2, 1..2] OF E_Color := [red, green, E_Size#red, green];")]
 fn apply_when_initializer_value_written_with_other_enumeration_then_enum_value_type_mismatch(
     #[case] declaration: &str,
@@ -158,6 +160,7 @@ fn apply_when_initializer_value_written_with_type_not_an_enumeration_then_enum_n
 #[case::array_value_of_other_enumeration("a : ARRAY[1..2] OF E_Color := [small, green];")]
 #[case::array_repetition("a : ARRAY[1..2] OF E_Color := [2(blue)];")]
 #[case::named_array("r : Row := [green, small];")]
+#[case::array_of_arrays_given_arrays("g : ARRAY[1..2] OF Row := [[red], [green, blue]];")]
 fn apply_when_initializer_value_not_a_member_then_enum_value_not_defined(
     #[case] declaration: &str,
 ) {
@@ -178,6 +181,7 @@ fn apply_when_initializer_value_not_a_member_then_enum_value_not_defined(
 #[case::array_repetition("a : ARRAY[1..4] OF E_Color := [2(E_Paint#green), 2()];")]
 #[case::named_array("r : Row := [green, E_Color#red];")]
 #[case::array_of_arrays("g : ARRAY[1..2] OF Row := [red, green, E_Paint#red, green];")]
+#[case::array_of_arrays_given_arrays("g : ARRAY[1..2] OF Row := [[red, E_Paint#green], 1()];")]
 fn apply_when_initializer_value_of_field_or_element_enumeration_then_ok(#[case] declaration: &str) {
     assert_eq!(codes_of(&in_variable(declaration)), codes(&[]));
 }

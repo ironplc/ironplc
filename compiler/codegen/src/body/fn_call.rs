@@ -578,6 +578,7 @@ fn output_read<'t>(temporaries: &'t [(VarId, Output)], expr: &Expr) -> Option<&'
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => None,
     }

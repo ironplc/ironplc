@@ -6,6 +6,7 @@
 mod common;
 
 mod array_bound_expressions;
+mod array_of_array_initializers;
 mod array_of_structure_initializers;
 mod arrays;
 mod base_body_call;
@@ -58,5 +59,6 @@ mod time_functions;
 mod type_alias;
 mod types_and_returns;
 mod var_declarations;
+mod var_inst;
 mod variable_spans;
 mod whitespace;

@@ -151,6 +151,13 @@ fn in_program(body: &str) -> String {
     wrap_program(body)
 }
 
+fn opts_with_var_inst() -> CompilerOptions {
+    CompilerOptions {
+        allow_var_inst: true,
+        ..opts_with_fb_inheritance()
+    }
+}
+
 /// A statement in a method body, where `THIS^`/`SUPER^` are meaningful. Same
 /// shape as `parse_in_method` in `this_super.rs`.
 fn in_method(body: &str) -> String {
@@ -317,6 +324,11 @@ END_CONFIGURATION"
     "FUNCTION_BLOCK FB VAR v : INT; END_VAR PROPERTY P·:·INT GET P := v;·END_GET SET v := P;·END_SET END_PROPERTY END_FUNCTION_BLOCK",
     verbatim,
     opts_with_fb_inheritance
+)]
+#[case::var_inst_section(
+    "FUNCTION_BLOCK FB METHOD M VAR_INST x·:·INT;·END_VAR END_METHOD END_FUNCTION_BLOCK",
+    verbatim,
+    opts_with_var_inst
 )]
 #[case::interface_method_prototype(
     "INTERFACE I METHOD M·:·BOOL VAR_INPUT x·:·INT;·END_VAR END_METHOD END_INTERFACE",

@@ -15,7 +15,8 @@
 //! (emitting data-region offsets and strides) size strings through
 //! [`string_region_size`] so the two cannot disagree, and code that reads a
 //! string out of a data region outside the VM reads it through
-//! [`StoredString::read`].
+//! [`StoredString::read`]. A value to store in a string is a [`StringRef`]:
+//! its bytes and their encoding.
 
 use crate::CharWidth;
 
@@ -97,6 +98,66 @@ impl<'a> StoredString<'a> {
             char_width,
             content,
         })
+    }
+}
+
+/// A string value to store: its bytes and their encoding, which is also the
+/// width of each code unit.
+///
+/// The constructors check only that the bytes are whole code units. Whether
+/// the code units are characters the program can hold is the caller's
+/// concern; storing them never changes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StringRef<'a> {
+    char_width: CharWidth,
+    bytes: &'a [u8],
+}
+
+impl<'a> StringRef<'a> {
+    /// A `STRING` value: one Latin-1 byte per character.
+    pub fn narrow(latin1: &'a [u8]) -> StringRef<'a> {
+        StringRef {
+            char_width: CharWidth::Narrow,
+            bytes: latin1,
+        }
+    }
+
+    /// A `WSTRING` value: UTF-16LE code units, two bytes each. `None` when
+    /// `utf16le` has an odd number of bytes, so its last code unit is not
+    /// whole.
+    pub fn wide(utf16le: &'a [u8]) -> Option<StringRef<'a>> {
+        utf16le.len().is_multiple_of(2).then_some(StringRef {
+            char_width: CharWidth::Wide,
+            bytes: utf16le,
+        })
+    }
+
+    /// A value whose `bytes` the caller knows to be whole code units of
+    /// `char_width`.
+    #[cfg(feature = "std")]
+    pub(crate) fn from_whole_code_units(char_width: CharWidth, bytes: &'a [u8]) -> StringRef<'a> {
+        StringRef { char_width, bytes }
+    }
+
+    /// The encoding of [`bytes`](Self::bytes).
+    pub fn char_width(&self) -> CharWidth {
+        self.char_width
+    }
+
+    /// The value's bytes, in its encoding.
+    pub fn bytes(&self) -> &'a [u8] {
+        self.bytes
+    }
+
+    /// The number of code units: what a string header's `cur_length` holds
+    /// for this value.
+    pub fn len(&self) -> usize {
+        self.bytes.len() / self.char_width.as_usize()
+    }
+
+    /// `true` for a value with no code units.
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
     }
 }
 
@@ -212,5 +273,33 @@ mod tests {
             StoredString::read(&data, 0),
             Err(StringReadError::InvalidCharWidth)
         );
+    }
+
+    #[test]
+    fn string_ref_narrow_when_bytes_then_one_code_unit_per_byte() {
+        let value = StringRef::narrow(b"abc");
+        assert_eq!(value.char_width(), CharWidth::Narrow);
+        assert_eq!(value.bytes(), b"abc");
+        assert_eq!(value.len(), 3);
+        assert!(!value.is_empty());
+    }
+
+    #[test]
+    fn string_ref_wide_when_even_bytes_then_two_bytes_per_code_unit() {
+        let value = StringRef::wide(b"h\0i\0").unwrap();
+        assert_eq!(value.char_width(), CharWidth::Wide);
+        assert_eq!(value.bytes(), b"h\0i\0");
+        assert_eq!(value.len(), 2);
+    }
+
+    #[test]
+    fn string_ref_wide_when_odd_bytes_then_none() {
+        assert_eq!(StringRef::wide(b"h\0i"), None);
+    }
+
+    #[test]
+    fn string_ref_when_no_bytes_then_empty() {
+        assert!(StringRef::narrow(b"").is_empty());
+        assert_eq!(StringRef::wide(b"").unwrap().len(), 0);
     }
 }
