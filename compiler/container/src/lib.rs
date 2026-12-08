@@ -125,6 +125,10 @@ mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
 #[cfg(test)]
+mod debug_section_bytes;
+#[cfg(test)]
+mod enum_values_tests;
+#[cfg(test)]
 mod read_only_vars_tests;
 #[cfg(test)]
 mod spec_conformance;

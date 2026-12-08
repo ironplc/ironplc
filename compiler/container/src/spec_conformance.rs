@@ -793,10 +793,10 @@ fn container_spec_req_en_061_enum_def_payload_roundtrips() {
         line_map: vec![],
         string_layouts: vec![],
         source_files: vec![],
-        enum_defs: vec![EnumDefEntry {
-            type_name: "COLOR".into(),
-            values: vec!["RED".into(), "GREEN".into(), "BLUE".into()],
-        }],
+        enum_defs: vec![EnumDefEntry::positional(
+            "COLOR",
+            vec!["RED".into(), "GREEN".into(), "BLUE".into()],
+        )],
         read_only_vars: None,
     };
     let mut buf = Vec::new();
@@ -806,4 +806,5 @@ fn container_spec_req_en_061_enum_def_payload_roundtrips() {
     assert_eq!(decoded.enum_defs.len(), 1);
     assert_eq!(decoded.enum_defs[0].type_name, "COLOR");
     assert_eq!(decoded.enum_defs[0].values, vec!["RED", "GREEN", "BLUE"]);
+    assert_eq!(decoded.enum_defs[0].ordinals, vec![0, 1, 2]);
 }
