@@ -6,10 +6,10 @@
 use ironplc_container::{ArrayDescriptor, VarIndex};
 use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
 
-use super::descriptors::Slots;
+use super::descriptors::{ElementStrings, Slots};
 use super::region::string_shape;
 use super::shape::ArrayShape;
-use crate::compile_array_struct::{ElementStringField, StructArrayVarInfo};
+use crate::compile_array_struct::{ElementStringField, ElementStringHeader, StructArrayVarInfo};
 use crate::compile_struct::StructVarInfo;
 
 /// The entry of a structure of the type `ty`: in the slot `var_index`, with
@@ -29,7 +29,8 @@ pub(super) fn structure(
         ty,
         scratch_var_index,
         string_array_descs: slots.string_arrays.into_iter().collect(),
-        element_strings: element_strings(slots.element_strings),
+        element_strings: element_strings(&slots.element_strings),
+        element_string_headers: element_string_headers(slots.element_strings),
         regions: slots.regions.into_iter().collect(),
     }
 }
@@ -55,7 +56,8 @@ pub(super) fn struct_array(
         element,
         dimensions,
         scratch_var_index,
-        element_strings: element_strings(slots.element_strings),
+        element_strings: element_strings(&slots.element_strings),
+        element_string_headers: element_string_headers(slots.element_strings),
         regions: slots.regions.into_iter().collect(),
     })
 }
@@ -118,13 +120,28 @@ fn element_capacities<'a>(
     })
 }
 
-/// Each string field of the elements of an array of structures, from its
-/// slot in the first element and its strided descriptor.
-fn element_strings(fields: Vec<(u32, u16)>) -> Vec<ElementStringField> {
-    fields
-        .into_iter()
-        .map(|(slot_offset, desc_index)| ElementStringField {
+/// Each string field of the elements of the arrays of structures `strings`
+/// are of, from its slot in the first element and its strided descriptor.
+fn element_strings(strings: &ElementStrings) -> Vec<ElementStringField> {
+    strings
+        .fields
+        .iter()
+        .map(|&(slot_offset, desc_index)| ElementStringField {
             slot_offset,
+            desc_index,
+        })
+        .collect()
+}
+
+/// Each string the elements of the arrays of structures `strings` are of
+/// hold, to any depth, from the byte it starts at in the first element and
+/// its strided descriptor.
+fn element_string_headers(strings: ElementStrings) -> Vec<ElementStringHeader> {
+    strings
+        .headers
+        .into_iter()
+        .map(|(byte_offset, desc_index)| ElementStringHeader {
+            byte_offset,
             desc_index,
         })
         .collect()

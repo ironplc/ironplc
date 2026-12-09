@@ -3,7 +3,9 @@
 //!
 //! Each element's copy of the field is one structure apart, so it is reached
 //! through a strided STRING descriptor (ADR-0054), and its header is written
-//! by one `STR_INIT_ARRAY` per field at initialization.
+//! by one `STR_INIT_ARRAY` per field at initialization. So is that of each
+//! string an element holds deeper, which a copy out of the element carries
+//! into its destination.
 //!
 //! STRING values cannot be read as a slot, so `LEN` and comparisons witness
 //! them. A comparison reads the field into a plain variable first: the
@@ -296,3 +298,175 @@ END_PROGRAM
 
     assert_eq!(result.expect_err("expected rejection").code, "P9999");
 }
+
+// An array of STRING field of the element: each element's copy of each of
+// its strings has its header written, so a copy of the field out of an
+// element, before anything was written into it, carries working headers into
+// the destination. A write past a string's length is truncated to it, which
+// the header's maximum length decides.
+e2e_i32!(
+    end_to_end_when_element_string_array_field_copied_out_before_write_then_destination_strings_usable,
+    "
+TYPE
+  Names : ARRAY[1..3] OF STRING[4];
+  RecS : STRUCT n : DINT; names : Names; END_STRUCT;
+END_TYPE
+
+PROGRAM main
+  VAR
+    recs : ARRAY[1..2] OF RecS;
+    x : Names;
+    y : Names;
+    ok : DINT;
+    first : DINT;
+    last : DINT;
+    empty : DINT;
+  END_VAR
+  x := recs[1].names;
+  x[1] := 'abcdef';
+  IF x[1] = 'abcd' THEN
+    ok := 1;
+  END_IF;
+  y := recs[2].names;
+  y[1] := 'pqrstu';
+  y[3] := 'vwxyz0';
+  first := LEN(y[1]);
+  last := LEN(y[3]);
+  empty := LEN(y[2]);
+END_PROGRAM
+",
+    &[("ok", 1), ("first", 4), ("last", 4), ("empty", 0)],
+);
+
+// The same for WSTRING, whose headers carry the wide width.
+e2e_i32!(
+    end_to_end_when_element_wstring_array_field_copied_out_before_write_then_destination_strings_usable,
+    "
+TYPE
+  Names : ARRAY[1..2] OF WSTRING[3];
+  RecS : STRUCT names : Names; n : DINT; END_STRUCT;
+END_TYPE
+
+PROGRAM main
+  VAR
+    recs : ARRAY[1..3] OF RecS;
+    x : Names;
+    ok : DINT;
+  END_VAR
+  x := recs[3].names;
+  x[2] := \"wxyz\";
+  IF x[2] = \"wxy\" THEN
+    ok := 1;
+  END_IF;
+END_PROGRAM
+",
+    &[("ok", 1)],
+);
+
+// An array of arrays of STRING field: every string of every inner array has
+// its header written, the last of the last inner array included.
+e2e_i32!(
+    end_to_end_when_element_array_of_string_arrays_field_copied_out_before_write_then_destination_strings_usable,
+    "
+TYPE
+  Names : ARRAY[1..3] OF STRING[4];
+  RecS : STRUCT n : DINT; nn : ARRAY[1..2] OF Names; END_STRUCT;
+END_TYPE
+
+PROGRAM main
+  VAR
+    recs : ARRAY[1..2] OF RecS;
+    x : ARRAY[1..2] OF Names;
+    ok : DINT;
+    first : DINT;
+  END_VAR
+  x := recs[2].nn;
+  x[2][3] := 'abcdef';
+  IF x[2][3] = 'abcd' THEN
+    ok := 1;
+  END_IF;
+  x[1][1] := 'ghijkl';
+  first := LEN(x[1][1]);
+END_PROGRAM
+",
+    &[("ok", 1), ("first", 4)],
+);
+
+// A STRING field of a structure field of the element.
+e2e_i32!(
+    end_to_end_when_element_structure_field_with_string_copied_out_before_write_then_destination_string_usable,
+    "
+TYPE
+  Inner : STRUCT a : DINT; s : STRING[4]; END_STRUCT;
+  RecS : STRUCT n : DINT; inner : Inner; END_STRUCT;
+END_TYPE
+
+PROGRAM main
+  VAR
+    recs : ARRAY[1..2] OF RecS;
+    x : Inner;
+    ok : DINT;
+  END_VAR
+  x := recs[2].inner;
+  x.s := 'abcdef';
+  IF x.s = 'abcd' THEN
+    ok := 1;
+  END_IF;
+END_PROGRAM
+",
+    &[("ok", 1)],
+);
+
+// A STRING field of an element of an array of structures field of the
+// element: each inner element's copy is one inner element further on, in
+// each outer element.
+e2e_i32!(
+    end_to_end_when_element_array_of_structures_field_with_string_copied_out_before_write_then_destination_strings_usable,
+    "
+TYPE
+  Leaf : STRUCT s : STRING[4]; k : DINT; END_STRUCT;
+  RecS : STRUCT n : DINT; leaves : ARRAY[1..2] OF Leaf; END_STRUCT;
+END_TYPE
+
+PROGRAM main
+  VAR
+    recs : ARRAY[1..2] OF RecS;
+    x : ARRAY[1..2] OF Leaf;
+    first : DINT;
+    last : DINT;
+  END_VAR
+  x := recs[2].leaves;
+  x[1].s := 'abcdef';
+  x[2].s := 'ghijkl';
+  first := LEN(x[1].s);
+  last := LEN(x[2].s);
+END_PROGRAM
+",
+    &[("first", 4), ("last", 4)],
+);
+
+// The array of structures is a field of a structure variable.
+e2e_i32!(
+    end_to_end_when_held_array_of_structures_element_string_array_field_copied_out_before_write_then_destination_strings_usable,
+    "
+TYPE
+  Names : ARRAY[1..3] OF STRING[4];
+  RecS : STRUCT n : DINT; names : Names; END_STRUCT;
+  Holder : STRUCT k : DINT; recs : ARRAY[1..2] OF RecS; END_STRUCT;
+END_TYPE
+
+PROGRAM main
+  VAR
+    h : Holder;
+    x : Names;
+    ok : DINT;
+  END_VAR
+  x := h.recs[2].names;
+  x[2] := 'abcdef';
+  IF x[2] = 'abcd' THEN
+    ok := 1;
+  END_IF;
+END_PROGRAM
+",
+    &[("ok", 1)],
+);
