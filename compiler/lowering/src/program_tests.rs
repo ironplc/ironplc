@@ -644,3 +644,54 @@ END_PROGRAM
     assert_eq!(ret.start, ret.end);
     assert!(program.statement_span(f, 2).is_none());
 }
+
+/// REQ-LOW-lowering-219, REQ-LOW-lowering-218: the temporary a `Store` keeps
+/// a comparison's middle input in is a `VAR_TEMP` of its body, declared after
+/// the body's own and not by the source, of the `DINT` an `INT` sum is
+/// computed at.
+#[test]
+fn declarations_when_comparison_keeps_input_then_temporary_declared_last() {
+    let program = whole(
+        "
+FUNCTION F : BOOL
+  VAR_INPUT a : INT; b : INT; END_VAR
+  VAR d : DINT; END_VAR
+  F := LT(1, a + b, 8);
+END_FUNCTION
+PROGRAM main
+  VAR x : BOOL; END_VAR
+  x := F(1, 2);
+END_PROGRAM
+",
+    );
+    let f = pou(&program, "F");
+    let declarations = program.declarations(f).unwrap();
+    let [Declaration::Variable(a), Declaration::Variable(b), Declaration::Variable(d), Declaration::Variable(kept)] =
+        declarations
+    else {
+        panic!("F declares {declarations:?}");
+    };
+    assert!(program.is_declared(*d));
+    assert!(!program.is_declared(*kept));
+    let variables = program.variables();
+    let temporary = variables.get(*kept).unwrap();
+    assert_eq!(temporary.section(), Section::Temporary);
+    assert_eq!(temporary.ty(), variables.get(*d).unwrap().ty());
+    let statement: Vec<String> = program
+        .statement(f, 0)
+        .unwrap()
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let result = program.result(f).unwrap();
+    assert_eq!(
+        statement,
+        [format!(
+            "assign {result} (bool_and bool (lt (const i32s 1) (store i32s {kept} (add i32s (read i32s {a}) (read i32s {b})))) (lt (read i32s {kept}) (const i32s 8)))"
+        )]
+    );
+    // A body with no input kept declares only its own.
+    let main = pou(&program, "main");
+    assert_eq!(program.declarations(main).unwrap().len(), 1);
+}

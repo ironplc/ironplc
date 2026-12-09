@@ -558,6 +558,11 @@ define_compiler_options! {
     [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
     allow_extensible_concat,
 
+    "Allow GT, GE, EQ, LE and LT of more than two inputs, as IEC 61131-3 declares them extensible: GT(a, b, c) is a > b AND b > c",
+    "--allow-extensible-compare",
+    [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
+    allow_extensible_compare,
+
     "Allow a library prefix on a type name (TcUnit.FB_TestSuite)",
     "--allow-qualified-type-names",
     [Codesys, TwinCat],

@@ -1005,6 +1005,7 @@ fn apply_when_untyped_literal_typed_then_type_recorded_as_inferred() {
 mod bitwise;
 mod call_arguments;
 mod call_result;
+mod extensible_comparison;
 mod fixed_result;
 mod fixed_type;
 mod inputs_of_one_type;

@@ -411,7 +411,7 @@ impl Lowering<'_> {
     /// value is the one it has once the selector is evaluated: a literal, or a
     /// variable reached through fields and constant subscripts only, neither a
     /// reference nor a `VAR_IN_OUT` read through.
-    fn is_settled(&mut self, frame: &BodyFrame, input: &AstExpr) -> bool {
+    pub(crate) fn is_settled(&mut self, frame: &BodyFrame, input: &AstExpr) -> bool {
         let input = self.unwrapped(input);
         // An input the call omits is a value its prologue or arm stores.
         if let AstExprKind::Const(_) | AstExprKind::OmittedInput(_) = &input.kind {

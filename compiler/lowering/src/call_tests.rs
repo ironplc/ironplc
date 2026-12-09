@@ -762,3 +762,40 @@ fn lower_statement_when_move_of_string_or_aggregate_then_same_as_operand() {
         assert_eq!(outcome.statements[0], outcome.statements[1], "{form}");
     }
 }
+
+/// REQ-LOW-lowering-218: `GT`, `GE`, `EQ`, `LE` and `LT` of three or more
+/// inputs are the comparison of each input with the next, joined from the left
+/// by `BoolAnd`; an input between two others that is a constant or a variable
+/// is read again.
+#[test]
+fn lower_statement_when_comparison_of_three_or_more_then_joined_comparisons() {
+    let outcome = lower(
+        "PROGRAM main VAR a : DINT; b : DINT; c : DINT; x : BOOL; s : STRING; t : STRING; END_VAR
+            x := GT(a, b, c);
+            x := LE(a, 5, c, 7);
+            x := EQ(s, 'k', t);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f3 (bool_and bool (gt (read i32s v0^.f0) (read i32s v0^.f1)) (gt (read i32s v0^.f1) (read i32s v0^.f2)))",
+            "assign v0^.f3 (bool_and bool (bool_and bool (le (read i32s v0^.f0) (const i32s 5)) (le (const i32s 5) (read i32s v0^.f2))) (le (read i32s v0^.f2) (const i32s 7)))",
+            "assign v0^.f3 (bool_and bool (eq (call compare_string i32s (read string[254] v0^.f4) (literal string[1] \"k\")) (const i32s 0)) (eq (call compare_string i32s (literal string[1] \"k\") (read string[254] v0^.f5)) (const i32s 0)))",
+        ]
+    );
+}
+
+/// REQ-LOW-lowering-218: a string between two others that is neither a
+/// literal nor a variable is not lowered yet.
+#[test]
+fn lower_statement_when_computed_string_between_two_others_then_unsupported() {
+    let outcome = lower(
+        "PROGRAM main VAR x : BOOL; s : STRING; t : STRING; END_VAR
+            x := LT(s, CONCAT(s, t), t);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(outcome.statements, ["unsupported"]);
+}

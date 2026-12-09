@@ -32,12 +32,15 @@ fn assert_enabled_flags(dialect: Dialect, expected: &[&str]) {
     );
 }
 
-/// IEC 61131-3 Ed. 2 (the default) enables no extensions at all. Its one
-/// flag names a standard feature that vendor dialects leave off: the
-/// extensible `CONCAT`.
+/// IEC 61131-3 Ed. 2 (the default) enables no extensions at all. Its flags
+/// name standard features that vendor dialects leave off: the extensible
+/// `CONCAT` and the extensible comparisons.
 #[test]
 fn ed2_dialect_enables_only_standard_feature_flags() {
-    assert_enabled_flags(Dialect::Iec61131_3Ed2, &["allow_extensible_concat"]);
+    assert_enabled_flags(
+        Dialect::Iec61131_3Ed2,
+        &["allow_extensible_concat", "allow_extensible_compare"],
+    );
 }
 
 /// The default options are the default dialect's preset, so code that builds
@@ -63,7 +66,7 @@ fn default_when_called_then_ed2_preset() {
 /// values, the `CONTINUE` statement, and the object-oriented syntax
 /// (`allow_fb_inheritance`) that is the headline addition of the 2013
 /// edition, the `_INT` names of the `INT` counters; and, as in Edition 2,
-/// the extensible `CONCAT`.
+/// the extensible `CONCAT` and comparisons.
 #[test]
 fn ed3_dialect_enables_edition3_descriptors() {
     assert_enabled_flags(
@@ -76,6 +79,7 @@ fn ed3_dialect_enables_edition3_descriptors() {
             "allow_enum_explicit_values",
             "allow_continue",
             "allow_extensible_concat",
+            "allow_extensible_compare",
             "allow_int_counter_names",
         ],
     );
@@ -121,6 +125,7 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_keywords_as_names",
             "allow_radix_subrange_bounds",
             "allow_extensible_concat",
+            "allow_extensible_compare",
             "allow_var_temp_fb_instances",
             "allow_program_methods",
         ],

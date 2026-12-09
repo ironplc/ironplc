@@ -1133,6 +1133,14 @@ place could store (REQ-LOW-lowering-046, REQ-LOW-lowering-060,
 REQ-LOW-lowering-036). It is the value the variable then holds, so a value
 narrowed to a place's range fits it as a `Read` of the variable does.
 
+**REQ-LOW-lowering-219** The temporary a `Store` keeps a value in is a
+`VAR_TEMP` of its body: the body's declarations give it after the body's own
+(REQ-LOW-lowering-197), so a backend gives it storage as it gives any
+`VAR_TEMP`. It is still a temporary lowering makes, which no declaration in the
+source declares, and its type is one a `Store` does not narrow to: `DINT`,
+`UDINT`, `LINT`, `ULINT`, `REAL`, `LREAL` or `BOOL`, for its value's operation
+type.
+
 `RoundTime` is the time the host gave the current round: an unsigned 64-bit
 count of microseconds, the `uptime_us` that the bytecode VM's `run_round`
 receives. No source program names it. Lowering reads it where what a construct
@@ -2603,6 +2611,7 @@ implements it.
 | Conversion to a `STRING`, such as `DINT_TO_STRING(n)` | A `StrExpr` `Call` of the `Intrinsic` that writes a number of its operation type, of the default capacity (REQ-LOW-lowering-168) |
 | Standard string function, such as `LEN(s)` or `CONCAT(s, t)` | `Call` of its `Intrinsic` for the encoding of its strings: an `Expr` for `LEN` and `FIND`, and a `StrExpr` with room for every code unit of its strings for one that yields a string (REQ-LOW-lowering-167) |
 | `CONCAT(a, b, c, ...)` | The two-input `CONCAT` `Intrinsic` folded from the left, `concat(concat(a, b), c)` (REQ-LOW-lowering-209) |
+| `GT(a, b, c, ...)`, and `GE`, `EQ`, `LE` and `LT` of three or more inputs | The `Compare` of each input with the next, joined from the left by `BoolAnd`, `(a > b) AND (b > c)`, each input evaluated once (REQ-LOW-lowering-218) |
 | `LEN(s)` of a string no run can change: a literal, a constant string variable, or `MOVE` or `CONCAT` of such strings | A `Const` of its length in code units (REQ-LOW-lowering-205) |
 | Named argument | Positional `Arg` |
 | `SIZEOF(x)` | A `Const`: the bytes of `x`'s storage width, or the element bytes times the element count for an array |
@@ -2661,6 +2670,23 @@ convert without it.
 **REQ-LOW-lowering-169** A comparison of two strings compares with zero the
 order the `Intrinsic` of their encoding gives them: `s < t` lowers to
 `(lt (call compare_string i32s s t) (const i32s 0))`.
+
+IEC 61131-3 declares `GT`, `GE`, `EQ`, `LE` and `LT` extensible, each input
+compared with the next ([Keyword Function Forms](keyword-function-forms.md)).
+An input between two others is in two comparisons but is evaluated once, as a
+call evaluates each input once (REQ-LOW-lowering-165).
+
+**REQ-LOW-lowering-218** A call of `GT`, `GE`, `EQ`, `LE` or `LT` with three or
+more inputs lowers to the `Compare` of each input with the next, in order,
+joined from the left by `BoolAnd`, which evaluates both its operands as the
+call evaluates every input. Each input between two others is evaluated once:
+a `Const`, or a `Read` of a place with no subscript, is read again; any other
+is the `Store` of its value in a temporary in its first comparison and a
+`Read` of the temporary in its second. `x := LT(1, a + b, 8)` on `DINT`s lowers
+to `(bool_and bool (lt (const i32s 1) (store i32s t (add i32s a b))) (lt (read
+i32s t) (const i32s 8)))`. A string between two others is read again when it
+is a literal or a variable whose evaluation has no effect and cannot trap, as a
+selection's input is (REQ-LOW-lowering-204); any other string there is P9999.
 
 No `Intrinsic` selects between `BOOL`s. A `BOOL` converts to the integer 1 or
 0, as `BOOL_TO_DINT` converts it, and back by a comparison with zero, so
