@@ -260,10 +260,13 @@ Two rules govern qualifiers:
   design: if the access path is valid in a source environment, IronPLC must be
   able to reproduce it. Whether qualification is a *requirement* for some
   libraries (rather than merely optional) is deferred — see *Future Goals*.
-- Resolving genuine collisions between two simultaneously-active libraries (or
-  between a library and the base stdlib) is **deferred** — see *Future Goals*.
-  The initial increment assumes an activated library provides names that do not
-  collide with each other or with the base set.
+- Resolving genuine collisions between two simultaneously-active libraries is
+  **deferred** — see *Future Goals*. The initial increment assumes an activated
+  library provides names that do not collide with each other. A library that
+  declares a standard name is a duplicate (`REQ-CL-analyzer-007`); a vendor's
+  own declarations of standard names, such as `Tc2_Standard`'s, come from
+  selecting a standard library instead (proposed in
+  [Standard Library Selection](standard-library-selection.md)).
 
 #### A prefix on a type name
 
@@ -437,12 +440,13 @@ emitted.
 
 ### `FLOOR` with the TwinCAT signature
 
-TwinCAT's `Tc2_Math.FLOOR` takes an `LREAL` parameter, differing from the base
-IEC `FLOOR`. Serving the TwinCAT signature under its exact name is the goal.
-Because this is a case where a library name collides with the base stdlib, the
-*resolution* of that collision depends on the deferred collision/precedence work
-(see *Future Goals*); it is called out here as a concrete motivating case for
-that future work rather than something the first increment resolves.
+TwinCAT's `Tc2_Math.FLOOR` takes an `LREAL` parameter. Serving the TwinCAT
+signature under its exact name is the goal. IronPLC declares no `FLOOR` of its
+own, so a `FLOOR` in `Tc2_Math` collides with nothing: it is an ordinary
+library function. The case that does collide with the standard surface is
+`Tc2_Standard`, which declares standard names such as `LEN` with its own input
+names; [Standard Library Selection](standard-library-selection.md) proposes
+how a compilation gets those declarations.
 
 ### OSCAT (Tier C — via a separate mechanism)
 
@@ -456,11 +460,14 @@ distribution mechanism, out of scope here.
 
 ## Future Goals
 
-- **Collision resolution / precedence.** When two activated libraries — or a
-  library and the base stdlib — define the same flat name, decide resolution
-  (e.g. reference-order precedence with source-written qualifiers pinning, and a
-  diagnostic on genuine ambiguity), faithfully reproducing the host's behavior.
-  The `FLOOR`-override case above depends on this.
+- **Collision resolution / precedence.** When two activated libraries define
+  the same flat name, decide resolution (e.g. reference-order precedence with
+  source-written qualifiers pinning, and a diagnostic on genuine ambiguity),
+  faithfully reproducing the host's behavior. A library and the standard
+  surface are not part of this:
+  [ADR-0070](../adrs/0070-a-compilation-selects-its-standard-library-explicitly.md)
+  proposes that a library never replaces a standard name, and that a vendor's
+  declarations of standard names come from selecting its standard library.
 - **Cross-library / cross-vendor mixing** as a supported configuration.
 - **Bindings** — a per-version manifest table (see
   [Compatibility Library Format §Future](compatibility-library-format.md)) mapping
@@ -470,9 +477,11 @@ distribution mechanism, out of scope here.
 - **Accept source-written namespace qualifiers beyond type names.** A prefix on a
   type name is accepted (*A prefix on a type name*). Still deferred: a prefix on
   a function call or a global (`Tc2_Math.FRAC(x)`, `Tc2_System.PI`), where
-  `a.b` already reads as a method call or a structured variable; the
-  `Tc2_Standard` name for the POUs IronPLC provides itself; and a project's
-  `<Namespace>` when it differs from the library's name.
+  `a.b` already reads as a method call or a structured variable; and a
+  project's `<Namespace>` when it differs from the library's name. The
+  `Tc2_Standard` name for the POUs IronPLC provides itself is proposed in
+  [Standard Library Selection](standard-library-selection.md): with
+  `Tc2_Standard` selected, `Tc2_Standard.TON` names `TON`.
 - **In-source pragmas** to express flag/library intent, if ever needed.
 
 ## Alternatives Considered

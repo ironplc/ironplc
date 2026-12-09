@@ -499,9 +499,13 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
   be known at compile time.
 - **Compatibility libraries.** Each is authored clean-room from its vendor's
   public documentation, which also says which library declares each member.
-  - New: `Tc2_Standard`, `SysFile` and `SysDir`. `SysFile` and `SysDir` are
-    CODESYS libraries. In the first pass, their file operations fail as on a
-    controller with no storage.
+  - New: `SysFile` and `SysDir`. They are CODESYS libraries. In the first
+    pass, their file operations fail as on a controller with no storage.
+- **Standard library.** `Tc2_Standard` declares standard names, such as `LEN`
+  with the input `STR`, so it is not a compatibility library. TcUnit is
+  compiled with `--standard-library Tc2_Standard`, which gives those names
+  `Tc2_Standard`'s declarations
+  ([Standard Library Selection](standard-library-selection.md), proposed).
   - Growth in what TcUnit calls, including:
     - `ADSLOGSTR` and its message types;
     - `GETCPUCOUNTER`, `GETCURTASKINDEX` and `MEMCPY`;

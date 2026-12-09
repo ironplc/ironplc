@@ -173,6 +173,29 @@ syntax is what strict `iec61131-3-ed2` / `iec61131-3-ed3` accept with no
 extensions. Anything an `--allow-*` flag enables is, by definition,
 *non-standard*.
 
+### Standard library
+
+The set of standard functions and function blocks (`LEN`, `CONCAT`, `TON`,
+...) that a compilation declares with no activation step. By default it is
+IEC 61131-3's. Some vendors declare these names in a library of their own,
+under their own input names: Beckhoff's `Tc2_Standard` declares `LEN` with the
+input `STR` where IEC 61131-3 has `IN`.
+[ADR-0070](../adrs/0070-a-compilation-selects-its-standard-library-explicitly.md)
+proposes that every compilation selects exactly one standard library, by an
+explicit option that no dialect sets.
+
+A standard library is a **vendor** concept: it is the declarations of a
+runtime's library, not syntax. It is not a
+[vendor compatibility library](#vendor-compatibility-library-vendor-shim),
+which is dormant until activated and only adds names; a standard library is
+always there, and it decides the declarations of names that exist in every
+compilation.
+
+*Canonical uses:* "the standard library", "select the `Tc2_Standard`
+standard library", "a member of the standard library".
+
+*Do not say:* "standard library" for a compatibility library.
+
 ---
 
 ## How the terms compose
@@ -182,6 +205,9 @@ extensions. Anything an `--allow-*` flag enables is, by definition,
   optionally, a **vendor compatibility library** (POUs emulating its runtime).
 - A **dialect** = an **edition** baseline + a set of **extensions**, each turned
   on by a **flag**.
+- A **standard library** is selected on its own, never by a dialect: a program
+  written for TwinCAT is compiled with the `twincat` dialect and, where it uses
+  `Tc2_Standard`'s declarations, the `Tc2_Standard` standard library.
 - A **standard** program uses no extensions; it loads in any conformant tool.
   A program that uses extensions loads in the vendor(s) whose dialect includes
   them — never in a hypothetical "IronPLC dialect" ([ADR-0036](../adrs/0036-no-ironplc-dialect.md)).
