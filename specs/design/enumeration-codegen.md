@@ -25,7 +25,6 @@ The design builds on:
 - Inline enumerations in structure fields, function inputs and global variables (#1946)
 - Enumeration-typed function/FB parameters (VAR_INPUT, VAR_OUTPUT, VAR_IN_OUT)
 - Enumeration-typed array elements
-- Explicit numeric assignment to enum values (not standard IEC 61131-3)
 
 ---
 
@@ -85,9 +84,9 @@ codegen stores its ordinal.
 
 **REQ-EN-codegen-051** A structure field of enumeration type is stored and operated on as a DINT, as a variable of the type is (REQ-EN-codegen-003), so it holds every ordinal its enumeration declares.
 
-## 7. Debug Section: Enum Definition Table (Tag 9)
+## 7. Debug Section: Enum Definition Table (Tags 9 and 12)
 
-The existing debug section Tag Registry reserves tags 4-8 for other purposes. This design adds Tag 9 (ENUM_DEF) for enumeration definitions.
+The existing debug section Tag Registry reserves tags 4-8 for other purposes. This design adds Tag 9 (ENUM_DEF) for enumeration definitions, and Tag 12 (ENUM_VALUE) for the values of members that do not hold their positions.
 
 **REQ-EN-codegen-060** The debug section Tag Registry entry for Tag 9 is:
 
@@ -109,7 +108,7 @@ Each EnumDefEntry (variable size):
 | 0 | type_name_length | u8 | Length of type name in bytes |
 | 1 | type_name | [u8; type_name_length] | UTF-8 type name (e.g., "COLOR") |
 | 1+N | value_count | u16 | Number of enumeration values |
-| 3+N | values | [EnumValueName; value_count] | Value names in ordinal order |
+| 3+N | values | [EnumValueName; value_count] | Member names in declaration order |
 
 Each EnumValueName (variable size):
 
@@ -118,15 +117,47 @@ Each EnumValueName (variable size):
 | 0 | name_length | u8 | Length of value name in bytes |
 | 1 | name | [u8; name_length] | UTF-8 value name (e.g., "RED") |
 
-**REQ-EN-codegen-062** Value names appear in ordinal order: the first entry is ordinal 0, the second is ordinal 1, etc. The ordinal is implicit from position.
+**REQ-EN-codegen-062** Value names appear in declaration order. A member holds its position, the first 0 and the second 1, unless Tag 12 records another value for it (REQ-EN-container-065).
 
 **REQ-EN-codegen-063** A reader that does not recognize Tag 9 skips it using the directory's `size` field (existing extensibility mechanism per the container format spec).
 
 **REQ-EN-codegen-064** Only enumeration types are emitted in the ENUM_DEF table, one entry each: a named enumeration or alias under its type name, and an inline enumeration under the name REQ-EN-codegen-092 gives it. Those are the enumeration types of the lowered program's type table, the ones the program uses.
 
+### Member values (Tag 12)
+
+A member given an explicit value (`TYPE E : (A := 1, B := 5, C); END_TYPE`, REQ-EN-codegen-090) does not hold its position, so Tag 9's names alone would show the value 1 as `B`. Tag 12 records what each member of such a type holds. It is a tag of its own, rather than a field added to Tag 9, so that a reader that does not know it skips it (REQ-EN-codegen-063) and reads Tag 9 as before, and the container format version does not change.
+
+| Tag | Name | Status | Description |
+|-----|------|--------|-------------|
+| 12  | ENUM_VALUE | v1 | The value each member of an enumeration holds, for a type whose members do not all hold their positions |
+
+**REQ-EN-container-065** The ENUM_VALUE sub-table payload format is:
+
+| Offset | Field | Type | Description |
+|--------|-------|------|-------------|
+| 0 | count | u16 | Number of enum type entries |
+| 2 | entries | [EnumValueEntry; count] | Variable size each |
+
+Each EnumValueEntry (variable size):
+
+| Offset | Field | Type | Description |
+|--------|-------|------|-------------|
+| 0 | type_name_length | u8 | Length of type name in bytes |
+| 1 | type_name | [u8; type_name_length] | UTF-8 type name, as its Tag 9 entry gives it |
+| 1+N | value_count | u16 | Number of members, as its Tag 9 entry gives it |
+| 3+N | values | [i32; value_count] | Little-endian value of each member, in the order Tag 9 names them |
+
+**REQ-EN-container-066** A debug section records in Tag 12 each enumeration type whose members do not all hold their positions, and only those. When every type's members do, it has no Tag 12, so a program without explicit member values compiles to the bytes it did before Tag 12 existed.
+
+**REQ-EN-container-067** A reader gives each member of a type that has no Tag 12 entry its position, as a container from an older compiler records nothing more. Tags 9 and 12 may come in either order.
+
+**REQ-EN-container-068** A Tag 12 entry for a type that Tag 9 does not name, or with a different number of members than the type's Tag 9 entry, makes the debug section invalid. A reader discards it, as it does any malformed debug section.
+
+**REQ-EN-codegen-069** Codegen records, for each enumeration type of REQ-EN-codegen-064, the value of each member that the analyzer decided (REQ-EN-codegen-080), so Tag 12 holds every type with an explicit member value.
+
 ## 8. Playground Display
 
-**REQ-EN-codegen-070** When the playground displays a variable whose `type_name` matches an ENUM_DEF entry, it shows the value name followed by the ordinal in parentheses. For example: `GREEN (1)`.
+**REQ-EN-codegen-070** When the playground displays a variable whose `type_name` matches an ENUM_DEF entry, it shows the name of the member that holds the variable's value, followed by the value in parentheses. For example: `GREEN (1)`.
 
 **REQ-EN-codegen-071** When the raw ordinal does not match any entry in the ENUM_DEF table (e.g., out of range due to corruption), the playground falls back to showing the integer value formatted according to the `iec_type_tag`, per ADR-0019 graceful degradation.
 
