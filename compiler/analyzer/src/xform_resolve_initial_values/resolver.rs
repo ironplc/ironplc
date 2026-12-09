@@ -91,11 +91,6 @@ impl Declarations {
 
 /// The default of every type a `TYPE` or `FUNCTION_BLOCK` declaration
 /// declares, by the type's id, and the declarations they came from.
-///
-/// Taken from the declarations as the program wrote them, before the type
-/// resolver rewrites an initializer's type name to the elementary type it
-/// aliases: `b : MYINT` in a structure is `b : INT` afterwards, and the
-/// default `MYINT` declares would be lost.
 #[derive(Debug, Default)]
 pub struct TypeDefaults {
     declarations: Declarations,
