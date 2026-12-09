@@ -558,7 +558,10 @@ pub(crate) fn emit_checked_flat_index<S: Subscript>(
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
     emit_flat_index(emitter, ctx, subscripts, dimensions, span)?;
-    if subscripts.iter().any(|subscript| subscript.literal().is_none()) {
+    if subscripts
+        .iter()
+        .any(|subscript| subscript.literal().is_none())
+    {
         emitter.emit_dup();
         emitter.emit_load_array(var_index, desc_index);
         emitter.emit_pop();
