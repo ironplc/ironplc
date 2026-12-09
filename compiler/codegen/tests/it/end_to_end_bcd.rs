@@ -1,6 +1,11 @@
 //! End-to-end integration tests for the BCD_TO_INT and INT_TO_BCD functions.
+//!
+//! What each does with input that is not BCD, or with a value that has more
+//! digits than its bit string holds, is a behavior policy (ADR-0049):
+//! `--policy-bcd-invalid-digit` and `--policy-bcd-overflow`, both `trap` by
+//! default in every dialect.
 
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{BcdInvalidDigit, BcdOverflow, CompilerOptions};
 use rstest::rstest;
 
 use crate::common::{bit_string_options, Snapshot};
@@ -98,4 +103,132 @@ END_PROGRAM
 
     let result = snapshot.read_as::<u8>("result");
     assert_eq!(result, 73, "expected 73, got {result}");
+}
+
+/// The default options with the two BCD policies.
+fn options(invalid_digit: BcdInvalidDigit, overflow: BcdOverflow) -> CompilerOptions {
+    CompilerOptions {
+        policy_bcd_invalid_digit: invalid_digit,
+        policy_bcd_overflow: overflow,
+        ..CompilerOptions::default()
+    }
+}
+
+/// A program that decodes `BYTE#16#9A`, whose low nibble is above 9.
+const INVALID_DIGIT: &str = "
+PROGRAM main
+  VAR
+    bcd_val : BYTE := 16#9A;
+    result : DINT := -1;
+  END_VAR
+  result := BCD_TO_INT(bcd_val);
+END_PROGRAM
+";
+
+/// A nibble above 9 makes the whole result 0 under `zero`, and counts at
+/// its value under `digit-value`: 9 * 10 + 10.
+#[rstest]
+#[case::zero(BcdInvalidDigit::Zero, 0)]
+#[case::digit_value(BcdInvalidDigit::DigitValue, 100)]
+fn end_to_end_when_bcd_to_int_of_nibble_above_9_then_per_policy(
+    #[case] invalid_digit: BcdInvalidDigit,
+    #[case] expected: i32,
+) {
+    let snapshot = Snapshot::run(INVALID_DIGIT, &options(invalid_digit, BcdOverflow::Trap));
+    assert_eq!(snapshot.read_as::<i32>("result"), expected);
+}
+
+/// A nibble above 9 traps V4008 by default, and the result is not stored.
+#[test]
+fn end_to_end_when_bcd_to_int_of_nibble_above_9_and_default_options_then_v4008() {
+    let (snapshot, fault) = Snapshot::try_run(INVALID_DIGIT, &CompilerOptions::default());
+    let trap = fault.expect("a trap").trap;
+    assert_eq!(trap.v_code(), "V4008");
+    assert_eq!(
+        trap.to_string(),
+        "BYTE#16#9A is not BCD: a digit is above 9"
+    );
+    assert_eq!(snapshot.read_as::<i32>("result"), -1);
+}
+
+/// A program that encodes `{int_ty}#{dec}` as a `{bit_ty}`.
+fn int_to_bcd_source(int_ty: &str, bit_ty: &str, dec: &str) -> String {
+    format!(
+        "
+PROGRAM main
+  VAR
+    int_val : {int_ty} := {dec};
+    result : {bit_ty};
+  END_VAR
+  result := INT_TO_BCD(int_val);
+END_PROGRAM
+"
+    )
+}
+
+/// A value with more digits than its bit string holds keeps its low digits
+/// under `low-digits`. A negative value is its bits of its width read as
+/// unsigned, so it always has too many digits.
+#[rstest]
+#[case::usint("USINT", "BYTE", "123", 0x23)]
+#[case::sint_minus_one("SINT", "BYTE", "-1", 0x55)]
+#[case::int_minus_one("INT", "WORD", "-1", 0x5535)]
+#[case::udint("UDINT", "DWORD", "123456789", 0x2345_6789)]
+#[case::dint_minus_one("DINT", "DWORD", "-1", 0x9496_7295)]
+#[case::lint_minus_one("LINT", "LWORD", "-1", 0x6744_0737_0955_1615)]
+fn end_to_end_when_int_to_bcd_of_too_many_digits_and_low_digits_then_low_digits(
+    #[case] int_ty: &str,
+    #[case] bit_ty: &str,
+    #[case] dec: &str,
+    #[case] expected: u64,
+) {
+    let source = int_to_bcd_source(int_ty, bit_ty, dec);
+    let snapshot = Snapshot::run(
+        &source,
+        &options(BcdInvalidDigit::Trap, BcdOverflow::LowDigits),
+    );
+    assert_eq!(snapshot.read_as::<u64>("result"), expected);
+}
+
+/// A value with more digits than its bit string holds traps V4009 by
+/// default, naming the value as the conversion read it.
+#[rstest]
+#[case::usint("USINT", "BYTE", "100", "100 does not fit in 2 BCD digits (BYTE)")]
+#[case::sint_minus_one("SINT", "BYTE", "-1", "255 does not fit in 2 BCD digits (BYTE)")]
+#[case::uint("UINT", "WORD", "10000", "10000 does not fit in 4 BCD digits (WORD)")]
+#[case::lint_minus_one(
+    "LINT",
+    "LWORD",
+    "-1",
+    "18446744073709551615 does not fit in 16 BCD digits (LWORD)"
+)]
+fn end_to_end_when_int_to_bcd_of_too_many_digits_and_default_options_then_v4009(
+    #[case] int_ty: &str,
+    #[case] bit_ty: &str,
+    #[case] dec: &str,
+    #[case] message: &str,
+) {
+    let source = int_to_bcd_source(int_ty, bit_ty, dec);
+    let (_, fault) = Snapshot::try_run(&source, &CompilerOptions::default());
+    let trap = fault.expect("a trap").trap;
+    assert_eq!(trap.v_code(), "V4009");
+    assert_eq!(trap.to_string(), message);
+}
+
+/// The largest value each bit string holds encodes under the default
+/// `trap`, so the default traps only on a value that does not fit.
+#[rstest]
+#[case::usint("USINT", "BYTE", "99", 0x99)]
+#[case::uint("UINT", "WORD", "9999", 0x9999)]
+#[case::udint("UDINT", "DWORD", "99999999", 0x9999_9999)]
+#[case::ulint("ULINT", "LWORD", "9999999999999999", 0x9999_9999_9999_9999)]
+fn end_to_end_when_int_to_bcd_of_largest_that_fits_and_default_options_then_digits(
+    #[case] int_ty: &str,
+    #[case] bit_ty: &str,
+    #[case] dec: &str,
+    #[case] expected: u64,
+) {
+    let source = int_to_bcd_source(int_ty, bit_ty, dec);
+    let snapshot = Snapshot::run(&source, &CompilerOptions::default());
+    assert_eq!(snapshot.read_as::<u64>("result"), expected);
 }

@@ -11,8 +11,8 @@ builtin func_id that carries it, and the VM dispatches on what it decodes.
 The VM holds no policy state and exposes no policy setting.
 
 This document is the design for that machinery, for its first application,
-the two policies of `STRING_TO_<numeric>`, and for its second, the first call
-of `F_TRIG`. It builds on:
+the two policies of `STRING_TO_<numeric>`, for its second, the first call
+of `F_TRIG`, and for its third, the BCD conversions. It builds on:
 
 - **[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)**: the decision and its rules
 - **[Bytecode Instruction Set](bytecode-instruction-set.md)**: the `BUILTIN` opcode and func_id ranges
@@ -128,9 +128,8 @@ unsigned integer of its width and has no target of its own, so
 | 9 | F64 | `STRING_TO_LREAL` | 0x04C8–0x04CD |
 
 Every `STRING_TO_<numeric>` function is on the block; positions 10 through
-15 are unassigned. Codegen no longer emits `CONV_STR_TO_I32` or
-`CONV_STR_TO_F32`; the VM keeps their handlers because a func_id is a
-permanent wire-format commitment.
+15 are unassigned. The func_ids from before the block, `CONV_STR_TO_I32` and
+`CONV_STR_TO_F32`, were retired in container format version 5.
 
 ### Codegen
 
@@ -278,17 +277,106 @@ The instance's hidden field starts at zero under both ids. Under `0x0042` it
 holds table 45's `M`; under `0x0041` it holds `NOT M`, the previous `CLK`,
 which is what it held before the policy.
 
+## Third application: BCD conversions
+
+### The policies
+
+`BCD_TO_INT` decodes a bit string (`BYTE`, `WORD`, `DWORD` or `LWORD`) whose
+nibbles are decimal digits, most significant first, and `INT_TO_BCD` encodes
+an integer that way. IEC 61131-3 (Edition 2, table 22) defines neither what a
+nibble above 9 decodes to nor what a value with more digits than the bit
+string holds encodes to, and no runtime IronPLC has checked documents either.
+The runtimes that implement them disagree, so each is a policy whose
+alternatives are what those runtimes are observed to do
+([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md) rule 5):
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| Invalid digit: what `BCD_TO_INT` does with a nibble above 9 | `policy_bcd_invalid_digit` | `trap`, `zero`, `digit-value` | `trap` |
+| Overflow: what `INT_TO_BCD` does with a value that has more digits than the bit string holds | `policy_bcd_overflow` | `trap`, `low-digits` | `trap` |
+
+| Alternative | Result | Emulates |
+|---|---|---|
+| invalid digit `trap` | halt with `V4008 BcdInvalidDigit` | truST (observed, `stdlib_conversion_decisions.rs`) |
+| invalid digit `zero` | the whole result is 0 | matiec (observed, `lib/C/iec_std_lib.h`, which also sets `ENO` to `FALSE`) |
+| invalid digit `digit-value` | the nibble counts at its value, so `16#1A` is 20 | 4diac FORTE (observed, `func_BCD_TO.h`) |
+| overflow `trap` | halt with `V4009 BcdOverflow` | truST (observed) |
+| overflow `low-digits` | keep the digits that fit, so 123 to a `BYTE` is `16#23` | matiec (observed) and 4diac FORTE (observed, `func_TO_BCD.h`) |
+
+**REQ-BP-parser-007** The default `CompilerOptions`, and every dialect, select `trap` for both BCD policies.
+
+No dialect preset selects another alternative; a preset selects one once
+its target's behavior is documented or observed. A program ported from matiec or 4diac asks for its runtime's
+alternatives with the `--policy-bcd-*` flags.
+
+`INT_TO_BCD` takes a signed operand as well, and reads its bits of its width
+as an unsigned integer, so a negative value has more digits than its bit
+string holds: `INT_TO_BCD` of a `SINT` of -1 encodes 255, which traps under
+`trap` and is `16#55` under `low-digits`. None of the surveyed runtimes takes
+a signed operand; reading it as unsigned is what IronPLC did before the
+policy.
+
+Before the policies, IronPLC decoded a nibble above 9 as 0 and kept the
+digits of the rest (`16#1A` was 10), which no surveyed runtime does, and
+encoded the low digits. A program that relied on the first now traps, or,
+under `zero`, gets 0.
+
+### The block
+
+| Requirement | Value | Meaning |
+|---|---|---|
+| **REQ-BP-container-006** | `0x0500 + conversion * 16 + width * 4 + alternative` | The func_id of a BCD conversion; the twenty `BCD_TO_INT_<bits>_*` and `INT_TO_BCD_<bits>_*` rows pin its position |
+| **REQ-BP-container-007** | `builtin::bcd::decode` | Inverts the arithmetic for every encoded ID and returns `None` for every other ID in `0x0500..=0x051F` |
+
+`conversion` is 0 for `BCD_TO_INT` and 1 for `INT_TO_BCD`; `width` is 0 to 3
+for 8, 16, 32 and 64 bits; `alternative` is the alternative's encoding offset
+in the policy the conversion is under. Each width owns a stride of four, room
+for a further alternative of either policy. The func_ids from before the
+policies, `BCD_TO_INT_8` to `INT_TO_BCD_64` (`0x0391`–`0x0398`), were retired
+in container format version 5, so no build of the VM runs the old behavior:
+a container compiled before the policies is rejected at load.
+
+### Codegen
+
+**REQ-BP-codegen-004** `BCD_TO_INT` and `INT_TO_BCD` compile to `BUILTIN` with the func_id that `builtin::bcd::func_id(conversion, width)` gives for the width of the bit string and the selected alternative, so the same source under two selections produces bytecode that differs only in that operand.
+
+The bit string `BCD_TO_INT` reads is an I32 slot up to 32 bits and an I64
+slot for 64, and its value is the same width. `INT_TO_BCD` takes its value
+as an I64 slot whatever the width, so that a value wider than the bit string
+needs no second encoding: lowering converts the operand to `ULINT`, reading a
+signed operand's bits of its width as unsigned first.
+
+### Execution
+
+**REQ-BP-vm-013** Under every alternative, a bit string whose every nibble is 0 to 9 decodes to the number its digits spell, most significant first, and the bits of an I32 slot above the bit string's width are not read.
+
+**REQ-BP-vm-014** A bit string with a nibble above 9 halts with `V4008 BcdInvalidDigit`, whose message names the bit string's type and value, under `trap`; decodes to 0 under `zero`; and decodes with each nibble counting at its value under `digit-value`.
+
+**REQ-BP-vm-015** A value below `10^digits`, where `digits` is a quarter of the bit string's width, encodes as its digits, one per nibble, under both alternatives; a larger value halts with `V4009 BcdOverflow`, whose message names the value and the bit string's type, under `trap`, and encodes as the value modulo `10^digits` under `low-digits`.
+
+**REQ-BP-vm-016** A func_id in `0x0500..=0x051F` that names no conversion, or one of the retired func_ids `0x0391`–`0x0398`, traps `V9007 InvalidBuiltinFunction`.
+
+Under `digit-value` the largest results are 166 666 665 for a `DWORD` and
+16 666 666 666 666 665 for an `LWORD`, every nibble 15, so a decoded value
+fits the slot of its width.
+
 ## Adding a policy
 
 1. Add the enum to `ironplc_container::policy` implementing `BehaviorPolicy`,
-   default first.
+   default first. Each alternative names a real target that documents it or
+   is observed to do it
+   ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md) rule 5).
 2. Reserve the operation's func_id block in `ironplc_container::builtin` and
    declare the assigned rows in `declare_builtins!`; pin them in the
    wire-format tests and record them in
    [bytecode-instruction-set.md](bytecode-instruction-set.md). For a
    standard function block the VM runs natively, give each alternative an
    `FB_CALL` type id in `ironplc_container::fb_type` instead, keeping the
-   block's existing id for the behaviour it already has.
+   block's existing id for the behaviour it already has. An ID the operation
+   had before the policy that names no alternative is retired: remove its row
+   and its VM handler and bump `FORMAT_VERSION`
+   ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md),
+   its wire-format stability driver).
 3. Add the row to the `policies` section of `define_compiler_options!` with
    the alternative each vendor preset selects. The CLI, LSP, MCP and
    `dialects` surfaces follow from `POLICY_DESCRIPTORS`; the CLI needs one

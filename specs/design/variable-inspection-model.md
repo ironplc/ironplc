@@ -336,7 +336,9 @@ Tags 7 (`LD_RUNG_MAP`) and 8 (`FBD_NETWORK_MAP`) stay reserved for the
 graphical languages. Tag 4 is retired rather than reused so that "tag 4" means
 one thing in the history of the format.
 
-**REQ-VI-container-035** The container format version is 4. A reader rejects
+**REQ-VI-container-035** This change bumps the container format version to 4
+(later bumps are listed under REQ-CF-container-003 in
+[bytecode-container-format.md](bytecode-container-format.md)). A reader rejects
 any other version, as it does today; there is no dual-format reader.
 
 ## 2. What codegen emits

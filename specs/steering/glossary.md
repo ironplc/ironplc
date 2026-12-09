@@ -126,9 +126,10 @@ compatibility library" — a dialect has no runtime to emulate.
 
 ### Behavior policy
 
-A named choice among enumerated, documented, deterministic alternatives for
-**one semantic of a standard operation** that IEC 61131-3 leaves to the
-implementer — for example, what `STRING_TO_INT('12abc')` returns. A policy is
+A named choice among enumerated, deterministic alternatives, each what a
+real target documents or is observed to do, for **one semantic of a standard
+operation** that IEC 61131-3 leaves to the implementer — for example, what
+`STRING_TO_INT('12abc')` returns. A policy is
 selected at compile time (by a dialect preset, or a `--policy-*` flag that
 replaces the preset's selection) and encoded in the bytecode; the runtime has
 no policy setting (see
@@ -141,9 +142,10 @@ of the text the parser accepts. It is therefore not an
 flag enables syntax and only ever enables; a policy always has exactly one
 alternative selected, and selecting another replaces it. The strict default
 is the standard's result, or a runtime error where the standard says "error";
-a vendor preset selects the alternative that vendor *documents*, and where
-the vendor documents the result as undefined, IronPLC does not offer an
-alternative for it.
+a vendor preset selects the alternative that vendor documents or, where it
+documents nothing, is observed to do, and IronPLC offers no alternative that
+no real target documents or exhibits (see
+[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md) rule 5).
 
 *Canonical uses:* "behavior policy", "the `--policy-string-to-num-failure`
 policy", "the policy's alternatives", "the `codesys` dialect selects

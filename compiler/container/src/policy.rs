@@ -9,9 +9,10 @@
 //!
 //! The enums live in this crate rather than with the compiler options because
 //! an alternative is an encoding commitment: its discriminant is the offset of
-//! its func_id within the policy's block (see `builtin::str_to_num`), or it
-//! names the `FB_CALL` type id that carries it (see `fb_type::f_trig`). The
-//! parser, codegen and VM all share this one definition.
+//! its func_id within the policy's block (see `builtin::str_to_num` and
+//! `builtin::bcd`), or it names the `FB_CALL` type id that carries it (see
+//! `fb_type::f_trig`). The parser, codegen and VM all share this one
+//! definition.
 
 /// A behavior policy: a fixed, ordered set of alternatives.
 ///
@@ -158,6 +159,80 @@ impl BehaviorPolicy for FTrigFirstCall {
     }
 }
 
+/// What `BCD_TO_INT` and the typed `*_BCD_TO_**` conversions do when a
+/// nibble of the bit string is above 9, so the string is not BCD.
+///
+/// IEC 61131-3 does not define the result; no runtime IronPLC has checked
+/// documents it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum BcdInvalidDigit {
+    /// Trap `V4008 BcdInvalidDigit` with the bit string. The strict default
+    /// (ADR-0049 rule 4); also truST (observed,
+    /// `stdlib_conversion_decisions.rs`).
+    #[default]
+    Trap = 0,
+    /// Produce zero and continue. matiec (observed, `lib/C/iec_std_lib.h`,
+    /// which also sets `ENO` `FALSE`).
+    Zero = 1,
+    /// Count each nibble at its own value, so `16#1A` is `1 * 10 + 10`, 20.
+    /// 4diac FORTE (observed, `func_BCD_TO.h`).
+    DigitValue = 2,
+}
+
+impl BehaviorPolicy for BcdInvalidDigit {
+    const ALL: &'static [Self] = &[Self::Trap, Self::Zero, Self::DigitValue];
+    const NAMES: &'static [&'static str] = &["trap", "zero", "digit-value"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Trap => "halt with runtime error V4008 naming the bit string",
+            Self::Zero => "produce zero and continue",
+            Self::DigitValue => "count each nibble at its value (16#1A is 20)",
+        }
+    }
+}
+
+/// What `INT_TO_BCD` and the typed `**_TO_BCD_*` conversions do when the
+/// value has more decimal digits than the bit string holds, or is negative.
+///
+/// IEC 61131-3 does not define the result; no runtime IronPLC has checked
+/// documents it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum BcdOverflow {
+    /// Trap `V4009 BcdOverflow` with the value. The strict default
+    /// (ADR-0049 rule 4); also truST (observed,
+    /// `stdlib_conversion_decisions.rs`).
+    #[default]
+    Trap = 0,
+    /// Keep the low digits that fit, so 123 to a `BYTE` is `16#23`. A
+    /// negative value is first read as unsigned at its own width. matiec
+    /// (observed, `lib/C/iec_std_lib.h`) and 4diac FORTE (observed,
+    /// `func_TO_BCD.h`).
+    LowDigits = 1,
+}
+
+impl BehaviorPolicy for BcdOverflow {
+    const ALL: &'static [Self] = &[Self::Trap, Self::LowDigits];
+    const NAMES: &'static [&'static str] = &["trap", "low-digits"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Trap => "halt with runtime error V4009 naming the value",
+            Self::LowDigits => "keep the low digits that fit (123 to a BYTE is 16#23)",
+        }
+    }
+}
+
 macro_rules! impl_policy_text {
     ($($ty:ident),*) => {
         $(
@@ -179,7 +254,13 @@ macro_rules! impl_policy_text {
     };
 }
 
-impl_policy_text!(StringToNumNonNumeric, StringToNumFailure, FTrigFirstCall);
+impl_policy_text!(
+    StringToNumNonNumeric,
+    StringToNumFailure,
+    FTrigFirstCall,
+    BcdInvalidDigit,
+    BcdOverflow
+);
 
 /// The text named no alternative of the policy it was parsed against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,6 +291,12 @@ mod tests {
         for (position, alt) in FTrigFirstCall::ALL.iter().enumerate() {
             assert_eq!(alt.index() as usize, position);
         }
+        for (position, alt) in BcdInvalidDigit::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
+        for (position, alt) in BcdOverflow::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
     }
 
     #[test]
@@ -220,6 +307,8 @@ mod tests {
         );
         assert_eq!(StringToNumFailure::default(), StringToNumFailure::ALL[0]);
         assert_eq!(FTrigFirstCall::default(), FTrigFirstCall::ALL[0]);
+        assert_eq!(BcdInvalidDigit::default(), BcdInvalidDigit::ALL[0]);
+        assert_eq!(BcdOverflow::default(), BcdOverflow::ALL[0]);
     }
 
     #[test]
@@ -238,6 +327,12 @@ mod tests {
         }
         for alt in FTrigFirstCall::ALL {
             assert_eq!(FTrigFirstCall::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in BcdInvalidDigit::ALL {
+            assert_eq!(BcdInvalidDigit::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in BcdOverflow::ALL {
+            assert_eq!(BcdOverflow::from_cli_name(alt.cli_name()), Some(*alt));
         }
     }
 
@@ -282,6 +377,12 @@ mod tests {
             assert!(!alt.description().is_empty());
         }
         for alt in FTrigFirstCall::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in BcdInvalidDigit::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in BcdOverflow::ALL {
             assert!(!alt.description().is_empty());
         }
     }

@@ -889,14 +889,15 @@ fn compile_when_conversion_lowered_then_compiles(#[case] statement: &str) {
 }
 
 /// REQ-LOW-codegen-089: BCD conversions give the expected values.
-/// `BCD_TO_INT` decodes four bits above 9 as 0, and `INT_TO_BCD` encodes its
-/// input's bits as unsigned, modulo the power of ten its digits hold.
+/// `BCD_TO_INT` decodes each four bits of its width as a digit, and
+/// `INT_TO_BCD` encodes its input's bits as unsigned. What each does with
+/// input that is not BCD or does not fit is its policy (`end_to_end_bcd`).
 #[test]
 fn run_when_bcd_conversions_then_values() {
     let snapshot = compile_and_run(
         "PROGRAM main
-           VAR w : WORD := 16#1234; b : BYTE := 16#9A; lw : LWORD := 16#1234567890123456;
-               i : INT := 1234; s : SINT := -1; us : USINT := 123; u : UDINT := 12345678;
+           VAR w : WORD := 16#1234; b : BYTE := 16#90; lw : LWORD := 16#1234567890123456;
+               i : INT := 1234; s : SINT := 12; us : USINT := 99; u : UDINT := 12345678;
                r1 : INT; r2 : DINT; r3 : LINT; r4 : WORD; r5 : BYTE; r6 : BYTE;
                r7 : DWORD; END_VAR
            r1 := BCD_TO_INT(w);
@@ -912,8 +913,8 @@ fn run_when_bcd_conversions_then_values() {
     assert_eq!(snapshot.read_as::<i64>("r2"), 90);
     assert_eq!(snapshot.read_as::<i64>("r3"), 1_234_567_890_123_456);
     assert_eq!(snapshot.read_as::<u64>("r4"), 0x1234);
-    assert_eq!(snapshot.read_as::<u64>("r5"), 0x55);
-    assert_eq!(snapshot.read_as::<u64>("r6"), 0x23);
+    assert_eq!(snapshot.read_as::<u64>("r5"), 0x12);
+    assert_eq!(snapshot.read_as::<u64>("r6"), 0x99);
     assert_eq!(snapshot.read_as::<u64>("r7"), 0x1234_5678);
 }
 
