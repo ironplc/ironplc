@@ -66,7 +66,7 @@ use super::place::{
 use super::{stored, subscripts_can_emit};
 use crate::access::Named;
 use crate::compile::{CompileContext, DEFAULT_OP_TYPE};
-use crate::compile_array::emit_flat_index;
+use crate::compile_array::emit_checked_flat_index;
 use crate::compile_array_struct::ElementRegion;
 use crate::compile_expr::emit_load_var;
 use crate::emit::Emitter;
@@ -160,28 +160,23 @@ impl Region<'_> {
 /// the value in it.
 ///
 /// `COPY_REGION` keeps the copy inside the data region but not inside the
-/// array, so the slot is checked with `LOAD_ARRAY`, whose value is dropped:
-/// `LOAD_ARRAY` traps `ArrayIndexOutOfBounds` for a slot outside the
-/// descriptor that sizes the whole array, which an element in it never
-/// starts outside. That is the check on the element's flat position that an
-/// `Index` makes (REQ-LOW-codegen-099). The slot it loads is no further from
-/// the start of the variable's region than the array is long, so it is in
-/// the region.
+/// array, so the slot is checked against the descriptor that sizes the whole
+/// array, which an element in it never starts outside. That is the check on
+/// the element's flat position that an `Index` makes (REQ-LOW-codegen-099).
 fn emit_element_offset(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
     element: &ElementRegion<LoweredSubscript<'_>>,
 ) -> Result<(), Diagnostic> {
-    emit_flat_index(
+    emit_checked_flat_index(
         emitter,
         ctx,
+        element.var_index,
+        element.array_desc,
         &element.subscripts,
         &element.dimensions,
         &element.span,
     )?;
-    emitter.emit_dup();
-    emitter.emit_load_array(element.var_index, element.array_desc);
-    emitter.emit_pop();
     let slot_bytes = ctx.add_i64_constant(8);
     emitter.emit_load_const_i64(slot_bytes);
     emitter.emit_mul_i64();
