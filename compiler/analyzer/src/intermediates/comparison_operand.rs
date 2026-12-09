@@ -154,7 +154,7 @@ mod tests {
     }
 
     fn operand_type_of(operands: &[&str]) -> Option<TypeName> {
-        let names: Vec<TypeName> = operands.iter().map(|name| TypeName::from(*name)).collect();
+        let names: Vec<TypeName> = operands.iter().map(|name| TypeName::from(name)).collect();
         let operands: Vec<Option<&TypeName>> = names.iter().map(Some).collect();
         comparison_operand_type_of(&operands, &CompilerOptions::default())
     }
