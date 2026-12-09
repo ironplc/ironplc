@@ -621,6 +621,29 @@ impl<'a> Lowering<'a> {
             .push_variable(name, Owner::Pou(frame.pou), ty)?;
         self.program.var(temporary, span)
     }
+
+    /// A new temporary of type `ty` that the body of `frame` keeps a value
+    /// in at `span` and reads again later, named `label` for debug
+    /// information. The body declares it as a `VAR_TEMP`
+    /// (REQ-LOW-lowering-219), so a backend gives it storage as it does any
+    /// `VAR_TEMP`; outside the statements of a body there is none to declare
+    /// it.
+    pub(crate) fn kept_temporary(
+        &mut self,
+        frame: &BodyFrame,
+        label: String,
+        ty: TypeId,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
+        if self.kept.is_none() {
+            return Err(Unlowered::NotYet);
+        }
+        let temporary = self.temporary(frame, label, ty, span)?;
+        self.kept
+            .get_or_insert_with(Vec::new)
+            .push(temporary.root());
+        Ok(temporary)
+    }
 }
 
 /// The name and section of each parameter `variables` declares, in order;
