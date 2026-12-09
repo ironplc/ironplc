@@ -218,7 +218,7 @@ Each array descriptor defines the element type, total element count and element 
 | 6 | element_extra | u16 | For STRING/WSTRING elements: max length. For FB elements: fb_type_id. |
 | 8 | element_stride | u32 | Byte distance between the starts of consecutive elements (ADR-0054) |
 
-`element_stride` is the element's own size, except for a STRING/WSTRING field of each element of an array of structures, where it is the size of one structure. The reader rejects a STRING/WSTRING stride smaller than one element (elements would overlap) and, for every other element type, any stride other than one 8-byte slot, because `LOAD_ARRAY`/`STORE_ARRAY` always step by one slot.
+`element_stride` is the element's own size, except for a STRING/WSTRING that each element of an array of structures holds in the same place, such as a STRING field of the element, where it is the size of one structure. The reader rejects a STRING/WSTRING stride smaller than one element (elements would overlap) and, for every other element type, any stride other than one 8-byte slot, because `LOAD_ARRAY`/`STORE_ARRAY` always step by one slot.
 
 The VM reads these descriptors at runtime to size array elements and bound array accesses. The verifier (planned) checks that every LOAD_ARRAY/STORE_ARRAY descriptor index references a valid array descriptor and that the descriptor's `element_type` is valid.
 

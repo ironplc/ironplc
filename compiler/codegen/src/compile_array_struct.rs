@@ -54,6 +54,8 @@ pub(crate) struct StructArrayVarInfo {
     pub scratch_var_index: Option<VarIndex>,
     /// The STRING fields of the element structure.
     pub element_strings: Vec<ElementStringField>,
+    /// Every string the element structure holds, to any depth.
+    pub element_string_headers: Vec<ElementStringHeader>,
     /// The descriptor that sizes a whole value of the element's type, and
     /// of each structure or array the element holds, to any depth, by the
     /// type. A copy into or out of an element, or such a field of one, is
@@ -74,6 +76,24 @@ pub(crate) struct ElementStringField {
     /// it identifies the field.
     pub slot_offset: u32,
     /// STRING descriptor over every element's copy of the field.
+    pub desc_index: u16,
+}
+
+/// A string each element of an array of structures holds in the same place,
+/// to any depth: a STRING field, a string of an ARRAY OF STRING field, or one
+/// that a structure field, or an element of an array of structures field,
+/// holds.
+///
+/// Its copies sit one structure apart, so a single strided STRING descriptor
+/// (ADR-0054) reaches every element's copy, through which the setup writes
+/// its header. A [`ElementStringField`] is reached through the same
+/// descriptor.
+#[derive(Clone)]
+pub(crate) struct ElementStringHeader {
+    /// Byte offset of element 0's copy of the string, from the start of the
+    /// variable's data region.
+    pub byte_offset: u32,
+    /// STRING descriptor over every element's copy of the string.
     pub desc_index: u16,
 }
 
