@@ -700,9 +700,7 @@ function startStepLoop(): void {
     if (stepInFlight) return;
     stepInFlight = true;
 
-    const before = performance.now();
     const msg = await postCommand({ command: "step", scans: 1 });
-    const elapsed = performance.now() - before;
     stepInFlight = false;
 
     if (!isRunning || isPaused) return;
@@ -716,6 +714,12 @@ function startStepLoop(): void {
 
     if (msg.type !== "result") return;
 
+    // How long the step took, as the worker measured it. A round trip timed on
+    // this thread would also count any other work this thread did before it
+    // read the reply, such as redrawing the variables (whose timer shares the
+    // default 500ms interval) or garbage collection, and so report an overrun
+    // for a program that runs in a few milliseconds.
+    const execMs = msg.execMs;
     const result = JSON.parse(msg.json) as RunResult;
     if (!result.ok) {
       // Compiler diagnostics and a runtime fault share one representation, so
@@ -731,7 +735,7 @@ function startStepLoop(): void {
         // A trap can leave meaningful variable state; show it alongside.
         renderVariables(result.variables || []);
         // Record the run context so a Submit Code click can attach it.
-        lastRuntimeReport = { intervalMs, elapsedMs: elapsed, cycleCount };
+        lastRuntimeReport = { intervalMs, elapsedMs: execMs, cycleCount };
       }
       renderDiagnostics(diagnostics);
       activateTab("diagnostics");
@@ -742,24 +746,24 @@ function startStepLoop(): void {
     }
 
     // Check for cycle overrun against the configured step interval
-    if (elapsed > intervalMs) {
+    if (execMs > intervalMs) {
       captureRunStopped("error", [CYCLE_OVERRUN_CODE]);
       stopExecution();
       // Record the run context so a Submit Code click can attach the interval
       // and measured execution time that produced the overrun.
       lastRuntimeReport = {
         intervalMs,
-        elapsedMs: elapsed,
+        elapsedMs: execMs,
         cycleCount: result.total_scans,
       };
       const message =
-        `Cycle overrun: program execution took ${elapsed.toFixed(0)}ms but the ` +
+        `Cycle overrun: program execution took ${execMs.toFixed(0)}ms but the ` +
         `step interval is ${intervalMs}ms. Reduce program complexity or increase the interval.`;
       // Render through the shared diagnostics path so the overrun offers the
       // same "Submit Code" affordance as a VM trap.
       renderDiagnostics([overrunDiagnostic(message)]);
       activateTab("diagnostics");
-      statusEl.textContent = `Cycle overrun: execution took ${elapsed.toFixed(0)}ms but step interval is ${intervalMs}ms`;
+      statusEl.textContent = `Cycle overrun: execution took ${execMs.toFixed(0)}ms but step interval is ${intervalMs}ms`;
       return;
     }
 
