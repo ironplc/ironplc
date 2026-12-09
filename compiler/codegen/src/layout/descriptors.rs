@@ -5,14 +5,15 @@
 //! the order the layout first adds them: an array's own, then, for an array
 //! of arrays, one that sizes each inner array, which a copy into or out of
 //! one is sized by; a structure's, as a flat array of slots, then one for
-//! each field that is an array of strings, then one for each string field of
-//! the elements of each array of structures it holds, strided by the element,
-//! then one that sizes each structure or array it holds, as a field or as an
+//! each field that is an array of strings, then, for each array of
+//! structures it holds, one for each string field of the elements and one for
+//! each string the elements hold, to any depth, strided by the element, then
+//! one that sizes each structure or array it holds, as a field or as an
 //! element of an array of structures, which a copy into or out of it is sized
-//! by; an array of structures', as a flat array of slots, then one for each
-//! string field of its elements, then one that sizes each structure or array
-//! it holds the same way; and the ones a reference reaches its target through
-//! (`compile_reference.rs`).
+//! by; an array of structures', as a flat array of slots, then the strided
+//! ones of its elements' strings the same way, then one that sizes each
+//! structure or array it holds the same way; and the ones a reference reaches
+//! its target through (`compile_reference.rs`).
 
 use std::collections::HashMap;
 
@@ -20,7 +21,7 @@ use ironplc_container::{ArrayDescriptor, CharWidth, FieldType, VarIndex};
 use ironplc_ir::lowered::{Field, FieldIdx, StringShape, TypeId, TypeKind, TypeTable};
 use ironplc_ir::SourceSpan;
 
-use super::region::{elements, slots, string_shape};
+use super::region::{elements, held_strings, slots, string_shape};
 use super::shape::ArrayShape;
 use crate::compile::{OpWidth, Signedness, VarTypeInfo};
 use crate::compile_array::{compute_dimensions, var_type_info_to_type_byte, ArrayVarInfo};
@@ -58,15 +59,28 @@ pub(super) struct Slots {
     /// descriptor, how many strings it holds, and how many code units each
     /// holds.
     pub(super) string_arrays: Vec<(FieldIdx, (u16, u32, u16))>,
-    /// Each string field of the elements of an array of structures it
-    /// holds, or is: the slot of the field in the first element, from the
-    /// start of the flat array, and its strided descriptor.
-    pub(super) element_strings: Vec<(u32, u16)>,
+    /// The strings of the elements of the arrays of structures it holds,
+    /// or is.
+    pub(super) element_strings: ElementStrings,
     /// The type of each structure or array a structure or an array of
     /// structures holds, to any depth: a structure or array field, or an
     /// element of an array of structures; and the descriptor that sizes a
     /// whole value of it.
     pub(super) regions: Vec<(TypeId, u16)>,
+}
+
+/// The strings the elements of the arrays of structures a value holds, or
+/// is, hold, each reached through a descriptor strided by the element.
+#[derive(Default)]
+pub(super) struct ElementStrings {
+    /// Each STRING field of the elements, which an access reaches: the slot
+    /// of the field in the first element, from the start of the flat array,
+    /// and its strided descriptor.
+    pub(super) fields: Vec<(u32, u16)>,
+    /// Each string the elements hold, to any depth, whose header the setup
+    /// writes: the byte it starts at in the first element, from the start
+    /// of the flat array, and its strided descriptor.
+    pub(super) headers: Vec<(u32, u16)>,
 }
 
 /// The array descriptors added so far, by index.
@@ -111,7 +125,7 @@ impl<'a> Descriptors<'a> {
                 if matches!(types.kind(element)?, TypeKind::Structure { .. }) {
                     let total = elements(types, ty)?.checked_mul(slots(types, element)?)?;
                     let desc_index = self.add(slot_array(total));
-                    let mut element_strings = Vec::new();
+                    let mut element_strings = ElementStrings::default();
                     self.element_strings(ty, 0, &mut element_strings)?;
                     let mut regions = Vec::new();
                     self.regions(ty, &mut regions)?;
@@ -164,7 +178,7 @@ impl<'a> Descriptors<'a> {
                 string_arrays.push((idx, (desc, total, max_length)));
             }
         }
-        let mut element_strings = Vec::new();
+        let mut element_strings = ElementStrings::default();
         self.held_element_strings(fields, 0, &mut element_strings)?;
         let mut regions = Vec::new();
         self.regions(ty, &mut regions)?;
@@ -408,15 +422,15 @@ impl<'a> Descriptors<'a> {
         })
     }
 
-    /// Adds a strided descriptor for each string field of the elements of
-    /// each array of structures that the structure fields `fields`, from the
-    /// slot `base`, hold, to any depth of structures, and records each in
-    /// `out`.
+    /// Adds the strided descriptors of the strings of the elements of each
+    /// array of structures that the structure fields `fields`, from the slot
+    /// `base`, hold, to any depth of structures, as [`Self::element_strings`]
+    /// does one array's, and records each in `out`.
     fn held_element_strings(
         &mut self,
         fields: &[Field],
         base: u32,
-        out: &mut Vec<(u32, u16)>,
+        out: &mut ElementStrings,
     ) -> Option<()> {
         let types = self.types;
         let mut slot = base;
@@ -441,11 +455,15 @@ impl<'a> Descriptors<'a> {
         Some(())
     }
 
-    /// Adds a strided descriptor for each string field of the elements of
-    /// the array of the type `ty`, from the slot `base`, when its elements
-    /// are structures, and records each in `out`. A string held deeper in an
-    /// element has none.
-    fn element_strings(&mut self, ty: TypeId, base: u32, out: &mut Vec<(u32, u16)>) -> Option<()> {
+    /// Adds a strided descriptor for each string the elements of the array
+    /// of the type `ty`, from the slot `base`, hold, when its elements are
+    /// structures, and records each in `out`: each string an element holds,
+    /// to any depth, in [`ElementStrings::headers`], and of those, each
+    /// STRING field of the element in [`ElementStrings::fields`]. Every
+    /// element's copy of a string is one element further on, so one
+    /// descriptor reaches them all (ADR-0054), and strings of the same shape
+    /// share one.
+    fn element_strings(&mut self, ty: TypeId, base: u32, out: &mut ElementStrings) -> Option<()> {
         let types = self.types;
         let shape = ArrayShape::of(types, ty)?;
         let TypeKind::Structure { fields } = types.kind(shape.element)? else {
@@ -455,17 +473,29 @@ impl<'a> Descriptors<'a> {
         let total = shape.elements()?;
         let mut slot = base;
         for field in fields {
-            if let TypeKind::String(shape) = types.kind(field.ty)? {
-                let (max_length, char_width) = string_shape(*shape)?;
-                let desc = self.add(ArrayDescriptor {
-                    element_stride: stride,
-                    ..string_array(char_width, total, max_length)
-                });
-                out.push((slot, desc));
+            if let TypeKind::String(string) = types.kind(field.ty)? {
+                out.fields
+                    .push((slot, self.element_string(*string, total, stride)?));
             }
             slot = slot.checked_add(slots(types, field.ty)?)?;
         }
+        let mut held = Vec::new();
+        held_strings(types, shape.element, base.checked_mul(8)?, &mut held)?;
+        for (byte, string) in held {
+            out.headers
+                .push((byte, self.element_string(string, total, stride)?));
+        }
         Some(())
+    }
+
+    /// Adds the descriptor of the `total` copies of a string of the shape
+    /// `shape`, `stride` bytes apart, and returns its index.
+    fn element_string(&mut self, shape: StringShape, total: u32, stride: u32) -> Option<u16> {
+        let (max_length, char_width) = string_shape(shape)?;
+        Some(self.add(ArrayDescriptor {
+            element_stride: stride,
+            ..string_array(char_width, total, max_length)
+        }))
     }
 
     /// Adds `descriptor`, unless one equal to it was added before, and

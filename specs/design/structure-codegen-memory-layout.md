@@ -182,9 +182,11 @@ it. It is addressed with the string-array opcodes instead, through a
   arrays reached through nested structure fields. Initialization and access
   use the same descriptor.
 
-A STRING nested deeper inside the element (`arr[i].names[j]`,
-`arr[i].inner.s`) is not supported
-([#1791](https://github.com/ironplc/ironplc/issues/1791)).
+Accessing a STRING nested deeper inside the element in place
+(`arr[i].names[j]`, `arr[i].inner.s`) is not supported
+([#1791](https://github.com/ironplc/ironplc/issues/1791)). Its header is
+still initialized (section 3.3), so a copy of the part of the element that
+holds it, such as `names := arr[i].names`, gives working strings.
 
 ### 2.4 Struct-with-Array Access: `s.arr[i]`
 
@@ -305,11 +307,20 @@ which the analyzer resolves ([Initial Values](initial-values.md)). The data
 region starts zeroed, so the init function stores only the element fields
 whose value is not zero.
 
-The headers of STRING fields are always written, because a zeroed header has
-`char_width` 0 and traps on first use. The init function writes them with one
-`STR_INIT_ARRAY` per STRING field, through the field's strided descriptor
-(section 2.3), so every element's copy is initialized by a single
-instruction. A non-empty starting value of such a field is stored after the
+The header of every string an element holds is always written, because a
+zeroed header has `char_width` 0 and traps on first use, in place or in a copy
+of the part of the element that holds it. That is each STRING field, each
+string of an `ARRAY OF STRING` field, laid out back to back at the string's
+own size, and each string a structure field or an element of an array of
+structures field holds, to any depth.
+
+The init function writes them with one `STR_INIT_ARRAY` per string of an
+element, through a strided descriptor like a STRING field's (section 2.3):
+it starts at element 0's copy of the string and steps by the size of one
+structure. So every element's copy of a string is initialized by a single
+instruction, the instructions grow with the strings one element holds rather
+than with the number of elements, and strings of the same shape share one
+descriptor. A non-empty starting value of such a string is stored after the
 headers.
 
 ---

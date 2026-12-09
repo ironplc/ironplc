@@ -40,6 +40,9 @@ pub(crate) struct StructVarInfo {
     /// The STRING fields of the elements of the arrays of structures this
     /// structure holds, at any depth of nested structure fields.
     pub element_strings: Vec<crate::compile_array_struct::ElementStringField>,
+    /// Every string held, to any depth, by the elements of the arrays of
+    /// structures this structure holds.
+    pub element_string_headers: Vec<crate::compile_array_struct::ElementStringHeader>,
     /// The descriptor that sizes a whole value of the type of each
     /// structure or array field this structure holds, at any depth of nested
     /// structure fields, by the type. A copy into or out of such a field is
