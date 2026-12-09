@@ -492,7 +492,9 @@ impl Lowering<'_> {
 
     /// The function form of an operator, `expr`: the expression the
     /// operator itself lowers to (REQ-LOW-lowering-101). `ADD`, `MUL`, `AND`,
-    /// `OR` and `XOR` take two or more inputs and fold from the left.
+    /// `OR` and `XOR` take two or more inputs and fold from the left; `GT`,
+    /// `GE`, `EQ`, `LE` and `LT` take two or more and compare each input with
+    /// the next (REQ-LOW-lowering-218).
     fn operator_form(
         &mut self,
         frame: &BodyFrame,
@@ -523,6 +525,13 @@ impl Lowering<'_> {
                 }
                 None => match (compare_op(op), args) {
                     (Some(op), [left, right]) => self.compare(frame, op, left, right, span)?,
+                    // `GT(a, b, c)` is `(a > b) AND (b > c)`.
+                    (Some(op), [_, _, _, ..]) => {
+                        let AstExprKind::Function(func) = &expr.kind else {
+                            return Err(Unlowered::NotYet);
+                        };
+                        self.compare_chain(frame, func.name.original(), op, args, span)?
+                    }
                     _ => return Err(Unlowered::NotYet),
                 },
             },
@@ -558,7 +567,7 @@ impl Lowering<'_> {
     }
 
     /// Each of `args` lowered.
-    fn exprs(&mut self, frame: &BodyFrame, args: &[&AstExpr]) -> Lowered<Vec<Expr>> {
+    pub(crate) fn exprs(&mut self, frame: &BodyFrame, args: &[&AstExpr]) -> Lowered<Vec<Expr>> {
         args.iter().map(|arg| self.expr(frame, arg)).collect()
     }
 

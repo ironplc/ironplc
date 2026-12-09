@@ -314,6 +314,13 @@ struct FileArgs {
     #[arg(long)]
     allow_extensible_concat: bool,
 
+    /// Allow GT, GE, EQ, LE and LT of more than two inputs (e.g.
+    /// `GT(a, b, c)`, which is `a > b AND b > c`), as IEC 61131-3 declares
+    /// them extensible. Enabled by the IEC 61131-3 dialects and by
+    /// `--dialect=rusty`.
+    #[arg(long)]
+    allow_extensible_compare: bool,
+
     /// Allow a library prefix on a type name (`TcUnit.FB_TestSuite`). The
     /// prefix must name the library or project that declares the type. This
     /// is an extension not part of the IEC 61131-3 standard.
@@ -448,6 +455,7 @@ impl FileArgs {
         options.allow_trailing_call_comma |= self.allow_trailing_call_comma;
         options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
         options.allow_extensible_concat |= self.allow_extensible_concat;
+        options.allow_extensible_compare |= self.allow_extensible_compare;
         options.allow_qualified_type_names |= self.allow_qualified_type_names;
         options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;
         options.allow_int_counter_names |= self.allow_int_counter_names;

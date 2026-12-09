@@ -392,6 +392,19 @@
    leave it off. Without this flag a third input produces
    :doc:`P4018 </reference/compiler/problems/P4018>`.
 
+``--allow-extensible-compare``
+   Allow :doc:`GT </reference/standard-library/functions/gt>`,
+   :doc:`GE </reference/standard-library/functions/ge>`,
+   :doc:`EQ </reference/standard-library/functions/eq>`,
+   :doc:`LE </reference/standard-library/functions/le>` and
+   :doc:`LT </reference/standard-library/functions/lt>` of more than two
+   inputs. Each input is compared with the next, so ``GT(a, b, c)`` is
+   ``(a > b) AND (b > c)``. IEC 61131-3 declares these functions extensible,
+   so the ``iec61131-3-ed2``, ``iec61131-3-ed3`` and ``rusty`` dialects turn
+   this flag on, and the ``codesys`` and ``twincat`` dialects leave it off.
+   ``NE`` takes two inputs in every dialect. Without this flag a third input
+   produces :doc:`P4018 </reference/compiler/problems/P4018>`.
+
 ``--allow-qualified-type-names``
    Allow a library prefix on a type name, as in ``TcUnit.FB_TestSuite`` or
    ``BROTLib.E_Blink.slow``. IEC 61131-3 Edition 2 names a type by its bare

@@ -69,6 +69,11 @@ Both forms are equivalent.
 For ``REAL`` and ``LREAL`` types, inequality comparison is subject to
 floating-point precision limitations.
 
+``NE`` takes exactly two inputs. Unlike :doc:`gt`, :doc:`ge`, :doc:`eq`,
+:doc:`le` and :doc:`lt`, IEC 61131-3 does not declare it extensible, so a
+third input is :doc:`P4018 </reference/compiler/problems/P4018>` in every
+dialect.
+
 Example
 -------
 

@@ -217,6 +217,15 @@ pub fn resolve_types(
         function_environment.replace(get_two_input_concat_function());
     }
 
+    // GT, GE, EQ, LE and LT take two inputs where the extensible comparisons
+    // are off (REQ-KF-analyzer-012).
+    if !options.allow_extensible_compare {
+        use crate::intermediates::operator_function_form::two_input_comparison_signatures;
+        for signature in two_input_comparison_signatures() {
+            function_environment.replace(signature);
+        }
+    }
+
     let mut symbol_environment =
         SymbolEnvironment::new().with_bare_globals(options.allow_top_level_var_global);
 

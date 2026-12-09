@@ -17,9 +17,10 @@ Supported Dialects
    Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
    This is the default when no dialect is specified.
 
-   **Enables:** nothing beyond strict IEC 61131-3 (no extensions). Its one
-   flag, ``--allow-extensible-concat``, names a standard feature that the
-   ``codesys`` and ``twincat`` dialects leave off.
+   **Enables:** nothing beyond strict IEC 61131-3 (no extensions). Its two
+   flags, ``--allow-extensible-concat`` and ``--allow-extensible-compare``,
+   name standard features that the ``codesys`` and ``twincat`` dialects
+   leave off.
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
@@ -43,7 +44,7 @@ Supported Dialects
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-continue``, ``--allow-int-counter-names``, and, as in Edition 2,
-   ``--allow-extensible-concat``.
+   ``--allow-extensible-concat`` and ``--allow-extensible-compare``.
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
@@ -73,8 +74,8 @@ Supported Dialects
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
-   ``--allow-extensible-concat``, ``--allow-var-temp-fb-instances``, and
-   ``--allow-program-methods``.
+   ``--allow-extensible-concat``, ``--allow-extensible-compare``,
+   ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
 
    **Selects:** ``--policy-string-to-num-non-numeric reject``,
    ``--policy-string-to-num-failure zero`` and

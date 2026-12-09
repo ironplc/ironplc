@@ -470,6 +470,15 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\ns : STRING;\nEND_VAR\ns := CONCAT('a', 'b', 'c');\nEND_PROGRAM",
         project_files: &[],
     },
+    // `GT` of three inputs: P4018 when the flag is off, as for `CONCAT`.
+    // The ed2 preset turns this flag on, so the off run turns it off
+    // explicitly.
+    FlagFixture {
+        key: "allow_extensible_compare",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nb : BOOL;\nEND_VAR\nb := GT(3, 2, 1);\nEND_PROGRAM",
+        project_files: &[],
+    },
 ];
 
 /// The sources a fixture checks: its own, then its project files.
