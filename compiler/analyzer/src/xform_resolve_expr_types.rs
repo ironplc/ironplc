@@ -736,24 +736,6 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
         }
         Ok(node)
     }
-
-    fn fold_initial_value_assignment_kind(
-        &mut self,
-        node: InitialValueAssignmentKind,
-    ) -> Result<InitialValueAssignmentKind, Diagnostic> {
-        if let InitialValueAssignmentKind::Simple(simple) = &node {
-            if let Some(resolved) = self
-                .type_environment
-                .resolve_elementary_type_name(&simple.type_name)
-            {
-                return Ok(InitialValueAssignmentKind::Simple(SimpleInitializer {
-                    type_name: resolved,
-                    initial_value: simple.initial_value.clone(),
-                }));
-            }
-        }
-        node.recurse_fold(self)
-    }
 }
 
 /// The category of `literal`, an integer literal written without a type

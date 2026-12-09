@@ -291,9 +291,8 @@ pub fn resolve_types(
         xform_resolve_decl_types::apply(lib, &mut type_environment)
     });
 
-    // Resolve the default of every declared type while the declarations
-    // still name the types they were written with: resolving expression
-    // types rewrites an alias in an initializer to the type it aliases.
+    // Resolve the default of every declared type, from the type ids the
+    // declarations now record.
     let type_defaults = xform_resolve_initial_values::TypeDefaults::of(&type_environment, &library);
 
     // Best effort: a repeated declaration name is diagnosed here, by the
