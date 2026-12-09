@@ -1133,11 +1133,14 @@ place could store (REQ-LOW-lowering-046, REQ-LOW-lowering-060,
 REQ-LOW-lowering-036). It is the value the variable then holds, so a value
 narrowed to a place's range fits it as a `Read` of the variable does.
 
-**REQ-LOW-lowering-219** The temporary a `Store` keeps a value in is a
-`VAR_TEMP` of its body: the body's declarations give it after the body's own
+**REQ-LOW-lowering-219** A temporary lowering keeps a value in for a later
+read is a `VAR_TEMP` of its body: the temporary a `Store` keeps a value in,
+and the one a selection stores its selector or an input in
+(REQ-LOW-lowering-204). The body's declarations give it after the body's own
 (REQ-LOW-lowering-197), so a backend gives it storage as it gives any
 `VAR_TEMP`. It is still a temporary lowering makes, which no declaration in the
-source declares, and its type is one a `Store` does not narrow to: `DINT`,
+source declares, and no statement at the head of the body stores into it. The
+type of a `Store`'s temporary is one a `Store` does not narrow to: `DINT`,
 `UDINT`, `LINT`, `ULINT`, `REAL`, `LREAL` or `BOOL`, for its value's operation
 type.
 
@@ -2743,7 +2746,8 @@ subscript or goes through a reference that may be null, the `If` or `Case`
 follows the store of `g` or `k` in a temporary, unless it is a constant, and
 then of each input but a literal in a temporary of its type, in order, and
 its arms store the temporaries: `s := SEL(g, names[i], 'none')` stores `g`
-and `names[i]` in temporaries, then stores `'none'` or the temporary. A
+and `names[i]` in temporaries, then stores `'none'` or the temporary. Each
+temporary is a `VAR_TEMP` of the body (REQ-LOW-lowering-219). A
 selection inside an expression, such as an argument of `CONCAT` or of a
 function, and an input that is a call of a function whose result is a
 structure, are not lowered yet (P9999).
