@@ -2096,7 +2096,9 @@ function block, during lowering; a backend receives no policy options.
 An operation with a policy has one variant for each set of operand types,
 which carries the alternative lowering selected: `StringToI32(ParsePolicy)`
 reads a `DINT` as the `ParsePolicy` it names says, and a backend's match on it
-names every alternative. A standard function block with a policy carries the
+names every alternative; `BcdToIntU8(InvalidDigit)` and
+`IntToBcdU8(DigitOverflow)` carry the BCD policies the same way. A standard
+function block with a policy carries the
 alternative the same way: `StandardFunctionBlock::FTrig(FirstCall)` says
 whether the block's first execution with `CLK` `FALSE` is an edge.
 
@@ -2370,9 +2372,12 @@ than `MX`, and `MUX` clamps its selector to its inputs, so a selector below
 zero gives the first input and one past the last gives the last. Of reals,
 `MIN` and `MAX` give the other input when one is NaN, and `LIMIT` gives NaN
 when any input is. `BCD_TO_INT` decodes each four bits of its operand's width
-as a digit, four bits above 9 as 0, and `INT_TO_BCD` encodes its operand's
-bits of its width, read as an unsigned integer, modulo the power of ten its
-digits hold, so `INT_TO_BCD` of a `SINT` of -1 is `BYTE#16#55`. `LEN` counts
+as a digit, and `INT_TO_BCD` encodes its operand's bits of its width, read as
+an unsigned integer, so `INT_TO_BCD` of a `SINT` of -1 encodes 255; what each
+does with four bits above 9, or with more digits than the bit string holds, is
+the policy its variant names (see
+[behavior-policies.md](behavior-policies.md#third-application-bcd-conversions)).
+`LEN` counts
 the code units of its string, and `FIND` gives the 1-based position, in code
 units, of the first occurrence of its second string in its first, or 0 when
 there is none or the second string is empty. `CompareString` and

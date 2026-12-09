@@ -2247,7 +2247,8 @@ mod tests {
         em.emit_len_str(0);
         em.emit_find_str(0, 0);
         em.emit_builtin(opcode::builtin::CMP_STR).unwrap();
-        em.emit_builtin(opcode::builtin::CONV_STR_TO_I32).unwrap();
+        em.emit_builtin(opcode::builtin::CONV_STR_TO_I32_REJECT_TRAP)
+            .unwrap();
 
         assert_eq!(em.max_temp_depth(), 0);
     }

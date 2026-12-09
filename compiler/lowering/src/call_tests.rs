@@ -477,8 +477,9 @@ fn lower_statement_when_trunc_then_convert_to_integer_of_context() {
 
 /// REQ-LOW-lowering-147: `BCD_TO_INT` is the intrinsic for the width of its
 /// bit string, converted to the integer of its context, and `INT_TO_BCD` the
-/// intrinsic for the width and signedness of its integer. An integer literal
-/// given to `BCD_TO_INT` is a `DWORD` (REQ-IC-analyzer-118).
+/// intrinsic for the width of its integer, whose bits of that width it takes
+/// as an unsigned 64-bit value. An integer literal given to `BCD_TO_INT` is a
+/// `DWORD` (REQ-IC-analyzer-118).
 #[test]
 fn lower_statement_when_bcd_conversion_then_intrinsic_at_its_width() {
     let outcome = lower(
@@ -504,10 +505,10 @@ fn lower_statement_when_bcd_conversion_then_intrinsic_at_its_width() {
             "assign v0^.f7 (call bcd_to_int_u64 i64s (read i64u v0^.f2))",
             "assign v0^.f6 (convert i32s (call bcd_to_int_u64 i64s (read i64u v0^.f2)))",
             "assign v0^.f6 (call bcd_to_int_u32 i32s (const i32u 18))",
-            "assign v0^.f0 (truncate 16 (call int_to_bcd_i16 i32u (read i32s v0^.f3)))",
-            "assign v0^.f1 (truncate 8 (call int_to_bcd_u8 i32u (read i32u v0^.f4)))",
-            "assign v0^.f2 (call int_to_bcd_i64 i64u (read i64s v0^.f7))",
-            "assign v0^.f5 (call int_to_bcd_i32 i32u (const i32s 42))",
+            "assign v0^.f0 (truncate 16 (call int_to_bcd_u16 i32u (convert i64u (truncate 16 (convert i32u (read i32s v0^.f3))))))",
+            "assign v0^.f1 (truncate 8 (call int_to_bcd_u8 i32u (convert i64u (truncate 8 (read i32u v0^.f4)))))",
+            "assign v0^.f2 (call int_to_bcd_u64 i64u (convert i64u (read i64s v0^.f7)))",
+            "assign v0^.f5 (call int_to_bcd_u32 i32u (convert i64u (convert i32u (const i32s 42))))",
         ]
     );
 }

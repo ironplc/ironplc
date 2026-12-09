@@ -290,32 +290,6 @@ declare_builtins! {
     /// Zero-extend unsigned 32-bit integer to 64-bit integer.
     CONV_U32_TO_I64 = 0x0390, args 1;
 
-    // --- BCD conversion opcodes ---
-
-    /// BCD_TO_INT for 8-bit (BYTE → USINT): decode 2 BCD digits.
-    BCD_TO_INT_8 = 0x0391, args 1;
-
-    /// BCD_TO_INT for 16-bit (WORD → UINT): decode 4 BCD digits.
-    BCD_TO_INT_16 = 0x0392, args 1;
-
-    /// BCD_TO_INT for 32-bit (DWORD → UDINT): decode 8 BCD digits.
-    BCD_TO_INT_32 = 0x0393, args 1;
-
-    /// BCD_TO_INT for 64-bit (LWORD → ULINT): decode 16 BCD digits.
-    BCD_TO_INT_64 = 0x0394, args 1;
-
-    /// INT_TO_BCD for 8-bit (USINT → BYTE): encode 2 BCD digits.
-    INT_TO_BCD_8 = 0x0395, args 1;
-
-    /// INT_TO_BCD for 16-bit (UINT → WORD): encode 4 BCD digits.
-    INT_TO_BCD_16 = 0x0396, args 1;
-
-    /// INT_TO_BCD for 32-bit (UDINT → DWORD): encode 8 BCD digits.
-    INT_TO_BCD_32 = 0x0397, args 1;
-
-    /// INT_TO_BCD for 64-bit (ULINT → LWORD): encode 16 BCD digits.
-    INT_TO_BCD_64 = 0x0398, args 1;
-
     // --- Integer to boolean conversion opcodes ---
 
     /// Convert 32-bit integer to boolean: 0 → FALSE (0), non-zero → TRUE (1).
@@ -348,17 +322,9 @@ declare_builtins! {
     /// Stack: pop i32 (treated as u32), push buf_idx.
     CONV_U32_TO_STR = 0x039E, args 1;
 
-    /// Parse decimal string to signed 32-bit integer.
-    /// Stack: pop data_offset (i32), push parsed i32 (0 on failure).
-    CONV_STR_TO_I32 = 0x039F, args 1;
-
     /// Convert 32-bit float to decimal string.
     /// Stack: pop f32, push buf_idx (temp buffer with result).
     CONV_F32_TO_STR = 0x03A0, args 1;
-
-    /// Parse decimal string to 32-bit float.
-    /// Stack: pop data_offset (i32), push parsed f32 (0.0 on failure).
-    CONV_STR_TO_F32 = 0x03A1, args 1;
 
     /// Three-way string comparison by code unit: the first code unit that
     /// differs decides, and a string that is a prefix of the other is less.
@@ -581,6 +547,85 @@ declare_builtins! {
     CONV_STR_TO_F64_IGNORE_SURROUNDING_TRAP = 0x04CC, args 1;
     /// As [`CONV_STR_TO_F64_IGNORE_SURROUNDING_TRAP`], but a failure yields 0.0.
     CONV_STR_TO_F64_IGNORE_SURROUNDING_ZERO = 0x04CD, args 1;
+
+    // =========================================================================
+    // BCD conversions under behavior policies (ADR-0049)
+    //
+    // One row per (conversion, width, alternative), laid out in the block
+    // `bcd` describes so the VM can decode them from the ID. BCD_TO_INT pops
+    // the bit string (an I32 slot up to 32 bits, an I64 slot for 64) and
+    // pushes its value in the same slot width. INT_TO_BCD pops the value as an
+    // I64 slot, read as unsigned, and pushes the bit string (an I32 slot up to
+    // 32 bits, an I64 slot for 64).
+    // =========================================================================
+
+    /// Decode a BYTE of 2 BCD digits; a nibble above 9 traps `V4008`
+    /// (`trap`).
+    BCD_TO_INT_8_TRAP = 0x0500, args 1;
+    /// As [`BCD_TO_INT_8_TRAP`], but a bit string with a nibble above 9
+    /// converts to 0 (`zero`).
+    BCD_TO_INT_8_ZERO = 0x0501, args 1;
+    /// As [`BCD_TO_INT_8_TRAP`], but a nibble above 9 counts at its value
+    /// (`digit-value`).
+    BCD_TO_INT_8_DIGIT_VALUE = 0x0502, args 1;
+
+    /// Decode a WORD of 4 BCD digits; a nibble above 9 traps `V4008`
+    /// (`trap`).
+    BCD_TO_INT_16_TRAP = 0x0504, args 1;
+    /// As [`BCD_TO_INT_16_TRAP`], but a bit string with a nibble above 9
+    /// converts to 0 (`zero`).
+    BCD_TO_INT_16_ZERO = 0x0505, args 1;
+    /// As [`BCD_TO_INT_16_TRAP`], but a nibble above 9 counts at its value
+    /// (`digit-value`).
+    BCD_TO_INT_16_DIGIT_VALUE = 0x0506, args 1;
+
+    /// Decode a DWORD of 8 BCD digits; a nibble above 9 traps `V4008`
+    /// (`trap`).
+    BCD_TO_INT_32_TRAP = 0x0508, args 1;
+    /// As [`BCD_TO_INT_32_TRAP`], but a bit string with a nibble above 9
+    /// converts to 0 (`zero`).
+    BCD_TO_INT_32_ZERO = 0x0509, args 1;
+    /// As [`BCD_TO_INT_32_TRAP`], but a nibble above 9 counts at its value
+    /// (`digit-value`).
+    BCD_TO_INT_32_DIGIT_VALUE = 0x050A, args 1;
+
+    /// Decode a LWORD of 16 BCD digits; a nibble above 9 traps `V4008`
+    /// (`trap`).
+    BCD_TO_INT_64_TRAP = 0x050C, args 1;
+    /// As [`BCD_TO_INT_64_TRAP`], but a bit string with a nibble above 9
+    /// converts to 0 (`zero`).
+    BCD_TO_INT_64_ZERO = 0x050D, args 1;
+    /// As [`BCD_TO_INT_64_TRAP`], but a nibble above 9 counts at its value
+    /// (`digit-value`).
+    BCD_TO_INT_64_DIGIT_VALUE = 0x050E, args 1;
+
+    /// Encode a value as a BYTE of 2 BCD digits; a value with more digits
+    /// traps `V4009` (`trap`).
+    INT_TO_BCD_8_TRAP = 0x0510, args 1;
+    /// As [`INT_TO_BCD_8_TRAP`], but only the low 2 digits are kept
+    /// (`low-digits`).
+    INT_TO_BCD_8_LOW_DIGITS = 0x0511, args 1;
+
+    /// Encode a value as a WORD of 4 BCD digits; a value with more digits
+    /// traps `V4009` (`trap`).
+    INT_TO_BCD_16_TRAP = 0x0514, args 1;
+    /// As [`INT_TO_BCD_16_TRAP`], but only the low 4 digits are kept
+    /// (`low-digits`).
+    INT_TO_BCD_16_LOW_DIGITS = 0x0515, args 1;
+
+    /// Encode a value as a DWORD of 8 BCD digits; a value with more digits
+    /// traps `V4009` (`trap`).
+    INT_TO_BCD_32_TRAP = 0x0518, args 1;
+    /// As [`INT_TO_BCD_32_TRAP`], but only the low 8 digits are kept
+    /// (`low-digits`).
+    INT_TO_BCD_32_LOW_DIGITS = 0x0519, args 1;
+
+    /// Encode a value as a LWORD of 16 BCD digits; a value with more digits
+    /// traps `V4009` (`trap`).
+    INT_TO_BCD_64_TRAP = 0x051C, args 1;
+    /// As [`INT_TO_BCD_64_TRAP`], but only the low 16 digits are kept
+    /// (`low-digits`).
+    INT_TO_BCD_64_LOW_DIGITS = 0x051D, args 1;
 }
 
 /// The `STRING_TO_<numeric>` func_id block (ADR-0049).
@@ -600,6 +645,27 @@ declare_builtins! {
 /// The named rows in [`declare_builtins!`] are the pinned encoding; the
 /// arithmetic here must agree with them, and a test checks that it does.
 pub mod str_to_num;
+
+/// The BCD conversion func_id block (ADR-0049).
+///
+/// A conversion's func_id names which way it goes, the width of its bit
+/// string, and the alternative of the policy that governs that way:
+///
+/// ```text
+/// func_id = BASE + conversion * CONVERSION_STRIDE + width * WIDTH_STRIDE + alternative
+/// ```
+///
+/// `BCD_TO_INT` is conversion 0, under [`BcdInvalidDigit`]; `INT_TO_BCD` is
+/// conversion 1, under [`BcdOverflow`]. Each width owns a stride of four IDs,
+/// room for a further alternative of either policy. Only the IDs that name
+/// an alternative decode; the rest are unknown builtins and trap `V9007`.
+///
+/// The named rows in [`declare_builtins!`] are the pinned encoding; the
+/// arithmetic here must agree with them, and a test checks that it does.
+///
+/// [`BcdInvalidDigit`]: crate::policy::BcdInvalidDigit
+/// [`BcdOverflow`]: crate::policy::BcdOverflow
+pub mod bcd;
 
 // =========================================================================
 // MUX (multiplexer) range-based opcodes
@@ -701,7 +767,7 @@ mod tests {
 
     #[test]
     fn allocates_temp_buf_when_string_consuming_or_numeric_then_false() {
-        assert!(!allocates_temp_buf(CONV_STR_TO_I32));
+        assert!(!allocates_temp_buf(CONV_STR_TO_I32_REJECT_TRAP));
         assert!(!allocates_temp_buf(CMP_STR));
         assert!(!allocates_temp_buf(EXPT_I32));
     }

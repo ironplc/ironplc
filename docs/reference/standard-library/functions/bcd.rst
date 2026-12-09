@@ -44,9 +44,9 @@ Signature
      END_VAR
    END_FUNCTION
 
-``INT_TO_BCD`` accepts ``USINT``, ``UINT``, ``UDINT``, ``ULINT`` for
-*IN*; the return type is the corresponding bit string (``BYTE``,
-``WORD``, ``DWORD``, ``LWORD``).
+``INT_TO_BCD`` accepts an integer of any width for *IN*; the return type
+is the bit string of the same width (``BYTE``, ``WORD``, ``DWORD``,
+``LWORD``).
 
 .. rubric:: Inputs (BCD_TO_INT)
 
@@ -88,7 +88,7 @@ Signature
      - Description
    * - ``IN``
      - ``ANY_INT``
-     - The unsigned integer value to encode.
+     - The integer value to encode. A signed value is read as unsigned at its width.
 
 .. rubric:: Outputs (INT_TO_BCD)
 
@@ -112,11 +112,7 @@ For example, the decimal value ``42`` is encoded as ``0100_0010`` in BCD
 (``4`` in the high nibble, ``2`` in the low nibble).
 
 ``BCD_TO_INT`` decodes a BCD-encoded bit string into its integer value.
-The function treats invalid BCD nibbles (values 10--15) as 0.
-
-``INT_TO_BCD`` encodes an integer value into BCD format. Values that
-exceed the maximum representable BCD value for the target width wrap
-around.
+``INT_TO_BCD`` encodes an integer value into BCD format.
 
 Maximum values per width:
 
@@ -124,6 +120,54 @@ Maximum values per width:
 - ``WORD``: 9999
 - ``DWORD``: 99999999
 - ``LWORD``: 9999999999999999
+
+``INT_TO_BCD`` reads its input's bits of its width as an unsigned integer,
+so a negative value has more digits than its bit string holds: a ``SINT``
+of ``-1`` reads as 255.
+
+Input That Is Not BCD or Does Not Fit
+-------------------------------------
+
+IEC 61131-3 does not say what ``BCD_TO_INT`` does with a nibble above 9, or
+what ``INT_TO_BCD`` does with a value above the maximum for its width, and
+the platforms that implement them disagree. Two behavior policies select
+the behavior at compile time. Every dialect selects ``trap`` for both; a
+program written for matiec or 4diac selects its platform's alternatives
+with the flags. A platform marked *observed* behaves this way in its source
+code, which does not document the behavior.
+
+``--policy-bcd-invalid-digit``
+   What ``BCD_TO_INT`` does with a nibble above 9.
+
+   ``trap`` *(default)*
+      Halt with :doc:`/reference/runtime/problems/V4008`. truST (observed).
+
+   ``zero``
+      The whole result is 0, so ``BCD_TO_INT(BYTE#16#1A)`` is 0. matiec
+      (observed), which also sets ``ENO`` to ``FALSE``.
+
+   ``digit-value``
+      The nibble counts at its value as a digit, so
+      ``BCD_TO_INT(BYTE#16#1A)`` is 1 × 10 + 10 = 20. 4diac FORTE
+      (observed).
+
+``--policy-bcd-overflow``
+   What ``INT_TO_BCD`` does with a value above the maximum for its width.
+
+   ``trap`` *(default)*
+      Halt with :doc:`/reference/runtime/problems/V4009`. truST (observed).
+
+   ``low-digits``
+      Keep the low digits that fit, so ``INT_TO_BCD(USINT#123)`` is
+      ``BYTE#16#23`` and ``INT_TO_BCD(SINT#-1)`` is ``BYTE#16#55``. matiec
+      and 4diac FORTE (observed).
+
+Before these policies, IronPLC decoded a nibble above 9 as 0 and kept the
+other digits, so ``BCD_TO_INT(BYTE#16#1A)`` was 10, and encoded the low
+digits. No platform IronPLC has checked decodes that way; the nearest
+alternative is ``zero``. A program compiled before these policies must be
+recompiled: the VM rejects its container with
+:doc:`/reference/runtime/problems/V6002`.
 
 Example
 -------

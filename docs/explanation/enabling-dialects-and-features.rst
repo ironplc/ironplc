@@ -25,7 +25,9 @@ Supported Dialects
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
    ``--policy-string-to-num-failure trap``,
-   ``--policy-f-trig-first-call edge``).
+   ``--policy-f-trig-first-call edge``,
+   ``--policy-bcd-invalid-digit trap``,
+   ``--policy-bcd-overflow trap``).
 
 **iec61131-3-ed3**
    Strict IEC 61131-3:2013 (Edition 3). Enables Edition 3 keywords
@@ -49,7 +51,9 @@ Supported Dialects
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
    ``--policy-string-to-num-failure trap``,
-   ``--policy-f-trig-first-call edge``).
+   ``--policy-f-trig-first-call edge``,
+   ``--policy-bcd-invalid-digit trap``,
+   ``--policy-bcd-overflow trap``).
 
 **rusty**
    RuSTy-compatible dialect. Uses Edition 2 as a base (so Edition 3 type
@@ -81,7 +85,8 @@ Supported Dialects
    ``--policy-string-to-num-failure zero`` and
    ``--policy-f-trig-first-call no-edge`` — RuSTy rejects a string with
    trailing characters and never faults, and its ``F_TRIG`` reports no edge
-   on its first call.
+   on its first call. The BCD policies keep their default, ``trap``, as in
+   every dialect.
 
 **codesys**
    CODESYS-compatible dialect. Uses Edition 2 as a base and enables the
@@ -124,7 +129,9 @@ Supported Dialects
    ``--policy-f-trig-first-call no-edge`` — CODESYS stops parsing at the
    first invalid character and returns 0 for a string that is not valid in
    the target type, and its ``F_TRIG`` follows IEC 61131-3 Edition 1,
-   reporting no edge on its first call.
+   reporting no edge on its first call. The BCD policies keep their default,
+   ``trap``, until what CODESYS does with input that is not BCD has been
+   checked.
 
 **twincat**
    Beckhoff TwinCAT-compatible dialect. TwinCAT 3 is built on the CODESYS V3
@@ -170,8 +177,9 @@ Supported Dialects
    ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
-   ``--policy-string-to-num-failure zero`` and
-   ``--policy-f-trig-first-call no-edge``, as ``codesys``.
+   ``--policy-string-to-num-failure zero``,
+   ``--policy-f-trig-first-call no-edge`` and the BCD policies' ``trap``, as
+   ``codesys``.
 
 Editions are additive — enabling a later edition includes all features from
 earlier editions.
@@ -257,10 +265,11 @@ An extension is syntax the parser accepts. A **behavior policy** is
 different: it selects what a standard operation *does* where real
 platforms disagree, either because IEC 61131-3 leaves the result to the
 implementer or because platforms keep a result the standard has since
-changed. Each policy has a small set of documented alternatives, the strict
-default is the standard's result (or a runtime error where the standard
-says "error"), and each dialect selects the alternative its platform
-documents.
+changed. Each policy has a small set of alternatives, each one what a real
+platform documents or is observed to do. The strict default is the
+standard's result (or a runtime error where the standard says "error" or
+says nothing), and each dialect selects the alternative its platform
+documents or is observed to do.
 
 Unlike a flag, which can only enable, a ``--policy-*`` selection replaces
 the dialect's. Policies compose freely with each other and with any
@@ -282,9 +291,20 @@ dialect, and the selected alternative is compiled into the program, so a
    is ``FALSE``: ``edge`` (default, as IEC 61131-3 Edition 2 and 3 declare
    the block) or ``no-edge`` (as Edition 1 did).
 
+``--policy-bcd-invalid-digit``
+   What ``BCD_TO_INT`` does with a nibble above 9: ``trap`` (default,
+   runtime error :doc:`V4008 </reference/runtime/problems/V4008>`),
+   ``zero``, or ``digit-value``.
+
+``--policy-bcd-overflow``
+   What ``INT_TO_BCD`` does with a value that has more digits than its bit
+   string holds: ``trap`` (default, runtime error
+   :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
+
 The alternatives, their results, and the dialects' selections are on
-:doc:`/reference/standard-library/functions/type-conversions` and
-:doc:`/reference/standard-library/function-blocks/f-trig`. To compile a
+:doc:`/reference/standard-library/functions/type-conversions`,
+:doc:`/reference/standard-library/function-blocks/f-trig` and
+:doc:`/reference/standard-library/functions/bcd`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell
