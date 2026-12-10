@@ -43,6 +43,7 @@ mod execute_bool;
 mod execute_bool_literal;
 mod execute_builtin_abs_i32;
 mod execute_builtin_abs_i64;
+mod execute_builtin_bcd;
 mod execute_builtin_check_subscript;
 mod execute_builtin_expt_i32;
 mod execute_builtin_round_even;

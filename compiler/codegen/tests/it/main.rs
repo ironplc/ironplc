@@ -160,6 +160,7 @@ mod end_to_end_fixed_result;
 mod end_to_end_float;
 mod end_to_end_func_forms;
 mod end_to_end_func_forms_extensible;
+mod end_to_end_func_forms_extensible_compare;
 mod end_to_end_global;
 mod end_to_end_global_variable_list;
 mod end_to_end_if;

@@ -47,6 +47,7 @@ use crate::{
     call_binding::bind,
     callee_resolution::{CallParameters, FunctionBlocks, ParameterSection},
     function_environment::FunctionSignature,
+    intermediates::operator_function_form::is_two_input_comparison,
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -297,8 +298,10 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
                     .with_context("function", &node.name.original().to_string())
                     .with_context("expected", &expected_inputs.to_string())
                     .with_context("actual", &total_inputs.to_string());
-                    if is_two_input_concat(signature) && total_inputs > expected_inputs {
-                        diagnostic = diagnostic.with_help(TWO_INPUT_CONCAT_HELP);
+                    if total_inputs > expected_inputs {
+                        if let Some(help) = two_input_help(signature) {
+                            diagnostic = diagnostic.with_help(help);
+                        }
                     }
                     self.diagnostics.push(diagnostic);
                 }
@@ -322,23 +325,38 @@ const TWO_INPUT_CONCAT_HELP: &str = "This dialect's CONCAT takes two inputs, as 
 and TwinCAT declare it. Nest the calls, as in CONCAT(CONCAT(a, b), c). IEC 61131-3 and \
 RuSTy declare CONCAT extensible (--allow-extensible-concat).";
 
-/// Whether `signature` is the standard `CONCAT` narrowed to two inputs, as
-/// the analyzer registers it when `allow_extensible_concat` is off.
-fn is_two_input_concat(signature: &FunctionSignature) -> bool {
-    !signature.is_extensible
+/// The help for a call of `GT`, `GE`, `EQ`, `LE` or `LT` with more than two
+/// inputs where they take two: how to write the call in this dialect, and the
+/// flag that takes it as written (REQ-KF-analyzer-012).
+const TWO_INPUT_COMPARISON_HELP: &str = "This dialect's GT, GE, EQ, LE and LT take two \
+inputs. Compare each input with the next and join the results with AND, as in \
+GT(a, b) AND GT(b, c). IEC 61131-3 declares them extensible (--allow-extensible-compare).";
+
+/// The help for a call with more inputs than `signature` takes, when it is a
+/// standard function IEC 61131-3 declares extensible that this dialect
+/// narrows to two inputs.
+fn two_input_help(signature: &FunctionSignature) -> Option<&'static str> {
+    if is_two_input_comparison(signature) {
+        return Some(TWO_INPUT_COMPARISON_HELP);
+    }
+    let concat = !signature.is_extensible
         && matches!(
             signature.builtin_function,
             Some(BuiltinFunction::String(StringFunction::Concat))
-        )
+        );
+    concat.then_some(TWO_INPUT_CONCAT_HELP)
 }
 
 #[cfg(test)]
 mod own_method_tests;
 
 #[cfg(test)]
+mod two_input_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_helpers::{codes, diagnostic_codes, rule_diagnostics};
+    use crate::test_helpers::rule_diagnostics;
     use rstest::rstest;
     use spec_test_macro::spec_test;
 
@@ -929,68 +947,4 @@ END_VAR
 END_PROGRAM",
         [Problem::FunctionCallWrongArgCount]
     );
-
-    /// A program that stores the call `call` in a `STRING`.
-    fn concat_program(call: &str) -> String {
-        format!(
-            "
-PROGRAM main
-VAR
-    s : STRING;
-END_VAR
-    s := {call};
-END_PROGRAM"
-        )
-    }
-
-    /// CODESYS and TwinCAT declare `CONCAT` with two inputs, so a third is
-    /// P4018, with help on writing the call in the dialect; the IEC 61131-3
-    /// dialects and RuSTy declare it extensible.
-    #[spec_test(REQ_CB_analyzer_056)]
-    fn apply_when_concat_of_three_then_p4018_where_concat_takes_two() {
-        use ironplc_parser::options::Dialect;
-
-        let program = concat_program("CONCAT('a', 'b', 'c')");
-        for dialect in Dialect::ALL {
-            let options = CompilerOptions::from_dialect(*dialect);
-            let diagnostics = rule_diagnostics(apply, &program, &options);
-            if matches!(dialect, Dialect::Codesys | Dialect::TwinCat) {
-                assert_eq!(
-                    diagnostic_codes(&diagnostics),
-                    codes(&[Problem::FunctionCallWrongArgCount]),
-                    "{dialect}"
-                );
-                assert!(
-                    diagnostics[0]
-                        .help()
-                        .iter()
-                        .any(|help| help.contains("CONCAT(CONCAT(a, b), c)")),
-                    "{dialect}: {diagnostics:?}"
-                );
-            } else {
-                assert_eq!(diagnostic_codes(&diagnostics), codes(&[]), "{dialect}");
-            }
-        }
-    }
-
-    #[rstest]
-    #[case::two_inputs("CONCAT('a', 'b')", &[])]
-    #[case::one_input("CONCAT('a')", &[Problem::FunctionCallWrongArgCount])]
-    fn apply_when_two_input_concat_then_counts_as_two_input_function(
-        #[case] call: &str,
-        #[case] expected: &[Problem],
-    ) {
-        let options = CompilerOptions {
-            allow_extensible_concat: false,
-            ..CompilerOptions::default()
-        };
-        let diagnostics = rule_diagnostics(apply, &concat_program(call), &options);
-
-        assert_eq!(diagnostic_codes(&diagnostics), codes(expected));
-        // Too few inputs is no call the extensible CONCAT would take either.
-        assert!(
-            diagnostics.iter().all(|d| d.help().is_empty()),
-            "{diagnostics:?}"
-        );
-    }
 }

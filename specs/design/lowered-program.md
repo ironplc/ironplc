@@ -1099,6 +1099,7 @@ pub enum ExprKind {
     ShortCircuit { op: ShortCircuitOp, lhs: Box<Expr>, rhs: Box<Expr> },
     Call { callee: Callee, args: Vec<Arg> },
     InPlaceCall(InPlaceCall),                       // a call, then the stores of its outputs; see In-place calls
+    Store { place: Place, value: Box<Expr> },       // stores the value in a whole variable, and is the value
     RefTo(Place),
     InterfaceOf(Place),                             // the interface value for a function block instance
     Null,                                           // a null reference or a null interface value
@@ -1114,6 +1115,31 @@ it becomes a local read or a load from linear memory. On a register machine it
 names a register when the backend allocated the variable to one, and loads
 from memory otherwise. Which of those applies is the backend's layout, so a
 place the backend keeps in a register costs nothing to read.
+
+`Store` stores its value in a variable, as an `Assign` does, and is the
+value it stored. Lowering uses it where a construct uses one value more than
+once and the source evaluates that value once: it stores the value in a
+temporary of the body the first time and reads the temporary after that, so
+the value is not computed again and any call in it runs once. An expression
+cannot run a statement, and storing the value in a statement before the one
+that holds the expression would evaluate it at another time than the source
+does: before the other operands of the expression, once rather than on every
+iteration of a loop's condition, and even where a short circuit skips the
+operand that holds it.
+
+**REQ-LOW-ir-208** A `Store` stores its value in a whole variable, a place
+with no path, and has the type of its value, which is what an `Assign` to the
+place could store (REQ-LOW-lowering-046, REQ-LOW-lowering-060,
+REQ-LOW-lowering-036). It is the value the variable then holds, so a value
+narrowed to a place's range fits it as a `Read` of the variable does.
+
+**REQ-LOW-lowering-219** The temporary a `Store` keeps a value in is a
+`VAR_TEMP` of its body: the body's declarations give it after the body's own
+(REQ-LOW-lowering-197), so a backend gives it storage as it gives any
+`VAR_TEMP`. It is still a temporary lowering makes, which no declaration in the
+source declares, and its type is one a `Store` does not narrow to: `DINT`,
+`UDINT`, `LINT`, `ULINT`, `REAL`, `LREAL` or `BOOL`, for its value's operation
+type.
 
 `RoundTime` is the time the host gave the current round: an unsigned 64-bit
 count of microseconds, the `uptime_us` that the bytecode VM's `run_round`
@@ -2070,7 +2096,9 @@ function block, during lowering; a backend receives no policy options.
 An operation with a policy has one variant for each set of operand types,
 which carries the alternative lowering selected: `StringToI32(ParsePolicy)`
 reads a `DINT` as the `ParsePolicy` it names says, and a backend's match on it
-names every alternative. A standard function block with a policy carries the
+names every alternative; `BcdToIntU8(InvalidDigit)` and
+`IntToBcdU8(DigitOverflow)` carry the BCD policies the same way. A standard
+function block with a policy carries the
 alternative the same way: `StandardFunctionBlock::FTrig(FirstCall)` says
 whether the block's first execution with `CLK` `FALSE` is an edge.
 
@@ -2363,9 +2391,12 @@ than `MX`, and `MUX` clamps its selector to its inputs, so a selector below
 zero gives the first input and one past the last gives the last. Of reals,
 `MIN` and `MAX` give the other input when one is NaN, and `LIMIT` gives NaN
 when any input is. `BCD_TO_INT` decodes each four bits of its operand's width
-as a digit, four bits above 9 as 0, and `INT_TO_BCD` encodes its operand's
-bits of its width, read as an unsigned integer, modulo the power of ten its
-digits hold, so `INT_TO_BCD` of a `SINT` of -1 is `BYTE#16#55`. `LEN` counts
+as a digit, and `INT_TO_BCD` encodes its operand's bits of its width, read as
+an unsigned integer, so `INT_TO_BCD` of a `SINT` of -1 encodes 255; what each
+does with four bits above 9, or with more digits than the bit string holds, is
+the policy its variant names (see
+[behavior-policies.md](behavior-policies.md#third-application-bcd-conversions)).
+`LEN` counts
 the code units of its string, and `FIND` gives the 1-based position, in code
 units, of the first occurrence of its second string in its first, or 0 when
 there is none or the second string is empty. `CompareString` and
@@ -2386,6 +2417,10 @@ primitive: Rust's `f64` methods on the bytecode VM (`vm/src/builtin.rs`), and
 an LLVM intrinsic or the platform's math library on a native target. Results
 can differ between targets in the last bits. So backends are compared with a
 near check for real values, not bit for bit (REQ-LOW-codegen-132).
+
+**REQ-LOW-codegen-217** A `Store` evaluates its value once, stores it in its
+variable, and is that value: a `Read` of the variable after it gives the same
+value, until something stores there again.
 
 **REQ-LOW-codegen-096** Every `RoundTime` evaluated during one round has the
 value the host gave that round.
@@ -2595,6 +2630,7 @@ implements it.
 | Conversion to a `STRING`, such as `DINT_TO_STRING(n)` | A `StrExpr` `Call` of the `Intrinsic` that writes a number of its operation type, of the default capacity (REQ-LOW-lowering-168) |
 | Standard string function, such as `LEN(s)` or `CONCAT(s, t)` | `Call` of its `Intrinsic` for the encoding of its strings: an `Expr` for `LEN` and `FIND`, and a `StrExpr` with room for every code unit of its strings for one that yields a string (REQ-LOW-lowering-167) |
 | `CONCAT(a, b, c, ...)` | The two-input `CONCAT` `Intrinsic` folded from the left, `concat(concat(a, b), c)` (REQ-LOW-lowering-209) |
+| `GT(a, b, c, ...)`, and `GE`, `EQ`, `LE` and `LT` of three or more inputs | The `Compare` of each input with the next, joined from the left by `BoolAnd`, `(a > b) AND (b > c)`, each input evaluated once (REQ-LOW-lowering-218) |
 | `LEN(s)` of a string no run can change: a literal, a constant string variable, or `MOVE` or `CONCAT` of such strings | A `Const` of its length in code units (REQ-LOW-lowering-205) |
 | Named argument | Positional `Arg` |
 | `SIZEOF(x)` | A `Const`: the bytes of `x`'s storage width, or the element bytes times the element count for an array |
@@ -2653,6 +2689,23 @@ convert without it.
 **REQ-LOW-lowering-169** A comparison of two strings compares with zero the
 order the `Intrinsic` of their encoding gives them: `s < t` lowers to
 `(lt (call compare_string i32s s t) (const i32s 0))`.
+
+IEC 61131-3 declares `GT`, `GE`, `EQ`, `LE` and `LT` extensible, each input
+compared with the next ([Keyword Function Forms](keyword-function-forms.md)).
+An input between two others is in two comparisons but is evaluated once, as a
+call evaluates each input once (REQ-LOW-lowering-165).
+
+**REQ-LOW-lowering-218** A call of `GT`, `GE`, `EQ`, `LE` or `LT` with three or
+more inputs lowers to the `Compare` of each input with the next, in order,
+joined from the left by `BoolAnd`, which evaluates both its operands as the
+call evaluates every input. Each input between two others is evaluated once:
+a `Const`, or a `Read` of a place with no subscript, is read again; any other
+is the `Store` of its value in a temporary in its first comparison and a
+`Read` of the temporary in its second. `x := LT(1, a + b, 8)` on `DINT`s lowers
+to `(bool_and bool (lt (const i32s 1) (store i32s t (add i32s a b))) (lt (read
+i32s t) (const i32s 8)))`. A string between two others is read again when it
+is a literal or a variable whose evaluation has no effect and cannot trap, as a
+selection's input is (REQ-LOW-lowering-204); any other string there is P9999.
 
 No `Intrinsic` selects between `BOOL`s. A `BOOL` converts to the integer 1 or
 0, as `BOOL_TO_DINT` converts it, and back by a comparison with zero, so

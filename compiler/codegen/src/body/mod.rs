@@ -210,6 +210,9 @@ fn expr_can_emit(lowering: &Program, ctx: &CompileContext, expr: &Expr) -> bool 
                 && args_can_emit(lowering, ctx, args)
         }
         ExprKind::InPlaceCall(call) => fn_call::in_place_can_emit(lowering, ctx, call),
+        ExprKind::Store { place, value } => {
+            reads(lowering, ctx, place, expr.ty()) && expr_can_emit(lowering, ctx, value)
+        }
     }
 }
 
@@ -234,6 +237,7 @@ fn operation_can_emit(expr: &Expr) -> bool {
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => false,
     }
@@ -426,6 +430,7 @@ pub(super) fn constant(expr: &Expr) -> Option<Const> {
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => None,
     }
@@ -446,6 +451,7 @@ pub(super) fn operand(expr: &Expr) -> Option<&Expr> {
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => None,
     }
@@ -465,6 +471,7 @@ pub(super) fn read(expr: &Expr) -> Option<&LoweredPlace> {
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => None,
     }

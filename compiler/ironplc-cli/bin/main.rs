@@ -6,8 +6,8 @@ use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
-    describe_dialects, BehaviorPolicy, CompilerOptions, Dialect, FTrigFirstCall,
-    StringToNumFailure, StringToNumNonNumeric,
+    describe_dialects, BcdInvalidDigit, BcdOverflow, BehaviorPolicy, CompilerOptions, Dialect,
+    FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
 
@@ -89,6 +89,8 @@ macro_rules! clap_policy {
 clap_policy!(ClapStringToNumNonNumeric, StringToNumNonNumeric);
 clap_policy!(ClapStringToNumFailure, StringToNumFailure);
 clap_policy!(ClapFTrigFirstCall, FTrigFirstCall);
+clap_policy!(ClapBcdInvalidDigit, BcdInvalidDigit);
+clap_policy!(ClapBcdOverflow, BcdOverflow);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -314,6 +316,13 @@ struct FileArgs {
     #[arg(long)]
     allow_extensible_concat: bool,
 
+    /// Allow GT, GE, EQ, LE and LT of more than two inputs (e.g.
+    /// `GT(a, b, c)`, which is `a > b AND b > c`), as IEC 61131-3 declares
+    /// them extensible. Enabled by the IEC 61131-3 dialects and by
+    /// `--dialect=rusty`.
+    #[arg(long)]
+    allow_extensible_compare: bool,
+
     /// Allow a library prefix on a type name (`TcUnit.FB_TestSuite`). The
     /// prefix must name the library or project that declares the type. This
     /// is an extension not part of the IEC 61131-3 standard.
@@ -394,6 +403,18 @@ struct FileArgs {
     /// flag replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_f_trig_first_call: Option<ClapFTrigFirstCall>,
+
+    /// What BCD_TO_INT does when a nibble of the bit string is above 9. A
+    /// behavior policy: the dialect selects an alternative and this flag
+    /// replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_bcd_invalid_digit: Option<ClapBcdInvalidDigit>,
+
+    /// What INT_TO_BCD does when the value has more digits than the bit
+    /// string holds. A behavior policy: the dialect selects an alternative
+    /// and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_bcd_overflow: Option<ClapBcdOverflow>,
 }
 
 impl FileArgs {
@@ -409,6 +430,12 @@ impl FileArgs {
         }
         if let Some(policy) = self.policy_f_trig_first_call {
             options.policy_f_trig_first_call = policy.0;
+        }
+        if let Some(policy) = self.policy_bcd_invalid_digit {
+            options.policy_bcd_invalid_digit = policy.0;
+        }
+        if let Some(policy) = self.policy_bcd_overflow {
+            options.policy_bcd_overflow = policy.0;
         }
         // Individual flags override (can only enable, never disable).
         options.allow_missing_semicolon |= self.allow_missing_semicolon;
@@ -448,6 +475,7 @@ impl FileArgs {
         options.allow_trailing_call_comma |= self.allow_trailing_call_comma;
         options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
         options.allow_extensible_concat |= self.allow_extensible_concat;
+        options.allow_extensible_compare |= self.allow_extensible_compare;
         options.allow_qualified_type_names |= self.allow_qualified_type_names;
         options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;
         options.allow_int_counter_names |= self.allow_int_counter_names;

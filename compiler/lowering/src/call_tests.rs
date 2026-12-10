@@ -477,8 +477,9 @@ fn lower_statement_when_trunc_then_convert_to_integer_of_context() {
 
 /// REQ-LOW-lowering-147: `BCD_TO_INT` is the intrinsic for the width of its
 /// bit string, converted to the integer of its context, and `INT_TO_BCD` the
-/// intrinsic for the width and signedness of its integer. An integer literal
-/// given to `BCD_TO_INT` is a `DWORD` (REQ-IC-analyzer-118).
+/// intrinsic for the width of its integer, whose bits of that width it takes
+/// as an unsigned 64-bit value. An integer literal given to `BCD_TO_INT` is a
+/// `DWORD` (REQ-IC-analyzer-118).
 #[test]
 fn lower_statement_when_bcd_conversion_then_intrinsic_at_its_width() {
     let outcome = lower(
@@ -504,10 +505,10 @@ fn lower_statement_when_bcd_conversion_then_intrinsic_at_its_width() {
             "assign v0^.f7 (call bcd_to_int_u64 i64s (read i64u v0^.f2))",
             "assign v0^.f6 (convert i32s (call bcd_to_int_u64 i64s (read i64u v0^.f2)))",
             "assign v0^.f6 (call bcd_to_int_u32 i32s (const i32u 18))",
-            "assign v0^.f0 (truncate 16 (call int_to_bcd_i16 i32u (read i32s v0^.f3)))",
-            "assign v0^.f1 (truncate 8 (call int_to_bcd_u8 i32u (read i32u v0^.f4)))",
-            "assign v0^.f2 (call int_to_bcd_i64 i64u (read i64s v0^.f7))",
-            "assign v0^.f5 (call int_to_bcd_i32 i32u (const i32s 42))",
+            "assign v0^.f0 (truncate 16 (call int_to_bcd_u16 i32u (convert i64u (truncate 16 (convert i32u (read i32s v0^.f3))))))",
+            "assign v0^.f1 (truncate 8 (call int_to_bcd_u8 i32u (convert i64u (truncate 8 (read i32u v0^.f4)))))",
+            "assign v0^.f2 (call int_to_bcd_u64 i64u (convert i64u (read i64s v0^.f7)))",
+            "assign v0^.f5 (call int_to_bcd_u32 i32u (convert i64u (convert i32u (const i32s 42))))",
         ]
     );
 }
@@ -760,4 +761,41 @@ fn lower_statement_when_move_of_string_or_aggregate_then_same_as_operand() {
         assert_ne!(outcome.statements[0], "unsupported", "{form}");
         assert_eq!(outcome.statements[0], outcome.statements[1], "{form}");
     }
+}
+
+/// REQ-LOW-lowering-218: `GT`, `GE`, `EQ`, `LE` and `LT` of three or more
+/// inputs are the comparison of each input with the next, joined from the left
+/// by `BoolAnd`; an input between two others that is a constant or a variable
+/// is read again.
+#[test]
+fn lower_statement_when_comparison_of_three_or_more_then_joined_comparisons() {
+    let outcome = lower(
+        "PROGRAM main VAR a : DINT; b : DINT; c : DINT; x : BOOL; s : STRING; t : STRING; END_VAR
+            x := GT(a, b, c);
+            x := LE(a, 5, c, 7);
+            x := EQ(s, 'k', t);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f3 (bool_and bool (gt (read i32s v0^.f0) (read i32s v0^.f1)) (gt (read i32s v0^.f1) (read i32s v0^.f2)))",
+            "assign v0^.f3 (bool_and bool (bool_and bool (le (read i32s v0^.f0) (const i32s 5)) (le (const i32s 5) (read i32s v0^.f2))) (le (read i32s v0^.f2) (const i32s 7)))",
+            "assign v0^.f3 (bool_and bool (eq (call compare_string i32s (read string[254] v0^.f4) (literal string[1] \"k\")) (const i32s 0)) (eq (call compare_string i32s (literal string[1] \"k\") (read string[254] v0^.f5)) (const i32s 0)))",
+        ]
+    );
+}
+
+/// REQ-LOW-lowering-218: a string between two others that is neither a
+/// literal nor a variable is not lowered yet.
+#[test]
+fn lower_statement_when_computed_string_between_two_others_then_unsupported() {
+    let outcome = lower(
+        "PROGRAM main VAR x : BOOL; s : STRING; t : STRING; END_VAR
+            x := LT(s, CONCAT(s, t), t);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(outcome.statements, ["unsupported"]);
 }

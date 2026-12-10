@@ -32,12 +32,15 @@ fn assert_enabled_flags(dialect: Dialect, expected: &[&str]) {
     );
 }
 
-/// IEC 61131-3 Ed. 2 (the default) enables no extensions at all. Its one
-/// flag names a standard feature that vendor dialects leave off: the
-/// extensible `CONCAT`.
+/// IEC 61131-3 Ed. 2 (the default) enables no extensions at all. Its flags
+/// name standard features that vendor dialects leave off: the extensible
+/// `CONCAT` and the extensible comparisons.
 #[test]
 fn ed2_dialect_enables_only_standard_feature_flags() {
-    assert_enabled_flags(Dialect::Iec61131_3Ed2, &["allow_extensible_concat"]);
+    assert_enabled_flags(
+        Dialect::Iec61131_3Ed2,
+        &["allow_extensible_concat", "allow_extensible_compare"],
+    );
 }
 
 /// The default options are the default dialect's preset, so code that builds
@@ -63,7 +66,7 @@ fn default_when_called_then_ed2_preset() {
 /// values, the `CONTINUE` statement, and the object-oriented syntax
 /// (`allow_fb_inheritance`) that is the headline addition of the 2013
 /// edition, the `_INT` names of the `INT` counters; and, as in Edition 2,
-/// the extensible `CONCAT`.
+/// the extensible `CONCAT` and comparisons.
 #[test]
 fn ed3_dialect_enables_edition3_descriptors() {
     assert_enabled_flags(
@@ -76,6 +79,7 @@ fn ed3_dialect_enables_edition3_descriptors() {
             "allow_enum_explicit_values",
             "allow_continue",
             "allow_extensible_concat",
+            "allow_extensible_compare",
             "allow_int_counter_names",
         ],
     );
@@ -121,6 +125,7 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_keywords_as_names",
             "allow_radix_subrange_bounds",
             "allow_extensible_concat",
+            "allow_extensible_compare",
             "allow_var_temp_fb_instances",
             "allow_program_methods",
         ],
@@ -296,8 +301,8 @@ fn assert_selected_policies(dialect: Dialect, expected: &[(&str, &str)]) {
 }
 
 /// The strict dialects select every policy's default: reject anything
-/// that is not a whole literal, trap on failure, and the first-call falling
-/// edge of table 45 (ADR-0049 rule 4).
+/// that is not a whole literal, trap on failure and on a bad BCD conversion,
+/// and the first-call falling edge of table 45 (ADR-0049 rule 4).
 #[rstest]
 #[case::ed2(Dialect::Iec61131_3Ed2)]
 #[case::ed3(Dialect::Iec61131_3Ed3)]
@@ -308,13 +313,16 @@ fn strict_dialects_select_default_policies(#[case] dialect: Dialect) {
             ("policy_string_to_num_non_numeric", "reject"),
             ("policy_string_to_num_failure", "trap"),
             ("policy_f_trig_first_call", "edge"),
+            ("policy_bcd_invalid_digit", "trap"),
+            ("policy_bcd_overflow", "trap"),
         ],
     );
 }
 
 /// RuSTy rejects a string with trailing characters, but its documented
 /// "never fault" contract makes the failure result 0 rather than a trap. Its
-/// F_TRIG starts as though CLK had been FALSE.
+/// F_TRIG starts as though CLK had been FALSE. No vendor preset selects a BCD
+/// alternative: every dialect traps a bad BCD conversion.
 #[test]
 fn rusty_dialect_selects_reject_and_zero() {
     assert_selected_policies(
@@ -323,6 +331,8 @@ fn rusty_dialect_selects_reject_and_zero() {
             ("policy_string_to_num_non_numeric", "reject"),
             ("policy_string_to_num_failure", "zero"),
             ("policy_f_trig_first_call", "no-edge"),
+            ("policy_bcd_invalid_digit", "trap"),
+            ("policy_bcd_overflow", "trap"),
         ],
     );
 }
@@ -330,7 +340,7 @@ fn rusty_dialect_selects_reject_and_zero() {
 /// CODESYS and TwinCAT (observed) stop parsing at the first invalid
 /// character and document 0 as the result for a string that is not valid
 /// in the target type. Their F_TRIG follows Edition 1: no edge on the
-/// first call.
+/// first call. A bad BCD conversion traps, as in every dialect.
 #[rstest]
 #[case::codesys(Dialect::Codesys)]
 #[case::twincat(Dialect::TwinCat)]
@@ -341,6 +351,8 @@ fn codesys_family_dialects_select_ignore_trailing_and_zero(#[case] dialect: Dial
             ("policy_string_to_num_non_numeric", "ignore-trailing"),
             ("policy_string_to_num_failure", "zero"),
             ("policy_f_trig_first_call", "no-edge"),
+            ("policy_bcd_invalid_digit", "trap"),
+            ("policy_bcd_overflow", "trap"),
         ],
     );
 }

@@ -16,6 +16,7 @@ use crate::test_helpers::codes;
 /// What `BROTLib` declares.
 const BROT: &str = "
 TYPE E_Blink : (off, slow); END_TYPE
+TYPE T_Count : INT; END_TYPE
 FUNCTION_BLOCK FB_Blinker
 END_FUNCTION_BLOCK
 INTERFACE I_Comm
@@ -89,6 +90,8 @@ fn in_variable(declaration: &str) -> String {
 )]
 #[case::extends("FUNCTION_BLOCK FB_Mine EXTENDS BROTLib.FB_Blinker END_FUNCTION_BLOCK".to_string())]
 #[case::implements("FUNCTION_BLOCK FB_Mine IMPLEMENTS BROTLib.I_Comm END_FUNCTION_BLOCK".to_string())]
+#[case::elementary_alias(in_variable("n : BROTLib.T_Count;"))]
+#[case::elementary_alias_with_initial_value(in_variable("n : BROTLib.T_Count := 3;"))]
 fn apply_when_prefix_names_declaring_library_then_ok(#[case] main: String) {
     assert_eq!(codes_of(&main), codes(&[]));
 }
@@ -111,6 +114,17 @@ fn apply_when_prefix_names_declaring_library_then_ok(#[case] main: String) {
 #[case::implements_unknown_library(
     "FUNCTION_BLOCK FB_Mine IMPLEMENTS Nonsense.I_Comm END_FUNCTION_BLOCK".to_string()
 )]
+// An alias of an elementary type, wherever a declaration names it.
+#[case::elementary_alias_unknown_library(in_variable("n : Nonsense.T_Count;"))]
+#[case::elementary_alias_other_library(in_variable("n : Tc2_Math.T_Count;"))]
+#[case::elementary_alias_with_initial_value(in_variable("n : Nonsense.T_Count := 3;"))]
+#[case::elementary_alias_input(
+    "FUNCTION_BLOCK FB_Mine VAR_INPUT n : Nonsense.T_Count; END_VAR END_FUNCTION_BLOCK".to_string()
+)]
+#[case::elementary_alias_structure_member(
+    "TYPE S_Mine : STRUCT n : Nonsense.T_Count; END_STRUCT; END_TYPE".to_string()
+)]
+#[case::elementary_alias_type_declaration("TYPE T_Mine : Nonsense.T_Count; END_TYPE".to_string())]
 fn apply_when_prefix_names_other_or_no_library_then_mismatch(#[case] main: String) {
     assert_eq!(
         codes_of(&main),
@@ -158,6 +172,7 @@ fn codes_in(library: &str, main: &str) -> Vec<String> {
 // Another file of `BROTLib` writes `BROTLib` before a type `brot.st` declares.
 #[case::other_file_of_own_library("BROTLib", &in_variable("mode : BROTLib.E_Blink;"))]
 #[case::own_library_dotted_value("BROTLib", &in_variable("mode : E_Blink := BROTLib.E_Blink.slow;"))]
+#[case::own_library_elementary_alias("BROTLib", &in_variable("n : BROTLib.T_Count;"))]
 fn apply_when_prefix_names_files_own_library_then_own_library(
     #[case] library: &str,
     #[case] main: &str,

@@ -132,6 +132,19 @@ END_PROGRAM",
         [Problem::QualifiedTypeNameNotAllowed]
     );
 
+    // An alias of an elementary type keeps the prefix it was written with.
+    rule_err!(
+        apply_when_elementary_alias_has_library_prefix_then_error,
+        "
+TYPE T_Count : INT; END_TYPE
+PROGRAM main
+VAR
+    n : BROTLib.T_Count;
+END_VAR
+END_PROGRAM",
+        [Problem::QualifiedTypeNameNotAllowed]
+    );
+
     rule_ok!(
         apply_when_type_name_has_no_prefix_then_never_flagged,
         "

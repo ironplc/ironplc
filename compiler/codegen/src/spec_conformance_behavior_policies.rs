@@ -1,6 +1,6 @@
 //! Spec conformance tests for behavior policies (codegen-owned requirements):
-//! selecting the `STRING_TO_<numeric>` builtin and the `F_TRIG` type id from
-//! the policies.
+//! selecting the `STRING_TO_<numeric>` builtin, the `F_TRIG` type id and the
+//! BCD builtins from the policies.
 //!
 //! Each test is annotated with `#[spec_test(REQ_BP_codegen_NNN)]`, which adds
 //! `#[test]` and references a build-script-generated constant so the test
@@ -10,9 +10,11 @@
 //!
 //! See `specs/design/behavior-policies.md`.
 
+use ironplc_container::builtin::bcd::{self, Conversion, Width};
 use ironplc_container::builtin::str_to_num::{self, Target};
 use ironplc_container::policy::{
-    BehaviorPolicy, FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
+    StringToNumNonNumeric,
 };
 use ironplc_container::{opcode, FunctionId};
 use ironplc_ir::FileId;
@@ -74,8 +76,13 @@ fn program_bytecode_of(
         policy_string_to_num_failure: failure,
         ..CompilerOptions::default()
     };
-    let library = ironplc_parser::parse_program(source, &FileId::default(), &options).unwrap();
-    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+    program_body(source, &options)
+}
+
+/// Compiles `source` under `options` and returns the program body.
+fn program_body(source: &str, options: &CompilerOptions) -> Vec<u8> {
+    let library = ironplc_parser::parse_program(source, &FileId::default(), options).unwrap();
+    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], options).unwrap();
     let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
     container
         .code
@@ -194,14 +201,7 @@ END_PROGRAM";
         policy_f_trig_first_call: first_call,
         ..CompilerOptions::default()
     };
-    let library = ironplc_parser::parse_program(source, &FileId::default(), &options).unwrap();
-    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
-    let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
-    container
-        .code
-        .get_function_bytecode(FunctionId::new(1))
-        .unwrap()
-        .to_vec()
+    program_body(source, &options)
 }
 
 /// The `FB_CALL` type ids in `bytecode`, in order.
@@ -230,4 +230,67 @@ fn codegen_spec_req_bp_003_f_trig_call_type_id_selected_by_policy() {
     assert_eq!(edge.len(), no_edge.len());
     let differing = edge.iter().zip(&no_edge).filter(|(a, b)| a != b).count();
     assert_eq!(differing, 1);
+}
+
+/// A program that decodes and encodes a bit string of each width.
+const BCD_SOURCE: &str = "PROGRAM main
+VAR
+    b : BYTE; w : WORD; d : DWORD; l : LWORD;
+    us : USINT; ui : UINT; ud : UDINT; ul : ULINT;
+END_VAR
+    us := BCD_TO_INT(b);
+    ui := BCD_TO_INT(w);
+    ud := BCD_TO_INT(d);
+    ul := BCD_TO_INT(l);
+    b := INT_TO_BCD(us);
+    w := INT_TO_BCD(ui);
+    d := INT_TO_BCD(ud);
+    l := INT_TO_BCD(ul);
+END_PROGRAM";
+
+/// The BCD builtins in `bytecode`, in order: the other builtins it calls
+/// convert the operands.
+fn bcd_func_ids(bytecode: &[u8]) -> Vec<u16> {
+    builtin_func_ids(bytecode)
+        .into_iter()
+        .filter(|id| bcd::decode(*id).is_some())
+        .collect()
+}
+
+/// REQ-BP-codegen-004: `BCD_TO_INT` and `INT_TO_BCD` are `BUILTIN` with the
+/// func_id the block gives for the width of the bit string and the selected
+/// alternative, and only those operands differ between selections.
+#[spec_test(REQ_BP_codegen_004)]
+fn codegen_spec_req_bp_004_bcd_builtin_selected_by_width_and_policy() {
+    let baseline = program_body(BCD_SOURCE, &CompilerOptions::default());
+    for invalid_digit in BcdInvalidDigit::ALL {
+        for overflow in BcdOverflow::ALL {
+            let options = CompilerOptions {
+                policy_bcd_invalid_digit: *invalid_digit,
+                policy_bcd_overflow: *overflow,
+                ..CompilerOptions::default()
+            };
+            let bytecode = program_body(BCD_SOURCE, &options);
+            let decode = Conversion::BcdToInt(*invalid_digit);
+            let encode = Conversion::IntToBcd(*overflow);
+            let expected: Vec<u16> = [decode, encode]
+                .iter()
+                .flat_map(|conversion| Width::ALL.iter().map(|w| bcd::func_id(*conversion, *w)))
+                .collect();
+            assert_eq!(bcd_func_ids(&bytecode), expected);
+
+            assert_eq!(bytecode.len(), baseline.len());
+            let differing = bytecode
+                .iter()
+                .zip(&baseline)
+                .filter(|(a, b)| a != b)
+                .count();
+            // A func_id's high byte is the block's, so a selection changes
+            // one byte of each conversion whose alternative differs.
+            let changed = Width::ALL.len()
+                * (usize::from(*invalid_digit != BcdInvalidDigit::Trap)
+                    + usize::from(*overflow != BcdOverflow::Trap));
+            assert_eq!(differing, changed, "{invalid_digit:?}/{overflow:?}");
+        }
+    }
 }

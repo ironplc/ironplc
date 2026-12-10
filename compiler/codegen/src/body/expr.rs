@@ -1,6 +1,7 @@
 //! Emits a lowered expression.
 
 use ironplc_container::opcode::builtin;
+use ironplc_container::opcode::builtin::bcd::Width;
 use ironplc_container::opcode::builtin::str_to_num::Target;
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
@@ -13,8 +14,8 @@ use ironplc_ir::{Diagnostic, Label};
 use super::call_args::emit_passed;
 use super::fn_call::emit_in_place;
 use super::method::{emit_method_call, method_site};
-use super::place::{resolve_load, variable_name};
-use super::policy::parse_builtin;
+use super::place::{resolve_load, variable_name, Load};
+use super::policy::{bcd_to_int_builtin, int_to_bcd_builtin, parse_builtin};
 use super::string::str_arg_offset;
 use super::{op_type, user_function};
 use crate::compile::{CompileContext, OpWidth, Signedness, UserFunctionInfo};
@@ -146,8 +147,37 @@ pub(super) fn emit_expr(
             args,
         } => emit_intrinsic_call(emitter, ctx, lowering, *intrinsic, args, expr.span())?,
         ExprKind::InPlaceCall(call) => emit_in_place(emitter, ctx, lowering, call, expr.span())?,
+        // The value is stored, then loaded back from the whole variable it
+        // was stored in, which has no subscript to evaluate again.
+        ExprKind::Store { place, value } => {
+            emit_assign(emitter, ctx, lowering, place, value, expr.span())?;
+            resolve_load(lowering, ctx, place, expr.span())?.emit_load(emitter, ctx)?
+        }
     }
     Ok(())
+}
+
+/// Stores `value` at `place`, as an `Assign` and a `Store` expression do.
+pub(super) fn emit_assign(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    lowering: &Program,
+    place: &Place,
+    value: &Expr,
+    span: &SourceSpan,
+) -> Result<(), Diagnostic> {
+    let push =
+        |emitter: &mut Emitter, ctx: &mut CompileContext| emit_expr(emitter, ctx, lowering, value);
+    match resolve_load(lowering, ctx, place, span)? {
+        Load::Stored(storage) => storage.emit_assign_fitting(emitter, ctx, push),
+        // A store through a reference that is not in a variable
+        // (`pp^^ := v`): the value, then the reference, which
+        // `STORE_INDIRECT` takes above it (REQ-LOW-codegen-203).
+        referenced @ Load::Referenced(_) => {
+            push(emitter, ctx)?;
+            referenced.emit_store_fitting(emitter, ctx)
+        }
+    }
 }
 
 /// Applies `expr`, an operation of one operand, to the value of its operand
@@ -184,6 +214,7 @@ pub(super) fn emit_operation(emitter: &mut Emitter, expr: &Expr) -> Result<(), D
         | ExprKind::ShortCircuit { .. }
         | ExprKind::Call { .. }
         | ExprKind::InPlaceCall(_)
+        | ExprKind::Store { .. }
         | ExprKind::RefTo(_)
         | ExprKind::Null => {
             return Err(Diagnostic::internal_error_at(Label::span(
@@ -430,15 +461,14 @@ pub(super) fn instruction_of(intrinsic: Intrinsic, args: usize) -> Option<Instru
         Intrinsic::MuxI64 | Intrinsic::MuxU64 => return mux(builtin::MUX_I64_BASE),
         Intrinsic::MuxF32 => return mux(builtin::MUX_F32_BASE),
         Intrinsic::MuxF64 => return mux(builtin::MUX_F64_BASE),
-        Intrinsic::BcdToIntU8 => builtin::BCD_TO_INT_8,
-        Intrinsic::BcdToIntU16 => builtin::BCD_TO_INT_16,
-        Intrinsic::BcdToIntU32 => builtin::BCD_TO_INT_32,
-        Intrinsic::BcdToIntU64 => builtin::BCD_TO_INT_64,
-        // `INT_TO_BCD` reads its input's bits as unsigned whatever its sign.
-        Intrinsic::IntToBcdI8 | Intrinsic::IntToBcdU8 => builtin::INT_TO_BCD_8,
-        Intrinsic::IntToBcdI16 | Intrinsic::IntToBcdU16 => builtin::INT_TO_BCD_16,
-        Intrinsic::IntToBcdI32 | Intrinsic::IntToBcdU32 => builtin::INT_TO_BCD_32,
-        Intrinsic::IntToBcdI64 | Intrinsic::IntToBcdU64 => builtin::INT_TO_BCD_64,
+        Intrinsic::BcdToIntU8(invalid_digit) => bcd_to_int_builtin(Width::B8, invalid_digit),
+        Intrinsic::BcdToIntU16(invalid_digit) => bcd_to_int_builtin(Width::B16, invalid_digit),
+        Intrinsic::BcdToIntU32(invalid_digit) => bcd_to_int_builtin(Width::B32, invalid_digit),
+        Intrinsic::BcdToIntU64(invalid_digit) => bcd_to_int_builtin(Width::B64, invalid_digit),
+        Intrinsic::IntToBcdU8(overflow) => int_to_bcd_builtin(Width::B8, overflow),
+        Intrinsic::IntToBcdU16(overflow) => int_to_bcd_builtin(Width::B16, overflow),
+        Intrinsic::IntToBcdU32(overflow) => int_to_bcd_builtin(Width::B32, overflow),
+        Intrinsic::IntToBcdU64(overflow) => int_to_bcd_builtin(Width::B64, overflow),
         Intrinsic::LenString | Intrinsic::LenWString => {
             return Some(Instruction::OneString(Emitter::emit_len_str))
         }

@@ -14,6 +14,7 @@ const TAG_STRING_LAYOUT: u16 = 4;
 const TAG_SOURCE_FILE: u16 = 6;
 const TAG_ENUM_DEF: u16 = 9;
 const TAG_READ_ONLY_VAR: u16 = 11;
+const TAG_ENUM_VALUE: u16 = 12;
 
 /// Size of each StringLayoutEntry on disk: var_index(2) + data_offset(4) + max_length(2) = 8 bytes.
 const STRING_LAYOUT_ENTRY_SIZE: usize = 8;
@@ -169,17 +170,51 @@ pub struct StringLayoutEntry {
     pub max_length: u16,
 }
 
-/// An enumeration type definition entry (debug section Tag 9).
+/// An enumeration type definition entry (debug section Tags 9 and 12).
 ///
-/// Maps a named enumeration type to its value names in ordinal order.
-/// See `specs/design/enumeration-codegen.md`; the ENUM_DEF payload format is
-/// REQ-EN-container-061 (owned by this crate).
+/// Maps an enumeration type to its members' names and the value each holds
+/// at runtime. Tag 9 (ENUM_DEF) records the names; Tag 12 (ENUM_VALUE)
+/// records the values of a type whose members do not hold their positions.
+/// See `specs/design/enumeration-codegen.md`; the payload formats are
+/// REQ-EN-container-061 and REQ-EN-container-065 (owned by this crate).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnumDefEntry {
     /// The user-defined type name (e.g., "COLOR").
     pub type_name: String,
-    /// Value names in ordinal order (e.g., ["RED", "GREEN", "BLUE"]).
+    /// Member names in declaration order (e.g., ["RED", "GREEN", "BLUE"]).
     pub values: Vec<String>,
+    /// The value each member of [`values`](Self::values) holds at runtime,
+    /// in the same order: its position, unless the declaration gives it
+    /// another (`(A := 1, B := 5)`).
+    pub ordinals: Vec<i32>,
+}
+
+impl EnumDefEntry {
+    /// An enumeration whose members hold their positions: the first 0, the
+    /// next 1, and so on.
+    pub fn positional(type_name: impl Into<String>, values: Vec<String>) -> Self {
+        let ordinals = (0..values.len()).map(position_ordinal).collect();
+        EnumDefEntry {
+            type_name: type_name.into(),
+            values,
+            ordinals,
+        }
+    }
+
+    /// Whether every member holds its position, so Tag 12 need not record
+    /// the type (REQ-EN-container-066).
+    pub fn is_positional(&self) -> bool {
+        self.ordinals
+            .iter()
+            .enumerate()
+            .all(|(position, ordinal)| *ordinal == position_ordinal(position))
+    }
+}
+
+/// The ordinal of the member at `position`. An enumeration has at most
+/// 65,536 members (P2020), so every position fits.
+fn position_ordinal(position: usize) -> i32 {
+    position as i32
 }
 
 /// Why a variable is read-only (debug section Tag 11). A reader treats a
@@ -224,8 +259,8 @@ pub struct DebugSection {
     /// Index-addressed by `LineMapEntry.file_id`. Each entry pairs a path
     /// with a BLAKE3 hash of the file's source bytes for drift detection.
     pub source_files: Vec<SourceFileEntry>,
-    /// Enumeration type definitions (debug section Tag 9).
-    /// Maps enum type names to their value names in ordinal order.
+    /// Enumeration type definitions (debug section Tags 9 and 12): each
+    /// enumeration type's member names and the value each holds.
     pub enum_defs: Vec<EnumDefEntry>,
     /// The variables nothing outside the program may write (debug section
     /// Tag 11). `None` when the section has no Tag 11 payload: the compiler
@@ -311,6 +346,17 @@ impl DebugSection {
                     .as_deref()
                     .map(|entries| encode_entries(entries, encode_read_only_var_entry)),
             ),
+            (
+                TAG_ENUM_VALUE,
+                encode_non_empty(
+                    &self
+                        .enum_defs
+                        .iter()
+                        .filter(|entry| !entry.is_positional())
+                        .collect::<Vec<_>>(),
+                    encode_enum_value_entry,
+                ),
+            ),
         ]
         .into_iter()
         .filter_map(|(tag, payload)| Some((tag, payload?)))
@@ -333,6 +379,7 @@ impl DebugSection {
         }
 
         let mut section = DebugSection::default();
+        let mut enum_values = Vec::new();
 
         // Read payloads in directory order, skipping unknown tags.
         for (tag, size) in &directory {
@@ -348,12 +395,25 @@ impl DebugSection {
                 TAG_READ_ONLY_VAR => {
                     section.read_only_vars = Some(read_entries(r, read_read_only_var_entry)?)
                 }
+                TAG_ENUM_VALUE => enum_values = read_entries(r, read_enum_value_entry)?,
                 _ => {
                     // Skip unknown tags by reading and discarding their payload.
                     let mut skip_buf = vec![0u8; *size as usize];
                     r.read_exact(&mut skip_buf)?;
                 }
             }
+        }
+
+        // Tags may come in any order, so the values join the names once both
+        // are read.
+        for (type_name, ordinals) in enum_values {
+            let entry = section
+                .enum_defs
+                .iter_mut()
+                .find(|entry| entry.type_name == type_name)
+                .filter(|entry| entry.values.len() == ordinals.len())
+                .ok_or(ContainerError::InvalidDebugSection)?;
+            entry.ordinals = ordinals;
         }
 
         Ok(section)
@@ -539,6 +599,8 @@ fn encode_enum_def_entry(entry: &EnumDefEntry, out: &mut Vec<u8>) {
     }
 }
 
+/// Reads a Tag 9 entry. Its members hold their positions until a Tag 12
+/// entry for the type says otherwise (REQ-EN-container-067).
 fn read_enum_def_entry(r: &mut impl Read) -> Result<EnumDefEntry, ContainerError> {
     let type_name = read_short_string(r)?;
     let value_count = read_u16(r)? as usize;
@@ -546,7 +608,29 @@ fn read_enum_def_entry(r: &mut impl Read) -> Result<EnumDefEntry, ContainerError
     for _ in 0..value_count {
         values.push(read_short_string(r)?);
     }
-    Ok(EnumDefEntry { type_name, values })
+    Ok(EnumDefEntry::positional(type_name, values))
+}
+
+fn encode_enum_value_entry(entry: &&EnumDefEntry, out: &mut Vec<u8>) {
+    encode_short_string(&entry.type_name, out);
+    out.extend_from_slice(&(entry.ordinals.len() as u16).to_le_bytes());
+    for ordinal in &entry.ordinals {
+        out.extend_from_slice(&ordinal.to_le_bytes());
+    }
+}
+
+/// Reads a Tag 12 entry: a type name and the value of each of its members,
+/// in the order its Tag 9 entry names them.
+fn read_enum_value_entry(r: &mut impl Read) -> Result<(String, Vec<i32>), ContainerError> {
+    let type_name = read_short_string(r)?;
+    let value_count = read_u16(r)? as usize;
+    let mut ordinals = Vec::with_capacity(value_count);
+    for _ in 0..value_count {
+        let mut bytes = [0u8; 4];
+        r.read_exact(&mut bytes)?;
+        ordinals.push(i32::from_le_bytes(bytes));
+    }
+    Ok((type_name, ordinals))
 }
 
 fn encode_read_only_var_entry(entry: &ReadOnlyVarEntry, out: &mut Vec<u8>) {

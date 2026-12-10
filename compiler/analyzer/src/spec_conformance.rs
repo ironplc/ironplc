@@ -424,16 +424,16 @@ fn analyzer_spec_req_cl_008_type_prefix_names_declaring_library() {
     let options = CompilerOptions::from_dialect(Dialect::TwinCat);
     let library_file = FileId::from_string("BROTLib/POUs.st");
     let library = parse_program(
-        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK",
+        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK TYPE T_Count : INT; END_TYPE",
         &library_file,
         &options,
     )
     .unwrap();
     let mut files = crate::LibraryFiles::new();
     files.insert(library_file, "BROTLib");
-    let codes_for = |prefix: &str| {
+    let codes_for = |prefix: &str, type_name: &str| {
         let user = parse_program(
-            &format!("PROGRAM main VAR b : {prefix}.FB_Blinker; END_VAR END_PROGRAM"),
+            &format!("PROGRAM main VAR b : {prefix}.{type_name}; END_VAR END_PROGRAM"),
             &FileId::from_string("main.st"),
             &options,
         )
@@ -447,12 +447,15 @@ fn analyzer_spec_req_cl_008_type_prefix_names_declaring_library() {
             .collect::<Vec<_>>()
     };
 
-    assert!(codes_for("BROTLib").is_empty());
-    assert!(codes_for("brotlib").is_empty());
-    assert_eq!(
-        codes_for("Tc2_System"),
-        [Problem::QualifiedTypeNameLibraryMismatch.code()]
-    );
+    // A function block, and an alias of an elementary type.
+    for type_name in ["FB_Blinker", "T_Count"] {
+        assert!(codes_for("BROTLib", type_name).is_empty());
+        assert!(codes_for("brotlib", type_name).is_empty());
+        assert_eq!(
+            codes_for("Tc2_System", type_name),
+            [Problem::QualifiedTypeNameLibraryMismatch.code()]
+        );
+    }
 }
 
 /// REQ-CL-analyzer-009: A library prefix that names the library the file
@@ -463,15 +466,15 @@ fn analyzer_spec_req_cl_009_type_prefix_naming_own_library_reported() {
     let options = CompilerOptions::from_dialect(Dialect::TwinCat);
     let library_file = FileId::from_string("BROTLib/POUs.st");
     let library = parse_program(
-        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK",
+        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK TYPE T_Count : INT; END_TYPE",
         &library_file,
         &options,
     )
     .unwrap();
     let user_file = FileId::from_string("App/main.st");
-    let codes_for = |user_library: &str| {
+    let codes_for = |user_library: &str, type_name: &str| {
         let user = parse_program(
-            "PROGRAM main VAR b : BROTLib.FB_Blinker; END_VAR END_PROGRAM",
+            &format!("PROGRAM main VAR b : BROTLib.{type_name}; END_VAR END_PROGRAM"),
             &user_file,
             &options,
         )
@@ -488,11 +491,14 @@ fn analyzer_spec_req_cl_009_type_prefix_naming_own_library_reported() {
             .collect::<Vec<_>>()
     };
 
-    // Written in another project, the prefix names the declaring library.
-    assert!(codes_for("App").is_empty());
-    // Written in a file of `BROTLib` itself, it names the file's own library.
-    assert_eq!(
-        codes_for("BROTLib"),
-        [Problem::QualifiedTypeNameOwnLibrary.code()]
-    );
+    // A function block, and an alias of an elementary type.
+    for type_name in ["FB_Blinker", "T_Count"] {
+        // Written in another project, the prefix names the declaring library.
+        assert!(codes_for("App", type_name).is_empty());
+        // Written in a file of `BROTLib` itself, it names the file's own library.
+        assert_eq!(
+            codes_for("BROTLib", type_name),
+            [Problem::QualifiedTypeNameOwnLibrary.code()]
+        );
+    }
 }

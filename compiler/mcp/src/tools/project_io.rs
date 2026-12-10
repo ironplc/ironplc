@@ -154,9 +154,9 @@ fn classify(
     let is_hw_input = location == Some(&LocationPrefix::I);
     let is_hw_output = location == Some(&LocationPrefix::Q);
 
-    // REQ-TOL-mcp-213: a constant, or a global the VM updates itself, cannot
-    // be driven however it is declared.
-    let is_writable = !info.is_constant() && !info.compiler_provided;
+    // REQ-TOL-mcp-213: a constant, declared or inferred, or a global the VM
+    // updates itself, cannot be driven however it is declared.
+    let is_writable = !info.is_constant_after_inference() && !info.compiler_provided;
 
     // REQ-TOL-mcp-210: inputs.
     let is_input = is_writable
@@ -444,11 +444,33 @@ mod tests {
     }
 
     #[spec_test(REQ_TOL_mcp_213)]
-    fn build_response_when_global_never_written_then_still_input() {
+    fn build_response_when_global_never_written_then_outputs_only() {
         // Inferred constant (constant-variable-inference.md), not declared so.
         let resp = build(&configuration("setpoint : INT := 3;", ""));
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
-        assert_eq!(names(&resp.inputs), vec!["setpoint"]);
+        assert!(resp.inputs.is_empty(), "inputs: {:?}", resp.inputs);
+        assert_eq!(names(&resp.outputs), vec!["setpoint"]);
+    }
+
+    #[spec_test(REQ_TOL_mcp_213)]
+    fn build_response_when_program_var_external_to_unwritten_global_then_neither_is_input() {
+        let resp = build(&configuration(
+            "setpoint : INT := 3;",
+            "VAR_EXTERNAL setpoint : INT; END_VAR",
+        ));
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert!(resp.inputs.is_empty(), "inputs: {:?}", resp.inputs);
+        assert_eq!(names(&resp.outputs), vec!["setpoint"]);
+    }
+
+    #[spec_test(REQ_TOL_mcp_213)]
+    fn build_response_when_program_writes_global_with_initial_value_then_input() {
+        let resp = build(&configuration(
+            "setpoint : INT := 3;",
+            "VAR_EXTERNAL setpoint : INT; END_VAR\nsetpoint := 4;",
+        ));
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert_eq!(names(&resp.inputs), vec!["p.setpoint", "setpoint"]);
         assert_eq!(names(&resp.outputs), vec!["setpoint"]);
     }
 

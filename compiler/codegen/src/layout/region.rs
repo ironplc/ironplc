@@ -225,6 +225,74 @@ pub(crate) fn elements(types: &TypeTable, ty: TypeId) -> Option<u32> {
     ArrayShape::of(types, ty)?.elements()
 }
 
+/// Appends to `out` each string a value of the type `ty` that starts at the
+/// byte `base` of the data region holds, to any depth, in the order they lie:
+/// where it starts, and its shape. A string holds itself, a structure the
+/// strings its fields hold, and an array those its elements hold, which lie
+/// back to back: a string at its own size, any other element one value of
+/// its type apart, which [`slots`] gives.
+pub(crate) fn held_strings(
+    types: &TypeTable,
+    ty: TypeId,
+    base: u32,
+    out: &mut Vec<(u32, StringShape)>,
+) -> Option<()> {
+    match types.kind(ty)? {
+        TypeKind::String(shape) => out.push((base, *shape)),
+        TypeKind::Structure { fields } => {
+            let mut at = base;
+            for field in fields {
+                held_strings(types, field.ty, at, out)?;
+                at = at.checked_add(slots(types, field.ty)?.checked_mul(8)?)?;
+            }
+        }
+        TypeKind::Array { .. } => {
+            let shape = ArrayShape::of(types, ty)?;
+            let mut element = Vec::new();
+            held_strings(types, shape.element, 0, &mut element)?;
+            if element.is_empty() {
+                return Some(());
+            }
+            let stride = match types.kind(shape.element)? {
+                TypeKind::String(string) => {
+                    let (max_length, char_width) = string_shape(*string)?;
+                    string_region_size(max_length, char_width)
+                }
+                TypeKind::Bool
+                | TypeKind::Integer { .. }
+                | TypeKind::BitString { .. }
+                | TypeKind::Real { .. }
+                | TypeKind::Temporal { .. }
+                | TypeKind::Enumeration { .. }
+                | TypeKind::Subrange { .. }
+                | TypeKind::Array { .. }
+                | TypeKind::Structure { .. }
+                | TypeKind::FunctionBlock { .. }
+                | TypeKind::Program { .. }
+                | TypeKind::Reference { .. } => slots(types, shape.element)?.checked_mul(8)?,
+            };
+            let mut start = base;
+            for _ in 0..shape.elements()? {
+                for (offset, string) in &element {
+                    out.push((start.checked_add(*offset)?, *string));
+                }
+                start = start.checked_add(stride)?;
+            }
+        }
+        TypeKind::Bool
+        | TypeKind::Integer { .. }
+        | TypeKind::BitString { .. }
+        | TypeKind::Real { .. }
+        | TypeKind::Temporal { .. }
+        | TypeKind::Enumeration { .. }
+        | TypeKind::Subrange { .. }
+        | TypeKind::FunctionBlock { .. }
+        | TypeKind::Program { .. }
+        | TypeKind::Reference { .. } => {}
+    }
+    Some(())
+}
+
 /// How many 8-byte slots a value of the type `ty` takes in the data region,
 /// as a structure's field or an array's element (`SemanticType::slot_count`):
 /// one for a scalar or a reference, the sum of its fields' for a structure,

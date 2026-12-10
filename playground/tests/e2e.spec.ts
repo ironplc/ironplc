@@ -316,8 +316,7 @@ END_PROGRAM
     expect(decodeURIComponent(href)).toContain("%QX0.0");
   });
 
-  // A valid program that runs, used to trigger a cycle overrun by pairing it
-  // with a 1ms interval — the worker round-trip alone exceeds that.
+  // A valid program whose scan takes a fraction of a millisecond.
   const RUNNING_PROGRAM = `PROGRAM main
   VAR
     count : INT;
@@ -326,8 +325,21 @@ END_PROGRAM
 END_PROGRAM
 `;
 
+  // A valid program whose scan takes several milliseconds, used to trigger a
+  // cycle overrun by pairing it with a 1ms interval.
+  const OVERRUN_PROGRAM = `PROGRAM main
+  VAR
+    count : DINT;
+    i : DINT;
+  END_VAR
+  FOR i := 1 TO 100000 DO
+    count := count + 1;
+  END_FOR;
+END_PROGRAM
+`;
+
   test("start_when_cycle_overrun_then_shows_submit_code_panel", async ({ page }) => {
-    await page.locator('[data-testid="editor"]').fill(RUNNING_PROGRAM);
+    await page.locator('[data-testid="editor"]').fill(OVERRUN_PROGRAM);
     await page.fill('[data-testid="interval-input"]', "1");
     await page.click('[data-testid="start-btn"]');
 
@@ -341,7 +353,7 @@ END_PROGRAM
   });
 
   test("submit_code_when_cycle_overrun_then_captures_runtime_report", async ({ page }) => {
-    await page.locator('[data-testid="editor"]').fill(RUNNING_PROGRAM);
+    await page.locator('[data-testid="editor"]').fill(OVERRUN_PROGRAM);
     await page.fill('[data-testid="interval-input"]', "1");
     await page.click('[data-testid="start-btn"]');
 
@@ -384,7 +396,7 @@ END_PROGRAM
   });
 
   test("submit_code_when_cycle_overrun_then_github_link_is_prefilled", async ({ page }) => {
-    await page.locator('[data-testid="editor"]').fill(RUNNING_PROGRAM);
+    await page.locator('[data-testid="editor"]').fill(OVERRUN_PROGRAM);
     await page.fill('[data-testid="interval-input"]', "1");
     await page.click('[data-testid="start-btn"]');
 
@@ -394,6 +406,52 @@ END_PROGRAM
     expect(href).toContain("https://github.com/ironplc/ironplc/issues/new");
     expect(href).toContain("labels=playground-runtime");
     expect(decodeURIComponent(href)).toContain("count");
+  });
+
+  test("start_when_browser_thread_busy_during_step_then_no_cycle_overrun", async ({ page }) => {
+    // Block the browser thread for longer than the interval right after a step
+    // is posted, as a redraw or garbage collection can. The program itself
+    // still runs in well under the interval, so this is not an overrun.
+    await page.evaluate(() => {
+      const w = window as unknown as { __stallMs: number };
+      w.__stallMs = 0;
+      const proto = Worker.prototype;
+      const post = proto.postMessage;
+      proto.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
+        (post as (m: unknown, ...r: unknown[]) => void).call(this, message, ...rest);
+        const stall = w.__stallMs;
+        if ((message as { command?: string }).command === "step" && stall > 0) {
+          w.__stallMs = 0;
+          const start = performance.now();
+          while (performance.now() - start < stall) {
+            // Busy-wait so the worker's reply waits behind this work.
+          }
+        }
+      };
+    });
+
+    await page.locator('[data-testid="editor"]').fill(RUNNING_PROGRAM);
+    await page.fill('[data-testid="interval-input"]', "100");
+    await page.click('[data-testid="start-btn"]');
+
+    const cyclesDisplay = page.locator('[data-testid="cycles-display"]');
+    await expect(cyclesDisplay).not.toHaveText("0 cycles", { timeout: 10000 });
+    await page.evaluate(() => {
+      (window as unknown as { __stallMs: number }).__stallMs = 300;
+    });
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __stallMs: number }).__stallMs))
+      .toBe(0);
+
+    // The run keeps going after the stall and offers no "Submit Code" panel.
+    const cyclesAfterStall = parseInt((await cyclesDisplay.textContent()) ?? "0", 10);
+    await expect
+      .poll(async () => parseInt((await cyclesDisplay.textContent()) ?? "0", 10), { timeout: 10000 })
+      .toBeGreaterThan(cyclesAfterStall);
+    await expect(page.locator('[data-testid="status"]')).toHaveText("Running");
+    await expect(page.locator('[data-testid="report-panel"]')).toHaveCount(0);
+
+    await page.click('[data-testid="stop-btn"]');
   });
 
   test("stop_when_user_stops_healthy_run_then_no_submit_code_panel", async ({ page }) => {

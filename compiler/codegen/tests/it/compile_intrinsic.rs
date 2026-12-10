@@ -77,8 +77,17 @@ fn string_to(target: str_to_num::Target) -> u16 {
     "y := MUX(k, a, b, c);",
     vec![builtin::MUX_I32_BASE + 3]
 )]
-#[case::bcd_to_int("x : WORD; y : INT;", "y := BCD_TO_INT(x);", vec![builtin::BCD_TO_INT_16])]
-#[case::int_to_bcd("x : DINT; y : DWORD;", "y := INT_TO_BCD(x);", vec![builtin::INT_TO_BCD_32])]
+#[case::bcd_to_int(
+    "x : WORD; y : INT;",
+    "y := BCD_TO_INT(x);",
+    vec![builtin::BCD_TO_INT_16_TRAP]
+)]
+// `INT_TO_BCD` takes its value as 64 bits, zero-extended from its own width.
+#[case::int_to_bcd(
+    "x : DINT; y : DWORD;",
+    "y := INT_TO_BCD(x);",
+    vec![builtin::CONV_U32_TO_I64, builtin::INT_TO_BCD_32_TRAP]
+)]
 #[case::trunc("x : REAL; y : DINT;", "y := TRUNC(x);", vec![builtin::CONV_F32_TO_I32])]
 #[case::conversion("x : INT; y : REAL;", "y := INT_TO_REAL(x);", vec![builtin::CONV_I32_TO_F32])]
 #[case::conversion_from_alias(

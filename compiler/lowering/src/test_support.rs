@@ -34,7 +34,8 @@ pub(crate) fn lower(source: &str, pou: &str) -> Outcome {
 /// `Block.Method`. The source may use `AND_THEN`, `OR_ELSE`, `CONTINUE`,
 /// explicit enumeration values and base types, `REF_TO`, partial access
 /// (`x.%B1`), `SIZEOF`, methods, an integer literal where a bit string is
-/// expected, an expression in a member initializer and `PERSISTENT`.
+/// expected, an expression in a member initializer, `PERSISTENT` and
+/// comparisons of more than two inputs.
 pub(crate) fn lower_bodies(source: &str, pous: &[&str]) -> Outcome {
     let options = options();
     let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options)
@@ -105,6 +106,7 @@ pub(crate) fn options() -> CompilerOptions {
         allow_struct_initializer_expressions: true,
         allow_persistent_var: true,
         allow_var_inst: true,
+        allow_extensible_compare: true,
         ..CompilerOptions::default()
     }
 }

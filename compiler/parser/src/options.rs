@@ -16,7 +16,8 @@ use std::fmt;
 use std::str::FromStr;
 
 pub use ironplc_container::policy::{
-    BehaviorPolicy, FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
+    StringToNumNonNumeric, UnknownAlternative,
 };
 
 /// A named configuration preset that sets the IEC edition and
@@ -557,6 +558,11 @@ define_compiler_options! {
     [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
     allow_extensible_concat,
 
+    "Allow GT, GE, EQ, LE and LT of more than two inputs, as IEC 61131-3 declares them extensible: GT(a, b, c) is a > b AND b > c",
+    "--allow-extensible-compare",
+    [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
+    allow_extensible_compare,
+
     "Allow a library prefix on a type name (TcUnit.FB_TestSuite)",
     "--allow-qualified-type-names",
     [Codesys, TwinCat],
@@ -595,6 +601,18 @@ define_compiler_options! {
         FTrigFirstCall,
         [Rusty => NoEdge, Codesys => NoEdge, TwinCat => NoEdge],
         policy_f_trig_first_call,
+
+        "What BCD_TO_INT does when a nibble of the bit string is above 9",
+        "--policy-bcd-invalid-digit",
+        BcdInvalidDigit,
+        [],
+        policy_bcd_invalid_digit,
+
+        "What INT_TO_BCD does when the value has more digits than the bit string holds",
+        "--policy-bcd-overflow",
+        BcdOverflow,
+        [],
+        policy_bcd_overflow,
     }
 }
 
