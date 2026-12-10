@@ -2480,18 +2480,6 @@ impl VariableType {
     }
 }
 
-/// Declaration (that does not permit a location).
-///
-/// See section 2.4.3.
-#[derive(Clone, Debug, PartialEq, Recurse)]
-pub struct EdgeVarDecl {
-    pub identifier: Id,
-    #[recurse(ignore)]
-    pub direction: EdgeDirection,
-    #[recurse(ignore)]
-    pub qualifier: DeclarationQualifier,
-}
-
 /// Ways of identifying variable data objects. These are used
 /// in declarations (as opposed to in statements), hence this
 /// does not have multi-element information (arrays and structures).
@@ -3075,7 +3063,9 @@ pub struct StringSpecification {
     pub keyword_span: SourceSpan,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// The edge an `R_EDGE` or `F_EDGE` input detects (see
+/// [`VarDecl::edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeDirection {
     Rising,
     Falling,
@@ -3155,7 +3145,6 @@ pub struct FunctionDeclaration {
     pub name: Id,
     pub return_type: FunctionReturnType,
     pub variables: Vec<VarDecl>,
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: Vec<StmtKind>,
     /// The variable that holds the result (see [`ResultVariable`]).
     #[recurse(ignore)]
@@ -3204,7 +3193,6 @@ impl HasVariables for FunctionDeclaration {
 pub struct FunctionBlockDeclaration {
     pub name: TypeName,
     pub variables: Vec<VarDecl>,
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: FunctionBlockBodyKind,
     #[located(position)]
     pub span: SourceSpan,

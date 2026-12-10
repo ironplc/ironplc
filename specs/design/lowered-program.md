@@ -858,6 +858,48 @@ of a chart most needs to show.
 unique within its type, and the span of the source element it was synthesized
 for.
 
+#### Edge inputs
+
+A `BOOL` input of a function block or program declared `R_EDGE` (or
+`F_EDGE`) reads, in the body that declares it, as the `Q` of an `R_TRIG` (or
+`F_TRIG`) instance whose `CLK` is the value the input holds for the call.
+IEC 61131-3 gives the qualifier the meaning of the block written with that
+trigger, so lowering writes it: the trigger is the standard block of
+REQ-LOW-lowering-077, called as any other call of it is, and an edge input
+therefore detects edges exactly as `R_TRIG` and `F_TRIG` do, including the
+first execution of `F_TRIG` the behaviour policy selects.
+
+**REQ-LOW-lowering-222** For each input declared `R_EDGE` or `F_EDGE`, the
+instance has a synthesized field of type `R_TRIG` or `F_TRIG`, named after
+the input and the block (`r.R_TRIG` for `r : BOOL R_EDGE`), with the input's
+span and retention. The body's declarations give that field right after the
+input's own (REQ-LOW-lowering-197).
+
+The trigger is a field, so its state belongs to the instance and lasts from
+one call to the next, and each instance has its own. It shares the input's
+retention, so after a restart the trigger compares the values the input
+keeps.
+
+**REQ-LOW-lowering-223** The statements of a body that declares edge inputs
+begin, for each of them in declaration order, with an `Assign` of the input to
+its trigger's `CLK` and an `FbCall` of the trigger. They are statements of the
+body, not of its prologue, so they run once on each call of the body, on the
+value the input holds for that call.
+
+**REQ-LOW-lowering-224** A read of an edge input in the body that declares it
+is a `Read` of its trigger's `Q`. The input itself holds the value the caller
+passed, as any other input does: a call that omits it leaves the trigger the
+same value as before, and a caller that reads `inst.r` reads that value.
+
+A statement of the body that writes an edge input or takes a reference to it,
+and a method of the block that names one, are not lowered yet (P9999). A method runs without the trigger being called, so
+neither the input nor the trigger's `Q` is plainly what it reads.
+
+**REQ-LOW-codegen-225** The bytecode backend lays out a synthesized field of a
+user-defined function block or program as it lays out a declared one: a field
+of a block has a copy slot, and a field that holds an instance is called
+through it (REQ-LOW-codegen-221).
+
 ### 3.3 Value classes
 
 A value belongs to exactly one of three classes, and each class has its own

@@ -259,7 +259,8 @@ impl Lowering<'_> {
     /// The fields of the function block `block`, a block the library
     /// declares and a standard block alike: one for each variable the type
     /// environment records for it, in the order the block declares them, as
-    /// a program's are (REQ-LOW-lowering-170). `name` is the block's name.
+    /// a program's are (REQ-LOW-lowering-170), then the trigger of each of
+    /// its edge inputs (REQ-LOW-lowering-222). `name` is the block's name.
     fn block_fields(&mut self, block: AnalyzerTypeId, name: &str) -> Lowered<Vec<Field>> {
         let context = self.analysis.context();
         let recorded = context
@@ -289,6 +290,10 @@ impl Lowering<'_> {
                 });
             fields.push(declared.declared(location, retention(&field.qualifier), constant));
         }
+        let edges = recorded
+            .iter()
+            .filter_map(|field| Some((&field.name, field.edge?, retention(&field.qualifier))));
+        fields.extend(self.trigger_fields(edges)?);
         Ok(fields)
     }
 

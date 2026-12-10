@@ -36,7 +36,11 @@ impl Lowering<'_> {
                 self.bits_read(frame, expr, symbolic)
             }
             AstExprKind::Variable(variable) => {
-                let place = self.variable_place(frame, variable)?;
+                // An edge input reads as its trigger's `Q`.
+                let place = match self.edge_input_read(frame, variable)? {
+                    Some(q) => q,
+                    None => self.variable_place(frame, variable)?,
+                };
                 self.read(place, span)
             }
             AstExprKind::BinaryOp(binary) => {
