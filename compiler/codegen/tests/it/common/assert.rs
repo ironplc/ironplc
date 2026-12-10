@@ -54,9 +54,19 @@ pub fn assert_run<T: FromValue>(source: &str, asserts: &[(&str, T)]) {
 /// expected value. Use when arithmetic (pow, transcendentals) produces values
 /// that can't be represented exactly.
 pub fn assert_run_near<T: NearValue>(source: &str, tolerance: T, asserts: &[(&str, T)]) {
+    assert_run_near_with(source, &CompilerOptions::default(), tolerance, asserts);
+}
+
+/// Like [`assert_run_near`] but compiles with `options`.
+pub fn assert_run_near_with<T: NearValue>(
+    source: &str,
+    options: &CompilerOptions,
+    tolerance: T,
+    asserts: &[(&str, T)],
+) {
     check_each(
         source,
-        &CompilerOptions::default(),
+        options,
         asserts,
         |name, actual, expected| {
             assert!(
