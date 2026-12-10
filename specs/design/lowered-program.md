@@ -2667,6 +2667,15 @@ rounds to the nearest integer, half to even, and keeps the real type, so the
 to truncate. `TRUNC` and the time arithmetic that scales a duration by a real
 convert without it.
 
+**REQ-LOW-lowering-220** A typed BCD conversion of IEC 61131-3:2003 Table 22,
+features 3 and 4, lowers to the BCD `Intrinsic` of `BCD_TO_INT` or
+`INT_TO_BCD`, under the same policies, at the types its name fixes:
+`WORD_BCD_TO_UINT(w)` decodes the `WORD` and narrows the result to the
+`UINT`'s storage as `WORD_TO_UINT` does, and `UINT_TO_BCD_WORD(n)` encodes the
+`UINT` read as an unsigned integer with `IntToBcdU16`, the encoding as wide as
+the `WORD`, not as its input. `ULINT_TO_BCD_BYTE(u)` so encodes with
+`IntToBcdU8`, whose overflow policy decides a value above 99.
+
 **REQ-LOW-lowering-169** A comparison of two strings compares with zero the
 order the `Intrinsic` of their encoding gives them: `s < t` lowers to
 `(lt (call compare_string i32s s t) (const i32s 0))`.

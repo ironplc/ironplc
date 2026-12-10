@@ -252,7 +252,8 @@ Type Conversion Functions
    * - :doc:`Type conversions <type-conversions>`
      - Type conversion functions (``*_TO_*``)
    * - :doc:`BCD_TO_INT / INT_TO_BCD <bcd>`
-     - BCD conversion functions
+     - BCD conversion functions, including the typed forms such as
+       ``WORD_BCD_TO_UINT`` and ``UINT_TO_BCD_WORD``
 
 .. toctree::
    :maxdepth: 1
