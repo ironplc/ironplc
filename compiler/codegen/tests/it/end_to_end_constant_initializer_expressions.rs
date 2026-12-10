@@ -68,5 +68,8 @@ END_PROGRAM
     let snapshot = Snapshot::run(source, &options);
 
     let arcsec = snapshot.read_as::<f64>("arcsec");
-    assert!((arcsec - (4.25 / 180.0 / 3600.0)).abs() < 1e-15, "got {arcsec}");
+    assert!(
+        (arcsec - (4.25 / 180.0 / 3600.0)).abs() < 1e-15,
+        "got {arcsec}"
+    );
 }
