@@ -9,7 +9,9 @@ use crate::common::{string_offset, variable, with_running};
 
 const PROGRAM: &str = "
 TYPE
-  Colour : (Red, Green, Blue);
+  Point : STRUCT
+    x : INT;
+  END_STRUCT;
 END_TYPE
 
 PROGRAM main
@@ -17,7 +19,7 @@ PROGRAM main
     speed : INT;
     label : STRING[3];
     wide : WSTRING[3];
-    colour : Colour;
+    point : Point;
   END_VAR
   VAR CONSTANT
     limit : INT := 3;
@@ -78,8 +80,8 @@ fn display_when_type_is_reason_then_names_variable_and_declared_type() {
             &["speed", "INT"],
         );
         assert_names(
-            variable(container, "colour").read(vm).unwrap_err(),
-            &["colour", "COLOUR"],
+            variable(container, "point").read(vm).unwrap_err(),
+            &["point", "POINT"],
         );
     });
 }
