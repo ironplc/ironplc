@@ -87,24 +87,50 @@ pub(crate) enum ResolvedAccess<'ctx, S> {
         info: &'ctx ArrayVarInfo,
         subscripts: Vec<S>,
     },
-    /// Array element within a struct field — compute flat index + struct field offset,
-    /// then use the struct's LOAD_ARRAY/STORE_ARRAY descriptor.
+    /// An element of the arrays a structure, or an array of structures,
+    /// holds: `s.arr[i]`, `a[i].field` and `a[i].values[j]`. The slot is the
+    /// flat index in each array, each checked against the array's own
+    /// descriptor, plus `field_slot_offset`; the value is loaded and stored
+    /// through the variable's LOAD_ARRAY/STORE_ARRAY descriptor.
     StructFieldArrayElement {
-        /// Struct variable table index.
+        /// Variable table index of the structure, or the array of structures.
         var_index: VarIndex,
-        /// Struct array descriptor index (treats struct as flat slot array).
+        /// Descriptor over the variable's whole run of slots.
         desc_index: u16,
-        /// Compile-time slot offset of the array field within the struct.
+        /// Compile-time slot offset, from the start of the variable's slots,
+        /// of the value in element 0 of each array.
         field_slot_offset: SlotIndex,
-        /// Dimension info for computing the flat index from subscripts.
-        dimensions: Vec<DimensionInfo>,
-        /// Subscript expressions.
-        subscripts: Vec<S>,
+        /// The arrays the element is in, outermost first.
+        arrays: Vec<IndexedArray<S>>,
         /// The type the element is loaded and stored at.
         type_info: VarTypeInfo,
     },
     /// STRING array element within a struct field — see [`StructStringElement`].
     StructFieldStringArrayElement(StructStringElement<S>),
+}
+
+/// One array that an access of an element goes through, and the subscripts
+/// that select a position in it: the array field `arr` of `s.arr[i]`, or
+/// either array of `a[i].values[j]`, the array of structures `a` or the
+/// array field `values` of its element.
+///
+/// Such an array shares the slots of the variable that holds it, whose
+/// descriptor spans every array and field the variable holds. That
+/// descriptor cannot tell a position past the end of one array from the
+/// field after it, so the position in each array is checked against a
+/// descriptor that sizes that array alone (REQ-LOW-codegen-099). An array of
+/// arrays is one array here, checked as the array it flattens to
+/// (REQ-LOW-codegen-215).
+pub(crate) struct IndexedArray<S> {
+    /// The array's dimensions. Each stride counts slots, so the flat index
+    /// of the subscripts is the slot the selected element starts at, from
+    /// the start of the array.
+    pub dimensions: Vec<DimensionInfo>,
+    /// The subscripts, outermost first.
+    pub subscripts: Vec<S>,
+    /// The descriptor that sizes the whole array in slots, which the flat
+    /// index is checked against.
+    pub desc_index: u16,
 }
 
 /// A STRING element of an array that lives inside a structure's data region.
@@ -326,15 +352,40 @@ pub(crate) fn resolve_struct_field_array<'ctx, S>(
         ))
     })?;
 
-    let dimensions = dimensions_of_bounds(&array_dims);
-
     Ok(ResolvedAccess::StructFieldArrayElement {
         var_index: struct_info.var_index,
         desc_index: struct_info.desc_index,
         field_slot_offset: slot_offset,
-        dimensions,
-        subscripts,
+        arrays: vec![IndexedArray {
+            dimensions: dimensions_of_bounds(&array_dims),
+            subscripts,
+            desc_index: held_array_desc(
+                &struct_info.regions,
+                field_type,
+                &structured.field.span(),
+            )?,
+        }],
         type_info,
+    })
+}
+
+/// The descriptor that sizes the whole array of the type `array`, which a
+/// variable holds, from the descriptors `regions` the variable's
+/// declaration registers for each structure or array it holds. A problem is
+/// reported at `span`.
+pub(crate) fn held_array_desc(
+    regions: &HashMap<TypeId, u16>,
+    array: TypeId,
+    span: &SourceSpan,
+) -> Result<u16, Diagnostic> {
+    // The declaration registers a descriptor for every array a variable
+    // holds, so a miss is a compiler defect rather than an unsupported
+    // program.
+    regions.get(&array).copied().ok_or_else(|| {
+        Diagnostic::internal_error_at(Label::span(
+            span.clone(),
+            "An array held in a structure has no registered descriptor",
+        ))
     })
 }
 
@@ -478,6 +529,42 @@ pub(crate) fn emit_flat_index<S: Subscript>(
         if k > 0 {
             emitter.emit_add_i64();
         }
+    }
+    Ok(())
+}
+
+/// Emits bytecode to compute the 0-based flat index of `subscripts` in an
+/// array that the variable `var_index` holds, as [`emit_flat_index`] does,
+/// and to check that it lies in the array, whose descriptor `desc_index`
+/// sizes it in slots.
+///
+/// The variable's own load or store may check against a descriptor over
+/// more than the array, such as a whole structure, which would let a
+/// position past the array reach the field after it. So the index is
+/// checked with `LOAD_ARRAY` on the array's descriptor, whose value is
+/// dropped: it traps `ArrayIndexOutOfBounds` for an index outside the array.
+/// The slot it loads is no further from the start of the variable's slots
+/// than the array is long, so it is one of the variable's.
+///
+/// Constant subscripts need no run-time check: each one is checked against
+/// its dimension when the flat index is computed.
+pub(crate) fn emit_checked_flat_index<S: Subscript>(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    var_index: VarIndex,
+    desc_index: u16,
+    subscripts: &[S],
+    dimensions: &[DimensionInfo],
+    span: &SourceSpan,
+) -> Result<(), Diagnostic> {
+    emit_flat_index(emitter, ctx, subscripts, dimensions, span)?;
+    if subscripts
+        .iter()
+        .any(|subscript| subscript.literal().is_none())
+    {
+        emitter.emit_dup();
+        emitter.emit_load_array(var_index, desc_index);
+        emitter.emit_pop();
     }
     Ok(())
 }
