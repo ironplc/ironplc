@@ -64,17 +64,12 @@ pub fn assert_run_near_with<T: NearValue>(
     tolerance: T,
     asserts: &[(&str, T)],
 ) {
-    check_each(
-        source,
-        options,
-        asserts,
-        |name, actual, expected| {
-            assert!(
-                actual.distance(expected) < tolerance,
-                "`{name}`: expected {expected}, got {actual}"
-            );
-        },
-    );
+    check_each(source, options, asserts, |name, actual, expected| {
+        assert!(
+            actual.distance(expected) < tolerance,
+            "`{name}`: expected {expected}, got {actual}"
+        );
+    });
 }
 
 /// Declares a `#[test] fn` like [`e2e_i32`], with the expected type inferred

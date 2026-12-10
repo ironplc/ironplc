@@ -1,8 +1,8 @@
 //! Tests for the conversions the pass records for a function of several
 //! inputs of one type: `MIN`, `MAX`, `LIMIT`, `SEL`, `MUX`, `EXPT`, `ATAN2`.
 
-use super::*;
 use super::call_arguments::call_arguments_with;
+use super::*;
 
 /// The variables the programs of these tests declare.
 const VARS: &str = "s : SINT; i : INT; d : DINT; e : DINT; l : LINT; k : LINT; n : INT;
