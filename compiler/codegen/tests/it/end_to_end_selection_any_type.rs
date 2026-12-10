@@ -8,12 +8,13 @@
 //! which gives the input its order selects.
 
 use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_vm::error::Trap;
 use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::common::{
-    assert_run_with, date, datetime, time, Date, Duration, FromValue, PrimitiveDateTime, Snapshot,
-    Time,
+    assert_run_with, date, datetime, parse_and_try_run, time, Date, Duration, FromValue,
+    PrimitiveDateTime, Snapshot, Time,
 };
 
 /// Asserts that `result`, of `result_type`, holds `expected` after
@@ -239,23 +240,154 @@ END_PROGRAM
 
 /// A selection of strings, structures or arrays whose inputs need
 /// temporaries, an input with a call, a computed subscript or another
-/// selection, is not supported yet: this backend gives no temporary storage
-/// of its own.
+/// selection, stores the input it selects, as one of variables does.
 #[spec_test(REQ_IC_codegen_025)]
-#[rstest]
-#[case::call("s := SEL(g, CONCAT(s, t), t);")]
-#[case::computed_subscript("s := SEL(g, names[i], t);")]
-#[case::nested_selection("s := SEL(g, s, MUX(i, s, t));")]
-fn end_to_end_when_selection_inputs_need_temporaries_then_not_supported_yet(#[case] body: &str) {
-    let source = format!(
-        "PROGRAM main VAR g : BOOL; i : DINT := 1; names : ARRAY[1..2] OF STRING; s : STRING;
-             t : STRING; END_VAR {body} END_PROGRAM"
+#[test]
+fn end_to_end_when_selection_inputs_need_temporaries_then_stores_selected_input() {
+    let source = r#"
+TYPE Point : STRUCT x : DINT; y : DINT; END_STRUCT; END_TYPE
+PROGRAM main
+  VAR
+    g : BOOL; yes : BOOL := TRUE; i : DINT := 1;
+    names : ARRAY[1..2] OF STRING := ['n1', 'n2'];
+    s : STRING := 'a'; t : STRING := 'b';
+    call : STRING; subscript : STRING; nested : STRING; mux_call : STRING;
+    pts : ARRAY[1..2] OF Point := [(x := 1, y := 2), (x := 3, y := 4)];
+    q : Point := (x := 9, y := 9); p : Point; px : DINT; py : DINT;
+  END_VAR
+  call := SEL(g, CONCAT(s, t), t);
+  subscript := SEL(yes, t, names[i + 1]);
+  nested := SEL(yes, s, MUX(i, s, t));
+  mux_call := MUX(i, s, CONCAT(t, t), s);
+  p := SEL(yes, q, pts[i + 1]);
+  px := p.x;
+  py := p.y;
+END_PROGRAM
+"#;
+    let snapshot = Snapshot::run(source, &CompilerOptions::default());
+    for (name, expected) in [
+        ("call", "ab"),
+        ("subscript", "n2"),
+        ("nested", "b"),
+        ("mux_call", "bb"),
+    ] {
+        assert_eq!(snapshot.read(name), expected, "{name}");
+    }
+    for (name, expected) in [("px", 3), ("py", 4)] {
+        assert_eq!(snapshot.read_as::<i32>(name), expected, "{name}");
+    }
+}
+
+/// The temporaries of a selection are the `VAR_TEMP`s of whichever body
+/// selects: a function's, a function block's and a method's, as a
+/// program's.
+#[spec_test(REQ_IC_codegen_025)]
+#[test]
+fn end_to_end_when_selection_needs_temporaries_in_function_block_and_method_then_stores_selected_input(
+) {
+    let source = r#"
+FUNCTION f_sel : STRING
+  VAR_INPUT g : BOOL; a : STRING; b : STRING; END_VAR
+  f_sel := SEL(g, CONCAT(a, b), b);
+END_FUNCTION
+FUNCTION_BLOCK Fb
+  VAR_INPUT g : BOOL; END_VAR
+  VAR_OUTPUT n : DINT; END_VAR
+  VAR_TEMP r : STRING; END_VAR
+  METHOD m_len : DINT
+    VAR_INPUT g : BOOL; END_VAR
+    VAR r : STRING; END_VAR
+    r := MUX(1, 'y', CONCAT('abc', 'd'));
+    m_len := LEN(r);
+  END_METHOD
+  r := SEL(g, CONCAT('fb', 'x'), 'y');
+  n := LEN(r);
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR inst : Fb; in_function : STRING; in_block : DINT; in_method : DINT; END_VAR
+  in_function := f_sel(FALSE, 'a', 'b');
+  inst(g := FALSE);
+  in_block := inst.n;
+  in_method := inst.m_len(FALSE);
+END_PROGRAM
+"#;
+    let snapshot = Snapshot::run(
+        source,
+        &CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3),
     );
-    let compiled = crate::common::try_parse_and_compile(&source, &CompilerOptions::default());
-    let Err(diagnostic) = compiled else {
-        panic!("{body} compiled");
-    };
-    assert_eq!(diagnostic.code, "P9999", "{body}");
+    assert_eq!(snapshot.read("in_function"), "ab");
+    assert_eq!(snapshot.read_as::<i32>("in_block"), 3);
+    assert_eq!(snapshot.read_as::<i32>("in_method"), 4);
+}
+
+/// A selection whose inputs need temporaries evaluates its selector and
+/// then every input, in order, whether it selects that input or not: each
+/// call appends its tag to the log it is passed.
+#[spec_test(REQ_IC_codegen_025)]
+#[test]
+fn end_to_end_when_selection_input_not_selected_then_its_call_runs_in_order() {
+    let source = r#"
+FUNCTION mark : STRING
+  VAR_INPUT tag : DINT; text : STRING; END_VAR
+  VAR_IN_OUT log : DINT; END_VAR
+  log := log * 10 + tag;
+  mark := text;
+END_FUNCTION
+FUNCTION pick : BOOL
+  VAR_INPUT tag : DINT; END_VAR
+  VAR_IN_OUT log : DINT; END_VAR
+  log := log * 10 + tag;
+  pick := TRUE;
+END_FUNCTION
+FUNCTION which : DINT
+  VAR_INPUT tag : DINT; END_VAR
+  VAR_IN_OUT log : DINT; END_VAR
+  log := log * 10 + tag;
+  which := 1;
+END_FUNCTION
+PROGRAM main
+  VAR
+    t : STRING := 't';
+    selected : STRING; sel_log : DINT;
+    muxed : STRING; mux_log : DINT;
+  END_VAR
+  selected := SEL(pick(tag := 1, log := sel_log),
+    mark(tag := 2, text := 'a', log := sel_log),
+    mark(tag := 3, text := 'b', log := sel_log));
+  muxed := MUX(which(tag := 1, log := mux_log),
+    mark(tag := 2, text := 'a', log := mux_log),
+    t,
+    mark(tag := 3, text := 'c', log := mux_log));
+END_PROGRAM
+"#;
+    let snapshot = Snapshot::run(source, &CompilerOptions::default());
+    assert_eq!(snapshot.read("selected"), "b");
+    assert_eq!(snapshot.read("muxed"), "t");
+    assert_eq!(snapshot.read_as::<i32>("sel_log"), 123);
+    assert_eq!(snapshot.read_as::<i32>("mux_log"), 123);
+}
+
+/// An input a selection does not select is still evaluated, so a subscript
+/// out of range in it traps.
+#[spec_test(REQ_IC_codegen_025)]
+#[test]
+fn end_to_end_when_selection_input_not_selected_subscript_out_of_range_then_traps() {
+    let source = r#"
+PROGRAM main
+  VAR
+    names : ARRAY[1..2] OF STRING := ['n1', 'n2'];
+    i : DINT := 5; yes : BOOL := TRUE; t : STRING := 't'; s : STRING;
+  END_VAR
+  s := SEL(yes, names[i], t);
+END_PROGRAM
+"#;
+    let result = parse_and_try_run(source, &CompilerOptions::default());
+
+    let trap = result.expect_err("expected an out-of-bounds trap").trap;
+    assert!(
+        matches!(trap, Trap::ArrayIndexOutOfBounds { .. }),
+        "got {trap:?}"
+    );
 }
 
 /// The example of the issue that declared `MIN`, `MAX` and `LIMIT` on
@@ -405,21 +537,26 @@ END_PROGRAM
     }
 }
 
-/// `MIN`, `MAX` and `LIMIT` of strings whose inputs need temporaries are not
-/// supported yet, as a selection whose inputs need them is not.
+/// `MIN`, `MAX` and `LIMIT` of strings whose inputs need temporaries give
+/// the input their order selects, as a selection whose inputs need them
+/// does.
 #[spec_test(REQ_IC_codegen_026)]
-#[rstest]
-#[case::call("s := MIN(CONCAT(s, t), t);")]
-#[case::computed_subscript("s := MAX(names[i], t);")]
-#[case::nested("s := LIMIT(s, MIN(s, t), t);")]
-fn end_to_end_when_min_max_or_limit_of_strings_need_temporaries_then_not_supported_yet(
-    #[case] body: &str,
-) {
-    let source = format!(
-        "PROGRAM main VAR i : DINT := 1; names : ARRAY[1..2] OF STRING; s : STRING;
-             t : STRING; END_VAR {body} END_PROGRAM"
-    );
-    let compiled = crate::common::try_parse_and_compile(&source, &CompilerOptions::default());
-    let code = compiled.err().map(|diagnostic| diagnostic.code);
-    assert_eq!(code.as_deref(), Some("P9999"), "{body}");
+#[test]
+fn end_to_end_when_min_max_or_limit_of_strings_need_temporaries_then_selects_string() {
+    let source = r#"
+PROGRAM main
+  VAR
+    i : DINT := 1; names : ARRAY[1..2] OF STRING := ['n1', 'n2'];
+    s : STRING := 'a'; t : STRING := 'b';
+    least : STRING; greatest : STRING; limited : STRING;
+  END_VAR
+  least := MIN(CONCAT(s, t), t);
+  greatest := MAX(names[i], t);
+  limited := LIMIT(s, MIN(s, t), t);
+END_PROGRAM
+"#;
+    let snapshot = Snapshot::run(source, &CompilerOptions::default());
+    for (name, expected) in [("least", "ab"), ("greatest", "n1"), ("limited", "a")] {
+        assert_eq!(snapshot.read(name), expected, "{name}");
+    }
 }
