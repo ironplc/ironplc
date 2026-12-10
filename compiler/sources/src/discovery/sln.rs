@@ -20,6 +20,8 @@ use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
 
+use super::declared_path::resolve_declared_path;
+
 /// Find every file directly in `dir` (not recursive) whose extension is
 /// one of `extensions`, sorted by path.
 ///
@@ -115,8 +117,7 @@ fn tsproj_paths_in_sln(content: &str, sln_dir: &Path) -> Vec<PathBuf> {
             continue;
         }
 
-        let normalized = relative_path.replace('\\', "/");
-        tsproj_paths.push(sln_dir.join(normalized));
+        tsproj_paths.push(resolve_declared_path(sln_dir, relative_path));
     }
 
     tsproj_paths
@@ -168,8 +169,7 @@ fn plcproj_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<Path
             continue;
         }
 
-        let normalized = prj_file_path.replace('\\', "/");
-        plcproj_paths.push(tsproj_dir.join(normalized));
+        plcproj_paths.push(resolve_declared_path(tsproj_dir, prj_file_path));
     }
 
     Ok(plcproj_paths)

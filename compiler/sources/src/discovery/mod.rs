@@ -42,6 +42,7 @@ use log::info;
 use crate::file_type::FileType;
 use crate::libraries::LibraryReference;
 
+mod declared_path;
 #[cfg(test)]
 mod fixtures;
 mod plcproj;
