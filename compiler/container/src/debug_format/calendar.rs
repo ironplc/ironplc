@@ -68,7 +68,10 @@ pub(super) fn seconds_from_date(date: Date) -> Option<u64> {
 /// The milliseconds from midnight to `time`, or `None` when it has a part
 /// finer than a millisecond.
 pub(super) fn milliseconds_from_time_of_day(time: Time) -> Option<u64> {
-    if !time.nanosecond().is_multiple_of(NANOSECONDS_PER_MILLISECOND) {
+    if !time
+        .nanosecond()
+        .is_multiple_of(NANOSECONDS_PER_MILLISECOND)
+    {
         return None;
     }
     let (hour, minute, second, millisecond) = time.as_hms_milli();
