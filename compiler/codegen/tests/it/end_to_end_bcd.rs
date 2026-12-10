@@ -260,9 +260,8 @@ fn end_to_end_when_typed_bcd_conversion_then_one_digit_per_nibble(
     #[case] result_ty: &str,
     #[case] expected: u64,
 ) {
-    let source = format!(
-        "PROGRAM main VAR result : {result_ty}; END_VAR result := {call}; END_PROGRAM"
-    );
+    let source =
+        format!("PROGRAM main VAR result : {result_ty}; END_VAR result := {call}; END_PROGRAM");
     let snapshot = Snapshot::run(&source, &CompilerOptions::default());
     assert_eq!(snapshot.read_as::<u64>("result"), expected);
 }
