@@ -51,6 +51,8 @@ Trigonometric Functions
      - Arc cosine
    * - :doc:`ATAN <atan>`
      - Arc tangent
+   * - :doc:`ATAN2 <atan2>`
+     - Arc tangent of two inputs
 
 Arithmetic Functions
 --------------------
@@ -270,6 +272,7 @@ Type Conversion Functions
    asin
    acos
    atan
+   atan2
    add
    sub
    mul

@@ -36,5 +36,8 @@ fn main() {
         // Counter widths (`REQ-CW-analyzer-*`): the `_INT` names of the `INT`
         // counters.
         "counter-widths.md",
+        // ATAN2 (`REQ-AT-analyzer-*`): `ATAN2` as an Edition 3
+        // standard function.
+        "atan2-edition-3.md",
     ]);
 }

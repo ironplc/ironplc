@@ -210,6 +210,15 @@ pub fn resolve_types(
             .expect("SIZEOF should not conflict with stdlib");
     }
 
+    // ATAN2 is an Edition 3 standard function; without the flag it is an
+    // ordinary name a program may declare (REQ-AT-analyzer-001).
+    if options.allow_atan2 {
+        use crate::intermediates::stdlib_function::get_atan2_function;
+        function_environment
+            .insert(get_atan2_function())
+            .expect("ATAN2 should not conflict with stdlib");
+    }
+
     // CODESYS and TwinCAT declare CONCAT with two inputs, where IEC 61131-3
     // declares it extensible (REQ-CB-analyzer-056).
     if !options.allow_extensible_concat {
@@ -528,3 +537,6 @@ pub(crate) fn semantic(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod atan2_tests;
