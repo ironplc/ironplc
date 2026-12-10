@@ -6,6 +6,7 @@ use ironplc_vm::test_support::ManualClock;
 use ironplc_vm::{VmBuffers, VmRunning};
 use ironplc_vm_variables::{AccessError, Value, ValueType};
 use spec_test_macro::spec_test;
+use time::macros::{date, datetime, time};
 
 use crate::common::{
     compile, compile_with, start, storage, string_offset, var_index, variable, with_running,
@@ -14,6 +15,10 @@ use crate::common::{
 /// Declares each type of §1.2 twice: the program assigns `<name>_p`, and the
 /// test writes the same value to `<name>_w` through the API.
 const TWINS: &str = "
+TYPE
+  Level : (Low := 1, High := 5);
+END_TYPE
+
 PROGRAM main
   VAR
     b_p : BOOL; b_w : BOOL;
@@ -35,6 +40,13 @@ PROGRAM main
     lt_p : LTIME; lt_w : LTIME;
     s_p : STRING[10]; s_w : STRING[10];
     ws_p : WSTRING[10]; ws_w : WSTRING[10];
+    d_p : DATE; d_w : DATE;
+    ld_p : LDATE; ld_w : LDATE;
+    tod_p : TIME_OF_DAY; tod_w : TIME_OF_DAY;
+    ltod_p : LTOD; ltod_w : LTOD;
+    dt_p : DATE_AND_TIME; dt_w : DATE_AND_TIME;
+    ldt_p : LDT; ldt_w : LDT;
+    e_p : Level; e_w : Level;
   END_VAR
   b_p := TRUE;
   si_p := -5;
@@ -55,6 +67,13 @@ PROGRAM main
   lt_p := LTIME#2h;
   s_p := 'Hello';
   ws_p := \"Wörld等\";
+  d_p := D#2099-12-31;
+  ld_p := LDATE#2024-01-15;
+  tod_p := TOD#23:59:59.999;
+  ltod_p := LTOD#14:30:00;
+  dt_p := DT#2099-12-31-23:59:59;
+  ldt_p := LDT#2024-01-15-14:30:00;
+  e_p := High;
 END_PROGRAM
 ";
 
@@ -80,6 +99,13 @@ fn twin_values() -> Vec<(&'static str, Value)> {
         ("lt", Value::Duration(7_200_000_000_000)),
         ("s", Value::String("Hello".into())),
         ("ws", Value::String("Wörld等".into())),
+        ("d", Value::Date(date!(2099 - 12 - 31))),
+        ("ld", Value::Date(date!(2024 - 01 - 15))),
+        ("tod", Value::TimeOfDay(time!(23:59:59.999))),
+        ("ltod", Value::TimeOfDay(time!(14:30))),
+        ("dt", Value::DateAndTime(datetime!(2099-12-31 23:59:59))),
+        ("ldt", Value::DateAndTime(datetime!(2024-01-15 14:30))),
+        ("e", Value::Enumerated("High".into())),
     ]
 }
 

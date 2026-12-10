@@ -1,7 +1,7 @@
 //! A handle to one variable, and reading and writing its value.
 
-use ironplc_container::debug_format::{EncodeError, Encoded, Value, ValueType};
-use ironplc_container::debug_section::{iec_type_tag, VarNameEntry};
+use ironplc_container::debug_format::{DecodeError, EncodeError, Encoded, Value, ValueType};
+use ironplc_container::debug_section::{iec_type_tag, EnumDefEntry, VarNameEntry};
 use ironplc_container::{CharWidth, Slot, StoredString, StringLayoutEntry, VarIndex};
 use ironplc_vm::error::Trap;
 use ironplc_vm::{VariableView, VmRunning};
@@ -25,10 +25,13 @@ pub struct Variable {
 }
 
 /// Where a variable's value lives, and how it is encoded there.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum Storage {
     /// The whole value is in the variable's slot.
     Slot(ValueType),
+    /// An enumeration whose slot holds the number of one of the members its
+    /// type's entry records.
+    Enumerated(EnumDefEntry),
     /// A `STRING` or `WSTRING` whose header starts at `data_offset` in the
     /// data region.
     String {
@@ -42,12 +45,13 @@ enum Storage {
 
 impl Variable {
     /// The handle for the variable `entry` names. `string` is its string
-    /// layout, `enumeration` whether its type is an enumeration, and
-    /// `read_only` why nothing outside the program may write it.
+    /// layout, `enumeration` its type's members when the type is an
+    /// enumeration, and `read_only` why nothing outside the program may write
+    /// it.
     pub(crate) fn new(
         entry: &VarNameEntry,
         string: Option<&StringLayoutEntry>,
-        enumeration: bool,
+        enumeration: Option<&EnumDefEntry>,
         read_only: Option<ReadOnlyReason>,
     ) -> Variable {
         let storage = match (entry.iec_type_tag, string) {
@@ -61,10 +65,13 @@ impl Variable {
                 capacity: layout.max_length,
                 char_width: CharWidth::Wide,
             },
-            // An enumeration's slot holds an ordinal, recorded as a `DINT`
-            // under the enumeration's own name (REQ-VA-vm-variables-019).
-            _ if enumeration => Storage::Unsupported,
-            (tag, _) => ValueType::from_slot_tag(tag).map_or(Storage::Unsupported, Storage::Slot),
+            (tag, _) => match enumeration {
+                // An enumeration is recorded under the tag of the integer that
+                // holds it, and recognized by its type's name
+                // (REQ-VA-vm-variables-024).
+                Some(members) => Storage::Enumerated(members.clone()),
+                None => ValueType::from_slot_tag(tag).map_or(Storage::Unsupported, Storage::Slot),
+            },
         };
         Variable {
             name: entry.name.clone(),
@@ -92,6 +99,7 @@ impl Variable {
     pub fn value_type(&self) -> Option<ValueType> {
         match self.storage {
             Storage::Slot(value_type) => Some(value_type),
+            Storage::Enumerated(_) => Some(ValueType::Enumerated),
             Storage::String {
                 capacity,
                 char_width: CharWidth::Narrow,
@@ -116,27 +124,22 @@ impl Variable {
     /// or faulted (REQ-VA-vm-variables-030). A read changes nothing in the VM
     /// (REQ-VA-vm-variables-031).
     pub fn read(&self, vm: &impl VariableView) -> Result<Value, AccessError> {
-        match self.storage {
-            Storage::Slot(value_type) => {
-                let raw = vm
-                    .read_variable_raw(self.var_index)
-                    .map_err(|trap| self.vm_error(trap))?;
-                value_type
-                    .decode_slot(Slot::from_u64(raw))
-                    .ok_or_else(|| self.unsupported())
-            }
+        match &self.storage {
+            Storage::Slot(value_type) => value_type
+                .decode_slot(self.read_slot(vm)?)
+                .map_err(|error| self.decode_error(error)),
+            Storage::Enumerated(members) => members
+                .decode_slot(self.read_slot(vm)?)
+                .map_err(|error| self.decode_error(error)),
             Storage::String {
                 data_offset,
                 capacity,
                 char_width,
             } => {
                 let stored =
-                    self.stored_string(vm.data_region(), data_offset, capacity, char_width)?;
-                Value::decode_string(stored.char_width, stored.content).map_err(|_| {
-                    AccessError::Unrepresentable {
-                        variable: self.name.clone(),
-                    }
-                })
+                    self.stored_string(vm.data_region(), *data_offset, *capacity, *char_width)?;
+                Value::decode_string(stored.char_width, stored.content)
+                    .map_err(|error| self.decode_error(error))
             }
             Storage::Unsupported => Err(self.unsupported()),
         }
@@ -160,12 +163,16 @@ impl Variable {
                 reason,
             });
         }
-        let value_type = self.value_type().ok_or_else(|| self.unsupported())?;
-        let encoded = value_type
-            .encode(value)
-            .map_err(|error| self.encode_error(error))?;
-        match (encoded, self.storage) {
-            (Encoded::Slot(slot), Storage::Slot(_)) => vm
+        let encoded = match &self.storage {
+            Storage::Enumerated(members) => members.encode(value),
+            _ => self
+                .value_type()
+                .ok_or_else(|| self.unsupported())?
+                .encode(value),
+        }
+        .map_err(|error| self.encode_error(error))?;
+        match (encoded, &self.storage) {
+            (Encoded::Slot(slot), Storage::Slot(_) | Storage::Enumerated(_)) => vm
                 .write_variable_raw(self.var_index, slot.as_u64())
                 .map_err(|trap| self.vm_error(trap)),
             (
@@ -176,14 +183,21 @@ impl Variable {
                     char_width,
                 },
             ) => {
-                self.stored_string(vm.data_region(), data_offset, capacity, char_width)?;
-                vm.write_string(data_offset, content.as_string_ref())
+                self.stored_string(vm.data_region(), *data_offset, *capacity, *char_width)?;
+                vm.write_string(*data_offset, content.as_string_ref())
                     .map_err(|trap| self.vm_error(trap))
             }
             // `value_type` comes from `storage`, so each encoding lands in
             // the storage it was made for.
             _ => Err(self.unsupported()),
         }
+    }
+
+    /// The variable's slot.
+    fn read_slot(&self, vm: &impl VariableView) -> Result<Slot, AccessError> {
+        vm.read_variable_raw(self.var_index)
+            .map(Slot::from_u64)
+            .map_err(|trap| self.vm_error(trap))
     }
 
     /// The string at `data_offset` in `data_region`, when its header has the
@@ -207,6 +221,23 @@ impl Variable {
             .ok_or_else(|| AccessError::ContainerMismatch {
                 variable: self.name.clone(),
             })
+    }
+
+    /// The error for stored content that has no value.
+    fn decode_error(&self, error: DecodeError) -> AccessError {
+        match error {
+            // A `WSTRING` holding an unpaired surrogate
+            // (REQ-VA-vm-variables-032), an `LDATE` or `LDATE_AND_TIME`
+            // after 9999-12-31, or an enumeration holding a number none of
+            // its members holds (REQ-VA-vm-variables-033).
+            DecodeError::UnpairedSurrogate | DecodeError::NoValue => AccessError::Unrepresentable {
+                variable: self.name.clone(),
+            },
+            // `storage` decodes a string from the data region and an
+            // enumeration through its members, so no slot of a type held
+            // elsewhere reaches the codec.
+            DecodeError::NotInSlot => self.unsupported(),
+        }
     }
 
     /// The error for a value the variable's type cannot hold.
@@ -234,6 +265,12 @@ impl Variable {
                 variable,
                 capacity,
                 length,
+            },
+            // `write` encodes an enumeration through its members, so
+            // `ValueType::Enumerated` never reaches the codec alone.
+            EncodeError::NeedsMembers => AccessError::Unsupported {
+                variable,
+                declared_type,
             },
         }
     }

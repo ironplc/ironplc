@@ -13,6 +13,9 @@ maintenance = { status = "experimental" }
 [dependencies]
 ironplc-container = { path = "../container", version = "0.260.0" }
 ironplc-vm = { path = "../vm", version = "0.260.0" }
+# Re-exported: the calendar values are `time` types, so a caller builds them
+# with the version this crate uses.
+time = { version = "0.3.47", default-features = false }
 
 [build-dependencies]
 ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
@@ -24,6 +27,7 @@ ironplc-parser = { path = "../parser", version = "0.260.0" }
 ironplc-project = { path = "../project", version = "0.260.0" }
 ironplc-vm = { path = "../vm", version = "0.260.0", features = ["test-support"] }
 spec_test_macro = { path = "../spec_test_macro" }
+time = { version = "0.3.47", default-features = false, features = ["macros"] }
 
 # All integration tests live in a single binary, as in the other crates, so
 # the dependency graph is linked once.

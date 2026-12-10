@@ -11,6 +11,9 @@
 
 use std::string::String;
 
+use time::{Date, PrimitiveDateTime, Time};
+
+use super::calendar;
 use crate::debug_section::iec_type_tag;
 use crate::{CharWidth, Slot};
 
@@ -29,7 +32,15 @@ pub enum Value {
     Real(f64),
     /// Signed nanoseconds.
     Duration(i128),
+    /// A `DATE` or `LDATE`.
+    Date(Date),
+    /// A `TIME_OF_DAY` or `LTIME_OF_DAY`.
+    TimeOfDay(Time),
+    /// A `DATE_AND_TIME` or `LDATE_AND_TIME`.
+    DateAndTime(PrimitiveDateTime),
     String(String),
+    /// The name of a member of an enumeration.
+    Enumerated(String),
 }
 
 /// Why stored content has no [`Value`].
@@ -38,6 +49,15 @@ pub enum DecodeError {
     /// A `WSTRING` holds a surrogate code unit that is not part of a pair,
     /// which a Rust `String` cannot hold.
     UnpairedSurrogate,
+    /// The slot holds what no value of the type's kind holds: an `LDATE` or
+    /// `LDATE_AND_TIME` after 9999-12-31, the last day a [`Date`] holds, or a
+    /// number of an enumeration that none of its members holds.
+    NoValue,
+    /// The slot does not hold a value of the type: a `STRING`'s or
+    /// `WSTRING`'s content is in the data region ([`Value::decode_string`]),
+    /// and the names of an enumeration's members are in its type's ENUM_DEF
+    /// entry (`EnumDefEntry::decode_slot`).
+    NotInSlot,
 }
 
 impl Value {
@@ -86,6 +106,12 @@ pub enum ValueType {
     Lreal,
     Time,
     Ltime,
+    Date,
+    Ldate,
+    TimeOfDay,
+    LtimeOfDay,
+    DateAndTime,
+    LdateAndTime,
     /// `STRING`, holding up to `capacity` single-byte characters.
     String {
         capacity: u16,
@@ -94,6 +120,9 @@ pub enum ValueType {
     WString {
         capacity: u16,
     },
+    /// An enumeration, which reads and writes the names of its members. The
+    /// members are not part of the type: its ENUM_DEF entry records them.
+    Enumerated,
 }
 
 impl ValueType {
@@ -101,8 +130,9 @@ impl ValueType {
     /// its slot.
     ///
     /// `None` for `STRING` and `WSTRING`, whose value is in the data region,
-    /// and for a tag with no [`ValueType`]: the calendar types, the
-    /// aggregates and `OTHER`.
+    /// and for a tag with no [`ValueType`]: the aggregates and `OTHER`. An
+    /// enumeration is recorded under the tag of the integer that holds it, so
+    /// its tag does not make it [`ValueType::Enumerated`].
     pub fn from_slot_tag(tag: u8) -> Option<ValueType> {
         Some(match tag {
             iec_type_tag::BOOL => ValueType::Bool,
@@ -122,6 +152,12 @@ impl ValueType {
             iec_type_tag::LREAL => ValueType::Lreal,
             iec_type_tag::TIME => ValueType::Time,
             iec_type_tag::LTIME => ValueType::Ltime,
+            iec_type_tag::DATE => ValueType::Date,
+            iec_type_tag::LDATE => ValueType::Ldate,
+            iec_type_tag::TIME_OF_DAY => ValueType::TimeOfDay,
+            iec_type_tag::LTOD => ValueType::LtimeOfDay,
+            iec_type_tag::DATE_AND_TIME => ValueType::DateAndTime,
+            iec_type_tag::LDT => ValueType::LdateAndTime,
             _ => return None,
         })
     }
@@ -129,11 +165,19 @@ impl ValueType {
     /// Decodes a slot holding a value of this type.
     ///
     /// Only the bits of the declared width are read, so an integer comes back
-    /// in its type's range and a `REAL` is widened exactly. `None` for
-    /// `STRING` and `WSTRING`, whose slot is unused.
-    pub fn decode_slot(self, slot: Slot) -> Option<Value> {
+    /// in its type's range and a `REAL` is widened exactly. A time of day
+    /// past midnight wraps within the day, and a date that holds a part of a
+    /// day reads as its day (REQ-VA-vm-variables-026).
+    ///
+    /// [`DecodeError::NoValue`] for an `LDATE` or `LDATE_AND_TIME` after
+    /// 9999-12-31, and [`DecodeError::NotInSlot`] for `STRING`, `WSTRING` and
+    /// enumerations.
+    pub fn decode_slot(self, slot: Slot) -> Result<Value, DecodeError> {
         let raw = slot.as_u64();
-        Some(match self {
+        // A 32-bit calendar value is unsigned, held as the VM holds every
+        // 32-bit value: in the low half of the slot.
+        let low_half = u64::from(slot.as_i32() as u32);
+        Ok(match self {
             ValueType::Bool => Value::Bool(slot.as_i32() != 0),
             ValueType::Sint => Value::Int(i128::from(slot.as_i32() as i8)),
             ValueType::Int => Value::Int(i128::from(slot.as_i32() as i16)),
@@ -151,17 +195,40 @@ impl ValueType {
             ValueType::Lreal => Value::Real(slot.as_f64()),
             ValueType::Time => Value::Duration(i128::from(slot.as_i32()) * NANOS_PER_MILLISECOND),
             ValueType::Ltime => Value::Duration(i128::from(slot.as_i64()) * NANOS_PER_MILLISECOND),
-            ValueType::String { .. } | ValueType::WString { .. } => return None,
+            ValueType::Date => Value::Date(date(low_half)?),
+            ValueType::Ldate => Value::Date(date(raw)?),
+            ValueType::TimeOfDay => {
+                Value::TimeOfDay(calendar::time_of_day_from_milliseconds(low_half))
+            }
+            ValueType::LtimeOfDay => Value::TimeOfDay(calendar::time_of_day_from_milliseconds(raw)),
+            ValueType::DateAndTime => Value::DateAndTime(date_and_time(low_half)?),
+            ValueType::LdateAndTime => Value::DateAndTime(date_and_time(raw)?),
+            ValueType::String { .. } | ValueType::WString { .. } | ValueType::Enumerated => {
+                return Err(DecodeError::NotInSlot)
+            }
         })
     }
+}
+
+/// The day `seconds` after 1970-01-01, or [`DecodeError::NoValue`] after the
+/// last day a [`Date`] holds.
+fn date(seconds: u64) -> Result<Date, DecodeError> {
+    calendar::date_from_seconds(seconds).ok_or(DecodeError::NoValue)
+}
+
+/// The date and time `seconds` after 1970-01-01-00:00:00, or
+/// [`DecodeError::NoValue`] after the last day a [`Date`] holds.
+fn date_and_time(seconds: u64) -> Result<PrimitiveDateTime, DecodeError> {
+    calendar::date_and_time_from_seconds(seconds).ok_or(DecodeError::NoValue)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use time::macros::{date, datetime, time};
 
     /// Decodes `raw` as a slot of `value_type`.
-    fn decode(value_type: ValueType, raw: u64) -> Option<Value> {
+    fn decode(value_type: ValueType, raw: u64) -> Result<Value, DecodeError> {
         value_type.decode_slot(Slot::from_u64(raw))
     }
 
@@ -185,6 +252,12 @@ mod tests {
             (iec_type_tag::LREAL, ValueType::Lreal),
             (iec_type_tag::TIME, ValueType::Time),
             (iec_type_tag::LTIME, ValueType::Ltime),
+            (iec_type_tag::DATE, ValueType::Date),
+            (iec_type_tag::LDATE, ValueType::Ldate),
+            (iec_type_tag::TIME_OF_DAY, ValueType::TimeOfDay),
+            (iec_type_tag::LTOD, ValueType::LtimeOfDay),
+            (iec_type_tag::DATE_AND_TIME, ValueType::DateAndTime),
+            (iec_type_tag::LDT, ValueType::LdateAndTime),
         ];
         for (tag, value_type) in cases {
             assert_eq!(ValueType::from_slot_tag(tag), Some(value_type), "tag {tag}");
@@ -196,12 +269,6 @@ mod tests {
         let tags = [
             iec_type_tag::STRING,
             iec_type_tag::WSTRING,
-            iec_type_tag::DATE,
-            iec_type_tag::LDATE,
-            iec_type_tag::TIME_OF_DAY,
-            iec_type_tag::LTOD,
-            iec_type_tag::DATE_AND_TIME,
-            iec_type_tag::LDT,
             iec_type_tag::STRUCT,
             iec_type_tag::ARRAY,
             iec_type_tag::FB_INSTANCE,
@@ -214,54 +281,48 @@ mod tests {
 
     #[test]
     fn decode_slot_when_bool_then_true_for_any_nonzero_low_word() {
-        assert_eq!(decode(ValueType::Bool, 0), Some(Value::Bool(false)));
-        assert_eq!(decode(ValueType::Bool, 1), Some(Value::Bool(true)));
-        assert_eq!(
-            decode(ValueType::Bool, 0xFFFF_FFFF),
-            Some(Value::Bool(true))
-        );
+        assert_eq!(decode(ValueType::Bool, 0), Ok(Value::Bool(false)));
+        assert_eq!(decode(ValueType::Bool, 1), Ok(Value::Bool(true)));
+        assert_eq!(decode(ValueType::Bool, 0xFFFF_FFFF), Ok(Value::Bool(true)));
         assert_eq!(
             decode(ValueType::Bool, 0x1_0000_0000),
-            Some(Value::Bool(false))
+            Ok(Value::Bool(false))
         );
     }
 
     #[test]
     fn decode_slot_when_signed_integer_then_value_at_declared_width() {
         let all_ones = u64::MAX;
-        assert_eq!(decode(ValueType::Sint, all_ones), Some(Value::Int(-1)));
-        assert_eq!(decode(ValueType::Int, all_ones), Some(Value::Int(-1)));
-        assert_eq!(decode(ValueType::Dint, all_ones), Some(Value::Int(-1)));
-        assert_eq!(decode(ValueType::Lint, all_ones), Some(Value::Int(-1)));
-        assert_eq!(decode(ValueType::Sint, 0x180), Some(Value::Int(-128)));
-        assert_eq!(decode(ValueType::Int, 0x1_7FFF), Some(Value::Int(32767)));
+        assert_eq!(decode(ValueType::Sint, all_ones), Ok(Value::Int(-1)));
+        assert_eq!(decode(ValueType::Int, all_ones), Ok(Value::Int(-1)));
+        assert_eq!(decode(ValueType::Dint, all_ones), Ok(Value::Int(-1)));
+        assert_eq!(decode(ValueType::Lint, all_ones), Ok(Value::Int(-1)));
+        assert_eq!(decode(ValueType::Sint, 0x180), Ok(Value::Int(-128)));
+        assert_eq!(decode(ValueType::Int, 0x1_7FFF), Ok(Value::Int(32767)));
     }
 
     #[test]
     fn decode_slot_when_unsigned_integer_then_value_at_declared_width() {
         let all_ones = u64::MAX;
-        assert_eq!(decode(ValueType::Usint, all_ones), Some(Value::Int(255)));
-        assert_eq!(decode(ValueType::Uint, all_ones), Some(Value::Int(65535)));
+        assert_eq!(decode(ValueType::Usint, all_ones), Ok(Value::Int(255)));
+        assert_eq!(decode(ValueType::Uint, all_ones), Ok(Value::Int(65535)));
         assert_eq!(
             decode(ValueType::Udint, all_ones),
-            Some(Value::Int(4_294_967_295))
+            Ok(Value::Int(4_294_967_295))
         );
         assert_eq!(
             decode(ValueType::Ulint, all_ones),
-            Some(Value::Int(18_446_744_073_709_551_615))
+            Ok(Value::Int(18_446_744_073_709_551_615))
         );
     }
 
     #[test]
     fn decode_slot_when_bit_string_then_bits_at_declared_width() {
         let raw = 0x0123_4567_89AB_CDEF;
-        assert_eq!(decode(ValueType::Byte, raw), Some(Value::Bits(0xEF)));
-        assert_eq!(decode(ValueType::Word, raw), Some(Value::Bits(0xCDEF)));
-        assert_eq!(
-            decode(ValueType::Dword, raw),
-            Some(Value::Bits(0x89AB_CDEF))
-        );
-        assert_eq!(decode(ValueType::Lword, raw), Some(Value::Bits(raw)));
+        assert_eq!(decode(ValueType::Byte, raw), Ok(Value::Bits(0xEF)));
+        assert_eq!(decode(ValueType::Word, raw), Ok(Value::Bits(0xCDEF)));
+        assert_eq!(decode(ValueType::Dword, raw), Ok(Value::Bits(0x89AB_CDEF)));
+        assert_eq!(decode(ValueType::Lword, raw), Ok(Value::Bits(raw)));
     }
 
     #[test]
@@ -269,11 +330,11 @@ mod tests {
         let real = 1.1_f32;
         assert_eq!(
             decode(ValueType::Real, real.to_bits() as u64),
-            Some(Value::Real(f64::from(real)))
+            Ok(Value::Real(f64::from(real)))
         );
         assert_eq!(
             decode(ValueType::Lreal, 1.1_f64.to_bits()),
-            Some(Value::Real(1.1))
+            Ok(Value::Real(1.1))
         );
     }
 
@@ -281,15 +342,15 @@ mod tests {
     fn decode_slot_when_duration_then_nanoseconds() {
         assert_eq!(
             decode(ValueType::Time, 1500),
-            Some(Value::Duration(1_500_000_000))
+            Ok(Value::Duration(1_500_000_000))
         );
         assert_eq!(
             decode(ValueType::Time, 0xFFFF_FFFF),
-            Some(Value::Duration(-1_000_000))
+            Ok(Value::Duration(-1_000_000))
         );
         assert_eq!(
             decode(ValueType::Ltime, i64::MIN as u64),
-            Some(Value::Duration(i128::from(i64::MIN) * 1_000_000))
+            Ok(Value::Duration(i128::from(i64::MIN) * 1_000_000))
         );
     }
 
@@ -335,8 +396,83 @@ mod tests {
     }
 
     #[test]
-    fn decode_slot_when_string_then_none() {
-        assert_eq!(decode(ValueType::String { capacity: 10 }, 0), None);
-        assert_eq!(decode(ValueType::WString { capacity: 10 }, 0), None);
+    fn decode_slot_when_string_or_enumeration_then_not_in_slot() {
+        assert_eq!(
+            decode(ValueType::String { capacity: 10 }, 0),
+            Err(DecodeError::NotInSlot)
+        );
+        assert_eq!(
+            decode(ValueType::WString { capacity: 10 }, 0),
+            Err(DecodeError::NotInSlot)
+        );
+        assert_eq!(
+            decode(ValueType::Enumerated, 0),
+            Err(DecodeError::NotInSlot)
+        );
+    }
+
+    #[test]
+    fn decode_slot_when_date_then_day_since_1970() {
+        let day = 1_705_276_800;
+        assert_eq!(
+            decode(ValueType::Date, day),
+            Ok(Value::Date(date!(2024 - 01 - 15)))
+        );
+        assert_eq!(
+            decode(ValueType::Ldate, day),
+            Ok(Value::Date(date!(2024 - 01 - 15)))
+        );
+    }
+
+    #[test]
+    fn decode_slot_when_32_bit_calendar_type_then_reads_low_half_unsigned() {
+        // A DATE past 2038 fills its slot's high half with ones, as the VM
+        // sign-extends every 32-bit value.
+        let sign_extended = 0xFFFF_FFFF_F485_0580;
+        assert_eq!(
+            decode(ValueType::Date, sign_extended),
+            Ok(Value::Date(date!(2099 - 12 - 31)))
+        );
+        assert_eq!(
+            decode(ValueType::DateAndTime, sign_extended),
+            Ok(Value::DateAndTime(datetime!(2099-12-31 00:00:00)))
+        );
+    }
+
+    #[test]
+    fn decode_slot_when_time_of_day_then_clock_time() {
+        assert_eq!(
+            decode(ValueType::TimeOfDay, 52_200_000),
+            Ok(Value::TimeOfDay(time!(14:30)))
+        );
+        assert_eq!(
+            decode(ValueType::LtimeOfDay, 86_399_999),
+            Ok(Value::TimeOfDay(time!(23:59:59.999)))
+        );
+    }
+
+    #[test]
+    fn decode_slot_when_date_and_time_then_date_and_clock_time() {
+        let stamp = 1_705_329_000;
+        assert_eq!(
+            decode(ValueType::DateAndTime, stamp),
+            Ok(Value::DateAndTime(datetime!(2024-01-15 14:30)))
+        );
+        assert_eq!(
+            decode(ValueType::LdateAndTime, stamp),
+            Ok(Value::DateAndTime(datetime!(2024-01-15 14:30)))
+        );
+    }
+
+    #[test]
+    fn decode_slot_when_long_calendar_type_after_9999_then_no_value() {
+        assert_eq!(
+            decode(ValueType::Ldate, u64::MAX),
+            Err(DecodeError::NoValue)
+        );
+        assert_eq!(
+            decode(ValueType::LdateAndTime, u64::MAX),
+            Err(DecodeError::NoValue)
+        );
     }
 }

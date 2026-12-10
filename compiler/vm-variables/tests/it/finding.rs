@@ -19,6 +19,9 @@ END_CONFIGURATION
 TYPE
   Small : INT(-10..10);
   Colour : (Red, Green, Blue);
+  Point : STRUCT
+    x : INT;
+  END_STRUCT;
 END_TYPE
 
 FUNCTION double : INT
@@ -38,6 +41,8 @@ PROGRAM main
     label : STRING[10];
     wide : WSTRING[20];
     colour : Colour;
+    day : DATE;
+    point : Point;
   END_VAR
   VAR CONSTANT
     Fixed : INT := 3;
@@ -143,11 +148,19 @@ fn value_type_when_supported_then_type_it_reads_as() {
         variable(&container, "wide").value_type(),
         Some(ValueType::WString { capacity: 20 })
     );
+    assert_eq!(
+        variable(&container, "day").value_type(),
+        Some(ValueType::Date)
+    );
+    assert_eq!(
+        variable(&container, "colour").value_type(),
+        Some(ValueType::Enumerated)
+    );
 }
 
 #[spec_test(REQ_VA_vm_variables_005)]
 fn value_type_when_unsupported_type_then_none() {
     let container = compile(PROGRAM);
 
-    assert_eq!(variable(&container, "colour").value_type(), None);
+    assert_eq!(variable(&container, "point").value_type(), None);
 }

@@ -9,7 +9,9 @@ repository.workspace = true
 
 [features]
 default = ["std"]
-std = []
+# `time` decodes and encodes the calendar types in `debug_format`, which is
+# itself `std`-only, so a `no_std` build does not depend on it.
+std = ["dep:time"]
 # Exposes `test_support`, the container fixtures shared by the test suites of
 # `vm`, `vm-cli` and `project`. Implies `std` because the fixtures are built
 # from `ContainerBuilder`, which is itself `std`-only. Enable it from
@@ -22,6 +24,7 @@ test-support = ["std"]
 # unification is harmless here because the hash output does not depend on it.
 blake3 = { version = "1", default-features = false }
 container_derive = { path = "../container_derive" }
+time = { version = "0.3.47", default-features = false, optional = true }
 
 [build-dependencies]
 ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
@@ -30,6 +33,7 @@ ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
 spec_test_macro = { path = "../spec_test_macro" }
 rstest = "0.29"
 proptest = "1"
+time = { version = "0.3.47", default-features = false, features = ["macros"] }
 
 [lints]
 workspace = true
