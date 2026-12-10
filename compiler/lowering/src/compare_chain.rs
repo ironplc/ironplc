@@ -15,7 +15,7 @@ use ironplc_dsl::common::{ConstantKind, ElementaryTypeName, TypeName};
 use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::textual::{Expr as AstExpr, ExprKind as AstExprKind};
 use ironplc_ir::lowered::{
-    BinaryOp, CompareOp, Expr, ExprKind, Place, Projection, ScalarType, Signedness, TypeId,
+    BinaryOp, CompareOp, Expr, ExprKind, Projection, ScalarType, Signedness, TypeId,
 };
 
 use crate::typed::Class;
@@ -133,28 +133,6 @@ impl Lowering<'_> {
         let stored = self.program.store(temporary.clone(), value, span.clone())?;
         let read = self.program.read(temporary, span.clone())?;
         Ok((stored, read))
-    }
-
-    /// A new temporary of type `ty` that a `Store` at `span` in the body of
-    /// `frame` keeps a value in, named `label` for debug information. The
-    /// body declares it as a `VAR_TEMP` (REQ-LOW-lowering-219), so a backend
-    /// gives it storage as it does any `VAR_TEMP`; outside the statements of
-    /// a body there is none to declare it.
-    fn kept_temporary(
-        &mut self,
-        frame: &BodyFrame,
-        label: String,
-        ty: TypeId,
-        span: &SourceSpan,
-    ) -> Lowered<Place> {
-        if self.kept.is_none() {
-            return Err(Unlowered::NotYet);
-        }
-        let temporary = self.temporary(frame, label, ty, span)?;
-        self.kept
-            .get_or_insert_with(Vec::new)
-            .push(temporary.root());
-        Ok(temporary)
     }
 
     /// The type a temporary keeps a value of the operation type `ty` in: the
