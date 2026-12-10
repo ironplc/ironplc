@@ -8,11 +8,20 @@
 //! field's slot holds what an instance's slot holds. An instance that a field
 //! of a held instance holds is laid out the same way, to any depth: the
 //! analyzer rejects a block that holds itself (P4005).
+//!
+//! The block's body and its methods reach a held instance through the
+//! field's copy slot, which the call copies the field into: a call of it,
+//! and a read or write of one of its fields, push the slot's offset as they
+//! push the slot of an instance the layout keeps storage for
+//! ([`reached`]).
 
-use ironplc_container::FbTypeId;
+use std::collections::HashMap;
+
+use ironplc_container::{FbTypeId, VarIndex};
 use ironplc_ir::lowered::{FieldIdx, PouId};
 
-use crate::compile::{CompileContext, FbFieldIndex};
+use crate::access::Named;
+use crate::compile::{CompileContext, FbFieldIndex, VarTypeInfo};
 use crate::compile_call::standard_fb_layout;
 use crate::emit::Emitter;
 
@@ -27,6 +36,60 @@ pub(crate) struct HeldField {
     /// The lowered POU of the block, as `user_fb_types` and
     /// `standard_blocks` know it.
     pub(crate) block: PouId,
+}
+
+/// The copy slot of a field of a user-defined function block that holds an
+/// instance, through which the block's body and its methods reach that
+/// instance.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HeldSlot {
+    /// The field's copy slot, which holds the data region offset of the
+    /// instance's fields while the body runs.
+    pub(crate) var_index: VarIndex,
+    /// The type ID of the instance's block.
+    pub(crate) type_id: FbTypeId,
+    /// The index of each field of the instance's block's lowered type.
+    pub(crate) field_indices: HashMap<FieldIdx, FbFieldIndex>,
+    /// The declared type of each field of the instance's block's lowered
+    /// type.
+    pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
+}
+
+/// An instance as a call of it, or a read or write of one of its fields,
+/// reaches it: the slot that holds the data region offset of its fields,
+/// and its block's fields.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Reached<'c> {
+    /// The slot that holds the offset of the instance's fields.
+    pub(crate) var_index: VarIndex,
+    /// The type ID `FB_CALL` dispatches on.
+    pub(crate) type_id: FbTypeId,
+    /// The index of each field of the instance's block's lowered type.
+    pub(crate) field_indices: &'c HashMap<FieldIdx, FbFieldIndex>,
+    /// The declared type of each field of the instance's block's lowered
+    /// type.
+    pub(crate) field_types: &'c HashMap<FieldIdx, VarTypeInfo>,
+}
+
+/// The instance `name` is: one the layout keeps storage for, or one that a
+/// field of a function block holds, which the block's body and its methods
+/// reach through the field's copy slot; `None` when `name` is neither.
+pub(crate) fn reached<'c>(ctx: &'c CompileContext, name: &Named) -> Option<Reached<'c>> {
+    if let Some(info) = ctx.fb_instance(name) {
+        return Some(Reached {
+            var_index: info.var_index,
+            type_id: info.type_id,
+            field_indices: &info.field_indices,
+            field_types: &info.field_types,
+        });
+    }
+    let held = ctx.held_slots.get(&name.stored)?;
+    Some(Reached {
+        var_index: held.var_index,
+        type_id: held.type_id,
+        field_indices: &held.field_indices,
+        field_types: &held.field_types,
+    })
 }
 
 /// What the layout keeps for each instance of a block.

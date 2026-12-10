@@ -33,7 +33,7 @@ use crate::access::Named;
 use crate::compile::CompileContext;
 use crate::compile_fb_call::FbCallSite;
 use crate::emit::Emitter;
-use crate::held_instances::layout;
+use crate::held_instances::{layout, reached};
 
 /// The stores of a call's inputs and the call, at the head of a list of
 /// lowered statements.
@@ -127,8 +127,7 @@ pub(super) fn emit_call_site(
                 // type of, so the narrowing lowering made
                 // (REQ-LOW-lowering-046) is left to it rather than emitted
                 // twice.
-                let narrowed_by_site = ctx
-                    .fb_instance(&call.instance)
+                let narrowed_by_site = reached(ctx, &call.instance)
                     .is_some_and(|info| info.field_types.contains_key(field));
                 let value = match untruncated(value) {
                     Some(inner) if narrowed_by_site => inner,
@@ -153,7 +152,8 @@ pub(super) fn emit_call_site(
 }
 
 /// Whether this backend calls `block` on `instance`: an instance it reaches
-/// as a variable, of the user-defined block whose body it compiled for `block`, or
+/// as a variable, or one that a field of the block whose body it compiles
+/// holds, of the user-defined block whose body it compiled for `block`, or
 /// of the VM's block for the standard block `block` is named after.
 ///
 /// Lowering does not generate the standard blocks yet (issue 2288), so a
@@ -165,12 +165,11 @@ pub(super) fn reaches_block(
     instance: &LoweredPlace,
     block: PouId,
 ) -> bool {
-    let Some(fb_instance) =
-        variable_name(lowering, ctx, instance).and_then(|name| ctx.fb_instance(&name))
+    let Some(called) = variable_name(lowering, ctx, instance).and_then(|name| reached(ctx, &name))
     else {
         return false;
     };
-    layout(ctx, block).is_some_and(|layout| layout.type_id == fb_instance.type_id)
+    layout(ctx, block).is_some_and(|layout| layout.type_id == called.type_id)
 }
 
 /// The internal error for a call `can_emit` should have rejected.

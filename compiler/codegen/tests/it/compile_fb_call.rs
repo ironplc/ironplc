@@ -3,8 +3,6 @@
 //! program checked to leave every variable with the same values on every
 //! backend.
 
-use ironplc_parser::options::CompilerOptions;
-
 use rstest::rstest;
 
 use crate::common::{
@@ -130,11 +128,11 @@ fn compile_when_block_called_then_compiles(#[case] statement: &str) {
     ));
 }
 
-/// A call of an instance declared inside a function block is not supported
-/// yet (P9999, #1553).
+/// REQ-LOW-codegen-218: a call of an instance declared inside a function
+/// block compiles.
 #[test]
-fn compile_when_instance_declared_in_block_then_not_implemented() {
-    assert_not_implemented(&format!(
+fn compile_when_instance_declared_in_block_then_compiles() {
+    assert_compiles(&format!(
         "{BLOCK}
          FUNCTION_BLOCK Outer
            VAR inner : FB; n : DINT; END_VAR
@@ -144,16 +142,6 @@ fn compile_when_instance_declared_in_block_then_not_implemented() {
            o();
          END_PROGRAM"
     ));
-}
-
-/// Fails unless compiling `source` fails with P9999.
-fn assert_not_implemented(source: &str) {
-    let options = CompilerOptions::default();
-    let (library, context) = parse(source, &options);
-    let code = compile_analyzed(&library, &context, &options)
-        .err()
-        .map(|diagnostic| diagnostic.code);
-    assert_eq!(code, Some("P9999".to_string()));
 }
 
 /// The variables of a program that calls standard function blocks: one of
@@ -353,11 +341,11 @@ fn run_when_timer_called_over_rounds_then_outputs_follow_time() {
     );
 }
 
-/// A call of a standard block's instance declared inside a function block
-/// is not supported yet (P9999, #1553).
+/// REQ-LOW-codegen-218: a call of a standard block's instance declared
+/// inside a function block compiles.
 #[test]
-fn compile_when_standard_instance_declared_in_block_then_not_implemented() {
-    assert_not_implemented(
+fn compile_when_standard_instance_declared_in_block_then_compiles() {
+    assert_compiles(
         "FUNCTION_BLOCK Outer VAR t : TON; END_VAR t(IN := TRUE); END_FUNCTION_BLOCK
          PROGRAM main VAR o : Outer; END_VAR o(); END_PROGRAM",
     );
