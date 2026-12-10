@@ -26,7 +26,7 @@
 //! from the subscripts of each array, each first checked to lie in its
 //! array, as an `Index` is checked (REQ-LOW-codegen-099), and a copy into it
 //! goes through the scratch slot of that variable (REQ-LOW-codegen-205,
-//! REQ-LOW-codegen-216, REQ-LOW-codegen-217). An inner array of STRING is
+//! REQ-LOW-codegen-216, REQ-LOW-codegen-218). An inner array of STRING is
 //! the run of the strings its subscripts select.
 //!
 //! A `Copy` to what a reference variable refers to, `p^ := z`, copies `z`

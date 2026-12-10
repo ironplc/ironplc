@@ -2331,7 +2331,7 @@ is named by the scratch slot of the array's variable, which first takes
 that offset. The value is sized by the descriptor of its type, which the
 declaration of the array's variable registers. An element of an array of
 structures that an element of another holds, `qs[i].ps[j]`, is copied as
-REQ-LOW-codegen-217 says.
+REQ-LOW-codegen-218 says.
 
 An array of arrays, `rows : ARRAY[1..2] OF Row` where `Row` is
 `ARRAY[1..3] OF DINT`, is laid out as the array it flattens to, as
@@ -2362,9 +2362,9 @@ run of the strings they select, each string the size of its region
 and any other inner array the run of the slots they select. The inner array
 is sized by the descriptor of its type, which the declaration registers.
 An inner array that an element of an array of structures holds,
-`recs[i].m[j]`, is copied as REQ-LOW-codegen-217 says.
+`recs[i].m[j]`, is copied as REQ-LOW-codegen-218 says.
 
-**REQ-LOW-codegen-217** The bytecode backend copies a whole array or
+**REQ-LOW-codegen-218** The bytecode backend copies a whole array or
 structure into or out of one that its layout reaches through more than one
 array, to any depth, with `COPY_REGION`: an inner array of an array of
 arrays that an element of an array of structures holds,

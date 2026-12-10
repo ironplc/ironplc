@@ -2,7 +2,7 @@
 //! reached through more than one array: an inner array of an array of arrays
 //! that an element of an array of structures holds (`recs[i].m[j] := row`),
 //! and an element of an array of structures that an element of another holds
-//! (`qs[i].ps[j] := p`) (REQ-LOW-codegen-217).
+//! (`qs[i].ps[j] := p`) (REQ-LOW-codegen-218).
 //!
 //! The variable whose region holds the outer array holds the inner one too,
 //! so the value is a run of that region at the offset both arrays'
