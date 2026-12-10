@@ -47,3 +47,26 @@ END_PROGRAM
     let scaled = snapshot.read_as::<f64>("scaled");
     assert!((scaled - (2.5 * 4.0)).abs() < 1e-12, "got {scaled}");
 }
+
+#[test]
+fn end_to_end_when_constant_names_expression_constant_then_computes_value() {
+    let source = "
+PROGRAM main
+VAR CONSTANT
+    d2r : LREAL := 4.25/180.0;
+    s : LREAL := d2r/3600.0;
+END_VAR
+VAR
+    arcsec : LREAL := s;
+END_VAR
+END_PROGRAM
+";
+    let options = CompilerOptions {
+        allow_constant_initializer_expressions: true,
+        ..CompilerOptions::default()
+    };
+    let snapshot = Snapshot::run(source, &options);
+
+    let arcsec = snapshot.read_as::<f64>("arcsec");
+    assert!((arcsec - (4.25 / 180.0 / 3600.0)).abs() < 1e-15, "got {arcsec}");
+}
