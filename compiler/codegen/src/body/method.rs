@@ -28,6 +28,7 @@ use super::call_args::{emit_passed, passes};
 use super::place::variable_name;
 use crate::compile::{CompileContext, ParamPassing, StringVarInfo};
 use crate::emit::Emitter;
+use crate::held_instances::reached;
 
 /// A call of a method, as this backend's layout knows it: the receiver's
 /// instance, and the method.
@@ -64,7 +65,8 @@ impl MethodSite {
 }
 
 /// The call of the method `pou` with `args`, whose first is a `Ref` to the
-/// receiver: an instance this backend reaches as a variable, of the block whose
+/// receiver: an instance this backend reaches as a variable, or one that a
+/// field of the block whose body it compiles holds, of the block whose
 /// method `pou` is or of a block that extends it. `None` when `pou` is no
 /// method, or this backend does not reach the receiver or the method.
 pub(super) fn method_site(
@@ -78,7 +80,7 @@ pub(super) fn method_site(
     let Some(Arg::Ref(receiver)) = args.first() else {
         return None;
     };
-    let instance = ctx.fb_instance(&variable_name(lowering, ctx, receiver)?)?;
+    let instance = reached(ctx, &variable_name(lowering, ctx, receiver)?)?;
     // The lowered call passes an instance of a block that extends the
     // method's (REQ-LOW-ir-176). This backend's layout of a derived block
     // holds none of the fields it inherits, so the method runs on it only
