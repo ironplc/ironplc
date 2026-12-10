@@ -9,8 +9,7 @@
 //! recorded with the interface (see [`TypeEnvironment::record_interface`]).
 
 use ironplc_dsl::common::{
-    EdgeDirection, EdgeVarDecl, FunctionReturnType, MethodDeclaration, MethodPrototype, VarDecl,
-    VariableType,
+    EdgeDirection, FunctionReturnType, MethodDeclaration, MethodPrototype, VarDecl, VariableType,
 };
 use ironplc_dsl::core::Id;
 use ironplc_dsl::type_id::TypeId;
@@ -26,12 +25,9 @@ pub(crate) struct MethodSignature {
     /// What a call of the method returns.
     pub(crate) result: MethodResult,
     /// The method's `VAR_INPUT`, `VAR_OUTPUT` and `VAR_IN_OUT` variables, in
-    /// the order it declares them.
+    /// the order it declares them, its `R_EDGE` and `F_EDGE` inputs among
+    /// them.
     pub(crate) parameters: Vec<MethodParameter>,
-    /// The method's `R_EDGE` and `F_EDGE` inputs, in the order it declares
-    /// them. They are `BOOL` inputs, declared apart from the other variables,
-    /// so their order among the other inputs is not known.
-    pub(crate) edge_inputs: Vec<(Id, EdgeDirection)>,
 }
 
 /// What a call of a method returns.
@@ -54,6 +50,9 @@ pub(crate) struct MethodParameter {
     /// The id of the type the variable is declared with; `None` when it did
     /// not resolve, which a rule reports.
     pub(crate) type_id: Option<TypeId>,
+    /// The edge an `R_EDGE` or `F_EDGE` input detects; `None` for any other
+    /// parameter.
+    pub(crate) edge: Option<EdgeDirection>,
 }
 
 impl MethodSignature {
@@ -84,12 +83,7 @@ impl TypeEnvironment {
     /// stated length enters a sized string type, as
     /// [`Self::result_type_id`] does for any result.
     pub(crate) fn method_signature(&mut self, method: &MethodDeclaration) -> MethodSignature {
-        self.signature(
-            &method.name,
-            method.return_type.as_ref(),
-            &method.variables,
-            &method.edge_variables,
-        )
+        self.signature(&method.name, method.return_type.as_ref(), &method.variables)
     }
 
     /// The signature of the method prototype `prototype` an interface
@@ -100,13 +94,12 @@ impl TypeEnvironment {
             &prototype.name,
             prototype.return_type.as_ref(),
             &prototype.variables,
-            &prototype.edge_variables,
         )
     }
 
     /// Whether the signatures `a` and `b` are the same: the same result
-    /// type, the same parameters (names, sections and types, in order) and
-    /// the same edge inputs. Types are compared by
+    /// type and the same parameters (names, sections, types and edges, in
+    /// order). Types are compared by
     /// [`Self::same_type_if_resolved`], and locals are not part of a
     /// signature.
     pub(crate) fn same_signature(&self, a: &MethodSignature, b: &MethodSignature) -> bool {
@@ -120,19 +113,18 @@ impl TypeEnvironment {
             && a.parameters.iter().zip(&b.parameters).all(|(a, b)| {
                 a.name == b.name
                     && a.section == b.section
+                    && a.edge == b.edge
                     && self.same_type_if_resolved(a.type_id, b.type_id)
             })
-            && a.edge_inputs == b.edge_inputs
     }
 
     /// The signature of the method or method prototype `name` with the
-    /// return type, variables and edge inputs given.
+    /// return type and variables given.
     fn signature(
         &mut self,
         name: &Id,
         return_type: Option<&FunctionReturnType>,
         variables: &[VarDecl],
-        edge_variables: &[EdgeVarDecl],
     ) -> MethodSignature {
         let result = match return_type {
             Some(return_type) => MethodResult::Value(self.result_type_id(return_type)),
@@ -151,18 +143,14 @@ impl TypeEnvironment {
                     name: decl.identifier.symbolic_id()?.clone(),
                     section: decl.var_type.clone(),
                     type_id: decl.type_id,
+                    edge: decl.edge,
                 })
             })
-            .collect();
-        let edge_inputs = edge_variables
-            .iter()
-            .map(|edge| (edge.identifier.clone(), edge.direction.clone()))
             .collect();
         MethodSignature {
             name: name.clone(),
             result,
             parameters,
-            edge_inputs,
         }
     }
 
@@ -313,6 +301,7 @@ END_FUNCTION_BLOCK";
             name: Id::from(name),
             section,
             type_id: Some(id(types, type_name)),
+            edge: None,
         };
 
         assert_eq!(MethodResult::None, put.result);
@@ -348,7 +337,7 @@ END_FUNCTION_BLOCK";
     }
 
     #[test]
-    fn method_signature_when_edge_input_then_recorded_apart() {
+    fn method_signature_when_edge_input_then_parameter_with_its_edge() {
         let context = resolve(METHODS);
         let types = context.types();
         let (_, run) = types
@@ -356,8 +345,13 @@ END_FUNCTION_BLOCK";
             .unwrap();
 
         assert_eq!(
-            vec![(Id::from("go"), EdgeDirection::Rising)],
-            run.edge_inputs
+            vec![MethodParameter {
+                name: Id::from("go"),
+                section: VariableType::Input,
+                type_id: Some(id(types, "BOOL")),
+                edge: Some(EdgeDirection::Rising),
+            }],
+            run.parameters
         );
     }
 
@@ -379,6 +373,7 @@ END_FUNCTION_BLOCK",
                 name: Id::from("x"),
                 section: VariableType::Input,
                 type_id: None,
+                edge: None,
             }],
             m.parameters
         );

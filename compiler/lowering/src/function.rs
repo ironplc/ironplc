@@ -133,15 +133,12 @@ impl<'v, 'a> UserCall<'v, 'a> {
 /// `VAR_IN_OUT` or a `VAR_OUTPUT`, and for any other body.
 fn body_parameters(body: Body<'_>) -> Option<Vec<(&Id, Section)>> {
     match body {
-        Body::Function(function) if function.edge_variables.is_empty() => {
-            parameters(&function.variables)
-        }
-        Body::Method { method, .. }
-            if method.edge_variables.is_empty() && method.implicit_variables.is_empty() =>
-        {
+        // A function or method declares no edge input (P4092).
+        Body::Function(function) => parameters(&function.variables),
+        Body::Method { method, .. } if method.implicit_variables.is_empty() => {
             parameters(&method.variables)
         }
-        Body::Function(_) | Body::Method { .. } | Body::Program(_) | Body::FunctionBlock(_) => None,
+        Body::Method { .. } | Body::Program(_) | Body::FunctionBlock(_) => None,
     }
 }
 

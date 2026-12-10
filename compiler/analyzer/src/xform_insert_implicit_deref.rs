@@ -143,9 +143,6 @@ impl Fold<Diagnostic> for ImplicitDeref {
                 self.reference_to_vars.remove(id);
             }
         }
-        for edge in &node.edge_variables {
-            self.reference_to_vars.remove(&edge.identifier);
-        }
         self.collect_reference_to_vars(&declared);
         let result = node.recurse_fold(self);
         self.reference_to_vars = outer;

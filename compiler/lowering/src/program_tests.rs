@@ -9,7 +9,7 @@ use ironplc_ir::lowered::{
     Section, StandardFunctionBlock, StmtKind,
 };
 
-use crate::test_support::{lower_whole, lower_whole_with, options};
+use crate::test_support::{declared, lower_whole, lower_whole_with, options, pou};
 use crate::PartialProgram;
 
 /// One task running the instance `inst` of the program `main`.
@@ -40,14 +40,6 @@ fn unsupported_at(program: PartialProgram, source: &str) -> Vec<String> {
             source[at.start..at.end].to_string()
         })
         .collect()
-}
-
-/// The POU named `name`.
-fn pou(program: &PartialProgram, name: &str) -> PouId {
-    let pous = program.pous();
-    pous.ids()
-        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == name))
-        .unwrap_or_else(|| panic!("no POU {name}"))
 }
 
 /// REQ-LOW-lowering-001, REQ-LOW-lowering-193: a program, a function, a
@@ -478,32 +470,6 @@ END_PROGRAM
     );
     assert!(whole.parts(ton).is_none());
     assert!(whole.parts(user).is_some());
-}
-
-/// What each declaration of the body of the POU `name` declares, by kind
-/// and name.
-fn declared(program: &PartialProgram, name: &str) -> Vec<String> {
-    let pou = pou(program, name);
-    let variable = |var| program.variables().get(var).unwrap().name().to_string();
-    let instance = program.parts(pou).unwrap().instance;
-    let fields = instance.map(|this| {
-        let ty = program.variables().get(this).unwrap().ty();
-        let (instance_type, _) = program.types().reference(ty).unwrap();
-        program.types().fields(instance_type).unwrap().to_vec()
-    });
-    program
-        .declarations(pou)
-        .unwrap()
-        .iter()
-        .map(|declaration| match declaration {
-            Declaration::Field(field) => {
-                let fields = fields.as_ref().unwrap();
-                format!("field {}", fields[field.index() as usize].name)
-            }
-            Declaration::Variable(var) => format!("variable {}", variable(*var)),
-            Declaration::External(var) => format!("external {}", variable(*var)),
-        })
-        .collect()
 }
 
 /// REQ-LOW-lowering-197: each body's declarations are in the order it

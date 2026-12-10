@@ -21,6 +21,7 @@ mod dialect_flags;
 mod direct_address;
 mod dotted_enum_value;
 mod duration;
+mod edge_inputs;
 mod enum_value_expressions;
 mod enums;
 mod expression_spans;

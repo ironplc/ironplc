@@ -186,8 +186,9 @@ pub(crate) fn instance_type(types: &TypeTable, pou: PouId) -> Option<TypeId> {
 }
 
 /// The fields of the function block `pou` that its copy slots hold, each
-/// with its index: its own inputs, then its outputs, then its locals, each
-/// in declaration order.
+/// with its index: its own inputs, then its outputs, then its locals, then
+/// the fields lowering synthesized for it, such as the trigger of an edge
+/// input, each in declaration order.
 pub(super) fn copy_slots(lowering: &Program, pou: PouId) -> Option<Vec<(FieldIdx, &Field)>> {
     let types = lowering.types();
     let fields = types.fields(instance_type(types, pou)?)?;
@@ -199,7 +200,12 @@ pub(super) fn copy_slots(lowering: &Program, pou: PouId) -> Option<Vec<(FieldIdx
         }
     }
     let mut slots = Vec::with_capacity(own.len());
-    for section in [Section::Input, Section::Output, Section::Local] {
+    for section in [
+        Section::Input,
+        Section::Output,
+        Section::Local,
+        Section::Internal,
+    ] {
         slots.extend(
             own.iter()
                 .filter(|(_, field)| field.section == Some(section)),

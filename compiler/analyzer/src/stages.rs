@@ -24,11 +24,11 @@ use crate::{
     rule_case_label_type, rule_case_radix_label, rule_case_selector_type,
     rule_comparison_operand_type, rule_condition_type, rule_constant_not_written,
     rule_constant_range, rule_decl_struct_element_unique_names, rule_dotted_enum_value_allowed,
-    rule_edge_input_owner, rule_enum_base_type_allowed, rule_enum_explicit_value_allowed,
-    rule_enumeration_values_unique, rule_extends_base_declared, rule_extends_field_duplicated,
-    rule_for_control_type, rule_for_step_nonzero, rule_function_block_call_unsupported,
-    rule_function_block_invocation, rule_function_call_declared,
-    rule_function_call_in_out_argument, rule_function_call_type_check,
+    rule_edge_input_owner, rule_edge_input_type, rule_enum_base_type_allowed,
+    rule_enum_explicit_value_allowed, rule_enumeration_values_unique, rule_extends_base_declared,
+    rule_extends_field_duplicated, rule_for_control_type, rule_for_step_nonzero,
+    rule_function_block_call_unsupported, rule_function_block_invocation,
+    rule_function_call_declared, rule_function_call_in_out_argument, rule_function_call_type_check,
     rule_function_inputs_common_type, rule_initializer_field_declared, rule_interface_conformance,
     rule_interface_conversion, rule_keyword_name_allowed, rule_loop_control_inside_loop,
     rule_member_qualifier_allowed, rule_member_qualifier_invalid, rule_method_call_declared,
@@ -480,6 +480,7 @@ pub(crate) fn semantic(
         rule_pou_hierarchy::apply,
         rule_pou_member_allowed::apply,
         rule_edge_input_owner::apply,
+        rule_edge_input_type::apply,
         rule_persistent_var_owner::apply,
         rule_bit_and_partial_access_range::apply,
         rule_array_index_range::apply,
@@ -518,5 +519,7 @@ pub(crate) fn semantic(
     Ok(())
 }
 
+#[cfg(test)]
+mod edge_input_tests;
 #[cfg(test)]
 mod tests;

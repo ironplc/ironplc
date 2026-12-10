@@ -142,8 +142,6 @@ pub enum SymbolKind {
     Constant,
     /// Structure element
     StructureElement,
-    /// Edge variable (rising/falling edge)
-    EdgeVariable,
     /// The implicit result variable of a function, or of a method that
     /// declares a return type: the declaration's own name, assigned by its
     /// body (`F := ...` inside `FUNCTION F`). A declared variable of the
@@ -354,7 +352,6 @@ fn is_variable(kind: &SymbolKind) -> bool {
             | SymbolKind::Parameter
             | SymbolKind::OutputParameter
             | SymbolKind::InOutParameter
-            | SymbolKind::EdgeVariable
             | SymbolKind::Constant
     )
 }

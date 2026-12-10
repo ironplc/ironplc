@@ -85,6 +85,13 @@ pub(crate) struct Instance {
     scope: ScopeKind,
 }
 
+impl Instance {
+    /// The scope that declares the instance's fields.
+    pub(crate) fn scope(&self) -> &ScopeKind {
+        &self.scope
+    }
+}
+
 impl<'e> BodyFrame<'e> {
     /// This frame inside the loop `scope`.
     pub(crate) fn in_loop<'i>(&self, scope: &'i LoopScope) -> BodyFrame<'i>
@@ -249,7 +256,8 @@ impl<'a> Lowering<'a> {
     /// `VAR_TEMP`, a `VAR_EXTERNAL`, a global variable or an access path,
     /// which a PLCopen program declares in its interface and statements
     /// reach in global scope, and a located variable with no name, which no
-    /// statement names (REQ-LOW-lowering-170).
+    /// statement names (REQ-LOW-lowering-170); then the trigger of each of
+    /// its edge inputs (REQ-LOW-lowering-219).
     fn instance_fields(&mut self, variables: &[VarDecl]) -> Lowered<Vec<Field>> {
         let mut fields = Vec::new();
         for decl in variables {
@@ -287,6 +295,15 @@ impl<'a> Lowering<'a> {
                 decl.qualifier == DeclarationQualifier::Constant,
             ));
         }
+        let edges = variables.iter().filter_map(|decl| {
+            let edge = decl.edge?;
+            Some((
+                decl.identifier.symbolic_id()?,
+                edge,
+                retention(&decl.qualifier),
+            ))
+        });
+        fields.extend(self.trigger_fields(edges)?);
         Ok(fields)
     }
 

@@ -580,7 +580,6 @@ fn function_block_decl(name: &str) -> ironplc_dsl::common::FunctionBlockDeclarat
     ironplc_dsl::common::FunctionBlockDeclaration {
         name: TypeName::from(name),
         variables: vec![],
-        edge_variables: vec![],
         body: ironplc_dsl::common::FunctionBlockBodyKind::empty(),
         span: ironplc_dsl::core::SourceSpan::default(),
         oop: None,
@@ -597,7 +596,6 @@ fn method_decl(name: &str) -> ironplc_dsl::common::MethodDeclaration {
         return_type: None,
         implicit_variables: vec![],
         variables: vec![],
-        edge_variables: vec![],
         body: vec![],
         span: ironplc_dsl::core::SourceSpan::default(),
         result: Default::default(),
@@ -773,13 +771,11 @@ fn scope_tracker_when_property_accessors_entered_then_get_and_set_scopes_differ(
         &property_type,
         vec![],
         vec![],
-        vec![],
         ironplc_dsl::core::SourceSpan::default(),
     );
     let set = PropertyDeclaration::set_accessor(
         &name,
         &property_type,
-        vec![],
         vec![],
         vec![],
         ironplc_dsl::core::SourceSpan::default(),
