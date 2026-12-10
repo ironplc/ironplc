@@ -235,7 +235,8 @@ impl<'a> Lowering<'a> {
     }
 
     /// Lowers `stmt`, a top-level statement of `body`, with every statement
-    /// and expression inside it, to the statements it runs.
+    /// and expression inside it, to the statements it runs, keeping the
+    /// temporaries it declares as `lower_body` does.
     #[cfg(test)]
     pub(crate) fn lower_statement(
         &mut self,
@@ -243,6 +244,7 @@ impl<'a> Lowering<'a> {
         stmt: &ironplc_dsl::textual::StmtKind,
     ) -> Lowered<Vec<ironplc_ir::lowered::Stmt>> {
         let frame = self.frame(body)?;
+        self.kept.get_or_insert_with(Vec::new);
         self.statement(&frame, stmt)
     }
 

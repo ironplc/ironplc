@@ -6,7 +6,7 @@ use ironplc_container::policy::{BcdInvalidDigit, BcdOverflow, FTrigFirstCall};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_ir::lowered::{
     Callee, Declaration, DigitOverflow, ExprKind, FirstCall, Intrinsic, InvalidDigit, Owner, PouId,
-    Section, StandardFunctionBlock, StmtKind,
+    Section, StandardFunctionBlock, StmtKind, TypeKind,
 };
 
 use crate::test_support::{lower_whole, lower_whole_with, options};
@@ -694,4 +694,50 @@ END_PROGRAM
     // A body with no input kept declares only its own.
     let main = pou(&program, "main");
     assert_eq!(program.declarations(main).unwrap().len(), 1);
+}
+
+/// REQ-LOW-lowering-219, REQ-LOW-lowering-204: the temporaries a selection
+/// of strings stores its selector and an input with a call in are
+/// `VAR_TEMP`s of its body, in order, after the body's own, and not
+/// declared by the source.
+#[test]
+fn declarations_when_selection_stores_inputs_then_temporaries_declared_last() {
+    let program = whole(
+        "
+FUNCTION h : STRING
+  VAR_INPUT x : DINT; END_VAR
+  h := 'h';
+END_FUNCTION
+FUNCTION F : STRING
+  VAR_INPUT k : DINT; END_VAR
+  F := MUX(k, 'a', h(1));
+END_FUNCTION
+PROGRAM main
+  VAR s : STRING; END_VAR
+  s := F(1);
+END_PROGRAM
+",
+    );
+    let f = pou(&program, "F");
+    let declarations = program.declarations(f).unwrap();
+    let [Declaration::Variable(k), Declaration::Variable(selector), Declaration::Variable(input)] =
+        declarations
+    else {
+        panic!("F declares {declarations:?}");
+    };
+    assert!(program.is_declared(*k));
+    let variables = program.variables();
+    for kept in [selector, input] {
+        assert!(!program.is_declared(*kept));
+        assert_eq!(variables.get(*kept).unwrap().section(), Section::Temporary);
+    }
+    assert_eq!(
+        variables.get(*selector).unwrap().ty(),
+        variables.get(*k).unwrap().ty()
+    );
+    let input_type = variables.get(*input).unwrap().ty();
+    assert!(matches!(
+        program.types().kind(input_type),
+        Some(TypeKind::String(_))
+    ));
 }
