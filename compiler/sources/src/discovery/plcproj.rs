@@ -14,6 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::declared_path::resolve_declared_path;
 use super::{DiscoveredProject, NamedProject, ProjectType};
 use crate::libraries::{LibraryName, LibraryReference};
 use ironplc_dsl::core::FileId;
@@ -182,10 +183,8 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
     for node in doc.descendants() {
         if node.is_element() && node.tag_name().name() == "Compile" {
             if let Some(include) = node.attribute("Include") {
-                // Resolve relative to the .plcproj directory, normalizing
-                // Windows-style backslash separators
-                let normalized = include.replace('\\', "/");
-                let resolved = root_dir.join(&normalized);
+                // Resolve relative to the .plcproj directory.
+                let resolved = resolve_declared_path(root_dir, include);
 
                 if !resolved.is_file() {
                     errors.push(Diagnostic::problem(
