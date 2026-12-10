@@ -32,6 +32,7 @@ mod compile_arith;
 mod compile_array;
 mod compile_array_struct;
 mod compile_call;
+mod compile_element_region;
 mod compile_enum;
 mod compile_expr;
 mod compile_fb_call;

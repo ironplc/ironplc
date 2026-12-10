@@ -17,23 +17,17 @@
 //! by the descriptor the structure's declaration registers for the field
 //! (REQ-LOW-codegen-204).
 //!
-//! An element of an array of structures, `ps[i]`, and a structure or array
-//! field of one, `ps[i].tl`, is a region the same way, at the position its
-//! subscripts give: its offset is computed from the flat index of the
-//! subscripts, which is first checked to lie in the array, as an `Index` is
-//! checked (REQ-LOW-codegen-099), and a copy into it goes through the scratch
-//! slot of the array's variable (REQ-LOW-codegen-205). An element of an array
-//! that an element of another holds, `qs[i].ps[j]`, is not supported yet.
-//!
-//! An inner array of an array of arrays, `rows[i]`, is a region the same
-//! way: the array is laid out as the array it flattens to (ADR-0023), so the
-//! inner array is the run of elements its outer subscripts select, at the
-//! flat index of those subscripts, checked first. It is reached through the
-//! scratch slot of the array's variable, or of the structure that holds the
-//! array as a field, and sized by the descriptor the declaration registers
-//! for the inner array type (REQ-LOW-codegen-216). An inner array of STRING,
-//! and one of an array of arrays that an element of an array of structures
-//! holds, `recs[i].m[j]`, are not supported yet.
+//! An element of an array of structures, `ps[i]`, a structure or array field
+//! of one, `ps[i].tl`, and an inner array of an array of arrays, `rows[i]`,
+//! are regions the same way, at the position the subscripts give, and so is
+//! any of them reached through another, `recs[i].m[j]` and `qs[i].ps[j]`:
+//! the layout keeps each in the region of the variable that holds the
+//! outermost array (`compile_element_region.rs`). Its offset is computed
+//! from the subscripts of each array, each first checked to lie in its
+//! array, as an `Index` is checked (REQ-LOW-codegen-099), and a copy into it
+//! goes through the scratch slot of that variable (REQ-LOW-codegen-205,
+//! REQ-LOW-codegen-216, REQ-LOW-codegen-218). An inner array of STRING is
+//! the run of the strings its subscripts select.
 //!
 //! A `Copy` to what a reference variable refers to, `p^ := z`, copies `z`
 //! into it with `COPY_REGION_DEREF`, through the reference, sized by the
@@ -66,8 +60,7 @@ use super::place::{
 use super::{stored, subscripts_can_emit};
 use crate::access::Named;
 use crate::compile::{CompileContext, DEFAULT_OP_TYPE};
-use crate::compile_array::emit_flat_index;
-use crate::compile_array_struct::ElementRegion;
+use crate::compile_element_region::ElementRegion;
 use crate::compile_expr::emit_load_var;
 use crate::emit::Emitter;
 
@@ -91,10 +84,9 @@ enum Start<'l> {
         byte_offset: i32,
         scratch: VarIndex,
     },
-    /// At the position the subscripts of an element of an array of
-    /// structures give, in the element or a field of it. A copy into it
-    /// stores its offset in the scratch slot of the array's variable, as for
-    /// a field.
+    /// At the position the subscripts of one or more arrays give, in the
+    /// region of the variable that holds them. A copy into it stores its
+    /// offset in the scratch slot of that variable, as for a field.
     Element(ElementRegion<LoweredSubscript<'l>>),
 }
 
@@ -120,7 +112,7 @@ impl Region<'_> {
                 emitter.emit_load_const_i32(offset);
                 emitter.emit_add_i32();
             }
-            Start::Element(element) => emit_element_offset(emitter, ctx, element)?,
+            Start::Element(element) => element.emit_offset(emitter, ctx)?,
         }
         Ok(())
     }
@@ -150,49 +142,6 @@ impl Region<'_> {
         emitter.emit_copy_region(slot, self.desc_index, src_desc);
         Ok(())
     }
-}
-
-/// Pushes the data offset of `element`, an element of an array of structures
-/// or a field of one, in 64-bit arithmetic, as an element's flat index is
-/// computed: the slot the element starts at, from the start of the array,
-/// which is first checked to lie in the array, as a byte offset, plus the
-/// data offset of the array's variable and the offset of element 0's copy of
-/// the value in it.
-///
-/// `COPY_REGION` keeps the copy inside the data region but not inside the
-/// array, so the slot is checked with `LOAD_ARRAY`, whose value is dropped:
-/// `LOAD_ARRAY` traps `ArrayIndexOutOfBounds` for a slot outside the
-/// descriptor that sizes the whole array, which an element in it never
-/// starts outside. That is the check on the element's flat position that an
-/// `Index` makes (REQ-LOW-codegen-099). The slot it loads is no further from
-/// the start of the variable's region than the array is long, so it is in
-/// the region.
-fn emit_element_offset(
-    emitter: &mut Emitter,
-    ctx: &mut CompileContext,
-    element: &ElementRegion<LoweredSubscript<'_>>,
-) -> Result<(), Diagnostic> {
-    emit_flat_index(
-        emitter,
-        ctx,
-        &element.subscripts,
-        &element.dimensions,
-        &element.span,
-    )?;
-    emitter.emit_dup();
-    emitter.emit_load_array(element.var_index, element.array_desc);
-    emitter.emit_pop();
-    let slot_bytes = ctx.add_i64_constant(8);
-    emitter.emit_load_const_i64(slot_bytes);
-    emitter.emit_mul_i64();
-    emitter.emit_load_var_i64(element.var_index);
-    emitter.emit_add_i64();
-    if element.slot_offset != 0 {
-        let offset = ctx.add_i64_constant(i64::from(element.slot_offset) * 8);
-        emitter.emit_load_const_i64(offset);
-        emitter.emit_add_i64();
-    }
-    Ok(())
 }
 
 /// The aggregate the reference in `ref_slot` refers to, and the descriptor
@@ -346,9 +295,9 @@ pub(super) fn has_region(lowering: &Program, ctx: &CompileContext, place: &Lower
 /// The data region of `place`, when it is a whole variable or a field of the
 /// current instance that this backend keeps as a structure, an array, or an
 /// array of structures; a structure or array field of such a structure; or
-/// an element of such an array of structures, or a structure or array field
-/// of one. A `REF_TO ARRAY` parameter's slot holds a variable index, not a
-/// region, so it has none.
+/// a structure or array such a variable holds at a position subscripts give.
+/// A `REF_TO ARRAY` parameter's slot holds a variable index, not a region,
+/// so it has none.
 fn region<'l>(
     lowering: &'l Program,
     ctx: &CompileContext,
@@ -409,14 +358,13 @@ fn field_region<'l>(
     })
 }
 
-/// The data region of `place`, when it is an element of an array of
-/// structures this backend keeps as a variable or as a field of a structure
-/// it keeps as a region, or a structure or array field of such an element,
-/// to any depth of structure fields: `ps[i]`, `ps[i].tl` and `r.ps[i]`. An
-/// element of an array of structures is a run of the array's slots, at the
-/// position its subscripts give, sized by the descriptor the declaration of
-/// the array's variable registers for its type. A place with a subscript
-/// this backend does not emit has none.
+/// The data region of `place`, when it is a structure or array that this
+/// backend keeps in the region of a structure, an array of structures or an
+/// array of arrays, at a position the subscripts of one or more arrays give:
+/// `ps[i]`, `ps[i].tl`, `r.ps[i]`, `rows[i]` and `recs[i].m[j]`. It is a run
+/// of that region, sized by the descriptor the variable's declaration
+/// registers for its type. A place with a subscript this backend does not
+/// emit has none.
 fn element_region<'l>(
     lowering: &'l Program,
     ctx: &CompileContext,
