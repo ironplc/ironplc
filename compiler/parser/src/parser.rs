@@ -1512,6 +1512,7 @@ parser! {
         block: next_block_id(),
         type_id: None,
         reset_on_call: false,
+        edge: None,
       }
     }
     // We use the same type as in other places for VarInit, but the external always omits the initializer
@@ -1550,6 +1551,7 @@ parser! {
         block: next_block_id(),
         type_id: None,
         reset_on_call: false,
+        edge: None,
       }
     }
     rule global_var_name() -> Id = i:identifier() { i }
@@ -1586,6 +1588,7 @@ parser! {
           block: next_block_id(),
           type_id: None,
           reset_on_call: false,
+          edge: None,
         }
       }).collect()
      }
