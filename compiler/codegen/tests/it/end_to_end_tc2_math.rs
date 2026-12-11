@@ -259,8 +259,5 @@ END_VAR
     result := FLOOR(r);
 END_PROGRAM
 ";
-    assert_eq!(
-        run_with_tc2_math(source).read_as::<f64>("result"),
-        -3.0
-    );
+    assert_eq!(run_with_tc2_math(source).read_as::<f64>("result"), -3.0);
 }
