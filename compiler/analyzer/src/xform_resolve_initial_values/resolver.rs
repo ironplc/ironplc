@@ -335,9 +335,17 @@ impl<'a> Resolver<'a> {
 
     /// The value of an instance of the function block `id` that nothing
     /// initializes: each of its inputs, outputs and internal variables at the
-    /// value the block declares for it.
+    /// value the block that declares it declares for it, those it inherits
+    /// through `EXTENDS` first, from the root of its chain down, as
+    /// [`TypeEnvironment::instance_fields`] lists them.
     fn block_default(&mut self, id: TypeId) -> Option<Value> {
-        let variables = self.declarations.blocks.get(&id)?.clone();
+        let own = self.declarations.blocks.get(&id)?.clone();
+        let chain: Vec<TypeId> = self.types.inheritance_chain(id).skip(1).collect();
+        let mut variables = Vec::new();
+        for ancestor in chain.into_iter().rev() {
+            variables.extend(self.declarations.blocks.get(&ancestor)?.iter().cloned());
+        }
+        variables.extend(own);
         let mut fields = Vec::new();
         for variable in instance_variables(&variables) {
             fields.push(Field {
@@ -666,15 +674,15 @@ impl<'a> Resolver<'a> {
 
     /// The names of the fields of the structure or function block `place`
     /// that hold a value, in order: the fields a structure's type lists, and
-    /// those the type environment records for a block, which its type does
-    /// not list, but for a `VAR_IN_OUT`, which names another variable.
+    /// those an instance of a block has, inherited ones first, which its type
+    /// does not list, but for a `VAR_IN_OUT`, which names another variable.
     fn field_names(&self, place: &Place) -> Option<Vec<Id>> {
         let names = match place.representation.structure_fields() {
             Some(fields) => fields.iter().map(|field| field.name.clone()).collect(),
             None => self
                 .types
-                .block_fields(place.id?)?
-                .iter()
+                .instance_fields(place.id?)?
+                .into_iter()
                 .filter(|field| field.var_type != FunctionBlockVarType::InOut)
                 .map(|field| field.name.clone())
                 .collect(),

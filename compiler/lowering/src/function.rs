@@ -47,9 +47,7 @@
 //! Not lowered yet: a `VAR_IN_OUT` that is a string, a string or structure
 //! result of a method, an in-out or an output that is an aggregate, a result
 //! that is an array (REQ-LOW-lowering-079), a call with `EN` or `ENO` (REQ-LOW-lowering-160),
-//! a call through `THIS^` or `SUPER^`, and a call of a method its receiver's
-//! block inherits from a block whose type it does not extend in the lowered
-//! program (REQ-LOW-lowering-177).
+//! and a call through `THIS^` or `SUPER^`.
 
 use ironplc_analyzer::symbol_environment::Resolution;
 use ironplc_dsl::common::{

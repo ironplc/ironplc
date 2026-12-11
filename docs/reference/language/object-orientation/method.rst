@@ -157,11 +157,9 @@ checked, but cannot be called yet.
 A call to a method the instance's type inherits through
 :doc:`EXTENDS <extends>` from a type that declares variables passes
 analysis but reports :doc:`P9999 </reference/compiler/problems/P9999>`
-when compiled. Code generation does not yet give a derived type storage for
-the variables it inherits, so there is nothing for the inherited body to run
-against. A method inherited from a type without variables runs. Declare the
-method on the type being called, or call it on an instance of the type that
-declares it, until inherited storage is compiled.
+when compiled. A method inherited from a type without variables runs.
+Declare the method on the type being called, or call it on an instance of the
+type that declares it, until such calls are compiled.
 
 See Also
 --------
