@@ -57,11 +57,12 @@ use ironplc_parser::options::CompilerOptions;
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     run_rule(
         RuleFunctionCallDeclared {
             context,
+            options,
             blocks: FunctionBlocks::from_library(lib, context.types()),
             enclosing: None,
             diagnostics: vec![],
@@ -80,6 +81,8 @@ enum EnclosingPou {
 
 struct RuleFunctionCallDeclared<'a> {
     context: &'a SemanticContext,
+    /// Which call forms bind.
+    options: &'a CompilerOptions,
     blocks: FunctionBlocks<'a>,
     enclosing: Option<EnclosingPou>,
     diagnostics: Vec<Diagnostic>,
@@ -119,7 +122,7 @@ impl RuleFunctionCallDeclared<'_> {
             .filter(|arg| arg.input_expr().is_some())
             .count();
         let parameters = CallParameters::of_function(signature, inputs);
-        let Ok(binding) = bind(&parameters, &node.param_assignment) else {
+        let Ok(binding) = bind(&parameters, &node.param_assignment, self.options) else {
             return;
         };
         let missing = binding
@@ -151,7 +154,7 @@ impl RuleFunctionCallDeclared<'_> {
     ) -> bool {
         let inputs = node.inputs().count();
         let parameters = CallParameters::of_function(signature, inputs);
-        if bind(&parameters, &node.param_assignment).is_err() {
+        if bind(&parameters, &node.param_assignment, self.options).is_err() {
             return false;
         }
         for arg in &node.param_assignment {

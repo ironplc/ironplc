@@ -374,6 +374,7 @@ pub fn resolve_types(
         &symbol_environment,
         &type_environment,
         &function_environment,
+        options,
     );
     library = bound;
     diagnostics.extend(binding_diagnostics);
