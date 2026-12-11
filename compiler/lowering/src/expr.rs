@@ -72,6 +72,18 @@ impl Lowering<'_> {
                     let value = self.expr(frame, &unary.term)?;
                     Ok(Expr::unary(UnaryOp::Neg, value, span)?)
                 }
+                // Unary plus is the operand unchanged, for the operands
+                // negation takes (the analyzer rejects any other).
+                AstUnaryOp::Pos => {
+                    let signed = matches!(
+                        self.typed(expr)?.class,
+                        Class::Integer | Class::Real | Class::Temporal(TemporalKind::Time)
+                    );
+                    if !signed {
+                        return Err(Unlowered::NotYet);
+                    }
+                    self.expr(frame, &unary.term)
+                }
                 AstUnaryOp::Not => self.not(frame, expr, &unary.term),
             },
             AstExprKind::Compare(compare) => {
