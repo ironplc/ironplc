@@ -114,7 +114,8 @@ struct FileArgs {
     #[arg(long)]
     allow_top_level_var_global: bool,
 
-    /// Allow constant references in type parameters (e.g., STRING[MY_CONST]).
+    /// Allow constant references in type parameters (e.g., STRING[MY_CONST])
+    /// and constant expressions as array bounds (e.g., ARRAY[0..N - 1]).
     /// This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_constant_type_params: bool,

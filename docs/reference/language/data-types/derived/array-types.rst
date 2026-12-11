@@ -177,6 +177,13 @@ array bounds. IronPLC supports this with the ``--allow-constant-type-params``
 flag. The constant must be declared in a
 ``VAR_GLOBAL CONSTANT`` block.
 
+With the same flag, a bound may also be a constant expression, such as
+``ARRAY[0..ARRAY_SIZE - 1] OF INT``. The expression may use integer
+literals, integer constants, the operators ``+``, ``-``, ``*``, ``/``,
+``MOD`` and ``**``, unary minus and parentheses. An expression that does not
+reduce to an integer constant is error
+:doc:`P4110 </reference/compiler/problems/P4110>`.
+
 .. playground::
 
    VAR_GLOBAL CONSTANT

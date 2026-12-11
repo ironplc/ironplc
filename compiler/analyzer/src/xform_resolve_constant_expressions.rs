@@ -3,7 +3,8 @@
 //! When a constant identifier is used in place of an integer literal in
 //! positions like STRING lengths or array bounds (e.g., `STRING[MY_CONST]`),
 //! this pass substitutes the constant's value so downstream analysis sees
-//! only concrete integer literals.
+//! only concrete integer literals. An array bound may also be a constant
+//! expression (`ARRAY[0..N - 1]`), which this pass evaluates the same way.
 //!
 //! This is an extension — the IEC 61131-3 standard requires integer
 //! literals in these positions. The `--allow-constant-type-params` flag
@@ -15,8 +16,13 @@ use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Id, Located};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
+use ironplc_dsl::textual::*;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
+
+use crate::constant_folding::{
+    fold_error_to_diagnostic, fold_integer_binary, integer_value, FoldError,
+};
 
 /// Stored information about an integer constant.
 #[derive(Debug, Clone)]
@@ -169,6 +175,61 @@ impl ConstantResolver {
         );
         true
     }
+
+    /// Evaluates an array bound written as a constant expression (`N - 1`).
+    ///
+    /// The operands are integer literals and the integer constants this pass
+    /// collected (with the same POU scoping as a bound that is a bare name);
+    /// the operators are `+`, `-`, `*`, `/`, `MOD`, `**` and unary minus.
+    /// Anything else does not reduce to a constant.
+    fn evaluate_bound(&self, expr: &Expr) -> Result<i128, Diagnostic> {
+        match &expr.kind {
+            ExprKind::Const(ConstantKind::IntegerLiteral(lit)) => Ok(integer_value(lit)),
+            ExprKind::Expression(inner) => self.evaluate_bound(inner),
+            ExprKind::LateBound(late_bound) => self.constant_value(&late_bound.value),
+            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
+                self.constant_value(&named.name)
+            }
+            ExprKind::UnaryOp(unary) if unary.op == UnaryOp::Neg => {
+                let value = self.evaluate_bound(&unary.term)?;
+                value
+                    .checked_neg()
+                    .ok_or_else(|| fold_error_to_diagnostic(FoldError::Overflow, expr.span()))
+            }
+            ExprKind::BinaryOp(binary) => {
+                let left = self.evaluate_bound(&binary.left)?;
+                let right = self.evaluate_bound(&binary.right)?;
+                if binary.op == Operator::Pow && right < 0 {
+                    return Err(not_constant_bound(expr));
+                }
+                fold_integer_binary(&binary.op, left, right)
+                    .map_err(|e| fold_error_to_diagnostic(e, expr.span()))
+            }
+            _ => Err(not_constant_bound(expr)),
+        }
+    }
+
+    /// The value of a collected integer constant, or P4030 for a name that
+    /// is not one.
+    fn constant_value(&self, id: &Id) -> Result<i128, Diagnostic> {
+        match self.constants.get(&id.to_string().to_uppercase()) {
+            Some(info) => Ok(info.value as i128),
+            None => Err(Diagnostic::problem(
+                Problem::UndefinedConstantReference,
+                Label::span(id.span(), format!("Constant '{id}' is not defined")),
+            )),
+        }
+    }
+}
+
+fn not_constant_bound(expr: &Expr) -> Diagnostic {
+    Diagnostic::problem(
+        Problem::ArrayBoundNotConstantExpression,
+        Label::span(
+            expr.span(),
+            "Array bound is not an integer constant expression",
+        ),
+    )
 }
 
 impl<E> Fold<E> for ConstantResolver {
@@ -223,6 +284,37 @@ impl<E> Fold<E> for ConstantResolver {
                     }
                 }
             }
+            SignedIntegerRef::Expression(ref expr) => {
+                if !self.allow_constant_type_params {
+                    self.diagnostics.push(
+                        Diagnostic::problem(
+                            Problem::ConstantTypeParamNotAllowed,
+                            Label::span(expr.span(), "Constant expression used as an array bound"),
+                        )
+                        .with_help(
+                            "Use an integer literal as the array bound, or enable the \
+                             --allow-constant-type-params extension.",
+                        ),
+                    );
+                    return Ok(node);
+                }
+                match self.evaluate_bound(expr) {
+                    Ok(value) => {
+                        let span = expr.span();
+                        Ok(SignedIntegerRef::Literal(SignedInteger {
+                            value: Integer {
+                                value: value.unsigned_abs(),
+                                span,
+                            },
+                            is_neg: value < 0,
+                        }))
+                    }
+                    Err(diagnostic) => {
+                        self.diagnostics.push(diagnostic);
+                        Ok(node)
+                    }
+                }
+            }
         }
     }
 
@@ -259,6 +351,9 @@ impl<E> Fold<E> for ConstantResolver {
         result
     }
 }
+
+#[cfg(test)]
+mod bound_expression_tests;
 
 #[cfg(test)]
 mod tests {

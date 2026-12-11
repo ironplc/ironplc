@@ -1,0 +1,38 @@
+=====
+P4110
+=====
+
+.. problem-summary:: P4110
+
+This error occurs when an array bound written as an expression (enabled by
+``--allow-constant-type-params``) does not reduce to an integer constant.
+A bound expression may use integer literals, integer constants, the
+operators ``+``, ``-``, ``*``, ``/``, ``MOD`` and ``**``, unary minus and
+parentheses.
+
+Example
+-------
+
+The following code will generate error P4110:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       a : ARRAY[0..SQRT(16)] OF INT;
+   END_VAR
+   END_PROGRAM
+
+``SQRT(16)`` is a function call, which is not evaluated at compile time. To
+fix this error, write the bound with literals and constants:
+
+.. code-block::
+
+   PROGRAM main
+   VAR CONSTANT
+       N : INT := 4;
+   END_VAR
+   VAR
+       a : ARRAY[0..N - 1] OF INT;
+   END_VAR
+   END_PROGRAM
