@@ -444,7 +444,7 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_cross_family_widening,
 
-    "Allow implicit conversion between UDINT and DWORD, in both directions, at equal width",
+    "Allow implicit conversion between a bit string and the unsigned integer of its width (WORD<->UINT), in both directions",
     "--allow-cross-family-conversion",
     [Rusty, Codesys, TwinCat],
     allow_cross_family_conversion,
@@ -587,6 +587,11 @@ define_compiler_options! {
     "--allow-program-methods",
     [Rusty, Codesys, TwinCat],
     allow_program_methods,
+
+    "Allow the unary plus operator (+x), which yields its numeric operand unchanged",
+    "--allow-unary-plus",
+    [Codesys, TwinCat],
+    allow_unary_plus,
 
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",

@@ -176,7 +176,7 @@ impl ExprTypeResolver<'_> {
             }
             ExprKind::UnaryOp(op) => {
                 let category = match op.op {
-                    UnaryOp::Neg => GenericTypeName::AnyNum,
+                    UnaryOp::Neg | UnaryOp::Pos => GenericTypeName::AnyNum,
                     UnaryOp::Not => GenericTypeName::AnyBit,
                 };
                 self.narrowed(op.term.expr_type.clone(), &category)

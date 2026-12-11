@@ -214,9 +214,10 @@ struct FileArgs {
     #[arg(long)]
     allow_cross_family_widening: bool,
 
-    /// Allow implicit conversion between UDINT and DWORD, in both directions,
-    /// at equal width. The two share a 32-bit slot, so this converts rather
-    /// than widens. This is an extension.
+    /// Allow implicit conversion between a bit string and the unsigned
+    /// integer of its width (WORD and UINT, DWORD and UDINT, ...), in both
+    /// directions. The two share a slot, so this converts rather than widens.
+    /// This is an extension.
     #[arg(long)]
     allow_cross_family_conversion: bool,
 
@@ -354,6 +355,12 @@ struct FileArgs {
     #[arg(long)]
     allow_program_methods: bool,
 
+    /// Allow the unary plus operator (`+x`), which yields its numeric
+    /// operand unchanged. This is a dialect extension not part of the IEC
+    /// 61131-3 standard.
+    #[arg(long)]
+    allow_unary_plus: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -487,6 +494,7 @@ impl FileArgs {
         options.allow_int_counter_names |= self.allow_int_counter_names;
         options.allow_atan2 |= self.allow_atan2;
         options.allow_program_methods |= self.allow_program_methods;
+        options.allow_unary_plus |= self.allow_unary_plus;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;

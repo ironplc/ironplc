@@ -558,7 +558,7 @@ impl ImplicitConversions<'_> {
             },
             ExprKind::UnaryOp(unary) => match unary.op {
                 UnaryOp::Not => self.condition_type(&unary.term),
-                UnaryOp::Neg => self.own_or_default(condition),
+                UnaryOp::Neg | UnaryOp::Pos => self.own_or_default(condition),
             },
             ExprKind::Expression(inner) => self.condition_type(inner),
             ExprKind::Const(_)
