@@ -43,7 +43,8 @@ Bundled Libraries
        ``FRAC``)
      - Reference
    * - :doc:`Tc2_Utilities <tc2-utilities>`
-     - Formatting functions (``LREAL_TO_FMTSTR``)
+     - Formatting functions (``LREAL_TO_FMTSTR``) and the date and time
+       structure ``TIMESTRUCT``
      - Reference
    * - :doc:`Tc2_BuiltIns <tc2-builtins>`
      - TwinCAT's implicit built-in operators (``BOOL_TO_STRING``)
