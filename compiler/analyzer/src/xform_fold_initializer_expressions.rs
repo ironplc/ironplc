@@ -45,6 +45,15 @@
 //! not reduce. A longer expression has no declared type to check and is
 //! accepted on its value alone, as before.
 //!
+//! A constant may itself be initialized by a constant expression
+//! (`d2r : LREAL := PI/180.0;`), and is then known by the value it folds
+//! to. The constants of a scope are registered literals first, then
+//! expressions in declaration order, each folded against the constants
+//! known by then; every initializer is folded afterwards against all of
+//! them. So a constant's value is known when each constant its expression
+//! names is a literal or is declared before it, and no dependency order is
+//! computed. Two constants that name each other never reduce (P4038).
+//!
 //! A constant a named global variable list declares (a TwinCAT `.TcGVL`)
 //! is reached through the list's name: `GVL.cLimit` names it, and is a
 //! named constant like `C` in everything above. A variable that a POU
@@ -129,11 +138,110 @@ impl KnownConstants {
     fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) {
         self.scoped.enter();
         self.declared.enter();
-        for decl in variables {
+        let variables: Vec<&VarDecl> = variables.into_iter().collect();
+        for decl in &variables {
             if let Some(name) = decl.identifier.symbolic_id() {
                 self.declared.try_add(name, Declared);
             }
-            register_constants(&mut self.scoped, [decl]);
+        }
+        self.register(None, &variables);
+    }
+
+    /// Registers each `CONSTANT` declaration in `decls` whose value is
+    /// known: into the current (innermost) scope of the constants reached
+    /// by a bare name, or into those of the global variable list `list`.
+    ///
+    /// Literal values go first. A constant whose initializer is an
+    /// expression is folded next, in declaration order, against the
+    /// constants registered by then, and is registered when it reduces.
+    /// No ordering of the declarations is computed: two constants that
+    /// name each other never reduce, and are each reported when their
+    /// initializers are normalized.
+    ///
+    /// A name already present *in that same scope* keeps its first value:
+    /// the repeat is the symbol environment's to report (P4014), so it is
+    /// not diagnosed a second time from this table. Shadowing an outer
+    /// scope's constant (e.g. a function-local constant with the same name
+    /// as a global) is unaffected, since that lives in a different scope
+    /// entirely.
+    fn register(&mut self, list: Option<&Id>, decls: &[&VarDecl]) {
+        for expressions in [false, true] {
+            for decl in decls {
+                let is_expression = matches!(
+                    decl.initializer,
+                    InitialValueAssignmentKind::SimpleExpr(_)
+                        | InitialValueAssignmentKind::StringExpr(_)
+                );
+                if decl.qualifier != DeclarationQualifier::Constant || is_expression != expressions
+                {
+                    continue;
+                }
+                let name = match &decl.identifier {
+                    VariableIdentifier::Symbol(id) => id.clone(),
+                    VariableIdentifier::Direct(d) => match &d.name {
+                        Some(name) => name.clone(),
+                        None => continue,
+                    },
+                };
+                let Some(constant) = self.value_of(&decl.initializer) else {
+                    continue;
+                };
+                let table = match list {
+                    None => &mut self.scoped,
+                    Some(list) => self
+                        .in_lists
+                        .entry(list.clone())
+                        .or_insert_with(ScopedTable::new),
+                };
+                table.try_add(&name, constant);
+            }
+        }
+    }
+
+    /// The value a constant declared with `initializer` has, when it is a
+    /// literal or an expression that folds to one against the constants
+    /// known now.
+    ///
+    /// A string constant is its literal, declared with the string type's
+    /// keyword: the length takes no part in whether a constant may
+    /// initialize a variable. An expression is folded here only to learn
+    /// the value; whether it is allowed, and every diagnostic about it, is
+    /// left to the normalization of the initializer itself.
+    fn value_of(&self, initializer: &InitialValueAssignmentKind) -> Option<NamedConstant> {
+        let fold = |expr: &Expr| match substitute_and_fold(expr.clone(), self) {
+            Ok(Expr {
+                kind: ExprKind::Const(value),
+                ..
+            }) => Some(value),
+            _ => None,
+        };
+        match initializer {
+            InitialValueAssignmentKind::Simple(simple) => {
+                simple.initial_value.clone().map(|value| NamedConstant {
+                    type_name: simple.type_name.clone(),
+                    value,
+                })
+            }
+            InitialValueAssignmentKind::SimpleExpr(simple) => {
+                fold(&simple.initial_value).map(|value| NamedConstant {
+                    type_name: simple.type_name.clone(),
+                    value,
+                })
+            }
+            InitialValueAssignmentKind::String(string) => {
+                string.initial_value.clone().map(|literal| NamedConstant {
+                    type_name: TypeName::from(string.width.keyword()),
+                    value: ConstantKind::CharacterString(literal),
+                })
+            }
+            InitialValueAssignmentKind::StringExpr(string) => match fold(&string.initial_value) {
+                Some(ConstantKind::CharacterString(literal)) => Some(NamedConstant {
+                    type_name: TypeName::from(string.width.keyword()),
+                    value: ConstantKind::CharacterString(literal),
+                }),
+                _ => None,
+            },
+            _ => None,
         }
     }
 
@@ -194,8 +302,9 @@ pub fn apply(
     }
 }
 
-/// Scan the library for top-level (`VAR_GLOBAL`) constant declarations with
-/// literal values, and for those of each named global variable list.
+/// Scan the library for top-level (`VAR_GLOBAL`) constant declarations whose
+/// values are known (see `KnownConstants::register`), and for those of each
+/// named global variable list.
 ///
 /// Deliberately narrowed to true globals only -- `CONFIGURATION`/`RESOURCE`
 /// global vars are scoped to their own configuration or resource (not
@@ -216,14 +325,10 @@ fn collect_constants(lib: &Library) -> KnownConstants {
     for element in &lib.elements {
         match element {
             LibraryElementKind::GlobalVarDeclarations(decls) => {
-                register_constants(&mut constants.scoped, decls);
+                constants.register(None, &decls.iter().collect::<Vec<_>>());
             }
             LibraryElementKind::GlobalVariableList(list) => {
-                let in_list = constants
-                    .in_lists
-                    .entry(list.name.clone())
-                    .or_insert_with(ScopedTable::new);
-                register_constants(in_list, &list.variables);
+                constants.register(Some(&list.name), &list.variables.iter().collect::<Vec<_>>());
             }
             _ => {}
         }
@@ -232,60 +337,12 @@ fn collect_constants(lib: &Library) -> KnownConstants {
     constants
 }
 
-/// Registers each `CONSTANT`-qualified, literal-valued declaration in
-/// `decls` into the current (innermost) scope of `constants`. A name
-/// already present *in that same scope* keeps its first value: the repeat
-/// is the symbol environment's to report (P4014), so it is not diagnosed a
-/// second time from this table. Shadowing an outer scope's constant (e.g.
-/// a function-local constant with the same name as a global) is unaffected,
-/// since that lives in a different scope entirely.
-fn register_constants<'a>(
-    constants: &mut ScopedTable<Id, NamedConstant>,
-    decls: impl IntoIterator<Item = &'a VarDecl>,
-) {
-    for decl in decls {
-        if decl.qualifier != DeclarationQualifier::Constant {
-            continue;
-        }
-
-        let name = match &decl.identifier {
-            VariableIdentifier::Symbol(id) => id.clone(),
-            VariableIdentifier::Direct(d) => match &d.name {
-                Some(name) => name.clone(),
-                None => continue,
-            },
-        };
-
-        // A string constant is its literal, declared with the string type's
-        // keyword: the length takes no part in whether a constant may
-        // initialize a variable.
-        let constant = match &decl.initializer {
-            InitialValueAssignmentKind::Simple(simple) => {
-                simple.initial_value.clone().map(|value| NamedConstant {
-                    type_name: simple.type_name.clone(),
-                    value,
-                })
-            }
-            InitialValueAssignmentKind::String(string) => {
-                string.initial_value.clone().map(|literal| NamedConstant {
-                    type_name: TypeName::from(string.width.keyword()),
-                    value: ConstantKind::CharacterString(literal),
-                })
-            }
-            _ => None,
-        };
-        if let Some(constant) = constant {
-            constants.try_add(&name, constant);
-        }
-    }
-}
-
 /// Recursively substitutes known constant references and folds arithmetic
 /// within an initializer's expression tree. Reuses the same binary/unary
 /// folding rules as `xform_fold_constant_expressions`.
 ///
 /// Cannot recurse into a cycle: `constants` only ever holds already-literal
-/// values (see `register_constants`), never an expression referencing
+/// values (see `KnownConstants::register`), never an expression referencing
 /// another name, so a substituted value is always terminal -- there is
 /// nothing left to look up again.
 ///
@@ -548,3 +605,6 @@ mod global_variable_list_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod chained_constant_tests;
