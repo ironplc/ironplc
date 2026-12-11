@@ -10,10 +10,11 @@ the type.
 
 A prefix names the library a type comes from. IronPLC finds the type by its
 name alone, then checks that the prefix names the library whose source files
-declare it, ignoring case. A library is either an activated
-:doc:`compatibility library </reference/compatibility-libraries/index>`, named
-as its manifest names it (``Tc2_System``), or a project loaded alongside the
-one being compiled, named by its project name. The prefix is reported when:
+declare it.
+
+.. include:: /includes/library-prefix-libraries.rst
+
+The prefix is reported when:
 
 - it names no library the build knows (``Nonsense.E_Blink``)
 - it names a library that does not declare the type (``Tc2_Math.E_Blink``
@@ -22,7 +23,7 @@ one being compiled, named by its project name. The prefix is reported when:
   ``TON`` in ``Tc2_Standard.TON``, or one declared in a source that belongs
   to no project
 
-A prefix needs the ``--allow-qualified-type-names`` flag, which the
+A prefix needs the ``--allow-qualified-names`` flag, which the
 ``codesys`` and ``twincat`` dialects enable
 (:doc:`P4105 </reference/compiler/problems/P4105>`). A prefix that names the
 project the name is written in is

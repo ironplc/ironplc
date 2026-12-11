@@ -429,7 +429,7 @@ END_CONFIGURATION"
     CompilerOptions::default
 )]
 // ---------------------------------------------------------------------
-// A library prefix on a type name (`--allow-qualified-type-names`), on each
+// A library prefix on a type name (`--allow-qualified-names`), on each
 // side of its `.`, in a variable type and before a `Type.value`.
 // ---------------------------------------------------------------------
 #[case::qualified_type_name(

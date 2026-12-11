@@ -2,8 +2,9 @@
 //!
 //! The parser reads `Lib.F(x)` as a method call; the analyzer decides when
 //! it is a call of the function `F` and records the prefix on the
-//! [`Function`]. These tests set the prefix themselves, as the analyzer
-//! would, and check that the rendering writes the call as the source did.
+//! [`Function`]. Both are rendered as the source wrote them. A prefix takes
+//! no part in AST equality (a library's names are flat), so the tests check
+//! the rendered text as well.
 
 use std::convert::Infallible;
 
@@ -75,4 +76,49 @@ END_PROGRAM
     let rendered = assert_round_trips(source, &CompilerOptions::default());
 
     assert!(rendered.contains("x := LTRUNC ("), "{rendered}");
+}
+
+fn twincat() -> CompilerOptions {
+    CompilerOptions::from_dialect(Dialect::TwinCat)
+}
+
+/// A function `F2` of two inputs and a program whose statements are `body`.
+fn calls_program(body: &str) -> String {
+    format!(
+        "
+FUNCTION F2 : LREAL
+VAR_INPUT a : LREAL; b : LREAL; END_VAR
+F2 := a + b;
+END_FUNCTION
+PROGRAM main
+VAR
+    x : LREAL;
+END_VAR
+{body}
+END_PROGRAM
+"
+    )
+}
+
+#[test]
+fn write_to_string_when_parsed_call_has_library_prefix_then_round_trips_with_prefix() {
+    let source = calls_program(
+        "x := Tc2_Math.LTRUNC(2.5);
+x := F2(a := Tc2_Math.LTRUNC(2.5), b := 1.0);
+x := F2(Tc2_Math.LTRUNC(2.5), 1.0);",
+    );
+    let rendered = assert_round_trips(&source, &twincat());
+
+    // Before analysis the call is a method call, which the renderer writes
+    // with a space after the period; it re-parses the same.
+    assert_eq!(rendered.matches("Tc2_Math.").count(), 3, "{rendered}");
+}
+
+#[test]
+fn write_to_string_with_types_when_analyzed_call_has_library_prefix_then_prefix_kept() {
+    let source = calls_program("x := F2(a := Lib.F2(1.0, 2.0), b := 1.0);");
+    let (library, annotated) = analyze_and_render_with_types(&source, &twincat());
+
+    assert!(annotated.contains("Lib.F2 ("), "{annotated}");
+    assert_annotated_reparses_as_plain(&library, &annotated, &twincat());
 }
