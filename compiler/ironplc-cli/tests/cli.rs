@@ -539,8 +539,8 @@ fn check_when_twincat_initializer_names_gvl_constant_through_gvl_then_ok(
 
 /// `Tc2_Math` activation from the project file alone: a realistic TwinCAT
 /// solution whose `.plcproj` declares a `<PlaceholderReference>` to
-/// `Tc2_Math`, whose `MAIN` calls all four library functions (`LTRUNC`,
-/// `LMOD`, `MODABS`, `FRAC`). The check passes with no `--library` flag —
+/// `Tc2_Math`, whose `MAIN` calls all five library functions (`LTRUNC`,
+/// `LMOD`, `MODABS`, `FRAC`, `FLOOR`). The check passes with no `--library` flag —
 /// activation comes from the reference, matching how real TwinCAT projects
 /// state their `Tc2_Math` dependency.
 #[test]
@@ -560,7 +560,7 @@ fn check_when_twincat_solution_references_tc2_math_then_ok(
 /// Negative control for the test above: the identical solution with the
 /// `<PlaceholderReference>` removed must fail — `Tc2_Math` is
 /// reference-activated only (dormant by default, never implicit), so the
-/// four function names no longer resolve.
+/// five function names no longer resolve.
 #[test]
 fn check_when_twincat_solution_tc2_math_reference_removed_then_undefined(
 ) -> Result<(), Box<dyn std::error::Error>> {

@@ -40,7 +40,7 @@ Bundled Libraries
      - Reference
    * - :doc:`Tc2_Math <tc2-math>`
      - ``LREAL`` math functions (``LTRUNC``, ``LMOD``, ``MODABS``,
-       ``FRAC``)
+       ``FRAC``, ``FLOOR``)
      - Reference
    * - :doc:`Tc2_Utilities <tc2-utilities>`
      - Formatting functions (``LREAL_TO_FMTSTR``) and the date and time
