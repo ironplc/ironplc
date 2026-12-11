@@ -35,17 +35,16 @@ use crate::{
     rule_mixed_located_var_declarations, rule_no_top_level_var_global,
     rule_operator_operand_type_check, rule_override_signature, rule_persistent_var_owner,
     rule_pou_hierarchy, rule_pou_member_allowed, rule_program_task_definition_exists,
-    rule_program_var_hides_global, rule_qualified_type_name_allowed,
-    rule_qualified_type_name_library, rule_range_limits, rule_real_literal_integer_position,
-    rule_real_literal_range, rule_ref_to, rule_return_type_declared, rule_self_reference_context,
-    rule_stdlib_type_redefinition, rule_string_encoding_compat, rule_string_length_range,
-    rule_string_literal_char_range, rule_struct_initializer_expression_allowed,
-    rule_task_configuration, rule_task_names_unique, rule_temporal_literal_range,
-    rule_unary_plus_allowed, rule_unsupported_extension, rule_use_declared_enumerated_value,
-    rule_use_declared_field, rule_use_declared_symbolic_var, rule_var_decl_const_initialized,
-    rule_var_decl_const_not_fb, rule_var_decl_global_const_requires_external_const,
-    rule_var_decl_initializer_type_compat, rule_var_external_matches_global,
-    rule_var_temp_fb_instance_allowed,
+    rule_program_var_hides_global, rule_qualified_name_allowed, rule_qualified_name_library,
+    rule_range_limits, rule_real_literal_integer_position, rule_real_literal_range, rule_ref_to,
+    rule_return_type_declared, rule_self_reference_context, rule_stdlib_type_redefinition,
+    rule_string_encoding_compat, rule_string_length_range, rule_string_literal_char_range,
+    rule_struct_initializer_expression_allowed, rule_task_configuration, rule_task_names_unique,
+    rule_temporal_literal_range, rule_unary_plus_allowed, rule_unsupported_extension,
+    rule_use_declared_enumerated_value, rule_use_declared_field, rule_use_declared_symbolic_var,
+    rule_var_decl_const_initialized, rule_var_decl_const_not_fb,
+    rule_var_decl_global_const_requires_external_const, rule_var_decl_initializer_type_compat,
+    rule_var_external_matches_global, rule_var_temp_fb_instance_allowed,
     semantic_context::SemanticContext,
     symbol_environment::{ScopeKind, SymbolEnvironment, SymbolKind},
     system_globals::SYSTEM_UPTIME_GLOBALS,
@@ -272,10 +271,6 @@ pub fn resolve_types(
     // below diagnose it.
     let mut library = xform_toposort_declarations::apply(library)?;
 
-    // The set of declarations reachable from PROGRAM roots, which codegen
-    // uses to skip unused functions.
-    let reachable = xform_toposort_declarations::reachable(&library)?;
-
     // Best effort: a repeated type or function block name is diagnosed by
     // the type environment, which keeps the first declaration, so the rest
     // of the library still resolves. `Err` is a declaration that cannot be
@@ -342,8 +337,22 @@ pub fn resolve_types(
     // field, the implicit input of a property accessor). Runs before the
     // passes that need bare names to already be variables.
     library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_resolve_late_bound_expr_kind::apply(lib, &symbol_environment, &type_environment)
+        xform_resolve_late_bound_expr_kind::apply(
+            lib,
+            &symbol_environment,
+            &type_environment,
+            &function_environment,
+        )
     });
+
+    // The set of declarations reachable from PROGRAM roots, which codegen
+    // uses to skip unused functions. Computed now that a call written
+    // `Lib.F(args)` is known to call the function `F`: before name
+    // resolution it reads as a method call, which is no dependency of its
+    // caller. A prefixed call makes the function reachable and closes a
+    // recursive cycle (P4005) as an unprefixed call does. The declarations
+    // keep the order the first sort gave them.
+    let reachable = xform_toposort_declarations::reachable(&library)?;
 
     // Give TwinCAT `REFERENCE TO` variables their auto-dereferencing semantics
     // (bare reads/writes go through the reference) and lower `__ISVALIDREF`.
@@ -472,8 +481,8 @@ pub(crate) fn semantic(
         rule_interface_conversion::apply,
         rule_keyword_name_allowed::apply,
         rule_dotted_enum_value_allowed::apply,
-        rule_qualified_type_name_allowed::apply,
-        rule_qualified_type_name_library::apply,
+        rule_qualified_name_allowed::apply,
+        rule_qualified_name_library::apply,
         rule_member_qualifier_allowed::apply,
         rule_member_qualifier_invalid::apply,
         rule_method_call_declared::apply,
@@ -550,3 +559,6 @@ mod tests;
 
 #[cfg(test)]
 mod atan2_tests;
+
+#[cfg(test)]
+mod qualified_call_tests;

@@ -13,7 +13,7 @@ use super::{MemoryBackedProject, Project};
 /// and returns the diagnostics.
 fn semantic(source: &str, activate: bool) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
     let mut project = MemoryBackedProject::new(CompilerOptions {
-        allow_qualified_type_names: true,
+        allow_qualified_names: true,
         ..CompilerOptions::default()
     });
     if activate {

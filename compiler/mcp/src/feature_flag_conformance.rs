@@ -421,7 +421,7 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
     // The prefix must name the project that declares the type, so the
     // fixture checks that project's source alongside.
     FlagFixture {
-        key: "allow_qualified_type_names",
+        key: "allow_qualified_names",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nb : BROTLib.FB_Blinker;\nEND_VAR\nEND_PROGRAM",
         project_files: &[ProjectFile {

@@ -175,9 +175,12 @@ P4103,TrailingCallCommaNotAllowed,Trailing comma in a call's argument list requi
 P4104,DottedEnumValueNotAllowed,Type.value enumerated value requires choosing a dialect or --allow-dotted-enum-value flag
 P2046,QualifiedTypeNameLibraryMismatch,Library prefix on a type name does not name the library or project that declares the type
 P2047,QualifiedTypeNameOwnLibrary,Library prefix on a type name names the library or project the name is written in
-P4105,QualifiedTypeNameNotAllowed,Library prefix on a type name requires choosing a dialect or --allow-qualified-type-names flag
+P4105,QualifiedTypeNameNotAllowed,Library prefix on a type name requires choosing a dialect or --allow-qualified-names flag
 P4106,VarTempFunctionBlockNotAllowed,Function block instance in VAR_TEMP requires choosing a dialect or --allow-var-temp-fb-instances flag
 P4107,MemberDeclarationNotAllowed,METHOD or PROPERTY declaration requires choosing a dialect or --allow-fb-inheritance flag
 P4108,ProgramMemberNotAllowed,METHOD or PROPERTY in a PROGRAM requires choosing a dialect or --allow-program-methods flag
 P4109,InitializerFieldNotFound,Structure or function block instance initializer names a field the type does not declare
 P4110,UnaryPlusNotAllowed,Unary plus operator requires choosing a dialect or --allow-unary-plus flag
+P2048,QualifiedFunctionNameLibraryMismatch,Library prefix on a function call does not name the library or project that declares the function
+P2049,QualifiedFunctionNameOwnLibrary,Library prefix on a function call names the library or project the call is written in
+P4111,QualifiedFunctionNameNotAllowed,Library prefix on a function call requires choosing a dialect or --allow-qualified-names flag

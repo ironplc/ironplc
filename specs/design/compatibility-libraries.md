@@ -269,7 +269,7 @@ Two rules govern qualifiers:
 
 A type name may carry the library it comes from, as TwinCAT and CODESYS let it
 (`BROTLib.E_Blink`, `TcUnit.FB_TestSuite`, and before an enumerated value,
-`BROTLib.E_Blink.slow`), behind `--allow-qualified-type-names`. Names stay flat:
+`BROTLib.E_Blink.slow`), behind `--allow-qualified-names`. Names stay flat:
 the prefix takes no part in finding the type. It is checked instead.
 
 - **REQ-CL-analyzer-008** A library prefix on a type name is accepted only when
@@ -301,6 +301,50 @@ Decided by Garret Fick:
 
 A declaration names the type it declares without a prefix, and a prefix is one
 name: `A.B.T` is not a library prefix.
+
+#### A prefix on a function call
+
+A function call may carry the library it comes from as well
+(`Tc2_Math.LTRUNC(x)`, `AstroBROT.JD2LST(jd := t, lon := l)`), behind the same
+flag, `--allow-qualified-names`. The parser reads `Lib.F(args)` as a method
+call, as it reads `instance.Method(args)`; the analyzer decides which it is
+once it knows the names in scope. TwinCAT looks for the first name of a dotted
+name among local variables, then global variables, then the names of function
+blocks, types, global variable lists and programs, and among the namespaces of
+libraries last, so a name in scope keeps its meaning.
+
+- **REQ-CL-analyzer-010** `Lib.F(args)` in an expression is a call of the
+  function `F` when nothing in scope declares the name `Lib` and `F` names a
+  function. When a variable, a function block instance, a type, a function
+  block or a program is named `Lib`, the call keeps its meaning as a method
+  call.
+- **REQ-CL-analyzer-011** A library prefix on a function call is accepted only
+  when it names, ignoring case, the library whose source files declare the
+  function, as for a type name (`REQ-CL-analyzer-008`). Any other prefix is
+  reported, including one before a function IronPLC provides itself.
+- **REQ-CL-analyzer-012** A library prefix on a function call that names the
+  library the file writing it belongs to is reported, as for a type name
+  (`REQ-CL-analyzer-009`).
+- **REQ-CL-analyzer-013** A call written with a library prefix calls the
+  function the unprefixed call calls: it makes the function reachable, and
+  closes a recursive cycle, as the unprefixed call does.
+
+The rules for type names apply unchanged: the prefix takes no part in finding
+the function, and the problems a prefix on a call reports are its own
+(`P2048`, `P2049`, `P4111`), not those of a prefix on a type name. A call used
+as a statement (`TcUnit.RUN();`) and a prefix on anything other than a type
+name or a function call are not covered.
+
+Decided by Garret Fick:
+
+- Type names and function calls share one flag, `--allow-qualified-names`,
+  which replaces `--allow-qualified-type-names`: they are one vendor feature,
+  the library namespace operator.
+- Each problem a prefix on a call has gets a problem code of its own, rather
+  than widening the codes for type names.
+- A program that writes `Lib.F(args)`, where `Lib` is not in scope and `F` is a
+  function, reports the prefix (`P4111` without the flag) instead of
+  `P4012`.
 
 ### What a library is on disk
 
