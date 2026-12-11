@@ -104,6 +104,7 @@ fn parse_when_first_steps_func_avg_val_then_builds_structure() {
                 ExprKind::binary(
                     Operator::Div,
                     ExprKind::Function(Function {
+                        qualifier: None,
                         name: Id::from("INT_TO_REAL"),
                         param_assignment: vec![ParamAssignmentKind::positional(ExprKind::binary(
                             Operator::Add,
