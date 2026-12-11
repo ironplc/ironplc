@@ -97,6 +97,11 @@ pub struct LibraryReference {
     /// The project file the reference was declared in, used to anchor a
     /// diagnostic when the referenced library is not bundled.
     pub declared_in: FileId,
+    /// `true` when discovery added the reference for a library the vendor
+    /// provides to every project (`REQ-CL-sources-008`), rather than reading
+    /// it from the project file. An implicit reference is never ignored
+    /// (see [`LibraryRegistry::resolve_references_with`]).
+    pub implicit: bool,
 }
 
 /// A loaded compatibility library: its manifest plus the parsed declarations
@@ -274,10 +279,32 @@ impl LibraryRegistry {
         references: &[LibraryReference],
         sibling_projects: &[String],
     ) -> (Vec<LibraryName>, Vec<Diagnostic>) {
+        self.resolve_references_with(references, sibling_projects, &[])
+    }
+
+    /// Like [`Self::resolve_references_with_siblings`], skipping every
+    /// reference whose name the caller asked to ignore (`REQ-CL-sources-010`).
+    ///
+    /// An ignored reference activates nothing and yields no diagnostic, even
+    /// when a bundled library or a sibling project has its name
+    /// (`REQ-CL-sources-012`). Matching is by strict, case-sensitive name
+    /// (`REQ-CL-sources-011`). A reference discovery added for an implicit
+    /// library is not read from a project file, so it is never ignored. An
+    /// ignored name that no reference uses has no effect
+    /// (`REQ-CL-sources-013`).
+    pub fn resolve_references_with(
+        &self,
+        references: &[LibraryReference],
+        sibling_projects: &[String],
+        ignored: &[LibraryName],
+    ) -> (Vec<LibraryName>, Vec<Diagnostic>) {
         let mut activated: Vec<LibraryName> = Vec::new();
         let mut diagnostics: Vec<Diagnostic> = Vec::new();
 
         for reference in references {
+            if !reference.implicit && ignored.contains(&reference.name) {
+                continue;
+            }
             if sibling_projects
                 .iter()
                 .any(|name| name == reference.name.as_str())
@@ -605,6 +632,7 @@ mod tests {
             version: Some("*".to_string()),
             namespace: None,
             declared_in: FileId::from_string("proj.plcproj"),
+            implicit: false,
         }
     }
 
@@ -660,6 +688,34 @@ mod tests {
         let (activated, diagnostics) =
             registry.resolve_references(&[reference("Tc2_System"), reference("Tc2_System")]);
         assert_eq!(activated, [LibraryName::from("Tc2_System")]);
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn resolve_references_with_when_ignored_then_no_diagnostic() {
+        let registry = LibraryRegistry::bundled();
+        let (activated, diagnostics) = registry.resolve_references_with(
+            &[reference("Nonexistent")],
+            &[],
+            &[LibraryName::from("Nonexistent")],
+        );
+        assert!(activated.is_empty());
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn resolve_references_with_when_implicit_reference_ignored_then_still_activates() {
+        let registry = LibraryRegistry::bundled();
+        let implicit = LibraryReference {
+            implicit: true,
+            ..reference("Tc2_BuiltIns")
+        };
+        let (activated, diagnostics) = registry.resolve_references_with(
+            &[implicit],
+            &[],
+            &[LibraryName::from("Tc2_BuiltIns")],
+        );
+        assert_eq!(activated, [LibraryName::from("Tc2_BuiltIns")]);
         assert!(diagnostics.is_empty());
     }
 }
