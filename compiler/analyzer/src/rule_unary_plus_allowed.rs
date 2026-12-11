@@ -79,7 +79,7 @@ impl Visitor<Infallible> for RuleUnaryPlusAllowed {
 mod tests {
     use super::*;
     use crate::stages::analyze;
-    use crate::test_helpers::{diagnostic_codes, parse_only};
+    use crate::test_helpers::{codes, diagnostic_codes, parse_only};
     use spec_test_macro::spec_test;
 
     fn opts_flag() -> CompilerOptions {
@@ -108,60 +108,69 @@ END_FUNCTION"
         )
     }
 
-    /// The problem codes the whole analysis reports for `program`.
-    fn analyze_codes(program: &str, options: &CompilerOptions) -> Vec<String> {
+    const INITIALIZER: &str = "FUNCTION F_C : LREAL
+VAR y : LREAL := + 0.5; END_VAR
+F_C := y;
+END_FUNCTION";
+
+    /// The codes the rule reports for `program`, run on the parsed library,
+    /// as `resolve_types` runs it, before anything is folded.
+    fn rule_codes(program: &str, options: &CompilerOptions) -> Vec<String> {
         let library = parse_only(program);
-        let diagnostics = match analyze(&[&library], options) {
-            Ok((_, context)) => context.diagnostics().to_vec(),
-            Err(diagnostics) => diagnostics,
-        };
-        diagnostic_codes(&diagnostics)
-            .into_iter()
-            .map(String::from)
-            .collect()
+        match apply(&library, options) {
+            Ok(()) => vec![],
+            Err(diagnostics) => diagnostic_codes(&diagnostics)
+                .into_iter()
+                .map(String::from)
+                .collect(),
+        }
     }
 
     #[spec_test(REQ_ETR_analyzer_017)]
     #[test]
     fn apply_when_unary_plus_and_flag_disabled_then_error_per_use() {
-        let library = parse_only(&function("y := (+x) + ( +    0.5 * x);"));
-
-        let diagnostics = apply(&library, &opts_no_flag()).unwrap_err();
-
-        assert_eq!(diagnostic_codes(&diagnostics), ["P4110", "P4110"]);
+        assert_eq!(
+            rule_codes(&function("y := (+x) + ( +    0.5 * x);"), &opts_no_flag()),
+            codes(&[Problem::UnaryPlusNotAllowed, Problem::UnaryPlusNotAllowed])
+        );
     }
 
     #[spec_test(REQ_ETR_analyzer_017)]
     #[test]
-    fn analyze_when_unary_plus_of_literal_in_initializer_and_flag_disabled_then_error() {
-        let program = "FUNCTION F_C : LREAL
-VAR y : LREAL := + 0.5; END_VAR
-F_C := y;
-END_FUNCTION";
-
-        assert_eq!(analyze_codes(program, &opts_no_flag()), ["P4110"]);
-    }
-
-    #[spec_test(REQ_ETR_analyzer_017)]
-    #[test]
-    fn analyze_when_unary_plus_of_literal_in_statement_and_flag_disabled_then_error() {
-        let program = function("y := + 0.5;");
-
-        assert_eq!(analyze_codes(&program, &opts_no_flag()), ["P4110"]);
+    fn apply_when_unary_plus_in_initializer_and_flag_disabled_then_error() {
+        assert_eq!(
+            rule_codes(INITIALIZER, &opts_no_flag()),
+            codes(&[Problem::UnaryPlusNotAllowed])
+        );
     }
 
     #[spec_test(REQ_ETR_analyzer_017)]
     #[test]
     fn apply_when_signed_literal_and_flag_disabled_then_ok() {
-        let library = parse_only(&function("y := +0.5 * x;"));
-
-        assert!(apply(&library, &opts_no_flag()).is_ok());
+        assert!(rule_codes(&function("y := +0.5 * x;"), &opts_no_flag()).is_empty());
     }
 
     #[test]
-    fn analyze_when_unary_plus_and_flag_enabled_then_ok() {
-        let program = function("y := (+x) + ( +    0.5 * x);");
+    fn apply_when_unary_plus_and_flag_enabled_then_ok() {
+        assert!(
+            rule_codes(&function("y := (+x) + ( +    0.5 * x);"), &opts_flag()).is_empty()
+        );
+    }
 
-        assert!(analyze_codes(&program, &opts_flag()).is_empty());
+    #[spec_test(REQ_ETR_analyzer_017)]
+    #[test]
+    fn analyze_when_unary_plus_of_literal_in_initializer_then_reported_before_folding() {
+        let library = parse_only(INITIALIZER);
+        // rule-test-conventions: allow(pipeline) -- constant folding replaces
+        // `+ 0.5` with `0.5`, so only the pipeline shows the rule runs before it.
+        let diagnostics = match analyze(&[&library], &opts_no_flag()) {
+            Ok((_, context)) => context.diagnostics().to_vec(),
+            Err(diagnostics) => diagnostics,
+        };
+
+        assert_eq!(
+            diagnostic_codes(&diagnostics),
+            codes(&[Problem::UnaryPlusNotAllowed])
+        );
     }
 }
