@@ -49,9 +49,8 @@ An instance of a block that `EXTENDS` another has the inputs, in-outs and
 outputs each block up its chain declares as well as its own, and a call binds
 them alike. The type environment lists an instance's fields from the root of
 the chain down (`TypeEnvironment::instance_fields`), so normal form writes
-the inherited arguments first. Code generation does not yet lay out the
-fields a derived block inherits, so it reports such a call as not implemented
-(P9999), as it does a read of an inherited field.
+the inherited arguments first. Code generation lays out the fields a derived
+block inherits before its own, so a call binds them as it does the block's own.
 
 **REQ-CB-analyzer-053** A call to a block that `EXTENDS` another binds an argument to an input or output the block inherits as it does one the block declares, and writes the inherited arguments first: with `count` and `seen` declared by the base and `speed` and `twice` by the derived block, `d(twice => r, speed := x, seen => s, count := 3)` binds as `d(count := 3, speed := x, seen => s, twice => r)`, and `d(1, 2)` as `d(count := 1, speed := 2)`.
 
@@ -95,7 +94,7 @@ on an instance of the base.
 
 **REQ-CB-codegen-005** A call on an instance of a derived block to a method
 of a base block that declares fields is reported as not implemented (P9999):
-a derived block's layout does not yet hold the fields it inherits.
+code generation does not yet emit such a call (REQ-LOW-codegen-178).
 
 `rule_method_call_declared` still reports a call through `THIS^` or `SUPER^`
 as not implemented, so code generation does not compile one yet.

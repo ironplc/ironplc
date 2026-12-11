@@ -80,10 +80,9 @@ pub(super) fn method_site(
     };
     let instance = ctx.fb_instance(&variable_name(lowering, ctx, receiver)?)?;
     // The lowered call passes an instance of a block that extends the
-    // method's (REQ-LOW-ir-176). This backend's layout of a derived block
-    // holds none of the fields it inherits, so the method runs on it only
-    // when its block declares none (REQ-LOW-codegen-178), and `METHOD_CALL`
-    // then copies no field.
+    // method's (REQ-LOW-ir-176). This backend runs the method on it only
+    // when its block declares no fields (REQ-LOW-codegen-178), and
+    // `METHOD_CALL` then copies no field.
     if instance.type_id != block.type_id && block.num_fields > 0 {
         return None;
     }

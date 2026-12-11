@@ -186,24 +186,32 @@ pub(crate) fn instance_type(types: &TypeTable, pou: PouId) -> Option<TypeId> {
 }
 
 /// The fields of the function block `pou` that its copy slots hold, each
-/// with its index: its own inputs, then its outputs, then its locals, each
-/// in declaration order.
+/// with its index ([`block_copy_slots`]).
 pub(super) fn copy_slots(lowering: &Program, pou: PouId) -> Option<Vec<(FieldIdx, &Field)>> {
     let types = lowering.types();
-    let fields = types.fields(instance_type(types, pou)?)?;
-    let mut own = Vec::new();
-    for declaration in lowering.declarations(pou)? {
-        match declaration {
-            Declaration::Field(idx) => own.push((*idx, fields.get(idx.index() as usize)?)),
-            Declaration::Variable(_) | Declaration::External(_) => {}
-        }
-    }
-    let mut slots = Vec::with_capacity(own.len());
+    block_copy_slots(types, instance_type(types, pou)?)
+}
+
+/// The fields of the function block type `block` that its copy slots hold,
+/// each with its index: those of its base first, as the base's copy slots
+/// hold them, then its own inputs, then its outputs, then its locals, each
+/// in declaration order. A base's copy slots are then the first of the
+/// block's, so a call of a method the block inherits copies the fields the
+/// base's layout puts there (REQ-LOW-ir-176).
+fn block_copy_slots(types: &TypeTable, block: TypeId) -> Option<Vec<(FieldIdx, &Field)>> {
+    let TypeKind::FunctionBlock { fields, base, .. } = types.kind(block)? else {
+        return None;
+    };
+    let (mut slots, inherited) = match base {
+        Some(base) => (block_copy_slots(types, *base)?, types.fields(*base)?.len()),
+        None => (Vec::new(), 0),
+    };
     for section in [Section::Input, Section::Output, Section::Local] {
-        slots.extend(
-            own.iter()
-                .filter(|(_, field)| field.section == Some(section)),
-        );
+        for (position, field) in fields.iter().enumerate().skip(inherited) {
+            if field.section == Some(section) {
+                slots.push((types.field_idx(block, position)?, field));
+            }
+        }
     }
     Some(slots)
 }

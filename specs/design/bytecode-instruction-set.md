@@ -473,7 +473,7 @@ POP                           -- discard fb_ref
 
 Arguments are popped into the method's own parameter slots at `param_var_off` before `fb_ref` is read, matching `CALL`'s convention. The instance's fields are then copied from the data region into the owning type's field scratch region at `field_var_off`, the body runs as its own frame, and the fields are copied back on return. A method with a return type leaves its value above `fb_ref`; a void method leaves nothing. Either way the caller `POP`s what the method left, then the fb_ref.
 
-Methods reached only through a type's `EXTENDS` chain are not yet compiled: a derived type reserves no storage for its base type's fields, so there is nothing correct to copy in or out.
+A derived type's fields begin with its base type's, in the order the base type's are, so `num_fields` of the base's fields copied from a derived instance are the base's. Code generation does not yet emit a call of a method a derived type inherits from a type that declares fields (REQ-LOW-codegen-178).
 
 ---
 
