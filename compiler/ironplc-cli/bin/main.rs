@@ -304,6 +304,12 @@ struct FileArgs {
     #[arg(long)]
     allow_trailing_call_comma: bool,
 
+    /// Allow a call that passes its first inputs by position and the rest by
+    /// name, as in `F(x, P := 2.0)`. This is an extension not part of the IEC
+    /// 61131-3 standard.
+    #[arg(long)]
+    allow_positional_prefix_call: bool,
+
     /// Allow `Type.value` as the spelling of a qualified enumerated value,
     /// besides the standard `Type#value`. This is an extension not part of the
     /// IEC 61131-3 standard.
@@ -486,6 +492,7 @@ impl FileArgs {
         options.allow_pou_header_semicolon |= self.allow_pou_header_semicolon;
         options.allow_omitted_call_argument |= self.allow_omitted_call_argument;
         options.allow_trailing_call_comma |= self.allow_trailing_call_comma;
+        options.allow_positional_prefix_call |= self.allow_positional_prefix_call;
         options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
         options.allow_extensible_concat |= self.allow_extensible_concat;
         options.allow_extensible_compare |= self.allow_extensible_compare;

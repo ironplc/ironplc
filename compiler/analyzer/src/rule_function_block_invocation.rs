@@ -572,4 +572,69 @@ END_PROGRAM"
         &timer_call("t(IN := TRUE, IN := FALSE);"),
         [Problem::FunctionCallDuplicateNamedArg]
     );
+
+    /// The options that bind positional inputs before named ones.
+    fn positional_prefix() -> ironplc_parser::options::CompilerOptions {
+        ironplc_parser::options::CompilerOptions {
+            allow_positional_prefix_call: true,
+            ..ironplc_parser::options::CompilerOptions::default()
+        }
+    }
+
+    /// A block with two inputs and an output, and a program that calls an
+    /// instance of it with `call`.
+    fn block_call(call: &str) -> String {
+        format!(
+            "
+FUNCTION_BLOCK Callee
+VAR_INPUT IN1 : BOOL; IN2 : BOOL; END_VAR
+VAR_OUTPUT Q : BOOL; END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR inst : Callee; t : BOOL; END_VAR
+{call}
+END_PROGRAM"
+        )
+    }
+
+    rule_ok!(
+        #[spec_test(REQ_CB_analyzer_063)]
+        apply_when_block_positional_prefix_allowed_then_ok,
+        &block_call("inst(TRUE, Q => t, IN2 := FALSE);"),
+        positional_prefix()
+    );
+
+    rule_err!(
+        /// With no named input the call is positional, and supplies every
+        /// input.
+        #[spec_test(REQ_CB_analyzer_021)]
+        apply_when_block_positional_without_named_input_then_requires_formal,
+        &block_call("inst(TRUE, Q => t);"),
+        [Problem::FunctionInvocationRequiresFormal],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_064)]
+        apply_when_block_positional_after_named_then_only_mixed,
+        &block_call("inst(IN2 := FALSE, TRUE, TRUE, TRUE);"),
+        [Problem::FunctionCallMixedArgTypes],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_065)]
+        apply_when_block_named_input_bound_by_position_then_duplicate,
+        &block_call("inst(TRUE, IN1 := FALSE);"),
+        [Problem::FunctionCallDuplicateNamedArg],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_066)]
+        apply_when_block_positional_prefix_more_than_inputs_then_requires_formal,
+        &block_call("inst(TRUE, FALSE, TRUE, Q => t, IN2 := FALSE);"),
+        [Problem::FunctionInvocationRequiresFormal],
+        positional_prefix()
+    );
 }

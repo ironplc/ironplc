@@ -740,4 +740,55 @@ END_PROGRAM",
         [Problem::FunctionCallWrongArgCount],
         fb_inheritance_options()
     );
+
+    /// The options that bind positional inputs before named ones, with
+    /// methods.
+    fn positional_prefix() -> CompilerOptions {
+        CompilerOptions {
+            allow_positional_prefix_call: true,
+            ..fb_inheritance_options()
+        }
+    }
+
+    rule_ok!(
+        /// The prefix binds to `VAR_INPUT`s only, so `b` is the second.
+        #[spec_test(REQ_CB_analyzer_063)]
+        apply_when_method_positional_prefix_allowed_then_ok,
+        &method_call("inst.M(1, 2, io := t);"),
+        positional_prefix()
+    );
+
+    rule_err!(
+        /// A method's inputs are fresh on every call, so the prefix form
+        /// supplies them all as a formal call does.
+        #[spec_test(REQ_CB_analyzer_063)]
+        apply_when_method_positional_prefix_omits_input_then_wrong_arg_count,
+        &method_call("inst.M(1, io := t);"),
+        [Problem::FunctionCallWrongArgCount],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_064)]
+        apply_when_method_positional_after_named_then_only_mixed,
+        &method_call("inst.M(io := t, 1);"),
+        [Problem::FunctionCallMixedArgTypes],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_065)]
+        apply_when_method_named_input_bound_by_position_then_duplicate,
+        &method_call("inst.M(1, a := 2, io := t, b := 3);"),
+        [Problem::FunctionCallDuplicateNamedArg],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_066)]
+        apply_when_method_positional_prefix_more_than_inputs_then_requires_formal,
+        &method_call("inst.M(1, 2, 3, io := t);"),
+        [Problem::FunctionInvocationRequiresFormal],
+        positional_prefix()
+    );
 }

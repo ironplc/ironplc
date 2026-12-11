@@ -644,9 +644,13 @@ END_PROGRAM";
     /// Every function call in `program`, after type resolution, one string
     /// per call: the function's name, then its arguments.
     fn function_calls(program: &str) -> Vec<String> {
-        let options = function_options();
-        let lib = parse_program(program, &FileId::default(), &options).unwrap();
-        let (lib, _) = resolve_types(&[&lib], &options).unwrap();
+        function_calls_with(program, &function_options())
+    }
+
+    /// As [`function_calls`], with `options`.
+    fn function_calls_with(program: &str, options: &CompilerOptions) -> Vec<String> {
+        let lib = parse_program(program, &FileId::default(), options).unwrap();
+        let (lib, _) = resolve_types(&[&lib], options).unwrap();
         struct Calls(Vec<String>);
         impl Visitor<()> for Calls {
             type Value = ();
@@ -667,9 +671,13 @@ END_PROGRAM";
 
     /// The problem codes type resolution reports for `program`.
     fn binding_problems(program: &str) -> Vec<String> {
-        let options = function_options();
-        let lib = parse_program(program, &FileId::default(), &options).unwrap();
-        let diagnostics = match resolve_types(&[&lib], &options) {
+        binding_problems_with(program, &function_options())
+    }
+
+    /// As [`binding_problems`], with `options`.
+    fn binding_problems_with(program: &str, options: &CompilerOptions) -> Vec<String> {
+        let lib = parse_program(program, &FileId::default(), options).unwrap();
+        let diagnostics = match resolve_types(&[&lib], options) {
             Ok((_, context)) => context.diagnostics().to_vec(),
             Err(diagnostics) => diagnostics,
         };
@@ -858,6 +866,38 @@ END_PROGRAM"
         assert_eq!(
             vec!["missing: b := 2, a := 1"],
             function_calls(&function_program("r := missing(b := 2, a := 1);"))
+        );
+    }
+
+    /// The options that bind positional inputs before named ones.
+    fn positional_prefix() -> CompilerOptions {
+        CompilerOptions {
+            allow_positional_prefix_call: true,
+            ..CompilerOptions::default()
+        }
+    }
+
+    /// A function's positional inputs bind to its inputs and in-outs in
+    /// declaration order, so the prefix can supply the in-out.
+    #[spec_test(REQ_CB_analyzer_063)]
+    #[rstest]
+    #[case::input_then_named("r := f(1, b := 2, io := t);")]
+    #[case::input_and_in_out_then_named("r := f(1, t, b := 2);")]
+    fn apply_when_function_positional_prefix_allowed_then_declaration_order(#[case] call: &str) {
+        assert_eq!(
+            vec!["f: a := 1, io := t, b := 2"],
+            function_calls_with(&function_program(call), &positional_prefix())
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_065)]
+    fn apply_when_function_named_input_bound_by_position_then_duplicate() {
+        assert_eq!(
+            vec!["P4024"],
+            binding_problems_with(
+                &function_program("r := f(1, a := 2, io := t, b := 3);"),
+                &positional_prefix()
+            )
         );
     }
 }

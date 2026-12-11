@@ -67,3 +67,16 @@ The same applies to a function call:
        x := Diff(A := 1, B := 2); (* Correct: All named arguments *)
        x := Diff(1, 2);           (* Correct: All positional arguments *)
    END_PROGRAM
+
+CODESYS and TwinCAT also accept a call whose positional inputs all come before
+its named ones, as in ``Diff(1, B := 2)``. The positional inputs supply the
+first inputs, in declaration order, and the named ones the rest. A positional
+input after a named one is still an error:
+
+.. code-block::
+
+   x := Diff(1, B := 2);      (* Correct with the extension *)
+   x := Diff(B := 2, 1);      (* Error: positional input after a named one *)
+
+.. |flag| replace:: ``--allow-positional-prefix-call``
+.. include:: /includes/enabled-by-flag.rst

@@ -36,6 +36,7 @@ mod partial_access;
 mod persistent_var;
 mod pointer_to;
 mod pou_header_semicolon;
+mod positional_prefix_call;
 mod program_members;
 mod property;
 mod qualified_type_names;
