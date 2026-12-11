@@ -192,9 +192,11 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                         );
                     }
                 }
-                InitialValueAssignmentKind::LateResolvedType(_) => {
-                    self.diagnostics.push(Diagnostic::internal_error());
-                }
+                // The type resolver leaves a declaration of an undeclared type
+                // in this form, after reporting the type (P2008), so that the
+                // rest of the library is still checked. Without its type,
+                // whether the initializer is complete cannot be judged.
+                InitialValueAssignmentKind::LateResolvedType(_) => {}
                 InitialValueAssignmentKind::SimpleExpr(_)
                 | InitialValueAssignmentKind::StringExpr(_) => {
                     // A constant-expression initializer — normalized to
@@ -636,4 +638,97 @@ END_FUNCTION_BLOCK",
         Problem::ConstantMustHaveInitializer,
         "ResetCounterValue"
     );
+
+    // A constant of an undeclared type reaches the rules still unresolved;
+    // the type resolver reports the type, and this rule adds nothing. Run
+    // through the whole analysis, since resolving the types fails here.
+
+    /// Diagnostic codes of the whole analysis of `program`.
+    fn analysis_codes(program: &str) -> Vec<String> {
+        let options = CompilerOptions {
+            allow_top_level_var_global: true,
+            ..CompilerOptions::default()
+        };
+        let lib =
+            ironplc_parser::parse_program(program, &ironplc_dsl::core::FileId::default(), &options)
+                .unwrap();
+        match crate::stages::analyze(&[&lib], &options) {
+            Ok((_library, context)) => context
+                .diagnostics()
+                .iter()
+                .map(|d| d.code.clone())
+                .collect(),
+            Err(errors) => errors.iter().map(|d| d.code.clone()).collect(),
+        }
+    }
+
+    #[test]
+    fn apply_when_const_undeclared_type_without_initializer_then_only_undeclared_type() {
+        let codes = analysis_codes(
+            "
+FUNCTION_BLOCK LOGGER
+VAR CONSTANT
+ResetCounterValue : UNDECLARED;
+END_VAR
+END_FUNCTION_BLOCK",
+        );
+        assert_eq!(vec![Problem::UndeclaredUnknownType.code()], codes);
+    }
+
+    #[test]
+    fn apply_when_const_undeclared_type_with_members_then_only_undeclared_type() {
+        let codes = analysis_codes(
+            "
+FUNCTION_BLOCK LOGGER
+VAR CONSTANT
+Version : ST_Undeclared := (iMajor := 0, sVersion := '0.5.0');
+END_VAR
+END_FUNCTION_BLOCK",
+        );
+        assert_eq!(vec![Problem::UndeclaredUnknownType.code()], codes);
+    }
+
+    #[test]
+    fn apply_when_const_undeclared_type_with_value_then_only_undeclared_type() {
+        let codes = analysis_codes(
+            "
+FUNCTION_BLOCK LOGGER
+VAR CONSTANT
+Level : UNDECLARED := Red;
+END_VAR
+END_FUNCTION_BLOCK",
+        );
+        assert_eq!(vec![Problem::UndeclaredUnknownType.code()], codes);
+    }
+
+    #[test]
+    fn apply_when_global_const_undeclared_type_with_members_then_only_undeclared_type() {
+        let codes = analysis_codes(
+            "
+VAR_GLOBAL CONSTANT
+Version : ST_Undeclared := (iMajor := 0, sVersion := '0.5.0');
+END_VAR",
+        );
+        assert_eq!(vec![Problem::UndeclaredUnknownType.code()], codes);
+    }
+
+    #[test]
+    fn apply_when_configuration_const_undeclared_type_with_members_then_only_undeclared_type() {
+        let codes = analysis_codes(
+            "
+CONFIGURATION config
+VAR_GLOBAL CONSTANT
+Version : ST_Undeclared := (iMajor := 0);
+END_VAR
+RESOURCE res ON PLC
+TASK plc_task(INTERVAL := T#100ms, PRIORITY := 1);
+PROGRAM plc_task_instance WITH plc_task : main;
+END_RESOURCE
+END_CONFIGURATION
+
+PROGRAM main
+END_PROGRAM",
+        );
+        assert_eq!(vec![Problem::UndeclaredUnknownType.code()], codes);
+    }
 }
