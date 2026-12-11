@@ -41,8 +41,9 @@ pub(crate) struct StructArrayVarInfo {
     pub var_index: VarIndex,
     /// Slot-typed array descriptor covering the whole array.
     pub desc_index: u16,
-    /// Data region byte offset where element 0 starts.
-    pub data_offset: u32,
+    /// Data region byte offset where element 0 starts, which the array's
+    /// setup stores in its slot; `None` when the array is at no one offset.
+    pub data_offset: Option<u32>,
     /// The element structure's lowered type.
     pub element: TypeId,
     /// The bounds of each dimension, `(lower, upper)`, in element (not slot)

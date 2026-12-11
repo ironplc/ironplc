@@ -140,7 +140,7 @@ impl<'a> Descriptors<'a> {
                     });
                 }
                 return Some(Reached {
-                    array: Some(self.array(ty, var_index, data_offset?)?),
+                    array: Some(self.array(ty, var_index, data_offset)?),
                     ..Reached::default()
                 });
             }
@@ -314,7 +314,7 @@ impl<'a> Descriptors<'a> {
                 let array = ArrayVarInfo {
                     var_index,
                     desc_index,
-                    data_offset: 0,
+                    data_offset: None,
                     element_var_type_info: element_type,
                     total_elements: total,
                     dimensions,
@@ -367,8 +367,13 @@ impl<'a> Descriptors<'a> {
 
     /// Adds the descriptor of an array of the type `ty`, whose elements are
     /// not structures, and returns how the array whose slot is `var_index`
-    /// and whose run starts at `data_offset` is reached.
-    fn array(&mut self, ty: TypeId, var_index: VarIndex, data_offset: u32) -> Option<ArrayVarInfo> {
+    /// and whose run starts at `data_offset`, if at one offset, is reached.
+    fn array(
+        &mut self,
+        ty: TypeId,
+        var_index: VarIndex,
+        data_offset: Option<u32>,
+    ) -> Option<ArrayVarInfo> {
         let types = self.types;
         let ArrayShape {
             element,
