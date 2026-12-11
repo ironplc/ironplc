@@ -38,7 +38,11 @@ log = "0.4.29"
 crossbeam-channel = "0.5"
 encoding_rs = "0.8"
 
+[build-dependencies]
+ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
+
 [dev-dependencies]
+spec_test_macro = { path = "../spec_test_macro" }
 ironplc-test = { path = "../test", version = "0.260.0" }
 # For the lowered program a test `Project` reports it has none of.
 ironplc-ir = { path = "../ir", version = "0.260.0" }

@@ -54,6 +54,26 @@ you know immediately which dependency is missing rather than getting a
 cascade of undefined-symbol errors.
 
 -------------------------------------------
+Ignore a Library Your Project Does Not Use
+-------------------------------------------
+
+A project file sometimes references a library that the project's code never
+uses. If IronPLC does not bundle that library, the reference alone stops the
+check with P6011. When you know the project uses nothing from the library,
+name it with ``--ignore-library``:
+
+.. code-block:: shell
+
+   ironplcc check --dialect twincat --ignore-library Tc3_Module MySolution
+
+The option is repeatable: pass ``--ignore-library`` once per library. Every
+reference you do not name is handled as before. In the editor, list the
+names in the ``ironplc.ignoredLibraries`` setting
+(:doc:`/reference/editor/settings`).
+
+.. include:: ../../includes/ignore-library-risk.rst
+
+-------------------------------------------
 Activate a Library for Loose Files
 -------------------------------------------
 
