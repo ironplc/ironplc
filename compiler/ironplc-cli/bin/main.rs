@@ -214,9 +214,10 @@ struct FileArgs {
     #[arg(long)]
     allow_cross_family_widening: bool,
 
-    /// Allow implicit conversion between UDINT and DWORD, in both directions,
-    /// at equal width. The two share a 32-bit slot, so this converts rather
-    /// than widens. This is an extension.
+    /// Allow implicit conversion between a bit string and the unsigned
+    /// integer of its width (WORD and UINT, DWORD and UDINT, ...), in both
+    /// directions. The two share a slot, so this converts rather than widens.
+    /// This is an extension.
     #[arg(long)]
     allow_cross_family_conversion: bool,
 
