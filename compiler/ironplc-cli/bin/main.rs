@@ -341,6 +341,12 @@ struct FileArgs {
     #[arg(long)]
     allow_int_counter_names: bool,
 
+    /// Allow `ATAN2`, the two-input arc tangent IEC 61131-3:2013 adds to the
+    /// numerical functions. Not part of Edition 2, where `ATAN2` is an
+    /// ordinary name. Enabled by `--dialect=iec61131-3-ed3`.
+    #[arg(long)]
+    allow_atan2: bool,
+
     /// Allow METHOD and PROPERTY declarations in a PROGRAM, between its
     /// variable blocks and its body. Not part of IEC 61131-3. Needs
     /// `--allow-fb-inheritance` as well, which recognizes METHOD and
@@ -479,6 +485,7 @@ impl FileArgs {
         options.allow_qualified_type_names |= self.allow_qualified_type_names;
         options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;
         options.allow_int_counter_names |= self.allow_int_counter_names;
+        options.allow_atan2 |= self.allow_atan2;
         options.allow_program_methods |= self.allow_program_methods;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;

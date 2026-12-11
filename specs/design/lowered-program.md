@@ -1133,11 +1133,14 @@ place could store (REQ-LOW-lowering-046, REQ-LOW-lowering-060,
 REQ-LOW-lowering-036). It is the value the variable then holds, so a value
 narrowed to a place's range fits it as a `Read` of the variable does.
 
-**REQ-LOW-lowering-219** The temporary a `Store` keeps a value in is a
-`VAR_TEMP` of its body: the body's declarations give it after the body's own
+**REQ-LOW-lowering-219** A temporary lowering keeps a value in for a later
+read is a `VAR_TEMP` of its body: the temporary a `Store` keeps a value in,
+and the one a selection stores its selector or an input in
+(REQ-LOW-lowering-204). The body's declarations give it after the body's own
 (REQ-LOW-lowering-197), so a backend gives it storage as it gives any
 `VAR_TEMP`. It is still a temporary lowering makes, which no declaration in the
-source declares, and its type is one a `Store` does not narrow to: `DINT`,
+source declares, and no statement at the head of the body stores into it. The
+type of a `Store`'s temporary is one a `Store` does not narrow to: `DINT`,
 `UDINT`, `LINT`, `ULINT`, `REAL`, `LREAL` or `BOOL`, for its value's operation
 type.
 
@@ -2330,8 +2333,8 @@ array variable's plus the element's and the field's, and the destination
 is named by the scratch slot of the array's variable, which first takes
 that offset. The value is sized by the descriptor of its type, which the
 declaration of the array's variable registers. An element of an array of
-structures that an element of another holds, `qs[i].ps[j]`, is not
-supported yet (P9999).
+structures that an element of another holds, `qs[i].ps[j]`, is copied as
+REQ-LOW-codegen-218 says.
 
 An array of arrays, `rows : ARRAY[1..2] OF Row` where `Row` is
 `ARRAY[1..3] OF DINT`, is laid out as the array it flattens to, as
@@ -2352,14 +2355,33 @@ array, as REQ-LOW-codegen-099 says.
 out of an inner array of an array of arrays its layout keeps as a variable,
 or as a field of a structure it keeps as a region, `rows[i] := row`,
 `row := rows[i]` and `rows[i] := rows[j]`, with `COPY_REGION`. The inner
-array is the run of the array's slots its outer subscripts select: their
+array is the run of the array's elements its outer subscripts select: their
 flat index is first checked to lie in the array, so a subscript outside it
 traps before anything is copied, and the destination is named by the
 scratch slot of the array's variable, or of the structure that holds it,
-which first takes the inner array's offset. The inner array is sized by the
-descriptor of its type, which the declaration registers. An inner array of
-STRING, and an inner array of an array of arrays that an element of an
-array of structures holds, `recs[i].m[j]`, are not supported yet (P9999).
+which first takes the inner array's offset. An inner array of STRING is the
+run of the strings they select, each string the size of its region
+([ADR-0054](../adrs/0054-explicit-element-stride-in-array-descriptors.md)),
+and any other inner array the run of the slots they select. The inner array
+is sized by the descriptor of its type, which the declaration registers.
+An inner array that an element of an array of structures holds,
+`recs[i].m[j]`, is copied as REQ-LOW-codegen-218 says.
+
+**REQ-LOW-codegen-218** The bytecode backend copies a whole array or
+structure into or out of one that its layout reaches through more than one
+array, to any depth, with `COPY_REGION`: an inner array of an array of
+arrays that an element of an array of structures holds,
+`recs[i].m[j] := row`, and an element of an array of structures that an
+element of another holds, `qs[i].ps[j] := p`. The variable whose region
+holds the outermost array holds the rest too, so the value is a run of
+that region: its offset is the variable's, plus the offset the subscripts
+of each array give and the offset of each field between them. The
+subscripts of each array are checked against that array before anything
+is copied, as each `Index` is (REQ-LOW-codegen-099): `recs[1].m[3]`, where
+`m` is `ARRAY[1..2] OF Row`, traps even though the position lies inside
+`recs`. The destination is named by the scratch slot of that variable, and
+the value is sized by the descriptor of its type, which the variable's
+declaration registers.
 
 **REQ-LOW-codegen-089** An `Intrinsic` means what the IEC 61131-3 standard
 function means, with these choices where the standard leaves room: the count
@@ -2743,7 +2765,8 @@ subscript or goes through a reference that may be null, the `If` or `Case`
 follows the store of `g` or `k` in a temporary, unless it is a constant, and
 then of each input but a literal in a temporary of its type, in order, and
 its arms store the temporaries: `s := SEL(g, names[i], 'none')` stores `g`
-and `names[i]` in temporaries, then stores `'none'` or the temporary. A
+and `names[i]` in temporaries, then stores `'none'` or the temporary. Each
+temporary is a `VAR_TEMP` of the body (REQ-LOW-lowering-219). A
 selection inside an expression, such as an argument of `CONCAT` or of a
 function, and an input that is a call of a function whose result is a
 structure, are not lowered yet (P9999).

@@ -65,7 +65,7 @@ fn default_when_called_then_ed2_preset() {
 /// reference keywords, partial-access syntax, explicit enumeration member
 /// values, the `CONTINUE` statement, and the object-oriented syntax
 /// (`allow_fb_inheritance`) that is the headline addition of the 2013
-/// edition, the `_INT` names of the `INT` counters; and, as in Edition 2,
+/// edition, the `_INT` names of the `INT` counters, `ATAN2`; and, as in Edition 2,
 /// the extensible `CONCAT` and comparisons.
 #[test]
 fn ed3_dialect_enables_edition3_descriptors() {
@@ -81,6 +81,7 @@ fn ed3_dialect_enables_edition3_descriptors() {
             "allow_extensible_concat",
             "allow_extensible_compare",
             "allow_int_counter_names",
+            "allow_atan2",
         ],
     );
 }
@@ -551,4 +552,18 @@ fn from_dialect_when_dialect_then_int_counter_names_only_in_ed3(
         expected,
         CompilerOptions::from_dialect(dialect).allow_int_counter_names
     );
+}
+
+#[spec_test(REQ_AT_parser_001)]
+#[rstest]
+#[case::ed2(Dialect::Iec61131_3Ed2, false)]
+#[case::ed3(Dialect::Iec61131_3Ed3, true)]
+#[case::rusty(Dialect::Rusty, false)]
+#[case::codesys(Dialect::Codesys, false)]
+#[case::twincat(Dialect::TwinCat, false)]
+fn from_dialect_when_dialect_then_atan2_only_in_ed3(
+    #[case] dialect: Dialect,
+    #[case] expected: bool,
+) {
+    assert_eq!(expected, CompilerOptions::from_dialect(dialect).allow_atan2);
 }

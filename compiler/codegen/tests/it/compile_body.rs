@@ -21,6 +21,7 @@ pub(crate) fn options() -> CompilerOptions {
         allow_sizeof: true,
         allow_fb_inheritance: true,
         allow_short_circuit_operators: true,
+        allow_atan2: true,
         ..CompilerOptions::default()
     }
 }
