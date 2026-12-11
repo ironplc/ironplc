@@ -462,6 +462,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nx : INT;\nEND_VAR\nMETHOD Reset\nx := 0;\nEND_METHOD\nx := x + 1;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `+x`: rejected (P4110) when the flag is off.
+    FlagFixture {
+        key: "allow_unary_plus",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nx : DINT;\nEND_VAR\nx := +x;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

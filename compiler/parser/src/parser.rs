@@ -2345,7 +2345,14 @@ parser! {
     // The operator's span comes back with it: `UnaryExpr` holds only the
     // operator kind, so this is the last point at which where the operator
     // was written is still known.
-    rule unary_operator() -> (UnaryOp, SourceSpan) = t:tok(TokenType::Minus) {(UnaryOp::Neg, t.span.clone())} / t:tok(TokenType::Not) {(UnaryOp::Not, t.span.clone())}
+    //
+    // Unary plus is an extension (IEC 61131-3 has only `-` and `NOT`); the
+    // grammar recognizes it unconditionally and the analyzer gates it on
+    // `allow_unary_plus` (ADR-0040). A plus sign written directly against
+    // decimal digits (`+5`, `+0.5`) is the sign of a standard signed literal
+    // (`signed_integer`, `real_literal`), not a unary plus, so it is left
+    // for `constant()`.
+    rule unary_operator() -> (UnaryOp, SourceSpan) = t:tok(TokenType::Minus) {(UnaryOp::Neg, t.span.clone())} / t:tok(TokenType::Plus) !(tok(TokenType::Digits) / tok(TokenType::FixedPoint) / tok(TokenType::FloatingPoint)) {(UnaryOp::Pos, t.span.clone())} / t:tok(TokenType::Not) {(UnaryOp::Not, t.span.clone())}
     rule primary_expression() -> Expr
       = constant:constant() {
           Expr::new(ExprKind::Const(constant))

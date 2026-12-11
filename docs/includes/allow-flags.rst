@@ -312,6 +312,15 @@
    member in a program produces
    :doc:`P4108 </reference/compiler/problems/P4108>`.
 
+``--allow-unary-plus``
+   Allow the unary plus operator, ``+x``, which yields its numeric operand
+   unchanged: ``(+x)`` or ``( +    0.5 * x)``. IEC 61131-3 defines only
+   negation (``-``) and ``NOT`` as unary operators; a plus sign is part of a
+   literal only when written directly against its digits (``+0.5``), which
+   is always allowed. Without this flag a unary plus produces
+   :doc:`P4110 </reference/compiler/problems/P4110>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to

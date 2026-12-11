@@ -588,6 +588,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_program_methods,
 
+    "Allow the unary plus operator (+x), which yields its numeric operand unchanged",
+    "--allow-unary-plus",
+    [Codesys, TwinCat],
+    allow_unary_plus,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",
