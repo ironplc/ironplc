@@ -18,7 +18,11 @@
 //!    returns one or not.
 //!
 //! A structure with a structure or array field, and an array of structures,
-//! take a scratch slot after their own.
+//! take a scratch slot after their own. When a reachable block has a
+//! structure or array field with a run of its own (`held_instances.rs`),
+//! the program, each function, each block and each method take one more
+//! scratch slot after their own, which a copy into such a field of an
+//! instance takes the field's data offset in.
 //!
 //! Each slot that holds one value is operated at its type, the one a
 //! `VAR_IN_OUT` or `VAR_OUTPUT` of a function or method refers to for one
@@ -55,21 +59,24 @@ use super::debug_vars::DebugVars;
 use super::descriptors::Descriptors;
 use super::entries;
 use super::names::{ScopeId, Scoped};
-use super::pous::{block_frame, frame, globals, instance_type, named, named_field, Pous};
-use super::region::{string_at, Region};
+use super::pous::{
+    block_frame, copy_slots, frame, globals, instance_type, named, named_field, Pous,
+};
+use super::region::{has_field_run, string_at, Region};
 use super::shape::ArrayShape;
 use super::var_table::Counter;
 use super::{BlockLayout, FunctionLayout, MethodLayout};
 use crate::access::{Named, Stored};
 use crate::body::slot_type;
 use crate::compile::{
-    CompileContext, FbInstanceInfo, OpType, StringReturnInfo, StringVarInfo, UserFbTypeInfo,
-    UserFunctionInfo, UserMethodInfo, VarTypeInfo, DEFAULT_OP_TYPE,
+    CompileContext, FbFieldIndex, FbInstanceInfo, OpType, StringReturnInfo, StringVarInfo,
+    UserFbTypeInfo, UserFunctionInfo, UserMethodInfo, VarTypeInfo, DEFAULT_OP_TYPE,
 };
 use crate::compile_array::ArrayVarInfo;
 use crate::compile_array_struct::StructArrayVarInfo;
 use crate::compile_reference::StringRefInfo;
 use crate::compile_struct::StructVarInfo;
+use crate::held_instances::RegionField;
 
 /// What the layout built from the lowered declarations knows of each name:
 /// its slot, the type the slot is operated at, a string's run of the data
@@ -90,6 +97,9 @@ pub(crate) struct Layout {
     pub(super) region_refs: Scoped<u16>,
     pub(super) fb_instances: Scoped<FbInstanceInfo>,
     pub(super) in_out_params: Scoped<()>,
+    /// The slot of each scope that a copy into the structure or array a
+    /// field of an instance holds takes the field's data offset in.
+    pub(super) region_scratch: HashMap<ScopeId, VarIndex>,
     pub(super) data_end: u32,
     pub(super) descriptors: Vec<ArrayDescriptor>,
     /// What a call of each user function needs, by its lowered POU.
@@ -195,6 +205,16 @@ impl Layout {
             ..Self::default()
         };
 
+        // Whether a copy can go into the structure or array a field of an
+        // instance holds, which every scope then takes a scratch slot for.
+        let mut region_fields = false;
+        for block in &pous.blocks {
+            let fields = copy_slots(lowering, *block)?;
+            region_fields |= fields
+                .iter()
+                .any(|(_, field)| has_field_run(types, field.ty));
+        }
+
         let program_declarations = lowering.declarations(pous.program)?;
         for (var, system) in globals(lowering) {
             if system {
@@ -229,6 +249,10 @@ impl Layout {
                 }
                 Declaration::External(_) => {}
             }
+        }
+        if region_fields {
+            let scratch = layout.count();
+            layout.region_scratch.insert(layout.program, scratch);
         }
 
         // Saturated: a count past the table has marked it full.
@@ -300,6 +324,7 @@ impl Layout {
                 layout.struct_vars.insert(scope, name.stored, entry);
             }
             next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
+            next = layout.insert_region_scratch(scope, region_fields, next);
             let info = UserFunctionInfo {
                 function_id,
                 var_offset,
@@ -329,9 +354,14 @@ impl Layout {
             let field_var_off = next;
             let scope = ScopeId::Pou(block);
             let mut own = Vec::new();
+            let mut fields = Vec::new();
             for (name, ty, section) in block_frame(lowering, block)? {
-                if section == Some(Section::Temporary) && keeps_own(types, Section::Temporary, ty) {
-                    own.push((name.stored, ty, next));
+                if section == Some(Section::Temporary) {
+                    if keeps_own(types, Section::Temporary, ty) {
+                        own.push((name.stored, ty, next));
+                    }
+                } else if has_field_run(types, ty) {
+                    fields.push((name.stored, ty, next));
                 }
                 layout
                     .debug
@@ -342,6 +372,9 @@ impl Layout {
                 next = layout.counter.after(next);
             }
             next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
+            let (region_fields_of_block, after) =
+                layout.insert_field_storage(&mut storage, scope, fields, field_var_off, next)?;
+            next = layout.insert_region_scratch(scope, region_fields, after);
             let mut body = BlockLayout {
                 function_id,
                 scope,
@@ -383,6 +416,7 @@ impl Layout {
                 }
                 current = layout.counter.after(current);
                 current = layout.insert_frame_storage(&mut storage, scope, own, current)?;
+                current = layout.insert_region_scratch(scope, region_fields, current);
                 // The next method's slots follow this method's own.
                 next = current;
                 let info = UserMethodInfo {
@@ -408,9 +442,13 @@ impl Layout {
                 methods.insert(method, info);
             }
             layout.blocks.push(body);
-            let info = storage
-                .blocks
-                .block_type(block, function_id, field_var_off, methods)?;
+            let info = storage.blocks.block_type(
+                block,
+                function_id,
+                field_var_off,
+                methods,
+                region_fields_of_block,
+            )?;
             layout.user_fb_types.insert(block, info);
         }
         layout.slot_end = next;
@@ -449,6 +487,7 @@ impl Layout {
         ctx.region_refs = self.region_refs;
         ctx.fb_instances = self.fb_instances;
         ctx.in_out_params = self.in_out_params;
+        ctx.region_scratch = self.region_scratch;
         ctx.scope = self.program;
         ctx.user_functions = self.user_functions;
         ctx.user_fb_types = self.user_fb_types;
@@ -607,6 +646,79 @@ impl Layout {
             self.insert_storage(storage, scope, stored, ty, placed)?;
         }
         Some(next)
+    }
+
+    /// Records how each of `fields`, a structure or array field of the block
+    /// whose body is compiled in `scope`, with its type and copy slot, is
+    /// reached: in the run of the data region each instance keeps for it,
+    /// at no one offset, whose offset the copy slot holds
+    /// (`held_instances.rs`), with its array descriptors and, when it takes
+    /// one, a scratch slot from `next` on, after the frame's other slots.
+    /// The block's copy slots start at `field_var_off`. Returns each field's
+    /// [`RegionField`] and the slot after the last scratch slot.
+    fn insert_field_storage(
+        &mut self,
+        storage: &mut Storage,
+        scope: ScopeId,
+        fields: Vec<(Stored, TypeId, VarIndex)>,
+        field_var_off: VarIndex,
+        mut next: VarIndex,
+    ) -> Option<(Vec<RegionField>, VarIndex)> {
+        let types = storage.region.lowering().types();
+        let mut regions = Vec::with_capacity(fields.len());
+        for (stored, ty, index) in fields {
+            let scratch = if needs_scratch(types, ty) {
+                let scratch = self.counter.slot(usize::from(next.raw()));
+                next = self.counter.after(next);
+                Some(scratch)
+            } else {
+                None
+            };
+            let placed = Placed {
+                index,
+                start: None,
+                scratch,
+            };
+            self.insert_storage(storage, scope, stored, ty, placed)?;
+            let Stored::Field(_, field) = stored else {
+                return None;
+            };
+            let desc_index = match (
+                self.struct_vars.get(&stored),
+                self.struct_array_vars.get(&stored),
+                self.array_vars.get(&stored),
+            ) {
+                (Some(structure), _, _) => structure.desc_index,
+                (None, Some(array), _) => array.desc_index,
+                (None, None, Some(array)) => array.desc_index,
+                (None, None, None) => return None,
+            };
+            regions.push(RegionField {
+                field,
+                index: FbFieldIndex::try_from(index.raw().checked_sub(field_var_off.raw())?)
+                    .ok()?,
+                desc_index,
+            });
+        }
+        Some((regions, next))
+    }
+
+    /// Gives `scope` the scratch slot a copy into the structure or array a
+    /// field of an instance holds takes the field's data offset in, at
+    /// `next`, when `region_fields` says a reachable block has such a field;
+    /// and returns the slot after it.
+    fn insert_region_scratch(
+        &mut self,
+        scope: ScopeId,
+        region_fields: bool,
+        next: VarIndex,
+    ) -> VarIndex {
+        if !region_fields {
+            return next;
+        }
+        let scratch = self.counter.slot(usize::from(next.raw()));
+        self.region_scratch.insert(scope, scratch);
+        self.counter.after(next)
     }
 
     /// Adds the array descriptors of `stored`, of the type `ty`, in `scope`,

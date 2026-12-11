@@ -114,27 +114,10 @@ fn compile_when_copy_of_external_lowered_then_compiles(#[case] statement: &str) 
 }
 
 /// A copy that is not a region copy is not emitted from the lowered program,
-/// so it is not supported yet (P9999): a block's output as the source, a
-/// method's own instance into a field of the block that holds one, which has
-/// storage of its own (REQ-LOW-codegen-196), and a structure field of a block
-/// copied into a method's local structure or passed as a structure input,
-/// which has no storage of its own yet to copy from (issue 2679).
+/// so it is not supported yet (P9999): a method's own instance into a field
+/// of the block that holds one, which has storage of its own
+/// (REQ-LOW-codegen-196).
 #[rstest]
-#[case::method_local_from_block_field(
-    "FUNCTION_BLOCK B VAR fp : S; END_VAR
-       METHOD M : DINT VAR lp : S; END_VAR lp := fp; M := 1; END_METHOD
-     END_FUNCTION_BLOCK
-     PROGRAM main VAR f : B; k : DINT; END_VAR k := f.M(); END_PROGRAM"
-)]
-#[case::block_field_argument(
-    "FUNCTION F : DINT VAR_INPUT q : S; END_VAR F := 6; END_FUNCTION
-     FUNCTION_BLOCK B VAR_INPUT p : S; END_VAR END_FUNCTION_BLOCK
-     PROGRAM main VAR g : B; r : DINT; END_VAR r := F(q := g.p); END_PROGRAM"
-)]
-#[case::block_output_source(
-    "FUNCTION_BLOCK B VAR_OUTPUT p : S; END_VAR p.n := 1; END_FUNCTION_BLOCK
-     PROGRAM main VAR f : B; r : S; END_VAR r := f.p; END_PROGRAM"
-)]
 #[case::method_instance_into_held_field(
     "FUNCTION_BLOCK INNER VAR_INPUT v : DINT; END_VAR END_FUNCTION_BLOCK
      FUNCTION_BLOCK B VAR_OUTPUT ob : INNER; END_VAR

@@ -11,6 +11,10 @@
 //! copied whole, except a field that holds an instance: its slot holds the
 //! offset of that instance's fields (`held_instances.rs`), so the instance
 //! it holds is copied in turn, into the one the destination's field holds.
+//! A field that holds a structure or an array in a run of its own holds that
+//! run's offset the same way, so the run is copied, with `COPY_REGION`, into
+//! the one the destination's field holds, whose offset it first takes in
+//! the scope's region scratch slot (REQ-LOW-codegen-220).
 //!
 //! An instance is copied when this backend reaches it: as a variable, or as
 //! the instance a field of one it reaches holds, to any depth (`g.ob`,
@@ -34,6 +38,7 @@ use super::slot_copy::is_block_reference;
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
 use crate::held_instances::{layout, layout_of_type};
+use ironplc_ir::Diagnostic;
 
 /// The copy of one instance to another of its block.
 pub(super) struct InstanceCopy {
@@ -41,6 +46,9 @@ pub(super) struct InstanceCopy {
     src: Reached,
     /// What copies each field, in order.
     steps: Vec<Step>,
+    /// The scope's region scratch slot, which a [`Step::Region`] takes the
+    /// destination's run's offset in.
+    scratch: Option<VarIndex>,
 }
 
 /// An instance this backend reaches: the instance whose slot is
@@ -61,6 +69,13 @@ enum Step {
     Enter(FbFieldIndex),
     /// Pops the instance the last `Enter` pushed.
     Leave,
+    /// Copies the structure or array the field holds in a run of its own,
+    /// sized by the descriptor `desc_index`, from the run the source's field
+    /// holds.
+    Region {
+        field: FbFieldIndex,
+        desc_index: u16,
+    },
 }
 
 /// The copy of `src` to `dst` when both are instances this backend reaches,
@@ -85,13 +100,27 @@ pub(super) fn instance_copy(
     }
     let mut steps = Vec::new();
     plan(ctx, block, &mut steps)?;
-    Some(InstanceCopy { dst, src, steps })
+    let scratch = ctx.region_scratch();
+    let copies_region = steps.iter().any(|step| matches!(step, Step::Region { .. }));
+    if copies_region && scratch.is_none() {
+        return None;
+    }
+    Some(InstanceCopy {
+        dst,
+        src,
+        steps,
+        scratch,
+    })
 }
 
 /// Emits `copy`: the destination pushed once, then for each field the
-/// source's field loaded and stored in the destination's, or the instance
-/// the field holds copied in turn, then the destination popped.
-pub(super) fn emit_instance_copy(emitter: &mut Emitter, copy: &InstanceCopy) {
+/// source's field loaded and stored in the destination's, the instance the
+/// field holds copied in turn, or the run the field holds copied into the
+/// destination's, then the destination popped.
+pub(super) fn emit_instance_copy(
+    emitter: &mut Emitter,
+    copy: &InstanceCopy,
+) -> Result<(), Diagnostic> {
     emit_load(emitter, &copy.dst, &[]);
     let mut entered = Vec::new();
     for step in &copy.steps {
@@ -111,9 +140,27 @@ pub(super) fn emit_instance_copy(emitter: &mut Emitter, copy: &InstanceCopy) {
                 emitter.emit_pop();
                 entered.pop();
             }
+            Step::Region { field, desc_index } => {
+                // The source's run's offset under the destination's
+                // instance, then the destination's run's offset in the
+                // scratch slot, which `COPY_REGION` copies into.
+                emit_load(emitter, &copy.src, &entered);
+                emitter.emit_fb_load_param(*field);
+                emitter.emit_swap();
+                emitter.emit_pop();
+                emitter.emit_swap();
+                emitter.emit_fb_load_param(*field);
+                let Some(scratch) = copy.scratch else {
+                    return Err(Diagnostic::internal_error());
+                };
+                emitter.emit_store_var_i32(scratch);
+                emitter.emit_swap();
+                emitter.emit_copy_region(scratch, *desc_index, *desc_index);
+            }
         }
     }
     emitter.emit_pop();
+    Ok(())
 }
 
 /// The instance `place` is, when this backend reaches it, and the type ID of
@@ -190,13 +237,23 @@ fn plan(ctx: &CompileContext, block: FbTypeId, steps: &mut Vec<Step>) -> Option<
     let instances = layout_of_type(ctx, block)?;
     for field in 0..instances.fields {
         let field = FbFieldIndex::try_from(field).ok()?;
+        let region = instances
+            .regions
+            .iter()
+            .find(|region| region.index == field);
         match instances.held.iter().find(|held| held.index == field) {
             Some(held) => {
                 steps.push(Step::Enter(field));
                 plan(ctx, layout(ctx, held.block)?.type_id, steps)?;
                 steps.push(Step::Leave);
             }
-            None => steps.push(Step::Field(field)),
+            None => steps.push(match region {
+                Some(region) => Step::Region {
+                    field,
+                    desc_index: region.desc_index,
+                },
+                None => Step::Field(field),
+            }),
         }
     }
     Some(())

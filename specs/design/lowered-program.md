@@ -1403,19 +1403,48 @@ Inside a function, function block or method body, that backend's layout
 gives a structure or array `VAR_INPUT`, `VAR` or `VAR_TEMP` of a function or
 method, and a structure or array `VAR_TEMP` of a function block, a data
 region of its own (REQ-LOW-codegen-206), so a `Copy` into or out of one moves
-its bytes, as for a program's variable. It keeps no data region yet for a
-structure or array field of the block, and calls no instance the body
-declares. The backend compiles no read inside such a field there, and no
-call of such an instance. So for a `Copy` to one, it stores the source's slot
-in the destination's, and no program tells that from a copy. A `Copy` from
-such a field into a variable that has a data region of its own, or the field
-passed as a structure or array input, is not supported yet (P9999,
-[issue 2679](https://github.com/ironplc/ironplc/issues/2679)). A field of the
-block that holds an instance is not such a variable: a caller copies from it
-(`g(ob => f)`). A `Copy` from one such field to another, `ob := loc`, copies
-the instance the source holds into the one the destination holds
-(REQ-LOW-codegen-196), and a `Copy` to one from anything else is not
-supported yet (P9999).
+its bytes, as for a program's variable. So does a structure or array field
+of the block (REQ-LOW-codegen-219), but one that holds a string, for which
+the layout keeps no data region yet ([issue
+1753](https://github.com/ironplc/ironplc/issues/1753)); nor does it call an
+instance the body declares. The backend compiles no read inside such a field
+there, and no call of such an instance. So for a `Copy` to one, it stores
+the source's slot in the destination's, and no program tells that from a
+copy. A `Copy` from such a field into a variable that has a data region of
+its own, or the field passed as a structure or array input, is not supported
+yet (P9999). A field of the block that holds an instance is not such a
+variable: a caller copies from it (`g(ob => f)`). A `Copy` from one such
+field to another, `ob := loc`, copies the instance the source holds into the
+one the destination holds (REQ-LOW-codegen-196), and a `Copy` to one from
+anything else is not supported yet (P9999).
+
+**REQ-LOW-codegen-219** The bytecode backend gives each structure or array
+field of a function block instance that holds no string a run of the data
+region of its own, which the layout reserves after the instance's fields, as
+it reserves the fields of an instance a field holds (REQ-LOW-codegen-196),
+and whose offset the setup block stores in the field's slot
+([ADR-0068](../adrs/0068-a-bodys-structures-and-arrays-have-static-storage.md)).
+A call copies the slot into the block's copy slot and back, so the block's
+body and its methods read and write the field's fields and elements in the
+run of the instance they work on, as a program reads and writes its own
+structure or array. Each instance keeps its own run, and the run keeps its
+values from call to call.
+
+**REQ-LOW-codegen-220** The bytecode backend copies a whole structure or
+array into or out of a structure or array field of an instance it calls as
+a variable that has a run of its own (REQ-LOW-codegen-219), `f.p := q`,
+`q := f.p`, `f(p := q)` and `f(p => q)`, with `COPY_REGION`: the field's
+offset is the one its slot holds, and the destination is named by a scratch
+slot of the scope, which first takes that offset. The layout gives the
+program, each function, each function block and each method one such slot
+when a reachable block has such a field. It passes such a field as a
+structure or array input of a function or method by that offset, which the
+callee's prologue copies in (REQ-LOW-codegen-206). A `Copy` of a whole
+instance copies the run each such field of the source holds into the run the
+destination's field holds, sized by the descriptor of the field's type, so
+`g := f` leaves `g` no alias of `f`. A field or element inside such a field
+of another instance, `f.p.a` or `f.d[i]`, is not reached from outside the
+block yet (P9999), and neither is a starting value of such a field.
 
 **REQ-LOW-lowering-062** Every `Exit` and `Continue` names a `Loop` or `For`
 that encloses it.
@@ -2300,10 +2329,10 @@ destination holds the value the same element or field of its source held
 before it, and the source is unchanged. The destination has storage of its
 own: a later store to it leaves the source as it is. A `Copy` of a place to
 itself changes nothing. The bytecode backend does not meet this yet for a
-structure or array field of a function block instance, or for a function
-block variable of a function, function block or method body other than a
-field that holds an instance, which no program reads inside (see
-[Statements](#37-statements)).
+structure or array field of a function block instance that holds a string,
+or for a function block variable of a function, function block or method
+body other than a field that holds an instance, which no program reads
+inside (see [Statements](#37-statements)).
 
 **REQ-LOW-codegen-193** The bytecode backend copies a whole array or
 structure into the one a reference refers to, `p^ := z`, with
