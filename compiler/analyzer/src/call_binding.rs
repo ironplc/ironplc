@@ -29,6 +29,7 @@
 
 use ironplc_dsl::core::{Id, SourceSpan};
 use ironplc_dsl::textual::{Expr, NamedInput, Output, ParamAssignmentKind};
+use ironplc_parser::options::CompilerOptions;
 
 use crate::callee_resolution::{CallParameter, CallParameters, ParameterSection};
 
@@ -71,12 +72,13 @@ impl Binding {
     }
 }
 
-/// Binds `args` to `parameters`, or returns every problem found, in argument
-/// order except that a positional count comes after the named inputs and
-/// before the outputs.
+/// Binds `args` to `parameters` with the call forms `options` accepts, or
+/// returns every problem found, in argument order except that a positional
+/// count comes after the named inputs and before the outputs.
 pub(crate) fn bind<'a>(
     parameters: &CallParameters,
     args: &'a [ParamAssignmentKind],
+    _options: &CompilerOptions,
 ) -> Result<Binding, Vec<BindProblem<'a>>> {
     let has_named = args
         .iter()
@@ -156,12 +158,14 @@ pub(crate) fn bind<'a>(
 }
 
 /// `args`, the arguments of a call to a callee with `parameters`, in normal
-/// form; or `args` unchanged when they do not bind, for the rules to report.
+/// form; or `args` unchanged when they do not bind with the call forms
+/// `options` accepts, for the rules to report.
 pub(crate) fn normal_form(
     parameters: &CallParameters,
     args: Vec<ParamAssignmentKind>,
+    options: &CompilerOptions,
 ) -> Result<Vec<ParamAssignmentKind>, Vec<ParamAssignmentKind>> {
-    let Ok(binding) = bind(parameters, &args) else {
+    let Ok(binding) = bind(parameters, &args, options) else {
         return Err(args);
     };
     let inputs: Vec<&Id> = parameters
@@ -222,7 +226,7 @@ mod tests {
     use ironplc_dsl::core::FileId;
     use ironplc_dsl::textual::{FbCall, StmtKind};
     use ironplc_dsl::visitor::Visitor;
-    use ironplc_parser::{options::CompilerOptions, parse_program};
+    use ironplc_parser::parse_program;
     use spec_test_macro::spec_test;
 
     use super::*;
@@ -279,7 +283,7 @@ END_PROGRAM"
     /// The normal form of `call`, as `name := value` and `name => target`.
     fn normalized(call: &str) -> Vec<String> {
         let (parameters, args) = parse_call(call);
-        normal_form(&parameters, args)
+        normal_form(&parameters, args, &CompilerOptions::default())
             .unwrap()
             .iter()
             .map(ToString::to_string)
@@ -289,7 +293,7 @@ END_PROGRAM"
     /// The problems binding `call` finds, as debug text.
     fn problems(call: &str) -> Vec<String> {
         let (parameters, args) = parse_call(call);
-        match bind(&parameters, &args) {
+        match bind(&parameters, &args, &CompilerOptions::default()) {
             Ok(_) => vec![],
             Err(problems) => problems.iter().map(|p| format!("{p:?}")).collect(),
         }
@@ -315,7 +319,7 @@ END_PROGRAM"
             .iter()
             .filter_map(|arg| arg.input_expr().map(|expr| expr.span.clone()))
             .collect();
-        let normal = normal_form(&parameters, args).unwrap();
+        let normal = normal_form(&parameters, args, &CompilerOptions::default()).unwrap();
         let names: Vec<_> = normal
             .iter()
             .map(|arg| match arg {
@@ -352,13 +356,16 @@ END_PROGRAM"
     #[test]
     fn normal_form_when_arguments_do_not_bind_then_returns_them_unchanged() {
         let (parameters, args) = parse_call("inst(a := x, nope := y);");
-        assert_eq!(Err(args.clone()), normal_form(&parameters, args));
+        assert_eq!(
+            Err(args.clone()),
+            normal_form(&parameters, args, &CompilerOptions::default())
+        );
     }
 
     /// The names of the inputs and in-outs `call` omits.
     fn omitted(call: &str) -> Vec<String> {
         let (parameters, args) = parse_call(call);
-        let binding = bind(&parameters, &args).unwrap();
+        let binding = bind(&parameters, &args, &CompilerOptions::default()).unwrap();
         binding
             .omitted(&parameters)
             .iter()

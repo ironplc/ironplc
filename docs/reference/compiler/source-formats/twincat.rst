@@ -110,6 +110,24 @@ manifest is the record of which files belong to the project.
 A :file:`.tsproj` is part of the chain but is not an entry point. Name the
 :file:`.sln` above it or a :file:`.plcproj` below it.
 
+.. _twincat-file-names-and-case:
+
+File Names and Case
+^^^^^^^^^^^^^^^^^^^
+
+TwinCAT XAE runs on Windows, where file names ignore case, so a manifest
+can name :file:`POUs\\FB_EQ2HOR.TcPOU` while the file on disk is
+:file:`POUs/FB_Eq2Hor.TcPOU`. IronPLC resolves every path in the chain the
+same way, on every operating system:
+
+- A path that exists exactly as written is used as written.
+- Otherwise each part of the path, folders included, matches the entry
+  on disk whose name differs only in case.
+- When a part matches more than one entry that differs only in case, and
+  none exactly, the path is ambiguous and IronPLC reports it rather than
+  choosing one. Rename one of the entries. Such a layout cannot exist on
+  Windows, so TwinCAT XAE never sees it.
+
 Solutions with Several PLC Projects
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

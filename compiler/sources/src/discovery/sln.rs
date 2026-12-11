@@ -20,7 +20,7 @@ use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
 
-use super::declared_path::resolve_declared_path;
+use super::declared_path::{ambiguous_reason, resolve_declared_path, DeclaredPath};
 
 /// Find every file directly in `dir` (not recursive) whose extension is
 /// one of `extensions`, sorted by path.
@@ -89,16 +89,16 @@ fn parse_sln(sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
     let content = fs::read_to_string(sln_path)
         .map_err(|e| unresolvable(sln_path, &format!("cannot read the solution file: {e}")))?;
 
-    Ok(tsproj_paths_in_sln(
-        &content,
-        sln_path.parent().unwrap_or(sln_path),
-    ))
+    tsproj_paths_in_sln(&content, sln_path)
 }
 
-/// The `.tsproj` paths a `.sln`'s text names, resolved against
-/// `sln_dir`. Split from [`parse_sln`] so the format can be exercised
-/// against literal `.sln` text, with no file to write or read.
-fn tsproj_paths_in_sln(content: &str, sln_dir: &Path) -> Vec<PathBuf> {
+/// The `.tsproj` paths a `.sln`'s text names, resolved against the
+/// `.sln`'s own directory. Split from [`parse_sln`] so the format can be
+/// exercised against literal `.sln` text, with no file to write or read.
+/// `sln_path` is still needed to anchor an ambiguous-path diagnostic and
+/// to resolve relative paths.
+fn tsproj_paths_in_sln(content: &str, sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
+    let sln_dir = sln_path.parent().unwrap_or(sln_path);
     let mut tsproj_paths = Vec::new();
     for line in content.lines() {
         let line = line.trim();
@@ -117,10 +117,10 @@ fn tsproj_paths_in_sln(content: &str, sln_dir: &Path) -> Vec<PathBuf> {
             continue;
         }
 
-        tsproj_paths.push(resolve_declared_path(sln_dir, relative_path));
+        tsproj_paths.push(resolve_reference(sln_path, sln_dir, relative_path)?);
     }
 
-    tsproj_paths
+    Ok(tsproj_paths)
 }
 
 /// Parse a `.tsproj` (XML) and return the `.plcproj` files it names via
@@ -169,10 +169,31 @@ fn plcproj_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<Path
             continue;
         }
 
-        plcproj_paths.push(resolve_declared_path(tsproj_dir, prj_file_path));
+        plcproj_paths.push(resolve_reference(tsproj_path, tsproj_dir, prj_file_path)?);
     }
 
     Ok(plcproj_paths)
+}
+
+/// Resolve a reference from one manifest to the next, ignoring case the
+/// way TwinCAT's filesystem does (`REQ-TPD-sources-004`).
+///
+/// A reference that names nothing is returned as written: reading it
+/// fails, and that failure is reported as the manifest being
+/// unresolvable, the same as before case was ignored. A reference that
+/// matches more than one file ignoring case is reported here.
+fn resolve_reference(
+    manifest_path: &Path,
+    manifest_dir: &Path,
+    declared: &str,
+) -> Result<PathBuf, Diagnostic> {
+    match resolve_declared_path(manifest_dir, declared) {
+        DeclaredPath::Found(path) | DeclaredPath::Missing(path) => Ok(path),
+        DeclaredPath::Ambiguous(candidates) => Err(unresolvable(
+            manifest_path,
+            &ambiguous_reason(declared, &candidates),
+        )),
+    }
 }
 
 /// Whether a manifest-declared, possibly Windows-style relative path ends
@@ -244,7 +265,11 @@ EndGlobal
 
     #[test]
     fn tsproj_paths_in_sln_when_solution_then_resolves_relative_to_sln_directory() {
-        let paths = tsproj_paths_in_sln(SOLUTION_SLN, Path::new("/solutions/MySolution"));
+        let paths = tsproj_paths_in_sln(
+            SOLUTION_SLN,
+            Path::new("/solutions/MySolution/MySolution.sln"),
+        )
+        .unwrap();
 
         // The one `.tsproj` entry, with its Windows-style separator
         // normalized and resolved against the .sln's own directory.
@@ -259,7 +284,11 @@ EndGlobal
         // The Scope.tcmproj entry is another Visual Studio project type
         // the solution may list; it is filtered out by extension and
         // never resolved, so its absence on disk is not an error.
-        let paths = tsproj_paths_in_sln(SOLUTION_SLN, Path::new("/solutions/MySolution"));
+        let paths = tsproj_paths_in_sln(
+            SOLUTION_SLN,
+            Path::new("/solutions/MySolution/MySolution.sln"),
+        )
+        .unwrap();
 
         assert!(!paths.iter().any(|path| path.ends_with("Scope.tcmproj")));
     }
@@ -268,8 +297,9 @@ EndGlobal
     fn tsproj_paths_in_sln_when_no_project_entries_then_empty() {
         let paths = tsproj_paths_in_sln(
             "Microsoft Visual Studio Solution File, Format Version 12.00\nGlobal\nEndGlobal\n",
-            Path::new("/solutions/MySolution"),
-        );
+            Path::new("/solutions/MySolution/MySolution.sln"),
+        )
+        .unwrap();
 
         assert!(paths.is_empty());
     }
@@ -360,7 +390,7 @@ Project("{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}") = "Fooo", "Fooo.tsproj", "{940
 EndProject
 "#;
 
-        let paths = tsproj_paths_in_sln(sln, Path::new("/solutions/Foo"));
+        let paths = tsproj_paths_in_sln(sln, Path::new("/solutions/Foo/Foo.sln")).unwrap();
 
         assert_eq!(paths, vec![PathBuf::from("/solutions/Foo/Fooo.tsproj")]);
     }

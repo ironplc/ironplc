@@ -54,17 +54,23 @@ use ironplc_parser::options::CompilerOptions;
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     let function_blocks = FunctionBlocks::from_library(lib, context.types());
 
     // Walk the library to find all references to function blocks
-    run_rule(RuleFunctionBlockUse::new(&function_blocks, context), lib)
+    run_rule(
+        RuleFunctionBlockUse::new(&function_blocks, context, options),
+        lib,
+    )
 }
 
 struct RuleFunctionBlockUse<'a> {
     function_blocks: &'a FunctionBlocks<'a>,
     context: &'a SemanticContext,
+
+    /// Which call forms bind.
+    options: &'a CompilerOptions,
 
     /// The scope the walk is in, which an instance is looked up from.
     scope: ScopeTracker,
@@ -72,10 +78,15 @@ struct RuleFunctionBlockUse<'a> {
     diagnostics: Vec<Diagnostic>,
 }
 impl<'a> RuleFunctionBlockUse<'a> {
-    fn new(function_blocks: &'a FunctionBlocks<'a>, context: &'a SemanticContext) -> Self {
+    fn new(
+        function_blocks: &'a FunctionBlocks<'a>,
+        context: &'a SemanticContext,
+        options: &'a CompilerOptions,
+    ) -> Self {
         Self {
             function_blocks,
             context,
+            options,
             scope: ScopeTracker::default(),
             diagnostics: Vec::new(),
         }
@@ -98,6 +109,7 @@ impl<'a> RuleFunctionBlockUse<'a> {
                 owner_name: &block.to_string(),
                 decl_label: "Function block declaration",
             },
+            self.options,
         )
     }
 

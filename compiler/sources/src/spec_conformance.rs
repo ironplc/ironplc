@@ -1,8 +1,10 @@
-//! Spec conformance tests for compatibility libraries (sources-owned
-//! requirements): the on-disk package format and the loader/activation set.
+//! Spec conformance tests for sources-owned requirements: the
+//! compatibility-library package format and loader/activation set, and
+//! TwinCAT project discovery.
 //!
-//! Each test is annotated with `#[spec_test(REQ_CL_sources_NNN)]` or
-//! `#[spec_test(REQ_LF_sources_NNN)]`, which adds `#[test]` and references a
+//! Each test is annotated with `#[spec_test(REQ_CL_sources_NNN)]`,
+//! `#[spec_test(REQ_LF_sources_NNN)]` or `#[spec_test(REQ_TPD_sources_NNN)]`,
+//! which adds `#[test]` and references a
 //! build-script-generated constant so the test fails to compile if the
 //! requirement is removed from the spec. The `all_spec_requirements_have_tests`
 //! meta-test asserts every sources-owned requirement has a test here.
@@ -10,8 +12,9 @@
 //! Requirements whose implementation lands in a later phase are wired with
 //! `#[ignore]` so the meta-test still passes.
 //!
-//! See `specs/design/compatibility-libraries.md` and
-//! `specs/design/compatibility-library-format.md`.
+//! See `specs/design/compatibility-libraries.md`,
+//! `specs/design/compatibility-library-format.md` and
+//! `specs/design/twincat-project-discovery.md`.
 
 use std::fs;
 
@@ -21,7 +24,7 @@ use ironplc_problems::Problem;
 use spec_test_macro::spec_test;
 use tempfile::TempDir;
 
-use crate::discovery::discover;
+use crate::discovery::{discover, is_case_sensitive};
 use crate::libraries::manifest::LibraryManifest;
 use crate::libraries::{LibraryName, LibraryReference, LibraryRegistry};
 use crate::SourceProject;
@@ -436,4 +439,143 @@ fn sources_spec_req_cl_007_provenance_references_recorded() {
             "bundled library `{name}` must record a non-empty `references` list"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// TwinCAT project discovery (`specs/design/twincat-project-discovery.md`)
+// ---------------------------------------------------------------------------
+
+/// A checked-in discovery test tree, e.g. `sln_case_mismatch`.
+fn discovery_tree(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("resources")
+        .join("test")
+        .join("discovery")
+        .join(name)
+}
+
+/// Whether `found` and `expected` name the same file. Compared by
+/// canonical path, because on a filesystem that ignores case the declared
+/// spelling is kept and the path differs by platform while the file does not.
+fn same_file(found: &std::path::Path, expected: &std::path::Path) -> bool {
+    fs::canonicalize(found).unwrap() == fs::canonicalize(expected).unwrap()
+}
+
+/// REQ-TPD-sources-001: A declared path that exists as written is used as
+/// written.
+#[spec_test(REQ_TPD_sources_001)]
+fn sources_spec_req_tpd_001_declared_path_used_as_written_when_it_exists() {
+    let tree = discovery_tree("plcproj_subdirectory_paths");
+
+    let project = discover(&tree).unwrap();
+
+    assert!(
+        project.errors.is_empty(),
+        "unexpected: {:?}",
+        project.errors
+    );
+    assert_eq!(project.files, vec![tree.join("POUs").join("MAIN.TcPOU")]);
+}
+
+/// REQ-TPD-sources-002: A declared path that differs from the file on disk
+/// only by case resolves to that file.
+#[spec_test(REQ_TPD_sources_002)]
+fn sources_spec_req_tpd_002_declared_path_matched_ignoring_case() {
+    // `<Compile Include="POUs\FUNCTION_BLOCKS\FB_EQ2HOR.TcPOU">` naming
+    // `POUs/FUNCTION_BLOCKS/FB_Eq2Hor.TcPOU`, as a project authored on
+    // Windows can.
+    let tree = discovery_tree("plcproj_case_mismatch");
+
+    let project = discover(&tree).unwrap();
+
+    assert!(
+        project.errors.is_empty(),
+        "unexpected: {:?}",
+        project.errors
+    );
+    assert_eq!(project.files.len(), 1);
+    assert!(same_file(
+        &project.files[0],
+        &tree
+            .join("POUs")
+            .join("FUNCTION_BLOCKS")
+            .join("FB_Eq2Hor.TcPOU"),
+    ));
+}
+
+/// REQ-TPD-sources-003: A declared path that matches more than one entry
+/// ignoring case, and none exactly, is an error naming the candidates.
+#[spec_test(REQ_TPD_sources_003)]
+fn sources_spec_req_tpd_003_ambiguous_declared_path_is_an_error() {
+    // Built at test time: a checked-in tree with two names that differ
+    // only by case cannot be cloned onto a filesystem that ignores case.
+    let dir = TempDir::new().unwrap();
+    if !is_case_sensitive(dir.path()) {
+        return;
+    }
+    fs::create_dir(dir.path().join("POUs")).unwrap();
+    fs::write(dir.path().join("POUs").join("Main.TcPOU"), "").unwrap();
+    fs::write(dir.path().join("POUs").join("main.TcPOU"), "").unwrap();
+    fs::write(
+        dir.path().join("project.plcproj"),
+        r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Compile Include="POUs\MAIN.TcPOU" />
+  </ItemGroup>
+</Project>"#,
+    )
+    .unwrap();
+
+    let project = discover(dir.path()).unwrap();
+
+    assert!(project.files.is_empty());
+    assert_eq!(project.errors.len(), 1);
+    let error = &project.errors[0];
+    assert_eq!(error.code, Problem::CannotReadFile.code());
+    assert!(error.primary.message.contains("Main.TcPOU"));
+    assert!(error.primary.message.contains("main.TcPOU"));
+
+    // The same ambiguity in a `.sln` reference makes the solution
+    // unresolvable.
+    fs::create_dir(dir.path().join("Main")).unwrap();
+    fs::create_dir(dir.path().join("main")).unwrap();
+    let sln = dir.path().join("Solution.sln");
+    fs::write(
+        &sln,
+        "Project(\"{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}\") = \"Main\", \"MAIN\\Main.tsproj\", \"{9406D69C-EBA9-4591-A513-578A75D14426}\"\nEndProject\n",
+    )
+    .unwrap();
+
+    let error = discover(&sln).unwrap_err();
+
+    assert_eq!(error.code, Problem::ProjectManifestUnresolvable.code());
+    assert!(error.primary.message.contains("differs only in case"));
+}
+
+/// REQ-TPD-sources-004: Every declared path in the `.sln` -> `.tsproj` ->
+/// `.plcproj` -> source chain is matched ignoring case.
+#[spec_test(REQ_TPD_sources_004)]
+fn sources_spec_req_tpd_004_whole_manifest_chain_matched_ignoring_case() {
+    // Solution.sln names `MAIN\main.tsproj` (on disk `Main/Main.tsproj`),
+    // which names `runtime\RUNTIME.plcproj` (on disk
+    // `Runtime/Runtime.plcproj`), which names `pous\live.tcpou` (on disk
+    // `POUs/LIVE.TcPOU`).
+    let tree = discovery_tree("sln_case_mismatch");
+
+    let project = discover(&tree.join("Solution.sln")).unwrap();
+
+    assert!(
+        project.errors.is_empty(),
+        "unexpected: {:?}",
+        project.errors
+    );
+    assert_eq!(project.files.len(), 1);
+    assert!(same_file(
+        &project.files[0],
+        &tree
+            .join("Main")
+            .join("Runtime")
+            .join("POUs")
+            .join("LIVE.TcPOU"),
+    ));
 }

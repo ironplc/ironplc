@@ -34,7 +34,10 @@ pub(crate) struct DimensionInfo {
 pub(crate) struct ArrayVarInfo {
     pub var_index: VarIndex,
     pub desc_index: u16,
-    pub data_offset: u32,
+    /// The data region byte offset where element 0 starts, which the
+    /// array's setup stores in its slot; `None` when the array is at no one
+    /// offset, as what a `REF_TO ARRAY` parameter refers to is not.
+    pub data_offset: Option<u32>,
     pub element_var_type_info: VarTypeInfo,
     pub total_elements: u32,
     pub dimensions: Vec<DimensionInfo>,

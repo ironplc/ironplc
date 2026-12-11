@@ -41,10 +41,11 @@ use crate::{
     rule_stdlib_type_redefinition, rule_string_encoding_compat, rule_string_length_range,
     rule_string_literal_char_range, rule_struct_initializer_expression_allowed,
     rule_task_configuration, rule_task_names_unique, rule_temporal_literal_range,
-    rule_unsupported_extension, rule_use_declared_enumerated_value, rule_use_declared_field,
-    rule_use_declared_symbolic_var, rule_var_decl_const_initialized, rule_var_decl_const_not_fb,
-    rule_var_decl_global_const_requires_external_const, rule_var_decl_initializer_type_compat,
-    rule_var_external_matches_global, rule_var_temp_fb_instance_allowed,
+    rule_unary_plus_allowed, rule_unsupported_extension, rule_use_declared_enumerated_value,
+    rule_use_declared_field, rule_use_declared_symbolic_var, rule_var_decl_const_initialized,
+    rule_var_decl_const_not_fb, rule_var_decl_global_const_requires_external_const,
+    rule_var_decl_initializer_type_compat, rule_var_external_matches_global,
+    rule_var_temp_fb_instance_allowed,
     semantic_context::SemanticContext,
     symbol_environment::{ScopeKind, SymbolEnvironment, SymbolKind},
     system_globals::SYSTEM_UPTIME_GLOBALS,
@@ -183,6 +184,12 @@ pub fn resolve_types(
     let mut library = Library::new();
     for x in sources {
         library = library.extend((*x).clone());
+    }
+
+    // Unary plus is a dialect extension. Checked before anything folds a
+    // unary plus of a literal into the literal, which would hide it.
+    if let Err(mut unary_plus) = rule_unary_plus_allowed::apply(&library, options) {
+        diagnostics.append(&mut unary_plus);
     }
 
     // Hard failures: these are foundational and all subsequent steps depend on them.
@@ -367,6 +374,7 @@ pub fn resolve_types(
         &symbol_environment,
         &type_environment,
         &function_environment,
+        options,
     );
     library = bound;
     diagnostics.extend(binding_diagnostics);

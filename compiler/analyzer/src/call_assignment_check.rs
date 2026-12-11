@@ -18,6 +18,7 @@ use ironplc_dsl::{
     diagnostic::{Diagnostic, Label},
     textual::ParamAssignmentKind,
 };
+use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 
 use crate::call_binding::{bind, BindProblem};
@@ -39,8 +40,9 @@ pub(crate) struct AssignmentCheckLabels<'a> {
     pub(crate) decl_label: &'a str,
 }
 
-/// Reports why a call's arguments do not bind to `parameters`, the callee's
-/// declared `VAR_INPUT`/`VAR_IN_OUT`/`VAR_OUTPUT` parameters
+/// Reports why a call's arguments do not bind, with the call forms `options`
+/// accepts, to `parameters`, the callee's declared
+/// `VAR_INPUT`/`VAR_IN_OUT`/`VAR_OUTPUT` parameters
 /// ([`crate::call_binding::bind`]):
 ///
 /// - named and positional inputs may not be mixed (P4001)
@@ -63,8 +65,9 @@ pub(crate) fn check_assignments(
     call_span: SourceSpan,
     params: &[ParamAssignmentKind],
     labels: &AssignmentCheckLabels,
+    options: &CompilerOptions,
 ) -> Vec<Diagnostic> {
-    let Err(problems) = bind(parameters, params) else {
+    let Err(problems) = bind(parameters, params, options) else {
         return vec![];
     };
     let label = || Label::span(call_span.clone(), labels.call_label);

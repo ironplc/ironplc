@@ -297,7 +297,8 @@ impl Layout {
                     layout.counter.slot(usize::from(next.raw()));
                     next = layout.counter.after(next);
                 }
-                let entry = entries::structure(ty, result_index, data_offset, scratch_index, slots);
+                let entry =
+                    entries::structure(ty, result_index, Some(data_offset), scratch_index, slots);
                 layout.struct_vars.insert(scope, name.stored, entry);
             }
             next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
@@ -639,7 +640,7 @@ impl Layout {
         let types = storage.region.lowering().types();
         let reached = storage.descriptors.variable(ty, index, start)?;
         if let Some(slots) = reached.slots {
-            let data_offset = start?;
+            let data_offset = start;
             if matches!(types.kind(ty)?, TypeKind::Structure { .. }) {
                 let entry = entries::structure(ty, index, data_offset, scratch_index, slots);
                 self.struct_vars.insert(scope, stored, entry);

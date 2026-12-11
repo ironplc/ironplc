@@ -584,13 +584,15 @@ is lowered or an instance of it is a field of another. A function block's
 fields, of a block the library declares and of a standard block alike, are the
 ones the analyzer's type environment records for it
 (`TypeEnvironment::block_fields`); a standard block also has the ones lowering
-synthesizes (see [Synthesized state](#synthesized-state)). The fields a block inherits through
-`EXTENDS` are not among them yet, so a statement that names one is not
-lowered.
+synthesizes (see [Synthesized state](#synthesized-state)). A block that
+`EXTENDS` another has the fields it inherits as well, first.
 
 **REQ-LOW-lowering-170** The type of a program, or of a function block the
 library declares, has one field for each variable it declares other than a
-`VAR_TEMP` or a `VAR_EXTERNAL`, in the order it declares them. A program's
+`VAR_TEMP` or a `VAR_EXTERNAL`, in the order it declares them. The type of a
+function block that `EXTENDS` another begins with the fields of the base's
+type, then has its own, and a body reaches an inherited field as a field of
+its instance. A program's
 access paths (`VAR_ACCESS`) and its located variables with no name, which no
 statement names, are no fields, nor are the global variables a PLCopen XML
 program declares in its interface (`<globalVars>`), which are global
@@ -605,15 +607,11 @@ passes for a reference to an instance of its base (REQ-LOW-ir-173), with
 nothing converted. A backend lays a block's fields out so that its base's
 come first, laid out as the base's are.
 
-Lowering records as a block's base the nearest block of its `EXTENDS` chain
-whose type's fields the block's lowered fields begin with. While a block's
-lowered type has only the fields it declares itself, that is the nearest block
-above it that declares no fields: a block that extends one with a field
-records the nearest block above that declares none, if one does, and extends
-only that block and the blocks above it in the lowered program. When lowering
-gives a block the fields it inherits, it takes them from the type
-environment's `instance_fields`, which lists them from the root of the
-`EXTENDS` chain down, so every block then records the block it extends.
+Lowering records as a block's base the block it `EXTENDS`, and gives the
+block the fields of the base's lowered type, then its own, so the fields it
+inherits run from the root of its `EXTENDS` chain down, as the type
+environment's `instance_fields` lists them. A block whose base is not lowered
+is not lowered either, since it holds the base's fields.
 
 **REQ-LOW-ir-176** A function block type that records a base begins with the
 base's fields, of the same names, sections and types, and the type table
@@ -627,8 +625,11 @@ added, and the type is defined with its fields at that id.
 
 **REQ-LOW-lowering-195** Lowering declares a function block type when a
 reference reaches it again while its fields are being lowered, directly or
-through other types, and defines it at that id once they are. A type that
-reaches itself in any other way is not lowered yet.
+through other types, and defines it at that id once they are. It declares a
+function block type the same way when a reference reaches it while a block
+it extends is being lowered, as `other : REF_TO Derived` in `Base` reaches
+`Derived`, whose fields begin with those of `Base`, and defines it once that
+block is. A type that reaches itself in any other way is not lowered yet.
 
 **REQ-LOW-ir-194** Only a reference refers to a type that is declared and not
 defined; every other part of a type is a type the table defines. A declared
@@ -1896,8 +1897,6 @@ function block instance.
 Not lowered yet, and so reported as P9999:
 
 - a call through `THIS^` or `SUPER^`, which analysis does not resolve yet;
-- a call of a method the receiver's block inherits from a block its
-  lowered type does not extend, as one with a field (REQ-LOW-lowering-177);
 - a call of a method with an in-out that is a string or an aggregate, or
   with a result that is a string (REQ-LOW-lowering-079). A method whose result
   is an aggregate is lowered (REQ-LOW-lowering-187).
@@ -1932,12 +1931,13 @@ inherits from a block its lowered type extends is a `Call` of that block's
 method, with a `Ref` to the receiver first.
 
 The bytecode backend finds an inherited method in the layout of the block
-that declares it, and pushes the derived instance. Its layout of
-a derived block holds none of the fields the block inherits
-([issue 1438](https://github.com/ironplc/ironplc/issues/1438)), so it calls
-the method only when the method's block declares none, and `METHOD_CALL`
-then copies no field. A call of a method of a block that declares fields
-is not supported yet (P9999).
+that declares it, and pushes the derived instance. Its layout of a block's
+fields, the copy slots `FB_CALL` and `METHOD_CALL` copy an instance through,
+puts its base's first, in the order the base's layout puts them, then its own
+inputs, outputs and locals. It calls an inherited method only when the
+method's block declares no fields, and `METHOD_CALL` then copies no field. A
+call of a method of a block that declares fields is not supported yet
+(P9999).
 
 **REQ-LOW-codegen-178** The bytecode backend emits a call of a method a block
 inherits from a block that declares no fields, and reports a call of a
