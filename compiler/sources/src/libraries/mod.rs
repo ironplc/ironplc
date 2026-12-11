@@ -457,6 +457,24 @@ mod tests {
     }
 
     #[test]
+    fn load_when_tc2_utilities_then_provides_timestruct() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_Utilities")).unwrap();
+        let type_names: Vec<String> = loaded
+            .library
+            .elements
+            .iter()
+            .filter_map(|element| match element {
+                LibraryElementKind::DataTypeDeclaration(decl) => {
+                    Some(decl.type_name().id.original().to_string())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(type_names, ["TIMESTRUCT"]);
+    }
+
+    #[test]
     fn load_when_tc2_system_then_provides_pi() {
         let registry = LibraryRegistry::bundled();
         let loaded = registry.load(&LibraryName::from("Tc2_System")).unwrap();
