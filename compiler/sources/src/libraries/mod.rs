@@ -456,12 +456,9 @@ mod tests {
         assert_eq!(function_names(&loaded.library), ["LREAL_TO_FMTSTR"]);
     }
 
-    #[test]
-    fn load_when_tc2_utilities_then_provides_timestruct() {
-        let registry = LibraryRegistry::bundled();
-        let loaded = registry.load(&LibraryName::from("Tc2_Utilities")).unwrap();
-        let type_names: Vec<String> = loaded
-            .library
+    /// The names of the data type declarations in a library, as written.
+    fn data_type_names(library: &Library) -> Vec<String> {
+        library
             .elements
             .iter()
             .filter_map(|element| match element {
@@ -470,8 +467,23 @@ mod tests {
                 }
                 _ => None,
             })
-            .collect();
-        assert_eq!(type_names, ["TIMESTRUCT"]);
+            .collect()
+    }
+
+    #[test]
+    fn load_when_tc2_utilities_then_provides_timestruct() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_Utilities")).unwrap();
+        assert_eq!(data_type_names(&loaded.library), ["TIMESTRUCT"]);
+    }
+
+    #[test]
+    fn load_when_tc2_builtins_then_provides_bool_to_string_and_st_lib_version() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_BuiltIns")).unwrap();
+        assert_eq!(loaded.manifest.name, "Tc2_BuiltIns");
+        assert_eq!(function_names(&loaded.library), ["BOOL_TO_STRING"]);
+        assert_eq!(data_type_names(&loaded.library), ["ST_LibVersion"]);
     }
 
     #[test]
