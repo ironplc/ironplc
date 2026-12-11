@@ -34,6 +34,7 @@ use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
 use ironplc_dsl::textual::{FbCall, Function, MethodCall, ParamAssignmentKind};
+use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 use std::convert::Infallible;
 
@@ -44,19 +45,21 @@ use crate::symbol_environment::{ScopeTracker, SymbolEnvironment};
 use crate::type_environment::TypeEnvironment;
 
 /// Writes every function, function block and method call of `lib` whose
-/// arguments bind in normal form, and returns the problems of the function
-/// calls whose arguments do not.
+/// arguments bind, with the call forms `options` accepts, in normal form, and
+/// returns the problems of the function calls whose arguments do not.
 pub fn apply(
     lib: Library,
     symbols: &SymbolEnvironment,
     types: &TypeEnvironment,
     functions: &FunctionEnvironment,
+    options: &CompilerOptions,
 ) -> (Library, Vec<Diagnostic>) {
     let mut binder = CallArgumentBinder {
         parameters: MethodParameters::of_library(&lib, types),
         symbols,
         types,
         functions,
+        options,
         scope: ScopeTracker::default(),
         diagnostics: vec![],
     };
@@ -70,6 +73,8 @@ struct CallArgumentBinder<'a> {
     symbols: &'a SymbolEnvironment,
     types: &'a TypeEnvironment,
     functions: &'a FunctionEnvironment,
+    /// Which call forms bind.
+    options: &'a CompilerOptions,
     /// Where the fold is, to find the instance a call names.
     scope: ScopeTracker,
     diagnostics: Vec<Diagnostic>,
@@ -96,11 +101,12 @@ impl Fold<Infallible> for CallArgumentBinder<'_> {
             .filter(|arg| arg.input_expr().is_some())
             .count();
         let parameters = CallParameters::of_function(signature, inputs);
-        if let Err(problems) = bind(&parameters, &node.param_assignment) {
+        if let Err(problems) = bind(&parameters, &node.param_assignment, self.options) {
             self.diagnostics
                 .extend(problems.iter().filter_map(function_call_problem));
         }
-        node.param_assignment = match normal_form(&parameters, node.param_assignment) {
+        node.param_assignment = match normal_form(&parameters, node.param_assignment, self.options)
+        {
             Ok(mut normal) => {
                 read_outputs(&mut normal);
                 normal
@@ -120,7 +126,7 @@ impl Fold<Infallible> for CallArgumentBinder<'_> {
         )
         .and_then(|block| CallParameters::of_block(&block, self.types));
         if let Some(parameters) = parameters {
-            node.params = match normal_form(&parameters, node.params) {
+            node.params = match normal_form(&parameters, node.params, self.options) {
                 Ok(mut normal) => {
                     read_outputs(&mut normal);
                     normal
@@ -141,7 +147,7 @@ impl Fold<Infallible> for CallArgumentBinder<'_> {
         );
         let parameters = block.and_then(|block| self.parameters.method(&block, &node.method));
         if let Some(parameters) = parameters {
-            node.params = match normal_form(parameters, node.params) {
+            node.params = match normal_form(parameters, node.params, self.options) {
                 Ok(mut normal) => {
                     read_outputs(&mut normal);
                     normal
@@ -758,6 +764,7 @@ END_PROGRAM"
             context.symbols(),
             context.types(),
             context.functions(),
+            &options,
         );
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(once, twice);

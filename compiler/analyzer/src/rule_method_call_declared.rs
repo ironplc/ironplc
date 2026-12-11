@@ -66,16 +66,22 @@ use ironplc_parser::options::CompilerOptions;
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     let function_blocks = FunctionBlocks::from_library(lib, context.types());
 
-    run_rule(RuleMethodCallDeclared::new(&function_blocks, context), lib)
+    run_rule(
+        RuleMethodCallDeclared::new(&function_blocks, context, options),
+        lib,
+    )
 }
 
 struct RuleMethodCallDeclared<'a> {
     function_blocks: &'a FunctionBlocks<'a>,
     context: &'a SemanticContext,
+
+    /// Which call forms bind.
+    options: &'a CompilerOptions,
 
     /// The scope the walk is in, which an instance is looked up from.
     scope: ScopeTracker,
@@ -88,10 +94,15 @@ struct RuleMethodCallDeclared<'a> {
 }
 
 impl<'a> RuleMethodCallDeclared<'a> {
-    fn new(function_blocks: &'a FunctionBlocks<'a>, context: &'a SemanticContext) -> Self {
+    fn new(
+        function_blocks: &'a FunctionBlocks<'a>,
+        context: &'a SemanticContext,
+        options: &'a CompilerOptions,
+    ) -> Self {
         Self {
             function_blocks,
             context,
+            options,
             scope: ScopeTracker::default(),
             in_expression: false,
             diagnostics: Vec::new(),
@@ -116,11 +127,12 @@ impl<'a> RuleMethodCallDeclared<'a> {
             .flatten()
     }
 
-    /// Reports why `call`'s arguments do not bind to `method`'s parameters,
-    /// or else each input and `VAR_IN_OUT` the call does not supply (P4018):
-    /// a method's inputs are fresh on every call, so a call supplies them
-    /// all.
+    /// Reports why `call`'s arguments do not bind, with the call forms
+    /// `options` accepts, to `method`'s parameters, or else each input and
+    /// `VAR_IN_OUT` the call does not supply (P4018): a method's inputs are
+    /// fresh on every call, so a call supplies them all.
     fn check_assignments(
+        options: &CompilerOptions,
         owner_label: &str,
         method: &MethodDeclaration,
         call: &MethodCall,
@@ -137,11 +149,12 @@ impl<'a> RuleMethodCallDeclared<'a> {
                 owner_name: owner_label,
                 decl_label: "Method declaration",
             },
+            options,
         );
         if !diagnostics.is_empty() {
             return diagnostics;
         }
-        let Ok(binding) = bind(&parameters, &call.params) else {
+        let Ok(binding) = bind(&parameters, &call.params, options) else {
             return diagnostics;
         };
         let owner = owner_label.to_string();
@@ -303,7 +316,7 @@ impl RuleMethodCallDeclared<'_> {
                         .with_context_id("method", &method.name),
                     );
                 }
-                let diagnostics = Self::check_assignments(&owner_label, method, call);
+                let diagnostics = Self::check_assignments(self.options, &owner_label, method, call);
                 self.diagnostics.extend(diagnostics);
             }
         }
