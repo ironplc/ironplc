@@ -119,6 +119,7 @@ mod end_to_end_conv_int_narrowing;
 mod end_to_end_conv_int_to_bool;
 mod end_to_end_conv_int_to_real;
 mod end_to_end_conv_int_widening;
+mod end_to_end_cross_family_conversion;
 mod end_to_end_conv_matrix;
 mod end_to_end_conv_real_to_int;
 mod end_to_end_conv_real_to_real;

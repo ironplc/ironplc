@@ -444,7 +444,7 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_cross_family_widening,
 
-    "Allow implicit conversion between UDINT and DWORD, in both directions, at equal width",
+    "Allow implicit conversion between a bit string and the unsigned integer of its width (WORD<->UINT), in both directions",
     "--allow-cross-family-conversion",
     [Rusty, Codesys, TwinCat],
     allow_cross_family_conversion,

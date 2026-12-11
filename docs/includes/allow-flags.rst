@@ -134,10 +134,11 @@
    TwinCAT, and RuSTy.
 
 ``--allow-cross-family-conversion``
-   Allow implicit conversion between ``UDINT`` and ``DWORD``, in both
-   directions. The two types share a 32-bit slot, so this converts rather
-   than widens, and it is the one case where an integer converts implicitly
-   to a bit-string. See :doc:`/explanation/type-conversions`. This is an
+   Allow implicit conversion between a bit-string type and the unsigned
+   integer type of its width (``BYTE`` and ``USINT``, ``WORD`` and ``UINT``,
+   ``DWORD`` and ``UDINT``, ``LWORD`` and ``ULINT``), in both directions. The
+   two types share a slot, so this converts rather than widens, and it is the
+   one case where an integer converts implicitly to a bit-string. See :doc:`/explanation/type-conversions`. This is an
    extension supported by CODESYS, TwinCAT, and RuSTy.
 
 ``--allow-untyped-int-to-bit-string``
