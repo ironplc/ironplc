@@ -122,8 +122,8 @@ Supported Dialects
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
    ``--allow-trailing-call-comma``, ``--allow-dotted-enum-value``,
-   ``--allow-qualified-type-names``, ``--allow-var-temp-fb-instances``, and
-   ``--allow-program-methods``.
+   ``--allow-qualified-type-names``, ``--allow-var-temp-fb-instances``,
+   ``--allow-program-methods``, and ``--allow-unary-plus``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero`` and
@@ -175,7 +175,8 @@ Supported Dialects
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
    ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
    ``--allow-dotted-enum-value``, ``--allow-qualified-type-names``,
-   ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
+   ``--allow-var-temp-fb-instances``, ``--allow-program-methods``, and
+   ``--allow-unary-plus``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero``,
@@ -293,12 +294,14 @@ dialect, and the selected alternative is compiled into the program, so a
    the block) or ``no-edge`` (as Edition 1 did).
 
 ``--policy-bcd-invalid-digit``
-   What ``BCD_TO_INT`` does with a nibble above 9: ``trap`` (default,
+   What ``BCD_TO_INT`` and a typed decode such as ``WORD_BCD_TO_UINT`` do
+   with a nibble above 9: ``trap`` (default,
    runtime error :doc:`V4008 </reference/runtime/problems/V4008>`),
    ``zero``, or ``digit-value``.
 
 ``--policy-bcd-overflow``
-   What ``INT_TO_BCD`` does with a value that has more digits than its bit
+   What ``INT_TO_BCD`` and a typed encode such as ``UINT_TO_BCD_WORD`` do
+   with a value that has more digits than its bit
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
 

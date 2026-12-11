@@ -748,12 +748,12 @@ mod test {
     }
 
     const TC2_MATH_PROGRAM: &str =
-        "PROGRAM main VAR a : LREAL; b : LREAL; c : LREAL; d : LREAL; END_VAR \
+        "PROGRAM main VAR a : LREAL; b : LREAL; c : LREAL; d : LREAL; e : LREAL; END_VAR \
          a := LTRUNC(2.8); b := LMOD(400.56, 360.0); c := MODABS(-400.56, 360.0); d := FRAC(2.8); \
-         END_PROGRAM";
+         e := FLOOR(-2.8); END_PROGRAM";
 
     #[test]
-    fn semantic_when_tc2_math_activated_then_all_four_functions_resolve() {
+    fn semantic_when_tc2_math_activated_then_all_five_functions_resolve() {
         let mut project = MemoryBackedProject::new(library_options());
         project.set_activated_libraries(vec![LibraryName::from("Tc2_Math")]);
         project.add_source(FileId::from_string("main.st"), TC2_MATH_PROGRAM.to_owned());
@@ -1324,3 +1324,9 @@ END_CONFIGURATION
 
 #[cfg(test)]
 mod library_files_tests;
+
+#[cfg(test)]
+mod tc2_utilities_tests;
+
+#[cfg(test)]
+mod tc2_builtins_tests;

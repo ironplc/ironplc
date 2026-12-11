@@ -39,16 +39,58 @@ impl Lowering<'_> {
         let lowered = self.lower_type(id);
         self.types_in_progress.remove(&id);
         self.type_ids.insert(id, lowered.clone());
+        self.lower_deferred_types();
         lowered
+    }
+
+    /// Lowers each block a reference reached while a block it extends was
+    /// being lowered, once none of them is, and defines it at the id
+    /// declared for it (`reference_target_type`).
+    fn lower_deferred_types(&mut self) {
+        while let Some(position) = self
+            .deferred_types
+            .iter()
+            .position(|(block, _)| !self.extends_type_in_progress(*block))
+        {
+            let (block, _) = self.deferred_types.remove(position);
+            // The type is in progress with its declared id, so a reference
+            // that reached it was given that id, and lowering it defines it
+            // there.
+            let lowered = self.lower_type(block);
+            self.types_in_progress.remove(&block);
+            self.type_ids.insert(block, lowered);
+        }
+    }
+
+    /// Whether a block the function block `block` extends is being lowered.
+    fn extends_type_in_progress(&self, block: AnalyzerTypeId) -> bool {
+        self.analysis
+            .context()
+            .types()
+            .inheritance_chain(block)
+            .skip(1)
+            .any(|base| self.types_in_progress.contains_key(&base))
     }
 
     /// The lowered type a reference refers to, of the analyzer type `target`.
     /// A function block being lowered that a reference reaches again, as its
     /// own field `next : REF_TO Node` does, is declared then, and defined at
     /// that id once its fields are lowered (REQ-LOW-lowering-195,
-    /// REQ-LOW-ir-194). Any other type a reference reaches while it is being
-    /// lowered is not lowered yet.
+    /// REQ-LOW-ir-194). So is a function block that extends one being
+    /// lowered, as `other : REF_TO Derived` in `Base` reaches `Derived`,
+    /// which holds the fields of `Base`: it is defined once that block is.
+    /// Any other type a reference reaches while it is being lowered is not
+    /// lowered yet.
     fn reference_target_type(&mut self, target: AnalyzerTypeId) -> Lowered<TypeId> {
+        if !self.type_ids.contains_key(&target)
+            && !self.types_in_progress.contains_key(&target)
+            && self.extends_type_in_progress(target)
+        {
+            let declared = self.program.declare_type();
+            self.types_in_progress.insert(target, Some(declared));
+            self.deferred_types.push((target, declared));
+            return Ok(declared);
+        }
         let Some(declared) = self.types_in_progress.get(&target).copied() else {
             return self.lowered_type(target);
         };
@@ -184,8 +226,17 @@ impl Lowering<'_> {
                 fields: self.fields(id, fields.iter().map(|f| (&f.name, None)))?,
             },
             SemanticType::FunctionBlock { name } => {
-                let fields = self.block_fields(id, name)?;
-                let base = self.base(id, &fields)?;
+                let base = self.base(id)?;
+                let mut fields = match base {
+                    Some(base) => self
+                        .program
+                        .types()
+                        .fields(base)
+                        .ok_or(Unlowered::NotYet)?
+                        .to_vec(),
+                    None => Vec::new(),
+                };
+                fields.extend(self.block_fields(id, name)?);
                 TypeKind::FunctionBlock {
                     fields,
                     body: self.pou(name, &span),
@@ -256,10 +307,11 @@ impl Lowering<'_> {
         Ok(lowered)
     }
 
-    /// The fields of the function block `block`, a block the library
-    /// declares and a standard block alike: one for each variable the type
-    /// environment records for it, in the order the block declares them, as
-    /// a program's are (REQ-LOW-lowering-170). `name` is the block's name.
+    /// The fields the function block `block` declares itself, a block the
+    /// library declares and a standard block alike: one for each variable
+    /// the type environment records for it, in the order the block declares
+    /// them, as a program's are (REQ-LOW-lowering-170). The fields it
+    /// inherits are its base's ([`Self::base`]). `name` is the block's name.
     fn block_fields(&mut self, block: AnalyzerTypeId, name: &str) -> Lowered<Vec<Field>> {
         let context = self.analysis.context();
         let recorded = context
@@ -292,34 +344,19 @@ impl Lowering<'_> {
         Ok(fields)
     }
 
-    /// The lowered type of the nearest block of the `EXTENDS` chain above the
-    /// function block `block` whose fields `fields`, the lowered block's,
-    /// begin with (REQ-LOW-lowering-177, REQ-LOW-ir-176). A block's lowered
-    /// type has only the fields it declares itself, so that is the nearest
-    /// block above it that declares none. The blocks in between, which
-    /// declare fields, are not its base in the lowered program, and a call of
-    /// a method one of them declares is not lowered. `None` when no block
-    /// above it is one.
-    fn base(&mut self, block: AnalyzerTypeId, fields: &[Field]) -> Lowered<Option<TypeId>> {
-        let ancestors: Vec<AnalyzerTypeId> = self
+    /// The lowered type of the block the function block `block` `EXTENDS`,
+    /// whose fields the block's begin with, so every block records the block
+    /// it extends (REQ-LOW-lowering-170, REQ-LOW-ir-176). `None` when it
+    /// extends none. A block whose base is not lowered is not lowered
+    /// either, since it holds the base's fields.
+    fn base(&mut self, block: AnalyzerTypeId) -> Lowered<Option<TypeId>> {
+        let parent = self
             .analysis
             .context()
             .types()
             .inheritance_chain(block)
-            .skip(1)
-            .collect();
-        for ancestor in ancestors {
-            // A block lowering does not express yet is no base.
-            let base = match self.lowered_type(ancestor) {
-                Ok(base) => base,
-                Err(Unlowered::NotYet) => continue,
-                Err(Unlowered::Broken(diagnostic)) => return Err(Unlowered::Broken(diagnostic)),
-            };
-            if self.program.types().can_extend(fields, base) {
-                return Ok(Some(base));
-            }
-        }
-        Ok(None)
+            .nth(1);
+        parent.map(|parent| self.lowered_type(parent)).transpose()
     }
 
     /// The lowered type of an elementary type, such as a subrange's base.

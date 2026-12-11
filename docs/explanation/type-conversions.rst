@@ -348,15 +348,16 @@ Widening from a bit-string type to an integer type crosses the ``ANY_BIT`` /
 ``ANY_INT`` boundary and is not part of the IEC 61131-3 standard. IronPLC
 supports this as an extension behind three flags, one per rule:
 ``--allow-cross-family-widening`` for widening to a strictly wider integer,
-``--allow-cross-family-conversion`` for the one equal-width pair, and
+``--allow-cross-family-conversion`` for the equal-width pairs, and
 ``--allow-untyped-int-to-bit-string`` for an integer whose width its context
 decides. All three are
 enabled by default in the ``Rusty``, ``CODESYS`` and ``TwinCAT`` dialects. See
 :doc:`/explanation/enabling-dialects-and-features` for how to enable them.
 
 When the flag is enabled, a bit-string type can widen to an integer type of
-strictly greater bit width. ``DWORD`` to ``UDINT`` is the one equal-width
-exception, described after the table:
+strictly greater bit width. A bit string and the unsigned integer of its
+width, such as ``WORD`` and ``UINT``, convert under a separate flag,
+described after the table:
 
 .. list-table:: Cross-family widening: bit-string to integer (requires ``--allow-cross-family-widening``)
    :header-rows: 1
@@ -396,7 +397,7 @@ exception, described after the table:
      - Yes
      - No
      - No
-     - Yes
+     - No
      - Yes
    * - **LWORD**
      - No
@@ -408,14 +409,17 @@ exception, described after the table:
      - No
      - No
 
-The reverse direction (integer to bit-string) is not implicit, apart from one
-pair. Use explicit conversion functions such as ``INT_TO_BYTE``.
+The reverse direction (integer to bit-string) is not implicit, apart from the
+equal-width pairs below. Use explicit conversion functions such as
+``INT_TO_BYTE``.
 
-``UDINT`` and ``DWORD`` are the one pair that converts implicitly at equal
-width, and the one case where integer to bit-string is implicit. Both
-directions require the ``--allow-cross-family-conversion`` flag — this
-converts rather than widens, which is why it is not the widening flag. The two types
-share a 32-bit slot, so the conversion leaves the bit pattern unchanged:
+A bit string and the unsigned integer of its width — ``BYTE`` and ``USINT``,
+``WORD`` and ``UINT``, ``DWORD`` and ``UDINT``, ``LWORD`` and ``ULINT`` —
+convert implicitly in both directions, and this is the one case where integer
+to bit-string is implicit. It requires the ``--allow-cross-family-conversion``
+flag — this converts rather than widens, which is why it is not the widening
+flag. The two types of a pair share a slot, so the conversion leaves the bit
+pattern unchanged:
 
 .. code-block::
 
@@ -428,12 +432,11 @@ share a 32-bit slot, so the conversion leaves the bit pattern unchanged:
        dwFromUdint := udValue;  (* 16#B2D05E00, the same 32 bits *)
        udFromDword := dwValue;  (* 4294967295, the same 32 bits *)
 
-The exception covers exactly this pair. The other equal-width bit-string and
-unsigned-integer pairs — ``BYTE`` and ``USINT``, ``WORD`` and ``UINT``,
-``LWORD`` and ``ULINT`` — need an explicit conversion function in both
-directions, as do all signed integer types. Without the flag, IronPLC reports
-:doc:`P4035 </reference/compiler/problems/P4035>` for ``UDINT`` and ``DWORD``
-too.
+Signed integer types need an explicit conversion function in both
+directions, even at equal width, and so does a bit string and an unsigned
+integer of different widths, such as ``UINT`` to ``DWORD``. Without the flag,
+IronPLC reports :doc:`P4035 </reference/compiler/problems/P4035>` for the
+equal-width pairs too.
 
 An integer whose width its context decides is accepted where a bit-string
 type is expected only when ``--allow-untyped-int-to-bit-string`` is enabled.

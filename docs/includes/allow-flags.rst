@@ -140,10 +140,11 @@
    TwinCAT, and RuSTy.
 
 ``--allow-cross-family-conversion``
-   Allow implicit conversion between ``UDINT`` and ``DWORD``, in both
-   directions. The two types share a 32-bit slot, so this converts rather
-   than widens, and it is the one case where an integer converts implicitly
-   to a bit-string. See :doc:`/explanation/type-conversions`. This is an
+   Allow implicit conversion between a bit-string type and the unsigned
+   integer type of its width (``BYTE`` and ``USINT``, ``WORD`` and ``UINT``,
+   ``DWORD`` and ``UDINT``, ``LWORD`` and ``ULINT``), in both directions. The
+   two types share a slot, so this converts rather than widens, and it is the
+   one case where an integer converts implicitly to a bit-string. See :doc:`/explanation/type-conversions`. This is an
    extension supported by CODESYS, TwinCAT, and RuSTy.
 
 ``--allow-untyped-int-to-bit-string``
@@ -311,6 +312,15 @@
    :doc:`P9999 </reference/compiler/problems/P9999>`. Without this flag a
    member in a program produces
    :doc:`P4108 </reference/compiler/problems/P4108>`.
+
+``--allow-unary-plus``
+   Allow the unary plus operator, ``+x``, which yields its numeric operand
+   unchanged: ``(+x)`` or ``( +    0.5 * x)``. IEC 61131-3 defines only
+   negation (``-``) and ``NOT`` as unary operators; a plus sign is part of a
+   literal only when written directly against its digits (``+0.5``), which
+   is always allowed. Without this flag a unary plus produces
+   :doc:`P4110 </reference/compiler/problems/P4110>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
 
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration

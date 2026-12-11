@@ -436,14 +436,14 @@ mod tests {
     }
 
     #[test]
-    fn load_when_tc2_math_then_provides_the_four_functions() {
+    fn load_when_tc2_math_then_provides_the_five_functions() {
         let registry = LibraryRegistry::bundled();
         let loaded = registry.load(&LibraryName::from("Tc2_Math")).unwrap();
         assert_eq!(loaded.manifest.name, "Tc2_Math");
         assert_eq!(loaded.manifest.default_version, "1.0.0");
         assert_eq!(
             function_names(&loaded.library),
-            ["LTRUNC", "LMOD", "MODABS", "FRAC"]
+            ["LTRUNC", "LMOD", "MODABS", "FRAC", "FLOOR"]
         );
     }
 
@@ -454,6 +454,36 @@ mod tests {
         assert_eq!(loaded.manifest.name, "Tc2_Utilities");
         assert_eq!(loaded.manifest.default_version, "1.0.0");
         assert_eq!(function_names(&loaded.library), ["LREAL_TO_FMTSTR"]);
+    }
+
+    /// The names of the data type declarations in a library, as written.
+    fn data_type_names(library: &Library) -> Vec<String> {
+        library
+            .elements
+            .iter()
+            .filter_map(|element| match element {
+                LibraryElementKind::DataTypeDeclaration(decl) => {
+                    Some(decl.type_name().id.original().to_string())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn load_when_tc2_utilities_then_provides_timestruct() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_Utilities")).unwrap();
+        assert_eq!(data_type_names(&loaded.library), ["TIMESTRUCT"]);
+    }
+
+    #[test]
+    fn load_when_tc2_builtins_then_provides_bool_to_string_and_st_lib_version() {
+        let registry = LibraryRegistry::bundled();
+        let loaded = registry.load(&LibraryName::from("Tc2_BuiltIns")).unwrap();
+        assert_eq!(loaded.manifest.name, "Tc2_BuiltIns");
+        assert_eq!(function_names(&loaded.library), ["BOOL_TO_STRING"]);
+        assert_eq!(data_type_names(&loaded.library), ["ST_LibVersion"]);
     }
 
     #[test]

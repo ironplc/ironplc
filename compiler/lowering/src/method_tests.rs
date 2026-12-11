@@ -106,11 +106,11 @@ fn lower_statement_when_method_body_then_fields_through_instance() {
     );
 }
 
-/// A call of a method the receiver's block inherits from a block that
-/// declares fields, whose type the receiver's does not extend in the
-/// lowered program yet (REQ-LOW-lowering-177), is not lowered yet.
+/// REQ-LOW-lowering-177: a call of a method the receiver's block inherits
+/// from a block that declares fields is a call of that block's method with
+/// a `Ref` to the receiver first, since the receiver's type extends it.
 #[test]
-fn lower_statement_when_inherited_method_then_unsupported() {
+fn lower_statement_when_method_inherited_from_base_with_fields_then_call_of_base_method() {
     let outcome = lower(
         &format!(
             "{BLOCK}
@@ -122,7 +122,10 @@ fn lower_statement_when_inherited_method_then_unsupported() {
         ),
         "main",
     );
-    assert_eq!(outcome.statements, ["unsupported"]);
+    assert_eq!(
+        outcome.statements,
+        ["call pou3 (ref v0^.f0) (const i32s 1)"]
+    );
 }
 
 /// REQ-LOW-lowering-072, REQ-LOW-lowering-076: a method's string input is
@@ -200,12 +203,9 @@ fn lower_statement_when_method_inherited_from_base_without_fields_then_call_of_b
     );
 }
 
-/// REQ-LOW-lowering-177: a block whose type does not begin with the fields
-/// of the block it extends, as one that extends a block with a field does
-/// while inherited fields are not in its type, records as its base the
-/// nearest block above that declares none. So a call of a method it
-/// inherits from that block, through the block with the field, is a call
-/// of that block's method.
+/// REQ-LOW-lowering-177: a call of a method a block inherits through a
+/// block in between that declares a field is a call of the method of the
+/// block that declares it.
 #[test]
 fn lower_statement_when_method_inherited_through_block_with_fields_then_call_of_base_method() {
     let outcome = lower(

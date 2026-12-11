@@ -5,31 +5,296 @@
 //! names its `.plcproj` files through `PrjFilePath`, and a `.plcproj`
 //! names its source files through `<Compile Include>`. All three are
 //! resolved the same way, here.
+//!
+//! TwinCAT runs only on Windows, whose filesystem ignores case, so a
+//! declared path that differs from the file on disk only by case works
+//! there. Resolution ignores case in the same way, so the project behaves
+//! the same on a case-sensitive filesystem (`REQ-TPD-sources-002`). See
+//! `specs/design/twincat-project-discovery.md`.
 
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::OsStr,
+    fs,
+    path::{Component, Path, PathBuf},
+};
+
+/// What a declared path resolves to.
+#[derive(Debug, PartialEq)]
+pub(super) enum DeclaredPath {
+    /// An entry exists for the declared path, either exactly as written
+    /// or ignoring case. Holds the path to it as named on disk.
+    Found(PathBuf),
+    /// Nothing exists for the declared path. Holds the path as written,
+    /// joined to the manifest's directory, for the caller to report.
+    Missing(PathBuf),
+    /// A component of the declared path matches more than one entry
+    /// ignoring case, and none exactly. Holds the candidates, sorted.
+    Ambiguous(Vec<PathBuf>),
+}
 
 /// Resolve `declared`, a path as written in a TwinCAT manifest, against
 /// `base`, the directory of the manifest that declares it.
 ///
-/// Windows-style `\` separators are normalized to `/` before joining.
-pub(super) fn resolve_declared_path(base: &Path, declared: &str) -> PathBuf {
-    base.join(declared.replace('\\', "/"))
+/// Windows-style `\` separators are normalized to `/`. The path is used
+/// as written when it exists (`REQ-TPD-sources-001`); otherwise each
+/// component is matched ignoring case (`REQ-TPD-sources-002`), and a
+/// component with more than one such match is ambiguous
+/// (`REQ-TPD-sources-003`).
+pub(super) fn resolve_declared_path(base: &Path, declared: &str) -> DeclaredPath {
+    let normalized = declared.replace('\\', "/");
+    let as_written = base.join(&normalized);
+    if as_written.exists() {
+        return DeclaredPath::Found(as_written);
+    }
+
+    let mut resolved = base.to_path_buf();
+    for component in Path::new(&normalized).components() {
+        match component {
+            Component::Normal(name) => match match_entry(&resolved, name) {
+                EntryMatch::One(path) => resolved = path,
+                EntryMatch::None => return DeclaredPath::Missing(as_written),
+                EntryMatch::Many(candidates) => return DeclaredPath::Ambiguous(candidates),
+            },
+            // `.`, `..`, and the root of an absolute path name no entry to
+            // match; they are kept as written.
+            other => resolved.push(other.as_os_str()),
+        }
+    }
+    DeclaredPath::Found(resolved)
+}
+
+/// The reason to give when a declared path is ambiguous, naming every
+/// candidate so the user can see which entries to rename.
+pub(super) fn ambiguous_reason(declared: &str, candidates: &[PathBuf]) -> String {
+    let candidates: Vec<String> = candidates
+        .iter()
+        .map(|candidate| candidate.display().to_string())
+        .collect();
+    format!(
+        "{declared} matches more than one entry that differs only in case: {}",
+        candidates.join(", ")
+    )
+}
+
+/// How one declared path component matches the entries of a directory.
+enum EntryMatch {
+    None,
+    One(PathBuf),
+    Many(Vec<PathBuf>),
+}
+
+/// Match `name` against the entries of `dir`: exactly when an entry
+/// exists as written, otherwise ignoring case.
+///
+/// Case is compared by Unicode lowercase, which is close to, but not the
+/// same as, the upper-case table NTFS uses. A name that is not valid
+/// Unicode is only ever matched exactly.
+fn match_entry(dir: &Path, name: &OsStr) -> EntryMatch {
+    let exact = dir.join(name);
+    if exact.exists() {
+        return EntryMatch::One(exact);
+    }
+
+    let Some(folded) = name.to_str().map(str::to_lowercase) else {
+        return EntryMatch::None;
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return EntryMatch::None;
+    };
+
+    let mut candidates: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|entry_name| entry_name.to_lowercase() == folded)
+        })
+        .map(|entry| entry.path())
+        .collect();
+    candidates.sort();
+
+    match candidates.len() {
+        0 => EntryMatch::None,
+        1 => EntryMatch::One(candidates.remove(0)),
+        _ => EntryMatch::Many(candidates),
+    }
+}
+
+/// Whether the filesystem holding `dir` tells names apart by case.
+///
+/// The ambiguity tests need two entries that differ only in case, which
+/// cannot exist on a filesystem that ignores case (the Windows and macOS
+/// defaults), so they run only where this holds.
+#[cfg(test)]
+pub(crate) fn is_case_sensitive(dir: &Path) -> bool {
+    let probe = dir.join("case_probe");
+    fs::write(&probe, "").unwrap();
+    let sensitive = !dir.join("CASE_PROBE").exists();
+    fs::remove_file(probe).unwrap();
+    sensitive
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tempfile::TempDir;
+
+    /// A temporary directory holding an empty file at each of `files`
+    /// (`/`-separated, relative), creating parent directories as needed.
+    ///
+    /// Built at test time rather than checked in: a checked-in tree with
+    /// two names that differ only in case cannot be cloned onto a
+    /// filesystem that ignores case.
+    fn tree_with(files: &[&str]) -> TempDir {
+        let dir = TempDir::new().unwrap();
+        for file in files {
+            let path = dir.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "").unwrap();
+        }
+        dir
+    }
+
+    /// Whether `resolved` names the same file as `relative` under `dir`.
+    ///
+    /// Compared by canonical path: on a filesystem that ignores case the
+    /// exact lookup succeeds and keeps the declared spelling, so the path
+    /// itself differs by platform while the file it names does not.
+    fn names_file(resolved: &DeclaredPath, dir: &TempDir, relative: &str) -> bool {
+        let DeclaredPath::Found(path) = resolved else {
+            return false;
+        };
+        fs::canonicalize(path).unwrap() == fs::canonicalize(dir.path().join(relative)).unwrap()
+    }
 
     #[test]
-    fn resolve_declared_path_when_windows_separators_then_joined_with_forward_slashes() {
-        let resolved = resolve_declared_path(
-            Path::new("/solutions/MySolution"),
-            r"POUs\FUNCTION_BLOCKS\FB_Main.TcPOU",
-        );
+    fn resolve_declared_path_when_exact_match_then_found_as_written() {
+        let dir = tree_with(&["POUs/MAIN.TcPOU"]);
+
+        let resolved = resolve_declared_path(dir.path(), r"POUs\MAIN.TcPOU");
 
         assert_eq!(
             resolved,
-            PathBuf::from("/solutions/MySolution/POUs/FUNCTION_BLOCKS/FB_Main.TcPOU")
+            DeclaredPath::Found(dir.path().join("POUs/MAIN.TcPOU"))
         );
+    }
+
+    #[test]
+    fn resolve_declared_path_when_file_name_differs_by_case_then_found() {
+        let dir = tree_with(&["POUs/FB_Eq2Hor.TcPOU"]);
+
+        let resolved = resolve_declared_path(dir.path(), r"POUs\FB_EQ2HOR.TcPOU");
+
+        assert!(names_file(&resolved, &dir, "POUs/FB_Eq2Hor.TcPOU"));
+    }
+
+    #[test]
+    fn resolve_declared_path_when_directory_differs_by_case_then_found() {
+        let dir = tree_with(&["Pous/Function_Blocks/MAIN.TcPOU"]);
+
+        let resolved = resolve_declared_path(dir.path(), r"POUS\FUNCTION_BLOCKS\main.tcpou");
+
+        assert!(names_file(
+            &resolved,
+            &dir,
+            "Pous/Function_Blocks/MAIN.TcPOU"
+        ));
+    }
+
+    #[test]
+    fn resolve_declared_path_when_parent_segment_then_kept() {
+        let dir = tree_with(&["Shared/Types.TcDUT", "Project/project.plcproj"]);
+
+        let resolved = resolve_declared_path(&dir.path().join("Project"), r"..\SHARED\types.TcDUT");
+
+        assert!(names_file(&resolved, &dir, "Shared/Types.TcDUT"));
+    }
+
+    #[test]
+    fn resolve_declared_path_when_case_differs_on_case_sensitive_filesystem_then_on_disk_name() {
+        let dir = tree_with(&["POUs/FB_Eq2Hor.TcPOU"]);
+        if !is_case_sensitive(dir.path()) {
+            return;
+        }
+
+        let resolved = resolve_declared_path(dir.path(), r"pous\FB_EQ2HOR.TcPOU");
+
+        assert_eq!(
+            resolved,
+            DeclaredPath::Found(dir.path().join("POUs/FB_Eq2Hor.TcPOU"))
+        );
+    }
+
+    #[test]
+    fn resolve_declared_path_when_nothing_matches_then_missing_as_written() {
+        let dir = tree_with(&["POUs/MAIN.TcPOU"]);
+
+        let resolved = resolve_declared_path(dir.path(), r"POUs\OTHER.TcPOU");
+
+        assert_eq!(
+            resolved,
+            DeclaredPath::Missing(dir.path().join("POUs/OTHER.TcPOU"))
+        );
+    }
+
+    #[test]
+    fn resolve_declared_path_when_directory_missing_then_missing_as_written() {
+        let dir = tree_with(&[]);
+
+        let resolved = resolve_declared_path(dir.path(), r"POUs\MAIN.TcPOU");
+
+        assert_eq!(
+            resolved,
+            DeclaredPath::Missing(dir.path().join("POUs/MAIN.TcPOU"))
+        );
+    }
+
+    #[test]
+    fn resolve_declared_path_when_two_entries_differ_only_by_case_then_ambiguous() {
+        let dir = tree_with(&["POUs/Main.TcPOU", "POUs/main.TcPOU"]);
+        if !is_case_sensitive(dir.path()) {
+            return;
+        }
+
+        let resolved = resolve_declared_path(dir.path(), r"POUs\MAIN.TcPOU");
+
+        assert_eq!(
+            resolved,
+            DeclaredPath::Ambiguous(vec![
+                dir.path().join("POUs/Main.TcPOU"),
+                dir.path().join("POUs/main.TcPOU"),
+            ])
+        );
+    }
+
+    #[test]
+    fn resolve_declared_path_when_variants_exist_and_one_is_exact_then_exact() {
+        let dir = tree_with(&["POUs/MAIN.TcPOU", "POUs/main.TcPOU"]);
+        if !is_case_sensitive(dir.path()) {
+            return;
+        }
+
+        let resolved = resolve_declared_path(dir.path(), r"POUs\MAIN.TcPOU");
+
+        assert_eq!(
+            resolved,
+            DeclaredPath::Found(dir.path().join("POUs/MAIN.TcPOU"))
+        );
+    }
+
+    #[test]
+    fn ambiguous_reason_when_candidates_then_names_each() {
+        let reason = ambiguous_reason(
+            r"POUs\MAIN.TcPOU",
+            &[
+                PathBuf::from("/p/POUs/Main.TcPOU"),
+                PathBuf::from("/p/POUs/main.TcPOU"),
+            ],
+        );
+
+        assert!(reason.starts_with(r"POUs\MAIN.TcPOU matches more than one entry"));
+        assert!(reason.contains("Main.TcPOU"));
+        assert!(reason.contains("main.TcPOU"));
     }
 }

@@ -183,6 +183,7 @@ impl PropertyDeclaration {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         };
         MethodDeclaration {
             qualifiers: MemberQualifiers::default(),

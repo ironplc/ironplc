@@ -491,6 +491,14 @@ END_TYPE
 
 **Design:** After the closing `)` of an enum value list, the parser optionally accepts a type name specifying the underlying type. This is stored as metadata on the enum declaration AST node.
 
+#### 3.11 Unary Plus
+
+```
+nT := ( +    0.0000003337 * t );
+```
+
+**Design:** IEC 61131-3 Ed. 2 has two unary operators, `-` and `NOT` (B.3.1); a `+` belongs to a literal only when it is written directly against the digits. TwinCAT and CODESYS accept a unary plus wherever a unary minus may be written. The parser recognizes it in every dialect as `UnaryOp::Pos`, and `rule_unary_plus_allowed` enforces `--allow-unary-plus` (P4110; ADR-0040), on for the `codesys` and `twincat` dialects. Whether RuSTy and IEC 61131-3 Ed. 3 accept it has not been checked, so those dialects leave it off. See [Unary plus](expression-type-resolution.md#unary-plus) for its typing.
+
 ## Keyword Promotion Is Gated by Dialect and Flags
 
 Whether a non-standard keyword is recognized is decided entirely by the active
