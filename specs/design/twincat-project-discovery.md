@@ -1,6 +1,6 @@
 # Design: TwinCAT Project Discovery
 
-status: accepted
+status: implemented
 date: 2026-12-10
 
 ## Overview
