@@ -641,6 +641,7 @@ fn transform_variable(
         block: next_block_id(),
         type_id: None,
         reset_on_call: false,
+        edge: None,
     })
 }
 

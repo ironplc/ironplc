@@ -2185,6 +2185,10 @@ pub struct VarDecl {
     /// analyzer and left out of `PartialEq` like `type_id`.
     #[recurse(ignore)]
     pub reset_on_call: bool,
+    /// The edge a `VAR_INPUT` detects, when it is declared `R_EDGE` or
+    /// `F_EDGE` (`x : BOOL R_EDGE`); `None` for any other declaration.
+    #[recurse(ignore)]
+    pub edge: Option<EdgeDirection>,
 }
 
 impl PartialEq for VarDecl {
@@ -2193,6 +2197,7 @@ impl PartialEq for VarDecl {
             && self.var_type == other.var_type
             && self.qualifier == other.qualifier
             && self.initializer == other.initializer
+            && self.edge == other.edge
     }
 }
 
@@ -2210,6 +2215,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2227,6 +2233,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2246,6 +2253,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2265,6 +2273,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2289,6 +2298,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2308,6 +2318,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2326,6 +2337,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2345,6 +2357,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -3331,6 +3344,7 @@ mod tests {
             block,
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
