@@ -99,6 +99,7 @@ mod rule_support;
 mod rule_task_configuration;
 mod rule_task_names_unique;
 mod rule_temporal_literal_range;
+mod rule_unary_plus_allowed;
 mod rule_unsupported_extension;
 mod rule_use_declared_enumerated_value;
 mod rule_use_declared_field;

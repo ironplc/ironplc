@@ -47,7 +47,8 @@ Bundled Libraries
        structure ``TIMESTRUCT``
      - Reference
    * - :doc:`Tc2_BuiltIns <tc2-builtins>`
-     - TwinCAT's implicit built-in operators (``BOOL_TO_STRING``)
+     - TwinCAT's implicit built-in operators (``BOOL_TO_STRING``) and
+       the library version structure ``ST_LibVersion``
      - Implicit
 
 .. toctree::

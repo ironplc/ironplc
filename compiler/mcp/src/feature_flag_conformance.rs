@@ -214,7 +214,7 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         project_files: &[],
     },
     // Cross-family conversion at equal width: a UDINT arg to a DWORD
-    // parameter (P4026) is only allowed when the flag is on. This widens
+    // parameter (or any bit string and the unsigned integer of its width) (P4026) is only allowed when the flag is on. This widens
     // nothing, which is why it is not the widening flag.
     FlagFixture {
         key: "allow_cross_family_conversion",
@@ -460,6 +460,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_program_methods",
         prereqs: &["allow_fb_inheritance"],
         source: "PROGRAM main\nVAR\nx : INT;\nEND_VAR\nMETHOD Reset\nx := 0;\nEND_METHOD\nx := x + 1;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `+x`: rejected (P4110) when the flag is off.
+    FlagFixture {
+        key: "allow_unary_plus",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nx : DINT;\nEND_VAR\nx := +x;\nEND_PROGRAM",
         project_files: &[],
     },
     // `Type.value`: rejected (P4104) when the flag is off.

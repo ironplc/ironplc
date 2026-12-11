@@ -1327,3 +1327,6 @@ mod library_files_tests;
 
 #[cfg(test)]
 mod tc2_utilities_tests;
+
+#[cfg(test)]
+mod tc2_builtins_tests;
