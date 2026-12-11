@@ -19,6 +19,7 @@ mod corpus;
 mod declarations;
 mod direct_address;
 mod dotted_enum_value;
+mod edge_inputs;
 mod enum_value_expressions;
 mod enums;
 mod exit_return;

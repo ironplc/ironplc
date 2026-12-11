@@ -146,6 +146,7 @@ mod end_to_end_fb_counter_widths;
 mod end_to_end_fb_ctd;
 mod end_to_end_fb_ctu;
 mod end_to_end_fb_ctud;
+mod end_to_end_fb_edge_inputs;
 mod end_to_end_fb_f_trig;
 mod end_to_end_fb_field_width;
 mod end_to_end_fb_output_width;

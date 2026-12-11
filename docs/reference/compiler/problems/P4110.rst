@@ -1,0 +1,72 @@
+=====
+P4110
+=====
+
+.. problem-summary:: P4110
+
+This error occurs when an ``R_EDGE`` or ``F_EDGE`` input is declared with a
+type other than ``BOOL``.
+
+An edge input is ``TRUE`` for the one call at which its value changes from
+``FALSE`` to ``TRUE`` (``R_EDGE``) or from ``TRUE`` to ``FALSE``
+(``F_EDGE``). Only a ``BOOL`` has those two values, so IEC 61131-3 allows the
+qualifiers on a ``BOOL`` input only. A derived type of ``BOOL``, such as
+``TYPE Flag : BOOL; END_TYPE``, is a ``BOOL``.
+
+Example
+-------
+
+The following code will generate error P4110:
+
+.. playground::
+
+   FUNCTION_BLOCK Counter
+     VAR_INPUT
+       pulse : INT R_EDGE;  (* Error: an INT has no edge *)
+     END_VAR
+     VAR_OUTPUT
+       count : INT;
+     END_VAR
+     count := count + 1;
+   END_FUNCTION_BLOCK
+
+   PROGRAM main
+     VAR
+       c : Counter;
+       sensor : INT;
+     END_VAR
+     c(pulse := sensor);
+   END_PROGRAM
+
+The input ``pulse`` is an ``INT``, which does not change from ``FALSE`` to
+``TRUE``.
+
+To fix this error, declare the input ``BOOL`` and pass the condition whose
+edge the block detects:
+
+.. playground::
+
+   FUNCTION_BLOCK Counter
+     VAR_INPUT
+       pulse : BOOL R_EDGE;
+     END_VAR
+     VAR_OUTPUT
+       count : INT;
+     END_VAR
+     IF pulse THEN
+       count := count + 1;
+     END_IF;
+   END_FUNCTION_BLOCK
+
+   PROGRAM main
+     VAR
+       c : Counter;
+       sensor : INT;
+     END_VAR
+     c(pulse := sensor > 0);
+   END_PROGRAM
+
+See Also
+--------
+
+- :doc:`P4092` — an edge input of a function, a method or a property accessor
