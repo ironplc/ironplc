@@ -232,3 +232,85 @@ fn end_to_end_when_int_to_bcd_of_largest_that_fits_and_default_options_then_digi
     let snapshot = Snapshot::run(&source, &CompilerOptions::default());
     assert_eq!(snapshot.read_as::<u64>("result"), expected);
 }
+
+/// The examples of IEC 61131-3:2003 Table 22 footnote d, and the values of
+/// the conformance suite's `ops/bcd_conversions`: a typed decode reads one
+/// decimal digit from each nibble of its bit string, and a typed encode
+/// writes one decimal digit to each.
+#[rstest]
+#[case::footnote_d_encode("USINT_TO_BCD_BYTE(USINT#25)", "BYTE", 0x25)]
+#[case::footnote_d_decode("WORD_BCD_TO_UINT(2#0011_0110_1001)", "UINT", 369)]
+#[case::word_encode("UINT_TO_BCD_WORD(UINT#1234)", "WORD", 0x1234)]
+#[case::word_decode("WORD_BCD_TO_UINT(WORD#16#1234)", "UINT", 1234)]
+#[case::word_decode_largest("WORD_BCD_TO_UINT(WORD#16#9999)", "UINT", 9999)]
+#[case::word_round_trip("WORD_BCD_TO_UINT(UINT_TO_BCD_WORD(UINT#7))", "UINT", 7)]
+#[case::dword_encode("UDINT_TO_BCD_DWORD(UDINT#12345678)", "DWORD", 0x1234_5678)]
+#[case::lword_decode(
+    "LWORD_BCD_TO_ULINT(LWORD#16#9999_9999_9999_9999)",
+    "ULINT",
+    9_999_999_999_999_999
+)]
+#[case::byte_to_ulint("BYTE_BCD_TO_ULINT(BYTE#16#42)", "ULINT", 42)]
+#[case::usint_to_lword("USINT_TO_BCD_LWORD(USINT#99)", "LWORD", 0x99)]
+// A decoded value its integer does not hold keeps the low bits, as
+// `LWORD_TO_USINT` does: 300 is 44 in 8 bits.
+#[case::lword_to_usint_narrowed("LWORD_BCD_TO_USINT(LWORD#16#300)", "USINT", 44)]
+fn end_to_end_when_typed_bcd_conversion_then_one_digit_per_nibble(
+    #[case] call: &str,
+    #[case] result_ty: &str,
+    #[case] expected: u64,
+) {
+    let source =
+        format!("PROGRAM main VAR result : {result_ty}; END_VAR result := {call}; END_PROGRAM");
+    let snapshot = Snapshot::run(&source, &CompilerOptions::default());
+    assert_eq!(snapshot.read_as::<u64>("result"), expected);
+}
+
+/// A typed encode encodes at the width of the bit string its name fixes, so
+/// a value of a wider input with more digits than that bit string holds
+/// traps V4009 by default, and keeps its low digits under `low-digits`.
+#[test]
+fn end_to_end_when_typed_bcd_encode_of_too_many_digits_then_per_policy() {
+    let source = "
+PROGRAM main
+  VAR
+    n : ULINT := 123;
+    result : BYTE;
+  END_VAR
+  result := ULINT_TO_BCD_BYTE(n);
+END_PROGRAM
+";
+    let (_, fault) = Snapshot::try_run(source, &CompilerOptions::default());
+    let trap = fault.expect("a trap").trap;
+    assert_eq!(trap.v_code(), "V4009");
+    assert_eq!(trap.to_string(), "123 does not fit in 2 BCD digits (BYTE)");
+
+    let snapshot = Snapshot::run(
+        source,
+        &options(BcdInvalidDigit::Trap, BcdOverflow::LowDigits),
+    );
+    assert_eq!(snapshot.read_as::<u64>("result"), 0x23);
+}
+
+/// A typed decode of a nibble above 9 follows the invalid-digit policy, as
+/// `BCD_TO_INT` does: V4008 by default, 9 * 10 + 10 under `digit-value`.
+#[test]
+fn end_to_end_when_typed_bcd_decode_of_nibble_above_9_then_per_policy() {
+    let source = "
+PROGRAM main
+  VAR
+    bcd_val : BYTE := 16#9A;
+    result : USINT;
+  END_VAR
+  result := BYTE_BCD_TO_USINT(bcd_val);
+END_PROGRAM
+";
+    let (_, fault) = Snapshot::try_run(source, &CompilerOptions::default());
+    assert_eq!(fault.expect("a trap").trap.v_code(), "V4008");
+
+    let snapshot = Snapshot::run(
+        source,
+        &options(BcdInvalidDigit::DigitValue, BcdOverflow::Trap),
+    );
+    assert_eq!(snapshot.read_as::<u64>("result"), 100);
+}
