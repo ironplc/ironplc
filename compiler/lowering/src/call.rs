@@ -124,7 +124,23 @@ impl Lowering<'_> {
                 _ => Err(Unlowered::NotYet),
             },
             BuiltinFunction::IntToBcd => match args.as_slice() {
-                [value] => self.int_to_bcd(frame, expr, value),
+                [value] => {
+                    // The bit string as wide as its input.
+                    let width = self.bit_width_of(value)?;
+                    self.int_to_bcd(frame, expr, value, width)
+                }
+                _ => Err(Unlowered::NotYet),
+            },
+            BuiltinFunction::BcdToUnsigned { .. } => match args.as_slice() {
+                [value] => self.bcd_to_unsigned(frame, expr, value),
+                _ => Err(Unlowered::NotYet),
+            },
+            BuiltinFunction::UnsignedToBcd { .. } => match args.as_slice() {
+                [value] => {
+                    // The bit string the function's name fixes.
+                    let width = self.bit_width_of(expr)?;
+                    self.int_to_bcd(frame, expr, value, width)
+                }
                 _ => Err(Unlowered::NotYet),
             },
             BuiltinFunction::Sizeof => match args.as_slice() {
@@ -249,13 +265,47 @@ impl Lowering<'_> {
         Ok(Expr::convert(decoded, to, expr.span())?)
     }
 
-    /// `INT_TO_BCD(value)`, the expression `expr`: the integer `value`'s
-    /// bits of its width, read as an unsigned integer, encoded as the bit
-    /// string as wide as it, under the alternative of the overflow policy
-    /// the compiler's options select (REQ-LOW-lowering-073). A negative
-    /// value so reads as more digits than the bit string holds: a `SINT` of
-    /// -1 is 255.
-    fn int_to_bcd(&mut self, frame: &BodyFrame, expr: &AstExpr, value: &AstExpr) -> Lowered<Expr> {
+    /// `<BIT>_BCD_TO_<UINT>(value)`, the expression `expr`: the bit string
+    /// `value` decoded as `BCD_TO_INT` decodes it, at the unsigned integer
+    /// the function's name fixes, then narrowed to that integer's storage as
+    /// the conversion `<BIT>_TO_<UINT>` narrows (REQ-LOW-lowering-220):
+    /// `LWORD_BCD_TO_USINT` of `16#300` keeps the low 8 bits of 300.
+    fn bcd_to_unsigned(
+        &mut self,
+        frame: &BodyFrame,
+        expr: &AstExpr,
+        value: &AstExpr,
+    ) -> Lowered<Expr> {
+        let decoded = self.bcd_to_int(frame, expr, value)?;
+        let target = self.typed(expr)?.ty;
+        match self.program.types().narrowed_storage(target) {
+            Some(width) => Ok(Expr::truncate(width, decoded, expr.span())?),
+            None => Ok(decoded),
+        }
+    }
+
+    /// The width in bits of the integer or bit string type of `expr`.
+    fn bit_width_of(&mut self, expr: &AstExpr) -> Lowered<u8> {
+        let ty = self.typed(expr)?.ty;
+        self.program.types().bit_width(ty).ok_or(Unlowered::NotYet)
+    }
+
+    /// `INT_TO_BCD(value)` or `<UINT>_TO_BCD_<BIT>(value)`, the expression
+    /// `expr`: the integer `value`'s bits of its width, read as an unsigned
+    /// integer, encoded as the bit string `width` bits wide, under the
+    /// alternative of the overflow policy the compiler's options select
+    /// (REQ-LOW-lowering-073). `INT_TO_BCD` encodes at its input's width, so
+    /// a negative value reads as more digits than the bit string holds: a
+    /// `SINT` of -1 is 255. A typed encode encodes at the width its name
+    /// fixes, so `ULINT_TO_BCD_BYTE` of 123 has more digits than its `BYTE`
+    /// holds (REQ-LOW-lowering-220).
+    fn int_to_bcd(
+        &mut self,
+        frame: &BodyFrame,
+        expr: &AstExpr,
+        value: &AstExpr,
+        width: u8,
+    ) -> Lowered<Expr> {
         let overflow = match self
             .analysis
             .context()
@@ -265,12 +315,6 @@ impl Lowering<'_> {
             BcdOverflow::Trap => DigitOverflow::Trap,
             BcdOverflow::LowDigits => DigitOverflow::LowDigits,
         };
-        let ty = self.typed(value)?.ty;
-        let width = self
-            .program
-            .types()
-            .bit_width(ty)
-            .ok_or(Unlowered::NotYet)?;
         let intrinsic = at_width(
             width,
             [
@@ -281,7 +325,11 @@ impl Lowering<'_> {
             ],
         )
         .ok_or(Unlowered::NotYet)?;
-        let operand = unsigned_u64(self.expr(frame, value)?, width, value.span())?;
+        let operand = unsigned_u64(
+            self.expr(frame, value)?,
+            self.bit_width_of(value)?,
+            value.span(),
+        )?;
         let encoded = Expr::call(intrinsic, vec![Arg::Value(operand)], expr.span())?;
         self.of_own_type(expr, encoded)
     }

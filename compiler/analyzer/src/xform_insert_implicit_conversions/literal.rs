@@ -271,7 +271,9 @@ impl ImplicitConversions<'_> {
                         }
                     }
                 }),
-                BuiltinFunction::Conversion { source, .. } => {
+                BuiltinFunction::Conversion { source, .. }
+                | BuiltinFunction::BcdToUnsigned { source, .. }
+                | BuiltinFunction::UnsignedToBcd { source, .. } => {
                     let source: TypeName = source.into();
                     let at = self.context.types().id_of(&source);
                     inputs

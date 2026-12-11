@@ -215,3 +215,53 @@ END_PROGRAM
     let snapshot = run_with_tc2_utilities(source);
     assert_eq!(snapshot.read("s"), "123.46");
 }
+
+// ---------------------------------------------------------------------------
+// TIMESTRUCT — the library's broken-down calendar date and time structure.
+// ---------------------------------------------------------------------------
+
+/// Runs a program that declares `t` as `<declaration>`, executes `<body>`,
+/// then copies every member of `t`, in declaration order, into `m0`..`m7`.
+/// Returns the eight member values.
+fn timestruct_members(declaration: &str, body: &str) -> [u32; 8] {
+    let source = format!(
+        "PROGRAM main
+VAR
+    t : {declaration};
+    m0, m1, m2, m3, m4, m5, m6, m7 : WORD;
+END_VAR
+    {body}
+    m0 := t.wYear;
+    m1 := t.wMonth;
+    m2 := t.wDayOfWeek;
+    m3 := t.wDay;
+    m4 := t.wHour;
+    m5 := t.wMinute;
+    m6 := t.wSecond;
+    m7 := t.wMilliseconds;
+END_PROGRAM
+"
+    );
+    let snapshot = run_with_tc2_utilities(&source);
+    ["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7"].map(|name| snapshot.read_as::<u32>(name))
+}
+
+#[test]
+fn end_to_end_when_timestruct_not_assigned_then_every_member_zero() {
+    assert_eq!(timestruct_members("TIMESTRUCT", ""), [0; 8]);
+}
+
+#[test]
+fn end_to_end_when_timestruct_members_assigned_then_read_back() {
+    let members = timestruct_members(
+        "TIMESTRUCT",
+        "t.wYear := 2026; t.wMonth := 12; t.wDay := 11; t.wMilliseconds := 999;",
+    );
+    assert_eq!(members, [2026, 12, 0, 11, 0, 0, 0, 999]);
+}
+
+#[test]
+fn end_to_end_when_timestruct_initializer_then_named_members_set() {
+    let members = timestruct_members("TIMESTRUCT := (wYear := 2026, wHour := 23)", "");
+    assert_eq!(members, [2026, 0, 0, 0, 23, 0, 0, 0]);
+}

@@ -131,6 +131,8 @@ impl Lowering<'_> {
             | BuiltinFunction::Sizeof
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
+            | BuiltinFunction::BcdToUnsigned { .. }
+            | BuiltinFunction::UnsignedToBcd { .. }
             | BuiltinFunction::Time { .. }
             | BuiltinFunction::DtToDate
             | BuiltinFunction::DtToTod => return None,
