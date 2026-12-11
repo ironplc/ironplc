@@ -44,7 +44,10 @@ END_PROGRAM";
 #[test]
 fn semantic_when_tc2_utilities_activated_then_timestruct_resolves() {
     let result = semantic(BARE, true);
-    assert!(result.is_empty(), "expected clean analysis, got: {result:?}");
+    assert!(
+        result.is_empty(),
+        "expected clean analysis, got: {result:?}"
+    );
 }
 
 #[test]
@@ -56,5 +59,8 @@ fn semantic_when_tc2_utilities_not_activated_then_timestruct_undefined() {
 #[test]
 fn semantic_when_timestruct_qualified_by_library_then_same_type_as_bare() {
     let result = semantic(QUALIFIED, true);
-    assert!(result.is_empty(), "expected clean analysis, got: {result:?}");
+    assert!(
+        result.is_empty(),
+        "expected clean analysis, got: {result:?}"
+    );
 }
