@@ -548,6 +548,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_trailing_call_comma,
 
+    "Allow a call that passes its first inputs by position and the rest by name, e.g. F(x, P := 2.0)",
+    "--allow-positional-prefix-call",
+    [Codesys, TwinCat],
+    allow_positional_prefix_call,
+
     "Allow Type.value as the spelling of a qualified enumerated value, besides Type#value",
     "--allow-dotted-enum-value",
     [Codesys, TwinCat],

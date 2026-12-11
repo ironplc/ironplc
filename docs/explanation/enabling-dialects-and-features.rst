@@ -121,7 +121,8 @@ Supported Dialects
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
-   ``--allow-trailing-call-comma``, ``--allow-dotted-enum-value``,
+   ``--allow-trailing-call-comma``, ``--allow-positional-prefix-call``,
+   ``--allow-dotted-enum-value``,
    ``--allow-qualified-type-names``, ``--allow-var-temp-fb-instances``,
    ``--allow-program-methods``, and ``--allow-unary-plus``.
 
@@ -174,6 +175,7 @@ Supported Dialects
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
    ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
+   ``--allow-positional-prefix-call``,
    ``--allow-dotted-enum-value``, ``--allow-qualified-type-names``,
    ``--allow-var-temp-fb-instances``, ``--allow-program-methods``, and
    ``--allow-unary-plus``.

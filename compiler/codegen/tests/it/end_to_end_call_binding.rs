@@ -495,3 +495,39 @@ END_PROGRAM"
 
     assert_eq!(diagnostic.code, "P9999");
 }
+
+/// Positional inputs before named ones, as CODESYS and TwinCAT allow: the
+/// prefix supplies the first inputs, the names the rest, and an input neither
+/// supplies starts from its initial value, or keeps the block's last one.
+#[spec_test(REQ_CB_codegen_063)]
+fn end_to_end_when_positional_prefix_call_then_computes_normal_form() {
+    let source = "
+FUNCTION F : INT
+VAR_INPUT a : INT; b : INT := 1; c : INT := 2; END_VAR
+F := a * 100 + b * 10 + c;
+END_FUNCTION
+
+FUNCTION_BLOCK FB
+VAR_INPUT a : INT; b : INT; c : INT; END_VAR
+VAR_OUTPUT y : INT; END_VAR
+y := a * 100 + b * 10 + c;
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR r1 : INT; r2 : INT; r3 : INT; fb : FB; END_VAR
+r1 := F(4, c := 7);
+r2 := F(4, 5, c := 7);
+fb(1, 2, c := 3);
+fb(4, c := 7, y => r3);
+END_PROGRAM
+";
+    let options = CompilerOptions {
+        allow_positional_prefix_call: true,
+        ..CompilerOptions::default()
+    };
+    assert_run_with(
+        source,
+        &options,
+        &[("r1", 417i64), ("r2", 457i64), ("r3", 427i64)],
+    );
+}

@@ -525,6 +525,18 @@ is enabled for the `Rusty` and `Codesys` dialects). This dialect table is the
 single place that records which dialects accept a given extension — there is no
 separate per-extension enumeration of vendors.
 
+#### 3.11 Positional Inputs Before Named Ones
+
+```
+dr := co_refract_forward(old_alt, P := P, T := T, clamped => c);
+```
+
+TwinCAT builds a call whose positional inputs come before its named ones,
+though its manual says a call may not mix the two. The call parses as any call
+does; `--allow-positional-prefix-call` decides whether it binds. [Call
+Binding](call-binding.md#normal-form) records how it binds and the evidence for
+what TwinCAT and CODESYS accept.
+
 ## Parser Integration
 
 ### Dialect Gating: Token Transforms as the Gate
