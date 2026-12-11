@@ -22,19 +22,10 @@ The motivating case is [AstroBROT](https://github.com/BROTLib/AstroBROT), whose
 
 ## Why the caller decides
 
-Whether a reference is safe to ignore depends on the project, and IronPLC
-cannot tell from the project file. A library that is not loaded declares no
-names, so a name the real library would have provided does one of two things:
-
-- it is reported as undeclared where it is used, which is visible; or
-- it resolves to a declaration IronPLC already has (a block IronPLC provides
-  itself, or one the project declares), which is silent and may not be what
-  the real library would have given.
-
-No rule IronPLC could apply by itself avoids the silent case for every project.
-The person who knows the project can, so they choose, and they choose for each
-library by name rather than for every missing library at once. Libraries they
-did not name still stop the check with P6011, as today.
+Whether a reference is safe to ignore depends on the project, so the person
+running the compiler decides, one library at a time. The reasons, the options
+rejected and the relation to ADR-0036 are recorded in
+[ADR-0070](../adrs/0070-the-caller-names-the-library-references-to-ignore.md).
 
 ## Design
 
@@ -90,43 +81,10 @@ problems. With no other problem, `compile` writes its container.
 - **The playground.** It has no project files, so it has no references to
   ignore.
 
-## Relation to ADR-0036
-
-[ADR-0036](../adrs/0036-no-ironplc-dialect.md) forbids a flag that makes
-IronPLC accept a program that no real target accepts. This option does not
-change what IronPLC accepts in a program's source. TwinCAT, with the
-referenced library installed, compiles the same project; the option only
-covers for IronPLC not having that library. A program that needs a name from
-the ignored library is still rejected.
-
 ## Documentation
 
 - The P6011 problem page lists naming the library with `--ignore-library` as a
-  fix when the project uses nothing from it, with the risk described above.
+  fix when the project uses nothing from it, with the risk ADR-0070 describes.
 - The `ironplcc` reference page documents the option.
 - The "Use Beckhoff Libraries" how-to guide shows ignoring an unused reference.
 - The VS Code extension's README documents `ironplc.ignoredLibraries`.
-
-## Alternatives Considered
-
-- **Empty stub libraries.** Bundle an empty compatibility library for each
-  library that projects reference without using. Rejected: each stub needs a
-  clean-room spec, references, documentation and tests under the
-  [authoring policy](../steering/compatibility-library-authoring.md), for every
-  library any project might reference. A stub also declares nothing, so it has
-  the same silent-resolution risk, and it decides for every caller instead of
-  the one who knows the project.
-- **Report P6011 only when undeclared names remain.** Keep unbundled
-  references silent unless analysis reports an undeclared name, then report
-  P6011 for each of them. Rejected: IronPLC cannot tell which library an
-  undeclared name was meant to come from, it never reports the silent case, and
-  it depends on a list of "undeclared" problem codes that must be kept complete
-  as new ones are added.
-- **Ignore every unbundled reference with one option.** Rejected: it also
-  silences libraries the program does need, which the caller never considered,
-  and leaves their undeclared names unexplained.
-- **Report P6011 as a warning.** Rejected: it would change P6011 for every
-  project, and IronPLC has no diagnostic severities to express it.
-- **Leave P6011 as it is.** Rejected: a TwinCAT project that compiles in
-  TwinCAT cannot be checked at all while it references a library IronPLC does
-  not bundle, even when it uses nothing from it.
