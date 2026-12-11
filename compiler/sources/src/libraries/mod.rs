@@ -436,14 +436,14 @@ mod tests {
     }
 
     #[test]
-    fn load_when_tc2_math_then_provides_the_four_functions() {
+    fn load_when_tc2_math_then_provides_the_five_functions() {
         let registry = LibraryRegistry::bundled();
         let loaded = registry.load(&LibraryName::from("Tc2_Math")).unwrap();
         assert_eq!(loaded.manifest.name, "Tc2_Math");
         assert_eq!(loaded.manifest.default_version, "1.0.0");
         assert_eq!(
             function_names(&loaded.library),
-            ["LTRUNC", "LMOD", "MODABS", "FRAC"]
+            ["LTRUNC", "LMOD", "MODABS", "FRAC", "FLOOR"]
         );
     }
 
