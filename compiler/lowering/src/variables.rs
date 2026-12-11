@@ -336,7 +336,7 @@ impl<'a> Lowering<'a> {
         if let Some(instance) = frame
             .instance
             .as_ref()
-            .filter(|instance| instance.scope == decl.scope)
+            .filter(|instance| self.is_field_of(instance, &decl))
         {
             match info.variable_type {
                 // A `VAR_TEMP` of a program or function block is a variable
@@ -355,8 +355,8 @@ impl<'a> Lowering<'a> {
             return self.field_of(root, &decl.name, span);
         }
         if decl.scope != frame.scope {
-            // A field a function block inherits through `EXTENDS` is not
-            // lowered yet.
+            // A variable of another scope that is no field of the body's
+            // instance is not lowered yet.
             return Err(Unlowered::NotYet);
         }
         // A variable of a function or method. Its `VAR_IN_OUT` is a non-null
@@ -375,6 +375,26 @@ impl<'a> Lowering<'a> {
             return Ok(self.program.deref(parameter, span)?);
         }
         self.declared_variable(decl, info, owner, false, span)
+    }
+
+    /// Whether `decl` declares a field of `instance`: one its block or
+    /// program declares, or one its block inherits through `EXTENDS`, which
+    /// the instance's type holds as well (REQ-LOW-lowering-170).
+    fn is_field_of(&self, instance: &Instance, decl: &DeclRef) -> bool {
+        if instance.scope == decl.scope {
+            return true;
+        }
+        let ScopeKind::Named(path) = &instance.scope else {
+            return false;
+        };
+        let [block] = path.segments() else {
+            return false;
+        };
+        self.analysis
+            .context()
+            .symbols()
+            .inherited_member(&decl.name, block)
+            .is_some_and(|(_, inherited)| inherited.scope == decl.scope)
     }
 
     /// The variable of the global `name`, declared in global scope. A

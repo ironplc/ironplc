@@ -186,6 +186,10 @@ pub struct Lowering<'a> {
     /// The analyzer types being lowered, each with the lowered type declared
     /// for it if a reference reached it again (`types::reference_target`).
     types_in_progress: HashMap<ironplc_dsl::type_id::TypeId, Option<ironplc_ir::lowered::TypeId>>,
+    /// The function blocks a reference reached while a block they extend
+    /// was being lowered, each with the lowered type declared for it, to be
+    /// defined once that block is (`types::reference_target_type`).
+    deferred_types: Vec<(ironplc_dsl::type_id::TypeId, ironplc_ir::lowered::TypeId)>,
     /// The variable of each declaration that is not a field.
     declared: HashMap<DeclRef, VarId>,
     pou_ids: HashMap<String, PouId>,
@@ -223,6 +227,7 @@ impl<'a> Lowering<'a> {
             program: ProgramBuilder::new(),
             type_ids: HashMap::new(),
             types_in_progress: HashMap::new(),
+            deferred_types: Vec::new(),
             declared: HashMap::new(),
             pou_ids: HashMap::new(),
             bodies: HashMap::new(),
