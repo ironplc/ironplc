@@ -152,9 +152,7 @@ END_FUNCTION";
 
     #[test]
     fn apply_when_unary_plus_and_flag_enabled_then_ok() {
-        assert!(
-            rule_codes(&function("y := (+x) + ( +    0.5 * x);"), &opts_flag()).is_empty()
-        );
+        assert!(rule_codes(&function("y := (+x) + ( +    0.5 * x);"), &opts_flag()).is_empty());
     }
 
     #[spec_test(REQ_ETR_analyzer_017)]
