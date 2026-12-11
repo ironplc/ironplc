@@ -260,6 +260,7 @@ mod end_to_end_sub;
 mod end_to_end_subrange;
 mod end_to_end_subrange_operand;
 mod end_to_end_system_uptime;
+mod end_to_end_tc2_builtins;
 mod end_to_end_tc2_math;
 mod end_to_end_tc2_utilities;
 mod end_to_end_temporal_widening;
