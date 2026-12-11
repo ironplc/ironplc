@@ -44,6 +44,8 @@ use crate::libraries::LibraryReference;
 
 mod declared_path;
 #[cfg(test)]
+pub(crate) use declared_path::is_case_sensitive;
+#[cfg(test)]
 mod fixtures;
 mod plcproj;
 mod sln;
@@ -102,8 +104,8 @@ pub struct DiscoveredProject {
     pub projects: Vec<NamedProject>,
     /// Problems found during discovery that should not abort discovery of
     /// the rest of the project -- currently just `.plcproj`
-    /// `<Compile Include="...">` entries that don't resolve to a real
-    /// file. Discovery still returns all files that DID resolve, but
+    /// `<Compile Include="...">` entries that don't resolve to exactly one
+    /// real file. Discovery still returns all files that DID resolve, but
     /// these are genuine errors: a project that names a file it doesn't
     /// have is broken, and callers must still treat the overall result
     /// as failed (matching the "keep going, but still fail the build"

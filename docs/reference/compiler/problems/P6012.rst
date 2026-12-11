@@ -20,6 +20,9 @@ Causes
 - A ``.sln`` or ``.plcproj`` that cannot be read.
 - A ``.sln`` that names a ``.tsproj`` that does not exist.
 - A ``.tsproj`` that is not well-formed XML.
+- A ``.sln`` or ``.tsproj`` reference that matches more than one file or
+  folder differing only in case (see
+  :ref:`File Names and Case <twincat-file-names-and-case>`).
 - A ``.sln`` that names no ``.plcproj`` at all — for example a solution
   containing only non-PLC project types.
 
