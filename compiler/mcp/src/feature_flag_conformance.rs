@@ -446,6 +446,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nc : CTU_INT;\nEND_VAR\nc(CU := TRUE, PV := 1);\nEND_PROGRAM",
         project_files: &[],
     },
+    // A call to `ATAN2`: an undeclared function (P4017) when the flag is
+    // off, as Edition 2 has only `ATAN`.
+    FlagFixture {
+        key: "allow_atan2",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nr : LREAL;\nEND_VAR\nr := ATAN2(LREAL#1.0, LREAL#2.0);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A METHOD in a PROGRAM: rejected (P4108) when the flag is off.
     // `allow_fb_inheritance` is what recognizes METHOD at all.
     FlagFixture {

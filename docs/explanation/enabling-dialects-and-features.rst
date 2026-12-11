@@ -45,7 +45,8 @@ Supported Dialects
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-continue``, ``--allow-int-counter-names``, and, as in Edition 2,
+   ``--allow-continue``, ``--allow-int-counter-names``, ``--allow-atan2``,
+   and, as in Edition 2,
    ``--allow-extensible-concat`` and ``--allow-extensible-compare``.
 
    **Selects:** the default of every behavior policy

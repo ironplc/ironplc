@@ -52,6 +52,12 @@
    remain available as ordinary identifiers, so Edition 2 code may declare a
    function block of its own with one of them.
 
+``--allow-atan2``
+   Allow :doc:`ATAN2 </reference/standard-library/functions/atan2>`, the
+   two-input arc tangent IEC 61131-3:2013 adds to the numerical functions.
+   Without this flag ``ATAN2`` remains available as an ordinary identifier, so
+   Edition 2 code may declare a function of its own with that name.
+
 ``--allow-ref-to``
    Allow ``REF_TO``, ``REF()``, and ``NULL`` syntax (standardized in
    IEC 61131-3:2013) without enabling the rest of Edition 3. This is useful

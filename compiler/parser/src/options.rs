@@ -578,6 +578,11 @@ define_compiler_options! {
     [Iec61131_3Ed3],
     allow_int_counter_names,
 
+    "Allow ATAN2, the two-input arc tangent IEC 61131-3:2013 adds to the numerical functions",
+    "--allow-atan2",
+    [Iec61131_3Ed3],
+    allow_atan2,
+
     "Allow METHOD and PROPERTY declarations in a PROGRAM, between its variable blocks and its body",
     "--allow-program-methods",
     [Rusty, Codesys, TwinCat],

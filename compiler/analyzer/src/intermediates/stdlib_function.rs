@@ -190,16 +190,6 @@ fn get_numeric_functions() -> Vec<FunctionSignature> {
             TypeName::from("ANY_REAL"),
             vec![input_param("IN", "ANY_REAL")],
         ),
-        // ATAN2: two-argument arc tangent (ANY_REAL, ANY_REAL -> ANY_REAL)
-        FunctionSignature::stdlib(
-            "ATAN2",
-            BuiltinFunction::Numeric(NumericFunction::Atan2),
-            TypeName::from("ANY_REAL"),
-            vec![
-                input_param("IN1", "ANY_REAL"),
-                input_param("IN2", "ANY_REAL"),
-            ],
-        ),
         // EXPT: exponentiation (ANY_NUM, ANY_NUM -> ANY_NUM)
         FunctionSignature::stdlib(
             "EXPT",
@@ -208,6 +198,24 @@ fn get_numeric_functions() -> Vec<FunctionSignature> {
             vec![input_param("IN1", "ANY_NUM"), input_param("IN2", "ANY_NUM")],
         ),
     ]
+}
+
+/// Returns `ATAN2`, the two-input arc tangent (ANY_REAL, ANY_REAL -> ANY_REAL).
+///
+/// IEC 61131-3 Edition 3 adds `ATAN2` to the numerical functions; Edition 2
+/// has only `ATAN`. So it is not among [`get_all_stdlib_functions`]: the
+/// analyzer registers it only with `allow_atan2`, and without the flag
+/// `ATAN2` is an ordinary name a program may declare (REQ-AT-analyzer-001).
+pub fn get_atan2_function() -> FunctionSignature {
+    FunctionSignature::stdlib(
+        "ATAN2",
+        BuiltinFunction::Numeric(NumericFunction::Atan2),
+        TypeName::from("ANY_REAL"),
+        vec![
+            input_param("IN1", "ANY_REAL"),
+            input_param("IN2", "ANY_REAL"),
+        ],
+    )
 }
 
 // =============================================================================
@@ -592,7 +600,7 @@ mod tests {
     fn get_numeric_functions_when_called_then_contains_all_functions() {
         let functions = get_numeric_functions();
 
-        assert_eq!(functions.len(), 17);
+        assert_eq!(functions.len(), 16);
 
         assert!(functions.iter().any(|f| f.name.original() == "ABS"));
         assert!(functions.iter().any(|f| f.name.original() == "SQRT"));
@@ -609,8 +617,27 @@ mod tests {
         assert!(functions.iter().any(|f| f.name.original() == "ASIN"));
         assert!(functions.iter().any(|f| f.name.original() == "ACOS"));
         assert!(functions.iter().any(|f| f.name.original() == "ATAN"));
-        assert!(functions.iter().any(|f| f.name.original() == "ATAN2"));
+        assert!(!functions.iter().any(|f| f.name.original() == "ATAN2"));
         assert!(functions.iter().any(|f| f.name.original() == "EXPT"));
+    }
+
+    #[test]
+    fn get_all_stdlib_functions_when_called_then_excludes_atan2() {
+        let functions = get_all_stdlib_functions();
+        assert!(!functions.iter().any(|f| f.name.original() == "ATAN2"));
+    }
+
+    #[test]
+    fn get_atan2_function_when_called_then_two_any_real_inputs() {
+        let atan2 = get_atan2_function();
+        assert_eq!(atan2.name.original(), "ATAN2");
+        let names: Vec<&str> = atan2
+            .parameters
+            .iter()
+            .map(|p| p.name.original().as_str())
+            .collect();
+        assert_eq!(names, vec!["IN1", "IN2"]);
+        assert!(atan2.is_stdlib());
     }
 
     #[test]
