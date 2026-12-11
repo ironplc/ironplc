@@ -22,8 +22,10 @@ use crate::body::slot_type;
 pub(crate) struct StructVarInfo {
     /// Variable table index holding the data region offset.
     pub var_index: VarIndex,
-    /// Data region byte offset where this structure's fields start.
-    pub data_offset: u32,
+    /// Data region byte offset where this structure's fields start, which
+    /// the structure's setup stores in its slot; `None` when the structure
+    /// is at no one offset.
+    pub data_offset: Option<u32>,
     /// Array descriptor index for this structure (treats struct as flat slot array).
     pub desc_index: u16,
     /// The structure's lowered type, whose fields the accesses select.
