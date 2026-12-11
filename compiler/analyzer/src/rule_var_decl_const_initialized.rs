@@ -192,9 +192,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                         );
                     }
                 }
-                InitialValueAssignmentKind::LateResolvedType(_) => {
-                    self.diagnostics.push(Diagnostic::internal_error());
-                }
+                // Type resolution leaves a declaration in this form only when
+                // its type is undeclared, and has already reported that (P2008).
+                InitialValueAssignmentKind::LateResolvedType(_) => {}
                 InitialValueAssignmentKind::SimpleExpr(_)
                 | InitialValueAssignmentKind::StringExpr(_) => {
                     // A constant-expression initializer — normalized to
@@ -636,4 +636,55 @@ END_FUNCTION_BLOCK",
         Problem::ConstantMustHaveInitializer,
         "ResetCounterValue"
     );
+
+    /// Runs the rule on `program` as the parser left it: an undeclared type
+    /// stays late-resolved, which is how type resolution passes it on after
+    /// reporting it, and `resolve_types` would stop at that report.
+    fn codes_with_unresolved_types(program: &str) -> Vec<String> {
+        use crate::semantic_context::SemanticContextBuilder;
+        use ironplc_dsl::core::FileId;
+
+        let options = CompilerOptions::default();
+        let library = ironplc_parser::parse_program(program, &FileId::default(), &options).unwrap();
+        let context = SemanticContextBuilder::new()
+            .with_elementary_types()
+            .build()
+            .unwrap();
+        apply(&library, &context, &options)
+            .err()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect()
+    }
+
+    #[test]
+    fn apply_when_const_undeclared_type_with_initializer_then_ok() {
+        let codes = codes_with_unresolved_types(
+            "
+FUNCTION F : INT
+VAR CONSTANT
+v : UnknownT := (a := 1);
+END_VAR
+F := 1;
+END_FUNCTION",
+        );
+
+        assert!(codes.is_empty(), "expected no diagnostics, got {codes:?}");
+    }
+
+    #[test]
+    fn apply_when_const_undeclared_type_without_initializer_then_ok() {
+        let codes = codes_with_unresolved_types(
+            "
+FUNCTION F : INT
+VAR CONSTANT
+v : UnknownT;
+END_VAR
+F := 1;
+END_FUNCTION",
+        );
+
+        assert!(codes.is_empty(), "expected no diagnostics, got {codes:?}");
+    }
 }
