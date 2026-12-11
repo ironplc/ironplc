@@ -434,6 +434,21 @@ fn apply_when_numeric_operation_on_literals_then_any_int(#[case] body: &str) {
     );
 }
 
+#[spec_test(REQ_ETR_analyzer_018)]
+#[test]
+fn apply_when_unary_plus_of_variable_then_operand_type() {
+    let options = CompilerOptions {
+        allow_unary_plus: true,
+        ..CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3)
+    };
+    let (library, context) = resolve_with("n := +n;", &options);
+
+    assert_eq!(
+        Some(concrete(first_assigned_type(&library))),
+        context.types().id_of(&TypeName::from("DINT"))
+    );
+}
+
 #[spec_test(REQ_ETR_analyzer_014)]
 #[rstest]
 #[case::bitwise("n := 16#0F AND 16#F0;")]

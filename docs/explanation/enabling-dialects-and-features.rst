@@ -122,8 +122,8 @@ Supported Dialects
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
    ``--allow-trailing-call-comma``, ``--allow-dotted-enum-value``,
-   ``--allow-qualified-type-names``, ``--allow-var-temp-fb-instances``, and
-   ``--allow-program-methods``.
+   ``--allow-qualified-type-names``, ``--allow-var-temp-fb-instances``,
+   ``--allow-program-methods``, and ``--allow-unary-plus``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero`` and
@@ -175,7 +175,8 @@ Supported Dialects
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
    ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
    ``--allow-dotted-enum-value``, ``--allow-qualified-type-names``,
-   ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
+   ``--allow-var-temp-fb-instances``, ``--allow-program-methods``, and
+   ``--allow-unary-plus``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero``,

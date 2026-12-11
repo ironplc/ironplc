@@ -247,6 +247,13 @@ pub(crate) fn try_fold_unary(unary: &UnaryExpr) -> Option<ExprKind> {
             )),
             _ => None,
         },
+        // Unary plus of a literal is the literal.
+        UnaryOp::Pos => match &unary.term.kind {
+            kind @ ExprKind::Const(
+                ConstantKind::IntegerLiteral(_) | ConstantKind::RealLiteral(_),
+            ) => Some(kind.clone()),
+            _ => None,
+        },
         UnaryOp::Not => None,
     }
 }

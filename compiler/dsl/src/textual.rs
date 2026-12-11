@@ -1013,6 +1013,10 @@ impl fmt::Display for Operator {
 #[derive(Debug, PartialEq, Clone)]
 pub enum UnaryOp {
     Neg,
+    /// Unary plus, `+x`: the operand unchanged. Not in IEC 61131-3
+    /// (Table 55 has negation and complement only); a dialect extension
+    /// gated by `allow_unary_plus`.
+    Pos,
     // Compliment operator (for Boolean values)
     Not,
 }
@@ -1021,6 +1025,7 @@ impl fmt::Display for UnaryOp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let symbol = match self {
             UnaryOp::Neg => "-",
+            UnaryOp::Pos => "+",
             UnaryOp::Not => "NOT",
         };
         write!(f, "{symbol}")

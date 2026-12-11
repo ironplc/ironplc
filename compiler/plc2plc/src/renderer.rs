@@ -1817,6 +1817,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         let op = match node.op {
             dsl::textual::UnaryOp::Neg => "-",
+            dsl::textual::UnaryOp::Pos => "+",
             dsl::textual::UnaryOp::Not => "NOT",
         };
         self.write_ws(op);
