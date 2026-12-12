@@ -18,7 +18,7 @@ use lsp_types::{SemanticToken, Uri};
 use crate::lsp_runner::{RunResult, VmRunner};
 use crate::semantic_tokens::to_semantic_tokens;
 use ironplc_project::Project;
-use ironplc_sources::FileType;
+use ironplc_sources::{FileType, Support};
 
 fn to_path_buf(uri: &Uri) -> Result<PathBuf, ()> {
     Ok(PathBuf::from(uri.path().as_str()))
@@ -144,15 +144,14 @@ impl LspProject {
 
     /// Records the editor's text for the document at `uri`.
     ///
-    /// A TwinCAT file is read only through the project that lists it
-    /// (ADR-0071, `REQ-TPD-cli-001`), so a TwinCAT file the opened project
-    /// does not list is ignored: it is not read, and nothing is reported
-    /// for it.
+    /// A file read only through a manifest, such as a TwinCAT file, is
+    /// ignored when the opened project does not list it: it is not read, and
+    /// nothing is reported for it (ADR-0071, `REQ-TPD-cli-001`).
     pub(crate) fn change_text_document(&mut self, uri: &Uri, content: String) {
         let path = to_path_buf(uri);
         if let Ok(path) = path {
             let file_id = FileId::from_path(&path);
-            if FileType::from_path(&path) == FileType::TwinCat
+            if FileType::from_path(&path).support() == Support::ThroughManifest
                 && self.wrapped.find(&file_id).is_none()
             {
                 return;

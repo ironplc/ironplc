@@ -2,6 +2,18 @@
 
 use std::path::Path;
 
+/// How a file of one [`FileType`] may be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Support {
+    /// Read when named directly, or when found by enumerating a folder.
+    Direct,
+    /// Read only when a project manifest names it, such as a TwinCAT
+    /// `.plcproj`'s `<Compile Include>`; never on its own.
+    ThroughManifest,
+    /// Not read at all.
+    Unsupported,
+}
+
 /// Represents the type of source file
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileType {
@@ -33,12 +45,15 @@ impl FileType {
         }
     }
 
-    /// Returns true if this file type is supported
-    pub fn is_supported(&self) -> bool {
-        matches!(
-            self,
-            FileType::StructuredText | FileType::Xml | FileType::TwinCat
-        )
+    /// Returns how a file of this type may be read.
+    pub fn support(&self) -> Support {
+        match self {
+            FileType::StructuredText | FileType::Xml => Support::Direct,
+            // TwinCAT builds a file only because a `.plcproj` names it
+            // (ADR-0071).
+            FileType::TwinCat => Support::ThroughManifest,
+            FileType::Unknown => Support::Unsupported,
+        }
     }
 
     /// Determines the file type based on content inspection.
@@ -135,11 +150,11 @@ mod tests {
     }
 
     #[test]
-    fn file_type_is_supported() {
-        assert!(FileType::StructuredText.is_supported());
-        assert!(FileType::Xml.is_supported());
-        assert!(FileType::TwinCat.is_supported());
-        assert!(!FileType::Unknown.is_supported());
+    fn support_when_each_file_type_then_how_it_is_read() {
+        assert_eq!(FileType::StructuredText.support(), Support::Direct);
+        assert_eq!(FileType::Xml.support(), Support::Direct);
+        assert_eq!(FileType::TwinCat.support(), Support::ThroughManifest);
+        assert_eq!(FileType::Unknown.support(), Support::Unsupported);
     }
 
     #[test]
