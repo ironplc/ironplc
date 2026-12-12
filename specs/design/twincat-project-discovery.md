@@ -12,14 +12,16 @@ Windows-style path:
 - a `.tsproj` names its `.plcproj` files through `PrjFilePath`;
 - a `.plcproj` names its source files through `<Compile Include>`.
 
-This document covers how IronPLC resolves those declared paths to files on disk.
+This document covers how IronPLC resolves those declared paths to files on disk,
+and that a TwinCAT file is read only through a `.plcproj` that names it.
 It does not cover which manifest a directory names, or the library references a
 `.plcproj` declares (see [Compatibility Libraries](compatibility-libraries.md)).
 
 > **Requirement markers.** This document carries `REQ-TPD-*` requirement markers
-> (area `TPD` = TwinCAT project discovery). The `sources` crate owns them, lists
-> this document in its `build.rs`, and carries the matching `#[spec_test]`
-> conformance tests.
+> (area `TPD` = TwinCAT project discovery). The `sources` crate owns most of
+> them and the CLI crate, which holds the language server, owns
+> `REQ-TPD-cli-*`. Each lists this document in its `build.rs` and carries the
+> matching `#[spec_test]` conformance tests.
 
 ## Problem
 
@@ -73,6 +75,26 @@ and a path TwinCAT resolves is not a problem in the project.
 Case is compared by Unicode lowercase. NTFS uses its own upper-case table, which
 differs from Unicode lowercase only for rare characters. Every case mismatch seen
 in real projects so far is ASCII.
+
+## Reading TwinCAT Files Only Through a Project
+
+TwinCAT builds a file only because a `.plcproj` names it, so IronPLC reads a
+TwinCAT file (`.TcPOU`, `.TcGVL`, `.TcDUT` or `.TcIO`) only that way
+([ADR-0071](../adrs/0071-twincat-files-are-read-through-their-project.md)).
+The project files themselves (`.sln`, `.tsproj`, `.plcproj`) are manifests, not
+TwinCAT files in this sense.
+
+- **REQ-TPD-sources-005** A path that names no project and is a directory is
+  enumerated for source files, and the TwinCAT files under it are not among
+  them.
+- **REQ-TPD-sources-006** A path that names a TwinCAT file directly is not read.
+  It is reported as P6013, labelled at the file.
+- **REQ-TPD-cli-001** The language server does not read a TwinCAT file that the
+  project it opened does not list, when the editor opens or changes it, and
+  reports no diagnostics for it.
+
+The playground and the MCP server take source text with no project, so they
+read TwinCAT text as before.
 
 ## Alternatives Considered
 
