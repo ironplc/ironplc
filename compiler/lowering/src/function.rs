@@ -46,8 +46,11 @@
 //!
 //! Not lowered yet: a `VAR_IN_OUT` that is a string, a string or structure
 //! result of a method, an in-out or an output that is an aggregate, a result
-//! that is an array (REQ-LOW-lowering-079), a call with `EN` or `ENO` (REQ-LOW-lowering-160),
-//! and a call through `THIS^` or `SUPER^`.
+//! that is an array (REQ-LOW-lowering-079), and a call with `EN` or `ENO`
+//! (REQ-LOW-lowering-160).
+//!
+//! A call through `THIS^` or `SUPER^` passes the instance the calling body
+//! runs on (REQ-LOW-lowering-221).
 
 use ironplc_analyzer::symbol_environment::Resolution;
 use ironplc_dsl::common::{
@@ -58,7 +61,7 @@ use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::oop::MethodDeclaration;
 use ironplc_dsl::textual::{
-    Expr as AstExpr, Function, MethodCall, MethodReceiver, ParamAssignmentKind,
+    Expr as AstExpr, Function, MethodCall, MethodReceiver, ParamAssignmentKind, SelfRefVariable,
 };
 use ironplc_ir::execution::DebugName;
 use ironplc_ir::lowered::{
@@ -255,17 +258,20 @@ impl<'a> Lowering<'a> {
     /// The method `call` calls in the body of `frame`, and the place of the
     /// instance it runs on: the method the block of its receiver, an
     /// instance, declares, or else the nearest block it extends, which the
-    /// analyzer resolved (ADR-0041). A call through `THIS^` or `SUPER^` is
-    /// not lowered yet. The receiver of an inherited method is passed for an
-    /// instance of the block that declares it, which `call_args` accepts
-    /// when the receiver's type extends that block's (REQ-LOW-lowering-177).
+    /// analyzer resolved (ADR-0041). The receiver of an inherited method is
+    /// passed for an instance of the block that declares it, which
+    /// `call_args` accepts when the receiver's type extends that block's
+    /// (REQ-LOW-lowering-177).
     fn method_call<'v>(
         &mut self,
         frame: &BodyFrame,
         call: &'v MethodCall,
     ) -> Lowered<UserCall<'v, 'a>> {
-        let MethodReceiver::Instance(instance) = &call.receiver else {
-            return Err(Unlowered::NotYet);
+        let instance = match &call.receiver {
+            MethodReceiver::Instance(instance) => instance,
+            MethodReceiver::SelfRef(self_ref) => {
+                return self.self_method_call(frame, call, self_ref)
+            }
         };
         let context = self.analysis.context();
         let Resolution::Variable { info, .. } =
@@ -281,6 +287,41 @@ impl<'a> Lowering<'a> {
             .declared_method(block_name, &call.method)
             .ok_or(Unlowered::NotYet)?;
         let receiver = self.named_place(frame, instance, &instance.span())?;
+        Ok(UserCall::Method {
+            call,
+            receiver,
+            block,
+            method,
+        })
+    }
+
+    /// The method `call`, a call through `self_ref`, calls in the body of
+    /// `frame`, a function block's or a method's, and the instance it runs
+    /// on: the instance the body runs on (REQ-LOW-lowering-221). Through
+    /// `THIS^`, the method is the one the body's block declares, or else the
+    /// nearest block it extends; through `SUPER^`, the one the block it
+    /// extends declares, or else the nearest block that one extends.
+    fn self_method_call<'v>(
+        &mut self,
+        frame: &BodyFrame,
+        call: &'v MethodCall,
+        self_ref: &SelfRefVariable,
+    ) -> Lowered<UserCall<'v, 'a>> {
+        let receiver = frame
+            .instance
+            .as_ref()
+            .ok_or(Unlowered::NotYet)?
+            .root
+            .clone();
+        let block_name = self
+            .analysis
+            .context()
+            .symbols()
+            .self_type(&frame.scope, self_ref.kind)
+            .ok_or(Unlowered::NotYet)?;
+        let (block, method) = self
+            .declared_method(&block_name, &call.method)
+            .ok_or(Unlowered::NotYet)?;
         Ok(UserCall::Method {
             call,
             receiver,

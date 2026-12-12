@@ -1846,8 +1846,10 @@ the first argument of the call is a `Ref` to the receiver. `inst.m(a)` passes
 `SUPER^.m(a)` calls the base type's method with that same receiver. Each of
 these is resolved statically, as the first phase of
 [ADR-0041](../adrs/0041-staged-method-and-interface-dispatch.md) resolves
-`inst.m(a)` today. Analysis does not resolve a call through `THIS^` or
-`SUPER^` yet, and reports one as not implemented.
+`inst.m(a)`. A call through `THIS^` of a method that a block extending the
+calling block overrides would run the override on an instance of that
+block, which takes dynamic dispatch, so analysis reports it as not
+implemented (P9999).
 
 A property is sugar. Reading `inst.P` calls its `GET` accessor, and writing
 `inst.P := v` calls its `SET` accessor, each lowered as a method call on
@@ -1888,7 +1890,6 @@ function block instance.
 
 Not lowered yet, and so reported as P9999:
 
-- a call through `THIS^` or `SUPER^`, which analysis does not resolve yet;
 - a call of a method with an in-out that is a string or an aggregate, or
   with a result that is a string (REQ-LOW-lowering-079). A method whose result
   is an aggregate is lowered (REQ-LOW-lowering-187).
@@ -1934,6 +1935,35 @@ return, leaving the fields the derived block declares as they were.
 **REQ-LOW-codegen-178** The bytecode backend emits a call of a method a block
 inherits, from a block that declares fields or from one that declares none,
 on an instance of the derived block.
+
+**REQ-LOW-lowering-221** A call through `THIS^` or `SUPER^` in the body of a
+function block or a method is a `Call` of the method it resolves to, with a
+`Ref` to the instance the body runs on first, `this^`. Through `THIS^` the
+method is the one the calling block declares, or else the nearest block it
+extends; through `SUPER^`, the one the block the calling block extends
+declares, or else the nearest block that one extends.
+
+The bytecode backend runs a body with its instance's fields in the copy
+slots of its block, and the instance in the data region holds them only
+once the body returns, so a call on the instance the body runs on copies no
+field: the method runs on the copy slots the body reads and writes. The VM
+lets a body reach the slots of its block's run of the variable table only,
+so the backend lays out each block's run to hold its copy slots, its
+`VAR_TEMP`, the slots of each of its methods, and a copy of each method it
+inherits that one of its bodies calls on the instance it runs on, and every
+body of the block spans the whole run. A copy of an inherited method is the
+method's body compiled against the inheriting block's slots: each field of
+the method's block is the inheriting block's copy slot at the same position,
+and the copy's own variables take slots, and its strings runs of the data
+region, of their own. A copy calls the inheriting block's copies of the
+methods it calls on its instance, which are laid out too.
+
+**REQ-LOW-codegen-222** The bytecode backend emits a call on the instance
+the calling body runs on, of a method of the calling block or of its copy of
+a method it inherits, as `METHOD_CALL` of that method or copy that copies
+no field. A copy is laid out for a method whose variables and result are
+each an elementary value or a string; a call on the instance the calling
+body runs on of any other inherited method is not supported yet (P9999).
 
 #### Calls through an interface
 

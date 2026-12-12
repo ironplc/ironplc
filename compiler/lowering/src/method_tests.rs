@@ -295,3 +295,40 @@ fn lower_statement_when_var_inst_then_unsupported() {
     );
     assert_eq!(outcome.statements, ["unsupported"]);
 }
+
+/// REQ-LOW-lowering-221: a call through `THIS^` or `SUPER^` is a call of the
+/// method it resolves to, with a `Ref` to the instance the calling body runs
+/// on first: what the body's instance parameter refers to. Through `THIS^`
+/// the method is the one the calling block declares or inherits; through
+/// `SUPER^`, the one the block it extends declares or inherits.
+#[test]
+fn lower_statement_when_method_called_through_self_reference_then_call_on_own_instance() {
+    let outcome = lower_bodies(
+        &format!(
+            "{BLOCK}
+             FUNCTION_BLOCK Derived EXTENDS Counter
+             METHOD Add
+               VAR_INPUT k : DINT; END_VAR
+               SUPER^.Add(k := k * 2);
+             END_METHOD
+               THIS^.Add(k := 1);
+               n := THIS^.Get(scale := 3);
+             END_FUNCTION_BLOCK
+             PROGRAM main VAR d : Derived; END_VAR
+               d();
+             END_PROGRAM"
+        ),
+        &["Derived", "Derived.Add"],
+    );
+    // `Derived`'s own `Add` (pou2), then `Counter`'s `Get` (pou3), on the
+    // instance `Derived`'s body runs on; then `Counter`'s `Add` (pou4) on the
+    // one `Derived.Add` runs on.
+    assert_eq!(
+        outcome.statements,
+        [
+            "call pou2 (ref v0^) (const i32s 1)",
+            "assign v0^.f0 (call pou3 i32s (ref v0^) (const i32s 3))",
+            "call pou4 (ref v1^) (mul i32s (read i32s v2) (const i32s 2))",
+        ]
+    );
+}
