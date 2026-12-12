@@ -7,12 +7,22 @@ extern crate ironplc_parser;
 pub mod cli;
 pub mod logger;
 pub mod lsp;
+mod lsp_libraries;
 pub mod lsp_project;
 pub mod lsp_runner;
 mod semantic_tokens;
 
 #[cfg(test)]
 mod test_helpers;
+
+// Spec conformance requirements generated from the design docs this crate
+// owns requirements in (see build.rs). The completeness meta-test is in
+// `tests/ignore_library.rs`.
+#[cfg(test)]
+#[allow(dead_code)]
+mod spec_requirements {
+    include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
+}
 
 #[cfg(test)]
 #[ctor::ctor(unsafe)]

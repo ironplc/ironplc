@@ -23,7 +23,9 @@ activated in one of three ways:
 
 Referencing a library that IronPLC does not bundle reports problem
 :doc:`P6011 </reference/compiler/problems/P6011>`. Library names are
-matched exactly and case-sensitively.
+matched exactly and case-sensitively. A reference named with
+``--ignore-library`` activates nothing and reports nothing; see
+:doc:`/how-to-guides/twincat/use-beckhoff-libraries`.
 
 Bundled Libraries
 -----------------

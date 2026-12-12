@@ -531,6 +531,13 @@ enum Action {
         /// automatically.
         #[arg(long = "library")]
         libraries: Vec<LibraryName>,
+
+        /// Ignore a library the project file references, by its exact name
+        /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
+        /// activates nothing and reports no P6011. Use only for a library the
+        /// project uses nothing from. Does not affect `--library`.
+        #[arg(long = "ignore-library")]
+        ignored_libraries: Vec<LibraryName>,
     },
     /// Compiles source files into a bytecode container (.iplc) file.
     ///
@@ -548,6 +555,11 @@ enum Action {
         /// `--library Tc2_System`. See `check --library`.
         #[arg(long = "library")]
         libraries: Vec<LibraryName>,
+
+        /// Ignore a library the project file references, by its exact name
+        /// (repeatable). See `check --ignore-library`.
+        #[arg(long = "ignore-library")]
+        ignored_libraries: Vec<LibraryName>,
     },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
@@ -601,21 +613,25 @@ pub fn main() -> Result<(), String> {
         Action::Check {
             file_args,
             libraries,
+            ignored_libraries,
         } => cli::check(
             &file_args.files,
             file_args.compiler_options(),
             &libraries,
+            &ignored_libraries,
             false,
         ),
         Action::Compile {
             file_args,
             output,
             libraries,
+            ignored_libraries,
         } => cli::compile(
             &file_args.files,
             &output,
             file_args.compiler_options(),
             &libraries,
+            &ignored_libraries,
             false,
         ),
         Action::Echo {
