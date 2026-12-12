@@ -142,7 +142,7 @@ impl Emission<'_> {
                 if let Some(copy) =
                     super::instance_copy::instance_copy(self.lowering, ctx, dst, src)
                 {
-                    super::instance_copy::emit_instance_copy(emitter, &copy);
+                    super::instance_copy::emit_instance_copy(emitter, &copy)?;
                     return Ok(());
                 }
                 if super::aggregate::can_emit(self.lowering, ctx, dst, src) {
