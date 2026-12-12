@@ -46,7 +46,7 @@ jobs:
         with:
           node-version: '22'
       - name: Set up Ollama
-        uses: ai-action/setup-ollama@c33cb8ded7fc1da1634446f49783b35f59364e93 # v2.1.22
+        uses: ai-action/setup-ollama@4f3986b19ea4d7d986f3d7b16b92a4b9e8fe32ea # v2.1.23
 
       # Install the published compiler and run the OpenCode end-to-end test.
       - name: OpenCode end-to-end test
