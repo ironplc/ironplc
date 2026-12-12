@@ -28,6 +28,7 @@ fn debug_section_write_read_when_var_names_then_roundtrips() {
         source_files: vec![],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     let mut buf = Vec::new();
@@ -62,6 +63,7 @@ fn debug_section_write_read_when_func_names_then_roundtrips() {
         source_files: vec![],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     let mut buf = Vec::new();
@@ -96,6 +98,7 @@ fn debug_section_write_read_when_both_tables_then_roundtrips() {
         source_files: vec![],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     let mut buf = Vec::new();
@@ -178,6 +181,7 @@ fn debug_section_write_read_when_line_map_then_roundtrips() {
         source_files: vec![],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     let mut buf = Vec::new();
@@ -209,6 +213,7 @@ fn debug_section_write_read_when_source_files_then_roundtrips() {
         ],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     let mut buf = Vec::new();
@@ -244,6 +249,7 @@ fn debug_section_write_read_when_line_map_carries_file_id_then_roundtrips() {
         source_files: vec![],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     let mut buf = Vec::new();
@@ -338,6 +344,7 @@ fn debug_section_lookup_source_location_when_offset_between_entries_then_returns
         source_files: vec![],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     // Exact match
@@ -384,6 +391,7 @@ fn debug_section_section_size_when_both_tables_then_correct() {
         source_files: vec![],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     let mut buf = Vec::new();
@@ -431,6 +439,7 @@ fn debug_section_lookup_source_location_when_multiple_entries_then_returns_great
         source_files: vec![],
         enum_defs: vec![],
         read_only_vars: None,
+        task_names: vec![],
     };
 
     // Offset 0: matches the first entry exactly.

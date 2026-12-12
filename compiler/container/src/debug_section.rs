@@ -15,6 +15,7 @@ const TAG_SOURCE_FILE: u16 = 6;
 const TAG_ENUM_DEF: u16 = 9;
 const TAG_READ_ONLY_VAR: u16 = 11;
 const TAG_ENUM_VALUE: u16 = 12;
+const TAG_TASK_NAME: u16 = 13;
 
 /// Size of each StringLayoutEntry on disk: var_index(2) + data_offset(4) + max_length(2) = 8 bytes.
 const STRING_LAYOUT_ENTRY_SIZE: usize = 8;
@@ -241,6 +242,16 @@ pub struct ReadOnlyVarEntry {
     pub reason: u8,
 }
 
+/// The name of a task (debug section Tag 13). See
+/// `specs/design/bytecode-container-format.md`, Tag 13.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskNameEntry {
+    /// The task's position in the task table, counting from 0.
+    pub task_index: u16,
+    /// The task's name as the source declares it.
+    pub name: String,
+}
+
 /// The debug section of a bytecode container.
 #[derive(Clone, Debug, Default)]
 pub struct DebugSection {
@@ -270,6 +281,11 @@ pub struct DebugSection {
     /// recorded nothing, so no variable is known to be safe to write. That
     /// is not the same as an empty table (REQ-VA-container-014).
     pub read_only_vars: Option<Vec<ReadOnlyVarEntry>>,
+    /// The names of the tasks the source names (debug section Tag 13), in
+    /// task-table order. A task without an entry has no name: the implicit
+    /// task of a program declared without a `CONFIGURATION`, or any task of
+    /// a container written before Tag 13 existed.
+    pub task_names: Vec<TaskNameEntry>,
 }
 
 /// Sorts a line map by `(function_id, bytecode_offset)` to satisfy the
@@ -360,6 +376,10 @@ impl DebugSection {
                     encode_enum_value_entry,
                 ),
             ),
+            (
+                TAG_TASK_NAME,
+                encode_non_empty(&self.task_names, encode_task_name_entry),
+            ),
         ]
         .into_iter()
         .filter_map(|(tag, payload)| Some((tag, payload?)))
@@ -399,6 +419,7 @@ impl DebugSection {
                     section.read_only_vars = Some(read_entries(r, read_read_only_var_entry)?)
                 }
                 TAG_ENUM_VALUE => enum_values = read_entries(r, read_enum_value_entry)?,
+                TAG_TASK_NAME => section.task_names = read_entries(r, read_task_name_entry)?,
                 _ => {
                     // Skip unknown tags by reading and discarding their payload.
                     let mut skip_buf = vec![0u8; *size as usize];
@@ -557,6 +578,18 @@ fn encode_func_name_entry(entry: &FuncNameEntry, out: &mut Vec<u8>) {
 fn read_func_name_entry(r: &mut impl Read) -> Result<FuncNameEntry, ContainerError> {
     Ok(FuncNameEntry {
         function_id: FunctionId::new(read_u16(r)?),
+        name: read_short_string(r)?,
+    })
+}
+
+fn encode_task_name_entry(entry: &TaskNameEntry, out: &mut Vec<u8>) {
+    out.extend_from_slice(&entry.task_index.to_le_bytes());
+    encode_short_string(&entry.name, out);
+}
+
+fn read_task_name_entry(r: &mut impl Read) -> Result<TaskNameEntry, ContainerError> {
+    Ok(TaskNameEntry {
+        task_index: read_u16(r)?,
         name: read_short_string(r)?,
     })
 }
