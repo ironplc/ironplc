@@ -6,12 +6,13 @@ use ironplc_parser::options::CompilerOptions;
 use crate::common::{bc, compile_analyzed, parse, Snapshot};
 
 /// A statement the bytecode backend does not emit yet, a structure output of
-/// a function block copied to a structure, is a P9999.
+/// a function block that holds a string, which has no run of its own
+/// (issue 1753), copied to a structure, is a P9999.
 #[test]
 fn compile_when_statement_unsupported_then_not_implemented() {
     let source = "
-TYPE P : STRUCT x : DINT; END_STRUCT; END_TYPE
-FUNCTION_BLOCK B VAR_OUTPUT p : P; END_VAR p.x := 1; END_FUNCTION_BLOCK
+TYPE P : STRUCT s : STRING[4]; x : DINT; END_STRUCT; END_TYPE
+FUNCTION_BLOCK B VAR_OUTPUT p : P; END_VAR END_FUNCTION_BLOCK
 PROGRAM main
   VAR f : B; r : P; END_VAR
   r := f.p;

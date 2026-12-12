@@ -33,13 +33,25 @@
 //! into it with `COPY_REGION_DEREF`, through the reference, sized by the
 //! descriptor `p`'s declaration registers (REQ-LOW-codegen-193).
 //!
-//! A structure or array field of another function block instance has no
-//! region in this layout. For a `Copy` to one (`place::instance_slot`), the
-//! backend stores the region offset of the value in the field's slot, as it
-//! stores a call's input (`fb_call.rs`): the source's offset, or the offset
-//! the source's slot holds when the source is such a field too. This backend
-//! compiles no read of what such a field holds, in the block's body, a method
-//! or a caller, so no program tells the offset from a copy.
+//! A structure or array field of another function block instance this
+//! backend calls as a variable, `f.p`, is a region too when the instance
+//! keeps a run of the data region for it (`held_instances.rs`): its offset
+//! is the one the field's slot holds, which `FB_LOAD_PARAM` pushes, and a
+//! copy into it stores that offset in the scope's region scratch slot first,
+//! since `COPY_REGION` names its destination by a slot. It is sized by the
+//! descriptor the block's layout registers for the field
+//! (REQ-LOW-codegen-220). The field of the instance a function block's body
+//! or method works on, `p`, is a whole variable of that body: its copy slot
+//! holds the run's offset.
+//!
+//! A structure or array field of another instance that has no run of its own,
+//! one that holds a string, has no region in this layout. For a `Copy` to one
+//! (`place::instance_slot`), the backend stores the region offset of the
+//! value in the field's slot, as it stores a call's input (`fb_call.rs`): the
+//! source's offset, or the offset the source's slot holds when the source is
+//! such a field too. This backend compiles no read of what such a field
+//! holds, in the block's body, a method or a caller, so no program tells the
+//! offset from a copy.
 //!
 //! A `Copy` of a whole instance to another is `instance_copy.rs`'s, into a
 //! field that holds one too. An instance it does not copy, one it does not
@@ -55,13 +67,15 @@ use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
 
 use super::place::{
-    instance_slot, referenced_by, struct_element, struct_field, variable_name, LoweredSubscript,
+    instance_region, instance_slot, referenced_by, struct_element, struct_field, variable_name,
+    LoweredSubscript,
 };
 use super::{stored, subscripts_can_emit};
 use crate::access::Named;
 use crate::compile::{CompileContext, DEFAULT_OP_TYPE};
 use crate::compile_element_region::ElementRegion;
 use crate::compile_expr::emit_load_var;
+use crate::compile_place::Place;
 use crate::emit::Emitter;
 
 /// Where an aggregate's data region is found, and the descriptor that sizes
@@ -88,6 +102,13 @@ enum Start<'l> {
     /// region of the variable that holds them. A copy into it stores its
     /// offset in the scratch slot of that variable, as for a field.
     Element(ElementRegion<LoweredSubscript<'l>>),
+    /// At the data offset the field `field` of another instance holds,
+    /// `f.p`. A copy into it stores that offset in `scratch`, the scope's
+    /// region scratch slot.
+    InstanceField {
+        field: Place<LoweredSubscript<'l>>,
+        scratch: VarIndex,
+    },
 }
 
 impl Region<'_> {
@@ -113,6 +134,7 @@ impl Region<'_> {
                 emitter.emit_add_i32();
             }
             Start::Element(element) => element.emit_offset(emitter, ctx)?,
+            Start::InstanceField { field, .. } => field.emit_load(emitter, ctx)?,
         }
         Ok(())
     }
@@ -137,6 +159,11 @@ impl Region<'_> {
                 self.emit_offset(emitter, ctx)?;
                 emitter.emit_store_var_i64(element.scratch_var_index);
                 element.scratch_var_index
+            }
+            Start::InstanceField { scratch, .. } => {
+                self.emit_offset(emitter, ctx)?;
+                emitter.emit_store_var_i32(*scratch);
+                *scratch
             }
         };
         emitter.emit_copy_region(slot, self.desc_index, src_desc);
@@ -179,10 +206,12 @@ pub(super) fn emit_copy(
     src: &LoweredPlace,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    if let Some(field) = instance_slot(lowering, ctx, dst) {
-        return field.emit_assign_fitting(emitter, ctx, |emitter, ctx| {
-            emit_source(emitter, ctx, lowering, src, span)
-        });
+    if region(lowering, ctx, dst).is_none() {
+        if let Some(field) = instance_slot(lowering, ctx, dst) {
+            return field.emit_assign_fitting(emitter, ctx, |emitter, ctx| {
+                emit_source(emitter, ctx, lowering, src, span)
+            });
+        }
     }
     if let Some(dst) = referenced(lowering, ctx, dst) {
         let src = region(lowering, ctx, src).ok_or_else(|| no_region(span))?;
@@ -203,14 +232,14 @@ pub(super) fn reaches_region(lowering: &Program, ctx: &CompileContext, dst: &Low
 }
 
 /// Whether this backend passes `src` as the structure, array or function
-/// block input of a function or method: a place it keeps as a region, or an
-/// instance it calls as a variable, or a field of one that holds an
-/// instance, whose slot holds the data offset of its fields.
+/// block input of a function or method: a place it keeps as a region, a
+/// structure or array field of another instance among them, or an instance
+/// it calls as a variable, or a field of one that holds an instance, whose
+/// slot holds the data offset of its fields.
 ///
-/// A structure or array field of another instance has no storage of its
-/// own yet, only the offset of what was last stored in it, which the
-/// callee's prologue would copy in, so it is not passed yet (P9999,
-/// issue 2679).
+/// A structure or array field of another instance that has no run of its
+/// own holds only the offset of what was last stored in it, which the
+/// callee's prologue would copy in, so it is not passed (P9999).
 pub(super) fn reaches_argument(
     lowering: &Program,
     ctx: &CompileContext,
@@ -294,8 +323,9 @@ pub(super) fn has_region(lowering: &Program, ctx: &CompileContext, place: &Lower
 
 /// The data region of `place`, when it is a whole variable or a field of the
 /// current instance that this backend keeps as a structure, an array, or an
-/// array of structures; a structure or array field of such a structure; or
-/// a structure or array such a variable holds at a position subscripts give.
+/// array of structures; a structure or array field of such a structure; a
+/// structure or array such a variable holds at a position subscripts give;
+/// or a structure or array field of another instance, in a run of its own.
 /// A `REF_TO ARRAY` parameter's slot holds a variable index, not a region,
 /// so it has none.
 fn region<'l>(
@@ -307,7 +337,9 @@ fn region<'l>(
     // refers to, `MK^`, which is the structure the body writes.
     let whole = stored(lowering, ctx, place).or_else(|| variable_name(lowering, ctx, place));
     let Some(name) = whole else {
-        return field_region(lowering, ctx, place).or_else(|| element_region(lowering, ctx, place));
+        return field_region(lowering, ctx, place)
+            .or_else(|| element_region(lowering, ctx, place))
+            .or_else(|| instance_field_region(lowering, ctx, place));
     };
     let (var_index, desc_index) = whole_region(ctx, &name)?;
     Some(Region {
@@ -377,6 +409,25 @@ fn element_region<'l>(
     Some(Region {
         desc_index: element.desc_index,
         start: Start::Element(element),
+    })
+}
+
+/// The data region of `place`, when it is a structure or array field of
+/// another instance that this backend calls as a variable, `f.p`, in a run
+/// of the data region of its own, and the scope has the region scratch
+/// slot a copy into it takes.
+fn instance_field_region<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<Region<'l>> {
+    let (field, desc_index) = instance_region(lowering, ctx, place)?;
+    Some(Region {
+        start: Start::InstanceField {
+            field,
+            scratch: ctx.region_scratch()?,
+        },
+        desc_index,
     })
 }
 

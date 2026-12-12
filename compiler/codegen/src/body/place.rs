@@ -29,6 +29,7 @@ use crate::compile_string_place::StringPlace;
 use crate::compile_struct::walk_struct_chain;
 use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
+use crate::held_instances::layout_of_type;
 use ironplc_container::SlotIndex;
 
 /// A subscript of a lowered place.
@@ -296,6 +297,31 @@ pub(super) fn instance_slot<'l>(
         return None;
     };
     Place::fb_field(ctx, &field).ok()?
+}
+
+/// The field of an instance this backend reaches as a variable, other than
+/// the current instance, that `place` is (`f.p`), when the field holds a
+/// structure or an array in a run of the data region of its own
+/// (`held_instances.rs`): the field's slot, which holds the run's offset,
+/// and the descriptor that sizes the run. `None` for any other place.
+pub(super) fn instance_region<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<(Place<LoweredSubscript<'l>>, u16)> {
+    let Access::Field(field) = access(lowering, ctx, place)? else {
+        return None;
+    };
+    let Access::Named(name) = field.record.as_ref() else {
+        return None;
+    };
+    let instance = ctx.fb_instance(name)?;
+    let desc_index = layout_of_type(ctx, instance.type_id)?
+        .regions
+        .iter()
+        .find(|region| region.field == field.idx)?
+        .desc_index;
+    Some((Place::fb_field(ctx, &field).ok()??, desc_index))
 }
 
 /// Where codegen's layout stores the string `place`: a string variable, an

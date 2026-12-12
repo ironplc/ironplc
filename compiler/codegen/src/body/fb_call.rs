@@ -12,9 +12,10 @@
 //! An input is a value, a string or a structure or array, stored by an
 //! `Assign`, an `AssignStr` or a `Copy`. `FB_STORE_PARAM` stores in the
 //! field's slot the value, the index of the temporary buffer that holds the
-//! string, or the region offset of the structure or array
-//! (`place::instance_slot`). An instance input is copied
-//! into the instance its field holds (`instance_copy.rs`).
+//! string, or the region offset of a structure or array that has no run of
+//! its own (`place::instance_slot`). A structure or array input whose field
+//! has a run of its own is copied into that run (`aggregate.rs`), and an
+//! instance input into the instance its field holds (`instance_copy.rs`).
 
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
@@ -23,7 +24,7 @@ use ironplc_ir::lowered::{
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
 
-use super::aggregate::emit_source;
+use super::aggregate::{emit_copy, emit_source, has_region};
 use super::expr::emit_expr;
 use super::instance_copy::{emit_instance_copy, instance_copy};
 use super::place::variable_name;
@@ -140,7 +141,13 @@ pub(super) fn emit_call_site(
             Input::Copy { dst, src } => {
                 // An instance is copied into the instance the field holds.
                 if let Some(copy) = instance_copy(lowering, ctx, dst, src) {
-                    emit_instance_copy(emitter, &copy);
+                    emit_instance_copy(emitter, &copy)?;
+                    continue;
+                }
+                // A structure or array into the run the field holds, which
+                // the copy reaches through the instance itself.
+                if has_region(lowering, ctx, dst) {
+                    emit_copy(emitter, ctx, lowering, dst, src, span)?;
                     continue;
                 }
                 emit_source(emitter, ctx, lowering, src, span)?

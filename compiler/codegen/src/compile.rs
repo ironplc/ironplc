@@ -56,7 +56,7 @@ use ironplc_ir::{Diagnostic, Label};
 
 use crate::access::{Named, Stored};
 use crate::emit::Emitter;
-use crate::held_instances::{HeldField, HeldInstance};
+use crate::held_instances::{HeldField, HeldInstance, RegionField};
 use crate::layout::names::{ScopeId, Scoped};
 
 use super::compile_fn::{compile_user_function, compile_user_function_block};
@@ -726,8 +726,9 @@ pub(crate) struct FbInstanceInfo {
     /// keeps: the operation type a value stored in the field or read from
     /// it is compiled at, and the width a store narrows it to.
     pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
-    /// The instances its fields hold, and theirs, whose offsets the setup
-    /// block stores in the fields that hold them (`held_instances.rs`).
+    /// The instances, structures and arrays its fields hold, and theirs,
+    /// whose offsets the setup block stores in the fields that hold them
+    /// (`held_instances.rs`).
     pub(crate) held: Vec<HeldInstance>,
 }
 
@@ -758,6 +759,9 @@ pub(crate) struct UserFbTypeInfo {
     pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
     /// The fields that hold an instance of a block (`held_instances.rs`).
     pub(crate) held_fields: Vec<HeldField>,
+    /// The fields that hold a structure or an array in a run of the data
+    /// region of their own (`held_instances.rs`).
+    pub(crate) region_fields: Vec<RegionField>,
     /// What a call of each of the block's methods needs, by the method's
     /// lowered POU (OOP extension, ADR-0041 Phase 1).
     pub(crate) methods: HashMap<PouId, UserMethodInfo>,
@@ -875,6 +879,12 @@ pub(crate) struct CompileContext<'p> {
     /// [`in_out_ref_slot`]: CompileContext::in_out_ref_slot
     /// [`var_index`]: CompileContext::var_index
     pub(crate) in_out_params: Scoped<()>,
+    /// The slot of each scope that a copy into the structure or array a
+    /// field of a function block instance holds takes the field's data
+    /// offset in, since `COPY_REGION` names its destination by a slot. The
+    /// layout gives every scope one when a reachable block has such a field
+    /// (`held_instances.rs`), and none otherwise.
+    pub(crate) region_scratch: HashMap<ScopeId, VarIndex>,
 }
 
 /// Describes how a `RETURN` statement should yield the function's value.
@@ -906,6 +916,7 @@ impl<'p> CompileContext<'p> {
             string_refs: Scoped::default(),
             region_refs: Scoped::default(),
             in_out_params: Scoped::default(),
+            region_scratch: HashMap::new(),
             data_region_offset: 0,
             max_string_capacity: 0,
             has_wide_string: false,
@@ -965,6 +976,13 @@ impl<'p> CompileContext<'p> {
             ))
             .with_context("variable", &name.to_string())
         })
+    }
+
+    /// The slot of the scope being compiled that a copy into the structure or
+    /// array a field of a function block instance holds takes the field's
+    /// data offset in, when the layout gives it one.
+    pub(crate) fn region_scratch(&self) -> Option<VarIndex> {
+        self.region_scratch.get(&self.scope).copied()
     }
 
     /// Returns the slot holding the reference when `name` is a `VAR_IN_OUT`
