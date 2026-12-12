@@ -77,13 +77,13 @@ names in the ``ironplc.ignoredLibraries`` setting
 Activate a Library for Loose Files
 -------------------------------------------
 
-When you check files without a :file:`.plcproj` — a single POU, or plain
-Structured Text — there is no project file to read references from. Use
-the ``--library`` option to activate a library explicitly:
+When you check plain Structured Text files without a :file:`.plcproj`,
+there is no project file to read references from. Use the ``--library``
+option to activate a library explicitly:
 
 .. code-block:: shell
 
-   ironplcc check --dialect twincat --library Tc2_System MyFunction.TcPOU
+   ironplcc check --dialect twincat --library Tc2_System MyFunction.st
 
 The option is repeatable: pass ``--library`` once per library.
 

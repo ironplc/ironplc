@@ -1,0 +1,34 @@
+=====
+P6013
+=====
+
+.. problem-summary:: P6013
+
+This error occurs when a TwinCAT file (:file:`.TcPOU`, :file:`.TcGVL`,
+:file:`.TcDUT` or :file:`.TcIO`) is named directly instead of through its
+project.
+
+TwinCAT builds a file only as part of the project that lists it: the
+:file:`.plcproj` names the files that belong to the project and the libraries
+it uses. A file checked on its own would be checked without the declarations
+of the project's other files and without its libraries, which TwinCAT never
+does. IronPLC therefore reads a TwinCAT file only when a :file:`.plcproj`
+names it.
+
+Example
+-------
+
+The following command generates error P6013:
+
+.. code-block:: shell
+
+   ironplcc check --dialect twincat MyProject/POUs/MAIN.TcPOU
+
+To fix this error, name the project's :file:`.plcproj` or :file:`.sln`, or the
+folder that holds it:
+
+.. code-block:: shell
+
+   ironplcc check --dialect twincat MyProject/MyProject.plcproj
+
+See :doc:`/how-to-guides/twincat/check-twincat-projects`.

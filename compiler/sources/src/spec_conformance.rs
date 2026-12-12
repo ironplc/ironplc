@@ -748,3 +748,34 @@ fn sources_spec_req_tpd_004_whole_manifest_chain_matched_ignoring_case() {
             .join("LIVE.TcPOU"),
     ));
 }
+
+/// REQ-TPD-sources-005: A directory that names no project is enumerated
+/// without its TwinCAT files.
+#[spec_test(REQ_TPD_sources_005)]
+fn sources_spec_req_tpd_005_fallback_directory_skips_twincat_files() {
+    // `main.st`, `config.xml`, `readme.txt` and `MAIN.TcPOU`, with no manifest.
+    let tree = discovery_tree("mixed_file_types");
+
+    let project = discover(&tree).unwrap();
+
+    assert!(project.errors.is_empty(), "unexpected: {:?}", project.errors);
+    assert_eq!(
+        project.files,
+        vec![tree.join("config.xml"), tree.join("main.st")]
+    );
+}
+
+/// REQ-TPD-sources-006: A TwinCAT file named directly is not read, and is
+/// reported as P6013 at the file.
+#[spec_test(REQ_TPD_sources_006)]
+fn sources_spec_req_tpd_006_twincat_file_named_directly_is_reported() {
+    let file = discovery_tree("mixed_file_types").join("MAIN.TcPOU");
+
+    let project = discover(&file).unwrap();
+
+    assert!(project.files.is_empty());
+    assert_eq!(project.errors.len(), 1);
+    let error = &project.errors[0];
+    assert_eq!(error.code, Problem::TwinCatFileOutsideProject.code());
+    assert_eq!(error.primary.file_id, FileId::from_path(&file));
+}

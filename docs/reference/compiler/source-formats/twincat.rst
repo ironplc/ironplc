@@ -18,6 +18,12 @@ IronPLC recognizes the following TwinCAT file extensions (case-insensitive):
   ``--allow-fb-inheritance``, which the ``twincat`` dialect enables
   automatically; see :doc:`/explanation/enabling-dialects-and-features`)
 
+IronPLC reads these files only through the :file:`.plcproj` that lists
+them, as TwinCAT does (see `Project Discovery`_). Naming one of them
+directly reports :doc:`P6013 </reference/compiler/problems/P6013>`, and a
+folder enumerated without a project skips them. In the editor, a TwinCAT
+file that the open project does not list is not analyzed.
+
 -------------------
 Supported Languages
 -------------------
@@ -144,21 +150,14 @@ Directories That Name No Project
 A directory holding *no* manifest — the solution's parent directory, or a
 folder of loose TwinCAT files — is not a TwinCAT project. Neither is a
 directory holding *more than one* manifest, because it names no single
-project. In both cases IronPLC enumerates every supported file in the
-directory and its subdirectories and analyzes them together.
+project. In both cases IronPLC enumerates the supported files in the
+directory and its subdirectories and analyzes them together, but it skips
+TwinCAT files: those are read only through the :file:`.plcproj` that lists
+them. A folder that holds only TwinCAT files therefore has nothing to
+analyze.
 
-That fallback differs from opening the project in two ways that matter:
-
-- IronPLC does not read the ``<Compile>`` items, so it analyzes every
-  supported file it finds — including files the project does not list,
-  such as a POU excluded from the project or one left behind by a rename.
-- IronPLC does not read the :file:`.plcproj` library references, so the
-  referenced Beckhoff libraries are not activated. Use the ``--library``
-  option to activate them explicitly (see
-  :doc:`/how-to-guides/twincat/use-beckhoff-libraries`).
-
-To analyze the project as TwinCAT defines it, name the manifest, or the
-directory that holds it, rather than a directory further up the tree.
+To analyze a TwinCAT project, name the manifest, or the directory that
+holds it, rather than a directory further up the tree.
 
 ------------------
 Library References

@@ -47,5 +47,6 @@ To fix this error:
 
 A directory holding *more than one* ``.sln`` or ``.plcproj`` is not this error.
 It names no single project, so it is not treated as a TwinCAT project at all and
-its source files are enumerated instead. Name the manifest you want —
+its source files are enumerated instead, without its TwinCAT files, which are
+read only through a project. Name the manifest you want —
 ``ironplcc check MySolution/MySolution.sln`` — to compile that project.

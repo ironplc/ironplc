@@ -695,7 +695,7 @@ fn compile_when_twincat_solution_program_declares_members_then_creates_output(
     cmd.arg("compile")
         .arg("--dialect")
         .arg("twincat")
-        .arg(temp.path().join("MotorSolution"))
+        .arg(temp.path())
         .arg("--output")
         .arg(&output);
     cmd.assert().success();

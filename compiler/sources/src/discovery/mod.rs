@@ -11,7 +11,7 @@
 //! 1. a `.sln` or `.plcproj` file -> TwinCAT
 //! 2. a directory holding exactly one `.sln` or `.plcproj` -> TwinCAT
 //! 3. a `plc.xml` file, or a directory holding one -> Beremiz
-//! 4. anything else -> unstructured
+//! 4. anything else -> unstructured, which never reads a TwinCAT file
 //!
 //! Rules 2 and 3 read the given directory and nothing below it. A project
 //! is defined by its manifest, and the manifest names everything else by
@@ -318,15 +318,37 @@ fn resolve_manifest(manifest_path: &Path) -> Result<DiscoveredProject, Diagnosti
 /// For a directory that means every supported file beneath it, sorted --
 /// the one place discovery recurses, and the one place it may, because
 /// with no manifest in play the enumeration *is* the project definition.
+/// TwinCAT files are the exception: a `.plcproj` defines which of them
+/// belong together, so the enumeration skips them.
 /// For a file it means that file, whatever it is: the caller named it, so
 /// letting the parser reject it says more than silently dropping it here.
+/// A TwinCAT file named directly is reported instead of read.
 fn detect_fallback(path: &Path) -> DiscoveredProject {
+    let mut errors = Vec::new();
+    // A TwinCAT file is read only when a `.plcproj` names it, because that is
+    // the only way TwinCAT builds one (ADR-0071, `REQ-TPD-sources-005`,
+    // `REQ-TPD-sources-006`).
     let files = if path.is_dir() {
         let mut found = Vec::new();
         walk_files(path, &mut found);
-        found.retain(|path| FileType::from_path(path).is_supported());
+        found.retain(|path| {
+            let file_type = FileType::from_path(path);
+            file_type.is_supported() && file_type != FileType::TwinCat
+        });
         found.sort();
         found
+    } else if FileType::from_path(path) == FileType::TwinCat {
+        errors.push(
+            Diagnostic::problem(
+                Problem::TwinCatFileOutsideProject,
+                Label::file(
+                    FileId::from_path(path),
+                    "TwinCAT file named directly; it is read only through its project",
+                ),
+            )
+            .with_help("Name the project's .plcproj or .sln, or the folder that holds it."),
+        );
+        vec![]
     } else {
         vec![path.to_path_buf()]
     };
@@ -343,7 +365,7 @@ fn detect_fallback(path: &Path) -> DiscoveredProject {
         files,
         library_references: vec![],
         projects: vec![],
-        errors: vec![],
+        errors,
     }
 }
 
@@ -391,9 +413,11 @@ mod tests {
         let result = detect_fallback(&tree("mixed_file_types"));
 
         assert_eq!(result.project_type, ProjectType::Unstructured);
-        // .st, .xml and .TcPOU are supported; readme.txt is not.
-        assert_eq!(result.files.len(), 3);
+        // .st and .xml are read; readme.txt is not supported, and MAIN.TcPOU
+        // is read only through a .plcproj.
+        assert_eq!(result.files.len(), 2);
         assert!(!result.files.iter().any(|f| f.ends_with("readme.txt")));
+        assert!(!result.files.iter().any(|f| f.ends_with("MAIN.TcPOU")));
     }
 
     #[test]
