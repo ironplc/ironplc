@@ -184,8 +184,8 @@ counts as that task's cycle happening at `uptime`:
 ### Event tasks
 
 The scheduler does not yet detect a `SINGLE` trigger's rising edge, and
-codegen does not yet emit an event task: it emits a task that declares
-`SINGLE` as freewheeling. A container can still hold an event task. For such
+codegen does not yet emit an event task: it rejects a task that declares
+`SINGLE` with P4047. The container format can still hold an event task. For such
 a task, the host decides when the event happens and calls `run_task` with
 that task.
 
