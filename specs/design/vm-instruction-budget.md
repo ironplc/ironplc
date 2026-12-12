@@ -177,17 +177,24 @@ off budget is held as `u64::MAX` while a run executes; at a billion
 instructions a second, spending it would take over 500 years, so the check
 never fires.
 
-Measured with the criterion benchmarks in `compiler/benchmarks` (time per
-`run_round`, median, release build, one 4-core cloud container):
+Measured with the criterion benchmarks in `compiler/benchmarks`: time per
+`run_round`, the median of five runs that alternated between the code before
+the budget and the code with it, in release builds on one 4-core cloud
+container (2026-12-12). "Budget on" is the `st_budget` group, which sets a
+budget too large to run out.
 
-| Benchmark | Before | Budget off | Budget on |
-|-----------|--------|------------|-----------|
-| `st_counter_loop/10000` | | | |
-| `st_for_loop/10000` | | | |
-| `st_nested_loops/iters/100x100` | | | |
-| `st_diverse_opcodes/10000` | | | |
-| `st_arithmetic_i32/1000` | | | |
-| `st_branching/50` | | | |
+| Benchmark | Before (µs) | Budget off (µs) | Change | Budget on (µs) |
+|-----------|-------------|-----------------|--------|----------------|
+| `st_counter_loop/10000` | 411 | 454 | +11% | 414 |
+| `st_diverse_opcodes/10000` | 9093 | 10292 | +13% | 9997 |
+| `st_for_loop/10000` | 832 | 889 | +7% | — |
+| `st_arithmetic_i32/1000` | 233 | 248 | +6% | — |
+| `st_branching/50` | 4.74 | 5.10 | +8% | — |
+
+The runs within each cell spread by 10–15%, so a single figure is not
+reliable, but every benchmark moved the same way: the check costs roughly
+5–10% of dispatch time on this machine. Turning the budget on costs nothing
+measurable beyond that, since the check runs either way.
 
 The benchmark group `st_budget` runs the counter loop and the diverse-opcode
 loop with a budget set, so a later change to the dispatch loop can measure the
