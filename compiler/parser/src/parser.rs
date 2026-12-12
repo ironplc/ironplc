@@ -2401,10 +2401,7 @@ parser! {
       }
     rule function_expression() -> Expr = name:function_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
       let span = SourceSpan::join(&name.span, &end.span);
-      Expr::new(ExprKind::Function(Function {
-        name,
-        param_assignment: params
-      })).with_span(span)
+      Expr::new(ExprKind::Function(Function::new(name, params))).with_span(span)
     }
 
     // B.3.2 Statements
