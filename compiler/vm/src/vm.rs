@@ -27,7 +27,10 @@ use core::fmt::Write as FmtWrite;
 use ironplc_container::opcode;
 use ironplc_container::Slot;
 
+mod run_task;
 mod write_string;
+
+pub use run_task::{RunTaskError, TaskInfo, TaskStatus};
 
 /// Context for a fault that occurred during task execution.
 #[derive(Debug)]

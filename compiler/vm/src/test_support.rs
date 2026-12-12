@@ -13,7 +13,7 @@
 use core::ops::{Deref, DerefMut};
 
 use crate::error::Trap;
-use crate::{Clock, FaultContext, Vm, VmBuffers, VmFaulted, VmRunning, VmStopped};
+use crate::{Clock, FaultContext, RunTaskError, Vm, VmBuffers, VmFaulted, VmRunning, VmStopped};
 use ironplc_container::{Container, VarIndex};
 
 pub use ironplc_container::test_support::*;
@@ -63,6 +63,12 @@ impl<'a> TestVm<'a> {
     /// [`clock`](Self::clock).
     pub fn run_round(&mut self, uptime_us: u64) -> Result<(), FaultContext> {
         self.vm.run_round(uptime_us, &mut self.clock)
+    }
+
+    /// Runs the task at `index` once at `uptime_us`, timed by
+    /// [`clock`](Self::clock).
+    pub fn run_task(&mut self, index: usize, uptime_us: u64) -> Result<(), RunTaskError> {
+        self.vm.run_task(index, uptime_us, &mut self.clock)
     }
 
     /// [`VmRunning::stop`], which consumes the VM and so cannot be reached

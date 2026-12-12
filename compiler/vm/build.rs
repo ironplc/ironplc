@@ -136,5 +136,8 @@ fn main() {
         // Value-level variable access (`REQ-VA-vm-*`): storing a string from
         // outside the program.
         "vm-variable-access.md",
+        // Running one task at a host-given time (`REQ-RTK-vm-*`): the task
+        // listing and `VmRunning::run_task`.
+        "vm-run-task.md",
     ]);
 }
