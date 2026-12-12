@@ -226,6 +226,7 @@ mod end_to_end_pou_header_semicolon;
 mod end_to_end_pow;
 mod end_to_end_program_members;
 mod end_to_end_property_declaration;
+mod end_to_end_qualified_function_names;
 mod end_to_end_qualified_type_names;
 mod end_to_end_radix_subrange_bound;
 mod end_to_end_ref;

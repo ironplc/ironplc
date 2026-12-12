@@ -421,14 +421,20 @@
    ``NE`` takes two inputs in every dialect. Without this flag a third input
    produces :doc:`P4018 </reference/compiler/problems/P4018>`.
 
-``--allow-qualified-type-names``
+``--allow-qualified-names``
    Allow a library prefix on a type name, as in ``TcUnit.FB_TestSuite`` or
-   ``BROTLib.E_Blink.slow``. IEC 61131-3 Edition 2 names a type by its bare
-   identifier. The prefix must name the library or project that declares the
-   type (:doc:`P2046 </reference/compiler/problems/P2046>`), and not the one
-   the name is written in (:doc:`P2047 </reference/compiler/problems/P2047>`).
-   Without this flag it produces
-   :doc:`P4105 </reference/compiler/problems/P4105>`.
+   ``BROTLib.E_Blink.slow``, and on a function call, as in
+   ``Tc2_Math.LTRUNC(x)``. IEC 61131-3 Edition 2 names a type or a function by
+   its bare identifier. The prefix must name the library or project that
+   declares the type (:doc:`P2046 </reference/compiler/problems/P2046>`) or
+   the function (:doc:`P2048 </reference/compiler/problems/P2048>`), and not
+   the one the name is written in
+   (:doc:`P2047 </reference/compiler/problems/P2047>`,
+   :doc:`P2049 </reference/compiler/problems/P2049>`). A variable, instance,
+   type or program in scope with the prefix's name keeps its meaning:
+   ``Lib.F(x)`` is then a method call. Without this flag a prefix on a type
+   name produces :doc:`P4105 </reference/compiler/problems/P4105>`, and on a
+   function call :doc:`P4111 </reference/compiler/problems/P4111>`.
 
 ``--allow-var-temp-fb-instances``
    Allow a function block instance declared in ``VAR_TEMP``. IEC 61131-3

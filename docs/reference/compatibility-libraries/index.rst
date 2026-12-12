@@ -63,20 +63,28 @@ Bundled Libraries
 Library Prefixes
 ----------------
 
-Source written for TwinCAT or CODESYS may put the library a type comes from
-before the type's name, as in ``BROTLib.E_Blink``. IronPLC finds the type by
-its name and checks that the prefix names the library that declares it: an
-activated compatibility library, or a project loaded alongside the one being
-compiled. Names compare ignoring case. A prefix needs
-``--allow-qualified-type-names``, which the ``codesys`` and ``twincat``
-dialects enable; a prefix that names another library, or none, is
-:doc:`P2046 </reference/compiler/problems/P2046>`. A project does not write its
-own name before its own types: that prefix is
-:doc:`P2047 </reference/compiler/problems/P2047>`.
+Source written for TwinCAT or CODESYS may put the library a type or function
+comes from before its name, as in ``BROTLib.E_Blink`` or
+``Tc2_Math.LTRUNC(x)``. IronPLC finds the type or function by its name and
+checks that the prefix names the library that declares it: an activated
+compatibility library, or a project loaded alongside the one being compiled.
+Names compare ignoring case. A prefix needs ``--allow-qualified-names``, which
+the ``codesys`` and ``twincat`` dialects enable. A prefix that names another
+library, or none, is :doc:`P2046 </reference/compiler/problems/P2046>` before
+a type and :doc:`P2048 </reference/compiler/problems/P2048>` before a function.
+A project does not write its own name before its own types and functions:
+that prefix is :doc:`P2047 </reference/compiler/problems/P2047>` or
+:doc:`P2049 </reference/compiler/problems/P2049>`.
+
+``Lib.F(x)`` is a call of the function ``F`` only when no variable, function
+block instance, type or program in scope is named ``Lib``, as TwinCAT looks
+for a name in scope before a library. Otherwise it keeps its meaning, a call
+of the method ``F``.
 
 The bundled libraries declare no types, so a prefix that names one of them
-never resolves a type. A type IronPLC provides itself, such as ``TON``,
-belongs to no library: ``Tc2_Standard.TON`` is reported.
+never resolves a type. A type or function IronPLC provides itself, such as
+``TON`` or ``ABS``, belongs to no library: ``Tc2_Standard.TON`` and
+``Tc2_Standard.ABS(x)`` are reported.
 
 Independence
 ------------

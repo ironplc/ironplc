@@ -563,10 +563,10 @@ define_compiler_options! {
     [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
     allow_extensible_compare,
 
-    "Allow a library prefix on a type name (TcUnit.FB_TestSuite)",
-    "--allow-qualified-type-names",
+    "Allow a library prefix on a type name (TcUnit.FB_TestSuite) or a function call (Tc2_Math.LTRUNC(x))",
+    "--allow-qualified-names",
     [Codesys, TwinCat],
-    allow_qualified_type_names,
+    allow_qualified_names,
 
     "Allow a function block instance declared in VAR_TEMP, which starts again on every execution of the POU that declares it",
     "--allow-var-temp-fb-instances",

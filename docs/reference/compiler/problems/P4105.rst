@@ -6,7 +6,7 @@ P4105
 
 This error occurs when a type name has a library prefix, such as
 ``TcUnit.FB_TestSuite`` or ``BROTLib.E_Blink.slow``, without the
-``--allow-qualified-type-names`` compiler flag.
+``--allow-qualified-names`` compiler flag.
 
 IEC 61131-3 Edition 2 names a type by its bare identifier. Writing the
 library a type comes from before its name, as TwinCAT and CODESYS do, is an
@@ -32,5 +32,5 @@ To fix this error, either drop the prefix:
 
 Or enable the extension:
 
-.. |flag| replace:: ``--allow-qualified-type-names``
+.. |flag| replace:: ``--allow-qualified-names``
 .. include:: /includes/enabled-by-flag.rst

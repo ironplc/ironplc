@@ -51,7 +51,7 @@ use petgraph::{
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 
-pub fn apply(lib: Library) -> Result<(Library, HashSet<Id>), Vec<Diagnostic>> {
+pub fn apply(lib: Library) -> Result<Library, Vec<Diagnostic>> {
     // Walk to build a graph of types, POUs and their relationships
     let mut data_type_visitor = RuleGraphReferenceableElements::new();
     data_type_visitor.walk(&lib).map_err(|e| vec![e])?;
@@ -64,12 +64,6 @@ pub fn apply(lib: Library) -> Result<(Library, HashSet<Id>), Vec<Diagnostic>> {
         .map_err(|err| vec![err])?;
 
     debug!("Sorted identifiers {sorted_ids:?}");
-
-    // Compute the set of declarations reachable from PROGRAM roots.
-    // This allows downstream passes (e.g. codegen) to skip unused functions.
-    let reachable = data_type_visitor
-        .declarations
-        .reachable_from(&data_type_visitor.program_nodes);
 
     // Split based on the type so that we put all of the data type declarations
     // at the beginning. Every declaration is kept, a repeated name included:
@@ -141,7 +135,26 @@ pub fn apply(lib: Library) -> Result<(Library, HashSet<Id>), Vec<Diagnostic>> {
             .flatten(),
     );
 
-    Ok((Library { elements }, reachable))
+    Ok(Library { elements })
+}
+
+/// The declarations reachable from the PROGRAM roots of `lib`, which
+/// downstream passes (e.g. codegen) use to skip unused functions. Reports a
+/// recursive cycle (P4005) as [`apply`] does, without sorting `lib` again.
+///
+/// The analyzer computes it once every call is known: before name
+/// resolution, a call written `Lib.F(args)` reads as a method call, which
+/// is no dependency of its caller.
+pub fn reachable(lib: &Library) -> Result<HashSet<Id>, Vec<Diagnostic>> {
+    let mut data_type_visitor = RuleGraphReferenceableElements::new();
+    data_type_visitor.walk(lib).map_err(|e| vec![e])?;
+    data_type_visitor
+        .declarations
+        .sorted_ids()
+        .map_err(|err| vec![err])?;
+    Ok(data_type_visitor
+        .declarations
+        .reachable_from(&data_type_visitor.program_nodes))
 }
 
 struct DeclarationsGraph {
@@ -686,7 +699,7 @@ FUNCTION F : INT
 END_FUNCTION";
         let library =
             parse_program(program, &FileId::default(), &CompilerOptions::default()).unwrap();
-        let (sorted, _) = apply(library).unwrap();
+        let sorted = apply(library).unwrap();
         let functions = sorted
             .elements
             .iter()
@@ -731,7 +744,7 @@ END_FUNCTION";
         END_FUNCTION_BLOCK";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::FunctionBlockDeclaration);
@@ -785,7 +798,7 @@ FUNCTION_BLOCK FB_Base
 END_FUNCTION_BLOCK";
 
         let library = parse_with_fb_inheritance(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::FunctionBlockDeclaration);
@@ -857,7 +870,7 @@ END_FUNCTION_BLOCK";
             }
         }
 
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         // Callee (the referenced type) must come before Caller.
         let decl = library.elements.first().unwrap();
@@ -890,7 +903,7 @@ END_FUNCTION_BLOCK";
         END_FUNCTION_BLOCK";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::FunctionBlockDeclaration);
@@ -910,7 +923,7 @@ LEVEL : (CRITICAL) := CRITICAL;
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -932,7 +945,7 @@ TYPE_NAME : STRING[5];
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -954,7 +967,7 @@ TYPE_NAME : INT (1..128);
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -976,7 +989,7 @@ COLOR : (RED, GREEN, BLUE);
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -998,7 +1011,7 @@ DEFAULT_1 : INT := 1;
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -1029,7 +1042,7 @@ ENUM_TYPE : (A, B, C);
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -1061,7 +1074,7 @@ END_STRUCT;
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -1100,7 +1113,7 @@ END_TYPE";
         END_PROGRAM";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         // INNER must come before OUTER (callee before caller), both before main.
         // Collect just the function declarations in order.
@@ -1133,7 +1146,7 @@ TYPE
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -1160,7 +1173,7 @@ TYPE subrange_element_type :
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -1197,7 +1210,7 @@ END_TYPE";
         END_PROGRAM";
 
         let library = parse_only(program);
-        let (_library, reachable) = apply(library).unwrap();
+        let reachable = reachable(&apply(library).unwrap()).unwrap();
 
         assert!(reachable.contains(&Id::from("main")));
         assert!(reachable.contains(&Id::from("OUTER")));
@@ -1239,7 +1252,7 @@ END_TYPE";
             .unwrap()
         };
 
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         // Global var declarations should come first
         let first = library.elements.first().unwrap();
@@ -1272,7 +1285,7 @@ END_TYPE";
         let list = global_variable_list("GVL", "VAR_GLOBAL X : INT; END_VAR", &options);
         library.elements.extend(list.elements);
 
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         assert!(matches!(
             &library.elements[0],
@@ -1331,7 +1344,7 @@ END_STRUCT;
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let item = structure_position(&library, "Item").unwrap();
         let holder = structure_position(&library, "Holder").unwrap();
@@ -1354,7 +1367,7 @@ END_STRUCT;
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let item = structure_position(&library, "Item").unwrap();
         let holder = structure_position(&library, "Holder").unwrap();
@@ -1373,7 +1386,7 @@ END_STRUCT;
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         assert!(structure_position(&library, "Holder").is_some());
     }
@@ -1469,7 +1482,7 @@ END_STRUCT;
 END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let color = enumeration_position(&library, "Color").unwrap();
         let thing = structure_position(&library, "Thing").unwrap();
@@ -1490,7 +1503,7 @@ END_TYPE
 TYPE Color : (RED, GREEN, BLUE); END_TYPE";
 
         let library = parse_only(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let color = enumeration_position(&library, "Color").unwrap();
         let thing = structure_position(&library, "Thing").unwrap();
@@ -1552,7 +1565,7 @@ END_TYPE";
             &CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3),
         )
         .unwrap();
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let decl = library.elements.first().unwrap();
         let decl = cast!(decl, LibraryElementKind::DataTypeDeclaration);
@@ -1650,7 +1663,7 @@ END_INTERFACE";
     #[test]
     fn apply_when_interface_method_parameter_is_own_interface_then_return_ok() {
         let library = parse_twincat(INTERFACE_METHOD_PARAMETER_OF_OWN_INTERFACE);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         assert!(interface_position(&library, "I_A").is_some());
     }
@@ -1658,7 +1671,7 @@ END_INTERFACE";
     #[test]
     fn apply_when_interface_method_parameters_name_each_other_then_return_ok() {
         let library = parse_twincat(INTERFACE_METHOD_PARAMETERS_NAME_EACH_OTHER);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         assert!(interface_position(&library, "I_A").is_some());
         assert!(interface_position(&library, "I_B").is_some());
@@ -1682,7 +1695,7 @@ END_METHOD
 END_INTERFACE";
 
         let library = parse_twincat(program);
-        let (library, _reachable) = apply(library).unwrap();
+        let library = apply(library).unwrap();
 
         let itf = interface_position(&library, "I_A").unwrap();
         let fb = function_block_position(&library, "FB_A").unwrap();
