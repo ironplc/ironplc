@@ -82,6 +82,12 @@ enclosing function block, and a call through `SUPER^` at the block that one
 **REQ-CB-analyzer-006** `THIS^` outside a function block, and `SUPER^` in a
 block that extends nothing, start the search at no block.
 
+**REQ-CB-analyzer-068** A call through `THIS^` of a method that a block
+extending the enclosing block, directly or through others, declares again is
+reported as not implemented (P9999): on an instance of that block it would
+run the override, which takes dynamic dispatch. A call through `SUPER^` runs
+the base's method whatever block extends the enclosing one, so it is not.
+
 **REQ-CB-analyzer-007** The arguments of a call to an inherited method are
 converted to the declared types of that method's parameters.
 
@@ -96,8 +102,12 @@ on an instance of the base.
 of a base block that declares fields runs the base's method on the fields the
 derived instance inherits (REQ-LOW-codegen-178).
 
-`rule_method_call_declared` still reports a call through `THIS^` or `SUPER^`
-as not implemented, so code generation does not compile one yet.
+A call through `THIS^` or `SUPER^` runs the method on the instance the
+calling body runs on (REQ-LOW-lowering-221, REQ-LOW-codegen-222).
+`rule_method_call_declared` reports a call through `THIS^` of a method a
+block extending the calling block overrides as not implemented (P9999): on
+an instance of that block it would run the override, which takes dynamic
+dispatch (ADR-0041 Phase 2).
 
 ## How arguments bind
 

@@ -14,6 +14,7 @@ use ironplc_ir::{Diagnostic, Label};
 use ironplc_ir::{Id, SourceSpan};
 
 use crate::access::{Named, Stored};
+use crate::body_order::{bodies_called, BodyKey};
 
 /// The variables of the globals that have storage, in the execution
 /// model's order, the compiler-provided ones first, each with whether the
@@ -79,6 +80,10 @@ pub(super) struct Pous {
     pub(super) blocks: Vec<PouId>,
     /// Each method, with the block it belongs to, in block order.
     pub(super) methods: Vec<(PouId, PouId)>,
+    /// Each block's copy of each method it inherits that one of its bodies
+    /// calls on the instance it runs on, with the block, in block order
+    /// (REQ-LOW-codegen-222).
+    pub(super) copies: Vec<(PouId, PouId)>,
 }
 
 impl Pous {
@@ -112,11 +117,17 @@ impl Pous {
         for block in &blocks {
             ordered.extend(methods.iter().filter(|(of, _)| of == block));
         }
+        let mut copies = Vec::new();
+        for block in &blocks {
+            let own = ordered.iter().filter(|(of, _)| of == block);
+            copies.extend(copied(lowering, *block, own.map(|(_, method)| *method)));
+        }
         Some(Self {
             program: found?,
             functions,
             blocks,
             methods: ordered,
+            copies,
         })
     }
 
@@ -144,6 +155,45 @@ impl Pous {
             .filter(move |(_, (of, _))| *of == block)
             .map(|(id, (_, method))| (id, *method))
     }
+
+    /// Each copy of an inherited method that `block` takes, with its
+    /// function id: those follow every method's.
+    pub(super) fn copies(&self, block: PouId) -> impl Iterator<Item = (FunctionId, PouId)> + '_ {
+        let base = 2 + (self.blocks.len() + self.functions.len() + self.methods.len()) as u16;
+        (base..)
+            .map(FunctionId::new)
+            .zip(self.copies.iter())
+            .filter(move |(_, (of, _))| *of == block)
+            .map(|(id, (_, method))| (id, *method))
+    }
+}
+
+/// The methods `block` inherits that it takes a copy of: each that the
+/// block's body, one of its `own` methods or one of its copies calls on the
+/// instance it runs on, in the order they are first reached.
+fn copied(
+    lowering: &Program,
+    block: PouId,
+    own: impl Iterator<Item = PouId>,
+) -> Vec<(PouId, PouId)> {
+    let mut work: Vec<BodyKey> = std::iter::once(block)
+        .chain(own)
+        .map(|pou| BodyKey {
+            pou,
+            copy_for: None,
+        })
+        .collect();
+    work.reverse();
+    let mut copied = Vec::new();
+    while let Some(key) = work.pop() {
+        for callee in bodies_called(lowering, key) {
+            if callee.copy_for == Some(block) && !copied.contains(&(block, callee.pou)) {
+                copied.push((block, callee.pou));
+                work.push(callee);
+            }
+        }
+    }
+    copied
 }
 
 /// The variable `var`, by its name.
