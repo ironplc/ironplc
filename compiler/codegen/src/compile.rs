@@ -59,9 +59,7 @@ use crate::emit::Emitter;
 use crate::held_instances::{HeldField, HeldInstance};
 use crate::layout::names::{ScopeId, Scoped};
 
-use super::compile_fn::{compile_user_function, compile_user_function_block};
-use super::compile_method::compile_user_method;
-use super::layout::BlockLayout;
+use super::compile_fn::compile_user_function;
 
 /// The native operation width used for arithmetic and comparisons.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -378,25 +376,8 @@ fn compile_program(
     for layout in bodies.functions {
         compiled_functions.push(compile_user_function(layout, &mut ctx)?);
     }
-    let mut compiled_fb_bodies: Vec<CompiledFunction> = Vec::new();
-    let mut compiled_methods: Vec<CompiledFunction> = Vec::new();
-    for layout in bodies.blocks {
-        let BlockLayout {
-            function_id,
-            scope,
-            num_locals,
-            methods,
-        } = layout;
-        compiled_fb_bodies.push(compile_user_function_block(
-            function_id,
-            scope,
-            num_locals,
-            &mut ctx,
-        )?);
-        for layout in methods {
-            compiled_methods.push(compile_user_method(layout, &mut ctx)?);
-        }
-    }
+    let (compiled_fb_bodies, compiled_methods) =
+        crate::body_order::compile_blocks(program, bodies.blocks, &mut ctx)?;
 
     let total_variables = bodies.slots;
 
