@@ -29,3 +29,11 @@ To fix this error:
   bundled library, name that project on the command line as well, for example
   ``ironplcc check app lib``. A project loaded alongside satisfies a reference
   to its name, taken from the ``<Name>`` in its ``.plcproj``.
+- If a project file references the library but your project uses nothing
+  from it, name the library with ``--ignore-library``, for example
+  ``ironplcc check --ignore-library Tc3_Module MyProject``. The reference
+  then activates nothing and reports nothing. In the editor, add the name to
+  the ``ironplc.ignoredLibraries`` setting
+  (:doc:`/reference/editor/settings`).
+
+.. include:: /includes/ignore-library-risk.rst

@@ -304,6 +304,12 @@ struct FileArgs {
     #[arg(long)]
     allow_trailing_call_comma: bool,
 
+    /// Allow a call that passes its first inputs by position and the rest by
+    /// name, as in `F(x, P := 2.0)`. This is an extension not part of the IEC
+    /// 61131-3 standard.
+    #[arg(long)]
+    allow_positional_prefix_call: bool,
+
     /// Allow `Type.value` as the spelling of a qualified enumerated value,
     /// besides the standard `Type#value`. This is an extension not part of the
     /// IEC 61131-3 standard.
@@ -486,6 +492,7 @@ impl FileArgs {
         options.allow_pou_header_semicolon |= self.allow_pou_header_semicolon;
         options.allow_omitted_call_argument |= self.allow_omitted_call_argument;
         options.allow_trailing_call_comma |= self.allow_trailing_call_comma;
+        options.allow_positional_prefix_call |= self.allow_positional_prefix_call;
         options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
         options.allow_extensible_concat |= self.allow_extensible_concat;
         options.allow_extensible_compare |= self.allow_extensible_compare;
@@ -524,6 +531,13 @@ enum Action {
         /// automatically.
         #[arg(long = "library")]
         libraries: Vec<LibraryName>,
+
+        /// Ignore a library the project file references, by its exact name
+        /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
+        /// activates nothing and reports no P6011. Use only for a library the
+        /// project uses nothing from. Does not affect `--library`.
+        #[arg(long = "ignore-library")]
+        ignored_libraries: Vec<LibraryName>,
     },
     /// Compiles source files into a bytecode container (.iplc) file.
     ///
@@ -541,6 +555,11 @@ enum Action {
         /// `--library Tc2_System`. See `check --library`.
         #[arg(long = "library")]
         libraries: Vec<LibraryName>,
+
+        /// Ignore a library the project file references, by its exact name
+        /// (repeatable). See `check --ignore-library`.
+        #[arg(long = "ignore-library")]
+        ignored_libraries: Vec<LibraryName>,
     },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
@@ -594,21 +613,25 @@ pub fn main() -> Result<(), String> {
         Action::Check {
             file_args,
             libraries,
+            ignored_libraries,
         } => cli::check(
             &file_args.files,
             file_args.compiler_options(),
             &libraries,
+            &ignored_libraries,
             false,
         ),
         Action::Compile {
             file_args,
             output,
             libraries,
+            ignored_libraries,
         } => cli::compile(
             &file_args.files,
             &output,
             file_args.compiler_options(),
             &libraries,
+            &ignored_libraries,
             false,
         ),
         Action::Echo {

@@ -518,13 +518,37 @@ pub enum ConversionKind {
     Checked,
 }
 
-#[derive(Debug, Clone, PartialEq, Recurse)]
+#[derive(Debug, Clone, Recurse)]
 pub struct Function {
+    /// The library prefix written before the name (`Tc2_Math` in
+    /// `Tc2_Math.LTRUNC(x)`), or `None` for a call written without one.
+    ///
+    /// As with [`crate::common::TypeName::qualifier`], the prefix is kept so the source text
+    /// is reproduced as written. It takes no part in equality or lookup: a
+    /// library's names are flat (`specs/design/compatibility-libraries.md`),
+    /// so a prefixed call calls the function its name names.
+    #[recurse(ignore)]
+    pub qualifier: Option<Id>,
     pub name: Id,
     pub param_assignment: Vec<ParamAssignmentKind>,
 }
 
+impl PartialEq for Function {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.param_assignment == other.param_assignment
+    }
+}
+
 impl Function {
+    /// A call of the function `name`, written without a library prefix.
+    pub fn new(name: Id, param_assignment: Vec<ParamAssignmentKind>) -> Self {
+        Self {
+            qualifier: None,
+            name,
+            param_assignment,
+        }
+    }
+
     /// The expression of each input argument, positional or named, in the
     /// order the call lists them. After analysis, a call whose arguments bind
     /// lists one named input for each input it supplies, in the order the
@@ -1112,10 +1136,7 @@ impl StmtKind {
 
         StmtKind::assignment(
             Variable::named(output),
-            ExprKind::Function(Function {
-                name: Id::from(fb_name),
-                param_assignment: assignments,
-            }),
+            ExprKind::Function(Function::new(Id::from(fb_name), assignments)),
         )
     }
     pub fn fb_call_mapped(fb_instance_name: &str, inputs: Vec<(&str, &str)>) -> StmtKind {
@@ -1531,11 +1552,18 @@ mod tests {
 
     #[test]
     fn display_when_function_then_name_with_parens() {
-        let func = Function {
-            name: Id::from("ABS"),
-            param_assignment: vec![],
-        };
+        let func = Function::new(Id::from("ABS"), vec![]);
         assert_eq!(format!("{func}"), "ABS(...)");
+    }
+
+    #[test]
+    fn eq_when_function_differs_only_in_library_prefix_then_equal() {
+        let plain = Function::new(Id::from("LTRUNC"), vec![]);
+        let prefixed = Function {
+            qualifier: Some(Id::from("Tc2_Math")),
+            ..plain.clone()
+        };
+        assert_eq!(plain, prefixed);
     }
 
     #[test]

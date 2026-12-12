@@ -124,6 +124,17 @@ Options
    commands, and to ``echo`` with ``--types``. Libraries referenced by a discovered project file are
    activated automatically and do not need this option.
 
+``--ignore-library`` *NAME*
+   Ignore a library that a discovered project file references, by its exact,
+   case-sensitive name (for example ``--ignore-library Tc3_Module``). The
+   reference activates no library and does not report
+   :doc:`P6011 </reference/compiler/problems/P6011>`, even when IronPLC bundles
+   a library of that name. Repeat the option to ignore several libraries.
+   Applies to the ``check`` and ``compile`` commands. It does not affect
+   ``--library`` or the implicit ``Tc2_BuiltIns`` library.
+
+   .. include:: /includes/ignore-library-risk.rst
+
 .. include:: /includes/allow-flags.rst
 
 

@@ -127,7 +127,9 @@ pub(super) fn merge_plcproj_projects(
 ///
 /// TwinCAT provides implicit libraries to every project, so the discovered
 /// project file itself is the activation signal; `declared_in` anchors any
-/// downstream diagnostic on that project file.
+/// downstream diagnostic on that project file. A reference the project file
+/// makes to an implicit library is marked implicit as well, so ignoring
+/// references never deactivates one.
 fn append_implicit_references(
     references: &mut Vec<LibraryReference>,
     seen: &mut HashSet<LibraryName>,
@@ -135,12 +137,18 @@ fn append_implicit_references(
 ) {
     for name in TWINCAT_IMPLICIT_LIBRARIES {
         let name = LibraryName::from(*name);
+        // A project may also name an implicit library; that reference
+        // activates it whether or not it is there, so it is implicit too.
+        for existing in references.iter_mut().filter(|r| r.name == name) {
+            existing.implicit = true;
+        }
         if seen.insert(name.clone()) {
             references.push(LibraryReference {
                 name,
                 version: None,
                 namespace: None,
                 declared_in: FileId::from_path(declared_in),
+                implicit: true,
             });
         }
     }
@@ -333,6 +341,7 @@ fn parse_library_references(
             version,
             namespace,
             declared_in: declared_in.clone(),
+            implicit: false,
         });
     }
 
@@ -480,6 +489,18 @@ mod tests {
             .filter(|reference| reference.name.as_str() == "Tc2_BuiltIns")
             .count();
         assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn discover_when_plcproj_already_references_implicit_library_then_marked_implicit() {
+        let result = discover(&tree("plcproj_implicit_library_declared")).unwrap();
+
+        let reference = result
+            .library_references
+            .iter()
+            .find(|reference| reference.name.as_str() == "Tc2_BuiltIns")
+            .unwrap();
+        assert!(reference.implicit);
     }
 
     #[test]

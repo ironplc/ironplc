@@ -51,7 +51,7 @@ fn check_codes(xml: &str, options: CompilerOptions) -> Vec<String> {
     let dir = tempfile::TempDir::new().unwrap();
     let path = dir.path().join("plc.xml");
     std::fs::write(&path, xml).unwrap();
-    let (mut project, _) = super::create_project(&[path], options, &[]);
+    let (mut project, _) = super::create_project(&[path], options, &[], &[]);
     ironplc_project::project::Project::semantic(&mut project)
         .into_iter()
         .map(|diagnostic| diagnostic.code)

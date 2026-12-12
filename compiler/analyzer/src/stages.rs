@@ -55,8 +55,9 @@ use crate::{
     xform_mark_unwritten_constants, xform_remove_unsigned_abs, xform_resolve_adr,
     xform_resolve_constant_expressions, xform_resolve_decl_types, xform_resolve_expr_types,
     xform_resolve_initial_values, xform_resolve_late_bound_expr_kind,
-    xform_resolve_late_bound_type_initializer, xform_resolve_symbol_and_function_environment,
-    xform_resolve_type_decl_environment, xform_toposort_declarations,
+    xform_resolve_late_bound_type_initializer, xform_resolve_self_method_calls,
+    xform_resolve_symbol_and_function_environment, xform_resolve_type_decl_environment,
+    xform_toposort_declarations,
 };
 
 /// Analyze runs semantic analysis on the set of files as a self-contained and complete unit.
@@ -268,10 +269,13 @@ pub fn resolve_types(
     });
 
     // Hard failure: declaration ordering is required for all subsequent transforms.
-    // Also computes the set of declarations reachable from PROGRAM roots,
-    // which codegen uses to skip unused functions. A repeated declaration
-    // name survives the sort; the environments built below diagnose it.
-    let (mut library, reachable) = xform_toposort_declarations::apply(library)?;
+    // A repeated declaration name survives the sort; the environments built
+    // below diagnose it.
+    let mut library = xform_toposort_declarations::apply(library)?;
+
+    // The set of declarations reachable from PROGRAM roots, which codegen
+    // uses to skip unused functions.
+    let reachable = xform_toposort_declarations::reachable(&library)?;
 
     // Best effort: a repeated type or function block name is diagnosed by
     // the type environment, which keeps the first declaration, so the rest
@@ -340,6 +344,15 @@ pub fn resolve_types(
     // passes that need bare names to already be variables.
     library = run_best_effort(library, &mut diagnostics, |lib| {
         xform_resolve_late_bound_expr_kind::apply(lib, &symbol_environment, &type_environment)
+    });
+
+    // Write a call of the enclosing function block's own or inherited method
+    // by its bare name as the call through `THIS^` it is, so every later pass
+    // treats it as one (REQ-CB-analyzer-069). It needs the symbol
+    // environment, as a variable of the name hides the method, and runs after
+    // late-bound resolution, before call binding.
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_self_method_calls::apply(lib, &symbol_environment, &type_environment)
     });
 
     // Give TwinCAT `REFERENCE TO` variables their auto-dereferencing semantics
@@ -548,3 +561,6 @@ mod tests;
 
 #[cfg(test)]
 mod atan2_tests;
+
+#[cfg(test)]
+mod const_undeclared_type_tests;

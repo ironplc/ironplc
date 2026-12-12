@@ -417,6 +417,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK FB_X\nVAR_INPUT\nb : INT;\nc : INT;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR\nf : FB_X;\nEND_VAR\nf(c := 1, );\nEND_PROGRAM",
         project_files: &[],
     },
+    // Positional inputs before named ones: rejected (P4001) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_positional_prefix_call",
+        prereqs: &[],
+        source: "FUNCTION F : INT\nVAR_INPUT\na : INT;\nb : INT := 1;\nEND_VAR\nF := a + b;\nEND_FUNCTION\nPROGRAM main\nVAR\nx : INT;\nEND_VAR\nx := F(1, b := 2);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A library prefix on a type name: rejected (P4105) when the flag is off.
     // The prefix must name the project that declares the type, so the
     // fixture checks that project's source alongside.

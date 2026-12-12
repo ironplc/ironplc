@@ -26,6 +26,7 @@
 
 mod access;
 mod body;
+mod body_order;
 mod call_graph;
 mod compile;
 mod compile_arith;
@@ -53,6 +54,7 @@ mod emit;
 mod execution;
 mod held_instances;
 mod layout;
+mod method_calls;
 mod optimize;
 #[cfg(test)]
 mod read_only_vars_tests;

@@ -44,8 +44,9 @@ use std::convert::Infallible;
 
 use crate::{
     builtin_function::{BuiltinFunction, StringFunction},
-    call_binding::bind,
-    callee_resolution::{CallParameters, FunctionBlocks, ParameterSection},
+    call_assignment_check::mixed_inputs_help,
+    call_binding::{bind, mixes_inputs, BindProblem},
+    callee_resolution::{CallParameters, ParameterSection},
     function_environment::FunctionSignature,
     intermediates::operator_function_form::is_two_input_comparison,
     result::SemanticResult,
@@ -63,52 +64,29 @@ pub fn apply(
         RuleFunctionCallDeclared {
             context,
             options,
-            blocks: FunctionBlocks::from_library(lib, context.types()),
-            enclosing: None,
+            program_methods: None,
             diagnostics: vec![],
         },
         lib,
     )
 }
 
-/// The function block or program whose body, or one of whose methods, the
-/// traversal is in.
-enum EnclosingPou {
-    Block(TypeName),
-    /// The program's own methods: a program has no `EXTENDS`.
-    Program(Vec<Id>),
-}
-
 struct RuleFunctionCallDeclared<'a> {
     context: &'a SemanticContext,
     /// Which call forms bind.
     options: &'a CompilerOptions,
-    blocks: FunctionBlocks<'a>,
-    enclosing: Option<EnclosingPou>,
+    /// The methods of the program whose body, or one of whose methods, the
+    /// traversal is in; `None` outside a program.
+    program_methods: Option<Vec<Id>>,
     diagnostics: Vec<Diagnostic>,
 }
 
 impl RuleFunctionCallDeclared<'_> {
-    /// Whether `name` names a method of the enclosing function block (its
-    /// own or one it inherits) or program.
-    fn is_enclosing_method(&self, name: &Id) -> bool {
-        match &self.enclosing {
-            Some(EnclosingPou::Block(block)) => self.blocks.resolve_method(block, name).is_some(),
-            Some(EnclosingPou::Program(methods)) => methods.contains(name),
-            None => false,
-        }
-    }
-
-    /// Runs `visit` with `enclosing` as the POU the traversal is in.
-    fn within(
-        &mut self,
-        enclosing: EnclosingPou,
-        visit: impl FnOnce(&mut Self) -> Result<(), Infallible>,
-    ) -> Result<(), Infallible> {
-        let outer = self.enclosing.replace(enclosing);
-        let result = visit(self);
-        self.enclosing = outer;
-        result
+    /// Whether `name` names a method of the enclosing program.
+    fn is_program_method(&self, name: &Id) -> bool {
+        self.program_methods
+            .as_ref()
+            .is_some_and(|methods| methods.contains(name))
     }
 
     /// Reports each `VAR_IN_OUT` the formal call `node` of the function
@@ -138,6 +116,30 @@ impl RuleFunctionCallDeclared<'_> {
                 .with_context("function", &node.name.original().to_string())
                 .with_context_id("missing in-out", &parameter.name),
             );
+        }
+    }
+
+    /// Reports a call `node` of the function `signature` that passes more
+    /// inputs by position, before its named ones, than the function has
+    /// (P4018).
+    fn check_positional_prefix_count(&mut self, node: &Function, signature: &FunctionSignature) {
+        let inputs = node.inputs().count();
+        let parameters = CallParameters::of_function(signature, inputs);
+        let Err(problems) = bind(&parameters, &node.param_assignment, self.options) else {
+            return;
+        };
+        for problem in problems {
+            if let BindProblem::PositionalCount { required, actual } = problem {
+                self.diagnostics.push(
+                    Diagnostic::problem(
+                        Problem::FunctionCallWrongArgCount,
+                        Label::span(node.name.span(), "Function call"),
+                    )
+                    .with_context("function", &node.name.original().to_string())
+                    .with_context("expected", &required.to_string())
+                    .with_context("actual", &actual.to_string()),
+                );
+            }
         }
     }
 
@@ -186,23 +188,15 @@ impl DiagnosticVisitor for RuleFunctionCallDeclared<'_> {
 impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
     type Value = ();
 
-    fn visit_function_block_declaration(
-        &mut self,
-        node: &FunctionBlockDeclaration,
-    ) -> Result<Self::Value, Infallible> {
-        self.within(EnclosingPou::Block(node.name.clone()), |rule| {
-            node.recurse_visit(rule)
-        })
-    }
-
     fn visit_program_declaration(
         &mut self,
         node: &ProgramDeclaration,
     ) -> Result<Self::Value, Infallible> {
         let methods = node.methods.iter().map(|m| m.name.clone()).collect();
-        self.within(EnclosingPou::Program(methods), |rule| {
-            node.recurse_visit(rule)
-        })
+        let outer = self.program_methods.replace(methods);
+        let result = node.recurse_visit(self);
+        self.program_methods = outer;
+        result
     }
 
     fn visit_function(&mut self, node: &Function) -> Result<Self::Value, Infallible> {
@@ -210,15 +204,16 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
         let func_sig = self.context.functions.get(&node.name);
 
         match func_sig {
-            // CODESYS and TwinCAT let a function block or program call its
-            // own method by the method's bare name. IronPLC does not resolve
-            // that call yet, so it is reported as such rather than as a
-            // function nobody declared.
-            None if self.is_enclosing_method(&node.name) => {
+            // CODESYS and TwinCAT let a program call its own method by the
+            // method's bare name. IronPLC does not resolve that call yet, so
+            // it is reported as such rather than as a function nobody
+            // declared. A function block's is a call through `THIS^`
+            // (`xform_resolve_self_method_calls`).
+            None if self.is_program_method(&node.name) => {
                 self.diagnostics
                     .push(Diagnostic::not_implemented(Label::span(
                         node.name.span(),
-                        "Call of the enclosing POU's own method by its bare name",
+                        "Call of the program's own method by its bare name",
                     )));
             }
             None => {
@@ -251,18 +246,29 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
                     })
                     .count();
 
-                // A call is either formal or non-formal. With both, the
-                // count below would be checked against a misreading of the
-                // arguments, so the mix is the one diagnostic, as for a
-                // function block invocation.
-                if call_input_count > 0 && call_named_count > 0 {
+                // A call is either formal or non-formal, or, where the
+                // dialect accepts it, positional inputs then named ones.
+                // With another mix, the count below would be checked against
+                // a misreading of the arguments, so the mix is the one
+                // diagnostic, as for a function block invocation.
+                if mixes_inputs(&node.param_assignment, self.options) {
                     self.diagnostics.push(
                         Diagnostic::problem(
                             Problem::FunctionCallMixedArgTypes,
                             Label::span(node.name.span(), "Function call"),
                         )
-                        .with_context("function", &node.name.original().to_string()),
+                        .with_context("function", &node.name.original().to_string())
+                        .with_help(mixed_inputs_help(self.options)),
                     );
+                    return node.recurse_visit(self);
+                }
+                // Positional inputs then named ones: a call that binds is in
+                // normal form, all named, so this one does not bind, and
+                // the binding pass reported a name named twice or no
+                // parameter. What remains is more positional inputs than
+                // the function has.
+                if call_input_count > 0 && call_named_count > 0 {
+                    self.check_positional_prefix_count(node, signature);
                     return node.recurse_visit(self);
                 }
 
@@ -352,6 +358,9 @@ fn two_input_help(signature: &FunctionSignature) -> Option<&'static str> {
 
 #[cfg(test)]
 mod own_method_tests;
+
+#[cfg(test)]
+mod positional_prefix_tests;
 
 #[cfg(test)]
 mod two_input_tests;

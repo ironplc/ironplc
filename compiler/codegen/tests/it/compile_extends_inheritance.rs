@@ -2,7 +2,7 @@
 //! through `EXTENDS`, laid out before its own, so its body reads and writes
 //! them and a call binds them as it does the block's own (issue 1438).
 
-use crate::common::{assert_run_with, try_parse_and_compile};
+use crate::common::assert_run_with;
 use ironplc_parser::options::CompilerOptions;
 
 fn opts_with_fb_inheritance() -> CompilerOptions {
@@ -178,38 +178,6 @@ END_PROGRAM
         &opts_with_fb_inheritance(),
         &[("rb", 1i64), ("rd", 10i64), ("rt", 20i64)],
     );
-}
-
-#[test]
-fn compile_when_call_to_inherited_method_of_block_with_fields_then_not_implemented() {
-    let source = "
-FUNCTION_BLOCK FB_Motor
-VAR
-    running : BOOL;
-END_VAR
-METHOD Start
-    running := TRUE;
-END_METHOD
-END_FUNCTION_BLOCK
-
-FUNCTION_BLOCK FB_AdvancedMotor EXTENDS FB_Motor
-VAR
-    speed : INT;
-END_VAR
-END_FUNCTION_BLOCK
-
-PROGRAM main
-VAR
-    m : FB_AdvancedMotor;
-END_VAR
-    m.Start();
-END_PROGRAM
-";
-
-    let result = try_parse_and_compile(source, &opts_with_fb_inheritance());
-
-    assert!(result.is_err());
-    assert_eq!(result.unwrap_err().code, "P9999");
 }
 
 #[test]

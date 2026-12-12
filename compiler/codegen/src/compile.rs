@@ -59,9 +59,7 @@ use crate::emit::Emitter;
 use crate::held_instances::{HeldField, HeldInstance, HeldSlot};
 use crate::layout::names::{ScopeId, Scoped};
 
-use super::compile_fn::{compile_user_function, compile_user_function_block};
-use super::compile_method::compile_user_method;
-use super::layout::BlockLayout;
+use super::compile_fn::compile_user_function;
 
 /// The native operation width used for arithmetic and comparisons.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -378,25 +376,8 @@ fn compile_program(
     for layout in bodies.functions {
         compiled_functions.push(compile_user_function(layout, &mut ctx)?);
     }
-    let mut compiled_fb_bodies: Vec<CompiledFunction> = Vec::new();
-    let mut compiled_methods: Vec<CompiledFunction> = Vec::new();
-    for layout in bodies.blocks {
-        let BlockLayout {
-            function_id,
-            scope,
-            num_locals,
-            methods,
-        } = layout;
-        compiled_fb_bodies.push(compile_user_function_block(
-            function_id,
-            scope,
-            num_locals,
-            &mut ctx,
-        )?);
-        for layout in methods {
-            compiled_methods.push(compile_user_method(layout, &mut ctx)?);
-        }
-    }
+    let (compiled_fb_bodies, compiled_methods) =
+        crate::body_order::compile_blocks(program, bodies.blocks, &mut ctx)?;
 
     let total_variables = bodies.slots;
 
@@ -854,6 +835,10 @@ pub(crate) struct CompileContext<'p> {
     /// early `RETURN` statement should produce the return value before the
     /// `RET` opcode. `None` for programs and FBs (RETURN emits `RET_VOID`).
     pub(crate) current_function_return: Option<CurrentFunctionReturn>,
+    /// The copy of an inherited method whose body is being compiled, which
+    /// keeps what the body names where its relocation says; `None` for any
+    /// other body (REQ-LOW-codegen-222).
+    pub(crate) copy: Option<crate::layout::MethodCopy>,
     /// Function whose body is currently being emitted; `None` outside any
     /// body. Set by the body-compilation entry points (SCAN, user
     /// functions, user-FB bodies) so [`record_call_edge`] knows who the
@@ -919,6 +904,7 @@ impl<'p> CompileContext<'p> {
             user_fb_types: HashMap::new(),
             standard_blocks: HashMap::new(),
             current_function_return: None,
+            copy: None,
             current_function_id: None,
             call_graph: HashMap::new(),
         }
@@ -983,7 +969,13 @@ impl<'p> CompileContext<'p> {
 
     /// The slot of the variable `name`.
     fn slot(&self, name: &Named) -> Option<VarIndex> {
-        self.variables.get(&name.stored).copied()
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.slots.get(&name.stored));
+        relocated
+            .or_else(|| self.variables.get(&name.stored))
+            .copied()
     }
 
     /// Whether `name` has a slot in the variable table, a `VAR_IN_OUT`'s
@@ -1004,7 +996,11 @@ impl<'p> CompileContext<'p> {
 
     /// Where the string variable `name` is held; `None` when it is no string.
     pub(crate) fn string_var(&self, name: &Named) -> Option<&StringVarInfo> {
-        self.string_vars.get(&name.stored)
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.strings.get(&name.stored));
+        relocated.or_else(|| self.string_vars.get(&name.stored))
     }
 
     /// How the strings the reference variable `name` refers to are reached

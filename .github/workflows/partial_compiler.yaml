@@ -26,6 +26,11 @@ on:
         type: string
         default: "0.0.0"
         description: "The version number, such as 1.2.3"
+      skip-macos:
+        required: false
+        type: boolean
+        default: false
+        description: 'Run the macOS matrix legs as no-ops on an Ubuntu runner instead of on macOS. For temporary use while GitHub has no macOS runners available; the legs still report success so required status checks named after them are satisfied.'
 
 # Build jobs never write to the repository or a release. They only produce
 # build artifacts (via actions/upload-artifact, which needs no contents:write).
@@ -135,7 +140,9 @@ jobs:
   # release uploads remain gated on these tests passing.
   compiler-test:
     name: Compiler Tests
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ inputs.skip-macos && startsWith(matrix.os, 'macos') && 'ubuntu-latest' || matrix.os }}
+    env:
+      MACOS_SKIPPED: ${{ inputs.skip-macos && startsWith(matrix.os, 'macos') }}
     defaults:
       run:
         working-directory: ./compiler
@@ -145,34 +152,50 @@ jobs:
         os: [windows-2025, ubuntu-latest, macos-latest]
 
     steps:
+      # When macOS legs are switched off (see the skip-macos input), this leg
+      # runs on Ubuntu and every other step is skipped, so the job still reports
+      # under its usual name and required status checks are satisfied.
+      - name: macOS leg switched off
+        if: ${{ env.MACOS_SKIPPED == 'true' }}
+        # The default working directory (./compiler) does not exist: nothing is checked out.
+        working-directory: .
+        run: |
+          echo "::warning::Skipped ${{ matrix.os }}: macOS legs are switched off by the SKIP_MACOS_CI repository variable."
+
       # Checkout the repository/fetch input artifacts
       - name: Checkout branch or tag ${{ inputs.source-revision }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ inputs.source-revision }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (inputs.source-revision) }}
         with:
           ref: ${{ inputs.source-revision }}
       - name: Checkout HEAD
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ !inputs.source-revision }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (!inputs.source-revision) }}
 
       # Configure the execution environment. Only what `just test` needs: no
       # cross-compile target, SBOM, or NSIS.
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         with:
           tool: just
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v1
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         with:
           workspaces: "compiler -> target"
           key: test-${{ matrix.os }}
 
       - name: Run tests
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         run: just test
 
   compiler-package:
     name: Build Compiler and Associated Installers
     needs: [compiler-sbom]
-    runs-on:  ${{ matrix.os }}
+    runs-on: ${{ inputs.skip-macos && startsWith(matrix.os, 'macos') && 'ubuntu-latest' || matrix.os }}
+    env:
+      MACOS_SKIPPED: ${{ inputs.skip-macos && startsWith(matrix.os, 'macos') }}
     defaults:
       run:
         working-directory: ./compiler
@@ -207,31 +230,44 @@ jobs:
             verify: true
 
     steps:
+      # When macOS legs are switched off (see the skip-macos input), this leg
+      # runs on Ubuntu and every other step is skipped, so the job still reports
+      # under its usual name and required status checks are satisfied.
+      - name: macOS leg switched off
+        if: ${{ env.MACOS_SKIPPED == 'true' }}
+        # The default working directory (./compiler) does not exist: nothing is checked out.
+        working-directory: .
+        run: |
+          echo "::warning::Skipped ${{ matrix.os }}: macOS legs are switched off by the SKIP_MACOS_CI repository variable."
+
       # Checkout the repository/fetch input artifacts
       - name: Checkout branch or tag ${{ inputs.source-revision }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ inputs.source-revision }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (inputs.source-revision) }}
         with:
           ref: ${{ inputs.source-revision  }}
       - name: Checkout HEAD
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ !inputs.source-revision }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (!inputs.source-revision) }}
 
       # Configure the execution environment. Only the tools `just package`
       # needs; lint/coverage tooling lives in compiler-quality.
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         with:
           tool: just
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v1
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         with:
           target: ${{ matrix.rust_target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         with:
           workspaces: "compiler -> target"
           # Include target triple in cache key for cross-compilation
           key: ${{ matrix.rust_target }}
       - name: Cache NSIS
-        if: ${{ matrix.os == 'windows-2025' }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (matrix.os == 'windows-2025') }}
         id: cache-nsis
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -239,7 +275,7 @@ jobs:
           # Bump the suffix (v1 -> v2, etc.) to force a fresh NSIS install
           key: ${{ runner.os }}-nsis-v1
       - name: Install NSIS
-        if: ${{ matrix.os == 'windows-2025' }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (matrix.os == 'windows-2025') }}
         shell: powershell
         run: |
           if (-not (Test-Path "C:\Program Files (x86)\NSIS\Bin\makensis.exe")) {
@@ -251,6 +287,7 @@ jobs:
       # Fetch the workspace SBOM produced by compiler-sbom so the
       # package step can embed it inside the tarball / NSIS installer.
       - name: Download SBOM for embedding
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ironplc-compiler-sbom
@@ -260,6 +297,7 @@ jobs:
       # coverage / lint build runs in parallel in compiler-quality, and the
       # cross-platform test suite runs in parallel in compiler-test.
       - name: Create installer package
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         run: just package ${{ inputs.version }} ${{ matrix.artifact }} ${{ matrix.rust_target }}
 
       # Run the exact release binaries that were packed into the installer:
@@ -267,7 +305,7 @@ jobs:
       # compiler + VM. This tests the bytes we ship -- something the previous
       # in-job `just test` (a debug-profile host build) never did.
       - name: Verify packaged release binaries
-        if: ${{ matrix.verify }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (matrix.verify) }}
         run: just verify-package ${{ matrix.rust_target }}
 
       # Save output artifacts. Uploaded unconditionally (not gated on
@@ -276,6 +314,7 @@ jobs:
       # publishing. Only the consolidated job's final attach step is gated on
       # a real (non-dry) release.
       - name: Upload Compiler Installer to Build Artifacts
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
@@ -284,6 +323,7 @@ jobs:
           retention-days: 5
 
       - name: Upload Compiler Installer SHA256 to Build Artifacts
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}.sha256

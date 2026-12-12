@@ -337,6 +337,13 @@ impl FileBackedProject {
         self.source_project.set_activated_libraries(names);
     }
 
+    /// Name the library references that discovering a project directory
+    /// ignores (`REQ-CL-sources-010`), as the language server's
+    /// `ignoredLibraries` option asks (`REQ-CL-cli-002`).
+    pub fn set_ignored_libraries(&mut self, names: Vec<LibraryName>) {
+        self.source_project.set_ignored_libraries(names);
+    }
+
     /// Load the activated compatibility libraries from the bundled registry.
     ///
     /// Returns each library's declarations to inject ahead of user source,

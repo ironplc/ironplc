@@ -13,7 +13,8 @@
 //! `#[ignore]` so the meta-test still passes.
 //!
 //! See `specs/design/compatibility-libraries.md`,
-//! `specs/design/compatibility-library-format.md` and
+//! `specs/design/compatibility-library-format.md`,
+//! `specs/design/ignored-library-references.md` and
 //! `specs/design/twincat-project-discovery.md`.
 
 use std::fs;
@@ -284,6 +285,7 @@ fn sources_spec_req_cl_003_reference_matched_by_strict_name() {
         version: Some(version.to_string()),
         namespace: None,
         declared_in: declared_in.clone(),
+        implicit: false,
     };
 
     // A `*` version resolves to the single bundled version by name alone.
@@ -322,6 +324,7 @@ fn sources_spec_req_cl_004_diagnoses_unshipped_library() {
         version: Some("*".to_string()),
         namespace: None,
         declared_in: FileId::from_string("proj.plcproj"),
+        implicit: false,
     };
     let (activated, diagnostics) = registry.resolve_references(&[missing]);
 
@@ -347,6 +350,7 @@ fn sources_spec_req_cl_009_reference_satisfied_by_loaded_project() {
         version: Some("*".to_string()),
         namespace: None,
         declared_in: FileId::from_string("proj.plcproj"),
+        implicit: false,
     };
 
     // Named by a loaded project: nothing activated, nothing diagnosed.
@@ -404,6 +408,171 @@ fn sources_spec_req_cl_008_implicit_library_activates_on_plcproj_discovery() {
         "FUNCTION_BLOCK FB END_FUNCTION_BLOCK".to_string(),
     );
     assert!(bare.activated_libraries().is_empty());
+}
+
+/// A reference to `name`, as read from a project file.
+fn project_reference(name: &str) -> LibraryReference {
+    LibraryReference {
+        name: LibraryName::from(name),
+        version: Some("*".to_string()),
+        namespace: None,
+        declared_in: FileId::from_string("proj.plcproj"),
+        implicit: false,
+    }
+}
+
+/// Writes a TwinCAT project whose `.plcproj` references each of `libraries`
+/// and whose one source uses nothing from them.
+fn write_project_referencing(dir: &std::path::Path, libraries: &[&str]) {
+    fs::write(dir.join("main.st"), "FUNCTION_BLOCK FB END_FUNCTION_BLOCK").unwrap();
+    let references: String = libraries
+        .iter()
+        .map(|name| format!("    <PlaceholderReference Include=\"{name}\" />\n"))
+        .collect();
+    fs::write(
+        dir.join("proj.plcproj"),
+        format!(
+            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Compile Include="main.st" />
+{references}  </ItemGroup>
+</Project>"#
+        ),
+    )
+    .unwrap();
+}
+
+/// REQ-CL-sources-010: A project-file library reference whose name equals an
+/// ignored name activates no library and yields no P6011.
+#[spec_test(REQ_CL_sources_010)]
+fn sources_spec_req_cl_010_ignored_reference_activates_nothing_and_reports_nothing() {
+    let dir = TempDir::new().unwrap();
+    write_project_referencing(dir.path(), &["NotBundled"]);
+
+    // Without ignoring, the unbundled reference is diagnosed.
+    let mut project = SourceProject::new();
+    let diagnostics = project.initialize_from_directory(dir.path());
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+
+    // Ignored, it reports nothing and activates nothing.
+    let mut project = SourceProject::new();
+    project.set_ignored_libraries(vec![LibraryName::from("NotBundled")]);
+    let diagnostics = project.initialize_from_directory(dir.path());
+    assert!(diagnostics.is_empty(), "unexpected: {diagnostics:?}");
+    assert!(!project
+        .activated_libraries()
+        .contains(&LibraryName::from("NotBundled")));
+}
+
+/// REQ-CL-sources-011: Matching an ignored name to a reference is by strict,
+/// case-sensitive name.
+#[spec_test(REQ_CL_sources_011)]
+fn sources_spec_req_cl_011_ignored_name_matched_by_strict_name() {
+    let registry = LibraryRegistry::bundled();
+
+    let (_, diagnostics) = registry.resolve_references_with(
+        &[project_reference("Tc3_Module")],
+        &[],
+        &[LibraryName::from("tc3_module")],
+    );
+    assert_eq!(diagnostics.len(), 1, "a differently cased name matched");
+    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+
+    let (_, diagnostics) = registry.resolve_references_with(
+        &[project_reference("Tc3_Module")],
+        &[],
+        &[LibraryName::from("Tc3_Module")],
+    );
+    assert!(diagnostics.is_empty());
+}
+
+/// REQ-CL-sources-012: An ignored reference activates nothing even when a
+/// bundled library or a project loaded alongside has its name.
+#[spec_test(REQ_CL_sources_012)]
+fn sources_spec_req_cl_012_ignoring_wins_over_bundled_and_sibling() {
+    let registry = LibraryRegistry::bundled();
+    let ignored = [LibraryName::from("Tc2_System")];
+
+    // A bundled library of that name is not activated.
+    let (activated, diagnostics) =
+        registry.resolve_references_with(&[project_reference("Tc2_System")], &[], &ignored);
+    assert!(activated.is_empty(), "ignored bundled library activated");
+    assert!(diagnostics.is_empty());
+
+    // Nor when a sibling project also has the name.
+    let (activated, diagnostics) = registry.resolve_references_with(
+        &[project_reference("Tc2_System")],
+        &["Tc2_System".to_string()],
+        &ignored,
+    );
+    assert!(activated.is_empty());
+    assert!(diagnostics.is_empty());
+}
+
+/// REQ-CL-sources-013: Ignoring a name that no project references has no
+/// effect and reports nothing.
+#[spec_test(REQ_CL_sources_013)]
+fn sources_spec_req_cl_013_unreferenced_ignored_name_has_no_effect() {
+    let registry = LibraryRegistry::bundled();
+    let references = [project_reference("Tc2_System")];
+
+    let without = registry.resolve_references_with(&references, &[], &[]);
+    let with =
+        registry.resolve_references_with(&references, &[], &[LibraryName::from("NeverReferenced")]);
+
+    assert_eq!(with.0, without.0);
+    assert!(with.1.is_empty());
+    assert_eq!(with.0, [LibraryName::from("Tc2_System")]);
+}
+
+/// REQ-CL-sources-014: A reference whose name is not ignored is resolved as
+/// today: it activates a bundled library, is satisfied by a sibling project, or
+/// reports P6011.
+#[spec_test(REQ_CL_sources_014)]
+fn sources_spec_req_cl_014_reference_not_ignored_resolves_as_before() {
+    let registry = LibraryRegistry::bundled();
+    let references = [
+        project_reference("Ignored"),
+        project_reference("Tc2_System"),
+        project_reference("UserLib"),
+        project_reference("NotBundled"),
+    ];
+
+    let (activated, diagnostics) = registry.resolve_references_with(
+        &references,
+        &["UserLib".to_string()],
+        &[LibraryName::from("Ignored")],
+    );
+
+    assert_eq!(activated, [LibraryName::from("Tc2_System")]);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
+    assert!(diagnostics[0].primary.message.contains("NotBundled"));
+}
+
+/// Ignoring the name of an implicit library does not deactivate it, whether
+/// or not the project file also references it: discovering a TwinCAT project
+/// activates it, not a reference (`REQ-CL-sources-008`).
+#[test]
+fn initialize_from_directory_when_implicit_library_ignored_then_still_activated() {
+    for referenced in [&[][..], &["Tc2_BuiltIns"][..]] {
+        let dir = TempDir::new().unwrap();
+        write_project_referencing(dir.path(), referenced);
+
+        let mut project = SourceProject::new();
+        project.set_ignored_libraries(vec![LibraryName::from("Tc2_BuiltIns")]);
+        let diagnostics = project.initialize_from_directory(dir.path());
+
+        assert!(diagnostics.is_empty(), "unexpected: {diagnostics:?}");
+        assert!(
+            project
+                .activated_libraries()
+                .contains(&LibraryName::from("Tc2_BuiltIns")),
+            "referenced {referenced:?}: {:?}",
+            project.activated_libraries()
+        );
+    }
 }
 
 /// REQ-CL-sources-007: The manifest records the public references the library

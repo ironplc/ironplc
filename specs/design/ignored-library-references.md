@@ -87,4 +87,6 @@ problems. With no other problem, `compile` writes its container.
   fix when the project uses nothing from it, with the risk ADR-0070 describes.
 - The `ironplcc` reference page documents the option.
 - The "Use Beckhoff Libraries" how-to guide shows ignoring an unused reference.
-- The VS Code extension's README documents `ironplc.ignoredLibraries`.
+- The editor Settings Reference page documents `ironplc.ignoredLibraries`; the
+  VS Code extension's README links to the documentation rather than listing
+  settings.

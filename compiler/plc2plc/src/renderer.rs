@@ -1826,7 +1826,14 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     }
 
     fn visit_function(&mut self, node: &dsl::textual::Function) -> Result<Self::Value, Diagnostic> {
-        self.visit_id(&node.name)?;
+        match &node.qualifier {
+            Some(qualifier) => {
+                self.visit_id(qualifier)?;
+                self.write(".");
+                self.write(node.name.original().as_str());
+            }
+            None => self.visit_id(&node.name)?,
+        }
 
         // The analyzer writes an input the call omits into the call, which
         // the program did not write, so it is left out.
