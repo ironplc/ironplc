@@ -46,7 +46,7 @@ use crate::{
     builtin_function::{BuiltinFunction, StringFunction},
     call_assignment_check::mixed_inputs_help,
     call_binding::{bind, mixes_inputs, BindProblem},
-    callee_resolution::{CallParameters, FunctionBlocks, ParameterSection},
+    callee_resolution::{CallParameters, ParameterSection},
     function_environment::FunctionSignature,
     intermediates::operator_function_form::is_two_input_comparison,
     result::SemanticResult,
@@ -64,52 +64,29 @@ pub fn apply(
         RuleFunctionCallDeclared {
             context,
             options,
-            blocks: FunctionBlocks::from_library(lib, context.types()),
-            enclosing: None,
+            program_methods: None,
             diagnostics: vec![],
         },
         lib,
     )
 }
 
-/// The function block or program whose body, or one of whose methods, the
-/// traversal is in.
-enum EnclosingPou {
-    Block(TypeName),
-    /// The program's own methods: a program has no `EXTENDS`.
-    Program(Vec<Id>),
-}
-
 struct RuleFunctionCallDeclared<'a> {
     context: &'a SemanticContext,
     /// Which call forms bind.
     options: &'a CompilerOptions,
-    blocks: FunctionBlocks<'a>,
-    enclosing: Option<EnclosingPou>,
+    /// The methods of the program whose body, or one of whose methods, the
+    /// traversal is in; `None` outside a program.
+    program_methods: Option<Vec<Id>>,
     diagnostics: Vec<Diagnostic>,
 }
 
 impl RuleFunctionCallDeclared<'_> {
-    /// Whether `name` names a method of the enclosing function block (its
-    /// own or one it inherits) or program.
-    fn is_enclosing_method(&self, name: &Id) -> bool {
-        match &self.enclosing {
-            Some(EnclosingPou::Block(block)) => self.blocks.resolve_method(block, name).is_some(),
-            Some(EnclosingPou::Program(methods)) => methods.contains(name),
-            None => false,
-        }
-    }
-
-    /// Runs `visit` with `enclosing` as the POU the traversal is in.
-    fn within(
-        &mut self,
-        enclosing: EnclosingPou,
-        visit: impl FnOnce(&mut Self) -> Result<(), Infallible>,
-    ) -> Result<(), Infallible> {
-        let outer = self.enclosing.replace(enclosing);
-        let result = visit(self);
-        self.enclosing = outer;
-        result
+    /// Whether `name` names a method of the enclosing program.
+    fn is_program_method(&self, name: &Id) -> bool {
+        self.program_methods
+            .as_ref()
+            .is_some_and(|methods| methods.contains(name))
     }
 
     /// Reports each `VAR_IN_OUT` the formal call `node` of the function
@@ -211,23 +188,15 @@ impl DiagnosticVisitor for RuleFunctionCallDeclared<'_> {
 impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
     type Value = ();
 
-    fn visit_function_block_declaration(
-        &mut self,
-        node: &FunctionBlockDeclaration,
-    ) -> Result<Self::Value, Infallible> {
-        self.within(EnclosingPou::Block(node.name.clone()), |rule| {
-            node.recurse_visit(rule)
-        })
-    }
-
     fn visit_program_declaration(
         &mut self,
         node: &ProgramDeclaration,
     ) -> Result<Self::Value, Infallible> {
         let methods = node.methods.iter().map(|m| m.name.clone()).collect();
-        self.within(EnclosingPou::Program(methods), |rule| {
-            node.recurse_visit(rule)
-        })
+        let outer = self.program_methods.replace(methods);
+        let result = node.recurse_visit(self);
+        self.program_methods = outer;
+        result
     }
 
     fn visit_function(&mut self, node: &Function) -> Result<Self::Value, Infallible> {
@@ -235,15 +204,16 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
         let func_sig = self.context.functions.get(&node.name);
 
         match func_sig {
-            // CODESYS and TwinCAT let a function block or program call its
-            // own method by the method's bare name. IronPLC does not resolve
-            // that call yet, so it is reported as such rather than as a
-            // function nobody declared.
-            None if self.is_enclosing_method(&node.name) => {
+            // CODESYS and TwinCAT let a program call its own method by the
+            // method's bare name. IronPLC does not resolve that call yet, so
+            // it is reported as such rather than as a function nobody
+            // declared. A function block's is a call through `THIS^`
+            // (`xform_resolve_self_method_calls`).
+            None if self.is_program_method(&node.name) => {
                 self.diagnostics
                     .push(Diagnostic::not_implemented(Label::span(
                         node.name.span(),
-                        "Call of the enclosing POU's own method by its bare name",
+                        "Call of the program's own method by its bare name",
                     )));
             }
             None => {

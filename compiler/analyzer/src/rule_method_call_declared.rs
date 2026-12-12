@@ -233,6 +233,19 @@ impl RuleMethodCallDeclared<'_> {
                     if self.is_member_instance(call, &fb_type) {
                         return;
                     }
+                    if self_ref.kind == SelfRefKind::This {
+                        if let Some(overriding) = self
+                            .function_blocks
+                            .overriding_block(&fb_type, &call.method)
+                        {
+                            self.diagnostics.push(Self::needs_dynamic_dispatch(
+                                call,
+                                &fb_type,
+                                &overriding.name,
+                            ));
+                            return;
+                        }
+                    }
                     self.check_on_type(call, in_expression, &fb_type);
                 }
                 return;
@@ -272,6 +285,24 @@ impl RuleMethodCallDeclared<'_> {
             return;
         }
         self.check_on_type(call, in_expression, &fb_type);
+    }
+
+    /// The call `call` through `THIS^` in `fb_type`, of a method the block
+    /// `overriding`, which extends `fb_type`, overrides: on an instance of
+    /// `overriding` it calls the override, which takes dynamic dispatch
+    /// (ADR-0041 Phase 2), so it is not supported yet.
+    fn needs_dynamic_dispatch(
+        call: &MethodCall,
+        fb_type: &TypeName,
+        overriding: &TypeName,
+    ) -> Diagnostic {
+        Diagnostic::not_implemented(Label::span(
+            call.span(),
+            format!(
+                "A call in {fb_type}, on its own instance, of the method {}, which {overriding} overrides, needs dynamic dispatch",
+                call.method
+            ),
+        ))
     }
 
     /// Whether `receiver.name(...)` invokes a function block instance that
@@ -452,6 +483,113 @@ END_FUNCTION_BLOCK",
         [Problem::MethodNotFound],
         fb_inheritance_options()
     );
+
+    #[spec_test(REQ_CB_analyzer_068)]
+    fn apply_when_this_call_of_method_a_derived_block_overrides_then_p9999() {
+        let program = "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+METHOD Twice
+    THIS^.Inc();
+END_METHOD
+    THIS^.Inc();
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Mid EXTENDS FB_Base
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Leaf EXTENDS FB_Mid
+METHOD Inc
+    n := n + 10;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+        let errors = rule_diagnostics(apply, program, &fb_inheritance_options());
+
+        assert_eq!(
+            diagnostic_codes(&errors),
+            [NOT_IMPLEMENTED_CODE, NOT_IMPLEMENTED_CODE]
+        );
+        assert!(errors[0]
+            .primary
+            .message
+            .contains("which FB_Leaf overrides, needs dynamic dispatch"));
+    }
+
+    rule_ok!(
+        apply_when_this_call_of_method_no_derived_block_overrides_then_ok,
+        "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+    THIS^.Inc();
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Leaf EXTENDS FB_Base
+END_FUNCTION_BLOCK",
+        fb_inheritance_options()
+    );
+
+    #[spec_test(REQ_CB_analyzer_068)]
+    fn apply_when_bare_call_of_method_a_derived_block_overrides_then_p9999() {
+        let program = "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+    Inc();
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Derived EXTENDS FB_Base
+METHOD Inc
+    n := n + 10;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+        let errors = rule_diagnostics(apply, program, &fb_inheritance_options());
+
+        assert_eq!(diagnostic_codes(&errors), [NOT_IMPLEMENTED_CODE]);
+        assert!(errors[0]
+            .primary
+            .message
+            .contains("of the method Inc, which FB_Derived overrides"));
+    }
+
+    #[spec_test(REQ_CB_analyzer_068)]
+    fn apply_when_super_call_of_method_the_calling_block_overrides_then_ok() {
+        let program = "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Leaf EXTENDS FB_Base
+METHOD Inc
+    SUPER^.Inc();
+    n := n * 2;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+        let errors = rule_diagnostics(apply, program, &fb_inheritance_options());
+
+        assert!(errors.is_empty());
+    }
 
     #[test]
     fn apply_when_method_called_through_interface_then_p9999() {

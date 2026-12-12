@@ -1,7 +1,8 @@
-//! A call of the enclosing function block's or program's own method by the
-//! method's bare name, as CODESYS and TwinCAT allow, is not resolved yet. It
-//! is reported as not implemented (P9999) rather than as an undeclared
-//! function (P4017).
+//! A call of the enclosing function block's own method by the method's bare
+//! name is a call through `THIS^` (`xform_resolve_self_method_calls`), so it
+//! is no function call this rule checks. A program's, as CODESYS and TwinCAT
+//! allow, is not resolved yet: it is reported as not implemented (P9999)
+//! rather than as an undeclared function (P4017).
 
 use crate::test_helpers::{rule_codes, NOT_IMPLEMENTED_CODE};
 use ironplc_parser::options::CompilerOptions;
@@ -27,8 +28,19 @@ macro_rules! not_implemented {
     };
 }
 
-not_implemented!(
-    apply_when_block_calls_own_method_by_bare_name_then_not_implemented,
+/// A call this rule reports nothing for.
+macro_rules! no_problem {
+    ($name:ident, $program:expr $(,)?) => {
+        #[test]
+        fn $name() {
+            let codes = rule_codes(super::apply, $program, &oop_options());
+            assert!(codes.is_empty());
+        }
+    };
+}
+
+no_problem!(
+    apply_when_block_calls_own_method_by_bare_name_then_ok,
     "
 FUNCTION_BLOCK FB_Calc
 VAR
@@ -45,8 +57,8 @@ END_METHOD
 END_FUNCTION_BLOCK"
 );
 
-not_implemented!(
-    apply_when_block_calls_inherited_method_by_bare_name_then_not_implemented,
+no_problem!(
+    apply_when_block_calls_inherited_method_by_bare_name_then_ok,
     "
 FUNCTION_BLOCK FB_Base
 METHOD Sum2 : INT

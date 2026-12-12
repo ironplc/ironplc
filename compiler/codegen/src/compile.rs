@@ -832,6 +832,10 @@ pub(crate) struct CompileContext<'p> {
     /// early `RETURN` statement should produce the return value before the
     /// `RET` opcode. `None` for programs and FBs (RETURN emits `RET_VOID`).
     pub(crate) current_function_return: Option<CurrentFunctionReturn>,
+    /// The copy of an inherited method whose body is being compiled, which
+    /// keeps what the body names where its relocation says; `None` for any
+    /// other body (REQ-LOW-codegen-222).
+    pub(crate) copy: Option<crate::layout::MethodCopy>,
     /// Function whose body is currently being emitted; `None` outside any
     /// body. Set by the body-compilation entry points (SCAN, user
     /// functions, user-FB bodies) so [`record_call_edge`] knows who the
@@ -896,6 +900,7 @@ impl<'p> CompileContext<'p> {
             user_fb_types: HashMap::new(),
             standard_blocks: HashMap::new(),
             current_function_return: None,
+            copy: None,
             current_function_id: None,
             call_graph: HashMap::new(),
         }
@@ -960,7 +965,13 @@ impl<'p> CompileContext<'p> {
 
     /// The slot of the variable `name`.
     fn slot(&self, name: &Named) -> Option<VarIndex> {
-        self.variables.get(&name.stored).copied()
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.slots.get(&name.stored));
+        relocated
+            .or_else(|| self.variables.get(&name.stored))
+            .copied()
     }
 
     /// Whether `name` has a slot in the variable table, a `VAR_IN_OUT`'s
@@ -981,7 +992,11 @@ impl<'p> CompileContext<'p> {
 
     /// Where the string variable `name` is held; `None` when it is no string.
     pub(crate) fn string_var(&self, name: &Named) -> Option<&StringVarInfo> {
-        self.string_vars.get(&name.stored)
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.strings.get(&name.stored));
+        relocated.or_else(|| self.string_vars.get(&name.stored))
     }
 
     /// How the strings the reference variable `name` refers to are reached

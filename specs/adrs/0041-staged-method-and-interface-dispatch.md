@@ -6,6 +6,8 @@ amended: 2026-09-12 (Implementation Status added; Phase 1's property bullet is u
 amended: 2026-10-12 (Implementation Status said THIS^ and SUPER^ calls shipped; they are rejected as not implemented)
 amended: 2026-10-16 (Implementation Status said PROPERTY does not parse; it parses and is analyzed, and its use is rejected as not implemented)
 amended: 2026-12-06 (Implementation Status said `sources/src/xml` had a `<Method>` handler; it read no member, and the TwinCAT reader is the one that reads `<Method>` and `<Property>`)
+amended: 2026-12-12 (Implementation Status: method calls through THIS^ and SUPER^ are compiled; a THIS^ call of a method a derived block overrides is rejected as needing Phase 2)
+amended: 2026-12-12 (Implementation Status: a function block's call of its own method by its bare name is compiled as a call through THIS^)
 
 ## Context and Problem Statement
 
@@ -145,6 +147,18 @@ What landed:
   call to a method no type in the chain declares. `codegen/src/compile_method.rs`
   emits the body; `compile_fb_call` resolves the target through `ctx.fb_instances`
   at compile time, with no per-instance runtime storage.
+* **Method calls through `THIS^` and `SUPER^`,** resolved statically along
+  the calling block's chain, or its base's for `SUPER^`, and run on the
+  instance the calling body runs on (REQ-LOW-lowering-221). The bytecode
+  backend gives a block a copy of each inherited method its bodies call this
+  way, compiled against the block's own slots (REQ-LOW-codegen-222): code
+  is duplicated, but no instance layout changes and nothing dispatches at run
+  time. A `THIS^` call is static only while the calling body's block is the
+  instance's own type. A body of a block that another block extends also
+  runs on instances of that block, so a `THIS^` call of a method that a block
+  extending the calling one overrides would have to run the override, which
+  is dynamic dispatch. `rule_method_call_declared` reports such a call as not
+  implemented (P9999, REQ-CB-analyzer-068) until Phase 2 is decided.
 * **No memory-layout change and no new runtime indirection**, which is the
   property Phase 1 was chosen for. `iec_type_tag` is debug metadata, not a
   runtime type tag; nothing in the shipped path dispatches dynamically.
@@ -165,17 +179,13 @@ What did not:
   from a POU's `<Method>` and `<Property>` elements, and the PLCopen XML
   reader (`sources/src/xml`) from the method and property blocks CODESYS
   writes in a POU's `<addData>`.
-* **Method calls through `THIS^` and `SUPER^`.** They are keywords
-  (`parser/src/token.rs`), but `rule_method_call_declared` reports a call
-  through either as not implemented
-  ([issue #1406](https://github.com/ironplc/ironplc/issues/1406)), so no
-  codegen path compiles one.
-* **Calls of the enclosing POU's own method by its bare name**
-  (`Reset();` inside the function block or program that declares `Reset`),
-  which resolve to the executing instance as `THIS^` does.
-  `rule_function_call_declared` reports one as not implemented (P9999). A
-  `PROGRAM` declares methods and properties under `--allow-program-methods`,
-  and since its methods are reached only this way, none of them runs yet.
+* **A program's calls of its own method by its bare name** (`Reset();`
+  inside the program that declares `Reset`). `rule_function_call_declared`
+  reports one as not implemented (P9999). A `PROGRAM` declares methods and
+  properties under `--allow-program-methods`, and since its methods are
+  reached only this way, none of them runs yet. A function block's are
+  compiled: `xform_resolve_self_method_calls` writes one as the call through
+  `THIS^` it is (REQ-CB-analyzer-069).
 * The Verification section below is therefore evidence for the method and
   dispatch-cost claims only; it never covered properties.
 
