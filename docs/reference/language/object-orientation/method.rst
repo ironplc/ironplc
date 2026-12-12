@@ -90,6 +90,22 @@ initial value. A positional argument goes to a ``VAR_INPUT``, never to a
 ``VAR_IN_OUT``, which is supplied by name. Calling a method that declares a
 ``VAR_IN_OUT`` is not supported yet.
 
+Inside a function block, its body and its methods call a method of the
+block, or one it inherits, on the instance they run on. The call names the
+method alone, or through :doc:`THIS^ <this-and-super>`; the two are the same
+call:
+
+.. code-block::
+
+   Stop();
+   THIS^.Stop();
+
+A name in such a call is a variable first, then a method of the block, then a
+function: a method hides a function of the same name. A call through the
+instance the body runs on of a method that a type derived from the block
+overrides reports :doc:`P9999 </reference/compiler/problems/P9999>`: it would
+have to run the override, which needs dispatch at run time.
+
 A method's ``VAR_OUTPUT`` is stored with ``=>`` after the method returns, as
 a function's is (see :doc:`/reference/language/pous/function`), and starts
 from its initial value on every call:
@@ -148,10 +164,13 @@ Current limitations
 A method with a ``STRING`` or ``WSTRING`` return type reports
 :doc:`P9999 </reference/compiler/problems/P9999>` when compiled.
 
-A call of a method by its bare name from inside the function block or
-program that declares it (``Stop();`` rather than ``motor.Stop();``) reports
-:doc:`P9999 </reference/compiler/problems/P9999>`. A program's methods are
-checked, but cannot be called yet.
+A program's methods are checked, but cannot be called yet: a call of one by
+its bare name from inside the program reports
+:doc:`P9999 </reference/compiler/problems/P9999>`.
+
+A call of an inherited method on the instance the body runs on reports
+:doc:`P9999 </reference/compiler/problems/P9999>` when compiled if the method
+has a variable that is not an elementary value or a string, such as an array.
 
 See Also
 --------

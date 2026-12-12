@@ -299,7 +299,7 @@ impl RuleMethodCallDeclared<'_> {
         Diagnostic::not_implemented(Label::span(
             call.span(),
             format!(
-                "A call through THIS^ in {fb_type} of the method {}, which {overriding} overrides, needs dynamic dispatch",
+                "A call in {fb_type}, on its own instance, of the method {}, which {overriding} overrides, needs dynamic dispatch",
                 call.method
             ),
         ))
@@ -538,6 +538,34 @@ FUNCTION_BLOCK FB_Leaf EXTENDS FB_Base
 END_FUNCTION_BLOCK",
         fb_inheritance_options()
     );
+
+    #[spec_test(REQ_CB_analyzer_068)]
+    fn apply_when_bare_call_of_method_a_derived_block_overrides_then_p9999() {
+        let program = "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+    Inc();
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Derived EXTENDS FB_Base
+METHOD Inc
+    n := n + 10;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+        let errors = rule_diagnostics(apply, program, &fb_inheritance_options());
+
+        assert_eq!(diagnostic_codes(&errors), [NOT_IMPLEMENTED_CODE]);
+        assert!(errors[0]
+            .primary
+            .message
+            .contains("of the method Inc, which FB_Derived overrides"));
+    }
 
     #[spec_test(REQ_CB_analyzer_068)]
     fn apply_when_super_call_of_method_the_calling_block_overrides_then_ok() {

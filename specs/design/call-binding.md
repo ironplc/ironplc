@@ -88,6 +88,23 @@ reported as not implemented (P9999): on an instance of that block it would
 run the override, which takes dynamic dispatch. A call through `SUPER^` runs
 the base's method whatever block extends the enclosing one, so it is not.
 
+Inside a function block, its body and its methods may call a method the block
+declares or inherits by its name alone, `Check(a, b);` or `r := Sq(x);`: the
+internal method call of IEC 61131-3 Edition 3, which CODESYS and TwinCAT
+accept too. `xform_resolve_self_method_calls` writes it as the call through
+`THIS^` it is, so every later pass checks, binds and lowers it as one.
+
+**REQ-CB-analyzer-069** In a function block's body or one of its methods, a
+call by a bare name, as a statement or in an expression, of a method the block
+declares or inherits is a call of that method through `THIS^`.
+
+**REQ-CB-analyzer-070** A bare name in such a call names, in order: a variable
+the scope may use, so a function block instance of the name is invoked; then a
+method the block declares or inherits; then a function. A method hides a
+function of its name, a standard function included. A call written with a
+library prefix names a function. A program's own methods are reached by their
+bare name too, which is not supported yet (P9999).
+
 **REQ-CB-analyzer-007** The arguments of a call to an inherited method are
 converted to the declared types of that method's parameters.
 
