@@ -79,13 +79,11 @@ pub(super) fn method_site(
         return None;
     };
     let instance = ctx.fb_instance(&variable_name(lowering, ctx, receiver)?)?;
-    // The lowered call passes an instance of a block that extends the
-    // method's (REQ-LOW-ir-176). This backend runs the method on it only
-    // when its block declares no fields (REQ-LOW-codegen-178), and
-    // `METHOD_CALL` then copies no field.
-    if instance.type_id != block.type_id && block.num_fields > 0 {
-        return None;
-    }
+    // The lowered call may pass an instance of a block that extends the
+    // method's (REQ-LOW-ir-176). Its copy slots begin with those of the
+    // method's block, in that block's order, so `METHOD_CALL` copies the
+    // fields the method's block declares from the start of the instance
+    // (REQ-LOW-codegen-178).
     Some(MethodSite {
         instance: instance.var_index,
         function_id: method.function_id,

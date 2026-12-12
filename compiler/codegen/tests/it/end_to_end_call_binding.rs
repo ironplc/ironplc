@@ -101,11 +101,12 @@ END_PROGRAM
 }
 
 #[spec_test(REQ_CB_codegen_005)]
-fn compile_when_method_inherited_from_base_with_fields_then_not_implemented() {
+fn end_to_end_when_method_inherited_from_base_with_fields_then_runs_on_derived_instance() {
     let source = "
 FUNCTION_BLOCK base
 VAR k : DINT := 7; END_VAR
 METHOD Get : DINT
+k := k + 1;
 Get := k;
 END_METHOD
 END_FUNCTION_BLOCK
@@ -115,16 +116,11 @@ END_FUNCTION_BLOCK
 
 PROGRAM main
 VAR d : derived; r : DINT; END_VAR
+d.Get();
 r := d.Get();
 END_PROGRAM
 ";
-    let diagnostic = try_parse_and_compile(source, &options()).unwrap_err();
-
-    // The statement lowering does not support yet is labelled at its `:=`.
-    assert_eq!(diagnostic.code, "P9999");
-    let start = source.find(":= d.Get()").unwrap();
-    assert_eq!(diagnostic.primary.location.start, start);
-    assert_eq!(diagnostic.primary.location.end, start + ":=".len());
+    assert_run_with(source, &options(), &[("r", 9i64)]);
 }
 
 /// A block of two inputs that joins them as tens and ones.

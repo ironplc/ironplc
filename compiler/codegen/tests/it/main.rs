@@ -167,6 +167,7 @@ mod end_to_end_global_variable_list;
 mod end_to_end_if;
 mod end_to_end_implicit_widening;
 mod end_to_end_in_place_call;
+mod end_to_end_inherited_methods;
 mod end_to_end_initial_value_matrix;
 mod end_to_end_initial_values;
 mod end_to_end_inline_subrange;
