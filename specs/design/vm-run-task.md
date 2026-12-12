@@ -80,14 +80,17 @@ while the VM runs.
 
 ### Task names
 
-The container does not hold task names. A task-table entry has no name field
-([Task Table Format](61131-task-support.md#task-table-format)), and no debug
-section sub-table records one. The compiler knows the names, so MCP reports
-them from its own compile cache, but a host that has only a container, such
-as OIP, cannot.
+Task names are not part of this API yet. A task-table entry has no name
+field ([Task Table Format](61131-task-support.md#task-table-format)). The
+compiler knows the names, so MCP reports them from its own compile cache, and
+a host whose manifest the compiler writes (such as the planned OIP target)
+takes them from the compiler too. A host that reads only a container cannot:
+`ironplcvm`, the debugger, and MCP when it runs a container it did not
+compile.
 
-Whether and where the container should hold task names changes the container
-format, so a person decides it. Until then `TaskInfo` has no name.
+The container will record them in an optional `TASK_NAME` sub-table of the
+debug section, which holds each task's index and name. Once it does,
+`TaskInfo` gains the name, as `None` for a container without the sub-table.
 
 ## Running one task
 
