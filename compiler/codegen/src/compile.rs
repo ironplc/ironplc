@@ -203,6 +203,7 @@ pub fn compile(
     }
 
     crate::execution::apply_task_schedule(&mut container, runnable.schedule);
+    crate::execution::apply_task_name(&mut container, runnable.task_name);
 
     Ok(container)
 }

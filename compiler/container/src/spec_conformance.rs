@@ -798,6 +798,7 @@ fn container_spec_req_en_061_enum_def_payload_roundtrips() {
             vec!["RED".into(), "GREEN".into(), "BLUE".into()],
         )],
         read_only_vars: None,
+        task_names: vec![],
     };
     let mut buf = Vec::new();
     section.write_to(&mut buf).unwrap();
