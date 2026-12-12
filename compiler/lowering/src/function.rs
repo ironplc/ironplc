@@ -78,7 +78,7 @@ enum Section {
 
 /// A call of a user-defined function or method, as the source writes it,
 /// and the declaration it calls.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum UserCall<'v, 'a> {
     Function {
         call: &'v Function,
@@ -87,6 +87,8 @@ pub(crate) enum UserCall<'v, 'a> {
     /// A call of a method its receiver's block declares.
     Method {
         call: &'v MethodCall,
+        /// The instance the method runs on, which the call passes first.
+        receiver: Place,
         block: &'a FunctionBlockDeclaration,
         method: &'a MethodDeclaration,
     },
@@ -94,8 +96,8 @@ pub(crate) enum UserCall<'v, 'a> {
 
 impl<'v, 'a> UserCall<'v, 'a> {
     /// The call's arguments, in normal form.
-    fn params(self) -> &'v [ParamAssignmentKind] {
-        match self {
+    fn params(&self) -> &'v [ParamAssignmentKind] {
+        match *self {
             UserCall::Function { call, .. } => &call.param_assignment,
             UserCall::Method { call, .. } => &call.params,
         }
@@ -103,16 +105,16 @@ impl<'v, 'a> UserCall<'v, 'a> {
 
     /// The name of the function or method, for the debug names of the
     /// call's temporaries.
-    fn callee(self) -> &'a Id {
-        match self {
+    fn callee(&self) -> &'a Id {
+        match *self {
             UserCall::Function { function, .. } => &function.name,
             UserCall::Method { method, .. } => &method.name,
         }
     }
 
     /// The body of the function or method the call calls.
-    fn body(self) -> Body<'a> {
-        match self {
+    fn body(&self) -> Body<'a> {
+        match *self {
             UserCall::Function { function, .. } => Body::Function(function),
             UserCall::Method { block, method, .. } => Body::Method { block, method },
         }
@@ -121,7 +123,7 @@ impl<'v, 'a> UserCall<'v, 'a> {
     /// The name and section of each parameter, in the order the callee
     /// declares them; `None` when one is not a `VAR_INPUT`, a `VAR_IN_OUT`
     /// or a `VAR_OUTPUT`.
-    fn parameters(self) -> Option<Vec<(&'a Id, Section)>> {
+    fn parameters(&self) -> Option<Vec<(&'a Id, Section)>> {
         body_parameters(self.body())
     }
 }
@@ -167,7 +169,7 @@ impl<'a> Lowering<'a> {
         self.user_call(
             frame,
             expr,
-            UserCall::Function {
+            &UserCall::Function {
                 call: func,
                 function,
             },
@@ -181,8 +183,8 @@ impl<'a> Lowering<'a> {
         expr: &AstExpr,
         call: &MethodCall,
     ) -> Lowered<Expr> {
-        let call = self.method_call(frame, call).ok_or(Unlowered::NotYet)?;
-        self.user_call(frame, expr, call)
+        let call = self.method_call(frame, call)?;
+        self.user_call(frame, expr, &call)
     }
 
     /// The call `call`, the expression `expr`, a value: a `Call`, or an
@@ -191,7 +193,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         frame: &BodyFrame,
         expr: &AstExpr,
-        call: UserCall<'_, 'a>,
+        call: &UserCall<'_, 'a>,
     ) -> Lowered<Expr> {
         let span = expr.span();
         let (args, stores) = self.call_with_stores(frame, call, &span)?;
@@ -215,7 +217,7 @@ impl<'a> Lowering<'a> {
     pub(crate) fn call_with_stores(
         &mut self,
         frame: &BodyFrame,
-        call: UserCall<'_, 'a>,
+        call: &UserCall<'_, 'a>,
         span: &SourceSpan,
     ) -> Lowered<(CallArgs, Option<Vec<Stmt>>)> {
         let parameters = call.parameters().ok_or(Unlowered::NotYet)?;
@@ -243,44 +245,61 @@ impl<'a> Lowering<'a> {
         // Every part is the statement the call is, for the line map
         // (REQ-LOW-lowering-063).
         let span = call.span();
-        let user_call = self.method_call(frame, call).ok_or(Unlowered::NotYet)?;
-        let (args, stores) = self.call_with_stores(frame, user_call, &span)?;
+        let user_call = self.method_call(frame, call)?;
+        let (args, stores) = self.call_with_stores(frame, &user_call, &span)?;
         let mut stmts = vec![self.program.call_stmt(args.pou, args.args, span)?];
         stmts.extend(stores.unwrap_or_default());
         Ok(stmts)
     }
 
-    /// The method `call` calls in the body of `frame`: the one the block of
-    /// its receiver, an instance, declares, or else the nearest block it
-    /// extends, which the analyzer resolved (ADR-0041). `None` for a call
-    /// through `THIS^` or `SUPER^`. The receiver of an inherited method is
-    /// passed for an instance of the block that declares it, which
-    /// `call_args` accepts when the receiver's type extends that block's
-    /// (REQ-LOW-lowering-177).
-    fn method_call<'v>(&self, frame: &BodyFrame, call: &'v MethodCall) -> Option<UserCall<'v, 'a>> {
+    /// The method `call` calls in the body of `frame`, and the place of the
+    /// instance it runs on: the method the block of its receiver, an
+    /// instance, declares, or else the nearest block it extends, which the
+    /// analyzer resolved (ADR-0041). A call through `THIS^` or `SUPER^` is
+    /// not lowered yet. The receiver of an inherited method is passed for an
+    /// instance of the block that declares it, which `call_args` accepts
+    /// when the receiver's type extends that block's (REQ-LOW-lowering-177).
+    fn method_call<'v>(
+        &mut self,
+        frame: &BodyFrame,
+        call: &'v MethodCall,
+    ) -> Lowered<UserCall<'v, 'a>> {
         let MethodReceiver::Instance(instance) = &call.receiver else {
-            return None;
+            return Err(Unlowered::NotYet);
         };
         let context = self.analysis.context();
         let Resolution::Variable { info, .. } =
             context.symbols().resolve_variable(instance, &frame.scope)
         else {
-            return None;
+            return Err(Unlowered::NotYet);
         };
-        let block_name = context.types().name_of(info.type_id?)?;
-        let declaring = self
-            .method_owners
-            .declaring_block(block_name, &call.method)?;
-        let block = self.block_named(declaring)?;
-        let method = block
-            .methods
-            .iter()
-            .find(|method| method.name == call.method)?;
-        Some(UserCall::Method {
+        let block_name = context
+            .types()
+            .name_of(info.type_id.ok_or(Unlowered::NotYet)?)
+            .ok_or(Unlowered::NotYet)?;
+        let (block, method) = self
+            .declared_method(block_name, &call.method)
+            .ok_or(Unlowered::NotYet)?;
+        let receiver = self.named_place(frame, instance, &instance.span())?;
+        Ok(UserCall::Method {
             call,
+            receiver,
             block,
             method,
         })
+    }
+
+    /// The method `name` that the function block `block_name` declares, or
+    /// else the nearest block it extends, with the block that declares it.
+    fn declared_method(
+        &self,
+        block_name: &TypeName,
+        name: &Id,
+    ) -> Option<(&'a FunctionBlockDeclaration, &'a MethodDeclaration)> {
+        let declaring = self.method_owners.declaring_block(block_name, name)?;
+        let block = self.block_named(declaring)?;
+        let method = block.methods.iter().find(|method| method.name == *name)?;
+        Some((block, method))
     }
 
     /// The function block the library declares by the name `name`.
@@ -310,7 +329,7 @@ impl<'a> Lowering<'a> {
     fn call_args(
         &mut self,
         frame: &BodyFrame,
-        call: UserCall<'_, 'a>,
+        call: &UserCall<'_, 'a>,
         parameters: &[(&Id, Section)],
         span: &SourceSpan,
     ) -> Lowered<CallArgs> {
@@ -319,14 +338,10 @@ impl<'a> Lowering<'a> {
         let params = self.program.params(pou).ok_or(Unlowered::NotYet)?;
         let mut args = Vec::with_capacity(params.len());
         let mut declared = params.iter();
-        if let UserCall::Method { call, .. } = call {
-            let MethodReceiver::Instance(instance) = &call.receiver else {
-                return Err(Unlowered::NotYet);
-            };
-            let receiver = self.named_place(frame, instance, &instance.span())?;
+        if let UserCall::Method { receiver, .. } = call {
             // The instance parameter.
             declared.next();
-            args.push(Arg::Ref(receiver));
+            args.push(Arg::Ref(receiver.clone()));
         }
         // A function whose result is a string or a structure writes it
         // through its result parameter, to a new temporary of the result's
@@ -667,8 +682,8 @@ fn parameters(variables: &[VarDecl]) -> Option<Vec<(&Id, Section)>> {
 /// The declaration of the `VAR_INPUT` `name` of the function `call` calls,
 /// for an input the call omits; `None` for a method, whose call supplies
 /// every input (P4018).
-fn omitted_input<'a>(call: UserCall<'_, 'a>, name: &Id) -> Option<&'a VarDecl> {
-    let UserCall::Function { function, .. } = call else {
+fn omitted_input<'a>(call: &UserCall<'_, 'a>, name: &Id) -> Option<&'a VarDecl> {
+    let UserCall::Function { function, .. } = *call else {
         return None;
     };
     function.variables.iter().find(|decl| {
