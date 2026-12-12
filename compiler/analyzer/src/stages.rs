@@ -548,3 +548,6 @@ mod tests;
 
 #[cfg(test)]
 mod atan2_tests;
+
+#[cfg(test)]
+mod const_undeclared_type_tests;

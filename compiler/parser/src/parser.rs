@@ -1596,7 +1596,14 @@ parser! {
     // The string and structure alternatives come before simple_spec_init: it
     // succeeds on a bare `STRING` or type name without consuming the `:=` or
     // `[n]` that follows, which commits the choice and fails the declaration.
-    rule located_var_spec_init() -> InitialValueAssignmentKind = subrange_spec_init__inline() / arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) } / string_spec__with_expression() / s:single_byte_string_spec() { InitialValueAssignmentKind::String(s) } / s:double_byte_string_spec() { InitialValueAssignmentKind::String(s) } / init:initialized_structure__without_ambiguous() { late_resolved_members(init) } / simple:simple_spec_init() { simple }
+    rule located_var_spec_init() -> InitialValueAssignmentKind = subrange_spec_init__inline() / arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) } / string_spec__with_expression() / s:single_byte_string_spec() { InitialValueAssignmentKind::String(s) } / s:double_byte_string_spec() { InitialValueAssignmentKind::String(s) } / init:initialized_structure__without_ambiguous() { late_resolved_members(init) } / located_var_spec_init__simple()
+    // A type name with no value: an elementary type is a keyword, so the
+    // declaration is simple; any other name is recorded for the type
+    // resolver to classify, or to report as undeclared (ADR-0050), as for
+    // a variable declared in a POU.
+    rule located_var_spec_init__simple() -> InitialValueAssignmentKind = !(simple_specification() _ tok(TokenType::Assignment)) i:type_name() {
+      InitialValueAssignmentKind::LateResolvedType(LateResolvedInitializer::bare(i))
+    } / simple:simple_spec_init() { simple }
     rule location() -> AddressAssignment = tok(TokenType::At) _ v:direct_variable() { v }
     rule global_var_list() -> Vec<Id> = names:global_var_name() ++ (_ tok(TokenType::Comma) _) { names }
     rule string_var_declaration() -> Vec<UntypedVarDecl> = string_var_declaration__with_expression() / single_byte_string_var_declaration() / double_byte_string_var_declaration()
