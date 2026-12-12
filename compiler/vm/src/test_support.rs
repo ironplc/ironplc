@@ -15,8 +15,8 @@ use core::time::Duration;
 
 use crate::error::Trap;
 use crate::{
-    AdvanceError, AdvanceOutcome, Clock, FaultContext, Vm, VmBuffers, VmFaulted, VmRunning,
-    VmStopped,
+    AdvanceError, AdvanceOutcome, Clock, FaultContext, RunTaskError, Vm, VmBuffers, VmFaulted,
+    VmRunning, VmStopped,
 };
 use ironplc_container::{Container, VarIndex};
 
@@ -72,6 +72,12 @@ impl<'a> TestVm<'a> {
     /// Advances to `t`, timing each task with [`clock`](Self::clock).
     pub fn advance_to(&mut self, t: Duration) -> Result<AdvanceOutcome, AdvanceError> {
         self.vm.advance_to(t, &mut self.clock)
+    }
+
+    /// Runs the task at `index` once at `uptime`, timed by
+    /// [`clock`](Self::clock).
+    pub fn run_task(&mut self, index: usize, uptime: Duration) -> Result<(), RunTaskError> {
+        self.vm.run_task(index, uptime, &mut self.clock)
     }
 
     /// [`VmRunning::stop`], which consumes the VM and so cannot be reached
