@@ -758,7 +758,11 @@ fn sources_spec_req_tpd_005_fallback_directory_skips_twincat_files() {
 
     let project = discover(&tree).unwrap();
 
-    assert!(project.errors.is_empty(), "unexpected: {:?}", project.errors);
+    assert!(
+        project.errors.is_empty(),
+        "unexpected: {:?}",
+        project.errors
+    );
     assert_eq!(
         project.files,
         vec![tree.join("config.xml"), tree.join("main.st")]
