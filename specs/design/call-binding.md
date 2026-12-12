@@ -93,8 +93,8 @@ method of the same name its base declares, and the base's method still runs
 on an instance of the base.
 
 **REQ-CB-codegen-005** A call on an instance of a derived block to a method
-of a base block that declares fields is reported as not implemented (P9999):
-code generation does not yet emit such a call (REQ-LOW-codegen-178).
+of a base block that declares fields runs the base's method on the fields the
+derived instance inherits (REQ-LOW-codegen-178).
 
 `rule_method_call_declared` still reports a call through `THIS^` or `SUPER^`
 as not implemented, so code generation does not compile one yet.

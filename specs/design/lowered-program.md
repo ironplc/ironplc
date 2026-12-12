@@ -1926,14 +1926,14 @@ The bytecode backend finds an inherited method in the layout of the block
 that declares it, and pushes the derived instance. Its layout of a block's
 fields, the copy slots `FB_CALL` and `METHOD_CALL` copy an instance through,
 puts its base's first, in the order the base's layout puts them, then its own
-inputs, outputs and locals. It calls an inherited method only when the
-method's block declares no fields, and `METHOD_CALL` then copies no field. A
-call of a method of a block that declares fields is not supported yet
-(P9999).
+inputs, outputs and locals. So the copy slots of the method's block are the
+first of the derived instance's, and `METHOD_CALL` copies the fields the
+method's block declares from the start of the derived instance, and back on
+return, leaving the fields the derived block declares as they were.
 
 **REQ-LOW-codegen-178** The bytecode backend emits a call of a method a block
-inherits from a block that declares no fields, and reports a call of a
-method of a block that declares fields as not supported yet (P9999).
+inherits, from a block that declares fields or from one that declares none,
+on an instance of the derived block.
 
 #### Calls through an interface
 

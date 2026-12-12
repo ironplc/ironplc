@@ -24,9 +24,7 @@ IEC 61131-3 Edition 3.
        inherited variable starts at the value its base type declares, a call
        resolves to a method declared anywhere up the ``EXTENDS`` chain, and a
        derived type that redeclares an inherited variable reports
-       :doc:`P4044 </reference/compiler/problems/P4044>`. A call of a method
-       inherited from a type that declares variables reports
-       :doc:`P9999 </reference/compiler/problems/P9999>` when compiled. On an
+       :doc:`P4044 </reference/compiler/problems/P4044>`. On an
        interface, parsed only. Enable with
        ``--allow-fb-inheritance``; see
        :doc:`/explanation/enabling-dialects-and-features`.

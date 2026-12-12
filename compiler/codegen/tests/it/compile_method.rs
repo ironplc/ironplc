@@ -159,24 +159,30 @@ fn run_when_method_has_string_output_then_stored() {
     assert_eq!(snapshot.read_as::<i32>("r"), 2);
 }
 
-/// A call of a method the receiver's block inherits from a block that
-/// declares a field is not supported yet (P9999, REQ-LOW-codegen-178).
+/// REQ-LOW-codegen-178: a method a block inherits from one that declares
+/// fields runs on an instance of the derived block, on the fields it
+/// inherits, and leaves the derived block's own field as it was. Its
+/// outputs are stored after the call.
 #[test]
-fn compile_when_inherited_method_called_then_not_implemented() {
-    let source = format!(
+fn run_when_method_inherited_from_base_with_fields_then_derived_instance_changes() {
+    let snapshot = compile_and_run_agreeing(&format!(
         "{BLOCK}
-         FUNCTION_BLOCK Derived EXTENDS Counter END_FUNCTION_BLOCK
-         PROGRAM main VAR d : Derived; END_VAR
-           d.Add(k := 1);
+         FUNCTION_BLOCK Derived EXTENDS Counter VAR own : DINT := 5; END_VAR
+           own := own + n;
+         END_FUNCTION_BLOCK
+         PROGRAM main
+           VAR d : Derived; r : DINT; high : DINT; done : BOOL; o : DINT; END_VAR
+           d.Add(k := 7);
+           d.Add(k := 2);
+           r := d.Get(scale := 2) + d.Split(k := 4, high => high, done => done);
+           d();
+           o := d.own;
          END_PROGRAM"
-    );
-    let options = options();
-    let (library, context) = parse(&source, &options);
-    let lowered = compile_analyzed(&library, &context, &options);
-    assert_eq!(
-        lowered.err().map(|diagnostic| diagnostic.code),
-        Some("P9999".to_string())
-    );
+    ));
+    assert_eq!(snapshot.read_as::<i32>("r"), 19);
+    assert_eq!(snapshot.read_as::<i32>("high"), 2);
+    assert_eq!(snapshot.read_as::<u8>("done"), 1);
+    assert_eq!(snapshot.read_as::<i32>("o"), 14);
 }
 
 /// A block with a method of a result and no fields, a block that extends it
