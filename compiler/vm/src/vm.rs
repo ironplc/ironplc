@@ -4,9 +4,9 @@ use ironplc_container::{
     InstanceId, TaskId, TaskType, VarIndex, STRING_HEADER_BYTES,
 };
 
+use crate::budget::InstructionBudget;
 use crate::buffers::VmBuffers;
 use crate::builtin;
-use crate::budget::InstructionBudget;
 use crate::clock::Clock;
 use crate::debug::PauseReason;
 use crate::debug_hook::{DebugHook, HookAction, NoopDebugHook};

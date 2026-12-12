@@ -340,7 +340,11 @@ fn bench_instruction_budget(c: &mut Criterion) {
     let mut group = c.benchmark_group("st_budget");
     let cases = [
         ("counter_loop", compile_st(programs::COUNTER_LOOP), 0usize),
-        ("diverse_opcodes", compile_st(programs::DIVERSE_OPCODES), 1usize),
+        (
+            "diverse_opcodes",
+            compile_st(programs::DIVERSE_OPCODES),
+            1usize,
+        ),
     ];
     for (name, container, limit_var) in &cases {
         for limit in [100, 10_000] {
@@ -355,7 +359,7 @@ fn bench_instruction_budget(c: &mut Criterion) {
                     |mut bufs| {
                         let mut vm = load_and_start(container, &mut bufs).unwrap();
                         vm.set_instruction_budget(Some(u64::MAX / 2));
-                        black_box(vm.run_round(0).unwrap());
+                        black_box(vm.run_round(0)).unwrap();
                     },
                     BatchSize::SmallInput,
                 );

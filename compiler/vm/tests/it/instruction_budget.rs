@@ -5,8 +5,8 @@ use crate::common::{
     freewheeling_task, load_and_start, program_instance, single_function_container,
     steel_thread_container, ManualClock, VmBuffers,
 };
-use ironplc_container::{opcode, Container, ContainerBuilder, FunctionId, InstanceId, TaskId};
 use ironplc_container::VarIndex;
+use ironplc_container::{opcode, Container, ContainerBuilder, FunctionId, InstanceId, TaskId};
 use ironplc_vm::error::Trap;
 use ironplc_vm::{BreakpointTable, DebuggerHook, PauseReason, RoundOutcome, Vm};
 use spec_test_macro::spec_test;
@@ -191,7 +191,10 @@ fn instruction_budget_when_loop_with_jumps_then_one_unit_per_instruction() {
 
     vm.run_round(0).unwrap();
 
-    assert_eq!(vm.instruction_budget(), Some(1000 - countdown_instructions(3)));
+    assert_eq!(
+        vm.instruction_budget(),
+        Some(1000 - countdown_instructions(3))
+    );
 }
 
 #[spec_test(REQ_IB_vm_010)]
@@ -307,7 +310,10 @@ fn set_instruction_budget_when_set_again_then_replaces_remainder() {
 
     vm.run_round(0).unwrap();
 
-    assert_eq!(vm.instruction_budget(), Some(50 - STEEL_THREAD_INSTRUCTIONS));
+    assert_eq!(
+        vm.instruction_budget(),
+        Some(50 - STEEL_THREAD_INSTRUCTIONS)
+    );
 }
 
 #[spec_test(REQ_IB_vm_031)]
