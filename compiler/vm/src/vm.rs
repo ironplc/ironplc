@@ -6,6 +6,7 @@ use ironplc_container::{
 
 use crate::buffers::VmBuffers;
 use crate::builtin;
+use crate::budget::InstructionBudget;
 use crate::clock::Clock;
 use crate::debug::PauseReason;
 use crate::debug_hook::{DebugHook, HookAction, NoopDebugHook};
@@ -119,6 +120,7 @@ impl Vm {
             program_instances: &mut bufs.programs,
             ready_buf: &mut bufs.ready,
             frames: &mut bufs.frames,
+            instruction_budget: InstructionBudget::default(),
             #[cfg(feature = "profiling")]
             profile: InstructionProfile::new(),
         })
@@ -196,6 +198,7 @@ pub struct VmReady<'a> {
     program_instances: &'a mut [ProgramInstanceState],
     ready_buf: &'a mut [usize],
     frames: &'a mut [Frame],
+    instruction_budget: InstructionBudget,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -208,6 +211,22 @@ impl<'a> VmReady<'a> {
     /// value means an init function leaked operand slots.
     pub fn operand_stack_depth(&self) -> usize {
         self.stack.len()
+    }
+
+    /// Sets how many more instructions the VM may execute, replacing what
+    /// remained; `None` turns the budget off. The init functions
+    /// [`start`](Self::start) runs spend from it, and what remains carries
+    /// into the running VM. When the budget reaches
+    /// zero, the next instruction traps with
+    /// [`Trap::InstructionBudgetExhausted`] instead of executing. See
+    /// `specs/design/vm-instruction-budget.md`.
+    pub fn set_instruction_budget(&mut self, remaining: Option<u64>) {
+        self.instruction_budget.set(remaining);
+    }
+
+    /// The instruction budget that remains, or `None` when it is off.
+    pub fn instruction_budget(&self) -> Option<u64> {
+        self.instruction_budget.remaining()
     }
 
     /// Starts the VM for scan execution.
@@ -236,7 +255,8 @@ impl<'a> VmReady<'a> {
                 instance_count: var_table_count,
             };
 
-            execute(
+            let mut budget = self.instruction_budget.counter();
+            let result = execute(
                 self.container,
                 &mut self.stack,
                 &mut self.variables,
@@ -247,10 +267,12 @@ impl<'a> VmReady<'a> {
                 &scope,
                 0, // init functions don't need real time
                 init_fn,
+                &mut budget,
                 #[cfg(feature = "profiling")]
                 &mut self.profile,
-            )
-            .map_err(|trap| FaultContext {
+            );
+            self.instruction_budget.settle(budget);
+            result.map_err(|trap| FaultContext {
                 trap,
                 task_id,
                 instance_id,
@@ -275,6 +297,7 @@ impl<'a> VmReady<'a> {
             phase: Phase::Ready,
             debug_frame_count: 0,
             debug_temp_alloc_next: 0,
+            instruction_budget: self.instruction_budget,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         })
@@ -306,6 +329,7 @@ impl<'a> VmReady<'a> {
             phase: Phase::Ready,
             debug_frame_count: 0,
             debug_temp_alloc_next: 0,
+            instruction_budget: self.instruction_budget,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -394,6 +418,7 @@ pub struct VmRunning<'a> {
     debug_frame_count: usize,
     /// Temp-buffer allocator bump position preserved across a debug pause.
     debug_temp_alloc_next: u16,
+    instruction_budget: InstructionBudget,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -669,6 +694,7 @@ impl<'a> VmRunning<'a> {
 
         let mut frame_count = frame_count;
         let mut temp_alloc_next = temp_alloc_next;
+        let mut budget = self.instruction_budget.counter();
         let outcome = execute_with_hook(
             self.container,
             &mut self.stack,
@@ -682,11 +708,15 @@ impl<'a> VmRunning<'a> {
             entry_function_id,
             &mut frame_count,
             &mut temp_alloc_next,
+            &mut budget,
             #[cfg(feature = "profiling")]
             &mut self.profile,
             hook,
-        )?;
-        Ok((outcome, frame_count, temp_alloc_next))
+        );
+        // Settle before propagating a trap, so a faulted VM reports what
+        // remained when it trapped.
+        self.instruction_budget.settle(budget);
+        Ok((outcome?, frame_count, temp_alloc_next))
     }
 
     /// Number of values currently on the operand stack.
@@ -802,6 +832,22 @@ impl<'a> VmRunning<'a> {
         self.stop_requested
     }
 
+    /// Sets how many more instructions the VM may execute, replacing what
+    /// remained; `None` turns the budget off. The budget is one
+    /// total that every later round, task and program instance spends from;
+    /// the VM never refills it. When the budget reaches
+    /// zero, the next instruction traps with
+    /// [`Trap::InstructionBudgetExhausted`] instead of executing. See
+    /// `specs/design/vm-instruction-budget.md`.
+    pub fn set_instruction_budget(&mut self, remaining: Option<u64>) {
+        self.instruction_budget.set(remaining);
+    }
+
+    /// The instruction budget that remains, or `None` when it is off.
+    pub fn instruction_budget(&self) -> Option<u64> {
+        self.instruction_budget.remaining()
+    }
+
     /// Returns a reference to the instruction profile.
     #[cfg(feature = "profiling")]
     pub fn profile(&self) -> &InstructionProfile {
@@ -814,6 +860,7 @@ impl<'a> VmRunning<'a> {
             variables: self.variables,
             data_region: self.data_region,
             scan_count: self.scan_count,
+            instruction_budget: self.instruction_budget,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -827,6 +874,7 @@ impl<'a> VmRunning<'a> {
             instance_id: ctx.instance_id,
             variables: self.variables,
             data_region: self.data_region,
+            instruction_budget: self.instruction_budget,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -901,6 +949,7 @@ pub struct VmStopped<'a> {
     variables: VariableTable<'a>,
     data_region: &'a [u8],
     scan_count: u64,
+    instruction_budget: InstructionBudget,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -937,6 +986,12 @@ impl<'a> VmStopped<'a> {
         self.scan_count
     }
 
+    /// The instruction budget that remained when the VM stopped, or `None`
+    /// when the host set none (see `specs/design/vm-instruction-budget.md`).
+    pub fn instruction_budget(&self) -> Option<u64> {
+        self.instruction_budget.remaining()
+    }
+
     /// Returns a reference to the instruction profile.
     #[cfg(feature = "profiling")]
     pub fn profile(&self) -> &InstructionProfile {
@@ -951,6 +1006,7 @@ pub struct VmFaulted<'a> {
     instance_id: InstanceId,
     variables: VariableTable<'a>,
     data_region: &'a [u8],
+    instruction_budget: InstructionBudget,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -969,6 +1025,12 @@ impl<'a> VmFaulted<'a> {
     /// Returns the program instance that was executing when the trap occurred.
     pub fn instance_id(&self) -> InstanceId {
         self.instance_id
+    }
+
+    /// The instruction budget that remained when the VM trapped, or `None`
+    /// when the host set none (see `specs/design/vm-instruction-budget.md`).
+    pub fn instruction_budget(&self) -> Option<u64> {
+        self.instruction_budget.remaining()
     }
 
     /// Reads a variable value as an i32.
@@ -1074,6 +1136,7 @@ fn execute(
     entry_scope: &VariableScope,
     uptime_us: u64,
     entry_function_id: FunctionId,
+    budget: &mut u64,
     #[cfg(feature = "profiling")] profile: &mut InstructionProfile,
 ) -> Result<(), Trap> {
     let mut hook = NoopDebugHook;
@@ -1095,6 +1158,7 @@ fn execute(
         entry_function_id,
         &mut frame_count,
         &mut temp_alloc_next,
+        budget,
         #[cfg(feature = "profiling")]
         profile,
         &mut hook,
@@ -1135,6 +1199,11 @@ pub enum ExecuteOutcome<P = PauseReason> {
 /// carries its own function id so `hook.before_instruction` can resolve
 /// `(function_id, pc)` pairs across nested frames.
 ///
+/// `budget` is the instruction budget for this run: each instruction spends
+/// one, and the run traps with [`Trap::InstructionBudgetExhausted`] instead of
+/// executing an instruction when it is zero. The caller stores what is left
+/// whether the run completes, pauses or traps.
+///
 /// It is generic over the hook type so that the noop hook monomorphizes
 /// to identical code as before; only callers that supply a real hook
 /// pay any runtime cost.
@@ -1152,6 +1221,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
     entry_function_id: FunctionId,
     frame_count: &mut usize,
     temp_alloc_next: &mut u16,
+    budget: &mut u64,
     #[cfg(feature = "profiling")] profile: &mut InstructionProfile,
     hook: &mut H,
 ) -> Result<ExecuteOutcome<H::Pause>, Trap> {
@@ -1238,6 +1308,15 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 return Ok(ExecuteOutcome::Paused(reason));
             }
         }
+        // Spend one unit of the instruction budget, or trap instead of
+        // executing when none is left. The check follows the hook so that a
+        // paused instruction is spent once, when it executes after the
+        // resume. An off budget arrives as `u64::MAX` (see
+        // `InstructionBudget::counter`), so this is the only branch either way.
+        if *budget == 0 {
+            return Err(Trap::InstructionBudgetExhausted);
+        }
+        *budget -= 1;
         pc += 1;
 
         #[cfg(feature = "profiling")]

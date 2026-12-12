@@ -16,6 +16,7 @@
 )]
 
 pub(crate) mod bcd;
+mod budget;
 mod buffers;
 pub(crate) mod builtin;
 mod clock;
