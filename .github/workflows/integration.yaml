@@ -13,6 +13,13 @@ on:
 permissions:
   contents: read
 
+# Temporary switch for when GitHub has no macOS runners to spare. Set the
+# repository variable SKIP_MACOS_CI to `true` (Settings > Secrets and variables
+# > Actions > Variables) and the macOS legs of these checks run as no-ops on
+# Ubuntu, still reporting success so the required status checks named after
+# them are met. Delete the variable (or set any other value) to run them again.
+# Releases (deployment.yaml) never read it: they always build and test on macOS.
+
 jobs:
   # Per-run approval gate. Every run pauses here until a reviewer of the
   # `pr-ci` environment clicks Approve, scoped to that exact commit.
@@ -37,6 +44,7 @@ jobs:
       source-revision: ""
       gh-release-tag: ""
       version: "0.0.0"
+      skip-macos: ${{ vars.SKIP_MACOS_CI == 'true' }}
 
   vscode-extension:
     name: Build Visual Studio Code Extension
@@ -101,3 +109,4 @@ jobs:
     with:
       compiler-version: ""
       from-build-artifacts: true
+      skip-macos: ${{ vars.SKIP_MACOS_CI == 'true' }}

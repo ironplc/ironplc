@@ -11,6 +11,11 @@ on:
         default: false
         type: boolean
         description: 'Install the tarball this run built (downloaded from the run''s build artifacts) instead of a published release. Requires the caller to depend on the job that uploads them, and that job to have packaged with version 0.0.0.'
+      skip-macos:
+        required: false
+        type: boolean
+        default: false
+        description: 'Run the macOS matrix legs as no-ops on an Ubuntu runner instead of on macOS. For temporary use while GitHub has no macOS runners available; the legs still report success so required status checks named after them are satisfied.'
 
 permissions:
   contents: read
@@ -29,15 +34,27 @@ jobs:
             artifact: ironplcc-x86_64-linux-musl.tar.gz
           - os: macos-latest
             artifact: ironplcc-aarch64-macos.tar.gz
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ inputs.skip-macos && startsWith(matrix.os, 'macos') && 'ubuntu-latest' || matrix.os }}
+    env:
+      MACOS_SKIPPED: ${{ inputs.skip-macos && startsWith(matrix.os, 'macos') }}
 
     steps:
+      # When macOS legs are switched off (see the skip-macos input), this leg
+      # runs on Ubuntu and every other step is skipped, so the job still reports
+      # under its usual name.
+      - name: macOS leg switched off
+        if: ${{ env.MACOS_SKIPPED == 'true' }}
+        run: |
+          echo "::warning::Skipped ${{ matrix.os }}: macOS legs are switched off by the SKIP_MACOS_CI repository variable."
+
       # Fetch input artifacts and code
       - name: Checkout HEAD
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Configure the execution environment
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        if: ${{ env.MACOS_SKIPPED != 'true' }}
         with:
           tool: just
 
@@ -46,13 +63,13 @@ jobs:
       # install.sh resolves them with its normal URL construction. The build
       # job packages pull requests as version 0.0.0.
       - name: Download this revision's tarball
-        if: ${{ inputs.from-build-artifacts }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (inputs.from-build-artifacts) }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ matrix.artifact }}
           path: local-release/v0.0.0
       - name: Download this revision's tarball checksum
-        if: ${{ inputs.from-build-artifacts }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (inputs.from-build-artifacts) }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ matrix.artifact }}.sha256
@@ -61,8 +78,8 @@ jobs:
       # Execute the install script and verify that the installed binaries are
       # functional. Both recipes re-run the installer to confirm idempotency.
       - name: Install script smoke test (this revision)
-        if: ${{ inputs.from-build-artifacts }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (inputs.from-build-artifacts) }}
         run: just install-script-smoke-local local-release 0.0.0
       - name: Install script smoke test (published release)
-        if: ${{ !inputs.from-build-artifacts }}
+        if: ${{ env.MACOS_SKIPPED != 'true' && (!inputs.from-build-artifacts) }}
         run: just install-script-smoke "${{ inputs.compiler-version }}"
