@@ -17,7 +17,7 @@ use crate::compile::{
     UserMethodInfo, VarTypeInfo, DEFAULT_VAR_TYPE_INFO, FIRST_USER_FB_TYPE_ID,
 };
 use crate::compile_call::standard_fb_layout;
-use crate::held_instances::HeldField;
+use crate::held_instances::{HeldField, RegionField};
 
 /// The function blocks an instance can be of.
 pub(super) struct Blocks<'a> {
@@ -81,13 +81,16 @@ impl<'a> Blocks<'a> {
 
     /// What a call of the user function block `block`, whose body is
     /// `function_id` and whose copy slots start at `var_offset`, needs, with
-    /// its methods `methods`, by their lowered POUs.
+    /// its methods `methods`, by their lowered POUs, and the fields
+    /// `region_fields` that hold a structure or an array in a run of their
+    /// own.
     pub(super) fn block_type(
         &self,
         block: PouId,
         function_id: FunctionId,
         var_offset: VarIndex,
         methods: HashMap<PouId, UserMethodInfo>,
+        region_fields: Vec<RegionField>,
     ) -> Option<UserFbTypeInfo> {
         let fields = self.fields(block)??;
         let types = self.lowering.types();
@@ -110,6 +113,7 @@ impl<'a> Blocks<'a> {
             var_offset: var_offset.raw(),
             field_types: fields.types,
             held_fields,
+            region_fields,
             methods,
         })
     }
