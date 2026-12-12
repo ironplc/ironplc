@@ -2,14 +2,25 @@
 
 use std::path::Path;
 
+/// The manifests that name a TwinCAT project: the two files a user
+/// actually opens.
+///
+/// `.tsproj` is deliberately absent. It is part of the resolution chain --
+/// a `.sln` reaches its `.plcproj` files through one -- but it is not an
+/// entry point, because nobody opens a solution by naming its system
+/// project.
+pub(crate) const TWINCAT_MANIFESTS: &[&str] = &["sln", "plcproj"];
+
 /// How a file of one [`FileType`] may be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Support {
     /// Read when named directly, or when found by enumerating a folder.
     Direct,
     /// Read only when a project manifest names it, such as a TwinCAT
-    /// `.plcproj`'s `<Compile Include>`; never on its own.
-    ThroughManifest,
+    /// `.plcproj`'s `<Compile Include>`; never on its own. Holds the
+    /// extensions of the manifests a user names to read the file: the
+    /// project's entry points.
+    ThroughManifest(&'static [&'static str]),
     /// Not read at all.
     Unsupported,
 }
@@ -51,7 +62,7 @@ impl FileType {
             FileType::StructuredText | FileType::Xml => Support::Direct,
             // TwinCAT builds a file only because a `.plcproj` names it
             // (ADR-0071).
-            FileType::TwinCat => Support::ThroughManifest,
+            FileType::TwinCat => Support::ThroughManifest(TWINCAT_MANIFESTS),
             FileType::Unknown => Support::Unsupported,
         }
     }
@@ -153,7 +164,10 @@ mod tests {
     fn support_when_each_file_type_then_how_it_is_read() {
         assert_eq!(FileType::StructuredText.support(), Support::Direct);
         assert_eq!(FileType::Xml.support(), Support::Direct);
-        assert_eq!(FileType::TwinCat.support(), Support::ThroughManifest);
+        assert_eq!(
+            FileType::TwinCat.support(),
+            Support::ThroughManifest(&["sln", "plcproj"])
+        );
         assert_eq!(FileType::Unknown.support(), Support::Unsupported);
     }
 

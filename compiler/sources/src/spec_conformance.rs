@@ -780,6 +780,10 @@ fn sources_spec_req_tpd_006_twincat_file_named_directly_is_reported() {
     assert!(project.files.is_empty());
     assert_eq!(project.errors.len(), 1);
     let error = &project.errors[0];
-    assert_eq!(error.code, Problem::TwinCatFileOutsideProject.code());
+    assert_eq!(error.code, Problem::FileOutsideProject.code());
     assert_eq!(error.primary.file_id, FileId::from_path(&file));
+    assert_eq!(
+        error.help,
+        ["Name the project's .sln or .plcproj, or the folder that holds it."]
+    );
 }

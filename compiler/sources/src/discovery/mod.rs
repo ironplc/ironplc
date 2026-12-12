@@ -39,7 +39,7 @@ use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
 use log::info;
 
-use crate::file_type::{FileType, Support};
+use crate::file_type::{FileType, Support, TWINCAT_MANIFESTS};
 use crate::libraries::LibraryReference;
 
 mod declared_path;
@@ -51,15 +51,6 @@ mod plcproj;
 mod sln;
 use plcproj::merge_plcproj_projects;
 use sln::{find_manifests, resolve_plcproj_via_sln};
-
-/// The manifests that name a TwinCAT project: the two files a user
-/// actually opens.
-///
-/// `.tsproj` is deliberately absent. It is part of the resolution chain --
-/// a `.sln` reaches its `.plcproj` files through one -- but it is not an
-/// entry point, because nobody opens a solution by naming its system
-/// project.
-const TWINCAT_MANIFESTS: &[&str] = &["sln", "plcproj"];
 
 /// The file a Beremiz project is named by.
 const BEREMIZ_MANIFEST: &str = "plc.xml";
@@ -334,17 +325,8 @@ fn detect_fallback(path: &Path) -> DiscoveredProject {
         found.retain(|path| FileType::from_path(path).support() == Support::Direct);
         found.sort();
         found
-    } else if FileType::from_path(path).support() == Support::ThroughManifest {
-        errors.push(
-            Diagnostic::problem(
-                Problem::TwinCatFileOutsideProject,
-                Label::file(
-                    FileId::from_path(path),
-                    "TwinCAT file named directly; it is read only through its project",
-                ),
-            )
-            .with_help("Name the project's .plcproj or .sln, or the folder that holds it."),
-        );
+    } else if let Support::ThroughManifest(manifests) = FileType::from_path(path).support() {
+        errors.push(outside_project(path, manifests));
         vec![]
     } else {
         vec![path.to_path_buf()]
@@ -364,6 +346,26 @@ fn detect_fallback(path: &Path) -> DiscoveredProject {
         projects: vec![],
         errors,
     }
+}
+
+/// The P6013 diagnostic for `path`, a file read only through one of
+/// `manifests`, named directly (`REQ-TPD-sources-006`).
+fn outside_project(path: &Path, manifests: &[&str]) -> Diagnostic {
+    let manifests = manifests
+        .iter()
+        .map(|extension| format!(".{extension}"))
+        .collect::<Vec<_>>()
+        .join(" or ");
+    Diagnostic::problem(
+        Problem::FileOutsideProject,
+        Label::file(
+            FileId::from_path(path),
+            format!("File named directly; it is read only through a {manifests} that lists it"),
+        ),
+    )
+    .with_help(format!(
+        "Name the project's {manifests}, or the folder that holds it."
+    ))
 }
 
 #[cfg(test)]

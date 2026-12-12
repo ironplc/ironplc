@@ -151,8 +151,10 @@ impl LspProject {
         let path = to_path_buf(uri);
         if let Ok(path) = path {
             let file_id = FileId::from_path(&path);
-            if FileType::from_path(&path).support() == Support::ThroughManifest
-                && self.wrapped.find(&file_id).is_none()
+            if matches!(
+                FileType::from_path(&path).support(),
+                Support::ThroughManifest(_)
+            ) && self.wrapped.find(&file_id).is_none()
             {
                 return;
             }

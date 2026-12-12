@@ -107,7 +107,7 @@ P6009,OutputPathConflictsWithInput,Output path conflicts with an input file
 P6010,LibraryManifestInvalid,Compatibility library manifest is malformed or missing a required field
 P6011,LibraryNotFound,Referenced compatibility library not found
 P6012,ProjectManifestUnresolvable,Project manifest does not resolve to a project
-P6013,TwinCatFileOutsideProject,TwinCAT file is read only through its project
+P6013,FileOutsideProject,File is read only through the project that lists it
 P8001,McpInputValidation,MCP tool input validation error
 P9001,UnsupportedStdLibType,Referenced type is valid but not implemented
 P9002,NoContent,Set of valid source files has no content
