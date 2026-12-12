@@ -54,6 +54,7 @@ mod emit;
 mod execution;
 mod held_instances;
 mod layout;
+mod method_calls;
 mod optimize;
 #[cfg(test)]
 mod read_only_vars_tests;

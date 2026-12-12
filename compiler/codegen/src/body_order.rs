@@ -10,14 +10,16 @@
 //! they are given. IEC 61131-3 forbids recursion, which analysis rejects
 //! (P4005), so the calls between bodies form no cycle; one that slipped
 //! through is reported by the call graph (`call_graph.rs`).
+//!
+//! A body is a POU's, or a copy of a method that a function block inherits,
+//! which runs for that block (REQ-LOW-codegen-222). A call on the instance
+//! the calling body runs on, of a method another block declares, calls the
+//! calling block's copy of it.
 
 use std::collections::HashMap;
 
 use ironplc_container::FunctionId;
-use ironplc_ir::lowered::{
-    Arg, Callee, Expr, ExprKind, Place, PouId, Program, Projection, Stmt, StmtKind, StrExpr,
-    StrExprKind,
-};
+use ironplc_ir::lowered::{PouId, PouKind, Program};
 use ironplc_ir::Diagnostic;
 
 use crate::compile::{CompileContext, CompiledFunction};
@@ -25,10 +27,19 @@ use crate::compile_fn::compile_user_function_block;
 use crate::compile_method::compile_user_method;
 use crate::layout::names::ScopeId;
 use crate::layout::{BlockLayout, MethodLayout};
+use crate::method_calls::method_calls;
+
+/// A body the backend compiles: the body of the POU `pou`, or, with
+/// `copy_for`, its copy for that function block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct BodyKey {
+    pub(crate) pou: PouId,
+    pub(crate) copy_for: Option<PouId>,
+}
 
 /// The compiled body of each user function block in `blocks`, and of each
-/// of their methods, each in the order `blocks` gives them. A body is
-/// compiled after each method it calls (`body_order.rs`).
+/// of their methods and copies, each in the order `blocks` gives them. A
+/// body is compiled after each method it calls.
 pub(crate) fn compile_blocks(
     program: &Program,
     blocks: Vec<BlockLayout>,
@@ -58,20 +69,20 @@ pub(crate) fn compile_blocks(
         });
         units.extend(methods.into_iter().map(Body::Method));
     }
-    let pous: Vec<PouId> = units
+    let keys: Vec<BodyKey> = units
         .iter()
         .map(|unit| {
-            let scope = match unit {
-                Body::Block { scope, .. } => *scope,
-                Body::Method(layout) => layout.scope,
+            let (scope, copy_for) = match unit {
+                Body::Block { scope, .. } => (*scope, None),
+                Body::Method(layout) => (layout.scope, layout.copy_for()),
             };
             match scope {
-                ScopeId::Pou(pou) => Ok(pou),
+                ScopeId::Pou(pou) => Ok(BodyKey { pou, copy_for }),
                 ScopeId::Global => Err(Diagnostic::internal_error()),
             }
         })
         .collect::<Result<_, _>>()?;
-    let order = crate::body_order::compile_order(program, &pous);
+    let order = compile_order(program, &keys);
     let mut units: Vec<Option<Body>> = units.into_iter().map(Some).collect();
     let mut compiled: Vec<Option<(bool, CompiledFunction)>> = units.iter().map(|_| None).collect();
     for index in order {
@@ -102,14 +113,14 @@ pub(crate) fn compile_blocks(
     Ok((compiled_fb_bodies, compiled_methods))
 }
 
-/// The positions in `bodies` of the POUs whose bodies the backend compiles,
-/// in the order it compiles them: each after every method of `bodies` it
-/// calls, and otherwise in the order of `bodies`.
-pub(crate) fn compile_order(lowering: &Program, bodies: &[PouId]) -> Vec<usize> {
-    let position: HashMap<PouId, usize> = bodies
+/// The positions in `bodies` of the bodies the backend compiles, in the
+/// order it compiles them: each after every body of `bodies` it calls, and
+/// otherwise in the order of `bodies`.
+pub(crate) fn compile_order(lowering: &Program, bodies: &[BodyKey]) -> Vec<usize> {
+    let position: HashMap<BodyKey, usize> = bodies
         .iter()
         .enumerate()
-        .map(|(index, pou)| (*pou, index))
+        .map(|(index, key)| (*key, index))
         .collect();
     let mut order = Vec::with_capacity(bodies.len());
     let mut visited = vec![false; bodies.len()];
@@ -119,12 +130,12 @@ pub(crate) fn compile_order(lowering: &Program, bodies: &[PouId]) -> Vec<usize> 
     order
 }
 
-/// Puts the body at `index` in `order` after each method of `bodies` it
+/// Puts the body at `index` in `order` after each body of `bodies` it
 /// calls, unless it is already visited.
 fn visit(
     lowering: &Program,
-    bodies: &[PouId],
-    position: &HashMap<PouId, usize>,
+    bodies: &[BodyKey],
+    position: &HashMap<BodyKey, usize>,
     index: usize,
     visited: &mut [bool],
     order: &mut Vec<usize>,
@@ -133,7 +144,7 @@ fn visit(
         return;
     }
     visited[index] = true;
-    for callee in methods_called(lowering, bodies[index]) {
+    for callee in bodies_called(lowering, bodies[index]) {
         if let Some(callee) = position.get(&callee) {
             visit(lowering, bodies, position, *callee, visited, order);
         }
@@ -141,308 +152,163 @@ fn visit(
     order.push(index);
 }
 
-/// The methods the body of `pou`, its prologue included, calls, in the
-/// order its statements call them.
-pub(crate) fn methods_called(lowering: &Program, pou: PouId) -> Vec<PouId> {
-    let mut called = Calls::default();
-    for stmts in [lowering.prologue(pou), lowering.statements(pou)]
+/// The bodies the body `key` calls: for a call on the instance it runs on of
+/// a method another block declares, the calling block's copy of the method;
+/// for any other call, the method's own body.
+pub(crate) fn bodies_called(lowering: &Program, key: BodyKey) -> Vec<BodyKey> {
+    let calling_block = key.copy_for.or_else(|| block_of(lowering, key.pou));
+    method_calls(lowering, key.pou)
         .into_iter()
-        .flatten()
-    {
-        called.stmts(stmts);
-    }
-    called
-        .pous
-        .into_iter()
-        .filter(|pou| lowering.pous().method_of(*pou).is_some())
+        .map(|call| {
+            let declaring = lowering.pous().method_of(call.method);
+            let copy_for = if call.on_own_instance && declaring != calling_block {
+                calling_block
+            } else {
+                None
+            };
+            BodyKey {
+                pou: call.method,
+                copy_for,
+            }
+        })
         .collect()
 }
 
-/// The POUs called by what is walked, each once, in the order they are
-/// first called.
-#[derive(Default)]
-struct Calls {
-    pous: Vec<PouId>,
-}
-
-impl Calls {
-    fn call(&mut self, pou: PouId) {
-        if !self.pous.contains(&pou) {
-            self.pous.push(pou);
-        }
-    }
-
-    fn stmts(&mut self, stmts: &[Stmt]) {
-        for stmt in stmts {
-            self.stmt(stmt);
-        }
-    }
-
-    fn stmt(&mut self, stmt: &Stmt) {
-        match stmt.kind() {
-            StmtKind::Assign { place, value } | StmtKind::AssignBits { place, value, .. } => {
-                self.place(place);
-                self.expr(value);
-            }
-            StmtKind::AssignStr { place, value } => {
-                self.place(place);
-                self.str_expr(value);
-            }
-            StmtKind::Copy { dst, src } => {
-                self.place(dst);
-                self.place(src);
-            }
-            StmtKind::FbCall { instance, .. } => self.place(instance),
-            StmtKind::Call { callee, args } => self.callee(callee, args),
-            StmtKind::If {
-                cond,
-                then,
-                otherwise,
-            } => {
-                self.expr(cond);
-                self.stmts(then);
-                self.stmts(otherwise);
-            }
-            StmtKind::Case {
-                selector,
-                arms,
-                otherwise,
-            } => {
-                self.expr(selector);
-                for arm in arms {
-                    self.stmts(arm.body());
-                }
-                self.stmts(otherwise);
-            }
-            StmtKind::For {
-                control,
-                from,
-                to,
-                body,
-                ..
-            } => {
-                self.place(control);
-                self.expr(from);
-                self.expr(to);
-                self.stmts(body);
-            }
-            StmtKind::Loop {
-                body, continuing, ..
-            } => {
-                self.stmts(body);
-                self.stmts(continuing);
-            }
-            StmtKind::Exit(_) | StmtKind::Continue(_) | StmtKind::Return => {}
-        }
-    }
-
-    fn callee(&mut self, callee: &Callee, args: &[Arg]) {
-        if let Callee::User(pou) = callee {
-            self.call(*pou);
-        }
-        self.args(args);
-    }
-
-    fn args(&mut self, args: &[Arg]) {
-        for arg in args {
-            match arg {
-                Arg::Value(expr) => self.expr(expr),
-                Arg::Str(expr) => self.str_expr(expr),
-                Arg::Ref(place) | Arg::Copy(place) => self.place(place),
-            }
-        }
-    }
-
-    fn expr(&mut self, expr: &Expr) {
-        match expr.kind() {
-            ExprKind::Const(_) | ExprKind::Null => {}
-            ExprKind::Read(place) | ExprKind::RefTo(place) => self.place(place),
-            ExprKind::Convert(value)
-            | ExprKind::ConvertChecked(value)
-            | ExprKind::Truncate { value, .. }
-            | ExprKind::Unary { value, .. } => self.expr(value),
-            ExprKind::Binary { lhs, rhs, .. }
-            | ExprKind::Compare { lhs, rhs, .. }
-            | ExprKind::ShortCircuit { lhs, rhs, .. } => {
-                self.expr(lhs);
-                self.expr(rhs);
-            }
-            ExprKind::Call { callee, args } => self.callee(callee, args),
-            ExprKind::InPlaceCall(call) => {
-                self.call(call.pou());
-                self.args(call.args());
-                self.stmts(call.stores());
-            }
-            ExprKind::Store { place, value } => {
-                self.place(place);
-                self.expr(value);
-            }
-        }
-    }
-
-    fn str_expr(&mut self, expr: &StrExpr) {
-        match expr.kind() {
-            StrExprKind::Literal(_) => {}
-            StrExprKind::Read(place) => self.place(place),
-            StrExprKind::Call { args, .. } => self.args(args),
-            StrExprKind::InPlaceCall { call, .. } => {
-                self.call(call.pou());
-                self.args(call.args());
-                self.stmts(call.stores());
-            }
-        }
-    }
-
-    /// The calls in the subscripts of `place`.
-    fn place(&mut self, place: &Place) {
-        for projection in place.path() {
-            if let Projection::Index(index) = projection {
-                for subscript in index.subscripts() {
-                    self.expr(subscript);
-                }
-            }
-        }
+/// The function block whose instance the body of `pou` runs on: the block's
+/// own, or a method's block; `None` for any other POU.
+pub(crate) fn block_of(lowering: &Program, pou: PouId) -> Option<PouId> {
+    match lowering.parts(pou)?.kind {
+        PouKind::FunctionBlock => Some(pou),
+        PouKind::Method => lowering.pous().method_of(pou),
+        PouKind::Program | PouKind::Function => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use ironplc_analyzer::CleanAnalysis;
-    use ironplc_ir::lowered::{PouId, Program};
+    use super::{block_of, bodies_called, compile_order, BodyKey};
+    use crate::test_support::{lowered, pou_named};
 
-    use super::{compile_order, methods_called};
-
-    /// The lowered program of `source`, with fully enabled function block
-    /// inheritance.
-    fn lowered(source: &str) -> Program {
-        let options = ironplc_parser::options::CompilerOptions {
-            allow_fb_inheritance: true,
-            ..Default::default()
-        };
-        let library =
-            ironplc_parser::parse_program(source, &ironplc_ir::FileId::default(), &options)
-                .unwrap();
-        let (library, context) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
-        let analysis = CleanAnalysis::new(&library, &context).unwrap();
-        ironplc_lowering::lower(&analysis).unwrap()
-    }
-
-    /// The POU named `name`.
-    fn pou(program: &Program, name: &str) -> PouId {
-        program
-            .pous()
-            .ids()
-            .find(|pou| {
-                program
-                    .pous()
-                    .name(*pou)
-                    .is_some_and(|n| n.to_string().eq_ignore_ascii_case(name))
-            })
-            .unwrap()
-    }
-
-    const CALLS: &str = "
-FUNCTION_BLOCK Counter
+    const INHERITED: &str = "
+FUNCTION_BLOCK Base
   VAR n : DINT; END_VAR
-  METHOD Add
-    VAR_INPUT k : DINT; END_VAR
-    n := n + k;
-  END_METHOD
-  METHOD Get : DINT
-    Get := n;
+  METHOD Inc n := n + 1; END_METHOD
+  METHOD Twice
+    THIS^.Inc();
+    THIS^.Inc();
   END_METHOD
 END_FUNCTION_BLOCK
+FUNCTION_BLOCK Derived EXTENDS Base
+  METHOD Run
+    THIS^.Twice();
+  END_METHOD
+  THIS^.Run();
+END_FUNCTION_BLOCK
 PROGRAM main
-  VAR c : Counter; values : ARRAY[0..3] OF DINT; r : DINT; END_VAR
-  IF r > 0 THEN
-    values[c.Get()] := 1;
-  END_IF;
-  c.Add(k := 2);
-  c.Add(k := 3);
+  VAR d : Derived; END_VAR
+  d();
+  d.Twice();
 END_PROGRAM
 ";
 
-    #[test]
-    fn methods_called_when_body_calls_methods_then_each_once_in_call_order() {
-        let program = lowered(CALLS);
-
-        let called = methods_called(&program, pou(&program, "main"));
-
-        assert_eq!(vec![pou(&program, "Get"), pou(&program, "Add")], called);
+    fn own(pou: ironplc_ir::lowered::PouId) -> BodyKey {
+        BodyKey {
+            pou,
+            copy_for: None,
+        }
     }
 
     #[test]
-    fn methods_called_when_calls_nested_in_each_statement_then_each_found() {
-        let program = lowered(
-            "
-FUNCTION_BLOCK B
-  METHOD M1 : DINT M1 := 1; END_METHOD
-  METHOD M2 : DINT M2 := 2; END_METHOD
-  METHOD M3 : DINT M3 := 3; END_METHOD
-  METHOD M4 : DINT M4 := 4; END_METHOD
-  METHOD M5 : BOOL M5 := TRUE; END_METHOD
-  METHOD M6 : DINT VAR_OUTPUT q : DINT; END_VAR q := 1; M6 := 6; END_METHOD
-  METHOD M7 : BOOL M7 := FALSE; END_METHOD
-  METHOD M8 : DINT M8 := 8; END_METHOD
-END_FUNCTION_BLOCK
-PROGRAM main
-  VAR b : B; i : DINT; w : WORD; s : STRING; q : DINT; x : BOOL; END_VAR
-  FOR i := b.M1() TO b.M2() DO
-    CASE b.M3() OF
-      1: w.0 := b.M5();
-    ELSE
-      i := b.M6(q => q);
-    END_CASE;
-  END_FOR;
-  WHILE b.M7() DO
-    x := NOT x;
-  END_WHILE;
-  s := INT_TO_STRING(DINT_TO_INT(b.M4()));
-  IF x THEN
-    i := b.M8();
-  END_IF;
-END_PROGRAM
-",
+    fn bodies_called_when_call_on_own_instance_of_inherited_method_then_calling_blocks_copy() {
+        let program = lowered(INHERITED);
+        let derived = pou_named(&program, "Derived");
+
+        let called = bodies_called(&program, own(pou_named(&program, "Run")));
+
+        assert_eq!(
+            vec![BodyKey {
+                pou: pou_named(&program, "Twice"),
+                copy_for: Some(derived),
+            }],
+            called
         );
-
-        let called = methods_called(&program, pou(&program, "main"));
-
-        let names: Vec<String> = called
-            .iter()
-            .map(|method| program.pous().name(*method).unwrap().to_string())
-            .collect();
-        assert_eq!(vec!["M1", "M2", "M3", "M5", "M6", "M7", "M4", "M8"], names);
     }
 
     #[test]
-    fn methods_called_when_body_calls_no_method_then_empty() {
-        let program = lowered(CALLS);
+    fn bodies_called_when_copy_calls_sibling_on_own_instance_then_same_blocks_copy() {
+        let program = lowered(INHERITED);
+        let derived = pou_named(&program, "Derived");
+        let copy = BodyKey {
+            pou: pou_named(&program, "Twice"),
+            copy_for: Some(derived),
+        };
 
-        assert!(methods_called(&program, pou(&program, "Add")).is_empty());
+        let called = bodies_called(&program, copy);
+
+        assert_eq!(
+            vec![BodyKey {
+                pou: pou_named(&program, "Inc"),
+                copy_for: Some(derived),
+            }],
+            called
+        );
     }
 
     #[test]
-    fn compile_order_when_body_calls_later_method_then_method_first() {
-        let program = lowered(CALLS);
+    fn bodies_called_when_call_on_own_instance_of_own_method_then_method() {
+        let program = lowered(INHERITED);
+
+        let called = bodies_called(&program, own(pou_named(&program, "Derived")));
+
+        assert_eq!(vec![own(pou_named(&program, "Run"))], called);
+    }
+
+    #[test]
+    fn bodies_called_when_call_on_other_instance_then_method() {
+        let program = lowered(INHERITED);
+
+        let called = bodies_called(&program, own(pou_named(&program, "main")));
+
+        assert_eq!(vec![own(pou_named(&program, "Twice"))], called);
+    }
+
+    #[test]
+    fn compile_order_when_bodies_call_later_ones_then_callees_first() {
+        let program = lowered(INHERITED);
+        let derived = pou_named(&program, "Derived");
+        let copy = |name| BodyKey {
+            pou: pou_named(&program, name),
+            copy_for: Some(derived),
+        };
         let bodies = [
-            pou(&program, "main"),
-            pou(&program, "Counter"),
-            pou(&program, "Add"),
-            pou(&program, "Get"),
+            own(derived),
+            own(pou_named(&program, "Run")),
+            copy("Twice"),
+            copy("Inc"),
         ];
 
-        assert_eq!(vec![3, 2, 0, 1], compile_order(&program, &bodies));
+        assert_eq!(vec![3, 2, 1, 0], compile_order(&program, &bodies));
     }
 
     #[test]
     fn compile_order_when_no_body_calls_another_then_given_order() {
-        let program = lowered(CALLS);
+        let program = lowered(INHERITED);
         let bodies = [
-            pou(&program, "Counter"),
-            pou(&program, "Add"),
-            pou(&program, "Get"),
+            own(pou_named(&program, "Inc")),
+            own(pou_named(&program, "Base")),
         ];
 
-        assert_eq!(vec![0, 1, 2], compile_order(&program, &bodies));
+        assert_eq!(vec![0, 1], compile_order(&program, &bodies));
+    }
+
+    #[test]
+    fn block_of_when_method_then_its_block_and_program_then_none() {
+        let program = lowered(INHERITED);
+
+        assert_eq!(
+            Some(pou_named(&program, "Base")),
+            block_of(&program, pou_named(&program, "Inc"))
+        );
+        assert_eq!(None, block_of(&program, pou_named(&program, "main")));
     }
 }

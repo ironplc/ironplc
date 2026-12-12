@@ -112,7 +112,7 @@ pub(crate) struct Layout {
     /// How many slots the variable table holds.
     pub(super) slot_end: VarIndex,
     /// Whether every slot fits the variable table.
-    counter: Counter,
+    pub(super) counter: Counter,
     /// How many slots the globals and the program count so far.
     counted: usize,
 }
@@ -404,8 +404,29 @@ impl Layout {
                     return_var_index,
                     return_op_type,
                     has_return_value,
+                    copy: None,
                 });
                 methods.insert(method, info);
+            }
+            // The copies of the methods the block inherits that its bodies
+            // call on the instance they run on (REQ-LOW-codegen-222).
+            for (copy_id, method) in pous.copies(block) {
+                let copy =
+                    layout.copy(&mut storage.region, lowering, block, copy_id, method, next)?;
+                if let Some((copy, info, after)) = copy {
+                    body.methods.push(copy);
+                    methods.insert(method, info);
+                    next = after;
+                }
+            }
+            // The body's frame, and each method's and copy's, spans the
+            // block's copy slots and every method's and copy's slots, so a
+            // body reads the outputs of a method it calls on the instance it
+            // runs on (REQ-LOW-codegen-222).
+            let span = next.raw() - field_var_off.raw();
+            body.num_locals = span;
+            for method in &mut body.methods {
+                method.num_locals = span;
             }
             layout.blocks.push(body);
             let info = storage
@@ -738,21 +759,21 @@ impl Layout {
 /// The type a result held at `held` is loaded at: a string or a structure
 /// result lives in the data region, and its slot holds a data offset at the
 /// default type.
-fn loaded_at(held: Option<VarTypeInfo>) -> OpType {
+pub(super) fn loaded_at(held: Option<VarTypeInfo>) -> OpType {
     held.map(|info| (info.op_width, info.signedness))
         .unwrap_or(DEFAULT_OP_TYPE)
 }
 
 /// The type the slot of the variable `var` of a function or method is
 /// operated at: that of what it [holds](held).
-fn held_type(lowering: &Program, var: VarId) -> Option<VarTypeInfo> {
+pub(super) fn held_type(lowering: &Program, var: VarId) -> Option<VarTypeInfo> {
     slot_type(lowering.types(), held(lowering, var)?)
 }
 
 /// The type of what the variable `var` of a function or method holds: for
 /// a `VAR_IN_OUT`, a `VAR_OUTPUT` or a result parameter, which lowering
 /// makes a reference to the caller's place, the type of what it refers to.
-fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
+pub(super) fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
     let types = lowering.types();
     let ty = lowering.variables().get(var)?.ty();
     Some(match types.reference(ty) {

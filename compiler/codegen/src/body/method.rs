@@ -12,6 +12,16 @@
 //! finds the method in its layout by the names of its block and itself. A method a block inherits is
 //! the method of the block that declares it.
 //!
+//! A call through `THIS^` or `SUPER^` passes the instance the calling body,
+//! a function block's or a method's, runs on (REQ-LOW-lowering-221). That
+//! instance's fields are in the copy slots of the calling block while the
+//! body runs, and the instance in the data region does not hold them until
+//! the body returns. So `METHOD_CALL` copies no field, and the method runs
+//! on the copy slots the calling body reads and writes: a method of the
+//! calling block, or the block's copy of a method it inherits
+//! (`layout/copies.rs`, REQ-LOW-codegen-222). The calling block is the
+//! block of the body being compiled, or the one a copy runs for.
+//!
 //! `METHOD_CALL` names how many fields it copies by a byte. The layout
 //! reports a block with more fields than that as P9997 (REQ-LOW-codegen-191),
 //! so every block a call reaches fits.
@@ -20,20 +30,31 @@ use std::collections::HashMap;
 
 use ironplc_container::{FunctionId, VarIndex};
 use ironplc_ir::lowered::Program;
-use ironplc_ir::lowered::{Arg, PouId, VarId};
+use ironplc_ir::lowered::{Arg, Place as LoweredPlace, PouId, Projection, VarId};
 use ironplc_ir::Diagnostic;
 use ironplc_ir::SourceSpan;
 
 use super::call_args::{emit_passed, passes};
+use super::current_pou;
 use super::place::variable_name;
-use crate::compile::{CompileContext, ParamPassing, StringVarInfo};
+use crate::body_order::block_of;
+use crate::compile::{CompileContext, ParamPassing, StringVarInfo, UserFbTypeInfo};
 use crate::emit::Emitter;
+
+/// The receiver of a method's call, as this backend's layout knows it.
+enum Receiver {
+    /// An instance the layout keeps as a variable, in this slot, whose
+    /// fields `METHOD_CALL` copies in and out.
+    Instance(VarIndex),
+    /// The instance the calling body runs on, whose fields are in the copy
+    /// slots of the calling block.
+    Body,
+}
 
 /// A call of a method, as this backend's layout knows it: the receiver's
 /// instance, and the method.
 pub(super) struct MethodSite {
-    /// The slot of the receiver's instance.
-    instance: VarIndex,
+    receiver: Receiver,
     function_id: FunctionId,
     /// Where the method's block's fields start, and how many there are.
     field_var_off: VarIndex,
@@ -73,22 +94,34 @@ pub(super) fn method_site(
     pou: PouId,
     args: &[Arg],
 ) -> Option<MethodSite> {
-    let block = ctx.user_fb_type(lowering.pous().method_of(pou)?)?;
-    let method = block.methods.get(&pou)?;
     let Some(Arg::Ref(receiver)) = args.first() else {
         return None;
     };
-    let instance = ctx.fb_instance(&variable_name(lowering, ctx, receiver)?)?;
-    // The lowered call may pass an instance of a block that extends the
-    // method's (REQ-LOW-ir-176). Its copy slots begin with those of the
-    // method's block, in that block's order, so `METHOD_CALL` copies the
-    // fields the method's block declares from the start of the instance
-    // (REQ-LOW-codegen-178).
+    let (receiver, block, num_fields) = match calling_block(lowering, ctx, receiver) {
+        // The instance the calling body runs on: the calling block's method
+        // or copy runs on its copy slots.
+        Some(calling) => (Receiver::Body, calling, 0),
+        // The lowered call may pass an instance of a block that extends the
+        // method's (REQ-LOW-ir-176). Its copy slots begin with those of the
+        // method's block, in that block's order, so `METHOD_CALL` copies the
+        // fields the method's block declares from the start of the instance
+        // (REQ-LOW-codegen-178).
+        None => {
+            let block = ctx.user_fb_type(lowering.pous().method_of(pou)?)?;
+            let instance = ctx.fb_instance(&variable_name(lowering, ctx, receiver)?)?;
+            (
+                Receiver::Instance(instance.var_index),
+                block,
+                block.num_fields,
+            )
+        }
+    };
+    let method = block.methods.get(&pou)?;
     Some(MethodSite {
-        instance: instance.var_index,
+        receiver,
         function_id: method.function_id,
         field_var_off: VarIndex::new(block.var_offset),
-        num_fields: u8::try_from(block.num_fields).ok()?,
+        num_fields: u8::try_from(num_fields).ok()?,
         param_var_off: VarIndex::new(method.param_var_off),
         num_params: method.num_params,
         has_return_value: method.has_return_value,
@@ -109,7 +142,15 @@ pub(super) fn emit_method_call<'s>(
     inputs: impl IntoIterator<Item = &'s Arg>,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    emitter.emit_fb_load_instance(site.instance);
+    match site.receiver {
+        Receiver::Instance(instance) => emitter.emit_fb_load_instance(instance),
+        // `METHOD_CALL` copies no field of the caller's instance, so what
+        // stands for the instance is never read.
+        Receiver::Body => {
+            let zero = ctx.add_i32_constant(0);
+            emitter.emit_load_const_i32(zero);
+        }
+    }
     emit_passed(emitter, ctx, lowering, &site.params, inputs, span)?;
     ctx.record_call_edge(site.function_id);
     let stack_depth = ctx.function_stack_depth(site.function_id, span)?;
@@ -123,4 +164,26 @@ pub(super) fn emit_method_call<'s>(
         stack_depth,
     );
     Ok(())
+}
+
+/// The block whose copy slots hold the fields of `receiver` while the body
+/// being compiled runs: the block the body, or the copy being compiled, runs
+/// for, when `receiver` is the instance the body runs on (`this^`); `None`
+/// for any other receiver.
+fn calling_block<'c>(
+    lowering: &Program,
+    ctx: &'c CompileContext,
+    receiver: &LoweredPlace,
+) -> Option<&'c UserFbTypeInfo> {
+    let pou = current_pou(ctx)?;
+    let parts = lowering.parts(pou)?;
+    let whole_instance = matches!(receiver.path(), [Projection::Deref]);
+    if parts.instance != Some(receiver.root()) || !whole_instance {
+        return None;
+    }
+    let block = match &ctx.copy {
+        Some(copy) => copy.block,
+        None => block_of(lowering, pou)?,
+    };
+    ctx.user_fb_type(block)
 }

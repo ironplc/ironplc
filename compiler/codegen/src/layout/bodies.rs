@@ -2,10 +2,14 @@
 //! which their bodies are compiled against: the layout built from the
 //! lowered declarations gives one for each body ([`super::declarations`]).
 
+use std::collections::HashMap;
+
 use ironplc_container::{FunctionId, VarIndex};
+use ironplc_ir::lowered::PouId;
 
 use super::names::ScopeId;
-use crate::compile::{OpType, StringReturnInfo};
+use crate::access::Stored;
+use crate::compile::{OpType, StringReturnInfo, StringVarInfo};
 
 /// Where a user function's variables are, which its body is compiled
 /// against.
@@ -65,4 +69,36 @@ pub(crate) struct MethodLayout {
     pub(crate) return_op_type: OpType,
     /// Whether the method declares a return type.
     pub(crate) has_return_value: bool,
+    /// For a copy of a method a function block inherits, the block it runs
+    /// for and where its variables are; `None` for a block's own method.
+    pub(crate) copy: Option<MethodCopy>,
+}
+
+impl MethodLayout {
+    /// The block a copy of an inherited method runs for; `None` for a
+    /// block's own method.
+    pub(crate) fn copy_for(&self) -> Option<PouId> {
+        self.copy.as_ref().map(|copy| copy.block)
+    }
+}
+
+/// A copy of a method that the function block `block` inherits, compiled
+/// from the method's lowered body against the block's slots
+/// (REQ-LOW-codegen-222).
+pub(crate) struct MethodCopy {
+    /// The block the copy runs for, whose instance it runs on.
+    pub(crate) block: PouId,
+    /// Where the copy keeps what the method's body names, in place of
+    /// where the method keeps it.
+    pub(crate) relocation: Relocation,
+}
+
+/// Where a copy of an inherited method keeps what the method's body names:
+/// the slot of each of its variables, and of each field of the method's
+/// block, which is the block's copy slot of that field, and the run of the
+/// data region of each of its strings.
+#[derive(Default)]
+pub(crate) struct Relocation {
+    pub(crate) slots: HashMap<Stored, VarIndex>,
+    pub(crate) strings: HashMap<Stored, StringVarInfo>,
 }
