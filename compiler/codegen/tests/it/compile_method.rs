@@ -91,27 +91,25 @@ fn run_when_method_called_in_loop_and_branch_then_each_call() {
     assert_eq!(snapshot.read_as::<i32>("total"), 100);
 }
 
-/// A call of a method of an instance declared inside a function block is not
-/// supported yet.
+/// REQ-LOW-codegen-221: a call of a method of an instance declared inside a
+/// function block runs on that instance, which keeps its count from one
+/// call of the block to the next.
 #[test]
-fn compile_when_instance_declared_in_block_then_not_implemented() {
-    let source = format!(
+fn run_when_instance_declared_in_block_then_method_runs_on_it() {
+    let snapshot = compile_and_run(&format!(
         "{BLOCK}
          FUNCTION_BLOCK Outer
            VAR inner : Counter; END_VAR
+           VAR_OUTPUT total : DINT; END_VAR
            inner.Add(k := 1);
+           total := inner.Get(scale := 10);
          END_FUNCTION_BLOCK
-         PROGRAM main VAR o : Outer; END_VAR
+         PROGRAM main VAR o : Outer; total : DINT; END_VAR
            o();
+           o(total => total);
          END_PROGRAM"
-    );
-    let options = options();
-    let (library, context) = parse(&source, &options);
-    let compiled = compile_analyzed(&library, &context, &options);
-    assert_eq!(
-        compiled.err().map(|diagnostic| diagnostic.code),
-        Some("P9999".to_string())
-    );
+    ));
+    assert_eq!(snapshot.read_as::<i32>("total"), 20);
 }
 
 /// A call of a method lowers and compiles: the instance pushed, each input,
