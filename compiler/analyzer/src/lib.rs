@@ -142,6 +142,7 @@ mod xform_resolve_expr_types;
 pub mod xform_resolve_initial_values;
 mod xform_resolve_late_bound_expr_kind;
 mod xform_resolve_late_bound_type_initializer;
+mod xform_resolve_self_method_calls;
 mod xform_resolve_symbol_and_function_environment;
 mod xform_resolve_type_decl_environment;
 mod xform_toposort_declarations;

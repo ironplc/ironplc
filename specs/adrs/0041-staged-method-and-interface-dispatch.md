@@ -7,6 +7,7 @@ amended: 2026-10-12 (Implementation Status said THIS^ and SUPER^ calls shipped; 
 amended: 2026-10-16 (Implementation Status said PROPERTY does not parse; it parses and is analyzed, and its use is rejected as not implemented)
 amended: 2026-12-06 (Implementation Status said `sources/src/xml` had a `<Method>` handler; it read no member, and the TwinCAT reader is the one that reads `<Method>` and `<Property>`)
 amended: 2026-12-12 (Implementation Status: method calls through THIS^ and SUPER^ are compiled; a THIS^ call of a method a derived block overrides is rejected as needing Phase 2)
+amended: 2026-12-12 (Implementation Status: a function block's call of its own method by its bare name is compiled as a call through THIS^)
 
 ## Context and Problem Statement
 
@@ -178,12 +179,13 @@ What did not:
   from a POU's `<Method>` and `<Property>` elements, and the PLCopen XML
   reader (`sources/src/xml`) from the method and property blocks CODESYS
   writes in a POU's `<addData>`.
-* **Calls of the enclosing POU's own method by its bare name**
-  (`Reset();` inside the function block or program that declares `Reset`),
-  which resolve to the executing instance as `THIS^` does.
-  `rule_function_call_declared` reports one as not implemented (P9999). A
-  `PROGRAM` declares methods and properties under `--allow-program-methods`,
-  and since its methods are reached only this way, none of them runs yet.
+* **A program's calls of its own method by its bare name** (`Reset();`
+  inside the program that declares `Reset`). `rule_function_call_declared`
+  reports one as not implemented (P9999). A `PROGRAM` declares methods and
+  properties under `--allow-program-methods`, and since its methods are
+  reached only this way, none of them runs yet. A function block's are
+  compiled: `xform_resolve_self_method_calls` writes one as the call through
+  `THIS^` it is (REQ-CB-analyzer-069).
 * The Verification section below is therefore evidence for the method and
   dispatch-cost claims only; it never covered properties.
 
