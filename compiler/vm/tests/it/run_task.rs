@@ -579,3 +579,21 @@ fn run_round_when_event_task_then_never_runs_it() {
     assert_eq!(counters(&vm), [3, 0, 0]);
     assert_eq!(vm.task_status(EVENT).unwrap().scan_count, 0);
 }
+
+#[test]
+fn run_task_error_when_displayed_then_names_the_cause() {
+    assert_eq!(
+        RunTaskError::NoSuchTask(3).to_string(),
+        "no task at index 3"
+    );
+    assert_eq!(
+        RunTaskError::Paused.to_string(),
+        "a debug round is paused mid-scan"
+    );
+    let fault = RunTaskError::Fault(FaultContext {
+        trap: Trap::WatchdogTimeout(TaskId::new(4)),
+        task_id: TaskId::new(4),
+        instance_id: InstanceId::new(6),
+    });
+    assert!(fault.to_string().starts_with("task 4 instance 6 trapped: "));
+}
