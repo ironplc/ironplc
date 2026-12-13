@@ -196,6 +196,28 @@ END_PROGRAM
     );
 }
 
+/// The trimmed source line at which each diagnostic of lowering `source`
+/// whole starts, sorted; each is P9999, a construct not lowered yet.
+fn unsupported(source: &str) -> Vec<String> {
+    let diagnostics = lower_whole(source)
+        .into_program()
+        .expect_err("the program does not lower whole");
+    let mut lines: Vec<String> = diagnostics
+        .iter()
+        .map(|diagnostic| {
+            assert_eq!(diagnostic.code, "P9999");
+            let start = diagnostic.primary.location.start;
+            let line_start = source[..start].rfind('\n').map_or(0, |at| at + 1);
+            let line_end = source[start..]
+                .find('\n')
+                .map_or(source.len(), |at| start + at);
+            source[line_start..line_end].trim().to_string()
+        })
+        .collect();
+    lines.sort_unstable();
+    lines
+}
+
 /// REQ-LOW-lowering-224: a statement that writes an edge input or takes a
 /// reference to it, and a method that names one, are not lowered yet.
 #[test]
@@ -220,22 +242,86 @@ END_PROGRAM
 {CONFIGURATION}"
     );
 
-    let program = lower_whole(&source);
-    let diagnostics = program
-        .into_program()
-        .expect_err("the program does not lower whole");
-    let mut lines: Vec<&str> = diagnostics
-        .iter()
-        .map(|diagnostic| {
-            assert_eq!(diagnostic.code, "P9999");
-            let start = diagnostic.primary.location.start;
-            let line_start = source[..start].rfind('\n').map_or(0, |at| at + 1);
-            let line_end = source[start..]
-                .find('\n')
-                .map_or(source.len(), |at| start + at);
-            source[line_start..line_end].trim()
-        })
-        .collect();
-    lines.sort_unstable();
-    assert_eq!(lines, ["Peek := r;", "p := REF(r);", "r := TRUE;"]);
+    assert_eq!(
+        unsupported(&source),
+        ["Peek := r;", "p := REF(r);", "r := TRUE;"]
+    );
+}
+
+/// A block with a rising edge input, and a block that extends it with a
+/// falling edge input of its own and reads both, called by a program.
+const DERIVED: &str = "
+FUNCTION_BLOCK Base
+  VAR_INPUT r : BOOL R_EDGE; END_VAR
+  VAR_OUTPUT q : BOOL; END_VAR
+  q := r;
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Derived EXTENDS Base
+  VAR_INPUT f : BOOL F_EDGE; END_VAR
+  VAR_OUTPUT d : BOOL; END_VAR
+  d := r AND f;
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR b : Derived; x : BOOL; END_VAR
+  b(r := x, f := x);
+END_PROGRAM
+";
+
+/// REQ-LOW-lowering-225: the body of a block that extends another begins
+/// with the trigger of the edge input it inherits, then that of its own,
+/// and reads the inherited input as its trigger's `Q`; the trigger is the
+/// base's field, which the block inherits and does not declare again.
+#[test]
+fn statements_when_block_inherits_edge_input_then_its_trigger_runs_first() {
+    let program = whole(DERIVED);
+
+    assert_eq!(
+        declared(&program, "Derived"),
+        ["field f", "field f.F_TRIG", "field d"]
+    );
+    assert_eq!(
+        statement(&program, "Derived", 0),
+        ["assign v1^.f2.f0 (read bool v1^.f0)", "fb-call v1^.f2 pou3"]
+    );
+    assert_eq!(
+        statement(&program, "Derived", 1),
+        ["assign v1^.f5.f0 (read bool v1^.f3)", "fb-call v1^.f5 pou4"]
+    );
+    assert_eq!(
+        statement(&program, "Derived", 2),
+        ["assign v1^.f4 (bool_and bool (read bool v1^.f2.f1) (read bool v1^.f5.f1))"]
+    );
+}
+
+/// REQ-LOW-lowering-225: a block that extends another writes an inherited
+/// edge input, takes a reference to it or names it in a method only as it
+/// does its own, which is not lowered yet (REQ-LOW-lowering-224).
+#[test]
+fn lower_program_when_inherited_edge_input_written_referred_to_or_in_method_then_unsupported() {
+    let source = format!(
+        "
+FUNCTION_BLOCK Base
+  VAR_INPUT r : BOOL R_EDGE; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Derived EXTENDS Base
+  VAR p : REF_TO BOOL; t : BOOL; END_VAR
+  METHOD Peek : BOOL
+    Peek := r;
+  END_METHOD
+  r := TRUE;
+  p := REF(r);
+  t := r;
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR d : Derived; seen : BOOL; END_VAR
+  d(r := TRUE);
+  seen := d.Peek();
+END_PROGRAM
+{CONFIGURATION}"
+    );
+
+    assert_eq!(
+        unsupported(&source),
+        ["Peek := r;", "p := REF(r);", "r := TRUE;"]
+    );
 }

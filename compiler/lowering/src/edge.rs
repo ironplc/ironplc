@@ -15,6 +15,11 @@
 //!   and calling the trigger, once on each call of the body;
 //! * a read of the input in the body reads the trigger's `Q`.
 //!
+//! A block that `EXTENDS` another inherits its edge inputs and their
+//! triggers as it inherits any field. A call of its instance runs its own
+//! body and not the base's, so its body runs the inherited triggers, before
+//! those of its own, and reads an inherited edge input as its trigger's `Q`.
+//!
 //! The trigger is the standard block itself, called as any other call of it
 //! is, so an edge input detects edges exactly as `R_TRIG` and `F_TRIG` do,
 //! including the first execution of `F_TRIG` that the behaviour policy
@@ -96,6 +101,25 @@ impl Lowering<'_> {
         Ok(fields)
     }
 
+    /// The edge inputs the function block `block` inherits through
+    /// `EXTENDS`, from the root of its chain down, each block's in the order
+    /// it declares them, with the edge each detects. The body of `block`
+    /// runs their triggers before those of its own (REQ-LOW-lowering-225).
+    pub(crate) fn inherited_edge_inputs(&self, block: &TypeName) -> Vec<(Id, EdgeDirection)> {
+        let types = self.analysis.context().types();
+        let Some(block) = types.id_of(block) else {
+            return Vec::new();
+        };
+        let bases: Vec<_> = types.inheritance_chain(block).skip(1).collect();
+        bases
+            .into_iter()
+            .rev()
+            .filter_map(|base| types.block_fields(base))
+            .flatten()
+            .filter_map(|field| Some((field.name.clone(), field.edge?)))
+            .collect()
+    }
+
     /// The statements that run the trigger of the edge input `input`, which
     /// detects `edge`, of the instance of the body of `frame`: the input
     /// stored in the trigger's `CLK`, then a call of the trigger. They come
@@ -170,8 +194,9 @@ impl Lowering<'_> {
     }
 
     /// What `name` in the body of `frame` is as an edge input: a field of the
-    /// body's instance that has a trigger, named in the body of its block or
-    /// program, or in a method of it.
+    /// body's instance that has a trigger, one its block or program declares
+    /// or one its block inherits (REQ-LOW-lowering-225), named in the body
+    /// of its block or program, or in a method of it.
     fn edge_use(&mut self, frame: &BodyFrame, name: &Id) -> EdgeUse {
         let Some(instance) = frame.instance.as_ref() else {
             return EdgeUse::None;
@@ -187,7 +212,7 @@ impl Lowering<'_> {
             | Resolution::NotAVariable
             | Resolution::Undeclared => return EdgeUse::None,
         };
-        if decl.scope != *instance.scope() {
+        if !self.is_field_of(instance, &decl) {
             return EdgeUse::None;
         }
         let trigger = [EdgeDirection::Rising, EdgeDirection::Falling]
