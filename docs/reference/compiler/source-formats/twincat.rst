@@ -106,6 +106,23 @@ For this layout, name :file:`MySolution/` or
 :file:`PlcProject/` or :file:`PlcProject/PlcProject.plcproj` to check that
 one PLC project.
 
+A PLC project saved as an *independent project file* adds one link to the
+chain. TwinCAT then stores the project's entry in an :file:`.xti` file in
+the :file:`_Config/PLC/` folder beside the :file:`.tsproj`, and the
+:file:`.tsproj` names only that file. IronPLC follows the link:
+
+.. code-block:: text
+
+   MySolution/
+   ├── MySolution.sln              (names MySolution/MySolution.tsproj)
+   └── MySolution/
+       ├── MySolution.tsproj       (names PlcProject.xti)
+       ├── _Config/
+       │   └── PLC/
+       │       └── PlcProject.xti  (names ../../PlcProject/PlcProject.plcproj)
+       └── PlcProject/
+           └── PlcProject.plcproj
+
 Every file in the chain is parsed, so every file in the chain must be
 correct. A manifest that cannot be read, that is not well-formed, or that
 names a file that does not exist reports
@@ -133,6 +150,10 @@ same way, on every operating system:
   none exactly, the path is ambiguous and IronPLC reports it rather than
   choosing one. Rename one of the entries. Such a layout cannot exist on
   Windows, so TwinCAT XAE never sees it.
+
+A ``..`` in a path steps back over the folder before it, as it does on
+Windows, so IronPLC reports each file at its own path rather than through
+the folders the manifest passed on the way.
 
 Solutions with Several PLC Projects
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

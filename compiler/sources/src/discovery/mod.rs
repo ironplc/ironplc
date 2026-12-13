@@ -642,6 +642,26 @@ mod tests {
     // -- A manifest that was found but cannot be followed --
 
     #[test]
+    fn discover_when_plc_project_in_independent_project_file_then_resolves_chain() {
+        // TcUnit 1.3.1's layout: the .tsproj names `Runtime.xti`, which
+        // sits in `_Config/PLC/` and names the .plcproj.
+        let result = discover(&tree("sln_xti_chain")).unwrap();
+
+        assert_eq!(result.project_type, ProjectType::TwinCat);
+        assert_eq!(
+            result.files,
+            vec![tree_file("sln_xti_chain", "Main/Runtime/POUs/LIVE.TcPOU")]
+        );
+    }
+
+    #[test]
+    fn discover_when_independent_project_file_missing_then_reports_unresolvable() {
+        let error = discover(&tree("sln_xti_missing")).unwrap_err();
+
+        assert_eq!(error.code, "P6012");
+    }
+
+    #[test]
     fn discover_when_sln_names_no_plcproj_then_reports_unresolvable() {
         // Authoritative and broken: reporting beats falling back to an
         // enumeration that ignores what the manifest says.

@@ -9,7 +9,8 @@ A TwinCAT project is a chain of manifests, each naming the next by a relative,
 Windows-style path:
 
 - a `.sln` names its `.tsproj` files;
-- a `.tsproj` names its `.plcproj` files through `PrjFilePath`;
+- a `.tsproj` names its `.plcproj` files through `PrjFilePath`, or names an
+  `.xti` file that does (a PLC project saved as an *independent project file*);
 - a `.plcproj` names its source files through `<Compile Include>`.
 
 This document covers how IronPLC resolves those declared paths to files on disk,
@@ -63,10 +64,22 @@ named by a manifest are unaffected.
 - **REQ-TPD-sources-004** The same resolution applies to every declared path in
   the chain: a `.sln`'s `.tsproj` references, a `.tsproj`'s `PrjFilePath`
   references, and a `.plcproj`'s `<Compile Include>` references.
+- **REQ-TPD-sources-007** A `<Project File="Name.xti"/>` element directly under
+  a `.tsproj`'s `<Plc>` element names a PLC project saved as an independent
+  project file. The `.xti` is resolved in the `_Config/PLC/` folder beside the
+  `.tsproj`, and the `.plcproj` its `PrjFilePath` names is resolved against the
+  `.xti`'s own folder, by the same resolution as every other declared path. An
+  `.xti` that cannot be read is reported as P6012.
+- **REQ-TPD-sources-008** A `..` component in a declared path is resolved
+  against the component before it, from the text of the path, as Windows
+  resolves it, rather than by following the filesystem. The path IronPLC reads
+  and reports holds no `..` that an earlier component absorbs, so a file an
+  `.xti` names through `..\..\` is reported at the path it has beside the
+  `.tsproj`.
 
 A declared path that matches nothing, exactly or ignoring case, is reported as
-before (P6004 for a `<Compile Include>`, P6012 for a `.sln` or `.tsproj`
-reference).
+before (P6004 for a `<Compile Include>`, P6012 for a `.sln`, `.tsproj` or
+`.xti` reference).
 
 No warning is reported for a path resolved ignoring case: the compiler does not
 produce warnings ([ADR-0039](../adrs/0039-compiler-does-not-produce-warnings.md)),
