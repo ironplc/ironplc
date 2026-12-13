@@ -105,6 +105,26 @@ function of its name, a standard function included. A call written with a
 library prefix names a function. A program's own methods are reached by their
 bare name too, which is not supported yet (P9999).
 
+A statement may also call a function by its bare name and discard the result,
+`F_T('x');`: a TwinCAT and CODESYS extension that IEC 61131-3 Edition 2 does
+not have, gated by `--allow-function-call-statement`. The parser reads it as
+the invocation of a function block instance, as it reads `Check(a, b);`.
+`xform_resolve_late_bound_expr_kind` decides what it is once the symbol
+environment exists, and `xform_resolve_self_method_calls` then makes it a
+call of the block's own method where REQ-CB-analyzer-070 says the name is one.
+
+**REQ-CB-analyzer-071** A call statement `F(args);` whose name is not a
+variable the scope may use, nor the enclosing block's method, but is a
+function, a standard function included, is a call of that function whose
+result is discarded. Its arguments are checked and bound as those of a call
+in an expression are. Any other call statement is the invocation of a
+function block instance, and one whose name is not a variable in scope is
+P4012.
+
+**REQ-CB-analyzer-072** Without `--allow-function-call-statement`, a call
+statement of a function is P4113. The `codesys` and `twincat` dialects set the
+flag.
+
 **REQ-CB-analyzer-007** The arguments of a call to an inherited method are
 converted to the declared types of that method's parameters.
 

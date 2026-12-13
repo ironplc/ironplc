@@ -477,6 +477,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nx : DINT;\nEND_VAR\nx := +x;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `F(x);`, a function called as a statement: rejected (P4113) when the
+    // flag is off.
+    FlagFixture {
+        key: "allow_function_call_statement",
+        prereqs: &[],
+        source: "FUNCTION F : INT\nVAR_INPUT\na : INT;\nEND_VAR\nF := a;\nEND_FUNCTION\nPROGRAM main\nVAR\nx : INT;\nEND_VAR\nF(x);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

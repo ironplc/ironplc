@@ -381,6 +381,19 @@ pub struct FbCall {
     pub position: SourceSpan,
 }
 
+/// A call of a function as a statement, which discards the function's
+/// result: `F_T('x');`. Not in IEC 61131-3 Edition 2; gated by
+/// `--allow-function-call-statement`.
+///
+/// It is written as an [`FbCall`] is, so the parser reads it as one. The
+/// analyzer decides which it is once names resolve: a call whose name is not
+/// a variable in scope but is a function's becomes one of these.
+#[derive(Debug, PartialEq, Clone, Recurse, Located)]
+pub struct FunctionCallStatement {
+    pub call: Function,
+    pub position: SourceSpan,
+}
+
 /// The instance a [`MethodCall`] is invoked on.
 #[derive(Debug, PartialEq, Clone, Recurse)]
 pub enum MethodReceiver {
@@ -1065,6 +1078,7 @@ pub enum StmtKind {
     Assignment(Assignment),
     // Function and function block control
     FbCall(FbCall),
+    FunctionCall(FunctionCallStatement),
     MethodCall(MethodCall),
     BaseBodyCall(BaseBodyCall),
     // Selection statements
@@ -1089,6 +1103,7 @@ impl Located for StmtKind {
         match self {
             StmtKind::Assignment(a) => a.span(),
             StmtKind::FbCall(f) => f.span(),
+            StmtKind::FunctionCall(f) => f.span(),
             StmtKind::MethodCall(m) => m.span(),
             StmtKind::BaseBodyCall(b) => b.span(),
             StmtKind::If(i) => i.span(),

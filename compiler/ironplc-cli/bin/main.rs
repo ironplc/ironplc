@@ -368,6 +368,12 @@ struct FileArgs {
     #[arg(long)]
     allow_unary_plus: bool,
 
+    /// Allow calling a function as a statement, which discards its result
+    /// (`F(x);`). This is a dialect extension not part of IEC 61131-3
+    /// Edition 2.
+    #[arg(long)]
+    allow_function_call_statement: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -503,6 +509,7 @@ impl FileArgs {
         options.allow_atan2 |= self.allow_atan2;
         options.allow_program_methods |= self.allow_program_methods;
         options.allow_unary_plus |= self.allow_unary_plus;
+        options.allow_function_call_statement |= self.allow_function_call_statement;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;

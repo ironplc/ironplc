@@ -64,6 +64,7 @@ mod rule_function_block_call_unsupported;
 mod rule_function_block_invocation;
 mod rule_function_call_declared;
 mod rule_function_call_in_out_argument;
+mod rule_function_call_statement_allowed;
 mod rule_function_call_type_check;
 mod rule_function_inputs_common_type;
 mod rule_initializer_field_declared;

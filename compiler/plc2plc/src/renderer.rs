@@ -1678,6 +1678,14 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
                 self.newline();
                 Ok(())
             }
+            // A function called as a statement; the analyzer decides a call
+            // statement is one, so a library rendered after analysis has it.
+            dsl::textual::StmtKind::FunctionCall(stmt) => {
+                self.visit_function(&stmt.call)?;
+                self.write_ws(";");
+                self.newline();
+                Ok(())
+            }
             dsl::textual::StmtKind::Return => self.write_keyword_statement("RETURN"),
             dsl::textual::StmtKind::Exit(_) => self.write_keyword_statement("EXIT"),
             dsl::textual::StmtKind::Continue(_) => self.write_keyword_statement("CONTINUE"),
