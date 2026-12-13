@@ -255,3 +255,70 @@ fn run_when_edge_input_of_derived_bool_then_body_reads_edge() {
     let observed = trace(source, &options(), &[0, 1, 1, 0, 1], ["q"]);
     assert_eq!(observed, [[0], [1], [0], [0], [1]]);
 }
+
+/// A block with a rising edge input `r`, which its body reads, and a block
+/// that extends it, whose body reads the input it inherits.
+const INHERITED: &str = "
+    FUNCTION_BLOCK BASE
+      VAR_INPUT r : BOOL R_EDGE; END_VAR
+      VAR_OUTPUT q : BOOL; END_VAR
+      q := r;
+    END_FUNCTION_BLOCK
+    FUNCTION_BLOCK DERIVED EXTENDS BASE
+      VAR_OUTPUT d : BOOL; END_VAR
+      d := r;
+    END_FUNCTION_BLOCK";
+
+/// REQ-LOW-lowering-225: the body of a block that extends another reads an
+/// edge input it inherits `TRUE` on the call its value rises, and only then.
+#[test]
+fn run_when_derived_block_reads_inherited_edge_input_then_body_reads_edge() {
+    let source = format!(
+        "{INHERITED}
+        PROGRAM main
+          VAR b : DERIVED; x : BOOL; d : BOOL; END_VAR
+          b(r := x, d => d);
+        END_PROGRAM"
+    );
+    let observed = trace(&source, &options(), &[0, 1, 1, 0, 1], ["d"]);
+    assert_eq!(observed, [[0], [1], [0], [0], [1]]);
+}
+
+/// REQ-LOW-lowering-225: an instance of the base and one of the block that
+/// extends it each detect the edges of their own input; the base's body
+/// still runs its trigger when an instance of the base is called.
+#[test]
+fn run_when_base_and_derived_instances_then_each_detects_its_own_edges() {
+    let source = format!(
+        "{INHERITED}
+        PROGRAM main
+          VAR b : BASE; e : DERIVED; x : BOOL; q : BOOL; d : BOOL; END_VAR
+          b(r := x, q => q);
+          e(r := NOT x, d => d);
+        END_PROGRAM"
+    );
+    let observed = trace(&source, &options(), &[0, 0, 1, 1, 0], ["q", "d"]);
+    assert_eq!(observed, [[0, 1], [0, 0], [1, 0], [0, 0], [0, 1]]);
+}
+
+/// REQ-LOW-lowering-225: a block two levels down an `EXTENDS` chain detects
+/// the edges of an input its root declares and of one of its own, once on
+/// each call.
+#[test]
+fn run_when_inherited_and_own_edge_inputs_then_body_reads_each_edge() {
+    let source = format!(
+        "{INHERITED}
+        FUNCTION_BLOCK LEAF EXTENDS DERIVED
+          VAR_INPUT f : BOOL F_EDGE; END_VAR
+          VAR_OUTPUT rises : INT; falls : INT; END_VAR
+          IF r THEN rises := rises + 1; END_IF;
+          IF f THEN falls := falls + 1; END_IF;
+        END_FUNCTION_BLOCK
+        PROGRAM main
+          VAR l : LEAF; x : BOOL; rises : INT; falls : INT; END_VAR
+          l(r := x, f := x, rises => rises, falls => falls);
+        END_PROGRAM"
+    );
+    let observed = trace(&source, &options(), &[1, 1, 0, 1, 0, 0], ["rises", "falls"]);
+    assert_eq!(observed, [[1, 0], [1, 0], [1, 1], [2, 1], [2, 2], [2, 2]]);
+}

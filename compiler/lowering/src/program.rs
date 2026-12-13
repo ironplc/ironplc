@@ -609,12 +609,17 @@ impl<'a> Lowering<'a> {
         self.omitted_inputs = Some(Vec::new());
         self.kept = Some(Vec::new());
         // The trigger of each edge input runs before the body's own
-        // statements, as one statement with the input's span.
-        for decl in self::declarations(body) {
-            let (Some(input), Some(edge)) = (decl.identifier.symbolic_id(), decl.edge) else {
-                continue;
-            };
-            let lowered = match self.edge_trigger(&frame, input, edge) {
+        // statements, as one statement with the input's span: those a block
+        // inherits first (REQ-LOW-lowering-225), then those it declares.
+        let inherited = match body {
+            Body::FunctionBlock(block) => self.inherited_edge_inputs(&block.name),
+            Body::Program(_) | Body::Function(_) | Body::Method { .. } => Vec::new(),
+        };
+        let own = self::declarations(body)
+            .iter()
+            .filter_map(|decl| Some((decl.identifier.symbolic_id()?.clone(), decl.edge?)));
+        for (input, edge) in inherited.into_iter().chain(own) {
+            let lowered = match self.edge_trigger(&frame, &input, edge) {
                 Ok(lowered) => Ok(lowered),
                 Err(unlowered) => Err(unlowered.not_yet_at(input.span())?),
             };
