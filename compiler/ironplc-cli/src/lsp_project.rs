@@ -20,8 +20,36 @@ use crate::semantic_tokens::to_semantic_tokens;
 use ironplc_project::Project;
 use ironplc_sources::{FileType, Support};
 
+/// Converts a `file://` URI to the file system path it names.
+///
+/// The URI path is percent-decoded (editors send `c%3A` for `c:`), and on
+/// Windows the `/` that a URI puts before the drive letter is removed and
+/// the separators become native, so that `file:///C:/a/b.st` names
+/// `C:\a\b.st` and matches the paths found by reading the directory.
 fn to_path_buf(uri: &Uri) -> Result<PathBuf, ()> {
-    Ok(PathBuf::from(uri.path().as_str()))
+    let decoded = uri
+        .path()
+        .as_estr()
+        .decode()
+        .into_string()
+        .map_err(|_| ())?;
+    if cfg!(windows) {
+        let path = strip_slash_before_drive(&decoded);
+        Ok(Path::new(path).components().collect())
+    } else {
+        Ok(PathBuf::from(decoded.as_ref()))
+    }
+}
+
+/// Removes the leading `/` of a URI path that starts with a drive letter
+/// (`/C:/a` becomes `C:/a`) and returns any other path unchanged.
+fn strip_slash_before_drive(path: &str) -> &str {
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+        &path[1..]
+    } else {
+        path
+    }
 }
 
 /// A hashable, equality-comparable key derived from an LSP `Uri`.
@@ -604,6 +632,30 @@ mod test {
     // -----------------------------------------------------------------
     // TwinCAT files are read only through their project.
     // -----------------------------------------------------------------
+
+    #[test]
+    fn strip_slash_before_drive_when_drive_letter_then_removes_slash() {
+        assert_eq!(super::strip_slash_before_drive("/C:/Users/a"), "C:/Users/a");
+    }
+
+    #[test]
+    fn strip_slash_before_drive_when_unix_path_then_unchanged() {
+        assert_eq!(super::strip_slash_before_drive("/home/a"), "/home/a");
+    }
+
+    #[test]
+    fn to_path_buf_when_percent_encoded_then_decodes() {
+        let uri = Uri::from_str("file:///home/my%20dir/a.st").unwrap();
+        let path = super::to_path_buf(&uri).unwrap();
+        assert!(path.ends_with("my dir/a.st"), "{path:?}");
+    }
+
+    #[test]
+    fn to_path_buf_when_workspace_folder_of_temp_dir_then_names_that_dir() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = super::to_path_buf(&workspace_folder(dir.path()).uri).unwrap();
+        assert_eq!(path, dir.path());
+    }
 
     /// The `file://` URI of `path`, normalised as `workspace_folder` does.
     fn file_uri(path: &std::path::Path) -> Uri {
