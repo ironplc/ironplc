@@ -3,6 +3,7 @@
 //! `PropertyDeclaration`.
 
 use super::common::*;
+use dsl::member_qualifier::{AccessSpecifier, MemberQualifierKind};
 
 fn parse_fb_with(members: &str, options: &CompilerOptions) -> FunctionBlockDeclaration {
     let source = format!(
@@ -250,4 +251,74 @@ END_FUNCTION_BLOCK";
     let library = parse_program(source, &FileId::default(), &options).unwrap();
     let fb = extract_fb(&library);
     assert_eq!(fb.properties[0].name, Id::from("Set"));
+}
+
+// The qualifiers come between `PROPERTY` and the name, in source order, like
+// those of a method. Their order and combination are checked by
+// `rule_member_qualifier_invalid`, not by the grammar.
+#[rstest]
+#[case::public("PUBLIC", &[MemberQualifierKind::Access(AccessSpecifier::Public)])]
+#[case::private_final(
+    "PRIVATE FINAL",
+    &[MemberQualifierKind::Access(AccessSpecifier::Private), MemberQualifierKind::Final]
+)]
+#[case::abstract_("ABSTRACT", &[MemberQualifierKind::Abstract])]
+#[case::none("", &[])]
+fn parse_when_property_has_qualifiers_then_kept_in_source_order(
+    #[case] qualifiers: &str,
+    #[case] expected: &[MemberQualifierKind],
+) {
+    let fb = parse_fb_with(
+        &format!(
+            "
+PROPERTY {qualifiers} Speed : REAL
+GET
+    Speed := _speed;
+END_GET
+END_PROPERTY"
+        ),
+        &opts_with_fb_inheritance(),
+    );
+
+    let property = &fb.properties[0];
+    assert_eq!(property.name, Id::from("Speed"));
+    let kinds: Vec<_> = property.qualifiers.iter().map(|q| q.kind).collect();
+    assert_eq!(kinds, expected);
+    // The accessors carry no qualifiers of their own.
+    assert_eq!(property.get.as_ref().unwrap().qualifiers.iter().count(), 0);
+}
+
+/// A word is a qualifier only when the name still follows it, so a property
+/// can be named like one.
+#[rstest]
+#[case::override_("Override")]
+#[case::final_("Final")]
+#[case::public("Public")]
+fn parse_when_property_is_named_like_a_qualifier_then_it_is_the_name(#[case] name: &str) {
+    let fb = parse_fb_with(
+        &format!(
+            "
+PROPERTY {name} : REAL
+GET
+    {name} := _speed;
+END_GET
+END_PROPERTY"
+        ),
+        &opts_with_fb_inheritance(),
+    );
+
+    let property = &fb.properties[0];
+    assert_eq!(property.name, Id::from(name));
+    assert_eq!(property.qualifiers.iter().count(), 0);
+}
+
+#[test]
+fn parse_when_property_qualifier_and_default_dialect_then_err() {
+    let source = "
+FUNCTION_BLOCK FB_Motor
+PROPERTY PUBLIC Speed : REAL
+END_PROPERTY
+END_FUNCTION_BLOCK";
+    let result = parse_program(source, &FileId::default(), &CompilerOptions::default());
+    assert!(result.is_err());
 }

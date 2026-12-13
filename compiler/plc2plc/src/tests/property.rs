@@ -114,6 +114,25 @@ END_PROPERTY
 END_FUNCTION_BLOCK
 "
 )]
+#[case::qualifiers(
+    "
+FUNCTION_BLOCK FB_Motor
+VAR
+    _speed : REAL;
+END_VAR
+PROPERTY PRIVATE FINAL Speed : REAL
+GET
+    Speed := _speed;
+END_GET
+END_PROPERTY
+PROPERTY PUBLIC Limit : REAL
+GET
+    Limit := 1.0;
+END_GET
+END_PROPERTY
+END_FUNCTION_BLOCK
+"
+)]
 fn write_to_string_when_property_then_round_trips(#[case] source: &str) {
     let options = CompilerOptions {
         allow_fb_inheritance: true,
