@@ -122,18 +122,50 @@ impl<S: Subscript> ElementRegion<S> {
     }
 }
 
+impl<S> IndexedArray<S> {
+    /// An array whose elements take whole slots, held in a variable's
+    /// region, that `subscripts` select from over `dimensions`, whose
+    /// strides count slots, and that `desc_index` sizes in slots. It is
+    /// named at `span`.
+    pub(crate) fn of_slots(
+        dimensions: Vec<DimensionInfo>,
+        subscripts: Vec<S>,
+        desc_index: u16,
+        span: SourceSpan,
+    ) -> Self {
+        Self {
+            dimensions,
+            subscripts,
+            unit_bytes: SLOT_BYTES,
+            desc_index,
+            check: Check::Load,
+            span,
+        }
+    }
+}
+
 impl<S: Subscript> IndexedArray<S> {
     /// Pushes the position the subscripts give, in the array's units from
     /// its start, after checking that it lies in the array. The array's
     /// descriptor is reached through `var_index`, the variable whose region
     /// holds it.
-    fn emit_checked_position(
+    ///
+    /// Constant subscripts need no run-time check: each one is checked
+    /// against its dimension when the position is computed.
+    pub(crate) fn emit_checked_position(
         &self,
         emitter: &mut Emitter,
         ctx: &mut CompileContext,
         var_index: VarIndex,
     ) -> Result<(), Diagnostic> {
         emit_flat_index(emitter, ctx, &self.subscripts, &self.dimensions, &self.span)?;
+        if self
+            .subscripts
+            .iter()
+            .all(|subscript| subscript.literal().is_some())
+        {
+            return Ok(());
+        }
         match self.check {
             Check::Load => {
                 emitter.emit_dup();
