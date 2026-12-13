@@ -238,18 +238,27 @@ impl<'a> Lowering<'a> {
         Ok((args, Some(stores)))
     }
 
-    /// The method call statement `call`: a `Call` statement, whose result,
-    /// if any, is discarded, then the assignments of its outputs.
+    /// The method call statement `call`.
     pub(crate) fn method_call_statement(
         &mut self,
         frame: &BodyFrame,
         call: &MethodCall,
     ) -> Lowered<Vec<Stmt>> {
-        // Every part is the statement the call is, for the line map
-        // (REQ-LOW-lowering-063).
-        let span = call.span();
         let user_call = self.method_call(frame, call)?;
-        let (args, stores) = self.call_with_stores(frame, &user_call, &span)?;
+        self.call_statement(frame, &user_call, call.span())
+    }
+
+    /// The statement that calls `call`, at `span`: a `Call` statement,
+    /// whose result, if any, is discarded, then the assignments of its
+    /// outputs. Every part is the statement the call is, for the line map
+    /// (REQ-LOW-lowering-063).
+    fn call_statement(
+        &mut self,
+        frame: &BodyFrame,
+        call: &UserCall<'_, 'a>,
+        span: SourceSpan,
+    ) -> Lowered<Vec<Stmt>> {
+        let (args, stores) = self.call_with_stores(frame, call, &span)?;
         let mut stmts = vec![self.program.call_stmt(args.pou, args.args, span)?];
         stmts.extend(stores.unwrap_or_default());
         Ok(stmts)
