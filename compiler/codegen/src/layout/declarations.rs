@@ -76,7 +76,7 @@ use crate::compile_array::ArrayVarInfo;
 use crate::compile_array_struct::StructArrayVarInfo;
 use crate::compile_reference::StringRefInfo;
 use crate::compile_struct::StructVarInfo;
-use crate::held_instances::RegionField;
+use crate::held_instances::{HeldSlot, RegionField};
 
 /// What the layout built from the lowered declarations knows of each name:
 /// its slot, the type the slot is operated at, a string's run of the data
@@ -96,6 +96,7 @@ pub(crate) struct Layout {
     pub(super) string_refs: Scoped<StringRefInfo>,
     pub(super) region_refs: Scoped<u16>,
     pub(super) fb_instances: Scoped<FbInstanceInfo>,
+    pub(super) held_slots: Scoped<HeldSlot>,
     pub(super) in_out_params: Scoped<()>,
     /// The slot of each scope that a copy into the structure or array a
     /// field of an instance holds takes the field's data offset in.
@@ -369,6 +370,13 @@ impl Layout {
                 layout.insert_string(&mut storage, scope, name.stored, ty)?;
                 layout.insert_reference(&mut storage, scope, name.stored, ty, next)?;
                 layout.insert(scope, name.stored, next, slot_type(types, ty));
+                // A field that holds an instance is reached through its copy
+                // slot; an instance in `VAR_TEMP` has no storage yet.
+                if section != Some(Section::Temporary) {
+                    if let Some(held) = storage.blocks.held_slot(ty, next)? {
+                        layout.held_slots.insert(scope, name.stored, held);
+                    }
+                }
                 next = layout.counter.after(next);
             }
             next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
@@ -507,6 +515,7 @@ impl Layout {
         ctx.string_refs = self.string_refs;
         ctx.region_refs = self.region_refs;
         ctx.fb_instances = self.fb_instances;
+        ctx.held_slots = self.held_slots;
         ctx.in_out_params = self.in_out_params;
         ctx.region_scratch = self.region_scratch;
         ctx.scope = self.program;

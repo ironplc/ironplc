@@ -119,7 +119,7 @@ impl<S: Clone> Place<S> {
             return Ok(None);
         };
         let field = &structured.field;
-        let Some(instance) = ctx.fb_instance(name) else {
+        let Some(instance) = crate::held_instances::reached(ctx, name) else {
             return Ok(None);
         };
         let index = instance

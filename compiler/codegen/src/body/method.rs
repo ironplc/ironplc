@@ -40,6 +40,7 @@ use super::place::variable_name;
 use crate::body_order::block_of;
 use crate::compile::{CompileContext, ParamPassing, StringVarInfo, UserFbTypeInfo};
 use crate::emit::Emitter;
+use crate::held_instances::reached;
 
 /// The receiver of a method's call, as this backend's layout knows it.
 enum Receiver {
@@ -85,7 +86,8 @@ impl MethodSite {
 }
 
 /// The call of the method `pou` with `args`, whose first is a `Ref` to the
-/// receiver: an instance this backend reaches as a variable, of the block whose
+/// receiver: an instance this backend reaches as a variable, or one that a
+/// field of the block whose body it compiles holds, of the block whose
 /// method `pou` is or of a block that extends it. `None` when `pou` is no
 /// method, or this backend does not reach the receiver or the method.
 pub(super) fn method_site(
@@ -108,7 +110,7 @@ pub(super) fn method_site(
         // (REQ-LOW-codegen-178).
         None => {
             let block = ctx.user_fb_type(lowering.pous().method_of(pou)?)?;
-            let instance = ctx.fb_instance(&variable_name(lowering, ctx, receiver)?)?;
+            let instance = reached(ctx, &variable_name(lowering, ctx, receiver)?)?;
             (
                 Receiver::Instance(instance.var_index),
                 block,

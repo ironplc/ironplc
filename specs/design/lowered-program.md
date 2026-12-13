@@ -1406,10 +1406,12 @@ region of its own (REQ-LOW-codegen-206), so a `Copy` into or out of one moves
 its bytes, as for a program's variable. So does a structure or array field
 of the block (REQ-LOW-codegen-219), but one that holds a string, for which
 the layout keeps no data region yet ([issue
-1753](https://github.com/ironplc/ironplc/issues/1753)); nor does it call an
-instance the body declares. The backend compiles no read inside such a field
-there, and no call of such an instance. So for a `Copy` to one, it stores
-the source's slot in the destination's, and no program tells that from a
+1753](https://github.com/ironplc/ironplc/issues/1753)). It calls an instance
+that a field of the block holds (REQ-LOW-codegen-221), but not one in its
+`VAR_TEMP`, which has no storage yet. The backend compiles no read inside a
+structure or array field that holds a string there, and no call of an
+instance in `VAR_TEMP`. So for a `Copy` to such a field, it stores the
+source's slot in the destination's, and no program tells that from a
 copy. A `Copy` from such a field into a variable that has a data region of
 its own, or the field passed as a structure or array input, is not supported
 yet (P9999). A field of the block that holds an instance is not such a
@@ -1559,13 +1561,19 @@ together (`compile_fb_call.rs`): the instance pushed once, each input
 narrowed and stored in its field, then `FB_CALL` on the instance's slot. The
 VM copies the instance's fields in and out around the body for every
 statement of it (see "One field model per body" under
-[Delivery Constraints](#delivery-constraints)). The backend calls only an
-instance its layout keeps as a variable, so a call of any other instance,
-such as one declared inside a function block
-([issue 1553](https://github.com/ironplc/ironplc/issues/1553)) or reached
-through `VAR_EXTERNAL`
+[Delivery Constraints](#delivery-constraints)). The backend calls an
+instance its layout keeps as a variable, and an instance that a field of a
+function block holds, in the block's body and its methods. A call of any
+other instance, such as one reached through `VAR_EXTERNAL`
 ([issue 1858](https://github.com/ironplc/ironplc/issues/1858)), is not
 supported yet (P9999).
+
+**REQ-LOW-codegen-221** The bytecode backend calls an instance that a field
+of a user-defined function block holds, calls its methods, and reads and
+writes its fields, in the block's body and in the block's methods, through
+the field's copy slot. The slot holds the data region offset of the
+instance's fields while the body runs (REQ-LOW-codegen-196), as the slot of
+an instance the layout keeps as a variable does.
 
 That backend's layout keeps no data region yet for a string, structure or
 array field of an instance it keeps as a variable. It keeps in the field's
@@ -1580,8 +1588,8 @@ REQ-LOW-codegen-165, but the backend compiles no read of what such a field
 holds, in the block's body, a method or a caller, so no program observes the
 difference. A `Copy` of an instance to a field of a function block type,
 `g(inner := f)` or `g.inner := f`, copies it into the instance the field
-holds (REQ-LOW-codegen-196), which the backend does not call yet
-([issue 1553](https://github.com/ironplc/ironplc/issues/1553)).
+holds (REQ-LOW-codegen-196), which the block's body calls
+(REQ-LOW-codegen-221).
 
 The order of the inputs among themselves is the order of the call's normal
 form: the order the block declares them, whatever order the call writes them
