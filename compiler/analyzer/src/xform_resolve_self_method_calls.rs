@@ -110,6 +110,15 @@ impl Fold<Diagnostic> for SelfMethodCalls<'_> {
                 let call = Self::through_this(call.var_name, call.params, call.position);
                 StmtKind::MethodCall(call).recurse_fold(self)
             }
+            // A call statement whose name is a function's as well
+            // (`xform_resolve_late_bound_expr_kind`): the method hides it.
+            StmtKind::FunctionCall(stmt)
+                if stmt.call.qualifier.is_none() && self.is_own_method(&stmt.call.name) =>
+            {
+                let call =
+                    Self::through_this(stmt.call.name, stmt.call.param_assignment, stmt.position);
+                StmtKind::MethodCall(call).recurse_fold(self)
+            }
             node => node.recurse_fold(self),
         }
     }
@@ -299,6 +308,26 @@ END_FUNCTION_BLOCK",
         );
 
         assert!(assigns_call_through_this(&body(&library, "FB_M")[0], "Sq"));
+    }
+
+    #[spec_test(REQ_CB_analyzer_070)]
+    fn apply_when_statement_calls_function_with_method_name_then_method_call() {
+        let library = resolved(
+            "
+FUNCTION Check : BOOL
+VAR_INPUT x : INT; END_VAR
+Check := FALSE;
+END_FUNCTION
+FUNCTION_BLOCK FB_M
+METHOD Check : BOOL
+VAR_INPUT x : INT; END_VAR
+Check := TRUE;
+END_METHOD
+Check(1);
+END_FUNCTION_BLOCK",
+        );
+
+        assert!(calls_through_this(&body(&library, "FB_M")[0], "Check"));
     }
 
     #[spec_test(REQ_CB_analyzer_070)]

@@ -53,7 +53,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 pub fn apply(lib: Library) -> Result<Library, Vec<Diagnostic>> {
     // Walk to build a graph of types, POUs and their relationships
-    let mut data_type_visitor = RuleGraphReferenceableElements::new();
+    let mut data_type_visitor = RuleGraphReferenceableElements::new(&lib);
     data_type_visitor.walk(&lib).map_err(|e| vec![e])?;
 
     debug!("Sorted declarations {:?}", data_type_visitor.declarations);
@@ -146,7 +146,7 @@ pub fn apply(lib: Library) -> Result<Library, Vec<Diagnostic>> {
 /// resolution, a call written `Lib.F(args)` reads as a method call, which
 /// is no dependency of its caller.
 pub fn reachable(lib: &Library) -> Result<HashSet<Id>, Vec<Diagnostic>> {
-    let mut data_type_visitor = RuleGraphReferenceableElements::new();
+    let mut data_type_visitor = RuleGraphReferenceableElements::new(lib);
     data_type_visitor.walk(lib).map_err(|e| vec![e])?;
     data_type_visitor
         .declarations
@@ -263,14 +263,40 @@ struct RuleGraphReferenceableElements {
     // Graph node indices for PROGRAM declarations, used as roots for
     // reachability analysis.
     program_nodes: Vec<NodeIndex>,
+    // The functions the library declares, which a call statement may call.
+    functions: HashSet<Id>,
 }
 impl RuleGraphReferenceableElements {
-    fn new() -> Self {
+    fn new(lib: &Library) -> Self {
+        let functions = lib
+            .elements
+            .iter()
+            .filter_map(|element| match element {
+                LibraryElementKind::FunctionDeclaration(function) => Some(function.name.clone()),
+                _ => None,
+            })
+            .collect();
         Self {
             declarations: DeclarationsGraph::new(),
             current_from: None,
             program_nodes: Vec::new(),
+            functions,
         }
+    }
+
+    /// Records that the current POU depends on `callee`, which it calls, so
+    /// that `callee` is ordered first and is reachable from it.
+    fn add_call_edge(&mut self, callee: &Id) -> Result<(), Diagnostic> {
+        let Some(from) = &self.current_from else {
+            return Err(Diagnostic::not_implemented(Label::span(
+                callee.span(),
+                "Function call outside a program organization unit",
+            )));
+        };
+        let from = self.declarations.add_node(from);
+        let to = self.declarations.add_node(callee);
+        self.declarations.graph.add_edge(to, from, ());
+        Ok(())
     }
 }
 
@@ -529,20 +555,22 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
     ) -> Result<Self::Value, Diagnostic> {
         // A function call creates a dependency: the current POU depends on the
         // called function. Add an edge so the called function is ordered first.
-        match &self.current_from {
-            Some(from) => {
-                let from = self.declarations.add_node(from);
-                let to = self.declarations.add_node(&node.name);
-                self.declarations.graph.add_edge(to, from, ());
-            }
-            None => {
-                return Err(Diagnostic::not_implemented(Label::span(
-                    node.name.span(),
-                    "Function call outside a program organization unit",
-                )))
-            }
-        }
+        self.add_call_edge(&node.name)?;
+        node.recurse_visit(self)
+    }
 
+    /// A call statement `F(args);` is read as a function block invocation
+    /// until names resolve. When `F` is a function the library declares, it
+    /// may call that function (`--allow-function-call-statement`), so it
+    /// depends on it as a call in an expression does. An invocation of an
+    /// instance depends on the instance's block through its declaration.
+    fn visit_fb_call(
+        &mut self,
+        node: &ironplc_dsl::textual::FbCall,
+    ) -> Result<Self::Value, Diagnostic> {
+        if self.functions.contains(&node.var_name) {
+            self.add_call_edge(&node.var_name)?;
+        }
         node.recurse_visit(self)
     }
 
@@ -676,6 +704,9 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
         node.recurse_visit(self)
     }
 }
+
+#[cfg(test)]
+mod call_statement_tests;
 
 #[cfg(test)]
 mod tests {

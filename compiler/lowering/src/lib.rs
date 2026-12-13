@@ -68,6 +68,8 @@ mod edge_tests;
 #[cfg(test)]
 mod fb_call_tests;
 #[cfg(test)]
+mod function_statement_tests;
+#[cfg(test)]
 mod function_tests;
 #[cfg(test)]
 mod in_place_tests;

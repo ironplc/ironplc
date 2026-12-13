@@ -405,6 +405,7 @@ pub trait Visitor<E> {
 
     // 3.2.3
     dispatch!(FbCall);
+    dispatch!(FunctionCallStatement);
     dispatch!(MethodCall);
     dispatch!(BaseBodyCall);
 

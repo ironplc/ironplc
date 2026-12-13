@@ -322,6 +322,15 @@
    :doc:`P4110 </reference/compiler/problems/P4110>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-function-call-statement``
+   Allow a statement that calls a function and discards its result, such as
+   ``F_LOG('started');``. The call's arguments are evaluated, its outputs are
+   stored and its effects happen as for any other call. IEC 61131-3 calls a
+   function only in an expression. A call of a standard function, such as
+   ``ABS(x);``, has no effect and does nothing. Without this flag the call
+   produces :doc:`P4113 </reference/compiler/problems/P4113>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to

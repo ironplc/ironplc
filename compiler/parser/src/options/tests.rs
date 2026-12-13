@@ -190,6 +190,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_var_temp_fb_instances",
             "allow_program_methods",
             "allow_unary_plus",
+            "allow_function_call_statement",
         ],
     );
 }
@@ -252,6 +253,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_var_temp_fb_instances",
             "allow_program_methods",
             "allow_unary_plus",
+            "allow_function_call_statement",
         ],
     );
 }

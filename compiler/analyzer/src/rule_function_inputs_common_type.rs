@@ -75,7 +75,7 @@ use ironplc_dsl::{
     common::{Library, TypeName},
     core::Located,
     diagnostic::{Diagnostic, Label},
-    textual::{Expr, ExprKind, ExprType, Function},
+    textual::{Expr, ExprKind, ExprType, Function, FunctionCallStatement},
     visitor::Visitor,
 };
 use ironplc_parser::options::CompilerOptions;
@@ -287,6 +287,14 @@ impl Visitor<Infallible> for RuleFunctionInputsCommonType<'_> {
         if let ExprKind::Function(call) = &node.kind {
             self.check_call(call);
         }
+        node.recurse_visit(self)
+    }
+
+    fn visit_function_call_statement(
+        &mut self,
+        node: &FunctionCallStatement,
+    ) -> Result<Self::Value, Infallible> {
+        self.check_call(&node.call);
         node.recurse_visit(self)
     }
 }

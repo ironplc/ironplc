@@ -1773,6 +1773,22 @@ the body's `result^` is that variable. A target that is a field of a
 structure is copied into as REQ-LOW-codegen-204 says, and one that is an
 element of an array of structures as REQ-LOW-codegen-205 says.
 
+A statement may call a function and discard its result,
+`F_T('x');` (REQ-CB-analyzer-071).
+
+**REQ-LOW-lowering-223** A statement that calls a user-defined function lowers
+to a `Call` statement, passing a `Ref` to a new temporary for the result
+parameter where the result is a string or a structure, then the stores of its
+outputs, if any. Nothing reads the result. A statement that calls a standard
+function lowers to no statement: the call computes a value and does nothing
+else. Where an argument of a standard function calls a user-defined function
+or a method, the statement is not supported yet (P9999).
+
+**REQ-LOW-codegen-224** The bytecode backend emits a `Call` statement of a
+function that no `Copy` of its result follows as the inputs, `CALL`, the
+stores of the outputs, then `POP` of the value, string buffer or structure
+offset that `CALL` leaves.
+
 A function or method may also declare `VAR_OUTPUT`, which a call assigns to a
 place with `=>`. An output is passed the same way as a result: the argument is
 a `Ref` to a compiler-provided temporary of the parameter's type, and after

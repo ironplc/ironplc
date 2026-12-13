@@ -44,6 +44,15 @@
 //! and `rule_qualified_name_library` checks that it names the library that
 //! declares the function. A function's name stays flat: the prefix takes no
 //! part in finding it.
+//!
+//! The same rule decides what a call statement `F(args);` is. It is written
+//! as a function block invocation is, so the parser reads it as an
+//! `FbCall`. When `F` is a variable the current scope may use, it stays one:
+//! a variable hides a function of the same name. Otherwise, when `F` is a
+//! function, the statement calls the function and discards its result
+//! (`StmtKind::FunctionCall`), which `rule_function_call_statement_allowed`
+//! reports without `--allow-function-call-statement`. Otherwise it stays an
+//! `FbCall`, which the function block invocation rule reports.
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
@@ -295,6 +304,22 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
         node.recurse_fold(self)
     }
 
+    fn fold_stmt_kind(&mut self, node: StmtKind) -> Result<StmtKind, Diagnostic> {
+        match node {
+            StmtKind::FbCall(call)
+                if !self.is_variable_in_scope(&call.var_name)
+                    && self.functions.contains(&call.var_name) =>
+            {
+                StmtKind::FunctionCall(FunctionCallStatement {
+                    call: Function::new(call.var_name, call.params),
+                    position: call.position,
+                })
+                .recurse_fold(self)
+            }
+            other => other.recurse_fold(self),
+        }
+    }
+
     fn fold_expr_kind(&mut self, node: ExprKind) -> Result<ExprKind, Diagnostic> {
         match node {
             ExprKind::LateBound(late_bound) => Ok(self.resolve_late_bound(late_bound.value)),
@@ -312,6 +337,9 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod call_statement_tests;
 
 #[cfg(test)]
 mod tests {

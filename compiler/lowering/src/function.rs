@@ -61,8 +61,10 @@ use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::oop::MethodDeclaration;
 use ironplc_dsl::textual::{
-    Expr as AstExpr, Function, MethodCall, MethodReceiver, ParamAssignmentKind, SelfRefVariable,
+    Expr as AstExpr, ExprKind as AstExprKind, Function, FunctionCallStatement, MethodCall,
+    MethodReceiver, ParamAssignmentKind, SelfRefVariable,
 };
+use ironplc_dsl::visitor::Visitor;
 use ironplc_ir::execution::DebugName;
 use ironplc_ir::lowered::{
     Arg, Expr, Owner, Param, Place, PouId, Projection, Stmt, TypeId, TypeKind, VarId,
@@ -233,6 +235,73 @@ impl<'a> Lowering<'a> {
             span,
         )?;
         Ok((args, Some(stores)))
+    }
+
+    /// The statement `stmt`, which calls a function and discards its result
+    /// (REQ-LOW-lowering-223). A call of a user-defined function is a `Call`
+    /// statement, then the assignments of its outputs. A call of a standard
+    /// function computes a value and has no other effect, so it lowers to no
+    /// statement, unless an argument calls a user-defined function or a
+    /// method, whose effects it would drop.
+    pub(crate) fn function_call_statement(
+        &mut self,
+        frame: &BodyFrame,
+        stmt: &FunctionCallStatement,
+    ) -> Lowered<Vec<Stmt>> {
+        let call = &stmt.call;
+        let signature = self
+            .analysis
+            .context()
+            .functions()
+            .get(&call.name)
+            .ok_or(Unlowered::NotYet)?;
+        if signature.builtin_function.is_some() {
+            return if self.calls_user_code(call) {
+                Err(Unlowered::NotYet)
+            } else {
+                Ok(vec![])
+            };
+        }
+        let Some(Body::Function(function)) = self.body_named(&call.name) else {
+            return Err(Unlowered::NotYet);
+        };
+        self.call_statement(frame, &UserCall::Function { call, function }, stmt.span())
+    }
+
+    /// Whether an argument of `call` calls a user-defined function or a
+    /// method.
+    fn calls_user_code(&self, call: &Function) -> bool {
+        struct Finder<'f> {
+            lowering: &'f Lowering<'f>,
+            found: bool,
+        }
+        impl Visitor<()> for Finder<'_> {
+            type Value = ();
+            fn visit_expr_kind(&mut self, node: &AstExprKind) -> Result<(), ()> {
+                if let AstExprKind::MethodCall(_) = node {
+                    self.found = true;
+                }
+                if let AstExprKind::Function(func) = node {
+                    self.found |= self
+                        .lowering
+                        .analysis
+                        .context()
+                        .functions()
+                        .get(&func.name)
+                        .is_none_or(|signature| signature.builtin_function.is_none());
+                }
+                node.recurse_visit(self)
+            }
+        }
+        let mut finder = Finder {
+            lowering: self,
+            found: false,
+        };
+        let _ = call
+            .param_assignment
+            .iter()
+            .try_for_each(|param| finder.visit_param_assignment_kind(param));
+        finder.found
     }
 
     /// The method call statement `call`.

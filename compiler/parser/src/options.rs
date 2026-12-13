@@ -598,6 +598,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_unary_plus,
 
+    "Allow calling a function as a statement, which discards its result: F(x);",
+    "--allow-function-call-statement",
+    [Codesys, TwinCat],
+    allow_function_call_statement,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",
