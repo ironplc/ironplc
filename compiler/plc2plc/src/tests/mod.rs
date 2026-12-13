@@ -27,6 +27,7 @@ mod expression_types;
 mod fb_inheritance;
 mod function_call_statement;
 mod function_without_return_type;
+mod global_references;
 mod global_variable_list;
 mod inline_subrange;
 mod interfaces;
