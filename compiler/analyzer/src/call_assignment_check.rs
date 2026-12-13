@@ -18,6 +18,7 @@ use ironplc_dsl::{
     diagnostic::{Diagnostic, Label},
     textual::ParamAssignmentKind,
 };
+use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 
 use crate::call_binding::{bind, BindProblem};
@@ -39,11 +40,13 @@ pub(crate) struct AssignmentCheckLabels<'a> {
     pub(crate) decl_label: &'a str,
 }
 
-/// Reports why a call's arguments do not bind to `parameters`, the callee's
-/// declared `VAR_INPUT`/`VAR_IN_OUT`/`VAR_OUTPUT` parameters
+/// Reports why a call's arguments do not bind, with the call forms `options`
+/// accepts, to `parameters`, the callee's declared
+/// `VAR_INPUT`/`VAR_IN_OUT`/`VAR_OUTPUT` parameters
 /// ([`crate::call_binding::bind`]):
 ///
-/// - named and positional inputs may not be mixed (P4001)
+/// - named and positional inputs may not be mixed, except positional ones
+///   before named ones where `options` accepts it (P4001)
 /// - every named input must match a declared input (P4002)
 /// - a positional call must supply every declared input, and no more (P4003)
 /// - every output assignment (`=>`) must match a declared output (P4004)
@@ -63,8 +66,9 @@ pub(crate) fn check_assignments(
     call_span: SourceSpan,
     params: &[ParamAssignmentKind],
     labels: &AssignmentCheckLabels,
+    options: &CompilerOptions,
 ) -> Vec<Diagnostic> {
-    let Err(problems) = bind(parameters, params) else {
+    let Err(problems) = bind(parameters, params, options) else {
         return vec![];
     };
     let label = || Label::span(call_span.clone(), labels.call_label);
@@ -73,7 +77,8 @@ pub(crate) fn check_assignments(
         .into_iter()
         .map(|problem| match problem {
             BindProblem::Mixed => Diagnostic::problem(Problem::FunctionCallMixedArgTypes, label())
-                .with_context(labels.context_key, &owner),
+                .with_context(labels.context_key, &owner)
+                .with_help(mixed_inputs_help(options)),
             BindProblem::UnknownInput(name) => {
                 let diagnostic =
                     Diagnostic::problem(Problem::FunctionInvocationMissingInput, label())
@@ -105,4 +110,16 @@ pub(crate) fn check_assignments(
             .with_context(labels.context_key, &owner),
         })
         .collect()
+}
+
+/// The help for a call that mixes named and positional inputs in a way
+/// `options` does not accept: how to write the call in this dialect, and the
+/// flag that takes positional inputs before named ones.
+pub(crate) fn mixed_inputs_help(options: &CompilerOptions) -> &'static str {
+    if options.allow_positional_prefix_call {
+        "Pass the positional inputs before the named ones, or name every input."
+    } else {
+        "Name every input, or pass every input by position. CODESYS and TwinCAT also take \
+positional inputs before named ones (--allow-positional-prefix-call)."
+    }
 }

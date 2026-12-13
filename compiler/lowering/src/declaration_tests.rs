@@ -310,3 +310,22 @@ fn lower_statement_when_block_variable_constant_then_block_field_is_constant() {
     assert!(!instance_field(&outcome, "written").constant);
     assert!(!instance_field(&outcome, "delta").constant);
 }
+
+/// REQ-LOW-lowering-170: a derived block's body reaches a field it inherits
+/// through `EXTENDS` as a field of its instance, as it does its own.
+#[test]
+fn lower_statement_when_derived_body_names_inherited_field_then_field_of_instance() {
+    let outcome = lower(
+        "FUNCTION_BLOCK Base VAR count : DINT; END_VAR END_FUNCTION_BLOCK
+         FUNCTION_BLOCK Derived EXTENDS Base
+           VAR speed : DINT; END_VAR
+           speed := count + 1;
+         END_FUNCTION_BLOCK
+         PROGRAM main VAR d : Derived; END_VAR d(); END_PROGRAM",
+        "Derived",
+    );
+    assert_eq!(
+        outcome.statements,
+        ["assign v0^.f1 (add i32s (read i32s v0^.f0) (const i32s 1))"]
+    );
+}

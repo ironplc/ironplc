@@ -153,6 +153,7 @@ impl InitialValueFolder<'_> {
                 block: next_block_id(),
                 type_id,
                 reset_on_call: true,
+                edge: None,
             }))
         });
         ResultVariable(variable)
@@ -176,6 +177,7 @@ impl InitialValueFolder<'_> {
             block: next_block_id(),
             type_id: Some(id),
             reset_on_call: false,
+            edge: None,
         }))
     }
 

@@ -11,7 +11,7 @@ use ironplc_container::VarIndex;
 use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
 
 use super::compile::{string_region_size, CompileContext};
-use super::compile_array_struct::{ElementStringField, StructArrayVarInfo};
+use super::compile_array_struct::{ElementStringHeader, StructArrayVarInfo};
 use super::compile_struct::StructVarInfo;
 use crate::emit::Emitter;
 use crate::layout::{elements, slots, string_shape, ArrayShape};
@@ -19,8 +19,9 @@ use crate::layout::{elements, slots, string_shape, ArrayShape};
 /// Sets up the storage the layout gives a structure variable, before `init`
 /// stores its fields' values (REQ-LOW-codegen-200): its data-region offset
 /// into its slot, the header of every STRING its fields hold, and of every
-/// element's copy of each STRING field of the arrays of structures it holds.
-/// Its fields are those of its type in `types`.
+/// element's copy of each STRING held, to any depth, by the elements of the
+/// arrays of structures it holds. Its fields are those of its type in
+/// `types`.
 pub(crate) fn set_up_struct_variable(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
@@ -28,16 +29,17 @@ pub(crate) fn set_up_struct_variable(
     info: &StructVarInfo,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let offset_const = ctx.add_i32_constant(info.data_offset as i32);
+    let data_offset = fixed_offset(info.data_offset, span)?;
+    let offset_const = ctx.add_i32_constant(data_offset as i32);
     emitter.emit_load_const_i32(offset_const);
     emitter.emit_store_var_i32(info.var_index);
-    string_headers(emitter, types, info.ty, 0, info.data_offset, span)?;
+    string_headers(emitter, types, info.ty, 0, data_offset, span)?;
     initialize_element_strings(
         emitter,
         ctx,
-        info.data_offset,
+        data_offset,
         info.scratch_var_index,
-        &info.element_strings,
+        &info.element_string_headers,
         span,
     )
 }
@@ -45,22 +47,23 @@ pub(crate) fn set_up_struct_variable(
 /// Sets up the storage the layout gives a variable that is an array of
 /// structures, as [`set_up_struct_variable`] does a structure's: its
 /// data-region offset into its slot, and the header of every element's copy
-/// of each STRING field.
+/// of each STRING an element holds.
 pub(crate) fn set_up_struct_array_variable(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
     info: &StructArrayVarInfo,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let offset_const = ctx.add_i32_constant(info.data_offset as i32);
+    let data_offset = fixed_offset(info.data_offset, span)?;
+    let offset_const = ctx.add_i32_constant(data_offset as i32);
     emitter.emit_load_const_i32(offset_const);
     emitter.emit_store_var_i32(info.var_index);
     initialize_element_strings(
         emitter,
         ctx,
-        info.data_offset,
+        data_offset,
         info.scratch_var_index,
-        &info.element_strings,
+        &info.element_string_headers,
         span,
     )
 }
@@ -124,37 +127,39 @@ fn string_headers(
     Ok(())
 }
 
-/// Writes the header of every element's copy of each STRING field of an
-/// array of structures in a variable's data region.
+/// Writes the header of every element's copy of each STRING an element of
+/// an array of structures in a variable's data region holds, to any depth.
 ///
-/// One `STR_INIT_ARRAY` per field covers every element, through the strided
-/// descriptor registered for the field (ADR-0054). The opcode reads the base
-/// address from a variable, so it is first computed into the scratch
-/// variable. Without this, the headers stay zeroed, and a zero `char_width`
-/// traps on first access.
+/// One `STR_INIT_ARRAY` per string of an element covers every element's
+/// copy, through the strided descriptor registered for it (ADR-0054). The
+/// opcode reads the base address from a variable, so it is first computed
+/// into the scratch variable. Without this, the headers stay zeroed, and a
+/// zero `char_width` traps on first access, in place or in a copy.
 fn initialize_element_strings(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
     data_offset: u32,
     scratch_var_index: Option<VarIndex>,
-    fields: &[ElementStringField],
+    strings: &[ElementStringHeader],
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    if fields.is_empty() {
+    if strings.is_empty() {
         return Ok(());
     }
     let scratch = scratch_var_index.ok_or_else(|| {
         Diagnostic::internal_error_at(Label::span(
             span.clone(),
-            "STRING fields of array-of-struct elements have no scratch variable",
+            "STRINGs of array-of-struct elements have no scratch variable",
         ))
     })?;
-    for field in fields {
-        let byte_offset = byte_offset(data_offset, field.slot_offset, span)?;
+    for string in strings {
+        let byte_offset = data_offset.checked_add(string.byte_offset).ok_or_else(|| {
+            Diagnostic::not_supported(Label::span(span.clone(), "Data region overflow"))
+        })?;
         let offset_const = ctx.add_i32_constant(byte_offset as i32);
         emitter.emit_load_const_i32(offset_const);
         emitter.emit_store_var_i32(scratch);
-        emitter.emit_str_init_array(scratch, field.desc_index);
+        emitter.emit_str_init_array(scratch, string.desc_index);
     }
     Ok(())
 }
@@ -165,4 +170,16 @@ fn byte_offset(data_offset: u32, slot: u32, span: &SourceSpan) -> Result<u32, Di
     slot.checked_mul(8)
         .and_then(|offset| offset.checked_add(data_offset))
         .ok_or_else(|| Diagnostic::not_supported(Label::span(span.clone(), "Data region overflow")))
+}
+
+/// The data offset of an aggregate the layout gives a run at one offset,
+/// which only such an aggregate is set up at; the internal error for any
+/// other.
+pub(crate) fn fixed_offset(data_offset: Option<u32>, span: &SourceSpan) -> Result<u32, Diagnostic> {
+    data_offset.ok_or_else(|| {
+        Diagnostic::internal_error_at(Label::span(
+            span.clone(),
+            "An aggregate at no one offset is set up",
+        ))
+    })
 }

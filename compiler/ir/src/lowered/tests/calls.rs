@@ -102,25 +102,21 @@ fn call_when_mux_input_of_another_type_then_internal_error() {
     ));
 }
 
-/// REQ-LOW-ir-145: `INT_TO_BCD` of a signed integer takes that integer and
-/// returns the bit string as wide as it; an unsigned argument is refused.
+/// REQ-LOW-ir-145: `INT_TO_BCD` takes an unsigned 64-bit value at every
+/// width and returns the bit string; a value of another type is refused.
 #[test]
-fn call_when_int_to_bcd_of_signed_then_bit_string_result() {
-    let f = fixture();
-    let call = Expr::call(
-        Intrinsic::IntToBcdI32,
-        vec![Arg::Value(f.read(f.dint))],
-        span(),
-    )
-    .unwrap();
+fn call_when_int_to_bcd_then_takes_u64_and_returns_bit_string() {
+    let int_to_bcd = Intrinsic::IntToBcdU16(DigitOverflow::Trap);
+    let value = Expr::integer(369, ScalarType::I64(Signedness::Unsigned), span()).unwrap();
+    let call = Expr::call(int_to_bcd, vec![Arg::Value(value)], span()).unwrap();
     assert_eq!(call.ty(), U32);
     assert_eq!(
         call.to_string(),
-        "(call int_to_bcd_i32 i32u (read i32s v0))"
+        "(call int_to_bcd_u16 i32u (const i64u 369))"
     );
-    let unsigned = Expr::integer(5, U32, span()).unwrap();
+    let f = fixture();
     assert!(is_internal_error_naming(
-        Expr::call(Intrinsic::IntToBcdI32, vec![Arg::Value(unsigned)], span(),),
+        Expr::call(int_to_bcd, vec![Arg::Value(f.read(f.dint))], span()),
         "Expr::call"
     ));
 }

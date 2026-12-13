@@ -12,8 +12,8 @@ use crate::compile_body::compile_and_run;
 
 /// Blocks whose fields hold instances, of a user-defined block and of a
 /// standard one, and a block whose field holds an instance that holds them
-/// in turn. No body reads the instances its fields hold, which this backend
-/// does not compile yet (issue 1553).
+/// in turn. No body reads the instances its fields hold, which
+/// `end_to_end_held_instance_call.rs` covers.
 const BLOCKS: &str = "
     FUNCTION_BLOCK INNER
       VAR_INPUT v : DINT; END_VAR

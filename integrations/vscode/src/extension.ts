@@ -21,6 +21,7 @@ import {
 } from './debugAdapter';
 import { registerCustomRequests } from './customRequests';
 import { sourceExtensionsFromLanguages } from './debugAdapterLogic';
+import { buildInitializationOptions } from './initializationOptions';
 
 /**
  * Reactive code lens provider for PROGRAM declarations. Shows "Run Program"
@@ -350,9 +351,6 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
 
   const serverOptions: ServerOptions = application;
 
-  // Read the dialect setting
-  const dialect = config.get<string>('dialect', 'iec61131-3-ed2');
-
   // Options to control the language client
   const clientOptions: LanguageClientOptions = {
     documentSelector: [
@@ -362,9 +360,9 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
       { scheme: 'file', language: 'twincat-gvl' },
       { scheme: 'file', language: 'twincat-dut' },
     ],
-    initializationOptions: {
-      dialect: dialect,
-    },
+    initializationOptions: buildInitializationOptions(
+      <T>(key: string, defaultValue: T) => config.get<T>(key, defaultValue),
+    ),
   };
 
   // Create the language client and start the client.

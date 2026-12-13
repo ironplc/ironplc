@@ -20,6 +20,12 @@ Causes
 - A ``.sln`` or ``.plcproj`` that cannot be read.
 - A ``.sln`` that names a ``.tsproj`` that does not exist.
 - A ``.tsproj`` that is not well-formed XML.
+- A ``.sln``, ``.tsproj`` or ``.xti`` reference that matches more than one
+  file or folder differing only in case (see
+  :ref:`File Names and Case <twincat-file-names-and-case>`).
+- A ``.tsproj`` that names an ``.xti`` file (a PLC project saved as an
+  independent project file) that is not in the ``_Config/PLC/`` folder beside
+  it.
 - A ``.sln`` that names no ``.plcproj`` at all — for example a solution
   containing only non-PLC project types.
 
@@ -44,5 +50,6 @@ To fix this error:
 
 A directory holding *more than one* ``.sln`` or ``.plcproj`` is not this error.
 It names no single project, so it is not treated as a TwinCAT project at all and
-its source files are enumerated instead. Name the manifest you want —
+its source files are enumerated instead, without its TwinCAT files, which are
+read only through a project. Name the manifest you want —
 ``ironplcc check MySolution/MySolution.sln`` — to compile that project.

@@ -182,7 +182,7 @@ With the same flag, a bound may also be a constant expression, such as
 literals, integer constants, the operators ``+``, ``-``, ``*``, ``/``,
 ``MOD`` and ``**``, unary minus and parentheses. An expression that does not
 reduce to an integer constant is error
-:doc:`P4110 </reference/compiler/problems/P4110>`.
+:doc:`P4114 </reference/compiler/problems/P4114>`.
 
 .. playground::
 

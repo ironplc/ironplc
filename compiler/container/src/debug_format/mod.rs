@@ -131,11 +131,8 @@ impl VariableRenderer {
                 string_offsets.insert(layout.var_index.raw(), layout.data_offset);
             }
             for entry in &debug.enum_defs {
-                for (ordinal, value_name) in entry.values.iter().enumerate() {
-                    enum_values.insert(
-                        (entry.type_name.clone(), ordinal as i32),
-                        value_name.clone(),
-                    );
+                for (value_name, ordinal) in entry.values.iter().zip(&entry.ordinals) {
+                    enum_values.insert((entry.type_name.clone(), *ordinal), value_name.clone());
                 }
             }
         }
@@ -614,12 +611,18 @@ mod tests {
 
     /// A renderer over one enumeration variable of type `COLOR`.
     fn enum_renderer(tag: u8) -> VariableRenderer {
+        enum_renderer_of(
+            tag,
+            EnumDefEntry::positional("COLOR", vec!["RED".into(), "GREEN".into(), "BLUE".into()]),
+        )
+    }
+
+    /// A renderer over one variable of the enumeration `entry` describes.
+    fn enum_renderer_of(tag: u8, entry: EnumDefEntry) -> VariableRenderer {
+        let type_name = entry.type_name.clone();
         let container = ContainerBuilder::new()
-            .add_var_name(var(0, tag, "shade", "COLOR"))
-            .add_enum_def(EnumDefEntry {
-                type_name: "COLOR".into(),
-                values: vec!["RED".into(), "GREEN".into(), "BLUE".into()],
-            })
+            .add_var_name(var(0, tag, "shade", &type_name))
+            .add_enum_def(entry)
             .build();
         VariableRenderer::new(&container)
     }
@@ -630,6 +633,23 @@ mod tests {
         let renderer = enum_renderer(iec_type_tag::OTHER);
         assert_eq!(renderer.render(0, 0, &[]).text, "RED (0)");
         assert_eq!(renderer.render(0, 2, &[]).text, "BLUE (2)");
+    }
+
+    /// REQ-VR-container-050: a member that holds a value other than its
+    /// position renders under its own name.
+    #[spec_test(REQ_VR_container_050)]
+    fn render_when_enumeration_member_values_explicit_then_name_of_member_holding_value() {
+        let renderer = enum_renderer_of(
+            iec_type_tag::DINT,
+            EnumDefEntry {
+                type_name: "E".into(),
+                values: vec!["A".into(), "B".into(), "C".into()],
+                ordinals: vec![1, 5, 6],
+            },
+        );
+        assert_eq!(renderer.render(0, 1, &[]).text, "A (1)");
+        assert_eq!(renderer.render(0, 5, &[]).text, "B (5)");
+        assert_eq!(renderer.render(0, 0, &[]).text, "0");
     }
 
     /// REQ-VR-container-051: an ordinal with no name falls back to the tag.

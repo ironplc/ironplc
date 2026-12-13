@@ -1,7 +1,8 @@
-//! Initial values of `VAR_GLOBAL` variables that are strings or structures.
+//! Initial values of `VAR_GLOBAL` variables that are strings, structures or
+//! other user types.
 //!
 //! A global goes through `located_var_spec_init`, which must give a string or
-//! structure the same initializer kind as the same declaration in a `VAR`
+//! structure, or a bare user type name, the same initializer kind as the same declaration in a `VAR`
 //! block, so later stages treat both alike.
 
 use super::common::*;
@@ -86,6 +87,27 @@ fn parse_when_global_structure_without_value_then_no_members() {
         globals[0].initializer,
         InitialValueAssignmentKind::String(_)
     ));
+}
+
+#[test]
+fn parse_when_global_user_type_without_value_then_late_resolved() {
+    let globals = globals_of("    origin : POINT;");
+    match &globals[0].initializer {
+        InitialValueAssignmentKind::LateResolvedType(init) => {
+            assert_eq!(init.type_name, TypeName::from("POINT"));
+            assert!(init.initial_value.is_none());
+        }
+        other => panic!("expected a late resolved initializer, found {other:?}"),
+    }
+}
+
+#[test]
+fn parse_when_global_elementary_type_without_value_then_simple() {
+    let globals = globals_of("    count : INT;");
+    match &globals[0].initializer {
+        InitialValueAssignmentKind::Simple(init) => assert!(init.initial_value.is_none()),
+        other => panic!("expected a simple initializer, found {other:?}"),
+    }
 }
 
 fn external_initializer(source_decl: &str) -> InitialValueAssignmentKind {

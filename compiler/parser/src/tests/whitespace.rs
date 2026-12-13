@@ -244,10 +244,16 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+#[case::edge_declaration(
+    "FUNCTION_BLOCK F VAR_INPUT r·,·s·:·BOOL R_EDGE; END_VAR END_FUNCTION_BLOCK",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::subscript_interior("v := grid[·1·,·2·];", in_program, CompilerOptions::default)]
 #[case::function_arguments("v := ADD(·1·,·2·);", in_program, CompilerOptions::default)]
 #[case::assignment("v·:=·1;", in_program, CompilerOptions::default)]
 #[case::unary_operator("v := -·10;", in_program, CompilerOptions::default)]
+#[case::unary_plus("v := +·v;", in_program, CompilerOptions::default)]
 #[case::binary_operator("v := 1·+·2;", in_program, CompilerOptions::default)]
 #[case::statement_separator("v := 1·;·b := 2;", in_program, CompilerOptions::default)]
 #[case::if_statement(
@@ -433,7 +439,7 @@ END_CONFIGURATION"
     CompilerOptions::default
 )]
 // ---------------------------------------------------------------------
-// A library prefix on a type name (`--allow-qualified-type-names`), on each
+// A library prefix on a type name (`--allow-qualified-names`), on each
 // side of its `.`, in a variable type and before a `Type.value`.
 // ---------------------------------------------------------------------
 #[case::qualified_type_name(

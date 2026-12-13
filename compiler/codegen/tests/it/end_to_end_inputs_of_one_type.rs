@@ -3,6 +3,7 @@
 //! the analyzer recorded for the call, the type every input widens to,
 //! whatever the type of its context (#2127).
 
+use crate::common::assert_run_with;
 use ironplc_parser::options::CompilerOptions;
 use spec_test_macro::spec_test;
 
@@ -105,14 +106,28 @@ e2e_i64!(
 );
 
 e2e_f64!(
-    end_to_end_when_expt_and_atan2_of_reals_assigned_to_lreal_then_computed_at_real,
+    end_to_end_when_expt_of_reals_assigned_to_lreal_then_computed_at_real,
     "PROGRAM main
-     VAR a : REAL := 1.1; b : REAL := 2.5; ex : LREAL; angle : LREAL; END_VAR
+     VAR a : REAL := 1.1; b : REAL := 2.5; ex : LREAL; END_VAR
        ex := EXPT(a, b);
-       angle := ATAN2(a, b);
      END_PROGRAM",
-    &[
-        ("ex", f64::from(1.1_f32.powf(2.5_f32))),
-        ("angle", f64::from(1.1_f32.atan2(2.5_f32)))
-    ],
+    &[("ex", f64::from(1.1_f32.powf(2.5_f32)))],
 );
+
+/// `ATAN2`, a standard function with `allow_atan2`, computes at `REAL` when
+/// its inputs are `REAL`s, though its result is assigned to an `LREAL`.
+#[test]
+fn end_to_end_when_atan2_of_reals_assigned_to_lreal_then_computed_at_real() {
+    let options = CompilerOptions {
+        allow_atan2: true,
+        ..CompilerOptions::default()
+    };
+    assert_run_with(
+        "PROGRAM main
+         VAR a : REAL := 1.1; b : REAL := 2.5; angle : LREAL; END_VAR
+           angle := ATAN2(a, b);
+         END_PROGRAM",
+        &options,
+        &[("angle", f64::from(1.1_f32.atan2(2.5_f32)))],
+    );
+}

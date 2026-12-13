@@ -64,7 +64,7 @@ impl<'a> Lowering<'a> {
             call: func,
             function,
         };
-        let (args, stores) = self.call_with_stores(frame, call, &span)?;
+        let (args, stores) = self.call_with_stores(frame, &call, &span)?;
         let result = args.result.clone().ok_or(Unlowered::NotYet)?;
         let mut statements = vec![self.program.call_stmt(args.pou, args.args, span.clone())?];
         statements.extend(stores.unwrap_or_default());

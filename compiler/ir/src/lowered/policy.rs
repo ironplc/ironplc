@@ -49,3 +49,25 @@ pub enum FirstCall {
     /// Edition 1 declared it.
     NoEdge,
 }
+
+/// What `BCD_TO_INT` does with a bit string that has a nibble above 9, so
+/// is not BCD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InvalidDigit {
+    /// Trap (V4008).
+    Trap,
+    /// The whole result is 0.
+    Zero,
+    /// The nibble counts at its own value, so `16#1A` is 20.
+    DigitValue,
+}
+
+/// What `INT_TO_BCD` does with a value that has more decimal digits than its
+/// bit string holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DigitOverflow {
+    /// Trap (V4009).
+    Trap,
+    /// Keep the low digits that fit, so 123 to a `BYTE` is `16#23`.
+    LowDigits,
+}

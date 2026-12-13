@@ -28,10 +28,10 @@ contains more than one PLC project is checked as a whole, so code in one
 project can use types and functions declared in another.
 
 Name the directory that holds the :file:`.sln`, not a directory above it.
-IronPLC does not search subdirectories for a project file. A directory
-that holds no :file:`.sln` or :file:`.plcproj` is checked as a folder of
-loose files instead, which ignores what the project files say — see
-:doc:`/reference/compiler/source-formats/twincat` for the full rules.
+IronPLC does not search subdirectories for a project file, and it reads a
+TwinCAT file only through the :file:`.plcproj` that lists it, as TwinCAT
+does — see :doc:`/reference/compiler/source-formats/twincat` for the full
+rules.
 
 On success, the command produces no output. If there are problems, IronPLC
 prints diagnostics with the file name, line number, and a description of
@@ -46,20 +46,6 @@ If your project references Beckhoff libraries such as ``Tc2_System``,
 IronPLC activates its bundled compatibility libraries automatically — see
 :doc:`use-beckhoff-libraries`.
 
--------------------------------------------
-Check a Single File
--------------------------------------------
-
-You can also check individual TwinCAT files:
-
-.. code-block:: shell
-
-   ironplcc check --dialect twincat MyProgram.TcPOU
-
-Checking a single file is useful for a quick look, but prefer checking the
-solution directory: only there can IronPLC resolve names declared in other
-files and read the project's library references.
-
 -----------------------------------
 Check with the VS Code Extension
 -----------------------------------
@@ -67,8 +53,9 @@ Check with the VS Code Extension
 1. Open your TwinCAT solution folder in VS Code.
 2. In the settings (:menuselection:`File --> Preferences --> Settings`),
    set :guilabel:`Ironplc: Dialect` to ``twincat``.
-3. Open any TwinCAT source file. The extension highlights errors and
-   warnings in the editor as you type.
+3. Open any TwinCAT source file the project lists. The extension highlights
+   errors and warnings in the editor as you type. Files outside the
+   project get no diagnostics.
 
 -------------------------------------------
 See Also

@@ -554,7 +554,7 @@ mod tests {
     fn disassemble_when_steel_thread_then_header_has_format_version() {
         let container = steel_thread_container();
         let result = disassemble(&container);
-        assert_eq!(result["header"]["formatVersion"], 4);
+        assert_eq!(result["header"]["formatVersion"], 5);
     }
 
     #[test]
@@ -733,7 +733,7 @@ mod tests {
         tmp.flush().unwrap();
 
         let result = disassemble_file(tmp.path());
-        assert_eq!(result["header"]["formatVersion"], 4);
+        assert_eq!(result["header"]["formatVersion"], 5);
         assert_eq!(result["header"]["numVariables"], 2);
     }
 
@@ -982,8 +982,12 @@ mod tests {
     #[case::sel_i32(opcode::builtin::SEL_I32, "SEL_I32 (0x0347)")]
     #[case::shl_i32(opcode::builtin::SHL_I32, "SHL_I32 (0x0348)")]
     #[case::rol_u8(opcode::builtin::ROL_U8, "ROL_U8 (0x0350)")]
-    #[case::bcd_to_int_32(opcode::builtin::BCD_TO_INT_32, "BCD_TO_INT_32 (0x0393)")]
-    #[case::int_to_bcd_64(opcode::builtin::INT_TO_BCD_64, "INT_TO_BCD_64 (0x0398)")]
+    #[case::bcd_to_int_32(opcode::builtin::BCD_TO_INT_32_TRAP, "BCD_TO_INT_32_TRAP (0x0508)")]
+    #[case::int_to_bcd_64(
+        opcode::builtin::INT_TO_BCD_64_LOW_DIGITS,
+        "INT_TO_BCD_64_LOW_DIGITS (0x051D)"
+    )]
+    #[case::retired_bcd(0x0393, "0x0393")]
     #[case::sqrt_f32(opcode::builtin::SQRT_F32, "SQRT_F32 (0x035E)")]
     #[case::unknown_id(0x00FF, "0x00FF")]
     fn decode_when_builtin_then_operand_shows_name(

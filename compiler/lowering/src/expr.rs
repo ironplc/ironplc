@@ -36,7 +36,11 @@ impl Lowering<'_> {
                 self.bits_read(frame, expr, symbolic)
             }
             AstExprKind::Variable(variable) => {
-                let place = self.variable_place(frame, variable)?;
+                // An edge input reads as its trigger's `Q`.
+                let place = match self.edge_input_read(frame, variable)? {
+                    Some(q) => q,
+                    None => self.variable_place(frame, variable)?,
+                };
                 self.read(place, span)
             }
             AstExprKind::BinaryOp(binary) => {
@@ -71,6 +75,18 @@ impl Lowering<'_> {
                     }
                     let value = self.expr(frame, &unary.term)?;
                     Ok(Expr::unary(UnaryOp::Neg, value, span)?)
+                }
+                // Unary plus is the operand unchanged, for the operands
+                // negation takes (the analyzer rejects any other).
+                AstUnaryOp::Pos => {
+                    let signed = matches!(
+                        self.typed(expr)?.class,
+                        Class::Integer | Class::Real | Class::Temporal(TemporalKind::Time)
+                    );
+                    if !signed {
+                        return Err(Unlowered::NotYet);
+                    }
+                    self.expr(frame, &unary.term)
                 }
                 AstUnaryOp::Not => self.not(frame, expr, &unary.term),
             },

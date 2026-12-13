@@ -101,11 +101,12 @@ END_PROGRAM
 }
 
 #[spec_test(REQ_CB_codegen_005)]
-fn compile_when_method_inherited_from_base_with_fields_then_not_implemented() {
+fn end_to_end_when_method_inherited_from_base_with_fields_then_runs_on_derived_instance() {
     let source = "
 FUNCTION_BLOCK base
 VAR k : DINT := 7; END_VAR
 METHOD Get : DINT
+k := k + 1;
 Get := k;
 END_METHOD
 END_FUNCTION_BLOCK
@@ -115,16 +116,11 @@ END_FUNCTION_BLOCK
 
 PROGRAM main
 VAR d : derived; r : DINT; END_VAR
+d.Get();
 r := d.Get();
 END_PROGRAM
 ";
-    let diagnostic = try_parse_and_compile(source, &options()).unwrap_err();
-
-    // The statement lowering does not support yet is labelled at its `:=`.
-    assert_eq!(diagnostic.code, "P9999");
-    let start = source.find(":= d.Get()").unwrap();
-    assert_eq!(diagnostic.primary.location.start, start);
-    assert_eq!(diagnostic.primary.location.end, start + ":=".len());
+    assert_run_with(source, &options(), &[("r", 9i64)]);
 }
 
 /// A block of two inputs that joins them as tens and ones.
@@ -494,4 +490,40 @@ END_PROGRAM"
     let diagnostic = compile_analyzed(&library, &context, &options).unwrap_err();
 
     assert_eq!(diagnostic.code, "P9999");
+}
+
+/// Positional inputs before named ones, as CODESYS and TwinCAT allow: the
+/// prefix supplies the first inputs, the names the rest, and an input neither
+/// supplies starts from its initial value, or keeps the block's last one.
+#[spec_test(REQ_CB_codegen_063)]
+fn end_to_end_when_positional_prefix_call_then_computes_normal_form() {
+    let source = "
+FUNCTION F : INT
+VAR_INPUT a : INT; b : INT := 1; c : INT := 2; END_VAR
+F := a * 100 + b * 10 + c;
+END_FUNCTION
+
+FUNCTION_BLOCK FB
+VAR_INPUT a : INT; b : INT; c : INT; END_VAR
+VAR_OUTPUT y : INT; END_VAR
+y := a * 100 + b * 10 + c;
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR r1 : INT; r2 : INT; r3 : INT; fb : FB; END_VAR
+r1 := F(4, c := 7);
+r2 := F(4, 5, c := 7);
+fb(1, 2, c := 3);
+fb(4, c := 7, y => r3);
+END_PROGRAM
+";
+    let options = CompilerOptions {
+        allow_positional_prefix_call: true,
+        ..CompilerOptions::default()
+    };
+    assert_run_with(
+        source,
+        &options,
+        &[("r1", 417i64), ("r2", 457i64), ("r3", 427i64)],
+    );
 }

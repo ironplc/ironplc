@@ -392,7 +392,7 @@ impl RuleConstantRange<'_> {
     fn check_expr(&mut self, expr: &Expr, expected: &SemanticType) {
         match &expr.kind {
             ExprKind::Const(constant) => self.check_constant(constant, expected),
-            ExprKind::UnaryOp(unary) if unary.op == UnaryOp::Neg => {
+            ExprKind::UnaryOp(unary) if matches!(unary.op, UnaryOp::Neg | UnaryOp::Pos) => {
                 self.check_expr(&unary.term, expected)
             }
             ExprKind::Expression(inner) => self.check_expr(inner, expected),

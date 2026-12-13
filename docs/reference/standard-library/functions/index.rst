@@ -51,6 +51,8 @@ Trigonometric Functions
      - Arc cosine
    * - :doc:`ATAN <atan>`
      - Arc tangent
+   * - :doc:`ATAN2 <atan2>`
+     - Arc tangent of two inputs
 
 Arithmetic Functions
 --------------------
@@ -252,7 +254,8 @@ Type Conversion Functions
    * - :doc:`Type conversions <type-conversions>`
      - Type conversion functions (``*_TO_*``)
    * - :doc:`BCD_TO_INT / INT_TO_BCD <bcd>`
-     - BCD conversion functions
+     - BCD conversion functions, including the typed forms such as
+       ``WORD_BCD_TO_UINT`` and ``UINT_TO_BCD_WORD``
 
 .. toctree::
    :maxdepth: 1
@@ -270,6 +273,7 @@ Type Conversion Functions
    asin
    acos
    atan
+   atan2
    add
    sub
    mul

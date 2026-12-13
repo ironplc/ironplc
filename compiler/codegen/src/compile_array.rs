@@ -14,6 +14,7 @@ use ironplc_container::{CharWidth, SlotIndex, VarIndex};
 use super::compile::{CompileContext, VarTypeInfo};
 use super::compile_subscript::Subscript;
 use crate::body::slot_type;
+use crate::compile_element_region::IndexedArray;
 use crate::emit::Emitter;
 use crate::layout::ArrayShape;
 use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
@@ -34,7 +35,10 @@ pub(crate) struct DimensionInfo {
 pub(crate) struct ArrayVarInfo {
     pub var_index: VarIndex,
     pub desc_index: u16,
-    pub data_offset: u32,
+    /// The data region byte offset where element 0 starts, which the
+    /// array's setup stores in its slot; `None` when the array is at no one
+    /// offset, as what a `REF_TO ARRAY` parameter refers to is not.
+    pub data_offset: Option<u32>,
     pub element_var_type_info: VarTypeInfo,
     pub total_elements: u32,
     pub dimensions: Vec<DimensionInfo>,
@@ -87,19 +91,25 @@ pub(crate) enum ResolvedAccess<'ctx, S> {
         info: &'ctx ArrayVarInfo,
         subscripts: Vec<S>,
     },
-    /// Array element within a struct field — compute flat index + struct field offset,
-    /// then use the struct's LOAD_ARRAY/STORE_ARRAY descriptor.
+    /// An element of the arrays a structure, or an array of structures,
+    /// holds: `s.arr[i]`, `a[i].field` and `a[i].values[j]`. The slot is the
+    /// flat index in each array, each checked against the array's own
+    /// descriptor, plus `field_slot_offset`; the value is loaded and stored
+    /// through the variable's LOAD_ARRAY/STORE_ARRAY descriptor.
     StructFieldArrayElement {
-        /// Struct variable table index.
+        /// Variable table index of the structure, or the array of structures.
         var_index: VarIndex,
-        /// Struct array descriptor index (treats struct as flat slot array).
+        /// Descriptor over the variable's whole run of slots.
         desc_index: u16,
-        /// Compile-time slot offset of the array field within the struct.
+        /// Compile-time slot offset, from the start of the variable's slots,
+        /// of the value in element 0 of each array.
         field_slot_offset: SlotIndex,
-        /// Dimension info for computing the flat index from subscripts.
-        dimensions: Vec<DimensionInfo>,
-        /// Subscript expressions.
-        subscripts: Vec<S>,
+        /// The arrays the element is in, outermost first, each checked
+        /// against a descriptor that sizes that array alone: the
+        /// variable's descriptor spans every array and field it holds, so
+        /// it cannot tell a position past the end of one array from the
+        /// field after it (REQ-LOW-codegen-099).
+        arrays: Vec<IndexedArray<S>>,
         /// The type the element is loaded and stored at.
         type_info: VarTypeInfo,
     },
@@ -326,15 +336,37 @@ pub(crate) fn resolve_struct_field_array<'ctx, S>(
         ))
     })?;
 
-    let dimensions = dimensions_of_bounds(&array_dims);
-
     Ok(ResolvedAccess::StructFieldArrayElement {
         var_index: struct_info.var_index,
         desc_index: struct_info.desc_index,
         field_slot_offset: slot_offset,
-        dimensions,
-        subscripts,
+        arrays: vec![IndexedArray::of_slots(
+            dimensions_of_bounds(&array_dims),
+            subscripts,
+            held_array_desc(&struct_info.regions, field_type, &structured.field.span())?,
+            structured.field.span(),
+        )],
         type_info,
+    })
+}
+
+/// The descriptor that sizes the whole array of the type `array`, which a
+/// variable holds, from the descriptors `regions` the variable's
+/// declaration registers for each structure or array it holds. A problem is
+/// reported at `span`.
+pub(crate) fn held_array_desc(
+    regions: &HashMap<TypeId, u16>,
+    array: TypeId,
+    span: &SourceSpan,
+) -> Result<u16, Diagnostic> {
+    // The declaration registers a descriptor for every array a variable
+    // holds, so a miss is a compiler defect rather than an unsupported
+    // program.
+    regions.get(&array).copied().ok_or_else(|| {
+        Diagnostic::internal_error_at(Label::span(
+            span.clone(),
+            "An array held in a structure has no registered descriptor",
+        ))
     })
 }
 

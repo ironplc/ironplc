@@ -6,14 +6,15 @@
 //!
 //! An array of arrays is laid out as the multi-dimensional array it
 //! flattens to (ADR-0023), so an inner array is a run of the outer array's
-//! slots. Each copy test reads back through the source, the destination and
+//! slots, or of its strings for an inner array of STRING. Each copy test reads back through the source, the destination and
 //! a neighbouring inner array: reading only the destination cannot tell a
 //! copy from an alias, a copy to the wrong inner array, or an over-copy.
 
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_vm::error::Trap;
+use rstest::rstest;
 
-use crate::common::{assert_run, assert_run_with, parse_and_try_run, try_parse_and_compile};
+use crate::common::{assert_run, assert_run_with, parse_and_try_run, Snapshot};
 
 /// The inner array type of most tests.
 const ROW: &str = "
@@ -406,39 +407,179 @@ END_PROGRAM
     assert_eq!(entry.type_name, "ARRAY OF ARRAY OF DINT");
 }
 
-// A copy of a whole inner array of STRING needs the inner array's string
-// descriptor, which the layout does not give yet.
-#[test]
-fn compile_when_inner_array_of_strings_copied_then_not_implemented() {
-    let source = "
+/// The inner array type of the STRING tests.
+const NAMES: &str = "
 TYPE
   Names : ARRAY[1..3] OF STRING[4];
 END_TYPE
-PROGRAM main
-  VAR names : ARRAY[1..2] OF Names; one : Names; END_VAR
-  names[1] := one;
-END_PROGRAM
 ";
-    let result = try_parse_and_compile(source, &CompilerOptions::default());
 
-    assert_eq!(result.expect_err("expected rejection").code, "P9999");
+// The first case of issue 2752: a whole inner array of STRING copied in from
+// a variable, copied to another inner array and copied out. Each string
+// keeps its own length and its declared maximum, so a longer string stored
+// into the copy is cut to four characters, and the inner arrays on either
+// side are left as they were.
+#[test]
+fn end_to_end_when_inner_array_of_strings_copied_in_out_and_between_then_strings_move() {
+    assert_run::<i32>(
+        &format!(
+            "{NAMES}
+PROGRAM main
+  VAR names : ARRAY[1..3] OF Names; one : Names; back : Names; i : DINT := 2;
+      copied : BOOL; between : BOOL; out : BOOL; source_kept : BOOL;
+      neighbour_kept : BOOL; cut : BOOL; END_VAR
+  one[1] := 'a'; one[2] := 'bc'; one[3] := 'defg';
+  names[i] := one;
+  one[1] := 'zz';
+  names[3] := names[i];
+  names[3][2] := 'xy';
+  back := names[3];
+  back[1] := 'klmnop';
+  copied := names[2][1] = 'a' AND names[2][2] = 'bc' AND names[2][3] = 'defg';
+  between := names[3][1] = 'a' AND names[3][2] = 'xy' AND names[3][3] = 'defg';
+  out := back[2] = 'xy' AND back[3] = 'defg';
+  source_kept := one[1] = 'zz' AND names[3][1] = 'a';
+  neighbour_kept := LEN(names[1][1]) = 0 AND LEN(names[1][3]) = 0;
+  cut := back[1] = 'klmn';
+END_PROGRAM
+"
+        ),
+        &[
+            ("copied", 1),
+            ("between", 1),
+            ("out", 1),
+            ("source_kept", 1),
+            ("neighbour_kept", 1),
+            ("cut", 1),
+        ],
+    );
 }
 
-// An inner array of an array of arrays that an element of an array of
-// structures holds is not copied whole yet.
+// An array of arrays of STRING as a field of a structure: the inner array is
+// the run of the field's strings, which lie one after another, so a copy
+// into the second one lands on its strings and leaves the first inner array
+// and the next field as they were.
 #[test]
-fn compile_when_inner_array_of_array_of_structures_field_copied_then_not_implemented() {
-    let source = "
+fn end_to_end_when_inner_array_of_strings_of_structure_field_copied_then_strings_move() {
+    assert_run::<i32>(
+        &format!(
+            "{NAMES}
 TYPE
-  Row : ARRAY[1..3] OF DINT;
-  Rec : STRUCT m : ARRAY[1..2] OF Row; END_STRUCT;
+  Holder : STRUCT names : ARRAY[1..2] OF Names; n : DINT; END_STRUCT;
 END_TYPE
 PROGRAM main
-  VAR recs : ARRAY[1..2] OF Rec; row : Row; END_VAR
-  recs[2].m[1] := row;
+  VAR h : Holder; one : Names; back : Names; i : DINT := 2;
+      copied : BOOL; out : BOOL; neighbour_kept : BOOL; END_VAR
+  one[1] := 'a'; one[2] := 'bc'; one[3] := 'defg';
+  h.n := 7;
+  h.names[1][3] := 'q';
+  h.names[i] := one;
+  back := h.names[i];
+  copied := h.names[2][1] = 'a' AND h.names[2][2] = 'bc' AND h.names[2][3] = 'defg';
+  out := back[1] = 'a' AND back[3] = 'defg';
+  neighbour_kept := h.names[1][3] = 'q' AND LEN(h.names[1][1]) = 0 AND h.n = 7;
 END_PROGRAM
-";
-    let result = try_parse_and_compile(source, &CompilerOptions::default());
+"
+        ),
+        &[("copied", 1), ("out", 1), ("neighbour_kept", 1)],
+    );
+}
 
-    assert_eq!(result.expect_err("expected rejection").code, "P9999");
+// Inner arrays of one STRING[1], seven bytes each, shorter than a slot. The
+// array is declared last, and the program compares no strings, which would
+// lay out scratch strings after it, so the data region ends with the array:
+// a check that loaded the slot at the position of the last inner array
+// would read past the end of the region.
+#[test]
+fn end_to_end_when_inner_arrays_shorter_than_slot_copied_then_strings_move() {
+    let snapshot = Snapshot::run(
+        "
+TYPE
+  One : ARRAY[1..1] OF STRING[1];
+END_TYPE
+PROGRAM main
+  VAR c : One; d : One; last : STRING[1]; first : STRING[1]; middle : STRING[1] := 'm';
+      i : DINT := 3; cs : ARRAY[1..3] OF One; END_VAR
+  c[1] := 'x';
+  cs[i] := c;
+  cs[1] := cs[i];
+  d := cs[3];
+  last := d[1];
+  d := cs[1];
+  first := d[1];
+  d := cs[2];
+  middle := d[1];
+END_PROGRAM
+",
+        &CompilerOptions::default(),
+    );
+
+    assert_eq!(snapshot.read("last"), "x");
+    assert_eq!(snapshot.read("first"), "x");
+    assert_eq!(snapshot.read("middle"), "");
+}
+
+// An inner array of WSTRING is the run of its wide strings, each two bytes a
+// character, and the copy keeps their width.
+#[test]
+fn end_to_end_when_inner_array_of_wstrings_copied_then_wide_strings_move() {
+    assert_run::<i32>(
+        r#"
+TYPE
+  Wide : ARRAY[1..2] OF WSTRING[3];
+END_TYPE
+PROGRAM main
+  VAR ws : ARRAY[1..2] OF Wide; w : Wide; back : Wide; i : DINT := 2;
+      copied : BOOL; out : BOOL; END_VAR
+  w[1] := "ab"; w[2] := "cde";
+  ws[i] := w;
+  back := ws[2];
+  copied := ws[2][1] = "ab" AND ws[2][2] = "cde" AND LEN(ws[1][2]) = 0;
+  out := back[1] = "ab" AND back[2] = "cde";
+END_PROGRAM
+"#,
+        &[("copied", 1), ("out", 1)],
+    );
+}
+
+// A copy into or out of an inner array of STRING past either end of the
+// outer array traps before it moves anything: a position below the first
+// string as well as one past the last. `after` is never set, and the
+// variable laid out right after the array keeps its value.
+#[rstest]
+#[case::past_end_destination("names[i] := one;", 4, 9)]
+#[case::past_end_source("one := names[i];", 4, 9)]
+#[case::before_start_destination("names[i] := one;", 0, -3)]
+fn end_to_end_when_inner_array_of_strings_copied_out_of_bounds_then_traps(
+    #[case] statement: &str,
+    #[case] i: i32,
+    #[case] position: i32,
+) {
+    let source = format!(
+        "{NAMES}
+PROGRAM main
+  VAR names : ARRAY[1..3] OF Names; next : STRING[8] := 'keep'; one : Names;
+      i : DINT := {i}; after : BOOL; END_VAR
+  one[1] := 'abcd';
+  {statement}
+  after := TRUE;
+END_PROGRAM
+"
+    );
+    let (snapshot, fault) = Snapshot::try_run(&source, &CompilerOptions::default());
+
+    let trap = fault.expect("expected an out-of-bounds trap").trap;
+    assert!(
+        matches!(
+            trap,
+            Trap::ArrayIndexOutOfBounds {
+                index,
+                total_elements: 9,
+                ..
+            } if index == position
+        ),
+        "got {trap:?}"
+    );
+    assert_eq!(snapshot.read_as::<i32>("after"), 0);
+    assert_eq!(snapshot.read("next"), "keep");
 }

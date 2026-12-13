@@ -176,7 +176,7 @@ impl ExprTypeResolver<'_> {
             }
             ExprKind::UnaryOp(op) => {
                 let category = match op.op {
-                    UnaryOp::Neg => GenericTypeName::AnyNum,
+                    UnaryOp::Neg | UnaryOp::Pos => GenericTypeName::AnyNum,
                     UnaryOp::Not => GenericTypeName::AnyBit,
                 };
                 self.narrowed(op.term.expr_type.clone(), &category)
@@ -735,24 +735,6 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
             }
         }
         Ok(node)
-    }
-
-    fn fold_initial_value_assignment_kind(
-        &mut self,
-        node: InitialValueAssignmentKind,
-    ) -> Result<InitialValueAssignmentKind, Diagnostic> {
-        if let InitialValueAssignmentKind::Simple(simple) = &node {
-            if let Some(resolved) = self
-                .type_environment
-                .resolve_elementary_type_name(&simple.type_name)
-            {
-                return Ok(InitialValueAssignmentKind::Simple(SimpleInitializer {
-                    type_name: resolved,
-                    initial_value: simple.initial_value.clone(),
-                }));
-            }
-        }
-        node.recurse_fold(self)
     }
 }
 

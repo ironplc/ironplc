@@ -113,6 +113,7 @@ pub use task_table::{ProgramInstanceEntry, TaskEntry, TaskTable};
 #[cfg(feature = "std")]
 pub use type_section::{
     ArrayDescriptor, FbTypeDescriptor, FieldEntry, FieldType, TypeSection, UserFbDescriptor,
+    SLOT_BYTES,
 };
 #[cfg(feature = "std")]
 pub use verify::{verify_stack_balance, StackImbalance};
@@ -124,6 +125,10 @@ pub use verify_temp_bufs::{verify_temp_buffer_bound, TempBufferOverrun};
 mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
+#[cfg(test)]
+mod debug_section_bytes;
+#[cfg(test)]
+mod enum_values_tests;
 #[cfg(test)]
 mod read_only_vars_tests;
 #[cfg(test)]

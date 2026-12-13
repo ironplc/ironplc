@@ -117,8 +117,9 @@ impl Scalar {
 /// standard, by the block's name and then the field's, both lower case.
 ///
 /// A function block's type names the block and lists none of its fields:
-/// the type environment records them (`TypeEnvironment::block_fields`), and
-/// the value of an instance is read against those.
+/// the type environment records them, those it inherits through `EXTENDS`
+/// included (`TypeEnvironment::instance_fields`), and the value of an
+/// instance is read against those.
 pub type BlockMembers = HashMap<String, HashMap<String, SemanticType>>;
 
 /// The types of the fields of every function block in `types`.
@@ -130,8 +131,8 @@ pub fn block_members(types: &TypeEnvironment) -> BlockMembers {
                 return None;
             };
             let members = types
-                .block_fields(id)?
-                .iter()
+                .instance_fields(id)?
+                .into_iter()
                 .filter_map(|field| {
                     let field_type = &types.get_by_id(field.field_type?)?.representation;
                     Some((field.name.to_string().to_lowercase(), field_type.clone()))

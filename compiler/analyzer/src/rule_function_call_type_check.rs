@@ -1279,8 +1279,8 @@ END_VAR
 END_PROGRAM",
         ACCEPTED
     )]
-    // Integer → bit-string is allowed only for the UDINT ↔ DWORD pair, which
-    // ElementaryTypeName::can_widen_cross_family_to carves out at equal width.
+    // Integer → bit-string is allowed only at equal width and unsigned
+    // (ElementaryTypeName::can_convert_cross_family_to).
     #[case::udint_arg_to_dword_param_ok(
         "
 FUNCTION TAKES_DWORD : DWORD
@@ -1299,7 +1299,26 @@ END_VAR
 END_PROGRAM",
         ACCEPTED
     )]
-    // INT → BYTE is not that pair, so it stays an error even with the flag.
+    #[case::uint_arg_to_word_param_ok(
+        "
+FUNCTION TAKES_WORD : WORD
+VAR_INPUT
+    x : WORD;
+END_VAR
+    TAKES_WORD := x;
+END_FUNCTION
+
+PROGRAM main
+VAR
+    result : WORD;
+    y : UINT;
+END_VAR
+    result := TAKES_WORD(x := y);
+END_PROGRAM",
+        ACCEPTED
+    )]
+    // INT → BYTE is neither equal width nor unsigned, so it stays an error
+    // even with the flag.
     #[case::int_arg_to_byte_param_error(
         "
 FUNCTION TAKES_BYTE : BYTE
@@ -1738,10 +1757,9 @@ END_PROGRAM"
     /// on, and asserts the expected outcome; each row still runs as an
     /// individually-named test.
     #[rstest]
-    // UDINT -> DWORD is allowed even though the two are the same width, so it
-    // is a reinterpretation rather than a widening. Real TcXaeShell accepts it,
-    // which is why the rule is permissive here; ADR-0031 sets the cross-family
-    // policy but does not speak to the equal-width case.
+    // A bit string and the unsigned integer of its width convert in both
+    // directions: the two share a slot, so this is a reinterpretation rather
+    // than a widening (ADR-0031, equal-width amendments).
     #[case::dword_target_assigned_udint_var_ok(
         "
 PROGRAM main
@@ -1764,8 +1782,55 @@ END_VAR
 END_PROGRAM",
         ACCEPTED
     )]
-    // Signed integer, equal width -- not part of the verified exception, must
-    // stay rejected even with the flag on.
+    // The TwinCAT library AstroBROT assigns a UINT to a WORD structure field.
+    #[case::word_field_assigned_uint_var_ok(
+        "
+TYPE TS : STRUCT wYear : WORD; END_STRUCT; END_TYPE
+PROGRAM main
+VAR
+    t : TS;
+    wYear : UINT;
+END_VAR
+    t.wYear := wYear;
+END_PROGRAM",
+        ACCEPTED
+    )]
+    #[case::usint_target_assigned_byte_var_ok(
+        "
+PROGRAM main
+VAR
+    us : USINT;
+    b : BYTE;
+END_VAR
+    us := b;
+END_PROGRAM",
+        ACCEPTED
+    )]
+    #[case::lword_target_assigned_ulint_var_ok(
+        "
+PROGRAM main
+VAR
+    lw : LWORD;
+    ul : ULINT;
+END_VAR
+    lw := ul;
+END_PROGRAM",
+        ACCEPTED
+    )]
+    // A different width is not this rule: UINT to DWORD stays rejected.
+    #[case::dword_target_assigned_uint_var_error(
+        "
+PROGRAM main
+VAR
+    dw : DWORD;
+    u : UINT;
+END_VAR
+    dw := u;
+END_PROGRAM",
+        ASSIGNMENT_MISMATCH
+    )]
+    // Signed integer, equal width -- excluded, must stay rejected even with
+    // the flag on.
     #[case::dword_target_assigned_dint_var_error(
         "
 PROGRAM main
@@ -1799,6 +1864,19 @@ VAR
     udValue : UDINT;
 END_VAR
     dwFromUdint := udValue;
+END_PROGRAM",
+        [Problem::AssignmentTypeMismatch]
+    );
+
+    rule_err!(
+        apply_when_word_target_assigned_uint_var_without_flag_then_error,
+        "
+PROGRAM main
+VAR
+    w : WORD;
+    u : UINT;
+END_VAR
+    w := u;
 END_PROGRAM",
         [Problem::AssignmentTypeMismatch]
     );

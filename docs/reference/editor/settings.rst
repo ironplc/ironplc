@@ -130,6 +130,23 @@ See :doc:`/explanation/enabling-dialects-and-features` for background on dialect
 :doc:`/reference/language/edition-support` for the full list of edition-gated
 features.
 
+ironplc.ignoredLibraries
+------------------------
+
+:Type: Array of strings
+:Default: Empty (ignore nothing)
+
+Names the libraries that project files reference but that your project does
+not use, for example ``["Tc3_Module"]``. A reference to a named library
+activates nothing and reports nothing. Names match exactly and
+case-sensitively.
+
+This setting corresponds to the ``--ignore-library`` command-line option
+documented in :doc:`/reference/compiler/ironplcc`. Reload the window after
+changing it.
+
+.. include:: /includes/ignore-library-risk.rst
+
 Settings in settings.json
 =========================
 
@@ -142,5 +159,6 @@ You can also configure these settings directly in your :file:`settings.json` fil
      "ironplc.debugServerPath": "/custom/path/to/ironplcvmd",
      "ironplc.logLevel": "DEBUG",
      "ironplc.logFile": "/tmp/ironplc-debug.log",
-     "ironplc.dialect": "rusty"
+     "ironplc.dialect": "rusty",
+     "ironplc.ignoredLibraries": ["Tc3_Module"]
    }

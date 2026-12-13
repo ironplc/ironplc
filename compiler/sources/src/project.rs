@@ -22,6 +22,9 @@ pub struct SourceProject {
     /// reference or an explicit CLI/playground request) and is never inferred
     /// from source content (`REQ-CL-sources-005`).
     activated_libraries: Vec<LibraryName>,
+    /// Names of library references to ignore when discovering a project
+    /// (`REQ-CL-sources-010`).
+    ignored_libraries: Vec<LibraryName>,
     /// The project each source file came from, by the name the project goes
     /// by (see [`crate::discovery::NamedProject`]). A file that came from no
     /// project is not recorded.
@@ -41,6 +44,7 @@ impl SourceProject {
             sources: HashMap::new(),
             compiler_options: CompilerOptions::default(),
             activated_libraries: Vec::new(),
+            ignored_libraries: Vec::new(),
             file_projects: HashMap::new(),
         }
     }
@@ -51,6 +55,7 @@ impl SourceProject {
             sources: HashMap::new(),
             compiler_options,
             activated_libraries: Vec::new(),
+            ignored_libraries: Vec::new(),
             file_projects: HashMap::new(),
         }
     }
@@ -62,6 +67,13 @@ impl SourceProject {
     /// as a project-file reference or a `--library` request.
     pub fn set_activated_libraries(&mut self, names: Vec<LibraryName>) {
         self.activated_libraries = names;
+    }
+
+    /// Set the names of the library references that discovering a project
+    /// ignores: such a reference activates nothing and reports nothing
+    /// (`REQ-CL-sources-010`). Applies to directories discovered afterwards.
+    pub fn set_ignored_libraries(&mut self, names: Vec<LibraryName>) {
+        self.ignored_libraries = names;
     }
 
     /// The names of the activated compatibility libraries, in activation order.
@@ -214,9 +226,10 @@ impl SourceProject {
         // against the bundled registry; a referenced-but-unshipped library
         // contributes a diagnostic naming it (`REQ-CL-sources-004`) but does not
         // abort discovery. Activation is out of band -- the source text is never
-        // touched.
-        let (activated, reference_diagnostics) =
-            LibraryRegistry::bundled().resolve_references(&discovered.library_references);
+        // touched. A reference the caller named to ignore activates nothing and
+        // reports nothing (`REQ-CL-sources-010`).
+        let (activated, reference_diagnostics) = LibraryRegistry::bundled()
+            .resolve_references_with(&discovered.library_references, &[], &self.ignored_libraries);
         for name in activated {
             if !self.activated_libraries.contains(&name) {
                 debug!("Auto-activating referenced library: {name}");

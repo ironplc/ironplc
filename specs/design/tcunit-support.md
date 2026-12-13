@@ -18,6 +18,12 @@ as "stable but resting". How it is used in TwinCAT:
 - A test suite is a function block that `EXTENDS TcUnit.FB_TestSuite`.
 - Each test is a method of the suite. It calls `TEST('name')`, asserts with the
   `Assert*` family, and calls `TEST_FINISHED()`. A test may span several cycles.
+  The `Assert*` methods are methods the suite inherits from `FB_TestSuite`,
+  which a test calls by their bare name (`AssertTrue(...)`): a call of the
+  suite's own method, compiled as a call through `THIS^`
+  (REQ-CB-analyzer-069). `TEST` and `TEST_FINISHED` are functions, which a
+  test calls as a statement that discards the result: a TwinCAT extension
+  that `--allow-function-call-statement` enables (REQ-CB-analyzer-071).
 - A test program declares the suites and calls `TcUnit.RUN()` every cycle.
 - Results go to the XAE Error List and, optionally, to an xUnit XML file.
 - TcUnit-Runner, a separate Windows tool, drove TwinCAT from CI. It was archived

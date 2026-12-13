@@ -12,6 +12,7 @@ use spec_test_macro::spec_test;
 
 use crate::builder::ContainerBuilder;
 use crate::debug_section::{read_only_reason, DebugSection, ReadOnlyVarEntry, VarNameEntry};
+use crate::debug_section_bytes::{payload, written};
 use crate::id_types::{FunctionId, VarIndex};
 
 /// Tag 11, `READ_ONLY_VAR`.
@@ -31,30 +32,6 @@ fn entry(var_index: u16, reason: u8) -> ReadOnlyVarEntry {
         var_index: VarIndex::new(var_index),
         reason,
     }
-}
-
-/// The bytes `section` writes.
-fn written(section: &DebugSection) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    section.write_to(&mut bytes).unwrap();
-    assert_eq!(section.section_size(), bytes.len() as u32);
-    bytes
-}
-
-/// The payload of the sub-table `tag` in the debug section `bytes`, found
-/// through the directory; `None` when the directory does not list it.
-fn payload(bytes: &[u8], tag: u16) -> Option<&[u8]> {
-    let count = u16::from_le_bytes([bytes[0], bytes[1]]) as usize;
-    let mut offset = 2 + 8 * count;
-    for index in 0..count {
-        let entry = &bytes[2 + 8 * index..2 + 8 * (index + 1)];
-        let size = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]) as usize;
-        if u16::from_le_bytes([entry[0], entry[1]]) == tag {
-            return Some(&bytes[offset..offset + size]);
-        }
-        offset += size;
-    }
-    None
 }
 
 /// REQ-VA-container-010: the payload starts with the number of entries, a

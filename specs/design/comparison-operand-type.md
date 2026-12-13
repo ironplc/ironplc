@@ -45,6 +45,20 @@ pair still agree.
 
 **REQ-CMP-analyzer-014** The operand type of a comparison of an untyped real literal and an integer that widens losslessly to `REAL` is `REAL`, the type the literal defaults to (ADR-0028): `INT` and `1.5` compare as `REAL`, and `DINT` and `1.5` have no operand type, as `DINT` and `REAL` have none.
 
+An extensible comparison, `GT(a, b, c)`, compares each input with the next
+(see [Keyword Function Forms](keyword-function-forms.md)). Every input
+compares at one type, the type all of them compute at by
+`common_operand_of`, as `MAX(a, b, c)` computes at it. The analyzer exposes
+it as `comparison_operand_type_of`, which for two inputs is
+`comparison_operand_type`. One type, rather than a type for each adjacent
+pair, is what an input's one `ImplicitConversion` can record (ADR-0056), and
+it is what IEC 61131-3's "every input of the same type" becomes under the
+implicit conversions. It also accepts inputs no adjacent pair has a type
+for: `LT(d, u, l)` on a `DINT`, a `UDINT` and an `LINT` compares all three
+at `LINT`.
+
+**REQ-CMP-analyzer-015** The operand type of an extensible comparison of three or more inputs is the type every input computes at, as for `MAX` of them: `INT`, `LINT` and `DINT` compare as `LINT`; `DINT`, `UDINT` and `LINT` as `LINT`; `INT`, `1.5` and `INT` as `REAL`; and `DINT`, `DINT` and `UDINT` have no operand type.
+
 ## Operand check
 
 IEC 61131-3 declares the comparison functions over `ANY_ELEMENTARY` with
@@ -87,6 +101,8 @@ check (P4034).
 
 **REQ-CMP-analyzer-013** The analyzer reports P4049, in every dialect, for a comparison of a `BOOL` with a bit string or an integer and of a number with a string: `w = b` on a `WORD` and a `BOOL`, `b = 1`, `k = s` on a `DINT` and a `STRING`, and `k = 'abc'`.
 
+**REQ-CMP-analyzer-016** The analyzer reports P4049 for a call to `GT`, `GE`, `EQ`, `LE` or `LT` on three or more inputs that have no operand type (REQ-CMP-analyzer-015), naming the function and the type of each input by its parameter: `GT(d, i, u)` on a `DINT`, an `INT` and a `UDINT` names `IN1=DINT`, `IN2=INT` and `IN3=UDINT`. It accepts three or more inputs that have one, and three or more strings.
+
 ## Codegen
 
 The analyzer records the operand type on the operands themselves (ADR-0056):
@@ -119,13 +135,12 @@ integers on the stack rather than through the string comparison.
 
 **REQ-CMP-codegen-005** A call to `EQ`, `NE`, `LT`, `LE`, `GT` or `GE` compiles as the operator expression on its two inputs, whatever the type it is assigned to: `GT(l1, l2)` on two `LINT` operands computes at `LINT`, and `EQ(s, s)` on a `STRING` compares the strings.
 
+**REQ-CMP-codegen-006** Every input of an extensible comparison is converted to its operand type, so `LT(d, u, l)` on a `DINT` 1, a `UDINT` 4000000000 and an `LINT` 8589934593 is TRUE, where compared at `DINT` the `UDINT` would be negative.
+
 ## Out of scope
 
 - Converting a pair with no operand type to a type that holds both (`LREAL`
   for `DINT` and `REAL`, `LINT` for `DINT` and `UDINT`), as CODESYS does.
-- The ordered comparison functions are binary; the extensible monotonic form
-  `GT(a, b, c)` is not implemented (see
-  [Keyword Function Forms](keyword-function-forms.md)).
 - A string comparison takes its own path and is unchanged but for being
   reachable from the function form: lowering compares the order the
   `CompareString` or `CompareWString` intrinsic gives the two strings with

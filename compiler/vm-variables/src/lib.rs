@@ -25,5 +25,5 @@ mod variables;
 
 pub use error::{AccessError, ReadOnlyReason};
 pub use ironplc_container::debug_format::{Value, ValueType};
-pub use variable::Variable;
+pub use variable::{VarSection, Variable};
 pub use variables::Variables;

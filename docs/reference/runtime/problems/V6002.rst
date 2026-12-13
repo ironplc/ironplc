@@ -12,6 +12,10 @@ bytecode does not match the hash the compiler recorded in the header: the file
 was changed after it was compiled, whether by corruption in transfer or by
 editing. The VM refuses to run modified bytecode.
 
+When the message says ``unsupported container format version``, the file was
+compiled by a version of IronPLC whose container format this VM does not read.
+Recompile the program with the compiler that matches the VM.
+
 Solutions
 ---------
 

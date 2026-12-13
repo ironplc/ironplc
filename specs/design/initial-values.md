@@ -212,6 +212,8 @@ and written back as the initializer; it is not kept anywhere else.
 
 **REQ-IV-analyzer-041** An instance of a user-defined function block starts with its member initializer applied over the values the block declares for its variables.
 
+**REQ-IV-analyzer-043** An instance of a user-defined function block that `EXTENDS` another also starts with a value for each variable it inherits, the value the block that declares it declares, listed before its own from the root of its chain down, and its member initializer may name an inherited variable.
+
 **REQ-IV-analyzer-042** A reference starts at `NULL` unless its initializer names a variable (`REF(x)`), which it then refers to.
 
 ### Omitted inputs of standard functions

@@ -14,6 +14,7 @@ use ironplc_ir::SourceSpan;
 use crate::compile::{CompileContext, VarTypeInfo};
 use crate::compile_expr::emit_truncation;
 use crate::emit::Emitter;
+use crate::held_instances::reached;
 
 /// A call of a function block instance, whose instance is on the stack
 /// from [`FbCallSite::open`] until [`FbCallSite::close`].
@@ -28,17 +29,18 @@ pub(crate) struct FbCallSite {
 }
 
 impl FbCallSite {
-    /// Opens a call of the instance named `instance` by pushing it. A name
-    /// that is no instance is not implemented, at `span`, the call.
+    /// Opens a call of the instance named `instance` by pushing it: one the
+    /// layout keeps storage for, or one a field of the block whose body is
+    /// compiled holds ([`reached`]). A name that is no instance is not
+    /// implemented, at `span`, the call.
     pub(crate) fn open(
         emitter: &mut Emitter,
         ctx: &CompileContext,
         instance: &Named,
         span: &SourceSpan,
     ) -> Result<Self, Diagnostic> {
-        let info = ctx
-            .fb_instance(instance)
-            .ok_or_else(|| Diagnostic::todo_with_span(span.clone()))?;
+        let info =
+            reached(ctx, instance).ok_or_else(|| Diagnostic::todo_with_span(span.clone()))?;
         emitter.emit_fb_load_instance(info.var_index);
         Ok(Self {
             type_id: info.type_id,

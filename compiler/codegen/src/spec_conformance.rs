@@ -546,9 +546,9 @@ END_PROGRAM
 // It lives in `container/src/spec_conformance.rs`; codegen lists the same
 // design doc but is not accountable for that requirement.
 
-/// REQ-EN-codegen-062: Value names appear in ordinal order in the definition table.
+/// REQ-EN-codegen-062: Value names appear in declaration order in the definition table.
 #[spec_test(REQ_EN_codegen_062)]
-fn enum_spec_req_en_062_values_in_ordinal_order() {
+fn enum_spec_req_en_062_values_in_declaration_order() {
     let source = "
 TYPE COLOR : (RED, GREEN, BLUE) := RED; END_TYPE
 PROGRAM main
@@ -564,7 +564,7 @@ END_PROGRAM
         .iter()
         .find(|e| e.type_name == "COLOR")
         .unwrap();
-    // Values must be in declaration (ordinal) order.
+    // Values must be in declaration order.
     assert_eq!(color_def.values, vec!["RED", "GREEN", "BLUE"]);
 }
 
@@ -584,10 +584,7 @@ fn enum_spec_req_en_063_unknown_tags_skippable() {
         line_map: vec![],
         string_layouts: vec![],
         source_files: vec![],
-        enum_defs: vec![EnumDefEntry {
-            type_name: "X".into(),
-            values: vec!["A".into()],
-        }],
+        enum_defs: vec![EnumDefEntry::positional("X", vec!["A".into()])],
         read_only_vars: None,
     };
     let mut buf = Vec::new();

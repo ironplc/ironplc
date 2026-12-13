@@ -192,9 +192,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                         );
                     }
                 }
-                InitialValueAssignmentKind::LateResolvedType(_) => {
-                    self.diagnostics.push(Diagnostic::internal_error());
-                }
+                // Type resolution leaves a declaration in this form only when
+                // its type is undeclared, and has already reported that (P2008).
+                InitialValueAssignmentKind::LateResolvedType(_) => {}
                 InitialValueAssignmentKind::SimpleExpr(_)
                 | InitialValueAssignmentKind::StringExpr(_) => {
                     // A constant-expression initializer — normalized to
@@ -635,5 +635,29 @@ END_VAR
 END_FUNCTION_BLOCK",
         Problem::ConstantMustHaveInitializer,
         "ResetCounterValue"
+    );
+
+    // An undeclared type is reported by type resolution (P2008), which
+    // leaves the declaration late-resolved; this rule has nothing to add.
+    rule_ok!(
+        apply_when_const_undeclared_type_with_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR CONSTANT
+v : UnknownT := (a := 1);
+END_VAR
+F := 1;
+END_FUNCTION"
+    );
+
+    rule_ok!(
+        apply_when_const_undeclared_type_without_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR CONSTANT
+v : UnknownT;
+END_VAR
+F := 1;
+END_FUNCTION"
     );
 }

@@ -18,6 +18,12 @@ IronPLC recognizes the following TwinCAT file extensions (case-insensitive):
   ``--allow-fb-inheritance``, which the ``twincat`` dialect enables
   automatically; see :doc:`/explanation/enabling-dialects-and-features`)
 
+IronPLC reads these files only through the :file:`.plcproj` that lists
+them, as TwinCAT does (see `Project Discovery`_). Naming one of them
+directly reports :doc:`P6013 </reference/compiler/problems/P6013>`, and a
+folder enumerated without a project skips them. In the editor, a TwinCAT
+file that the open project does not list is not analyzed.
+
 -------------------
 Supported Languages
 -------------------
@@ -100,6 +106,23 @@ For this layout, name :file:`MySolution/` or
 :file:`PlcProject/` or :file:`PlcProject/PlcProject.plcproj` to check that
 one PLC project.
 
+A PLC project saved as an *independent project file* adds one link to the
+chain. TwinCAT then stores the project's entry in an :file:`.xti` file in
+the :file:`_Config/PLC/` folder beside the :file:`.tsproj`, and the
+:file:`.tsproj` names only that file. IronPLC follows the link:
+
+.. code-block:: text
+
+   MySolution/
+   ├── MySolution.sln              (names MySolution/MySolution.tsproj)
+   └── MySolution/
+       ├── MySolution.tsproj       (names PlcProject.xti)
+       ├── _Config/
+       │   └── PLC/
+       │       └── PlcProject.xti  (names ../../PlcProject/PlcProject.plcproj)
+       └── PlcProject/
+           └── PlcProject.plcproj
+
 Every file in the chain is parsed, so every file in the chain must be
 correct. A manifest that cannot be read, that is not well-formed, or that
 names a file that does not exist reports
@@ -109,6 +132,28 @@ manifest is the record of which files belong to the project.
 
 A :file:`.tsproj` is part of the chain but is not an entry point. Name the
 :file:`.sln` above it or a :file:`.plcproj` below it.
+
+.. _twincat-file-names-and-case:
+
+File Names and Case
+^^^^^^^^^^^^^^^^^^^
+
+TwinCAT XAE runs on Windows, where file names ignore case, so a manifest
+can name :file:`POUs\\FB_EQ2HOR.TcPOU` while the file on disk is
+:file:`POUs/FB_Eq2Hor.TcPOU`. IronPLC resolves every path in the chain the
+same way, on every operating system:
+
+- A path that exists exactly as written is used as written.
+- Otherwise each part of the path, folders included, matches the entry
+  on disk whose name differs only in case.
+- When a part matches more than one entry that differs only in case, and
+  none exactly, the path is ambiguous and IronPLC reports it rather than
+  choosing one. Rename one of the entries. Such a layout cannot exist on
+  Windows, so TwinCAT XAE never sees it.
+
+A ``..`` in a path steps back over the folder before it, as it does on
+Windows, so IronPLC reports each file at its own path rather than through
+the folders the manifest passed on the way.
 
 Solutions with Several PLC Projects
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -126,21 +171,14 @@ Directories That Name No Project
 A directory holding *no* manifest — the solution's parent directory, or a
 folder of loose TwinCAT files — is not a TwinCAT project. Neither is a
 directory holding *more than one* manifest, because it names no single
-project. In both cases IronPLC enumerates every supported file in the
-directory and its subdirectories and analyzes them together.
+project. In both cases IronPLC enumerates the supported files in the
+directory and its subdirectories and analyzes them together, but it skips
+TwinCAT files: those are read only through the :file:`.plcproj` that lists
+them. A folder that holds only TwinCAT files therefore has nothing to
+analyze.
 
-That fallback differs from opening the project in two ways that matter:
-
-- IronPLC does not read the ``<Compile>`` items, so it analyzes every
-  supported file it finds — including files the project does not list,
-  such as a POU excluded from the project or one left behind by a rename.
-- IronPLC does not read the :file:`.plcproj` library references, so the
-  referenced Beckhoff libraries are not activated. Use the ``--library``
-  option to activate them explicitly (see
-  :doc:`/how-to-guides/twincat/use-beckhoff-libraries`).
-
-To analyze the project as TwinCAT defines it, name the manifest, or the
-directory that holds it, rather than a directory further up the tree.
+To analyze a TwinCAT project, name the manifest, or the directory that
+holds it, rather than a directory further up the tree.
 
 ------------------
 Library References

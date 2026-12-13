@@ -194,8 +194,6 @@ pub trait Fold<E> {
     // 2.4.3
     dispatch!(VarDecl);
 
-    dispatch!(EdgeVarDecl);
-
     // 2.4.3.1
     dispatch!(AddressAssignment);
 
@@ -350,6 +348,7 @@ pub trait Fold<E> {
 
     // 3.2.3
     dispatch!(FbCall);
+    dispatch!(FunctionCallStatement);
     dispatch!(MethodCall);
     dispatch!(BaseBodyCall);
 

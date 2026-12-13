@@ -75,7 +75,7 @@ use ironplc_dsl::{
     common::{Library, TypeName},
     core::Located,
     diagnostic::{Diagnostic, Label},
-    textual::{Expr, ExprKind, ExprType, Function},
+    textual::{Expr, ExprKind, ExprType, Function, FunctionCallStatement},
     visitor::Visitor,
 };
 use ironplc_parser::options::CompilerOptions;
@@ -289,6 +289,14 @@ impl Visitor<Infallible> for RuleFunctionInputsCommonType<'_> {
         }
         node.recurse_visit(self)
     }
+
+    fn visit_function_call_statement(
+        &mut self,
+        node: &FunctionCallStatement,
+    ) -> Result<Self::Value, Infallible> {
+        self.check_call(&node.call);
+        node.recurse_visit(self)
+    }
 }
 
 #[cfg(test)]
@@ -418,7 +426,6 @@ END_PROGRAM"
     #[case::real_literal_with_a_narrow_integer("MIN(i, 1.5)")]
     #[case::real_literals_around_a_narrow_integer("LIMIT(0.5, i, 2.5)")]
     #[case::literals_only("MAX(1, 2.5)")]
-    #[case::real_and_long_real("ATAN2(r, lr)")]
     #[case::sel_of_strings("SEL(g, s, s)")]
     #[case::sel_of_bools("SEL(g, g, g)")]
     #[case::mux_of_durations("MUX(k, t, t)")]
@@ -435,13 +442,32 @@ END_PROGRAM"
     #[case::sel_selector_takes_no_part("SEL(g, d, d)")]
     #[case::mux_selector_takes_no_part("MUX(l, d, d)")]
     #[case::input_its_parameter_rejects_is_p4026("MAX(d, c)")]
-    #[case::integer_input_of_atan2_is_p4026("ATAN2(d, r)")]
     #[case::expt_is_typed_by_its_base("EXPT(d, u)")]
     #[case::bitwise_function_form_is_the_operator_rule("AND(g, w)")]
     #[case::too_few_inputs_is_the_binding("MAX(d)")]
     #[case::no_inputs_is_the_binding("SEL(g)")]
     fn apply_when_input_takes_no_part_then_ok(#[case] value: &str) {
         assert!(codes_for(value, &CompilerOptions::default()).is_empty());
+    }
+
+    /// `ATAN2` is a standard function with `allow_atan2`.
+    fn atan2() -> CompilerOptions {
+        CompilerOptions {
+            allow_atan2: true,
+            ..CompilerOptions::default()
+        }
+    }
+
+    #[spec_test(REQ_IC_analyzer_125)]
+    #[test]
+    fn apply_when_atan2_of_real_and_long_real_then_ok() {
+        assert!(codes_for("ATAN2(r, lr)", &atan2()).is_empty());
+    }
+
+    #[spec_test(REQ_IC_analyzer_126)]
+    #[test]
+    fn apply_when_integer_input_of_atan2_then_ok() {
+        assert!(codes_for("ATAN2(d, r)", &atan2()).is_empty());
     }
 
     rule_err_at!(

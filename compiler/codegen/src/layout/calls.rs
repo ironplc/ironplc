@@ -17,7 +17,7 @@ use crate::compile::{
     UserMethodInfo, VarTypeInfo, DEFAULT_VAR_TYPE_INFO, FIRST_USER_FB_TYPE_ID,
 };
 use crate::compile_call::standard_fb_layout;
-use crate::held_instances::HeldField;
+use crate::held_instances::{HeldField, HeldSlot, RegionField};
 
 /// The function blocks an instance can be of.
 pub(super) struct Blocks<'a> {
@@ -79,15 +79,37 @@ impl<'a> Blocks<'a> {
         }))
     }
 
+    /// How the body of a user function block, and its methods, reach the
+    /// instance of the function block type `ty` that a field of the block
+    /// holds, through the field's copy slot `var_index`; `None` within when
+    /// `ty` is no function block type, or its block has no layout.
+    pub(super) fn held_slot(&self, ty: TypeId, var_index: VarIndex) -> Option<Option<HeldSlot>> {
+        let Some(TypeKind::FunctionBlock { body, .. }) = self.lowering.types().kind(ty) else {
+            return Some(None);
+        };
+        let Some(fields) = self.fields(*body)? else {
+            return Some(None);
+        };
+        Some(Some(HeldSlot {
+            var_index,
+            type_id: fields.type_id,
+            field_indices: fields.indices,
+            field_types: fields.types,
+        }))
+    }
+
     /// What a call of the user function block `block`, whose body is
     /// `function_id` and whose copy slots start at `var_offset`, needs, with
-    /// its methods `methods`, by their lowered POUs.
+    /// its methods `methods`, by their lowered POUs, and the fields
+    /// `region_fields` that hold a structure or an array in a run of their
+    /// own.
     pub(super) fn block_type(
         &self,
         block: PouId,
         function_id: FunctionId,
         var_offset: VarIndex,
         methods: HashMap<PouId, UserMethodInfo>,
+        region_fields: Vec<RegionField>,
     ) -> Option<UserFbTypeInfo> {
         let fields = self.fields(block)??;
         let types = self.lowering.types();
@@ -110,6 +132,7 @@ impl<'a> Blocks<'a> {
             var_offset: var_offset.raw(),
             field_types: fields.types,
             held_fields,
+            region_fields,
             methods,
         })
     }

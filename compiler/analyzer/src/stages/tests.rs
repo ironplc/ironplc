@@ -331,7 +331,7 @@ fn analyze_when_self_ref_member_then_ok(#[case] body: &str) {
 }
 
 /// Diagnostic codes of the whole analysis of `program`.
-fn analysis_codes(program: &str) -> Vec<String> {
+pub(super) fn analysis_codes(program: &str) -> Vec<String> {
     let options = CompilerOptions {
         allow_fb_inheritance: true,
         allow_top_level_var_global: true,

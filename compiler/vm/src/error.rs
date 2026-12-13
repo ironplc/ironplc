@@ -1,6 +1,6 @@
 use core::fmt;
 
-use ironplc_container::builtin::str_to_num;
+use ironplc_container::builtin::{bcd, str_to_num};
 use ironplc_container::{ConstantIndex, FbTypeId, FunctionId, TaskId, VarIndex};
 
 /// Runtime traps that halt VM execution.
@@ -107,6 +107,25 @@ pub enum Trap {
         target: str_to_num::Target,
         value: StringPreview,
     },
+    /// A `BCD_TO_INT` conversion compiled under the `trap` alternative of the
+    /// invalid-digit policy (ADR-0049) was given a bit string with a nibble
+    /// above 9, so the bit string is not BCD.
+    ///
+    /// `bits` is the bit string, at `width`.
+    BcdInvalidDigit {
+        width: bcd::Width,
+        bits: u64,
+    },
+    /// An `INT_TO_BCD` conversion compiled under the `trap` alternative of the
+    /// overflow policy (ADR-0049) was given a value with more decimal digits
+    /// than a bit string of `width` holds.
+    ///
+    /// `value` is the value read as unsigned, so a negative value appears as
+    /// its bits read at its own width (`-1` as a `SINT` is 255).
+    BcdOverflow {
+        width: bcd::Width,
+        value: u64,
+    },
     /// A value stored into a `STRING` or `WSTRING` from outside the program
     /// ([`VmRunning::write_string`](crate::VmRunning::write_string)) has
     /// more code units than the string's `max_length`.
@@ -185,6 +204,16 @@ fn target_type_name(target: str_to_num::Target) -> &'static str {
         str_to_num::Target::I64 => "LINT",
         str_to_num::Target::F32 => "REAL",
         str_to_num::Target::F64 => "LREAL",
+    }
+}
+
+/// The IEC 61131-3 bit-string type a BCD conversion reads or writes.
+fn bit_string_type_name(width: bcd::Width) -> &'static str {
+    match width {
+        bcd::Width::B8 => "BYTE",
+        bcd::Width::B16 => "WORD",
+        bcd::Width::B32 => "DWORD",
+        bcd::Width::B64 => "LWORD",
     }
 }
 
@@ -276,6 +305,23 @@ impl fmt::Display for Trap {
                 write!(
                     f,
                     "string value of {length} code units exceeds its capacity of {capacity}"
+                )
+            }
+            Trap::BcdInvalidDigit { width, bits } => {
+                // One hex digit per nibble, so every BCD digit shows.
+                let nibbles = width.digits() as usize;
+                write!(
+                    f,
+                    "{}#16#{bits:0nibbles$X} is not BCD: a digit is above 9",
+                    bit_string_type_name(*width)
+                )
+            }
+            Trap::BcdOverflow { width, value } => {
+                write!(
+                    f,
+                    "{value} does not fit in {} BCD digits ({})",
+                    width.digits(),
+                    bit_string_type_name(*width)
                 )
             }
         }
@@ -431,6 +477,26 @@ mod tests {
         Trap::StringCapacityExceeded { capacity: 4, length: 5 },
         "string value of 5 code units exceeds its capacity of 4"
     )]
+    #[case(
+        Trap::BcdInvalidDigit { width: bcd::Width::B8, bits: 0x1A },
+        "BYTE#16#1A is not BCD: a digit is above 9"
+    )]
+    #[case(
+        Trap::BcdInvalidDigit { width: bcd::Width::B16, bits: 0xA },
+        "WORD#16#000A is not BCD: a digit is above 9"
+    )]
+    #[case(
+        Trap::BcdInvalidDigit { width: bcd::Width::B64, bits: 0xF000_0000_0000_0000 },
+        "LWORD#16#F000000000000000 is not BCD: a digit is above 9"
+    )]
+    #[case(
+        Trap::BcdOverflow { width: bcd::Width::B8, value: 123 },
+        "123 does not fit in 2 BCD digits (BYTE)"
+    )]
+    #[case(
+        Trap::BcdOverflow { width: bcd::Width::B32, value: 100_000_000 },
+        "100000000 does not fit in 8 BCD digits (DWORD)"
+    )]
     fn trap_display_when_variant_then_expected(#[case] trap: Trap, #[case] expected: &str) {
         assert_eq!(format!("{trap}"), expected);
     }
@@ -456,6 +522,8 @@ mod tests {
         "V4006"
     )]
     #[case(Trap::SubscriptOutOfRange { value: -2147483649 }, "V4007")]
+    #[case(Trap::BcdInvalidDigit { width: bcd::Width::B8, bits: 0x1A }, "V4008")]
+    #[case(Trap::BcdOverflow { width: bcd::Width::B8, value: 100 }, "V4009")]
     #[case(Trap::StackOverflow, "V9001")]
     #[case(Trap::StackUnderflow, "V9002")]
     #[case(Trap::InvalidInstruction(0xFF), "V9003")]
@@ -496,6 +564,22 @@ mod tests {
             1
         );
         assert_eq!(Trap::SubscriptOutOfRange { value: 0 }.exit_code(), 1);
+        assert_eq!(
+            Trap::BcdInvalidDigit {
+                width: bcd::Width::B8,
+                bits: 0x1A
+            }
+            .exit_code(),
+            1
+        );
+        assert_eq!(
+            Trap::BcdOverflow {
+                width: bcd::Width::B8,
+                value: 100
+            }
+            .exit_code(),
+            1
+        );
     }
 
     #[test]

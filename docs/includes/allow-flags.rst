@@ -53,6 +53,12 @@
    remain available as ordinary identifiers, so Edition 2 code may declare a
    function block of its own with one of them.
 
+``--allow-atan2``
+   Allow :doc:`ATAN2 </reference/standard-library/functions/atan2>`, the
+   two-input arc tangent IEC 61131-3:2013 adds to the numerical functions.
+   Without this flag ``ATAN2`` remains available as an ordinary identifier, so
+   Edition 2 code may declare a function of its own with that name.
+
 ``--allow-ref-to``
    Allow ``REF_TO``, ``REF()``, and ``NULL`` syntax (standardized in
    IEC 61131-3:2013) without enabling the rest of Edition 3. This is useful
@@ -135,10 +141,11 @@
    TwinCAT, and RuSTy.
 
 ``--allow-cross-family-conversion``
-   Allow implicit conversion between ``UDINT`` and ``DWORD``, in both
-   directions. The two types share a 32-bit slot, so this converts rather
-   than widens, and it is the one case where an integer converts implicitly
-   to a bit-string. See :doc:`/explanation/type-conversions`. This is an
+   Allow implicit conversion between a bit-string type and the unsigned
+   integer type of its width (``BYTE`` and ``USINT``, ``WORD`` and ``UINT``,
+   ``DWORD`` and ``UDINT``, ``LWORD`` and ``ULINT``), in both directions. The
+   two types share a slot, so this converts rather than widens, and it is the
+   one case where an integer converts implicitly to a bit-string. See :doc:`/explanation/type-conversions`. This is an
    extension supported by CODESYS, TwinCAT, and RuSTy.
 
 ``--allow-untyped-int-to-bit-string``
@@ -307,6 +314,24 @@
    member in a program produces
    :doc:`P4108 </reference/compiler/problems/P4108>`.
 
+``--allow-unary-plus``
+   Allow the unary plus operator, ``+x``, which yields its numeric operand
+   unchanged: ``(+x)`` or ``( +    0.5 * x)``. IEC 61131-3 defines only
+   negation (``-``) and ``NOT`` as unary operators; a plus sign is part of a
+   literal only when written directly against its digits (``+0.5``), which
+   is always allowed. Without this flag a unary plus produces
+   :doc:`P4110 </reference/compiler/problems/P4110>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-function-call-statement``
+   Allow a statement that calls a function and discards its result, such as
+   ``F_LOG('started');``. The call's arguments are evaluated, its outputs are
+   stored and its effects happen as for any other call. IEC 61131-3 calls a
+   function only in an expression. A call of a standard function, such as
+   ``ABS(x);``, has no effect and does nothing. Without this flag the call
+   produces :doc:`P4113 </reference/compiler/problems/P4113>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to
@@ -379,6 +404,15 @@
    IEC 61131-3 standard grammar has no comma after the last argument. Without
    this flag it produces :doc:`P4103 </reference/compiler/problems/P4103>`.
 
+``--allow-positional-prefix-call``
+   Allow a call that passes its first inputs by position and the rest by name,
+   as in ``F(x, P := 2.0)``. The positional inputs supply the function's,
+   function block's or method's first inputs in declaration order, and an
+   input neither supplies is left out as from a call that names its inputs.
+   The IEC 61131-3 standard has only calls that name every input and calls
+   that give every input by position. Without this flag it produces
+   :doc:`P4001 </reference/compiler/problems/P4001>`.
+
 ``--allow-dotted-enum-value``
    Allow ``Type.value`` as the spelling of a qualified enumerated value,
    besides the standard ``Type#value``. Without this flag it produces
@@ -393,14 +427,33 @@
    leave it off. Without this flag a third input produces
    :doc:`P4018 </reference/compiler/problems/P4018>`.
 
-``--allow-qualified-type-names``
+``--allow-extensible-compare``
+   Allow :doc:`GT </reference/standard-library/functions/gt>`,
+   :doc:`GE </reference/standard-library/functions/ge>`,
+   :doc:`EQ </reference/standard-library/functions/eq>`,
+   :doc:`LE </reference/standard-library/functions/le>` and
+   :doc:`LT </reference/standard-library/functions/lt>` of more than two
+   inputs. Each input is compared with the next, so ``GT(a, b, c)`` is
+   ``(a > b) AND (b > c)``. IEC 61131-3 declares these functions extensible,
+   so the ``iec61131-3-ed2``, ``iec61131-3-ed3`` and ``rusty`` dialects turn
+   this flag on, and the ``codesys`` and ``twincat`` dialects leave it off.
+   ``NE`` takes two inputs in every dialect. Without this flag a third input
+   produces :doc:`P4018 </reference/compiler/problems/P4018>`.
+
+``--allow-qualified-names``
    Allow a library prefix on a type name, as in ``TcUnit.FB_TestSuite`` or
-   ``BROTLib.E_Blink.slow``. IEC 61131-3 Edition 2 names a type by its bare
-   identifier. The prefix must name the library or project that declares the
-   type (:doc:`P2046 </reference/compiler/problems/P2046>`), and not the one
-   the name is written in (:doc:`P2047 </reference/compiler/problems/P2047>`).
-   Without this flag it produces
-   :doc:`P4105 </reference/compiler/problems/P4105>`.
+   ``BROTLib.E_Blink.slow``, and on a function call, as in
+   ``Tc2_Math.LTRUNC(x)``. IEC 61131-3 Edition 2 names a type or a function by
+   its bare identifier. The prefix must name the library or project that
+   declares the type (:doc:`P2046 </reference/compiler/problems/P2046>`) or
+   the function (:doc:`P2048 </reference/compiler/problems/P2048>`), and not
+   the one the name is written in
+   (:doc:`P2047 </reference/compiler/problems/P2047>`,
+   :doc:`P2049 </reference/compiler/problems/P2049>`). A variable, instance,
+   type or program in scope with the prefix's name keeps its meaning:
+   ``Lib.F(x)`` is then a method call. Without this flag a prefix on a type
+   name produces :doc:`P4105 </reference/compiler/problems/P4105>`, and on a
+   function call :doc:`P4111 </reference/compiler/problems/P4111>`.
 
 ``--allow-var-temp-fb-instances``
    Allow a function block instance declared in ``VAR_TEMP``. IEC 61131-3

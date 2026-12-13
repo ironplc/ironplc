@@ -246,7 +246,7 @@ SUPER^.Start();
 
 **Design:** Add `This` and `Super` as keyword tokens. Both are promoted from identifiers by the token transform, ensuring consistent treatment. The parser recognizes `THIS^` and `SUPER^` as primary expressions (like variable references) that can be followed by member access (`.`). The `^` is the existing dereference operator in IEC 61131-3. In the AST, these map to new expression variants.
 
-**As shipped (analysis):** `THIS^` has the type of the enclosing function block (in its body, methods and property accessors) and `SUPER^` that of its `EXTENDS` base (`SymbolEnvironment::self_type`). `THIS^.x` is the block's own or inherited field even where a method parameter or local named `x` hides it; `SUPER^.x` looks only at inherited fields. `THIS^.M()` resolves along the block's `EXTENDS` chain and `SUPER^.M()` along the base's. `THIS^` outside a function block and `SUPER^` without a base are P4074. A value of the wrong type assigned to a member, and a bit or partial access or array subscript through one, are checked like any other variable. Not yet supported (P9999): code generation for both, and `THIS^`/`SUPER^` used as a value on its own. `SUPER^();`, a statement that calls the base block's body, parses as `StmtKind::BaseBodyCall`. It holds its `SUPER^`, so it is checked as any other `SUPER^` is (P4074 without a base), and code generation reports it as P9999. Only the empty argument list is parsed: the TwinCAT corpus that motivated it (#2579) calls it with no arguments, and no target was checked for arguments. `THIS^()` is a syntax error. As with any instance, a member that doesn't exist is not reported yet.
+**As shipped (analysis):** `THIS^` has the type of the enclosing function block (in its body, methods and property accessors) and `SUPER^` that of its `EXTENDS` base (`SymbolEnvironment::self_type`). `THIS^.x` is the block's own or inherited field even where a method parameter or local named `x` hides it; `SUPER^.x` looks only at inherited fields. `THIS^.M()` resolves along the block's `EXTENDS` chain and `SUPER^.M()` along the base's. `THIS^` outside a function block and `SUPER^` without a base are P4074. A value of the wrong type assigned to a member, and a bit or partial access or array subscript through one, are checked like any other variable. A method call through either is compiled (REQ-LOW-lowering-221, REQ-LOW-codegen-222); a `THIS^` call of a method that a block extending the calling one overrides is P9999, since it needs dynamic dispatch (REQ-CB-analyzer-068). Not yet supported (P9999): code generation for a member reached through either, and `THIS^`/`SUPER^` used as a value on its own. `SUPER^();`, a statement that calls the base block's body, parses as `StmtKind::BaseBodyCall`. It holds its `SUPER^`, so it is checked as any other `SUPER^` is (P4074 without a base), and code generation reports it as P9999. Only the empty argument list is parsed: the TwinCAT corpus that motivated it (#2579) calls it with no arguments, and no target was checked for arguments. `THIS^()` is a syntax error. As with any instance, a member that doesn't exist is not reported yet.
 
 ### Priority 2: Type System Extensions
 
@@ -491,6 +491,14 @@ END_TYPE
 
 **Design:** After the closing `)` of an enum value list, the parser optionally accepts a type name specifying the underlying type. This is stored as metadata on the enum declaration AST node.
 
+#### 3.11 Unary Plus
+
+```
+nT := ( +    0.0000003337 * t );
+```
+
+**Design:** IEC 61131-3 Ed. 2 has two unary operators, `-` and `NOT` (B.3.1); a `+` belongs to a literal only when it is written directly against the digits. TwinCAT and CODESYS accept a unary plus wherever a unary minus may be written. The parser recognizes it in every dialect as `UnaryOp::Pos`, and `rule_unary_plus_allowed` enforces `--allow-unary-plus` (P4110; ADR-0040), on for the `codesys` and `twincat` dialects. Whether RuSTy and IEC 61131-3 Ed. 3 accept it has not been checked, so those dialects leave it off. See [Unary plus](expression-type-resolution.md#unary-plus) for its typing.
+
 ## Keyword Promotion Is Gated by Dialect and Flags
 
 Whether a non-standard keyword is recognized is decided entirely by the active
@@ -516,6 +524,18 @@ table in `compiler/parser/src/options.rs` (for example `--allow-fb-inheritance`
 is enabled for the `Rusty` and `Codesys` dialects). This dialect table is the
 single place that records which dialects accept a given extension — there is no
 separate per-extension enumeration of vendors.
+
+#### 3.11 Positional Inputs Before Named Ones
+
+```
+dr := co_refract_forward(old_alt, P := P, T := T, clamped => c);
+```
+
+TwinCAT builds a call whose positional inputs come before its named ones,
+though its manual says a call may not mix the two. The call parses as any call
+does; `--allow-positional-prefix-call` decides whether it binds. [Call
+Binding](call-binding.md#normal-form) records how it binds and the evidence for
+what TwinCAT and CODESYS accept.
 
 ## Parser Integration
 

@@ -62,8 +62,12 @@ pub(crate) fn compile_user_method(
         return_var_index,
         return_op_type,
         has_return_value,
+        copy,
     } = layout;
     let caller = std::mem::replace(&mut ctx.scope, scope);
+    // A copy of an inherited method keeps what the body names where its
+    // relocation says (REQ-LOW-codegen-222).
+    let outer_copy = std::mem::replace(&mut ctx.copy, copy);
 
     let mut method_emitter = Emitter::new();
 
@@ -103,6 +107,7 @@ pub(crate) fn compile_user_method(
 
     let name = crate::body::pou_name(ctx, ctx.scope)?;
     ctx.scope = caller;
+    ctx.copy = outer_copy;
 
     Ok(CompiledFunction {
         function_id,

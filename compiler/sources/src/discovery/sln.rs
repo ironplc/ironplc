@@ -5,6 +5,12 @@
 //! among them), and each `.tsproj` in turn names its `.plcproj`
 //! sub-projects via nested `PrjFilePath` attributes.
 //!
+//! A PLC project saved as an *independent project file* adds one link to
+//! that chain. Its entry moves out of the `.tsproj` into an `.xti` file of
+//! its own under `_Config/PLC/`, the `.tsproj` keeps only that file's name
+//! (`<Plc><Project File="Name.xti"/></Plc>`), and the `.xti` carries the
+//! `PrjFilePath`, relative to the `.xti`'s own directory.
+//!
 //! Resolution follows that chain and only that chain. The directory tree
 //! is never searched for `.plcproj` files: the nesting a real TwinCAT
 //! layout has is traversed *by reference*, each manifest naming the next.
@@ -19,6 +25,8 @@ use std::{fs, path::Path, path::PathBuf};
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
+
+use super::declared_path::{ambiguous_reason, resolve_declared_path, DeclaredPath};
 
 /// Find every file directly in `dir` (not recursive) whose extension is
 /// one of `extensions`, sorted by path.
@@ -87,16 +95,16 @@ fn parse_sln(sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
     let content = fs::read_to_string(sln_path)
         .map_err(|e| unresolvable(sln_path, &format!("cannot read the solution file: {e}")))?;
 
-    Ok(tsproj_paths_in_sln(
-        &content,
-        sln_path.parent().unwrap_or(sln_path),
-    ))
+    tsproj_paths_in_sln(&content, sln_path)
 }
 
-/// The `.tsproj` paths a `.sln`'s text names, resolved against
-/// `sln_dir`. Split from [`parse_sln`] so the format can be exercised
-/// against literal `.sln` text, with no file to write or read.
-fn tsproj_paths_in_sln(content: &str, sln_dir: &Path) -> Vec<PathBuf> {
+/// The `.tsproj` paths a `.sln`'s text names, resolved against the
+/// `.sln`'s own directory. Split from [`parse_sln`] so the format can be
+/// exercised against literal `.sln` text, with no file to write or read.
+/// `sln_path` is still needed to anchor an ambiguous-path diagnostic and
+/// to resolve relative paths.
+fn tsproj_paths_in_sln(content: &str, sln_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
+    let sln_dir = sln_path.parent().unwrap_or(sln_path);
     let mut tsproj_paths = Vec::new();
     for line in content.lines() {
         let line = line.trim();
@@ -115,11 +123,10 @@ fn tsproj_paths_in_sln(content: &str, sln_dir: &Path) -> Vec<PathBuf> {
             continue;
         }
 
-        let normalized = relative_path.replace('\\', "/");
-        tsproj_paths.push(sln_dir.join(normalized));
+        tsproj_paths.push(resolve_reference(sln_path, sln_dir, relative_path)?);
     }
 
-    tsproj_paths
+    Ok(tsproj_paths)
 }
 
 /// Parse a `.tsproj` (XML) and return the `.plcproj` files it names via
@@ -134,25 +141,53 @@ fn tsproj_paths_in_sln(content: &str, sln_dir: &Path) -> Vec<PathBuf> {
 /// TwinSAFE safety projects, which use a different compilation model --
 /// are skipped, not treated as an error.
 ///
-/// Returns an error if the file cannot be read or parsed as XML. A
-/// `.tsproj` that names no `.plcproj` is *not* an error here: a solution
-/// may legitimately contain a TwinCAT project with no PLC part, and
-/// [`resolve_plcproj_via_sln`] reports the empty overall result instead.
+/// A PLC project the `.tsproj` names through an `.xti` file is followed
+/// into that file (see [`resolve_plcproj_via_xti`]).
+///
+/// Returns an error if the file cannot be read or parsed as XML, or if an
+/// `.xti` it names cannot be resolved. A `.tsproj` that names no
+/// `.plcproj` is *not* an error here: a solution may legitimately contain
+/// a TwinCAT project with no PLC part, and [`resolve_plcproj_via_sln`]
+/// reports the empty overall result instead.
 fn resolve_plcproj_via_tsproj(tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
     let content = fs::read_to_string(tsproj_path)
         .map_err(|e| unresolvable(tsproj_path, &format!("cannot read the project file: {e}")))?;
 
-    plcproj_paths_in_tsproj(&content, tsproj_path)
+    let mut plcproj_paths = plcproj_paths_in_tsproj(&content, tsproj_path)?;
+    for xti_path in plc_xti_paths_in_tsproj(&content, tsproj_path)? {
+        plcproj_paths.extend(resolve_plcproj_via_xti(&xti_path)?);
+    }
+
+    Ok(plcproj_paths)
 }
 
-/// The `.plcproj` paths a `.tsproj`'s text names, resolved against the
-/// `.tsproj`'s own directory. Split from [`resolve_plcproj_via_tsproj`]
-/// so the format can be exercised against literal `.tsproj` text, with
-/// no file to write or read. `tsproj_path` is still needed to anchor a
-/// malformed-XML diagnostic and to resolve relative paths.
+/// Parse the `.xti` file a PLC project saved as an independent project
+/// file lives in, and return the `.plcproj` files it names.
+///
+/// An `.xti` names its PLC project the way a `.tsproj` does, with a
+/// `PrjFilePath` attribute, so the same reading applies; its paths are
+/// relative to the `.xti`'s own directory. An `.xti` the `.tsproj` names
+/// but that cannot be read is reported, as a missing `.tsproj` is.
+fn resolve_plcproj_via_xti(xti_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
+    let content = fs::read_to_string(xti_path).map_err(|e| {
+        unresolvable(
+            xti_path,
+            &format!("cannot read the independent project file: {e}"),
+        )
+    })?;
+
+    plcproj_paths_in_tsproj(&content, xti_path)
+}
+
+/// The `.plcproj` paths a `.tsproj`'s or an `.xti`'s text names, resolved
+/// against that file's own directory. Split from
+/// [`resolve_plcproj_via_tsproj`] so the format can be exercised against
+/// literal text, with no file to write or read. `tsproj_path` is still
+/// needed to anchor a malformed-XML diagnostic and to resolve relative
+/// paths.
 fn plcproj_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
     let doc = roxmltree::Document::parse(content)
-        .map_err(|e| unresolvable(tsproj_path, &format!("malformed .tsproj XML: {e}")))?;
+        .map_err(|e| unresolvable(tsproj_path, &format!("malformed XML: {e}")))?;
     let tsproj_dir = tsproj_path.parent().unwrap_or(tsproj_path);
 
     let mut plcproj_paths = Vec::new();
@@ -168,11 +203,69 @@ fn plcproj_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<Path
             continue;
         }
 
-        let normalized = prj_file_path.replace('\\', "/");
-        plcproj_paths.push(tsproj_dir.join(normalized));
+        plcproj_paths.push(resolve_reference(tsproj_path, tsproj_dir, prj_file_path)?);
     }
 
     Ok(plcproj_paths)
+}
+
+/// The folder, relative to a `.tsproj`, that holds the `.xti` files of
+/// its PLC projects saved as independent project files. Written the way a
+/// manifest writes a path, so it resolves ignoring case like one.
+const PLC_XTI_DIRECTORY: &str = r"_Config\PLC";
+
+/// The `.xti` files a `.tsproj`'s text names for its PLC projects saved as
+/// independent project files, resolved to where TwinCAT keeps them:
+/// `_Config/PLC/` beside the `.tsproj` (`REQ-TPD-sources-007`).
+///
+/// Such a project is a `<Project File="Name.xti"/>` element directly under
+/// `<Plc>`. Only those are followed: an `.xti` under another node holds no
+/// PLC project.
+fn plc_xti_paths_in_tsproj(content: &str, tsproj_path: &Path) -> Result<Vec<PathBuf>, Diagnostic> {
+    let doc = roxmltree::Document::parse(content)
+        .map_err(|e| unresolvable(tsproj_path, &format!("malformed XML: {e}")))?;
+    let tsproj_dir = tsproj_path.parent().unwrap_or(tsproj_path);
+
+    let mut xti_paths = Vec::new();
+    for node in doc.descendants() {
+        if !node.has_tag_name("Project")
+            || !node.parent_element().is_some_and(|p| p.has_tag_name("Plc"))
+        {
+            continue;
+        }
+        let Some(file) = node.attribute("File") else {
+            continue;
+        };
+        if !has_extension(file, "xti") {
+            continue;
+        }
+
+        let declared = format!(r"{PLC_XTI_DIRECTORY}\{file}");
+        xti_paths.push(resolve_reference(tsproj_path, tsproj_dir, &declared)?);
+    }
+
+    Ok(xti_paths)
+}
+
+/// Resolve a reference from one manifest to the next, ignoring case the
+/// way TwinCAT's filesystem does (`REQ-TPD-sources-004`).
+///
+/// A reference that names nothing is returned as written: reading it
+/// fails, and that failure is reported as the manifest being
+/// unresolvable, the same as before case was ignored. A reference that
+/// matches more than one file ignoring case is reported here.
+fn resolve_reference(
+    manifest_path: &Path,
+    manifest_dir: &Path,
+    declared: &str,
+) -> Result<PathBuf, Diagnostic> {
+    match resolve_declared_path(manifest_dir, declared) {
+        DeclaredPath::Found(path) | DeclaredPath::Missing(path) => Ok(path),
+        DeclaredPath::Ambiguous(candidates) => Err(unresolvable(
+            manifest_path,
+            &ambiguous_reason(declared, &candidates),
+        )),
+    }
 }
 
 /// Whether a manifest-declared, possibly Windows-style relative path ends
@@ -242,9 +335,109 @@ EndGlobal
 </TcSmProject>
 "##;
 
+    /// A `.tsproj` whose PLC project is saved as an independent project
+    /// file, as TcUnit 1.3.1's `TcUnit.tsproj` is: the `<Plc>` node keeps
+    /// only the name of the `.xti` that holds the project.
+    const XTI_TSPROJ: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<TcSmProject TcSmVersion="1.0" TcVersion="3.1.4022.14">
+  <Project ProjectGUID="{6FA21008-E02E-4675-BDB9-D161F2357484}" Target64Bit="true">
+    <Plc>
+      <Project File="Runtime.xti"/>
+    </Plc>
+  </Project>
+</TcSmProject>
+"#;
+
+    /// The `.xti` that [`XTI_TSPROJ`] names, shaped as TcUnit 1.3.1's
+    /// `_Config/PLC/TcUnit.xti`: its `PrjFilePath` climbs out of
+    /// `_Config/PLC/` to the project beside the `.tsproj`.
+    const RUNTIME_XTI: &str = r##"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<TcSmItem TcSmVersion="1.0" TcVersion="3.1.4022.36" ClassName="CNestedPlcProjDef">
+  <Project GUID="{BC994085-3B01-480D-AB11-95935FC773EE}" Name="Runtime" PrjFilePath="..\..\Runtime\Runtime.plcproj" TmcFilePath="..\..\Runtime\Runtime.tmc" AmsPort="851" FileArchiveSettings="#x000e"/>
+</TcSmItem>
+"##;
+
+    #[test]
+    fn plc_xti_paths_in_tsproj_when_plc_project_in_own_file_then_resolves_under_config_plc() {
+        let paths =
+            plc_xti_paths_in_tsproj(XTI_TSPROJ, Path::new("/solutions/Main/Main.tsproj")).unwrap();
+
+        assert_eq!(
+            paths,
+            vec![PathBuf::from("/solutions/Main/_Config/PLC/Runtime.xti")]
+        );
+    }
+
+    #[test]
+    fn plc_xti_paths_in_tsproj_when_xti_outside_plc_node_then_ignored() {
+        // Only an `.xti` directly under `<Plc>` holds a PLC project.
+        let paths = plc_xti_paths_in_tsproj(
+            r#"<TcSmProject><Project><Io><Project File="Io.xti"/></Io></Project></TcSmProject>"#,
+            Path::new("/solutions/Main/Main.tsproj"),
+        )
+        .unwrap();
+
+        assert!(paths.is_empty());
+    }
+
+    #[test]
+    fn plc_xti_paths_in_tsproj_when_file_not_xti_then_ignored() {
+        let paths = plc_xti_paths_in_tsproj(
+            r#"<TcSmProject><Project><Plc><Project File="Runtime.tmc"/></Plc></Project></TcSmProject>"#,
+            Path::new("/solutions/Main/Main.tsproj"),
+        )
+        .unwrap();
+
+        assert!(paths.is_empty());
+    }
+
+    #[test]
+    fn plc_xti_paths_in_tsproj_when_projects_inline_then_empty() {
+        let paths =
+            plc_xti_paths_in_tsproj(MAIN_TSPROJ, Path::new("/solutions/MySolution/Main.tsproj"))
+                .unwrap();
+
+        assert!(paths.is_empty());
+    }
+
+    #[test]
+    fn plc_xti_paths_in_tsproj_when_malformed_xml_then_reports_unresolvable() {
+        let error =
+            plc_xti_paths_in_tsproj("<TcSmProject>", Path::new("/solutions/Main/Main.tsproj"))
+                .unwrap_err();
+
+        assert_eq!(error.code, "P6012");
+    }
+
+    #[test]
+    fn plcproj_paths_in_tsproj_when_xti_then_resolves_relative_to_xti_directory() {
+        let paths = plcproj_paths_in_tsproj(
+            RUNTIME_XTI,
+            Path::new("/solutions/Main/_Config/PLC/Runtime.xti"),
+        )
+        .unwrap();
+
+        assert_eq!(
+            paths,
+            vec![PathBuf::from("/solutions/Main/Runtime/Runtime.plcproj")]
+        );
+    }
+
+    #[test]
+    fn resolve_plcproj_via_xti_when_file_missing_then_reports_unresolvable() {
+        let error = resolve_plcproj_via_xti(Path::new("/nonexistent/Main/_Config/PLC/Runtime.xti"))
+            .unwrap_err();
+
+        assert_eq!(error.code, "P6012");
+    }
+
     #[test]
     fn tsproj_paths_in_sln_when_solution_then_resolves_relative_to_sln_directory() {
-        let paths = tsproj_paths_in_sln(SOLUTION_SLN, Path::new("/solutions/MySolution"));
+        let paths = tsproj_paths_in_sln(
+            SOLUTION_SLN,
+            Path::new("/solutions/MySolution/MySolution.sln"),
+        )
+        .unwrap();
 
         // The one `.tsproj` entry, with its Windows-style separator
         // normalized and resolved against the .sln's own directory.
@@ -259,7 +452,11 @@ EndGlobal
         // The Scope.tcmproj entry is another Visual Studio project type
         // the solution may list; it is filtered out by extension and
         // never resolved, so its absence on disk is not an error.
-        let paths = tsproj_paths_in_sln(SOLUTION_SLN, Path::new("/solutions/MySolution"));
+        let paths = tsproj_paths_in_sln(
+            SOLUTION_SLN,
+            Path::new("/solutions/MySolution/MySolution.sln"),
+        )
+        .unwrap();
 
         assert!(!paths.iter().any(|path| path.ends_with("Scope.tcmproj")));
     }
@@ -268,8 +465,9 @@ EndGlobal
     fn tsproj_paths_in_sln_when_no_project_entries_then_empty() {
         let paths = tsproj_paths_in_sln(
             "Microsoft Visual Studio Solution File, Format Version 12.00\nGlobal\nEndGlobal\n",
-            Path::new("/solutions/MySolution"),
-        );
+            Path::new("/solutions/MySolution/MySolution.sln"),
+        )
+        .unwrap();
 
         assert!(paths.is_empty());
     }
@@ -360,7 +558,7 @@ Project("{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}") = "Fooo", "Fooo.tsproj", "{940
 EndProject
 "#;
 
-        let paths = tsproj_paths_in_sln(sln, Path::new("/solutions/Foo"));
+        let paths = tsproj_paths_in_sln(sln, Path::new("/solutions/Foo/Foo.sln")).unwrap();
 
         assert_eq!(paths, vec![PathBuf::from("/solutions/Foo/Fooo.tsproj")]);
     }

@@ -158,7 +158,8 @@ fn every_requirement_slug_is_claimed_by_a_listing_crate() {
     let specs_dir = compiler_dir.join("../specs/design");
 
     // Listings: (slug, doc) for every compiler/<crate>/build.rs, where the slug
-    // is the crate directory name (which equals CARGO_PKG_NAME minus `ironplc-`).
+    // is the crate directory name less any `ironplc-` prefix, as the generator
+    // strips it from CARGO_PKG_NAME (`ironplc-cli/` owns `cli`).
     let mut listings: BTreeSet<(String, String)> = BTreeSet::new();
     let mut listed_docs: BTreeSet<String> = BTreeSet::new();
     for entry in fs::read_dir(&compiler_dir).unwrap().flatten() {
@@ -167,7 +168,11 @@ fn every_requirement_slug_is_claimed_by_a_listing_crate() {
         if !build_rs.is_file() {
             continue;
         }
-        let slug = dir.file_name().unwrap().to_string_lossy().to_string();
+        let dir_name = dir.file_name().unwrap().to_string_lossy().to_string();
+        let slug = dir_name
+            .strip_prefix("ironplc-")
+            .unwrap_or(&dir_name)
+            .to_string();
         let src = fs::read_to_string(&build_rs).unwrap();
         for md in listed_specs(&src) {
             listings.insert((slug.clone(), md.clone()));

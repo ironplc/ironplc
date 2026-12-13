@@ -469,7 +469,6 @@ fn transform_function(
             name,
             return_type,
             variables,
-            edge_variables: vec![],
             body,
             result: Default::default(),
         },
@@ -492,7 +491,6 @@ fn transform_function_block(
         FunctionBlockDeclaration {
             name,
             variables,
-            edge_variables: vec![],
             body,
             span,
             // TC6 has no EXTENDS, IMPLEMENTS or ABSTRACT. CODESYS exports
@@ -641,6 +639,7 @@ fn transform_variable(
         block: next_block_id(),
         type_id: None,
         reset_on_call: false,
+        edge: None,
     })
 }
 

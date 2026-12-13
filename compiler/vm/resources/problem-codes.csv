@@ -6,6 +6,8 @@ V4004,NullDereference,Null reference dereference during program execution,none
 V4005,ArrayIndexOutOfBounds,Array index out of bounds,struct
 V4006,StringNotConvertible,String is not convertible to the target numeric type,struct
 V4007,SubscriptOutOfRange,Array subscript outside the range of DINT,struct
+V4008,BcdInvalidDigit,Bit string is not BCD because a digit is above 9,struct
+V4009,BcdOverflow,Value has more digits than the BCD bit string holds,struct
 V9001,StackOverflow,VM operand stack overflow,none
 V9002,StackUnderflow,VM operand stack underflow,none
 V9003,InvalidInstruction,Unknown bytecode instruction,tuple

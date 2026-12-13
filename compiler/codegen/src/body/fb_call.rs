@@ -12,9 +12,10 @@
 //! An input is a value, a string or a structure or array, stored by an
 //! `Assign`, an `AssignStr` or a `Copy`. `FB_STORE_PARAM` stores in the
 //! field's slot the value, the index of the temporary buffer that holds the
-//! string, or the region offset of the structure or array
-//! (`place::instance_slot`). An instance input is copied
-//! into the instance its field holds (`instance_copy.rs`).
+//! string, or the region offset of a structure or array that has no run of
+//! its own (`place::instance_slot`). A structure or array input whose field
+//! has a run of its own is copied into that run (`aggregate.rs`), and an
+//! instance input into the instance its field holds (`instance_copy.rs`).
 
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
@@ -23,7 +24,7 @@ use ironplc_ir::lowered::{
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
 
-use super::aggregate::emit_source;
+use super::aggregate::{emit_copy, emit_source, has_region};
 use super::expr::emit_expr;
 use super::instance_copy::{emit_instance_copy, instance_copy};
 use super::place::variable_name;
@@ -33,7 +34,7 @@ use crate::access::Named;
 use crate::compile::CompileContext;
 use crate::compile_fb_call::FbCallSite;
 use crate::emit::Emitter;
-use crate::held_instances::layout;
+use crate::held_instances::{layout, reached};
 
 /// The stores of a call's inputs and the call, at the head of a list of
 /// lowered statements.
@@ -127,8 +128,7 @@ pub(super) fn emit_call_site(
                 // type of, so the narrowing lowering made
                 // (REQ-LOW-lowering-046) is left to it rather than emitted
                 // twice.
-                let narrowed_by_site = ctx
-                    .fb_instance(&call.instance)
+                let narrowed_by_site = reached(ctx, &call.instance)
                     .is_some_and(|info| info.field_types.contains_key(field));
                 let value = match untruncated(value) {
                     Some(inner) if narrowed_by_site => inner,
@@ -140,7 +140,13 @@ pub(super) fn emit_call_site(
             Input::Copy { dst, src } => {
                 // An instance is copied into the instance the field holds.
                 if let Some(copy) = instance_copy(lowering, ctx, dst, src) {
-                    emit_instance_copy(emitter, &copy);
+                    emit_instance_copy(emitter, &copy)?;
+                    continue;
+                }
+                // A structure or array into the run the field holds, which
+                // the copy reaches through the instance itself.
+                if has_region(lowering, ctx, dst) {
+                    emit_copy(emitter, ctx, lowering, dst, src, span)?;
                     continue;
                 }
                 emit_source(emitter, ctx, lowering, src, span)?
@@ -153,7 +159,8 @@ pub(super) fn emit_call_site(
 }
 
 /// Whether this backend calls `block` on `instance`: an instance it reaches
-/// as a variable, of the user-defined block whose body it compiled for `block`, or
+/// as a variable, or one that a field of the block whose body it compiles
+/// holds, of the user-defined block whose body it compiled for `block`, or
 /// of the VM's block for the standard block `block` is named after.
 ///
 /// Lowering does not generate the standard blocks yet (issue 2288), so a
@@ -165,12 +172,11 @@ pub(super) fn reaches_block(
     instance: &LoweredPlace,
     block: PouId,
 ) -> bool {
-    let Some(fb_instance) =
-        variable_name(lowering, ctx, instance).and_then(|name| ctx.fb_instance(&name))
+    let Some(called) = variable_name(lowering, ctx, instance).and_then(|name| reached(ctx, &name))
     else {
         return false;
     };
-    layout(ctx, block).is_some_and(|layout| layout.type_id == fb_instance.type_id)
+    layout(ctx, block).is_some_and(|layout| layout.type_id == called.type_id)
 }
 
 /// The internal error for a call `can_emit` should have rejected.

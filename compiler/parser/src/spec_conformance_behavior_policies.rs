@@ -13,8 +13,8 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::options::{
-    CompilerOptions, Dialect, FTrigFirstCall, SetPolicyError, StringToNumFailure,
-    StringToNumNonNumeric,
+    BcdInvalidDigit, BcdOverflow, CompilerOptions, Dialect, FTrigFirstCall, SetPolicyError,
+    StringToNumFailure, StringToNumNonNumeric,
 };
 
 fn selected(options: &CompilerOptions) -> (StringToNumNonNumeric, StringToNumFailure) {
@@ -103,7 +103,9 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
         vec![
             "policy_string_to_num_non_numeric",
             "policy_string_to_num_failure",
-            "policy_f_trig_first_call"
+            "policy_f_trig_first_call",
+            "policy_bcd_invalid_digit",
+            "policy_bcd_overflow"
         ]
     );
     let defaults = CompilerOptions::default();
@@ -125,6 +127,13 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
     assert_eq!(failure.alternatives, &["trap", "zero"]);
     let f_trig_first_call = &CompilerOptions::POLICY_DESCRIPTORS[2];
     assert_eq!(f_trig_first_call.alternatives, &["edge", "no-edge"]);
+    let bcd_invalid_digit = &CompilerOptions::POLICY_DESCRIPTORS[3];
+    assert_eq!(
+        bcd_invalid_digit.alternatives,
+        &["trap", "zero", "digit-value"]
+    );
+    let bcd_overflow = &CompilerOptions::POLICY_DESCRIPTORS[4];
+    assert_eq!(bcd_overflow.alternatives, &["trap", "low-digits"]);
 }
 
 /// REQ-BP-parser-005: the default options and the strict dialects select
@@ -150,5 +159,25 @@ fn parser_spec_req_bp_006_vendor_presets_select_f_trig_first_call_no_edge(
     assert_eq!(
         CompilerOptions::from_dialect(dialect).policy_f_trig_first_call,
         FTrigFirstCall::NoEdge
+    );
+}
+
+/// REQ-BP-parser-007: every dialect, and the default options, select `trap`
+/// for both BCD policies.
+#[spec_test(REQ_BP_parser_007)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3))]
+#[case::rusty(CompilerOptions::from_dialect(Dialect::Rusty))]
+#[case::codesys(CompilerOptions::from_dialect(Dialect::Codesys))]
+#[case::twincat(CompilerOptions::from_dialect(Dialect::TwinCat))]
+fn parser_spec_req_bp_007_every_dialect_selects_bcd_trap(#[case] options: CompilerOptions) {
+    assert_eq!(
+        (
+            options.policy_bcd_invalid_digit,
+            options.policy_bcd_overflow
+        ),
+        (BcdInvalidDigit::Trap, BcdOverflow::Trap)
     );
 }

@@ -66,16 +66,22 @@ use ironplc_parser::options::CompilerOptions;
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     let function_blocks = FunctionBlocks::from_library(lib, context.types());
 
-    run_rule(RuleMethodCallDeclared::new(&function_blocks, context), lib)
+    run_rule(
+        RuleMethodCallDeclared::new(&function_blocks, context, options),
+        lib,
+    )
 }
 
 struct RuleMethodCallDeclared<'a> {
     function_blocks: &'a FunctionBlocks<'a>,
     context: &'a SemanticContext,
+
+    /// Which call forms bind.
+    options: &'a CompilerOptions,
 
     /// The scope the walk is in, which an instance is looked up from.
     scope: ScopeTracker,
@@ -88,10 +94,15 @@ struct RuleMethodCallDeclared<'a> {
 }
 
 impl<'a> RuleMethodCallDeclared<'a> {
-    fn new(function_blocks: &'a FunctionBlocks<'a>, context: &'a SemanticContext) -> Self {
+    fn new(
+        function_blocks: &'a FunctionBlocks<'a>,
+        context: &'a SemanticContext,
+        options: &'a CompilerOptions,
+    ) -> Self {
         Self {
             function_blocks,
             context,
+            options,
             scope: ScopeTracker::default(),
             in_expression: false,
             diagnostics: Vec::new(),
@@ -116,11 +127,12 @@ impl<'a> RuleMethodCallDeclared<'a> {
             .flatten()
     }
 
-    /// Reports why `call`'s arguments do not bind to `method`'s parameters,
-    /// or else each input and `VAR_IN_OUT` the call does not supply (P4018):
-    /// a method's inputs are fresh on every call, so a call supplies them
-    /// all.
+    /// Reports why `call`'s arguments do not bind, with the call forms
+    /// `options` accepts, to `method`'s parameters, or else each input and
+    /// `VAR_IN_OUT` the call does not supply (P4018): a method's inputs are
+    /// fresh on every call, so a call supplies them all.
     fn check_assignments(
+        options: &CompilerOptions,
         owner_label: &str,
         method: &MethodDeclaration,
         call: &MethodCall,
@@ -137,11 +149,12 @@ impl<'a> RuleMethodCallDeclared<'a> {
                 owner_name: owner_label,
                 decl_label: "Method declaration",
             },
+            options,
         );
         if !diagnostics.is_empty() {
             return diagnostics;
         }
-        let Ok(binding) = bind(&parameters, &call.params) else {
+        let Ok(binding) = bind(&parameters, &call.params, options) else {
             return diagnostics;
         };
         let owner = owner_label.to_string();
@@ -220,6 +233,19 @@ impl RuleMethodCallDeclared<'_> {
                     if self.is_member_instance(call, &fb_type) {
                         return;
                     }
+                    if self_ref.kind == SelfRefKind::This {
+                        if let Some(overriding) = self
+                            .function_blocks
+                            .overriding_block(&fb_type, &call.method)
+                        {
+                            self.diagnostics.push(Self::needs_dynamic_dispatch(
+                                call,
+                                &fb_type,
+                                &overriding.name,
+                            ));
+                            return;
+                        }
+                    }
                     self.check_on_type(call, in_expression, &fb_type);
                 }
                 return;
@@ -259,6 +285,24 @@ impl RuleMethodCallDeclared<'_> {
             return;
         }
         self.check_on_type(call, in_expression, &fb_type);
+    }
+
+    /// The call `call` through `THIS^` in `fb_type`, of a method the block
+    /// `overriding`, which extends `fb_type`, overrides: on an instance of
+    /// `overriding` it calls the override, which takes dynamic dispatch
+    /// (ADR-0041 Phase 2), so it is not supported yet.
+    fn needs_dynamic_dispatch(
+        call: &MethodCall,
+        fb_type: &TypeName,
+        overriding: &TypeName,
+    ) -> Diagnostic {
+        Diagnostic::not_implemented(Label::span(
+            call.span(),
+            format!(
+                "A call in {fb_type}, on its own instance, of the method {}, which {overriding} overrides, needs dynamic dispatch",
+                call.method
+            ),
+        ))
     }
 
     /// Whether `receiver.name(...)` invokes a function block instance that
@@ -303,7 +347,7 @@ impl RuleMethodCallDeclared<'_> {
                         .with_context_id("method", &method.name),
                     );
                 }
-                let diagnostics = Self::check_assignments(&owner_label, method, call);
+                let diagnostics = Self::check_assignments(self.options, &owner_label, method, call);
                 self.diagnostics.extend(diagnostics);
             }
         }
@@ -439,6 +483,113 @@ END_FUNCTION_BLOCK",
         [Problem::MethodNotFound],
         fb_inheritance_options()
     );
+
+    #[spec_test(REQ_CB_analyzer_068)]
+    fn apply_when_this_call_of_method_a_derived_block_overrides_then_p9999() {
+        let program = "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+METHOD Twice
+    THIS^.Inc();
+END_METHOD
+    THIS^.Inc();
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Mid EXTENDS FB_Base
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Leaf EXTENDS FB_Mid
+METHOD Inc
+    n := n + 10;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+        let errors = rule_diagnostics(apply, program, &fb_inheritance_options());
+
+        assert_eq!(
+            diagnostic_codes(&errors),
+            [NOT_IMPLEMENTED_CODE, NOT_IMPLEMENTED_CODE]
+        );
+        assert!(errors[0]
+            .primary
+            .message
+            .contains("which FB_Leaf overrides, needs dynamic dispatch"));
+    }
+
+    rule_ok!(
+        apply_when_this_call_of_method_no_derived_block_overrides_then_ok,
+        "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+    THIS^.Inc();
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Leaf EXTENDS FB_Base
+END_FUNCTION_BLOCK",
+        fb_inheritance_options()
+    );
+
+    #[spec_test(REQ_CB_analyzer_068)]
+    fn apply_when_bare_call_of_method_a_derived_block_overrides_then_p9999() {
+        let program = "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+    Inc();
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Derived EXTENDS FB_Base
+METHOD Inc
+    n := n + 10;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+        let errors = rule_diagnostics(apply, program, &fb_inheritance_options());
+
+        assert_eq!(diagnostic_codes(&errors), [NOT_IMPLEMENTED_CODE]);
+        assert!(errors[0]
+            .primary
+            .message
+            .contains("of the method Inc, which FB_Derived overrides"));
+    }
+
+    #[spec_test(REQ_CB_analyzer_068)]
+    fn apply_when_super_call_of_method_the_calling_block_overrides_then_ok() {
+        let program = "
+FUNCTION_BLOCK FB_Base
+VAR
+    n : INT;
+END_VAR
+METHOD Inc
+    n := n + 1;
+END_METHOD
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Leaf EXTENDS FB_Base
+METHOD Inc
+    SUPER^.Inc();
+    n := n * 2;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+        let errors = rule_diagnostics(apply, program, &fb_inheritance_options());
+
+        assert!(errors.is_empty());
+    }
 
     #[test]
     fn apply_when_method_called_through_interface_then_p9999() {
@@ -726,5 +877,56 @@ r := d.Scale(v := 1);
 END_PROGRAM",
         [Problem::FunctionCallWrongArgCount],
         fb_inheritance_options()
+    );
+
+    /// The options that bind positional inputs before named ones, with
+    /// methods.
+    fn positional_prefix() -> CompilerOptions {
+        CompilerOptions {
+            allow_positional_prefix_call: true,
+            ..fb_inheritance_options()
+        }
+    }
+
+    rule_ok!(
+        /// The prefix binds to `VAR_INPUT`s only, so `b` is the second.
+        #[spec_test(REQ_CB_analyzer_063)]
+        apply_when_method_positional_prefix_allowed_then_ok,
+        &method_call("inst.M(1, 2, io := t);"),
+        positional_prefix()
+    );
+
+    rule_err!(
+        /// A method's inputs are fresh on every call, so the prefix form
+        /// supplies them all as a formal call does.
+        #[spec_test(REQ_CB_analyzer_063)]
+        apply_when_method_positional_prefix_omits_input_then_wrong_arg_count,
+        &method_call("inst.M(1, io := t);"),
+        [Problem::FunctionCallWrongArgCount],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_064)]
+        apply_when_method_positional_after_named_then_only_mixed,
+        &method_call("inst.M(io := t, 1);"),
+        [Problem::FunctionCallMixedArgTypes],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_065)]
+        apply_when_method_named_input_bound_by_position_then_duplicate,
+        &method_call("inst.M(1, a := 2, io := t, b := 3);"),
+        [Problem::FunctionCallDuplicateNamedArg],
+        positional_prefix()
+    );
+
+    rule_err!(
+        #[spec_test(REQ_CB_analyzer_066)]
+        apply_when_method_positional_prefix_more_than_inputs_then_requires_formal,
+        &method_call("inst.M(1, 2, 3, io := t);"),
+        [Problem::FunctionInvocationRequiresFormal],
+        positional_prefix()
     );
 }

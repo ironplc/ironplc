@@ -104,6 +104,7 @@ pub struct Variables { /* private */ }
 impl Variables {
     pub fn new(container: &Container) -> Result<Variables, AccessError>;
     pub fn find(&self, name: &str) -> Result<Variable, AccessError>;
+    pub fn iter(&self) -> impl Iterator<Item = &Variable>;
 }
 
 #[derive(Clone, Debug)]
@@ -114,6 +115,8 @@ impl Variable {
     pub fn type_name(&self) -> &str;
     pub fn value_type(&self) -> Option<ValueType>;
     pub fn is_writable(&self) -> bool;
+    pub fn read_only_reason(&self) -> Option<ReadOnlyReason>;
+    pub fn section(&self) -> Option<VarSection>;
     pub fn read(&self, vm: &impl VariableView) -> Result<Value, AccessError>;
     pub fn write(&self, vm: &mut VmRunning<'_>, value: &Value) -> Result<(), AccessError>;
 }
@@ -141,6 +144,10 @@ pub enum ValueType {
     String { capacity: u16 },
     WString { capacity: u16 },
 }
+
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarSection { Var, Temp, Input, Output, InOut, External, Global }
 ```
 
 A `Variable` is an owned handle: it holds whatever IronPLC needs to reach the
@@ -172,6 +179,39 @@ under §1.5.
 **REQ-VA-vm-variables-005** `value_type` returns the type of §1.2 the variable
 reads and writes as: a subrange's base type, and for a string its capacity in
 code units. It returns `None` for a type §1.2 does not support.
+
+### 1.1.1 Listing the variables
+
+A host that shows or describes the program's variables, rather than finding
+one it already knows, lists them: OIP's manifest, FMI's model description,
+MCP's symbol listing, the debugger's variables view and the playground's
+variable table.
+
+**REQ-VA-vm-variables-006** `iter` yields every variable `find` can return,
+once each: a name `find` accepts is the name of exactly one listed variable,
+and `find` of a listed variable's name returns that variable.
+
+**REQ-VA-vm-variables-007** `iter` yields the variables in the order the
+container's debug section records them, so the same container always lists the
+same variables in the same order.
+
+**REQ-VA-vm-variables-008** `read_only_reason` returns the `ReadOnlyReason`
+that `write` refuses the variable with (§1.5), and `None` exactly when
+`is_writable` is `true`.
+
+**REQ-VA-vm-variables-009** `section` returns the section the variable is
+declared in, as the debug section records it, and `None` for a code this
+version does not know.
+
+A listed variable is the same handle `find` returns, so it reads and writes as
+one found by name. The section is reported, not acted on: it does not decide
+whether a variable can be written (§1.5). A host derives its own notion of
+direction from it, as OIP's manifest and FMI's causality do. Should a container
+record two variables whose names differ only in case, the list holds the first,
+the one `find` returns.
+
+The debug section does not record a variable's direct address (`AT %IX0.0`);
+see §2.1.
 
 ### 1.2 Values
 
@@ -364,6 +404,11 @@ is extracted when its second or third caller arrives
 - **More types.** MCP's JSON and the debugger need enumerations, the date and
   time-of-day types, structures and arrays. `Value` and `ValueType` are
   `#[non_exhaustive]` for this.
+- **Direct addresses.** OIP's manifest and FMI's model description want a
+  located variable's `AT` address. The debug section does not record it, and
+  recording it changes the container's contents. The surface that first needs
+  it adds it, most likely through the I/O metadata FMI finds variables by
+  (above), and `Variable` gains an accessor for it.
 - **Names qualified by program instance**, once more than one program instance
   can run ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)). MCP's
   names are qualified.
@@ -576,6 +621,11 @@ business.
   from MCP or any other surface. REQ-TOL-mcp-213 in [MCP Server](mcp-server.md)
   made such a global an input; it is amended (§6). A write to one could change
   a value the compiled program has already folded into its code.
+- **Listing reports the section, not the address.** The project maintainer
+  decided on 2026-12-12 that `Variable` reports the section a variable is
+  declared in, which the debug section already records, and that recording
+  direct addresses waits for the surface that needs them (§2.1), so the
+  listing (§1.1.1) changes nothing in the container.
 - **FMI writes through this API.** The project maintainer decided on
   2026-12-05 that FMI reads and writes values through this API. Phase 1 of the
   [FMI design](fmi-co-simulation-support.md) had proposed a typed setter on

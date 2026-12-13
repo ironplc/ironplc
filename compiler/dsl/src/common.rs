@@ -1038,8 +1038,8 @@ impl ElementaryTypeName {
     /// Widening moves a value into a type that can hold strictly more: only
     /// bit-string → integer, and only where the target is strictly wider.
     /// Integer → bit-string never widens, and equal-width pairs widen
-    /// nothing, so neither is answered here. For the one equal-width pair
-    /// that converts implicitly, see [`Self::can_convert_cross_family_to`].
+    /// nothing, so neither is answered here. For the equal-width pairs that
+    /// convert implicitly, see [`Self::can_convert_cross_family_to`].
     pub fn can_widen_cross_family_to(&self, target: &ElementaryTypeName) -> bool {
         use TypeFamily::*;
         let Some((src_family, src_bits)) = self.type_properties() else {
@@ -1062,15 +1062,15 @@ impl ElementaryTypeName {
     /// conversion is a bit-pattern no-op and runs in both directions. It is
     /// also the one case where integer → bit-string is implicit.
     ///
-    /// Exactly one pair qualifies: `UDINT` ↔ `DWORD` (32-bit). Beckhoff's own
-    /// documentation states no implicit conversion exists between bit-string
-    /// and integer types even at equal width, but this was confirmed
-    /// permissive against a real TcXaeShell build. Other same-width
-    /// bit-string/unsigned-integer pairs (`BYTE`↔`USINT`, `WORD`↔`UINT`,
-    /// `LWORD`↔`ULINT`) and signed integers are not verified and must not be
-    /// assumed to behave the same.
+    /// The pairs are each bit string and the unsigned integer of its width:
+    /// `BYTE`↔`USINT`, `WORD`↔`UINT`, `DWORD`↔`UDINT` and `LWORD`↔`ULINT`.
+    /// Beckhoff's own documentation states no implicit conversion exists
+    /// between bit-string and integer types even at equal width, but a real
+    /// TcXaeShell build accepted `UDINT`↔`DWORD`, and the TwinCAT library
+    /// AstroBROT assigns a `UINT` to a `WORD`. The other pairs and directions
+    /// follow from the same rule rather than from a build of their own (see
+    /// ADR-0031). Signed integers are excluded even at equal width.
     pub fn can_convert_cross_family_to(&self, target: &ElementaryTypeName) -> bool {
-        use ElementaryTypeName::{DWORD, UDINT};
         use TypeFamily::*;
         let Some((src_family, src_bits)) = self.type_properties() else {
             return false;
@@ -1078,15 +1078,11 @@ impl ElementaryTypeName {
         let Some((tgt_family, tgt_bits)) = target.type_properties() else {
             return false;
         };
-        if src_bits != tgt_bits {
-            return false;
-        }
-        match (&src_family, &tgt_family) {
-            (BitString, UnsignedInteger) | (UnsignedInteger, BitString) => {
-                matches!(self, DWORD | UDINT) && matches!(target, DWORD | UDINT)
-            }
-            _ => false,
-        }
+        src_bits == tgt_bits
+            && matches!(
+                (&src_family, &tgt_family),
+                (BitString, UnsignedInteger) | (UnsignedInteger, BitString)
+            )
     }
 }
 
@@ -2193,6 +2189,10 @@ pub struct VarDecl {
     /// analyzer and left out of `PartialEq` like `type_id`.
     #[recurse(ignore)]
     pub reset_on_call: bool,
+    /// The edge a `VAR_INPUT` detects, when it is declared `R_EDGE` or
+    /// `F_EDGE` (`x : BOOL R_EDGE`); `None` for any other declaration.
+    #[recurse(ignore)]
+    pub edge: Option<EdgeDirection>,
 }
 
 impl PartialEq for VarDecl {
@@ -2201,6 +2201,7 @@ impl PartialEq for VarDecl {
             && self.var_type == other.var_type
             && self.qualifier == other.qualifier
             && self.initializer == other.initializer
+            && self.edge == other.edge
     }
 }
 
@@ -2218,6 +2219,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2235,6 +2237,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2254,6 +2257,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2273,6 +2277,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2297,6 +2302,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2316,6 +2322,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2334,6 +2341,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2353,6 +2361,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2469,18 +2478,6 @@ impl VariableType {
             VariableType::Input | VariableType::Output | VariableType::InOut
         )
     }
-}
-
-/// Declaration (that does not permit a location).
-///
-/// See section 2.4.3.
-#[derive(Clone, Debug, PartialEq, Recurse)]
-pub struct EdgeVarDecl {
-    pub identifier: Id,
-    #[recurse(ignore)]
-    pub direction: EdgeDirection,
-    #[recurse(ignore)]
-    pub qualifier: DeclarationQualifier,
 }
 
 /// Ways of identifying variable data objects. These are used
@@ -3066,7 +3063,9 @@ pub struct StringSpecification {
     pub keyword_span: SourceSpan,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// The edge an `R_EDGE` or `F_EDGE` input detects (see
+/// [`VarDecl::edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeDirection {
     Rising,
     Falling,
@@ -3146,7 +3145,6 @@ pub struct FunctionDeclaration {
     pub name: Id,
     pub return_type: FunctionReturnType,
     pub variables: Vec<VarDecl>,
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: Vec<StmtKind>,
     /// The variable that holds the result (see [`ResultVariable`]).
     #[recurse(ignore)]
@@ -3195,7 +3193,6 @@ impl HasVariables for FunctionDeclaration {
 pub struct FunctionBlockDeclaration {
     pub name: TypeName,
     pub variables: Vec<VarDecl>,
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: FunctionBlockBodyKind,
     #[located(position)]
     pub span: SourceSpan,
@@ -3339,6 +3336,7 @@ mod tests {
             block,
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -4158,16 +4156,23 @@ mod tests {
     }
 
     /// Equal-width cross-family conversion is a separate rule from widening:
-    /// it converts nothing wider, runs in both directions, and is scoped to
-    /// the one verified pair.
+    /// it converts nothing wider, runs in both directions, and covers each
+    /// bit string and the unsigned integer of its width.
     #[rstest]
     #[case::udint_to_dword(ElementaryTypeName::UDINT, ElementaryTypeName::DWORD, true)]
     #[case::dword_to_udint(ElementaryTypeName::DWORD, ElementaryTypeName::UDINT, true)]
-    // Other equal-width bit-string/unsigned pairs are unverified, so rejected.
-    #[case::word_to_uint(ElementaryTypeName::WORD, ElementaryTypeName::UINT, false)]
-    #[case::uint_to_word(ElementaryTypeName::UINT, ElementaryTypeName::WORD, false)]
-    #[case::byte_to_usint(ElementaryTypeName::BYTE, ElementaryTypeName::USINT, false)]
-    #[case::lword_to_ulint(ElementaryTypeName::LWORD, ElementaryTypeName::ULINT, false)]
+    #[case::word_to_uint(ElementaryTypeName::WORD, ElementaryTypeName::UINT, true)]
+    #[case::uint_to_word(ElementaryTypeName::UINT, ElementaryTypeName::WORD, true)]
+    #[case::byte_to_usint(ElementaryTypeName::BYTE, ElementaryTypeName::USINT, true)]
+    #[case::usint_to_byte(ElementaryTypeName::USINT, ElementaryTypeName::BYTE, true)]
+    #[case::lword_to_ulint(ElementaryTypeName::LWORD, ElementaryTypeName::ULINT, true)]
+    #[case::ulint_to_lword(ElementaryTypeName::ULINT, ElementaryTypeName::LWORD, true)]
+    // A bit string and an unsigned integer of different widths do not convert.
+    #[case::uint_to_dword(ElementaryTypeName::UINT, ElementaryTypeName::DWORD, false)]
+    #[case::word_to_udint(ElementaryTypeName::WORD, ElementaryTypeName::UDINT, false)]
+    // Signed integers are excluded even at equal width.
+    #[case::word_to_int(ElementaryTypeName::WORD, ElementaryTypeName::INT, false)]
+    #[case::int_to_word(ElementaryTypeName::INT, ElementaryTypeName::WORD, false)]
     // Signed integers are excluded even at equal width.
     #[case::dword_to_dint(ElementaryTypeName::DWORD, ElementaryTypeName::DINT, false)]
     #[case::dint_to_dword(ElementaryTypeName::DINT, ElementaryTypeName::DWORD, false)]

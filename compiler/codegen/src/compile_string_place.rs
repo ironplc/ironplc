@@ -95,7 +95,10 @@ impl<S: Clone> StringPlace<S> {
                         format!("Variable '{root}' is not a structure"),
                     ))
                 })?;
-                let offset = structure.data_offset + slot_offset.raw() * 8;
+                let offset = crate::compile_struct_init::fixed_offset(
+                    structure.data_offset,
+                    &structured.field.span(),
+                )? + slot_offset.raw() * 8;
                 return Ok(fixed(offset));
             }
         }

@@ -23,6 +23,12 @@ This error typically occurs when:
    ironplcc check /root/private_file.st           # Permission denied
    ironplcc check locked_file.st                  # File locked by another process
 
+In a TwinCAT project, this error also occurs when a ``<Compile>`` entry in a
+:file:`.plcproj` names a file that does not exist, or names a path that
+matches more than one file or folder differing only in case. Names that differ
+from the file on disk only in case are not an error (see
+:ref:`File Names and Case <twincat-file-names-and-case>`).
+
 To fix this error, ensure that:
 
 - The file exists at the specified path
