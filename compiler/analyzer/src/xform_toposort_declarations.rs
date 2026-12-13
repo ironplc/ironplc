@@ -141,6 +141,10 @@ pub fn apply(lib: Library) -> Result<Library, Vec<Diagnostic>> {
 /// The declarations reachable from the PROGRAM roots of `lib`, which
 /// downstream passes (e.g. codegen) use to skip unused functions. Reports a
 /// recursive cycle (P4005) as [`apply`] does, without sorting `lib` again.
+///
+/// The analyzer computes it once every call is known: before name
+/// resolution, a call written `Lib.F(args)` reads as a method call, which
+/// is no dependency of its caller.
 pub fn reachable(lib: &Library) -> Result<HashSet<Id>, Vec<Diagnostic>> {
     let mut data_type_visitor = RuleGraphReferenceableElements::new();
     data_type_visitor.walk(lib).map_err(|e| vec![e])?;

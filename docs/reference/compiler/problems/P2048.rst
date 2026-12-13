@@ -1,0 +1,65 @@
+=====
+P2048
+=====
+
+.. problem-summary:: P2048
+
+This error occurs when a function call has a library prefix, such as
+``Tc2_Math.LTRUNC(x)``, and the prefix does not name the library that
+declares the function.
+
+A prefix names the library a function comes from. IronPLC finds the function
+by its name alone, then checks that the prefix names the library whose source
+files declare it.
+
+.. include:: /includes/library-prefix-libraries.rst
+
+The prefix is reported when:
+
+- it names no library the build knows (``Nonsense.LTRUNC(x)``)
+- it names a library that does not declare the function
+  (``Tc2_System.LTRUNC(x)`` when ``LTRUNC`` is in ``Tc2_Math``)
+- no library declares the function: a function IronPLC provides itself, such
+  as ``ABS`` in ``Tc2_Standard.ABS(x)``, or one declared in a source that
+  belongs to no project
+
+``Lib.F(x)`` is a call of the function ``F`` only when no variable, function
+block instance, type or program in scope is named ``Lib``. Otherwise the
+prefix is not checked: the call is a call of the method ``F``.
+
+A prefix needs the ``--allow-qualified-names`` flag, which the ``codesys``
+and ``twincat`` dialects enable
+(:doc:`P4111 </reference/compiler/problems/P4111>`). A prefix that names the
+project the call is written in is
+:doc:`P2049 </reference/compiler/problems/P2049>`, even when that project
+declares the function. A prefix on a type name is checked the same way
+(:doc:`P2046 </reference/compiler/problems/P2046>`).
+
+Example
+-------
+
+With the ``Tc2_Math`` library, which declares ``LTRUNC``, the following code
+generates error P2048 twice:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       x : LREAL;
+   END_VAR
+       x := Nonsense.LTRUNC(2.5);    (* Error: no library named Nonsense *)
+       x := Tc2_Standard.ABS(-2.5);  (* Error: no library declares ABS *)
+   END_PROGRAM
+
+To fix this error, write the library that declares the function, or drop the
+prefix:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       x : LREAL;
+   END_VAR
+       x := Tc2_Math.LTRUNC(2.5);
+       x := ABS(-2.5);
+   END_PROGRAM

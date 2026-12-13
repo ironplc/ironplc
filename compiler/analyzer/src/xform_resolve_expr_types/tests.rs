@@ -67,10 +67,14 @@ fn run_pass_with_options(program: &str, options: &CompilerOptions) -> Resolved {
         &mut type_environment,
     )
     .unwrap();
-    let library =
-        xform_resolve_late_bound_expr_kind::apply(library, &symbol_environment, &type_environment)
-            .unwrap()
-            .0;
+    let library = xform_resolve_late_bound_expr_kind::apply(
+        library,
+        &symbol_environment,
+        &type_environment,
+        &function_environment,
+    )
+    .unwrap()
+    .0;
     let (library, diagnostics) = apply(
         library,
         &symbol_environment,

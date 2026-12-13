@@ -1,5 +1,5 @@
 //! End-to-end test for type names written with a library prefix
-//! (`--allow-qualified-type-names`): a prefixed type is the type the library
+//! (`--allow-qualified-names`): a prefixed type is the type the library
 //! that declares it names, so a program using `BROTLib.FB_Blinker` and
 //! `BROTLib.E_Blink.slow` runs as one using `FB_Blinker` and `E_Blink.slow`,
 //! in an initial value and in an expression.
@@ -34,7 +34,7 @@ END_FUNCTION_BLOCK
 #[test]
 fn end_to_end_when_types_have_library_prefix_then_runs_as_unprefixed() {
     let options = CompilerOptions {
-        allow_qualified_type_names: true,
+        allow_qualified_names: true,
         allow_dotted_enum_value: true,
         ..CompilerOptions::default()
     };
