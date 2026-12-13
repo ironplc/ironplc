@@ -1,7 +1,7 @@
 //! A handle to one variable, and reading and writing its value.
 
 use ironplc_container::debug_format::{EncodeError, Encoded, Value, ValueType};
-use ironplc_container::debug_section::{iec_type_tag, VarNameEntry};
+use ironplc_container::debug_section::{iec_type_tag, var_section, VarNameEntry};
 use ironplc_container::{CharWidth, Slot, StoredString, StringLayoutEntry, VarIndex};
 use ironplc_vm::error::Trap;
 use ironplc_vm::{VariableView, VmRunning};
@@ -20,8 +20,49 @@ pub struct Variable {
     name: String,
     type_name: String,
     var_index: VarIndex,
+    section: Option<VarSection>,
     storage: Storage,
     read_only: Option<ReadOnlyReason>,
+}
+
+/// The section of a program or configuration a variable is declared in.
+///
+/// It describes the declaration; it does not decide whether the variable can
+/// be written (`specs/design/vm-variable-access.md` §1.5).
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VarSection {
+    /// `VAR`
+    Var,
+    /// `VAR_TEMP`
+    Temp,
+    /// `VAR_INPUT`
+    Input,
+    /// `VAR_OUTPUT`
+    Output,
+    /// `VAR_IN_OUT`
+    InOut,
+    /// `VAR_EXTERNAL`
+    External,
+    /// `VAR_GLOBAL`
+    Global,
+}
+
+impl VarSection {
+    /// The section the debug section's code `code` names, or `None` for a
+    /// code this version does not know.
+    fn from_code(code: u8) -> Option<VarSection> {
+        Some(match code {
+            var_section::VAR => VarSection::Var,
+            var_section::VAR_TEMP => VarSection::Temp,
+            var_section::VAR_INPUT => VarSection::Input,
+            var_section::VAR_OUTPUT => VarSection::Output,
+            var_section::VAR_IN_OUT => VarSection::InOut,
+            var_section::VAR_EXTERNAL => VarSection::External,
+            var_section::VAR_GLOBAL => VarSection::Global,
+            _ => return None,
+        })
+    }
 }
 
 /// Where a variable's value lives, and how it is encoded there.
@@ -70,6 +111,7 @@ impl Variable {
             name: entry.name.clone(),
             type_name: entry.type_name.clone(),
             var_index: entry.var_index,
+            section: VarSection::from_code(entry.var_section),
             storage,
             read_only,
         }
@@ -110,6 +152,19 @@ impl Variable {
     /// read-only (REQ-VA-vm-variables-004).
     pub fn is_writable(&self) -> bool {
         self.read_only.is_none()
+    }
+
+    /// Why [`write`](Self::write) refuses the variable, or `None` exactly
+    /// when it is writable (REQ-VA-vm-variables-008).
+    pub fn read_only_reason(&self) -> Option<ReadOnlyReason> {
+        self.read_only
+    }
+
+    /// The section the variable is declared in, or `None` for one the
+    /// container records in a form this version does not know
+    /// (REQ-VA-vm-variables-009).
+    pub fn section(&self) -> Option<VarSection> {
+        self.section
     }
 
     /// Reads the variable's value from a VM in any state: running, stopped
