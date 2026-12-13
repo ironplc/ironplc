@@ -9,7 +9,9 @@ use ironplc_dsl::core::FileId;
 use ironplc_dsl::textual::StmtKind;
 use ironplc_parser::options::CompilerOptions;
 
-use ironplc_ir::lowered::{NonNumeric, ParseFailure, ParsePolicy, TypeTable, Variable};
+use ironplc_ir::lowered::{
+    Declaration, NonNumeric, ParseFailure, ParsePolicy, PouId, TypeTable, Variable,
+};
 
 use crate::{Body, Lowering, PartialProgram, Unlowered};
 
@@ -165,4 +167,38 @@ fn statements(body: &FunctionBlockBodyKind) -> &[StmtKind] {
         FunctionBlockBodyKind::Statements(statements) => &statements.body,
         FunctionBlockBodyKind::Sfc(_) | FunctionBlockBodyKind::Empty => &[],
     }
+}
+
+/// The POU named `name`.
+pub(crate) fn pou(program: &PartialProgram, name: &str) -> PouId {
+    let pous = program.pous();
+    pous.ids()
+        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == name))
+        .unwrap_or_else(|| panic!("no POU {name}"))
+}
+
+/// What each declaration of the body of the POU `name` declares, by kind
+/// and name.
+pub(crate) fn declared(program: &PartialProgram, name: &str) -> Vec<String> {
+    let pou = pou(program, name);
+    let variable = |var| program.variables().get(var).unwrap().name().to_string();
+    let instance = program.parts(pou).unwrap().instance;
+    let fields = instance.map(|this| {
+        let ty = program.variables().get(this).unwrap().ty();
+        let (instance_type, _) = program.types().reference(ty).unwrap();
+        program.types().fields(instance_type).unwrap().to_vec()
+    });
+    program
+        .declarations(pou)
+        .unwrap()
+        .iter()
+        .map(|declaration| match declaration {
+            Declaration::Field(field) => {
+                let fields = fields.as_ref().unwrap();
+                format!("field {}", fields[field.index() as usize].name)
+            }
+            Declaration::Variable(var) => format!("variable {}", variable(*var)),
+            Declaration::External(var) => format!("external {}", variable(*var)),
+        })
+        .collect()
 }

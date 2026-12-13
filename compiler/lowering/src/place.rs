@@ -11,8 +11,8 @@ use crate::{Lowered, Lowering, Unlowered};
 impl Lowering<'_> {
     /// The place `symbolic` names in the body of `frame`. The bits a bit or
     /// partial access selects are read from and written to a place rather
-    /// than being one (`bits.rs`), and `THIS^` and `SUPER^` are not lowered
-    /// yet.
+    /// than being one (`bits.rs`), and `THIS^`, `SUPER^` and an edge input
+    /// of the body's instance are not lowered yet.
     pub(crate) fn symbolic_place(
         &mut self,
         frame: &BodyFrame,
@@ -20,6 +20,9 @@ impl Lowering<'_> {
     ) -> Lowered<Place> {
         match symbolic {
             SymbolicVariableKind::Named(named) => {
+                // A read of an edge input reads its trigger (`edge.rs`); a
+                // place that names one is written or referred to.
+                self.refuse_edge_input_place(frame, &named.name)?;
                 self.named_place(frame, &named.name, &named.name.span())
             }
             SymbolicVariableKind::Structured(structured) => {

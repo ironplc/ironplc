@@ -22,7 +22,7 @@
 //! declarations. Everything that follows `EXTENDS` after the environment is
 //! built follows the base recorded here.
 
-use ironplc_dsl::common::{AddressAssignment, DeclarationQualifier, TypeName};
+use ironplc_dsl::common::{AddressAssignment, DeclarationQualifier, EdgeDirection, TypeName};
 use ironplc_dsl::core::Id;
 use ironplc_dsl::type_id::TypeId;
 
@@ -49,6 +49,9 @@ pub struct BlockField {
     pub qualifier: DeclarationQualifier,
     /// The direct address the variable is declared at (`AT %I*`), if any.
     pub address: Option<AddressAssignment>,
+    /// The edge an `R_EDGE` or `F_EDGE` input detects; `None` for any other
+    /// field, and for every field of a standard block.
+    pub edge: Option<EdgeDirection>,
 }
 
 /// What the environment records about a function block.
@@ -152,6 +155,7 @@ impl TypeEnvironment {
                     field_type: Some(self.id_of(&elementary)?),
                     qualifier: DeclarationQualifier::Unspecified,
                     address: None,
+                    edge: None,
                 })
             })
             .collect();
@@ -380,6 +384,7 @@ mod tests {
             field_type: env.id_of(&TypeName::from("INT")),
             qualifier: DeclarationQualifier::Unspecified,
             address: None,
+            edge: None,
         }
     }
 
