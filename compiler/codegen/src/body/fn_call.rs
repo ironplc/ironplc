@@ -287,21 +287,13 @@ pub(super) fn emit_in_place(
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
     let emitted = in_place(lowering, ctx, call).ok_or_else(|| no_output(span))?;
-    let inputs = emitted.inputs.iter().copied();
-    match &emitted.target {
-        Target::Function(function) => {
-            emit_user_call(emitter, ctx, lowering, function, inputs, span)?;
-            emitted.emit_outputs(emitter, ctx, lowering)
-        }
-        Target::Method(site) => {
-            emit_method_call(emitter, ctx, lowering, site, inputs, span)?;
-            emitted.emit_outputs(emitter, ctx, lowering)?;
-            // Drop the instance from beneath the result.
-            emitter.emit_swap();
-            emitter.emit_pop();
-            Ok(())
-        }
+    emitted.emit_with_outputs(emitter, ctx, lowering, span)?;
+    if let Target::Method(_) = &emitted.target {
+        // Drop the instance from beneath the result.
+        emitter.emit_swap();
+        emitter.emit_pop();
     }
+    Ok(())
 }
 
 /// The assignments of outputs read from `temporaries` at the head of
@@ -377,44 +369,50 @@ pub(super) fn emit_call_statement(
     call: &Call<'_>,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let site = match &call.target {
-        Target::Method(site) => site,
-        Target::Function(function) => {
-            // `output_call` makes a statement of a function's call only when
-            // its result is a structure, which it copies.
-            let (Some(target), Some(desc)) = (call.result, function.return_struct_desc_index)
-            else {
-                return Err(no_output(span));
-            };
-            emit_user_call(
-                emitter,
-                ctx,
-                lowering,
-                function,
-                call.inputs.iter().copied(),
-                span,
-            )?;
-            call.emit_outputs(emitter, ctx, lowering)?;
-            return emit_copy_from_stack(emitter, ctx, lowering, target, desc, span);
-        }
+    // `output_call` makes a statement of a function's call only when its
+    // result is a structure, which it copies.
+    let copy = match &call.target {
+        Target::Method(_) => None,
+        Target::Function(function) => match (call.result, function.return_struct_desc_index) {
+            (Some(target), Some(desc)) => Some((target, desc)),
+            _ => return Err(no_output(span)),
+        },
     };
-    emit_method_call(
-        emitter,
-        ctx,
-        lowering,
-        site,
-        call.inputs.iter().copied(),
-        span,
-    )?;
-    call.emit_outputs(emitter, ctx, lowering)?;
-    if site.has_return_value {
+    call.emit_with_outputs(emitter, ctx, lowering, span)?;
+    if let Some((target, desc)) = copy {
+        return emit_copy_from_stack(emitter, ctx, lowering, target, desc, span);
+    }
+    if let Target::Method(site) = &call.target {
+        if site.has_return_value {
+            emitter.emit_pop();
+        }
         emitter.emit_pop();
     }
-    emitter.emit_pop();
     Ok(())
 }
 
 impl Call<'_> {
+    /// Emits the call, at `span`: its inputs and its `CALL` or
+    /// `METHOD_CALL`, then the stores of its outputs. It leaves on the stack
+    /// what the callee leaves: a method's instance, beneath its result, if
+    /// any; a function's result, if any.
+    fn emit_with_outputs(
+        &self,
+        emitter: &mut Emitter,
+        ctx: &mut CompileContext,
+        lowering: &Program,
+        span: &SourceSpan,
+    ) -> Result<(), Diagnostic> {
+        let inputs = self.inputs.iter().copied();
+        match &self.target {
+            Target::Function(function) => {
+                emit_user_call(emitter, ctx, lowering, function, inputs, span)?
+            }
+            Target::Method(site) => emit_method_call(emitter, ctx, lowering, site, inputs, span)?,
+        }
+        self.emit_outputs(emitter, ctx, lowering)
+    }
+
     /// Emits the stores of the call's outputs, each read where the callee
     /// left it.
     fn emit_outputs(
