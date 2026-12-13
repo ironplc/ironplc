@@ -34,6 +34,7 @@ mod bits;
 mod call;
 mod compare_chain;
 mod control;
+mod edge;
 mod execution_model;
 mod expr;
 mod fb_call;
@@ -62,6 +63,8 @@ mod control_tests;
 mod copy_tests;
 #[cfg(test)]
 mod declaration_tests;
+#[cfg(test)]
+mod edge_tests;
 #[cfg(test)]
 mod fb_call_tests;
 #[cfg(test)]

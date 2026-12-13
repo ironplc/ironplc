@@ -155,6 +155,7 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
         field_type: decl.type_id,
         qualifier: decl.qualifier.clone(),
         address,
+        edge: decl.edge,
     })
 }
 

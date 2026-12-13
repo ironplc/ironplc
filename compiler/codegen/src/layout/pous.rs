@@ -244,8 +244,9 @@ pub(super) fn copy_slots(lowering: &Program, pou: PouId) -> Option<Vec<(FieldIdx
 
 /// The fields of the function block type `block` that its copy slots hold,
 /// each with its index: those of its base first, as the base's copy slots
-/// hold them, then its own inputs, then its outputs, then its locals, each
-/// in declaration order. A base's copy slots are then the first of the
+/// hold them, then its own inputs, then its outputs, then its locals, then
+/// the fields lowering synthesized for it, such as the trigger of an edge
+/// input, each in declaration order. A base's copy slots are then the first of the
 /// block's, so a call of a method the block inherits copies the fields the
 /// base's layout puts there (REQ-LOW-ir-176).
 fn block_copy_slots(types: &TypeTable, block: TypeId) -> Option<Vec<(FieldIdx, &Field)>> {
@@ -256,7 +257,12 @@ fn block_copy_slots(types: &TypeTable, block: TypeId) -> Option<Vec<(FieldIdx, &
         Some(base) => (block_copy_slots(types, *base)?, types.fields(*base)?.len()),
         None => (Vec::new(), 0),
     };
-    for section in [Section::Input, Section::Output, Section::Local] {
+    for section in [
+        Section::Input,
+        Section::Output,
+        Section::Local,
+        Section::Internal,
+    ] {
         for (position, field) in fields.iter().enumerate().skip(inherited) {
             if field.section == Some(section) {
                 slots.push((types.field_idx(block, position)?, field));
