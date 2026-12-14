@@ -40,7 +40,7 @@ fn parse_when_function_with_any_num_return_type_then_parses() {
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
     assert_eq!(
         func.return_type,
-        FunctionReturnType::Named(TypeName::from("ANY_NUM"))
+        Some(FunctionReturnType::Named(TypeName::from("ANY_NUM")))
     );
 }
 
@@ -99,7 +99,7 @@ fn parse_when_all_generic_type_names_then_parses() {
         let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
         assert_eq!(
             func.return_type,
-            FunctionReturnType::Named(TypeName::from(generic_type)),
+            Some(FunctionReturnType::Named(TypeName::from(generic_type))),
             "Return type mismatch for {}",
             generic_type
         );
@@ -119,7 +119,10 @@ fn parse_when_function_with_string_length_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::String);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::String
+    );
     assert_eq!(spec.width, dsl::common::StringType::String);
     assert!(spec.length.is_some());
 }
@@ -137,7 +140,10 @@ fn parse_when_function_with_wstring_length_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::WString);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::WString
+    );
     assert_eq!(spec.width, dsl::common::StringType::WString);
     assert!(spec.length.is_some());
 }
@@ -161,7 +167,10 @@ fn parse_when_function_with_string_paren_length_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::String);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::String
+    );
     assert_eq!(spec.width, dsl::common::StringType::String);
     assert!(spec.length.is_some());
 }
@@ -179,7 +188,10 @@ fn parse_when_function_with_wstring_paren_length_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::WString);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::WString
+    );
     assert_eq!(spec.width, dsl::common::StringType::WString);
     assert!(spec.length.is_some());
 }
@@ -399,7 +411,10 @@ fn parse_when_function_with_bare_string_return_type_then_parses() {
 
     assert_eq!(lib.elements.len(), 1);
     let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
-    let spec = cast!(&func.return_type, FunctionReturnType::String);
+    let spec = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::String
+    );
     assert_eq!(spec.width, dsl::common::StringType::String);
     assert!(spec.length.is_none());
 }

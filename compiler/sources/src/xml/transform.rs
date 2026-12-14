@@ -468,7 +468,7 @@ fn transform_function(
     Ok(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name,
-            return_type,
+            return_type: Some(return_type),
             variables,
             body,
             result: Default::default(),

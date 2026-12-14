@@ -598,7 +598,7 @@ impl<'a> Lowering<'a> {
         span: &SourceSpan,
     ) -> Lowered<PouId> {
         let result = match body {
-            Body::Function(function) => Some(&function.name),
+            Body::Function(function) => function.return_type.as_ref().map(|_| &function.name),
             Body::Method { method, .. } => method.return_type.as_ref().map(|_| &method.name),
             Body::Program(_) | Body::FunctionBlock(_) => return Err(Unlowered::NotYet),
         };

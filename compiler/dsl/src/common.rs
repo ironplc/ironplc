@@ -3180,7 +3180,9 @@ impl From<TypeName> for FunctionReturnType {
 #[recurse(scope)]
 pub struct FunctionDeclaration {
     pub name: Id,
-    pub return_type: FunctionReturnType,
+    /// The type of the function's result, or `None` for a function
+    /// declared without one (as `MethodDeclaration::return_type`).
+    pub return_type: Option<FunctionReturnType>,
     pub variables: Vec<VarDecl>,
     pub body: Vec<StmtKind>,
     /// The variable that holds the result (see [`ResultVariable`]).
