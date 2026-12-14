@@ -4,8 +4,8 @@
 use core::time::Duration;
 
 use ironplc_container::{
-    opcode, Container, ContainerBuilder, FunctionId, InstanceId, TaskEntry, TaskId, TaskType,
-    VarIndex, FLAG_HAS_SYSTEM_UPTIME,
+    opcode, Container, ContainerBuilder, DebugSection, FunctionId, InstanceId, TaskEntry, TaskId,
+    TaskNameEntry, TaskType, VarIndex, FLAG_HAS_SYSTEM_UPTIME,
 };
 use ironplc_vm::error::Trap;
 use ironplc_vm::{
@@ -185,6 +185,7 @@ fn tasks_when_listed_then_report_task_table_fields() {
         vm.tasks().next(),
         Some(TaskInfo {
             index: 0,
+            name: None,
             task_id: TaskId::new(10),
             priority: 0,
             kind: TaskType::Cyclic,
@@ -262,6 +263,47 @@ fn task_status_when_index_past_task_table_then_none() {
     let vm = load_and_start(&c, &mut b).unwrap();
 
     assert_eq!(vm.task_status(3), None);
+}
+
+fn name_entry(task_index: u16, name: &str) -> TaskNameEntry {
+    TaskNameEntry {
+        task_index,
+        name: name.to_string(),
+    }
+}
+
+fn names(c: &Container) -> Vec<Option<String>> {
+    let mut b = VmBuffers::from_container(c);
+    let vm = load_and_start(c, &mut b).unwrap();
+    vm.tasks().map(|t| t.name.map(str::to_string)).collect()
+}
+
+#[spec_test(REQ_RTK_vm_007)]
+fn tasks_when_container_records_task_names_then_each_task_has_its_name() {
+    let mut c = three_task_container();
+    c.debug_section = Some(DebugSection {
+        task_names: vec![
+            name_entry(2, "Alarm"),
+            name_entry(0, "Fast"),
+            name_entry(0, "Shadowed"),
+            name_entry(9, "NoSuchTask"),
+        ],
+        ..DebugSection::default()
+    });
+
+    assert_eq!(
+        names(&c),
+        vec![Some("Fast".to_string()), None, Some("Alarm".to_string())]
+    );
+}
+
+#[spec_test(REQ_RTK_vm_008)]
+fn tasks_when_container_records_no_task_names_then_names_are_none() {
+    let mut c = three_task_container();
+    assert_eq!(names(&c), vec![None, None, None]);
+
+    c.debug_section = Some(DebugSection::default());
+    assert_eq!(names(&c), vec![None, None, None]);
 }
 
 #[spec_test(REQ_RTK_vm_010)]
