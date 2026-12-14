@@ -302,9 +302,10 @@ impl RuleGraphReferenceableElements {
 
 /// The declared type a reference target depends on: the named type itself,
 /// the element type of an inline array target, or the named type a
-/// reference spelled in place ends in.
-fn reference_target_type_name(target: &ReferenceTarget) -> Id {
-    target.innermost_type_name().id
+/// reference spelled in place ends in. `None` when that type has no name,
+/// so the target depends on no declaration.
+fn reference_target_type_name(target: &ReferenceTarget) -> Option<Id> {
+    target.innermost_type_name().map(|name| name.id)
 }
 
 impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
@@ -376,10 +377,10 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
         // this edge a `REF_TO` to a type declared in the same source may be
         // resolved before its target exists and fail with a spurious P2011.
         let this = self.declarations.add_node(&node.type_name.id);
-        let depends_on = self
-            .declarations
-            .add_node(&reference_target_type_name(&node.target));
-        self.declarations.graph.add_edge(depends_on, this, ());
+        if let Some(target) = reference_target_type_name(&node.target) {
+            let depends_on = self.declarations.add_node(&target);
+            self.declarations.graph.add_edge(depends_on, this, ());
+        }
 
         node.recurse_visit(self)
     }
@@ -396,10 +397,11 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
                 self.declarations.graph.add_edge(depends_on, this, ());
             }
             SpecificationKind::Inline(array_subranges) => {
-                let depends_on = self
-                    .declarations
-                    .add_node(&array_subranges.type_name.to_type_name().id);
-                self.declarations.graph.add_edge(depends_on, this, ());
+                // An element type with no name depends on no declaration.
+                if let Some(element) = array_subranges.type_name.named_type() {
+                    let depends_on = self.declarations.add_node(&element.id);
+                    self.declarations.graph.add_edge(depends_on, this, ());
+                }
             }
         }
 
@@ -666,14 +668,16 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
                         // declaration and is then missing from the type
                         // environment, surfacing as a spurious P2013.
                         let element_type_name = match &array_init.spec {
-                            SpecificationKind::Named(parent) => parent.id.clone(),
+                            SpecificationKind::Named(parent) => Some(parent.id.clone()),
                             SpecificationKind::Inline(subranges) => {
-                                subranges.type_name.to_type_name().id
+                                subranges.type_name.named_type().map(|name| name.id)
                             }
                         };
-                        let from = self.declarations.add_node(from);
-                        let to = self.declarations.add_node(&element_type_name);
-                        self.declarations.graph.add_edge(to, from, ());
+                        if let Some(element_type_name) = element_type_name {
+                            let from = self.declarations.add_node(from);
+                            let to = self.declarations.add_node(&element_type_name);
+                            self.declarations.graph.add_edge(to, from, ());
+                        }
                     }
                     InitialValueAssignmentKind::Reference(_) => {}
                     InitialValueAssignmentKind::LateResolvedType(LateResolvedInitializer {

@@ -58,7 +58,7 @@ pub(crate) fn resolve_initializer(
             SpecificationKind::Named(tn) => Some(type_env.get(tn)?.representation.clone()),
             SpecificationKind::Inline(subranges) => {
                 let element_type = type_env
-                    .get(&subranges.type_name.to_type_name())?
+                    .get(&subranges.type_name.named_type()?)?
                     .representation
                     .clone();
                 Some(SemanticType::Array {

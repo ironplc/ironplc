@@ -1577,11 +1577,13 @@ impl ReferenceTarget {
 
     /// The named type the target is spelled from: the type itself, the
     /// element type of an inline array, or the named type a reference
-    /// spelled in place ends in (`INT` for `REF_TO REF_TO INT`).
-    pub fn innermost_type_name(&self) -> TypeName {
+    /// spelled in place ends in (`INT` for `REF_TO REF_TO INT`). `None`
+    /// when that element type has no name (see
+    /// [`ArrayElementType::named_type`]).
+    pub fn innermost_type_name(&self) -> Option<TypeName> {
         match self {
-            ReferenceTarget::Named(tn) => tn.clone(),
-            ReferenceTarget::Array(subranges) => subranges.type_name.to_type_name(),
+            ReferenceTarget::Named(tn) => Some(tn.clone()),
+            ReferenceTarget::Array(subranges) => subranges.type_name.named_type(),
             ReferenceTarget::Reference(spec) => spec.target.innermost_type_name(),
         }
     }
@@ -2123,15 +2125,17 @@ pub enum ArrayElementType {
 }
 
 impl ArrayElementType {
-    /// Returns the type name suitable for type resolution.
+    /// The name of the type the element type is looked up by, or `None`
+    /// when the element type has no name of its own.
     ///
-    /// For `Named`, returns the inner `TypeName`.
-    /// For `String`/`WString`, returns `TypeName::from("STRING")` or `TypeName::from("WSTRING")`.
-    pub fn to_type_name(&self) -> TypeName {
+    /// For `Named`, the inner `TypeName`. For `String`/`WString`,
+    /// `STRING` or `WSTRING`: a sized string is looked up by the name of
+    /// the elementary string type.
+    pub fn named_type(&self) -> Option<TypeName> {
         match self {
-            ArrayElementType::Named(tn) => tn.clone(),
-            ArrayElementType::String(_) => TypeName::from("STRING"),
-            ArrayElementType::WString(_) => TypeName::from("WSTRING"),
+            ArrayElementType::Named(tn) => Some(tn.clone()),
+            ArrayElementType::String(_) => Some(TypeName::from("STRING")),
+            ArrayElementType::WString(_) => Some(TypeName::from("WSTRING")),
         }
     }
 }
