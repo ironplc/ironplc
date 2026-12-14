@@ -1,0 +1,45 @@
+=====
+P4114
+=====
+
+.. problem-summary:: P4114
+
+This error occurs when a function is declared without a return type, without
+the ``--allow-function-without-return-type`` compiler flag.
+
+IEC 61131-3 declares every function with the type of the value it returns:
+``FUNCTION name : type``. Some toolchains also accept a function declared
+without one, ``FUNCTION name``, which returns no value and is called as a
+statement for what it does, such as writing its outputs.
+
+Example
+-------
+
+The following code will generate error P4114:
+
+.. code-block::
+
+   FUNCTION F_INCREMENT
+   VAR_IN_OUT
+       count : INT;
+   END_VAR
+       count := count + 1;
+   END_FUNCTION
+
+To fix this error, either give the function a return type and assign it in
+the function body:
+
+.. code-block::
+
+   FUNCTION F_INCREMENT : INT
+   VAR_IN_OUT
+       count : INT;
+   END_VAR
+       count := count + 1;
+       F_INCREMENT := count;
+   END_FUNCTION
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-function-without-return-type``
+.. include:: /includes/enabled-by-flag.rst

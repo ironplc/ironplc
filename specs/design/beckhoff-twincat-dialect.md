@@ -537,6 +537,32 @@ does; `--allow-positional-prefix-call` decides whether it binds. [Call
 Binding](call-binding.md#normal-form) records how it binds and the evidence for
 what TwinCAT and CODESYS accept.
 
+#### 3.12 Function Without a Return Type
+
+```
+FUNCTION WRITE_PROTECTED_INT
+VAR_INPUT
+    Ptr : POINTER TO INT;
+    Value : INT;
+END_VAR
+```
+
+TwinCAT and CODESYS accept a `FUNCTION` declared without `: type`; TcUnit 1.3.1
+declares 26 of its functions this way, `TEST` and `RUN` among them. IEC 61131-3
+Ed. 2 requires the return type. The parser accepts the declaration in every
+dialect, with `FunctionDeclaration::return_type` `None`, the model a method
+without a return type already has, and `rule_function_return_type_allowed`
+enforces `--allow-function-without-return-type` (P4114; ADR-0040), on for the
+`codesys` and `twincat` dialects.
+
+Such a function has no result: no variable of its name is declared in its body,
+and a call of it leaves no value. TcUnit calls each of these functions only as a
+statement (`--allow-function-call-statement`), and never assigns to the
+function's name, so IronPLC rejects both other uses: calling one in an
+expression is P4115 (`rule_function_call_without_result`), and assigning to its
+name is an assignment to an undeclared variable. A `VOID` spelling of the
+return type is not accepted; TcUnit does not use one.
+
 ## Parser Integration
 
 ### Dialect Gating: Token Transforms as the Gate
