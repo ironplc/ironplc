@@ -99,6 +99,7 @@ use ironplc_problems::Problem;
 use std::collections::HashMap;
 
 use crate::constant_folding::{fold_error_to_diagnostic, try_fold_binary, try_fold_unary};
+use crate::constant_reference::ConstantReference;
 use crate::scoped_table::{ScopedTable, Value};
 use crate::type_compat::are_types_compatible;
 use crate::type_environment::TypeEnvironment;
@@ -254,22 +255,13 @@ impl KnownConstants {
     /// known one: a bare name (`C`), or a name reached through a global
     /// variable list (`GVL.C`).
     fn referenced_by(&self, kind: &ExprKind) -> Option<&NamedConstant> {
-        match kind {
-            ExprKind::LateBound(late_bound) => self.scoped.find(&late_bound.value),
-            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
-                self.scoped.find(&named.name)
-            }
-            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Structured(
-                structured,
-            ))) => match structured.record.as_ref() {
-                SymbolicVariableKind::Named(list) if self.declared.find(&list.name).is_none() => {
-                    self.in_lists
-                        .get(&list.name)
-                        .and_then(|constants| constants.find(&structured.field))
-                }
-                _ => None,
-            },
-            _ => None,
+        match ConstantReference::of(kind)? {
+            ConstantReference::Bare(name) => self.scoped.find(name),
+            ConstantReference::InList { list, name } if self.declared.find(list).is_none() => self
+                .in_lists
+                .get(list)
+                .and_then(|constants| constants.find(name)),
+            ConstantReference::InList { .. } => None,
         }
     }
 }
