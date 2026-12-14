@@ -838,6 +838,7 @@ mod tests {
         standard_function_block::StandardFunctionBlock,
         type_attributes::TypeAttributes,
     };
+    use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::common::{
         ArrayElementType, ArraySubranges, Integer, SignedInteger, SignedIntegerRef, Subrange,
     };
@@ -957,7 +958,11 @@ mod tests {
             underlying_type: None,
         }
         .is_primitive());
-        assert!(!SemanticType::Structure { fields: vec![] }.is_primitive());
+        assert!(!SemanticType::Structure {
+            fields: vec![],
+            layout: MemberLayout::Sequential,
+        }
+        .is_primitive());
         assert!(!SemanticType::Array {
             element_type: Box::new(SemanticType::Int {
                 size: ByteSized::B16
@@ -1110,7 +1115,10 @@ mod tests {
     #[test]
     fn resolve_struct_type_when_structure_then_returns_type() {
         let mut env = TypeEnvironment::new();
-        let struct_type = SemanticType::Structure { fields: vec![] };
+        let struct_type = SemanticType::Structure {
+            fields: vec![],
+            layout: MemberLayout::Sequential,
+        };
         env.insert_type(
             &TypeName::from("MY_STRUCT"),
             TypeAttributes::new(struct_type.clone()),

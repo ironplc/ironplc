@@ -17,7 +17,7 @@
 //!     n := a;        (* P4035 *)
 //! ```
 
-use ironplc_dsl::common::{GenericTypeName, TypeName};
+use ironplc_dsl::common::{GenericTypeName, MemberLayout, TypeName};
 use ironplc_dsl::textual::{Expr, ExprType};
 use ironplc_dsl::type_id::TypeId;
 use ironplc_parser::options::CompilerOptions;
@@ -470,7 +470,14 @@ fn describe_representation(types: &TypeEnvironment, representation: &SemanticTyp
                 None => keyword.to_string(),
             }
         }
-        SemanticType::Structure { .. } => "a structure".to_string(),
+        SemanticType::Structure {
+            layout: MemberLayout::Sequential,
+            ..
+        } => "a structure".to_string(),
+        SemanticType::Structure {
+            layout: MemberLayout::Overlapping,
+            ..
+        } => "a union".to_string(),
         SemanticType::Enumeration { .. } => "an enumeration".to_string(),
         SemanticType::FunctionBlock { name, .. } | SemanticType::Interface { name } => name.clone(),
         SemanticType::Reference { target_type } => {

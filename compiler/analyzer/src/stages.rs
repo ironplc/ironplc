@@ -581,3 +581,6 @@ mod const_undeclared_type_tests;
 
 #[cfg(test)]
 mod qualified_call_tests;
+
+#[cfg(test)]
+mod union_tests;

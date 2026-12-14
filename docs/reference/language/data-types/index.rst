@@ -116,6 +116,8 @@ Derived Types
      - Record with named fields
    * - :doc:`Reference types <derived/reference-types>`
      - Pointer to a variable (:doc:`Edition 3 </reference/language/edition-support>`)
+   * - :doc:`Union types <derived/union-types>`
+     - Named members that share storage (dialect extension)
 
 .. toctree::
    :maxdepth: 1
@@ -158,3 +160,4 @@ Derived Types
    derived/array-types
    derived/structure-types
    derived/reference-types
+   derived/union-types

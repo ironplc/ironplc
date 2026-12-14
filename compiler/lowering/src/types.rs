@@ -7,7 +7,7 @@
 use ironplc_analyzer::semantic_type::{ByteSized, FunctionBlockVarType, SemanticType};
 use ironplc_analyzer::symbol_environment::{ScopeKind, ScopePath};
 use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH};
-use ironplc_dsl::common::{DeclarationQualifier, TypeName};
+use ironplc_dsl::common::{DeclarationQualifier, MemberLayout, TypeName};
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::type_id::TypeId as AnalyzerTypeId;
@@ -222,9 +222,19 @@ impl Lowering<'_> {
                     dimensions: dimensions.iter().map(|d| (d.lower, d.upper)).collect(),
                 }
             }
-            SemanticType::Structure { fields } => TypeKind::Structure {
+            SemanticType::Structure {
+                fields,
+                layout: MemberLayout::Sequential,
+            } => TypeKind::Structure {
                 fields: self.fields(id, fields.iter().map(|f| (&f.name, None)))?,
             },
+            // The lowered program has no type whose fields share storage
+            // yet, so a union, and anything that holds one, is reported as
+            // not implemented (P9999) where it is used.
+            SemanticType::Structure {
+                fields: _,
+                layout: MemberLayout::Overlapping,
+            } => return Err(Unlowered::NotYet),
             SemanticType::FunctionBlock { name } => {
                 let base = self.base(id)?;
                 let mut fields = match base {

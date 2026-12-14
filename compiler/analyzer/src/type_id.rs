@@ -62,6 +62,7 @@ mod tests {
     use crate::semantic_type::SemanticType;
     use crate::type_attributes::TypeAttributes;
     use crate::type_environment::{TypeEnvironment, TypeEnvironmentBuilder};
+    use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::common::TypeName;
     use std::collections::HashSet;
 
@@ -164,7 +165,10 @@ mod tests {
         let name = TypeName::from("POINT");
         env.insert_type(
             &name,
-            TypeAttributes::new(SemanticType::Structure { fields: vec![] }),
+            TypeAttributes::new(SemanticType::Structure {
+                fields: vec![],
+                layout: MemberLayout::Sequential,
+            }),
         );
 
         let id = env.id_of(&name).unwrap();
@@ -174,7 +178,10 @@ mod tests {
         assert_eq!(env.name_of(id), Some(&name));
         assert_eq!(
             env.get_by_id(id).unwrap().representation,
-            SemanticType::Structure { fields: vec![] }
+            SemanticType::Structure {
+                fields: vec![],
+                layout: MemberLayout::Sequential,
+            }
         );
     }
 

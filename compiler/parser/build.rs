@@ -15,5 +15,7 @@ fn main() {
         "counter-widths.md",
         // ATAN2 (`REQ-AT-parser-*`): the dialect that makes `ATAN2` a standard function.
         "atan2-edition-3.md",
+        // UNION (`REQ-UN-parser-*`): tokens, grammar, AST and gating.
+        "union-types.md",
     ]);
 }

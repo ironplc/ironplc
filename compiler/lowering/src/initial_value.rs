@@ -338,7 +338,16 @@ impl Reader<'_> {
         representation: &SemanticType,
     ) -> Result<InitialValue, Diagnostic> {
         match representation {
-            SemanticType::Structure { fields } if fields.len() != members.len() => {
+            // A union has no lowered type (see `types.rs`), so no place to
+            // store an initial value in.
+            SemanticType::Structure {
+                fields: _,
+                layout: MemberLayout::Overlapping,
+            } => return Err(self.error("Union initializer for a type that is not lowered")),
+            SemanticType::Structure {
+                fields,
+                layout: MemberLayout::Sequential,
+            } if fields.len() != members.len() => {
                 return Err(self.error("Structure initializer does not list every field"));
             }
             // An instance holds a value for each field that is not a
@@ -387,7 +396,7 @@ impl Reader<'_> {
         name: &Id,
     ) -> Option<&'r SemanticType> {
         match representation {
-            SemanticType::Structure { fields } => fields
+            SemanticType::Structure { fields, layout: _ } => fields
                 .iter()
                 .find(|field| field.name == *name)
                 .map(|field| &field.field_type),

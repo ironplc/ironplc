@@ -3,9 +3,9 @@ pub(crate) use dsl::common::{
     DeclarationQualifier, EnumeratedSpecificationInit, EnumerationDeclaration,
     FunctionBlockBodyKind, FunctionBlockDeclaration, FunctionDeclaration, FunctionReturnType,
     InitialValueAssignmentKind, LateResolvedInitialValue, LateResolvedInitializer, Library,
-    LibraryElementKind, LocationPrefix, ProgramDeclaration, RealLiteral, ReferenceTarget,
-    SimpleInitializer, SizePrefix, SpecificationKind, StringType, TypeName, TypeReference, VarDecl,
-    VariableIdentifier, VariableType,
+    LibraryElementKind, LocationPrefix, MemberLayout, ProgramDeclaration, RealLiteral,
+    ReferenceTarget, SimpleInitializer, SizePrefix, SpecificationKind, StringType, TypeName,
+    TypeReference, VarDecl, VariableIdentifier, VariableType,
 };
 pub(crate) use dsl::configuration::{
     ConfigurationDeclaration, DataSourceKind, ProgramConfiguration, ResourceDeclaration,
@@ -89,6 +89,13 @@ pub(crate) fn opts_with_call_argument_extensions() -> CompilerOptions {
     CompilerOptions {
         allow_omitted_call_argument: true,
         allow_trailing_call_comma: true,
+        ..CompilerOptions::default()
+    }
+}
+
+pub(crate) fn opts_with_union() -> CompilerOptions {
+    CompilerOptions {
+        allow_union: true,
         ..CompilerOptions::default()
     }
 }
