@@ -37,6 +37,12 @@ END_FUNCTION_BLOCK
 
     let rendered = assert_round_trips(source, &options);
 
-    assert!(rendered.contains("FUNCTION F : UINT ( 0.. 10 )"), "{rendered}");
-    assert!(rendered.contains("METHOD GetN : UINT ( 0.. 10 )"), "{rendered}");
+    assert!(
+        rendered.contains("FUNCTION F : UINT ( 0.. 10 )"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("METHOD GetN : UINT ( 0.. 10 )"),
+        "{rendered}"
+    );
 }
