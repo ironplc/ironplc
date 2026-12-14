@@ -1807,6 +1807,17 @@ function that no `Copy` of its result follows as the inputs, `CALL`, the
 stores of the outputs, then `POP` of the value, string buffer or structure
 offset that `CALL` leaves.
 
+A function declared without a return type (REQ-CB-analyzer-073) has no result.
+
+**REQ-LOW-lowering-226** A function declared without a return type lowers to a
+function with no result variable, and a statement that calls it to a `Call`
+statement with no result parameter, then the stores of its outputs, if any.
+
+**REQ-LOW-codegen-226** The bytecode backend gives a function with no result
+no result slot and ends its body, and an early `RETURN` in it, in `RET_VOID`.
+It emits a `Call` statement of such a function as the inputs, `CALL`, which
+leaves nothing, then the stores of the outputs, with no `POP`.
+
 A function or method may also declare `VAR_OUTPUT`, which a call assigns to a
 place with `=>`. An output is passed the same way as a result: the argument is
 a `Ref` to a compiler-provided temporary of the parameter's type, and after

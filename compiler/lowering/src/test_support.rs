@@ -37,8 +37,8 @@ pub(crate) fn lower(source: &str, pou: &str) -> Outcome {
 /// explicit enumeration values and base types, `REF_TO`, partial access
 /// (`x.%B1`), `SIZEOF`, methods, an integer literal where a bit string is
 /// expected, an expression in a member initializer, `PERSISTENT`,
-/// comparisons of more than two inputs, `ATAN2` and a function called as a
-/// statement.
+/// comparisons of more than two inputs, `ATAN2`, a function called as a
+/// statement and a function without a return type.
 pub(crate) fn lower_bodies(source: &str, pous: &[&str]) -> Outcome {
     let options = options();
     let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options)
@@ -112,6 +112,7 @@ pub(crate) fn options() -> CompilerOptions {
         allow_extensible_compare: true,
         allow_atan2: true,
         allow_function_call_statement: true,
+        allow_function_without_return_type: true,
         ..CompilerOptions::default()
     }
 }

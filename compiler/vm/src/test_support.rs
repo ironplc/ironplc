@@ -11,9 +11,13 @@
 //! VM-side callers have a single import surface.
 
 use core::ops::{Deref, DerefMut};
+use core::time::Duration;
 
 use crate::error::Trap;
-use crate::{Clock, FaultContext, Vm, VmBuffers, VmFaulted, VmRunning, VmStopped};
+use crate::{
+    AdvanceError, AdvanceOutcome, Clock, FaultContext, Vm, VmBuffers, VmFaulted, VmRunning,
+    VmStopped,
+};
 use ironplc_container::{Container, VarIndex};
 
 pub use ironplc_container::test_support::*;
@@ -63,6 +67,11 @@ impl<'a> TestVm<'a> {
     /// [`clock`](Self::clock).
     pub fn run_round(&mut self, uptime_us: u64) -> Result<(), FaultContext> {
         self.vm.run_round(uptime_us, &mut self.clock)
+    }
+
+    /// Advances to `t`, timing each task with [`clock`](Self::clock).
+    pub fn advance_to(&mut self, t: Duration) -> Result<AdvanceOutcome, AdvanceError> {
+        self.vm.advance_to(t, &mut self.clock)
     }
 
     /// [`VmRunning::stop`], which consumes the VM and so cannot be reached

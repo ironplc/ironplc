@@ -125,6 +125,20 @@ P4012.
 statement of a function is P4113. The `codesys` and `twincat` dialects set the
 flag.
 
+TwinCAT and CODESYS also declare a function without a return type,
+`FUNCTION F` followed directly by its variables, which IEC 61131-3 Edition 2
+does not have. Such a function has no result, so a statement is the only way
+to call it.
+
+**REQ-CB-analyzer-073** A function declared without a return type has no
+result: its name is not a variable in its body. Without
+`--allow-function-without-return-type`, the declaration is P4114. The
+`codesys` and `twincat` dialects set the flag.
+
+**REQ-CB-analyzer-074** A call of a function declared without a return type
+in an expression is P4115. A call statement of it (REQ-CB-analyzer-071) is
+not.
+
 **REQ-CB-analyzer-007** The arguments of a call to an inherited method are
 converted to the declared types of that method's parameters.
 

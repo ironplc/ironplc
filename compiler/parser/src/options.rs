@@ -608,6 +608,16 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_union,
 
+    "Allow a function declared without a return type, which returns no value and is called only as a statement: FUNCTION F VAR_INPUT ... END_VAR",
+    "--allow-function-without-return-type",
+    [Codesys, TwinCat],
+    allow_function_without_return_type,
+
+    "Allow a subrange spelled in place as the element type of an array, e.g. ARRAY[1..3] OF UINT(1..10)",
+    "--allow-array-subrange-element",
+    [Codesys, TwinCat],
+    allow_array_subrange_element,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

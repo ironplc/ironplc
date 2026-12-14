@@ -808,6 +808,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
                     self.write_ws("]");
                 }
             }
+            ArrayElementType::Subrange(spec) => self.visit_subrange_specification(spec)?,
         }
         Ok(())
     }
@@ -1105,8 +1106,10 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         self.write_ws("FUNCTION");
         self.visit_id(&node.name)?;
-        self.write_ws(":");
-        self.visit_function_return_type(&node.return_type)?;
+        if let Some(return_type) = &node.return_type {
+            self.write_ws(":");
+            self.visit_function_return_type(return_type)?;
+        }
 
         if !node.variables.is_empty() {
             self.indent();

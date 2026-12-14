@@ -74,7 +74,7 @@ fn parse_when_first_steps_func_avg_val_then_builds_structure() {
     let expected = new_library(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name: Id::from("AverageVal"),
-            return_type: FunctionReturnType::Named(TypeName::from("REAL")),
+            return_type: Some(FunctionReturnType::Named(TypeName::from("REAL"))),
             variables: vec![
                 VarDecl::simple("Cnt1", "INT").with_type(VariableType::Input),
                 VarDecl::simple("Cnt2", "INT").with_type(VariableType::Input),

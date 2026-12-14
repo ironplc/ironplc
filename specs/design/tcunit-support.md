@@ -24,6 +24,9 @@ as "stable but resting". How it is used in TwinCAT:
   (REQ-CB-analyzer-069). `TEST` and `TEST_FINISHED` are functions, which a
   test calls as a statement that discards the result: a TwinCAT extension
   that `--allow-function-call-statement` enables (REQ-CB-analyzer-071).
+  `TEST` is declared without a return type, so it has no result at all: a
+  TwinCAT extension that `--allow-function-without-return-type` enables
+  (REQ-CB-analyzer-073).
 - A test program declares the suites and calls `TcUnit.RUN()` every cycle.
 - Results go to the XAE Error List and, optionally, to an xUnit XML file.
 - TcUnit-Runner, a separate Windows tool, drove TwinCAT from CI. It was archived
@@ -187,7 +190,9 @@ below is built on them.
   - Interfaces, properties, and `REFERENCE TO` with `REF=`.
   - `FB_init` with extra inputs, `{attribute 'call_after_init'}`, `VAR_INST`, and
     access specifiers.
-  - Arrays and subranges sized by library parameters.
+  - Arrays and subranges sized by library parameters, and an array whose
+    element type is a subrange written in place, a TwinCAT extension that
+    `--allow-array-subrange-element` enables.
   - `{attribute 'qualified_only'}` and `{attribute 'pack_mode'}`.
   - Library prefixes that run through a library's own references, such as
     `SysFile.SysTypes.RTS_IEC_RESULT` and `SysDir.CmpErrors.Errors.ERR_OK`.

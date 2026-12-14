@@ -32,10 +32,10 @@ impl Variables {
             .iter()
             .map(|layout| (layout.var_index.raw(), layout))
             .collect();
-        let enumerations: HashSet<&str> = debug
+        let enumerations: HashMap<&str, _> = debug
             .enum_defs
             .iter()
-            .map(|def| def.type_name.as_str())
+            .map(|def| (def.type_name.as_str(), def))
             .collect();
         let mut names = HashSet::new();
         let mut variables = Vec::new();
@@ -49,7 +49,7 @@ impl Variables {
             variables.push(Variable::new(
                 entry,
                 strings.get(&entry.var_index.raw()).copied(),
-                enumerations.contains(entry.type_name.as_str()),
+                enumerations.get(entry.type_name.as_str()).copied(),
                 read_only(debug, entry.var_index.raw()),
             ));
         }

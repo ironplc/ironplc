@@ -234,6 +234,11 @@ END_CONFIGURATION"
     verbatim,
     opts_with_paren_string_length
 )]
+#[case::array_element_subrange(
+    "TYPE A : ARRAY[0..3] OF UINT·(·1·..·10·); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::enumeration_values(
     "TYPE E : (·RED·,·GREEN·); END_TYPE",
     verbatim,
@@ -413,6 +418,13 @@ END_CONFIGURATION"
     "FUNCTION F : INT·;·VAR_INPUT a : INT; END_VAR F := a; END_FUNCTION",
     verbatim,
     opts_with_pou_header_semicolon
+)]
+// The return type is optional, so its `:` and both gaps around it sit in
+// an optional group of `function_declaration`.
+#[case::function_return_type(
+    "FUNCTION F·:·INT VAR_INPUT a : INT; END_VAR F := a; END_FUNCTION",
+    verbatim,
+    CompilerOptions::default
 )]
 #[case::function_block_header_semicolon(
     "FUNCTION_BLOCK FB_B END_FUNCTION_BLOCK FUNCTION_BLOCK FB EXTENDS FB_B·;·VAR_INPUT a : INT; END_VAR END_FUNCTION_BLOCK",

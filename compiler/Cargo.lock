@@ -1014,6 +1014,7 @@ dependencies = [
  "proptest",
  "rstest",
  "spec_test_macro",
+ "time",
 ]
 
 [[package]]
@@ -1244,6 +1245,7 @@ dependencies = [
  "ironplc-spec-requirements-gen",
  "ironplc-vm",
  "spec_test_macro",
+ "time",
 ]
 
 [[package]]

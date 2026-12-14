@@ -382,9 +382,14 @@ pub(super) fn emit_call_statement(
         return emit_copy_from_stack(emitter, ctx, lowering, target, desc, span);
     }
     match &call.target {
-        // A function always leaves its result, which the statement discards
-        // (REQ-LOW-codegen-224).
-        Target::Function(_) => emitter.emit_pop(),
+        // A function leaves its result, which the statement discards
+        // (REQ-LOW-codegen-224); one without a result leaves nothing
+        // (REQ-LOW-codegen-226).
+        Target::Function(function) => {
+            if function.has_return_value {
+                emitter.emit_pop();
+            }
+        }
         Target::Method(site) => {
             if site.has_return_value {
                 emitter.emit_pop();

@@ -317,7 +317,9 @@ impl Fold<Infallible> for InitialValueFolder<'_> {
     ) -> Result<FunctionDeclaration, Infallible> {
         let mut node = node.recurse_fold(self)?;
         Self::mark_reset_on_call(&mut node.variables);
-        node.result = self.result_variable(&node.name, &node.return_type);
+        if let Some(return_type) = &node.return_type {
+            node.result = self.result_variable(&node.name, return_type);
+        }
         Ok(node)
     }
 

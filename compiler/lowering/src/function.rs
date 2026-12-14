@@ -598,7 +598,7 @@ impl<'a> Lowering<'a> {
         span: &SourceSpan,
     ) -> Lowered<PouId> {
         let result = match body {
-            Body::Function(function) => Some(&function.name),
+            Body::Function(function) => function.return_type.as_ref().map(|_| &function.name),
             Body::Method { method, .. } => method.return_type.as_ref().map(|_| &method.name),
             Body::Program(_) | Body::FunctionBlock(_) => return Err(Unlowered::NotYet),
         };
@@ -625,9 +625,10 @@ impl<'a> Lowering<'a> {
         }
         // A function's string or structure result is its result parameter,
         // first among its parameters (REQ-LOW-lowering-079).
-        let result_parameter = match body {
-            Body::Function(function) => self.result_parameter(&frame, &function.name)?,
-            Body::Method { .. } | Body::Program(_) | Body::FunctionBlock(_) => None,
+        let result_parameter = match (body, result) {
+            (Body::Function(_), Some(name)) => self.result_parameter(&frame, name)?,
+            (Body::Function(_), None)
+            | (Body::Method { .. } | Body::Program(_) | Body::FunctionBlock(_), _) => None,
         };
         if let Some(result_parameter) = result_parameter {
             variables.insert(0, result_parameter);
@@ -668,13 +669,17 @@ impl<'a> Lowering<'a> {
                 self.program
                     .declare_function(frame.pou, variables, result, span)?;
             }
+            // A function declared without a return type has no result
+            // (REQ-LOW-lowering-226).
+            (Body::Function(_), None, None) => {
+                self.program
+                    .declare_function_without_result(frame.pou, variables, span)?;
+            }
             (Body::Method { .. }, _, result) => {
                 self.program
                     .declare_method(frame.pou, variables, result, span)?;
             }
-            (Body::Function(_), None, None) | (Body::Program(_) | Body::FunctionBlock(_), _, _) => {
-                return Err(Unlowered::NotYet)
-            }
+            (Body::Program(_) | Body::FunctionBlock(_), _, _) => return Err(Unlowered::NotYet),
         }
         Ok(frame.pou)
     }

@@ -12,18 +12,35 @@ use ironplc_dsl::common::{ArrayElementType, ArraySubranges, SpecificationKind, T
 use ironplc_dsl::type_id::TypeId;
 
 use super::TypeEnvironment;
-use crate::intermediates::string;
+use crate::intermediates::{string, subrange};
 use crate::semantic_type::SemanticType;
 
 impl TypeEnvironment {
     /// Records that the array type `array` has the element type
     /// `elements` spells: the element's own type, a type of its own for a
     /// sized string, which records its capacity as a sized string
-    /// variable's does (REQ-LOW-analyzer-053), or the reference type to the
+    /// variable's does (REQ-LOW-analyzer-053), an anonymous subrange type
+    /// for a subrange spelled in place, or the reference type to the
     /// element for `ARRAY[..] OF REF_TO T`. Nothing is recorded when the
     /// element type is not known.
     pub(crate) fn record_array_element(&mut self, array: TypeId, elements: &ArraySubranges) {
-        let Some(element) = self.id_of(&elements.type_name.to_type_name()) else {
+        if let ArrayElementType::Subrange(spec) = &elements.type_name {
+            // The grammar gives a reference element no subrange.
+            let name = self
+                .name_of(array)
+                .cloned()
+                .unwrap_or_else(|| TypeName::from(""));
+            if let Ok(attributes) = subrange::from_inline(&name, spec, self) {
+                let element = self.insert_anonymous(attributes);
+                self.array_elements.insert(array, element);
+            }
+            return;
+        }
+        let Some(element) = elements
+            .type_name
+            .named_type()
+            .and_then(|name| self.id_of(&name))
+        else {
             return;
         };
         let element = if elements.ref_to.is_some() {
@@ -36,7 +53,7 @@ impl TypeEnvironment {
                 ArrayElementType::String(spec) | ArrayElementType::WString(spec) => {
                     spec.length.as_ref().map(|_| string::from_spec(spec))
                 }
-                ArrayElementType::Named(_) => None,
+                ArrayElementType::Named(_) | ArrayElementType::Subrange(_) => None,
             };
             match sized {
                 Some(attributes) => self.insert_sized_string(element, attributes),
