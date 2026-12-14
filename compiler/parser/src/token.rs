@@ -134,7 +134,9 @@ pub enum TokenType {
     DoubleByteString,
 
     // B.1.1 Letters, digits and identifier
-    // Lower priority than any keyword.
+    // Lower priority than any keyword. `EN` and `ENO`, the enable input and
+    // output a function or function block may declare, are identifiers, not
+    // keywords: IEC 61131-3 does not reserve them (2003, annex C).
     #[regex(r"[A-Za-z_][A-Za-z0-9_]*", priority = 1)]
     Identifier,
 
@@ -185,11 +187,6 @@ pub enum TokenType {
     Configuration,
     #[token("END_CONFIGURATION", ignore(case))]
     EndConfiguration,
-
-    // `EN` and `ENO`, the enable input and output a function or function
-    // block may declare, are not keywords: IEC 61131-3 does not reserve them
-    // (2003, annex C), so they lex as identifiers and name variables and
-    // arguments like any other.
 
     #[token("EXIT", ignore(case))]
     Exit,
