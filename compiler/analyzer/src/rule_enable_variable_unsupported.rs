@@ -2,17 +2,19 @@
 //! function, a function block or a method as recognized but not yet
 //! supported.
 //!
-//! `EN` and `ENO` are names like any other (IEC 61131-3 does not reserve
-//! them, 2003, annex C), but a declared `EN` input and `ENO` output give a
-//! function block its enable input and output (2003, 2.5.2.1a): its body runs
-//! only while `EN` is `TRUE`, and `ENO` reports whether it ran. Code
-//! generation does not give them that meaning yet. Rather than run such a
-//! body as if they were ordinary variables, this rule emits a P9999
+//! `EN` and `ENO` are keywords (IEC 61131-3:2003, annex C) that name the
+//! enable input and output a function or function block may declare: a
+//! function block's body runs only while `EN` is `TRUE`, and `ENO` reports
+//! whether it ran (2003, 2.5.2.1a). The parser accepts them in that role.
+//! Code generation does not give them that meaning yet. Rather than run such
+//! a body as if they were ordinary variables, this rule emits a P9999
 //! (`NotImplemented`) diagnostic for each. A function and a method are
 //! reported too, until the meaning they give the declarations is settled.
 //!
-//! A program's `EN` or `ENO`, a local variable named either, and an `EN`
-//! output or an `ENO` input are ordinary variables, and are not reported.
+//! With `--allow-keywords-as-names`, `EN` and `ENO` are names anywhere. A
+//! program's `EN` or `ENO`, a local variable named either, and an `EN`
+//! output or an `ENO` input are then ordinary variables, and are not
+//! reported.
 //!
 //! ## Fails
 //!
@@ -123,6 +125,15 @@ mod tests {
     use ironplc_parser::options::CompilerOptions;
     use rstest::rstest;
 
+    /// Options under which `EN` and `ENO` are names anywhere, not only as the
+    /// enable input and output.
+    fn keywords_as_names_options() -> CompilerOptions {
+        CompilerOptions {
+            allow_keywords_as_names: true,
+            ..CompilerOptions::default()
+        }
+    }
+
     rule_ok!(
         apply_when_function_block_has_no_enable_variables_then_ok,
         "
@@ -152,7 +163,8 @@ END_VAR
 VAR
     enable : BOOL;
 END_VAR
-END_FUNCTION_BLOCK"
+END_FUNCTION_BLOCK",
+        keywords_as_names_options()
     );
 
     rule_ok!(
@@ -166,7 +178,8 @@ VAR_OUTPUT
     ENO : BOOL;
 END_VAR
     ENO := EN;
-END_PROGRAM"
+END_PROGRAM",
+        keywords_as_names_options()
     );
 
     /// The code of each diagnostic the rule reports for `program`, with the
@@ -219,6 +232,18 @@ END_VAR
 END_FUNCTION_BLOCK",
         CompilerOptions::default(),
         &["EN", "ENO"]
+    )]
+    // The options that make them names anywhere do not change their meaning
+    // as the enable input and output.
+    #[case::function_block_en_input_keywords_as_names(
+        "
+FUNCTION_BLOCK Count
+VAR_INPUT
+    EN : BOOL := TRUE;
+END_VAR
+END_FUNCTION_BLOCK",
+        keywords_as_names_options(),
+        &["EN"]
     )]
     #[case::function_en_input(
         "

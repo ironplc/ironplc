@@ -1,7 +1,9 @@
-//! `EN` and `ENO`, the enable input and output of a function or function
-//! block, are names like any other: IEC 61131-3 does not reserve them
-//! (2003, annex C). A call names them as arguments, and a declaration
-//! declares them as variables.
+//! `EN` and `ENO` are keywords (IEC 61131-3:2003, annex C) that name the
+//! enable input and output a function or function block may declare. Where
+//! they play that part, in the declaration, in the body of the block that
+//! declares them and as a call's arguments, they parse as names. Anywhere
+//! else they are a syntax error, unless `--allow-keywords-as-names` makes them
+//! names everywhere.
 //! See https://github.com/ironplc/ironplc/issues/2549.
 
 use super::common::*;
@@ -102,11 +104,42 @@ END_PROGRAM",
 }
 
 #[rstest]
-#[case::upper("EN")]
-#[case::lower("en")]
-#[case::mixed("Eno")]
-fn parse_when_enable_name_in_expression_then_late_bound(#[case] name: &'static str) {
+#[case::read_input("a := EN;", "EN")]
+#[case::lower_case("a := en;", "en")]
+#[case::output("a := ENO;", "ENO")]
+fn parse_when_block_declares_enable_then_body_names_it(
+    #[case] statement: &str,
+    #[case] name: &'static str,
+) {
     let source = format!(
+        "FUNCTION_BLOCK fb
+VAR_INPUT
+    EN : BOOL;
+END_VAR
+VAR_OUTPUT
+    ENO : BOOL;
+END_VAR
+VAR
+    a : BOOL;
+END_VAR
+{statement}
+END_FUNCTION_BLOCK"
+    );
+    let library = parse_program(&source, &FileId::default(), &CompilerOptions::default()).unwrap();
+
+    let block = cast!(
+        &library.elements[0],
+        LibraryElementKind::FunctionBlockDeclaration
+    );
+    let stmts = cast!(&block.body, FunctionBlockBodyKind::Statements);
+    let assignment = cast!(&stmts.body[0], StmtKind::Assignment);
+    let late_bound = cast!(&assignment.value.kind, ExprKind::LateBound);
+    assert_eq!(Id::from(name), late_bound.value);
+}
+
+/// A function block with a local variable `name`, read in its body.
+fn local_enable_name(name: &str) -> String {
+    format!(
         "FUNCTION_BLOCK fb
 VAR
     {name} : BOOL;
@@ -114,10 +147,34 @@ VAR
 END_VAR
 a := {name};
 END_FUNCTION_BLOCK"
+    )
+}
+
+#[rstest]
+#[case::en("EN")]
+#[case::eno("eno")]
+fn parse_when_local_variable_named_enable_then_syntax_error(#[case] name: &str) {
+    let result = parse_program(
+        &local_enable_name(name),
+        &FileId::default(),
+        &CompilerOptions::default(),
     );
-    let library = parse_program(&source, &FileId::default(), &CompilerOptions::default());
-    assert!(library.is_ok(), "Parse failed: {:?}", library.err());
-    let library = library.unwrap();
+
+    assert_eq!("P0002", result.unwrap_err().code);
+}
+
+#[rstest]
+#[case::en("EN")]
+#[case::eno("eno")]
+fn parse_when_local_variable_named_enable_and_keywords_as_names_then_late_bound(
+    #[case] name: &'static str,
+) {
+    let options = CompilerOptions {
+        allow_keywords_as_names: true,
+        ..CompilerOptions::default()
+    };
+
+    let library = parse_program(&local_enable_name(name), &FileId::default(), &options).unwrap();
 
     let block = cast!(
         &library.elements[0],

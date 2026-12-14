@@ -190,6 +190,8 @@ impl From<LspTokenType> for Vec<SemanticToken> {
             TokenType::Continue => Some(KEYWORD_INDEX),
             TokenType::Action => Some(KEYWORD_INDEX),
             TokenType::EndAction => Some(KEYWORD_INDEX),
+            TokenType::En => Some(KEYWORD_INDEX),
+            TokenType::Eno => Some(KEYWORD_INDEX),
             TokenType::False => Some(KEYWORD_INDEX),
             TokenType::FEdge => Some(KEYWORD_INDEX),
             TokenType::To => Some(KEYWORD_INDEX),

@@ -134,9 +134,7 @@ pub enum TokenType {
     DoubleByteString,
 
     // B.1.1 Letters, digits and identifier
-    // Lower priority than any keyword. `EN` and `ENO`, the enable input and
-    // output a function or function block may declare, are identifiers, not
-    // keywords: IEC 61131-3 does not reserve them (2003, annex C).
+    // Lower priority than any keyword.
     #[regex(r"[A-Za-z_][A-Za-z0-9_]*", priority = 1)]
     Identifier,
 
@@ -187,6 +185,11 @@ pub enum TokenType {
     Configuration,
     #[token("END_CONFIGURATION", ignore(case))]
     EndConfiguration,
+
+    #[token("EN", ignore(case))]
+    En,
+    #[token("ENO", ignore(case))]
+    Eno,
 
     #[token("EXIT", ignore(case))]
     Exit,
@@ -600,6 +603,8 @@ impl TokenType {
             TokenType::Constant => "'CONSTANT'",
             TokenType::Configuration => "'CONFIGURATION'",
             TokenType::EndConfiguration => "'END_CONFIGURATION'",
+            TokenType::En => "'EN'",
+            TokenType::Eno => "'ENO'",
             TokenType::Exit => "'EXIT'",
             TokenType::Continue => "'CONTINUE'",
             TokenType::False => "'FALSE'",
@@ -836,6 +841,8 @@ mod tests {
             (Constant, "CONSTANT"),
             (Configuration, "CONFIGURATION"),
             (EndConfiguration, "END_CONFIGURATION"),
+            (En, "EN"),
+            (Eno, "ENO"),
             (Exit, "EXIT"),
             (Continue, "CONTINUE"),
             (False, "FALSE"),
