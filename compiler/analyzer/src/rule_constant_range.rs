@@ -455,9 +455,12 @@ impl RuleConstantRange<'_> {
                         SpecificationKind::Named(type_name) => {
                             self.type_environment.id_of(type_name)
                         }
-                        SpecificationKind::Inline(subranges) if subranges.ref_to.is_none() => self
-                            .type_environment
-                            .id_of(&subranges.type_name.to_type_name()),
+                        SpecificationKind::Inline(subranges) if subranges.ref_to.is_none() => {
+                            subranges
+                                .type_name
+                                .named_type()
+                                .and_then(|name| self.type_environment.id_of(&name))
+                        }
                         SpecificationKind::Inline(_) => None,
                     }
                     .and_then(|id| self.type_environment.innermost_element_type(id));
