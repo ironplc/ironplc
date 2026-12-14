@@ -87,6 +87,7 @@ END_FUNCTION_BLOCK
                             "BOOL",
                         )),
                     }],
+                    layout: MemberLayout::Sequential,
                 },
             )),
             LibraryElementKind::FunctionBlockDeclaration(FunctionBlockDeclaration {

@@ -249,6 +249,11 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+#[case::union_declaration(
+    "TYPE U :·UNION i : INT;·r : REAL;·END_UNION; END_TYPE",
+    verbatim,
+    opts_with_union
+)]
 #[case::subscript_interior("v := grid[·1·,·2·];", in_program, CompilerOptions::default)]
 #[case::function_arguments("v := ADD(·1·,·2·);", in_program, CompilerOptions::default)]
 #[case::assignment("v·:=·1;", in_program, CompilerOptions::default)]

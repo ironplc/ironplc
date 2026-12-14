@@ -60,6 +60,7 @@ mod time_functions;
 mod type_alias;
 mod types_and_returns;
 mod unary_plus;
+mod union;
 mod var_declarations;
 mod var_inst;
 mod variable_spans;

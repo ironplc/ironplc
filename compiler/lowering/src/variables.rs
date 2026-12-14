@@ -397,7 +397,7 @@ impl<'a> Lowering<'a> {
     /// Whether `decl` declares a field of `instance`: one its block or
     /// program declares, or one its block inherits through `EXTENDS`, which
     /// the instance's type holds as well (REQ-LOW-lowering-170).
-    fn is_field_of(&self, instance: &Instance, decl: &DeclRef) -> bool {
+    pub(crate) fn is_field_of(&self, instance: &Instance, decl: &DeclRef) -> bool {
         if instance.scope == decl.scope {
             return true;
         }

@@ -44,6 +44,7 @@ use crate::{
 /// * **`CONTINUE`** — demoted unless `allow_continue` (standardized in
 ///   IEC 61131-3:2013).
 /// * **`VAR_INST`** — demoted unless `allow_var_inst`.
+/// * **`UNION`, `END_UNION`** — demoted unless `allow_union`.
 ///
 /// The context-sensitive `TIME` keyword is handled by [`apply_time`].
 pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
@@ -57,6 +58,7 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
     let demote_persistent = !options.allow_persistent_var;
     let demote_continue = !options.allow_continue;
     let demote_var_inst = !options.allow_var_inst;
+    let demote_union = !options.allow_union;
 
     for tok in tokens.iter_mut() {
         let demote = match tok.token_type {
@@ -83,6 +85,7 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
             TokenType::Persistent => demote_persistent,
             TokenType::Continue => demote_continue,
             TokenType::VarInst => demote_var_inst,
+            TokenType::Union | TokenType::EndUnion => demote_union,
             _ => false,
         };
         if demote {

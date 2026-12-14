@@ -1947,9 +1947,46 @@ impl Repeated {
     }
 }
 
+/// How the members of a structured type share storage.
+///
+/// A `STRUCT` and a `UNION` have the same members, member access and
+/// declaration rules, and differ only in where the members are stored, so
+/// both are a [`StructureDeclaration`] that records which it is here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberLayout {
+    /// `STRUCT ... END_STRUCT`: each member has its own storage, one after
+    /// another.
+    Sequential,
+    /// `UNION ... END_UNION`: every member starts at the same place, so
+    /// the members share one storage the size of the largest. A vendor
+    /// extension behind `--allow-union`.
+    Overlapping,
+}
+
+impl MemberLayout {
+    /// The keyword that opens a declaration with this layout.
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            MemberLayout::Sequential => "STRUCT",
+            MemberLayout::Overlapping => "UNION",
+        }
+    }
+
+    /// The keyword that closes a declaration with this layout.
+    pub fn end_keyword(&self) -> &'static str {
+        match self {
+            MemberLayout::Sequential => "END_STRUCT",
+            MemberLayout::Overlapping => "END_UNION",
+        }
+    }
+}
+
 /// Structure declaration creates a combination of multiple elements (each having
 /// a specific type) as a single unit. Components are accessed by a name. Structures
 /// may be nested but must not contain an instance of itself.
+///
+/// A `UNION` is also a structure declaration, one whose members overlap
+/// (see [`MemberLayout`]).
 ///
 /// See section 2.3.3.1.
 #[derive(Clone, Debug, PartialEq, Recurse)]
@@ -1958,6 +1995,10 @@ pub struct StructureDeclaration {
     pub type_name: TypeName,
     /// The elements (components) of the structure declaration.
     pub elements: Vec<StructureElementDeclaration>,
+    /// Whether the elements have their own storage (`STRUCT`) or share it
+    /// (`UNION`).
+    #[recurse(ignore)]
+    pub layout: MemberLayout,
 }
 
 /// Declares an element contained within a structure.

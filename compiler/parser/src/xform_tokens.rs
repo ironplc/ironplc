@@ -122,17 +122,20 @@ pub fn insert_keyword_statement_terminators(
 
         // Insert a semicolon after a keyword statement terminator
         // (END_IF, END_CASE, ...) when the source omitted it.
-        if !in_end_statement
-            && matches!(
-                tok.token_type,
-                TokenType::EndIf
-                    | TokenType::EndStruct
-                    | TokenType::EndWhile
-                    | TokenType::EndFor
-                    | TokenType::EndCase
-                    | TokenType::EndRepeat
-            )
-        {
+        // `END_UNION` is a terminator only when it is a keyword: this runs
+        // before keyword demotion, so without `--allow-union` the token is
+        // still `EndUnion` here although it will become an identifier.
+        let ends_keyword_statement = match tok.token_type {
+            TokenType::EndIf
+            | TokenType::EndStruct
+            | TokenType::EndWhile
+            | TokenType::EndFor
+            | TokenType::EndCase
+            | TokenType::EndRepeat => true,
+            TokenType::EndUnion => options.allow_union,
+            _ => false,
+        };
+        if !in_end_statement && ends_keyword_statement {
             in_end_statement = true;
         } else if in_end_statement && tok.token_type == TokenType::Semicolon {
             // The source already has the semicolon — no insertion needed.

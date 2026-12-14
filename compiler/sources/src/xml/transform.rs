@@ -10,8 +10,8 @@ use ironplc_dsl::{
         EnumeratedSpecificationInit, EnumeratedSpecificationValues, EnumeratedValue,
         EnumerationDeclaration, FunctionBlockBodyKind, FunctionBlockDeclaration,
         FunctionDeclaration, FunctionReturnType, InitialValueAssignmentKind, Integer,
-        LateResolvedInitializer, Library, LibraryElementKind, ProgramDeclaration, SignedInteger,
-        SignedIntegerRef, SimpleDeclaration, SimpleInitializer, SpecificationKind,
+        LateResolvedInitializer, Library, LibraryElementKind, MemberLayout, ProgramDeclaration,
+        SignedInteger, SignedIntegerRef, SimpleDeclaration, SimpleInitializer, SpecificationKind,
         StructureDeclaration, StructureElementDeclaration, Subrange, SubrangeDeclaration,
         SubrangeSpecification, TypeName, VarDecl, VariableIdentifier, VariableType,
     },
@@ -237,6 +237,7 @@ fn transform_struct_decl(
     Ok(DataTypeDeclarationKind::Structure(StructureDeclaration {
         type_name: type_name.clone(),
         elements: elements?,
+        layout: MemberLayout::Sequential,
     }))
 }
 

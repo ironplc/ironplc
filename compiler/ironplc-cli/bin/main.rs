@@ -375,6 +375,12 @@ struct FileArgs {
     #[arg(long)]
     allow_function_call_statement: bool,
 
+    /// Allow `UNION ... END_UNION` type declarations, whose members share
+    /// storage. This is a dialect extension not part of the IEC 61131-3
+    /// standard.
+    #[arg(long)]
+    allow_union: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -511,6 +517,7 @@ impl FileArgs {
         options.allow_program_methods |= self.allow_program_methods;
         options.allow_unary_plus |= self.allow_unary_plus;
         options.allow_function_call_statement |= self.allow_function_call_statement;
+        options.allow_union |= self.allow_union;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;

@@ -1007,7 +1007,7 @@ parser! {
       type_name:declared_type_name() _ tok(TokenType::Colon) _ decl:structure_declaration() {
         DataTypeDeclarationKind::Structure(StructureDeclaration {
           type_name,
-          elements: decl.elements,
+          ..decl
         })
       }
       / type_name:declared_type_name() _ tok(TokenType::Colon) _ init:initialized_structure__without_ambiguous() {
@@ -1038,6 +1038,16 @@ parser! {
         // Requires a value but we don't know the name until one level up
         type_name: TypeName::from(""),
         elements,
+        layout: MemberLayout::Sequential,
+      }
+    }
+    // A UNION is only a named type: the UNION and END_UNION tokens reach
+    // the parser only with --allow-union (the keywords demote otherwise).
+    / tok(TokenType::Union) _ elements:semisep_oneplus(<structure_element_declaration()>) _ tok(TokenType::EndUnion) {
+      StructureDeclaration {
+        type_name: TypeName::from(""),
+        elements,
+        layout: MemberLayout::Overlapping,
       }
     }
     rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ tok(TokenType::Colon) _ init:(

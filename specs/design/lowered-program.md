@@ -893,8 +893,26 @@ passed, as any other input does: a call that omits it leaves the trigger the
 same value as before, and a caller that reads `inst.r` reads that value.
 
 A statement of the body that writes an edge input or takes a reference to it,
-and a method of the block that names one, are not lowered yet (P9999). A method runs without the trigger being called, so
-neither the input nor the trigger's `Q` is plainly what it reads.
+and a method of the block that names one, are not lowered yet (P9999). A
+method runs without the trigger being called, so neither the input nor the
+trigger's `Q` is plainly what it reads.
+
+A function block that `EXTENDS` another inherits its edge inputs, and their
+triggers with them, as it inherits any field (REQ-LOW-lowering-170): the
+trigger is a field of the base's type, so the block declares none of its own
+for it. A call of the block's instance runs the block's body and not the
+base's, so the block's body runs the inherited triggers, and each call of an
+instance runs each of its triggers once, whichever block it is an instance
+of.
+
+**REQ-LOW-lowering-225** The body of a function block that `EXTENDS` another
+begins with the statements of REQ-LOW-lowering-223 for each edge input it
+inherits, from the root of its `EXTENDS` chain down and each block's in
+declaration order, then for each it declares. A read of an inherited edge
+input in that body is a `Read` of its trigger's `Q`, and a statement that
+writes one or takes a reference to it, and a method that names one, are not
+lowered yet (P9999), as for an edge input the block declares
+(REQ-LOW-lowering-224).
 
 **REQ-LOW-codegen-225** The bytecode backend lays out a synthesized field of a
 user-defined function block or program as it lays out a declared one: a field

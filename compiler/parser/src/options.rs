@@ -603,6 +603,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_function_call_statement,
 
+    "Allow UNION ... END_UNION type declarations, whose members share storage",
+    "--allow-union",
+    [Codesys, TwinCat],
+    allow_union,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",
