@@ -6,6 +6,8 @@
 //! [`VmRunning::run_round`] for each, so a round under `advance_to` is exactly
 //! a round a host would have run by hand.
 
+use core::time::Duration;
+
 use ironplc_container::{TaskId, TaskType};
 
 use super::{FaultContext, VmRunning};
@@ -25,42 +27,50 @@ pub enum AdvanceOutcome {
 pub enum AdvanceError {
     /// The requested time is earlier than the time already reached. Nothing
     /// ran and the time did not move.
-    TimeBeforeReached { reached_us: u64, requested_us: u64 },
+    TimeBeforeReached {
+        reached: Duration,
+        requested: Duration,
+    },
     /// The task is enabled but due at every instant — freewheeling, or cyclic
     /// with a zero interval — so it has no times to run at. Nothing ran and
     /// the time did not move. Apply a rate first with
     /// [`resolve_cycle_time`](crate::freewheeling::resolve_cycle_time).
     NoCycleTime(TaskId),
-    /// The round at `at_us` trapped after `rounds` rounds completed. The time
-    /// stays at `at_us`; transition with [`VmRunning::fault`].
+    /// The round at `at` trapped after `rounds` rounds completed. The time
+    /// stays at `at`; transition with [`VmRunning::fault`].
     Fault {
         context: FaultContext,
-        at_us: u64,
+        at: Duration,
         rounds: u64,
     },
 }
 
 impl<'a> VmRunning<'a> {
-    /// Advances the VM from [`time_us`](Self::time_us) to `t_us`, running a
-    /// round at each instant in `[time_us, t_us)` at which an enabled cyclic
-    /// task falls due, in time order, and leaves the time at `t_us`.
+    /// Advances the VM from [`time`](Self::time) to `t`, running a round at
+    /// each instant in `[time, t)` at which an enabled cyclic task falls due,
+    /// in time order, and leaves the time at `t`.
     ///
-    /// A task due exactly at `t_us` does not run here: it runs in the advance
-    /// that starts at `t_us`, so inputs the host writes at `t_us` reach it.
+    /// The scheduler counts whole microseconds, so `t` is truncated to a whole
+    /// microsecond, and a `t` past `u64::MAX` microseconds is taken as
+    /// `u64::MAX` microseconds.
+    ///
+    /// A task due exactly at `t` does not run here: it runs in the advance
+    /// that starts at `t`, so inputs the host writes at `t` reach it.
     /// `clock` times each task for the watchdog, as in
     /// [`run_round`](Self::run_round); it does not move the time.
     pub fn advance_to<C: Clock>(
         &mut self,
-        t_us: u64,
+        t: Duration,
         clock: &mut C,
     ) -> Result<AdvanceOutcome, AdvanceError> {
+        let t_us = whole_micros(t);
         if self.stop_requested {
             return Ok(AdvanceOutcome::StopRequested);
         }
         if t_us < self.time_us {
             return Err(AdvanceError::TimeBeforeReached {
-                reached_us: self.time_us,
-                requested_us: t_us,
+                reached: Duration::from_micros(self.time_us),
+                requested: Duration::from_micros(t_us),
             });
         }
         if let Some(task_id) = self.first_task_without_cycle_time() {
@@ -78,7 +88,7 @@ impl<'a> VmRunning<'a> {
             self.run_round(at_us, clock)
                 .map_err(|context| AdvanceError::Fault {
                     context,
-                    at_us,
+                    at: Duration::from_micros(at_us),
                     rounds,
                 })?;
             rounds = rounds.saturating_add(1);
@@ -107,6 +117,12 @@ impl<'a> VmRunning<'a> {
             })
             .map(|t| t.task_id)
     }
+}
+
+/// `t` in the whole microseconds the scheduler counts, truncating a fraction
+/// and saturating at `u64::MAX`.
+fn whole_micros(t: Duration) -> u64 {
+    u64::try_from(t.as_micros()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
@@ -192,50 +208,54 @@ mod tests {
         logging_container(&[cyclic_task(0, 0, interval_us)])
     }
 
+    fn us(micros: u64) -> Duration {
+        Duration::from_micros(micros)
+    }
+
     fn reached(rounds: u64) -> AdvanceOutcome {
         AdvanceOutcome::Reached { rounds }
     }
 
     #[spec_test(REQ_AT_vm_001)]
-    fn time_us_when_started_then_zero() {
+    fn time_when_started_then_zero() {
         let c = one_task_container(10);
         let mut b = VmBuffers::from_container(&c);
         let vm = load_and_start(&c, &mut b).unwrap();
 
-        assert_eq!(vm.time_us(), 0);
+        assert_eq!(vm.time(), us(0));
     }
 
     #[spec_test(REQ_AT_vm_001)]
-    fn time_us_when_resumed_then_zero() {
+    fn time_when_resumed_then_zero() {
         let c = one_task_container(10);
         let mut b = VmBuffers::from_container(&c);
         let vm = Vm::new().load(&c, &mut b).unwrap().resume(7);
 
-        assert_eq!(vm.time_us(), 0);
+        assert_eq!(vm.time(), us(0));
     }
 
     #[spec_test(REQ_AT_vm_002)]
-    fn time_us_when_run_round_then_moves_forward_only() {
+    fn time_when_run_round_then_moves_forward_only() {
         let c = one_task_container(10);
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
         vm.run_round(100).unwrap();
-        assert_eq!(vm.time_us(), 100);
+        assert_eq!(vm.time(), us(100));
         vm.run_round(50).unwrap();
-        assert_eq!(vm.time_us(), 100);
+        assert_eq!(vm.time(), us(100));
     }
 
     #[spec_test(REQ_AT_vm_002)]
-    fn time_us_when_run_round_debug_then_moves_forward_only() {
+    fn time_when_run_round_debug_then_moves_forward_only() {
         let c = one_task_container(10);
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
         vm.run_round_debug(200, &mut NoopDebugHook).unwrap();
-        assert_eq!(vm.time_us(), 200);
+        assert_eq!(vm.time(), us(200));
         vm.run_round_debug(150, &mut NoopDebugHook).unwrap();
-        assert_eq!(vm.time_us(), 200);
+        assert_eq!(vm.time(), us(200));
     }
 
     #[spec_test(REQ_AT_vm_010)]
@@ -245,7 +265,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        let outcome = vm.advance_to(61).unwrap();
+        let outcome = vm.advance_to(us(61)).unwrap();
 
         // Rounds at 0 (task 1 then task 0: lower priority number first),
         // 20 (task 1), 30 (task 0), 40 (task 1) and 60 (task 1, task 0).
@@ -260,7 +280,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.advance_to(1).unwrap();
+        vm.advance_to(us(1)).unwrap();
 
         assert_eq!(vm.read_variable(LOG).unwrap(), 12);
     }
@@ -275,7 +295,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert_eq!(vm.advance_to(25).unwrap(), reached(3));
+        assert_eq!(vm.advance_to(us(25)).unwrap(), reached(3));
         assert_eq!(vm.read_variable(LOG).unwrap(), 111);
     }
 
@@ -285,10 +305,10 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert_eq!(vm.advance_to(10).unwrap(), reached(1));
+        assert_eq!(vm.advance_to(us(10)).unwrap(), reached(1));
         assert_eq!(vm.scan_count(), 1);
 
-        assert_eq!(vm.advance_to(11).unwrap(), reached(1));
+        assert_eq!(vm.advance_to(us(11)).unwrap(), reached(1));
         assert_eq!(vm.uptime(), Duration::from_micros(10));
     }
 
@@ -301,7 +321,7 @@ mod tests {
         // which stays due at 0.
         vm.run_round_debug(50, &mut NoopDebugHook).unwrap();
 
-        assert_eq!(vm.advance_to(51).unwrap(), reached(1));
+        assert_eq!(vm.advance_to(us(51)).unwrap(), reached(1));
 
         assert_eq!(vm.uptime(), Duration::from_micros(50));
         assert_eq!(vm.next_due_us(), Some(70));
@@ -318,7 +338,7 @@ mod tests {
         let mut vm = load_and_start(&c, &mut b).unwrap();
         vm.clock = crate::test_support::ManualClock::stepping(6);
 
-        let err = vm.advance_to(100).unwrap_err();
+        let err = vm.advance_to(us(100)).unwrap_err();
 
         match err {
             AdvanceError::Fault { context, .. } => {
@@ -334,9 +354,9 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert_eq!(vm.advance_to(35).unwrap(), reached(4));
+        assert_eq!(vm.advance_to(us(35)).unwrap(), reached(4));
 
-        assert_eq!(vm.time_us(), 35);
+        assert_eq!(vm.time(), us(35));
         assert_eq!(vm.scan_count(), 4);
     }
 
@@ -345,11 +365,11 @@ mod tests {
         let c = one_task_container(100);
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
-        vm.advance_to(1).unwrap();
+        vm.advance_to(us(1)).unwrap();
 
-        assert_eq!(vm.advance_to(99).unwrap(), reached(0));
+        assert_eq!(vm.advance_to(us(99)).unwrap(), reached(0));
 
-        assert_eq!(vm.time_us(), 99);
+        assert_eq!(vm.time(), us(99));
         assert_eq!(vm.scan_count(), 1);
     }
 
@@ -363,8 +383,8 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert_eq!(vm.advance_to(1_000).unwrap(), reached(0));
-        assert_eq!(vm.time_us(), 1_000);
+        assert_eq!(vm.advance_to(us(1_000)).unwrap(), reached(0));
+        assert_eq!(vm.time(), us(1_000));
     }
 
     #[spec_test(REQ_AT_vm_022)]
@@ -372,12 +392,12 @@ mod tests {
         let c = one_task_container(10);
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
-        vm.advance_to(10).unwrap();
+        vm.advance_to(us(10)).unwrap();
 
-        assert_eq!(vm.advance_to(10).unwrap(), reached(0));
+        assert_eq!(vm.advance_to(us(10)).unwrap(), reached(0));
 
         assert_eq!(vm.scan_count(), 1);
-        assert_eq!(vm.time_us(), 10);
+        assert_eq!(vm.time(), us(10));
     }
 
     #[spec_test(REQ_AT_vm_023)]
@@ -386,12 +406,12 @@ mod tests {
 
         let mut whole_bufs = VmBuffers::from_container(&c);
         let mut whole = load_and_start(&c, &mut whole_bufs).unwrap();
-        whole.advance_to(95).unwrap();
+        whole.advance_to(us(95)).unwrap();
 
         let mut split_bufs = VmBuffers::from_container(&c);
         let mut split = load_and_start(&c, &mut split_bufs).unwrap();
         for t in [7, 20, 20, 41, 60, 95] {
-            split.advance_to(t).unwrap();
+            split.advance_to(us(t)).unwrap();
         }
 
         assert_eq!(
@@ -400,7 +420,7 @@ mod tests {
         );
         assert_eq!(split.scan_count(), whole.scan_count());
         assert_eq!(split.uptime(), whole.uptime());
-        assert_eq!(split.time_us(), whole.time_us());
+        assert_eq!(split.time(), whole.time());
     }
 
     #[spec_test(REQ_AT_vm_030)]
@@ -408,19 +428,17 @@ mod tests {
         let c = one_task_container(10);
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
-        vm.advance_to(50).unwrap();
+        vm.advance_to(us(50)).unwrap();
 
-        let err = vm.advance_to(40).unwrap_err();
+        let err = vm.advance_to(us(40)).unwrap_err();
 
         assert!(matches!(
             err,
-            AdvanceError::TimeBeforeReached {
-                reached_us: 50,
-                requested_us: 40
-            }
+            AdvanceError::TimeBeforeReached { reached, requested }
+                if reached == us(50) && requested == us(40)
         ));
         assert_eq!(vm.scan_count(), 5);
-        assert_eq!(vm.time_us(), 50);
+        assert_eq!(vm.time(), us(50));
     }
 
     #[spec_test(REQ_AT_vm_031)]
@@ -429,11 +447,11 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        let err = vm.advance_to(100).unwrap_err();
+        let err = vm.advance_to(us(100)).unwrap_err();
 
         assert!(matches!(err, AdvanceError::NoCycleTime(id) if id == TaskId::new(1)));
         assert_eq!(vm.scan_count(), 0);
-        assert_eq!(vm.time_us(), 0);
+        assert_eq!(vm.time(), us(0));
     }
 
     #[spec_test(REQ_AT_vm_031)]
@@ -442,7 +460,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        let err = vm.advance_to(100).unwrap_err();
+        let err = vm.advance_to(us(100)).unwrap_err();
 
         assert!(matches!(err, AdvanceError::NoCycleTime(id) if id == TaskId::new(0)));
         assert_eq!(vm.scan_count(), 0);
@@ -484,21 +502,21 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        let err = vm.advance_to(100).unwrap_err();
+        let err = vm.advance_to(us(100)).unwrap_err();
 
         match err {
             AdvanceError::Fault {
                 context,
-                at_us,
+                at,
                 rounds,
             } => {
                 assert_eq!(context.trap, Trap::DivideByZero);
-                assert_eq!(at_us, 20);
+                assert_eq!(at, us(20));
                 assert_eq!(rounds, 2);
             }
             other => panic!("expected a fault, got {other:?}"),
         }
-        assert_eq!(vm.time_us(), 20);
+        assert_eq!(vm.time(), us(20));
         assert_eq!(vm.read_variable(LOG).unwrap(), 3);
     }
 
@@ -507,12 +525,46 @@ mod tests {
         let c = one_task_container(10);
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
-        vm.advance_to(5).unwrap();
+        vm.advance_to(us(5)).unwrap();
         vm.request_stop();
 
-        assert_eq!(vm.advance_to(100).unwrap(), AdvanceOutcome::StopRequested);
+        assert_eq!(
+            vm.advance_to(us(100)).unwrap(),
+            AdvanceOutcome::StopRequested
+        );
 
         assert_eq!(vm.scan_count(), 1);
-        assert_eq!(vm.time_us(), 5);
+        assert_eq!(vm.time(), us(5));
+    }
+
+    #[spec_test(REQ_AT_vm_024)]
+    fn advance_to_when_t_has_fraction_of_microsecond_then_truncates() {
+        let c = one_task_container(10);
+        let mut b = VmBuffers::from_container(&c);
+        let mut vm = load_and_start(&c, &mut b).unwrap();
+
+        // 10.999 µs truncates to 10 µs, where the second round is due and
+        // so does not run.
+        assert_eq!(
+            vm.advance_to(Duration::from_nanos(10_999)).unwrap(),
+            reached(1)
+        );
+
+        assert_eq!(vm.time(), us(10));
+    }
+
+    #[spec_test(REQ_AT_vm_025)]
+    fn advance_to_when_t_past_u64_microseconds_then_saturates() {
+        let disabled = TaskEntry {
+            flags: 0,
+            ..cyclic_task(0, 0, 10)
+        };
+        let c = logging_container(&[disabled]);
+        let mut b = VmBuffers::from_container(&c);
+        let mut vm = load_and_start(&c, &mut b).unwrap();
+
+        assert_eq!(vm.advance_to(Duration::MAX).unwrap(), reached(0));
+
+        assert_eq!(vm.time(), us(u64::MAX));
     }
 }

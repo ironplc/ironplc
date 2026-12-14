@@ -11,6 +11,7 @@
 //! VM-side callers have a single import surface.
 
 use core::ops::{Deref, DerefMut};
+use core::time::Duration;
 
 use crate::error::Trap;
 use crate::{
@@ -68,9 +69,9 @@ impl<'a> TestVm<'a> {
         self.vm.run_round(uptime_us, &mut self.clock)
     }
 
-    /// Advances to `t_us`, timing each task with [`clock`](Self::clock).
-    pub fn advance_to(&mut self, t_us: u64) -> Result<AdvanceOutcome, AdvanceError> {
-        self.vm.advance_to(t_us, &mut self.clock)
+    /// Advances to `t`, timing each task with [`clock`](Self::clock).
+    pub fn advance_to(&mut self, t: Duration) -> Result<AdvanceOutcome, AdvanceError> {
+        self.vm.advance_to(t, &mut self.clock)
     }
 
     /// [`VmRunning::stop`], which consumes the VM and so cannot be reached

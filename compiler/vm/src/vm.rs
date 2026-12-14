@@ -393,7 +393,7 @@ pub struct VmRunning<'a> {
     /// program compiled without them.
     uptime: Duration,
     /// The time the host has advanced the VM to, in microseconds (see
-    /// [`time_us`](VmRunning::time_us)). Only the host moves it.
+    /// [`time`](VmRunning::time)). Only the host moves it.
     time_us: u64,
     stop_requested: bool,
     /// Debug driver phase. `Ready` for the non-debug path.
@@ -794,16 +794,17 @@ impl<'a> VmRunning<'a> {
         self.uptime
     }
 
-    /// Returns the time the host has advanced the VM to, in microseconds.
+    /// Returns the time the host has advanced the VM to.
     ///
-    /// It starts at 0. [`advance_to`](Self::advance_to) moves it to the time
-    /// it is given, and [`run_round`](Self::run_round) and
+    /// It starts at zero. [`advance_to`](Self::advance_to) moves it to the
+    /// time it is given, and [`run_round`](Self::run_round) and
     /// [`run_round_debug`](Self::run_round_debug) move it forward to the
     /// uptime they are given. Unlike [`uptime`](Self::uptime), which is the
     /// time of the most recently started scan, it can be later than any scan
-    /// that has run. See `specs/design/vm-advance-to.md`.
-    pub fn time_us(&self) -> u64 {
-        self.time_us
+    /// that has run. It is a whole number of microseconds. See
+    /// `specs/design/vm-advance-to.md`.
+    pub fn time(&self) -> Duration {
+        Duration::from_micros(self.time_us)
     }
 
     /// Returns the earliest `next_due_us` across all enabled cyclic tasks,
