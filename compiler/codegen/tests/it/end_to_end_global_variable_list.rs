@@ -177,3 +177,42 @@ fn end_to_end_when_two_lists_declare_same_name_then_each_list_name_reaches_its_o
     assert_eq!(5, snapshot.read_as::<i32>("nIo"));
     assert_eq!(7, snapshot.read_as::<i32>("nHmi"));
 }
+
+/// A list may declare a pointer and a reference directly, as TcUnit's
+/// `GVL_TcUnit` declares `CurrentTestSuiteBeingCalled : POINTER TO
+/// FB_TestSuite`: the project analyzes, compiles and runs.
+#[test]
+fn end_to_end_when_list_declares_pointer_and_reference_then_program_runs() {
+    let snapshot = run(&[
+        gvl(
+            "GVL",
+            "{attribute 'qualified_only'}
+VAR_GLOBAL
+\tpCurrent : POINTER TO FB_Suite;
+\trCount : REFERENCE TO INT;
+END_VAR",
+        ),
+        fb_suite(),
+        main_program("\tnCount : INT;", "nCount := nCount + 1;"),
+    ]);
+
+    assert_eq!(1, snapshot.read_as::<i32>("nCount"));
+}
+
+/// A `.TcPOU` object, the empty function block `FB_Suite`.
+fn fb_suite() -> (String, String) {
+    let content = r#"<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_Suite" Id="{c41f7e92-5b3a-4d18-a6e0-9d2b8f3c7a51}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Suite
+VAR
+	nTests : INT;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[nTests := nTests + 1;]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>"#;
+    ("FB_Suite.TcPOU".to_owned(), content.to_owned())
+}

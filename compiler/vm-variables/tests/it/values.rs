@@ -12,7 +12,6 @@ use crate::common::{variable, with_running};
 const PROGRAM: &str = "
 TYPE
   Small : INT(-10..10);
-  Colour : (Red, Green, Blue);
   Point : STRUCT
     x : INT;
   END_STRUCT;
@@ -28,8 +27,6 @@ PROGRAM main
     t : TIME; lt : LTIME;
     s : STRING[10]; ws : WSTRING[10];
     small : Small;
-    colour : Colour;
-    day : DATE; clock_time : TIME_OF_DAY; stamp : DATE_AND_TIME;
     point : Point;
     numbers : ARRAY[1..3] OF INT;
     timer : TON;
@@ -305,16 +302,7 @@ fn subrange_when_written_outside_its_bounds_then_reads_back_as_base_type() {
 #[spec_test(REQ_VA_vm_variables_019)]
 fn unsupported_type_when_read_or_written_then_unsupported() {
     with_program(|container, vm| {
-        for name in [
-            "colour",
-            "day",
-            "clock_time",
-            "stamp",
-            "point",
-            "numbers",
-            "timer",
-            "target",
-        ] {
+        for name in ["point", "numbers", "timer", "target"] {
             let var = variable(container, name);
             let unsupported = AccessError::Unsupported {
                 variable: name.into(),

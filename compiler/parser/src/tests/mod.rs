@@ -5,8 +5,10 @@
 
 mod common;
 
+mod array_bound_expressions;
 mod array_of_array_initializers;
 mod array_of_structure_initializers;
+mod array_subrange_element;
 mod arrays;
 mod base_body_call;
 mod case;
@@ -28,6 +30,7 @@ mod expression_spans;
 mod fb_inheritance;
 mod fb_member_order;
 mod function_calls;
+mod function_without_return_type;
 mod global_initializers;
 mod inline_subrange;
 mod interfaces;

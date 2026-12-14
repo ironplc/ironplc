@@ -795,7 +795,10 @@ impl<'a> Resolver<'a> {
             }) => {
                 let element = match subranges.ref_to {
                     Some(_) => None,
-                    None => self.types.id_of(&subranges.type_name.to_type_name()),
+                    None => subranges
+                        .type_name
+                        .named_type()
+                        .and_then(|name| self.types.id_of(&name)),
                 };
                 (None, element)
             }

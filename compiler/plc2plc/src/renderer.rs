@@ -809,6 +809,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
                     self.write_ws("]");
                 }
             }
+            ArrayElementType::Subrange(spec) => self.visit_subrange_specification(spec)?,
         }
         Ok(())
     }
@@ -818,9 +819,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &ironplc_dsl::common::Subrange,
     ) -> Result<Self::Value, Diagnostic> {
-        self.visit_signed_integer(node.start.as_signed_integer().unwrap())?;
+        self.visit_signed_integer_ref(&node.start)?;
         self.write("..");
-        self.visit_signed_integer(node.end.as_signed_integer().unwrap())
+        self.visit_signed_integer_ref(&node.end)
     }
 
     fn visit_program_access_decl(

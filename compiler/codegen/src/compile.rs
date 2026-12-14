@@ -679,6 +679,9 @@ pub(crate) struct UserFunctionInfo {
     /// whole variable (`s := f()`) needs it to emit `COPY_REGION`, whose
     /// source size comes from the descriptor rather than an operand.
     pub(crate) return_struct_desc_index: Option<u16>,
+    /// Whether the function returns a value: `false` for a function
+    /// declared without a return type, whose `CALL` leaves nothing.
+    pub(crate) has_return_value: bool,
     /// The slot of each `VAR_OUTPUT`, by its lowered variable, which a call
     /// reads its outputs from after the function returns.
     pub(crate) outputs: HashMap<VarId, VarIndex>,

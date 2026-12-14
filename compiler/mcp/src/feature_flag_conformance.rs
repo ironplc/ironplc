@@ -494,7 +494,22 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "TYPE U : UNION i : INT; r : REAL; END_UNION; END_TYPE\nPROGRAM main\nVAR\nx : INT;\nEND_VAR\nx := 1;\nEND_PROGRAM",
         project_files: &[],
     },
-    // `FUNCTION F : UINT(0..10)`: rejected (P4114) when the flag is off.
+    // `FUNCTION F` with no return type: rejected (P4114) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_function_without_return_type",
+        prereqs: &[],
+        source: "FUNCTION F\nVAR\nb : INT;\nEND_VAR\nb := 1;\nEND_FUNCTION",
+        project_files: &[],
+    },
+    // `ARRAY[..] OF UINT(1..10)`: rejected (P4116) when the flag is off.
+    FlagFixture {
+        key: "allow_array_subrange_element",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\na : ARRAY[1..3] OF UINT(1..10);\nEND_VAR\na[1] := 2;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `FUNCTION F : UINT(0..10)`: rejected (P4118) when the flag is off.
     FlagFixture {
         key: "allow_subrange_return_type",
         prereqs: &[],

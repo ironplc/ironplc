@@ -1,0 +1,42 @@
+=====
+P4118
+=====
+
+.. problem-summary:: P4118
+
+This error occurs when a function, method or property declares its return
+type as a subrange spelled in place, such as ``UINT(0..10)``, without the
+``--allow-subrange-return-type`` compiler flag.
+
+IEC 61131-3 lets a variable be declared with a subrange spelled in place, but
+a function, method or property returns a type by its name. A subrange it
+returns has to be declared as a named type first. Some toolchains also accept
+the subrange written directly after the ``:``.
+
+Example
+-------
+
+The following code will generate error P4118:
+
+.. code-block::
+
+   FUNCTION GetLevel : UINT(0..10)
+       GetLevel := 3;
+   END_FUNCTION
+
+To fix this error, declare the subrange as a named type and return that type:
+
+.. code-block::
+
+   TYPE
+       Level : UINT(0..10);
+   END_TYPE
+
+   FUNCTION GetLevel : Level
+       GetLevel := 3;
+   END_FUNCTION
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-subrange-return-type``
+.. include:: /includes/enabled-by-flag.rst

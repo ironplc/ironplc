@@ -297,6 +297,31 @@ END_VAR
 
 **Design:** Add these as keyword tokens. They are handled identically to the existing `TIME`, `DATE`, `TOD`, `DT` types — the parser recognizes them as elementary type names. Their semantics (64-bit resolution) are a future semantic analysis concern.
 
+#### 2.4 Subrange as an Array Element Type
+
+```
+VAR_GLOBAL
+    CurrentTest : ARRAY[1..GVL_Param_TcUnit.MaxNumberOfTestSuites]
+        OF UINT(1..GVL_Param_TcUnit.MaxNumberOfTestsForEachTestSuite);
+END_VAR
+```
+
+TwinCAT and CODESYS accept a subrange written in place as the element type of
+an array; TcUnit 1.3.1 declares one in `GVL_TcUnit`. IEC 61131-3 does not:
+Ed. 2 gives the element type as a `non_generic_type_name` and Ed. 3 as a
+`data_type_access`, both of which only name a type. The parser accepts the form
+in every dialect, as `ArrayElementType::Subrange`, and
+`rule_array_subrange_element_allowed` enforces `--allow-array-subrange-element`
+(P4116; ADR-0040), on for the `codesys` and `twincat` dialects. A reference
+element (`ARRAY[..] OF REF_TO T`) takes no subrange.
+
+The element type is the anonymous subrange type a variable declared with the
+same subrange in place gets, built by the same `intermediates::subrange` rule,
+so a bound may be anything a variable's subrange bound may be. An element
+without an initial value starts at the lower bound, and a constant outside the
+range, whether initializing an element or assigned to one, is P2026, as for an
+array of a named subrange type.
+
 ### Priority 3: Variable Sections and Misc
 
 #### 3.1 `VAR_INST`
@@ -536,6 +561,32 @@ though its manual says a call may not mix the two. The call parses as any call
 does; `--allow-positional-prefix-call` decides whether it binds. [Call
 Binding](call-binding.md#normal-form) records how it binds and the evidence for
 what TwinCAT and CODESYS accept.
+
+#### 3.12 Function Without a Return Type
+
+```
+FUNCTION WRITE_PROTECTED_INT
+VAR_INPUT
+    Ptr : POINTER TO INT;
+    Value : INT;
+END_VAR
+```
+
+TwinCAT and CODESYS accept a `FUNCTION` declared without `: type`; TcUnit 1.3.1
+declares 26 of its functions this way, `TEST` and `RUN` among them. IEC 61131-3
+Ed. 2 requires the return type. The parser accepts the declaration in every
+dialect, with `FunctionDeclaration::return_type` `None`, the model a method
+without a return type already has, and `rule_function_return_type_allowed`
+enforces `--allow-function-without-return-type` (P4114; ADR-0040), on for the
+`codesys` and `twincat` dialects.
+
+Such a function has no result: no variable of its name is declared in its body,
+and a call of it leaves no value. TcUnit calls each of these functions only as a
+statement (`--allow-function-call-statement`), and never assigns to the
+function's name, so IronPLC rejects both other uses: calling one in an
+expression is P4115 (`rule_function_call_without_result`), and assigning to its
+name is an assignment to an undeclared variable (P4007). A `VOID` spelling of the
+return type is not accepted; TcUnit does not use one.
 
 ## Parser Integration
 

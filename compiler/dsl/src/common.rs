@@ -390,13 +390,17 @@ impl IntegerRef {
 pub enum SignedIntegerRef {
     Literal(SignedInteger),
     Constant(Id),
+    /// A constant expression such as `N - 1`, accepted only as an array
+    /// bound. An extension under the same flag as `Constant`, evaluated to a
+    /// `Literal` before the type environment is built.
+    Expression(Box<Expr>),
 }
 
 impl SignedIntegerRef {
     pub fn as_signed_integer(&self) -> Option<&SignedInteger> {
         match self {
             SignedIntegerRef::Literal(si) => Some(si),
-            SignedIntegerRef::Constant(_) => None,
+            SignedIntegerRef::Constant(_) | SignedIntegerRef::Expression(_) => None,
         }
     }
 }
@@ -1577,11 +1581,13 @@ impl ReferenceTarget {
 
     /// The named type the target is spelled from: the type itself, the
     /// element type of an inline array, or the named type a reference
-    /// spelled in place ends in (`INT` for `REF_TO REF_TO INT`).
-    pub fn innermost_type_name(&self) -> TypeName {
+    /// spelled in place ends in (`INT` for `REF_TO REF_TO INT`). `None`
+    /// when that element type has no name (see
+    /// [`ArrayElementType::named_type`]).
+    pub fn innermost_type_name(&self) -> Option<TypeName> {
         match self {
-            ReferenceTarget::Named(tn) => tn.clone(),
-            ReferenceTarget::Array(subranges) => subranges.type_name.to_type_name(),
+            ReferenceTarget::Named(tn) => Some(tn.clone()),
+            ReferenceTarget::Array(subranges) => subranges.type_name.named_type(),
             ReferenceTarget::Reference(spec) => spec.target.innermost_type_name(),
         }
     }
@@ -2110,8 +2116,9 @@ impl ArraySpecificationKind {
 
 /// The element type of an array declaration.
 ///
-/// Distinguishes between named types (e.g. `INT`, `MY_TYPE`) and sized string
-/// types (e.g. `STRING[10]`, `WSTRING[100]`). Modeled after [`FunctionReturnType`].
+/// Distinguishes between named types (e.g. `INT`, `MY_TYPE`), sized string
+/// types (e.g. `STRING[10]`, `WSTRING[100]`) and subrange types spelled in
+/// place (e.g. `UINT(1..10)`). Modeled after [`FunctionReturnType`].
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum ArrayElementType {
     /// A named type (elementary or derived), e.g. `INT`, `REAL`, `MY_TYPE`.
@@ -2120,18 +2127,25 @@ pub enum ArrayElementType {
     String(StringSpecification),
     /// `WSTRING` with optional length, e.g. `WSTRING[100]`.
     WString(StringSpecification),
+    /// A subrange type spelled in place, e.g. `UINT(1..10)`. A dialect
+    /// extension: IEC 61131-3 names the element type.
+    Subrange(SubrangeSpecification),
 }
 
 impl ArrayElementType {
-    /// Returns the type name suitable for type resolution.
+    /// The name of the type the element type is looked up by, or `None`
+    /// when the element type has no name of its own.
     ///
-    /// For `Named`, returns the inner `TypeName`.
-    /// For `String`/`WString`, returns `TypeName::from("STRING")` or `TypeName::from("WSTRING")`.
-    pub fn to_type_name(&self) -> TypeName {
+    /// For `Named`, the inner `TypeName`. For `String`/`WString`,
+    /// `STRING` or `WSTRING`: a sized string is looked up by the name of
+    /// the elementary string type. A subrange spelled in place is an
+    /// anonymous type, so it has none.
+    pub fn named_type(&self) -> Option<TypeName> {
         match self {
-            ArrayElementType::Named(tn) => tn.clone(),
-            ArrayElementType::String(_) => TypeName::from("STRING"),
-            ArrayElementType::WString(_) => TypeName::from("WSTRING"),
+            ArrayElementType::Named(tn) => Some(tn.clone()),
+            ArrayElementType::String(_) => Some(TypeName::from("STRING")),
+            ArrayElementType::WString(_) => Some(TypeName::from("WSTRING")),
+            ArrayElementType::Subrange(_) => None,
         }
     }
 }

@@ -14,7 +14,7 @@ use super::compile::{string_region_size, CompileContext};
 use super::compile_array_struct::{ElementStringHeader, StructArrayVarInfo};
 use super::compile_struct::StructVarInfo;
 use crate::emit::Emitter;
-use crate::layout::{elements, slots, string_shape, ArrayShape};
+use crate::layout::{elements, field_slots, string_shape, ArrayShape};
 
 /// Sets up the storage the layout gives a structure variable, before `init`
 /// stores its fields' values (REQ-LOW-codegen-200): its data-region offset
@@ -82,9 +82,9 @@ fn string_headers(
 ) -> Result<(), Diagnostic> {
     let unsupported =
         || Diagnostic::not_supported(Label::span(span.clone(), "Structure too large"));
-    let fields = types.fields(ty).ok_or_else(unsupported)?;
-    let mut slot = base;
-    for field in fields {
+    let fields = field_slots(types, ty).ok_or_else(unsupported)?;
+    for (offset, field) in fields {
+        let slot = base.checked_add(offset).ok_or_else(unsupported)?;
         match types.kind(field.ty) {
             Some(TypeKind::Structure { .. }) => {
                 string_headers(emitter, types, field.ty, slot, data_offset, span)?;
@@ -120,9 +120,6 @@ fn string_headers(
             )
             | None => {}
         }
-        slot = slots(types, field.ty)
-            .and_then(|slots| slot.checked_add(slots))
-            .ok_or_else(unsupported)?;
     }
     Ok(())
 }

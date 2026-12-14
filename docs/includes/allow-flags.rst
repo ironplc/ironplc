@@ -19,7 +19,8 @@
 ``--allow-constant-type-params``
    Allow constant references in type parameters such as array bounds and
    string lengths (e.g., ``ARRAY[1..MY_CONST] OF INT`` or
-   ``STRING[MY_CONST]``). See :doc:`/reference/language/data-types/derived/array-types`.
+   ``STRING[MY_CONST]``), and constant expressions as array bounds (e.g.,
+   ``ARRAY[0..MY_CONST - 1] OF INT``). See :doc:`/reference/language/data-types/derived/array-types`.
    This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-empty-var-blocks``
@@ -341,13 +342,32 @@
    declaration is a :doc:`syntax error </reference/compiler/problems/P0002>`.
    Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-function-without-return-type``
+   Allow a function declared without a return type, such as
+   ``FUNCTION F_LOG`` followed directly by its ``VAR_INPUT``. The function
+   returns no value, so it is called only as a statement, and calling it in an
+   expression produces :doc:`P4115 </reference/compiler/problems/P4115>`.
+   IEC 61131-3 declares every function with a return type. Without this flag
+   the declaration produces :doc:`P4114 </reference/compiler/problems/P4114>`.
+   Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-array-subrange-element``
+   Allow the element type of an :doc:`array
+   </reference/language/data-types/derived/array-types>` to be a subrange
+   written in place, such as ``ARRAY[1..3] OF UINT(1..10)``. IEC 61131-3
+   gives an array's element type by name. Without this flag such an element
+   type produces :doc:`P4116 </reference/compiler/problems/P4116>`. A subrange
+   written in place as a variable's own type (``n : UINT(0..10)``) is
+   standard syntax and is always allowed.
+   Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-subrange-return-type``
    Allow a subrange spelled in place as the return type of a function, method
    or property, such as ``METHOD GetOrder : UINT(0..100)``. The result is a
    value of that subrange, as if the subrange had been declared as a named
    type and returned by name, which is the only form IEC 61131-3 allows.
    Without this flag the return type produces
-   :doc:`P4114 </reference/compiler/problems/P4114>`. Enabled by
+   :doc:`P4118 </reference/compiler/problems/P4118>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
 ``--allow-enum-explicit-values``

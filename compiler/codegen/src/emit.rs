@@ -977,7 +977,8 @@ impl Emitter {
     }
 
     /// Emits CALL with a function ID and variable offset.
-    /// Pops `num_params` arguments and pushes one return value.
+    /// Pops `num_params` arguments and pushes one return value, or none when
+    /// `has_return_value` is false.
     /// `var_offset` is the absolute variable table index where the
     /// function's parameters start.
     pub fn emit_call(
@@ -985,6 +986,7 @@ impl Emitter {
         function_id: FunctionId,
         num_params: u16,
         var_offset: VarIndex,
+        has_return_value: bool,
         callee_max_stack: u16,
     ) {
         self.emit_opcode(opcode::CALL);
@@ -995,12 +997,14 @@ impl Emitter {
         }
         // Account for the callee's stack usage on the shared stack.
         // The callee will use up to callee_max_stack slots on top of the
-        // current depth, then leave exactly one return value.
+        // current depth, then leave its return value, if it has one.
         if callee_max_stack > 0 {
             self.push_stack(callee_max_stack);
             self.pop_stack(callee_max_stack);
         }
-        self.push_stack(1);
+        if has_return_value {
+            self.push_stack(1);
+        }
     }
 
     /// Emits RET (return with value on stack).
@@ -1896,7 +1900,7 @@ mod tests {
         let mut em = Emitter::new();
         em.emit_load_const_i32(0); // arg 1
         em.emit_load_const_i32(1); // arg 2
-        em.emit_call(FunctionId::new(2), 2, VarIndex::new(5), 0); // CALL function 2, 2 params, var_offset=5
+        em.emit_call(FunctionId::new(2), 2, VarIndex::new(5), true, 0); // CALL function 2, 2 params, var_offset=5
 
         // LOAD_CONST pool:0, LOAD_CONST pool:1, CALL func:2 var_offset:5
         assert_eq!(
@@ -1922,7 +1926,7 @@ mod tests {
         let mut em = Emitter::new();
         em.emit_load_const_i32(0); // stack: 1
         em.emit_load_const_i32(1); // stack: 2
-        em.emit_call(FunctionId::new(2), 2, VarIndex::new(5), 0); // pop 2 args, push 1 result = stack: 1
+        em.emit_call(FunctionId::new(2), 2, VarIndex::new(5), true, 0); // pop 2 args, push 1 result = stack: 1
         em.emit_store_var_i32(VarIndex::new(0)); // stack: 0
 
         assert_eq!(em.max_stack_depth(), 2);

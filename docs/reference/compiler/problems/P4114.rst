@@ -4,14 +4,13 @@ P4114
 
 .. problem-summary:: P4114
 
-This error occurs when a function, method or property declares its return
-type as a subrange spelled in place, such as ``UINT(0..10)``, without the
-``--allow-subrange-return-type`` compiler flag.
+This error occurs when a function is declared without a return type, without
+the ``--allow-function-without-return-type`` compiler flag.
 
-IEC 61131-3 lets a variable be declared with a subrange spelled in place, but
-a function, method or property returns a type by its name. A subrange it
-returns has to be declared as a named type first. Some toolchains also accept
-the subrange written directly after the ``:``.
+IEC 61131-3 declares every function with the type of the value it returns:
+``FUNCTION name : type``. Some toolchains also accept a function declared
+without one, ``FUNCTION name``, which returns no value and is called as a
+statement for what it does, such as writing its outputs.
 
 Example
 -------
@@ -20,23 +19,27 @@ The following code will generate error P4114:
 
 .. code-block::
 
-   FUNCTION GetLevel : UINT(0..10)
-       GetLevel := 3;
+   FUNCTION F_INCREMENT
+   VAR_IN_OUT
+       count : INT;
+   END_VAR
+       count := count + 1;
    END_FUNCTION
 
-To fix this error, declare the subrange as a named type and return that type:
+To fix this error, either give the function a return type and assign it in
+the function body:
 
 .. code-block::
 
-   TYPE
-       Level : UINT(0..10);
-   END_TYPE
-
-   FUNCTION GetLevel : Level
-       GetLevel := 3;
+   FUNCTION F_INCREMENT : INT
+   VAR_IN_OUT
+       count : INT;
+   END_VAR
+       count := count + 1;
+       F_INCREMENT := count;
    END_FUNCTION
 
 Or enable the extension:
 
-.. |flag| replace:: ``--allow-subrange-return-type``
+.. |flag| replace:: ``--allow-function-without-return-type``
 .. include:: /includes/enabled-by-flag.rst

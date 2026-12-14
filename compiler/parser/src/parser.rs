@@ -865,7 +865,9 @@ parser! {
       InitialValueAssignmentKind::Subrange(SubrangeInitialValueAssignment { spec: subrange.0, initial_value: subrange.1 })
     }
     rule subrange_specification__with_range() -> SubrangeSpecificationKind
-      = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange() _ tok(TokenType::RightParen) { SpecificationKind::Inline(SubrangeSpecification{ type_name, subrange }) }
+      = spec:subrange_specification__inline() { SpecificationKind::Inline(spec) }
+    rule subrange_specification__inline() -> SubrangeSpecification
+      = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
     rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(id) }
     rule signed_integer_ref() -> SignedIntegerRef = si:signed_integer() { SignedIntegerRef::Literal(si) } / id:identifier() { SignedIntegerRef::Constant(id) }
     // A bound may also be a radix integer (`16#0F`), an extension that
@@ -873,6 +875,19 @@ parser! {
     // negative.
     rule subrange_bound() -> SignedIntegerRef = signed_integer_ref() / value:radix_integer() { SignedIntegerRef::Literal(SignedInteger { value, is_neg: false }) }
     rule subrange() -> Subrange = start:subrange_bound() _ tok(TokenType::Range) _ end:subrange_bound() { Subrange{start, end} }
+    // An array bound may also be a constant expression (`N - 1`, `(N - 1)`),
+    // an extension that xform_resolve_constant_expressions evaluates and gates
+    // under allow_constant_type_params. A bound that is a whole literal or
+    // name keeps its plain form, so only what follows decides: the expression
+    // is tried only when the plain bound is not followed by `..`, `,` or `]`.
+    // Subrange types and CASE labels keep subrange().
+    rule array_subrange() -> Subrange = start:array_lower_bound() _ tok(TokenType::Range) _ end:array_upper_bound() { Subrange{start, end} }
+    rule array_lower_bound() -> SignedIntegerRef
+      = b:subrange_bound() &(_ tok(TokenType::Range)) { b }
+      / e:expression() { SignedIntegerRef::Expression(Box::new(e)) }
+    rule array_upper_bound() -> SignedIntegerRef
+      = b:subrange_bound() &(_ (tok(TokenType::Comma) / tok(TokenType::RightBracket))) { b }
+      / e:expression() { SignedIntegerRef::Expression(Box::new(e)) }
 
     rule enumerated_type_declaration__with_value() -> EnumerationDeclaration =
       type_name:declared_type_name() _ tok(TokenType::Colon) _ spec:enumerated_specification() _ underlying_type:enum_underlying_type()? _ tok(TokenType::Assignment) _ def:enumerated_value() {
@@ -976,14 +991,28 @@ parser! {
       }
     }
     rule array_specification() -> ArraySpecificationKind = subranges:array_subranges() { SpecificationKind::Inline(subranges) }
-    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ ranges:subrange() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ ref_to:ref_to_keyword()? _ type_name:array_element_type() {
+    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ ranges:array_subrange() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ element:(
+        ref_to:ref_to_keyword() _ type_name:array_element_type__referenceable() { (Some(ref_to), type_name) }
+        / type_name:array_element_type() { (None, type_name) }
+      ) {
+      let (ref_to, type_name) = element;
       ArraySubranges { ranges, type_name, ref_to }
     }
     // The length delimiter comes from string_length_spec() so that the array
     // element type accepts the same spellings as every other string position
     // -- standard `STRING[n]` brackets and the `STRING(n)` parenthesis
     // extension, the latter gated by rule_token_no_paren_string_length.
+    //
+    //
+    // A subrange spelled in place (`UINT(1..10)`) is a dialect extension
+    // that rule_array_subrange_element_allowed gates (ADR-0040). An integer
+    // type keyword followed by `(` can only start a subrange, so trying it
+    // first changes no other element type's meaning. A reference element
+    // (`REF_TO T`) names its target, so it takes no subrange.
     rule array_element_type() -> ArrayElementType =
+      spec:subrange_specification__inline() { ArrayElementType::Subrange(spec) }
+      / array_element_type__referenceable()
+    rule array_element_type__referenceable() -> ArrayElementType =
       tok:tok(TokenType::String) length:(_ l:string_length_spec() { l })? { ArrayElementType::String(StringSpecification { width: StringType::String, length, keyword_span: tok.span.clone() }) }
       / tok:tok(TokenType::WString) length:(_ l:string_length_spec() { l })? { ArrayElementType::WString(StringSpecification { width: StringType::WString, length, keyword_span: tok.span.clone() }) }
       / tn:non_generic_type_name() { ArrayElementType::Named(tn) }
@@ -1413,11 +1442,13 @@ parser! {
         }
       }).collect()
     }
-    // A reference or pointer type with its optional initial value.
+    // A reference or pointer type with its optional initial value, as a POU's
+    // variable or a global variable declares it.
     rule ref_spec_init() -> InitialValueAssignmentKind = spec:ref_spec() _ initial_value:(tok(TokenType::Assignment) _ v:ref_initial_value() { v })? {
       InitialValueAssignmentKind::Reference(ReferenceInitializer { initial_value, ..spec })
     }
-    // A reference or pointer type with no initial value.
+    // A reference or pointer type with no initial value, as an external
+    // declaration names it.
     rule ref_spec() -> ReferenceInitializer = syntax:ref_to_keyword() _ target:ref_to_target() {
       ReferenceInitializer { target, initial_value: None, syntax }
     }
@@ -1545,7 +1576,9 @@ parser! {
       VarDeclarations::External(VarDeclarations::map(declarations, &qualifier))
     }
     // TODO external_declaration_spec needs structure_type_name and others
-    rule external_declaration_spec() -> InitialValueAssignmentKind = spec:subrange_specification__with_range() {
+    rule external_declaration_spec() -> InitialValueAssignmentKind = spec:ref_spec() {
+      InitialValueAssignmentKind::Reference(spec)
+    } / spec:subrange_specification__with_range() {
       InitialValueAssignmentKind::Subrange(SubrangeInitialValueAssignment::bare(spec))
     } / spec:array_specification() {
       InitialValueAssignmentKind::Array(ArrayInitialValueAssignment {
@@ -1620,7 +1653,7 @@ parser! {
     // The string and structure alternatives come before simple_spec_init: it
     // succeeds on a bare `STRING` or type name without consuming the `:=` or
     // `[n]` that follows, which commits the choice and fails the declaration.
-    rule located_var_spec_init() -> InitialValueAssignmentKind = subrange_spec_init__inline() / arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) } / string_spec__with_expression() / s:single_byte_string_spec() { InitialValueAssignmentKind::String(s) } / s:double_byte_string_spec() { InitialValueAssignmentKind::String(s) } / init:initialized_structure__without_ambiguous() { late_resolved_members(init) } / located_var_spec_init__simple()
+    rule located_var_spec_init() -> InitialValueAssignmentKind = ref_spec_init() / subrange_spec_init__inline() / arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) } / string_spec__with_expression() / s:single_byte_string_spec() { InitialValueAssignmentKind::String(s) } / s:double_byte_string_spec() { InitialValueAssignmentKind::String(s) } / init:initialized_structure__without_ambiguous() { late_resolved_members(init) } / located_var_spec_init__simple()
     // A type name with no value: an elementary type is a keyword, so the
     // declaration is simple; any other name is recorded for the type
     // resolver to classify, or to report as undeclared (ADR-0050), as for
@@ -1757,12 +1790,12 @@ parser! {
       / start:position!() sr:subrange_specification__with_range() end:position!() { FunctionReturnType::Subrange(SubrangeReturnType::new(sr, span_of_tokens(tokens, start, end))) }
       / et:elementary_type_name() { FunctionReturnType::Named(et.into()) }
       / dt:derived_type_name() { FunctionReturnType::Named(dt) }
-    rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() _ tok(TokenType::Colon) _ rt:function_return_type() _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {
+    rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() rt:(_ tok(TokenType::Colon) _ rt:function_return_type() {rt})? _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {
       let var_decls = VarDeclarations::flatten(var_decls);
       let (variables, _) = VarDeclarations::drain_var_decl(var_decls);
       FunctionDeclaration {
         name,
-        return_type: Some(rt),
+        return_type: rt,
         variables,
         body,
         result: Default::default(),

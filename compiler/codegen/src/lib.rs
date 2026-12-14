@@ -84,6 +84,8 @@ mod spec_conformance_container_format;
 #[cfg(test)]
 mod spec_conformance_enum_values;
 #[cfg(test)]
+mod spec_conformance_global_references;
+#[cfg(test)]
 mod spec_conformance_inline_enumeration;
 #[cfg(test)]
 mod spec_conformance_keyword_function_forms;

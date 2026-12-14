@@ -473,18 +473,18 @@ fn return_check(
 ///
 /// Branch offsets are relative to the byte *after* the i16 operand, which
 /// is the end of the instruction.
-/// The operand-stack depth a `METHOD_CALL` callee leaves for its caller:
-/// [`RET_DEPTH`] when the method has a return value, [`RET_VOID_DEPTH`]
-/// when it is void.
+/// The operand-stack depth a `CALL` or `METHOD_CALL` callee leaves for its
+/// caller: [`RET_DEPTH`] when the function or method has a return value,
+/// [`RET_VOID_DEPTH`] when it is void.
 ///
-/// A METHOD_CALL instruction encodes only addressing (`function_id`, the
-/// field and param scratch offsets), so whether the method returns a value
-/// has to come from the body it calls. Decoding the callee linearly is
+/// Neither instruction encodes more than addressing (`function_id` and the
+/// variable offsets), so whether the callee returns a value has to come from
+/// the body it calls. Decoding the callee linearly is
 /// enough: a body that returns a value ends every path in `RET`, and a void
 /// body has no `RET` at all. A callee whose bytes do not decode is left at
 /// [`RET_VOID_DEPTH`] here; verifying that function in its own right is what
 /// reports the malformed body.
-fn method_return_depth(code: &CodeSection, callee: FunctionId) -> u16 {
+fn callee_return_depth(code: &CodeSection, callee: FunctionId) -> u16 {
     let bytecode = code.get_function_bytecode(callee).unwrap_or_default();
     let decodes_to_ret = opcode::decode_body(bytecode)
         .map_while(Result::ok)
@@ -598,8 +598,9 @@ fn effect_of(
                     callee,
                 })?;
             // Arguments are popped into the callee's parameter slots; the
-            // callee's RET leaves exactly one value behind.
-            Effect::new(entry.num_params, RET_DEPTH)
+            // callee's RET leaves one value behind, and a function without a
+            // result, which returns with RET_VOID, none.
+            Effect::new(entry.num_params, callee_return_depth(code, callee))
         }
         METHOD_CALL => {
             let callee = FunctionId::new(cfg::u16_at(operands, 0));
@@ -612,10 +613,10 @@ fn effect_of(
                 })?;
             // Arguments are popped into the method's own parameter slots,
             // exactly as for CALL. The fb_ref underneath them stays where it
-            // is (as with FB_CALL). Unlike a FUNCTION, a METHOD may be void,
-            // and the calling convention carries no flag saying which it is,
-            // so the callee's own returns are the record.
-            Effect::new(entry.num_params, method_return_depth(code, callee))
+            // is (as with FB_CALL). As for CALL, the calling convention
+            // carries no flag saying whether the method is void, so the
+            // callee's own returns are the record.
+            Effect::new(entry.num_params, callee_return_depth(code, callee))
         }
 
         _ => {
@@ -919,8 +920,43 @@ mod tests {
         assert_eq!(verify_stack_balance(&code), Ok(()));
     }
 
+    /// CALL of function 1, whose variables start at slot 0.
+    fn call_bytes() -> [u8; 5] {
+        [opcode::CALL, 0x01, 0x00, 0x00, 0x00]
+    }
+
+    #[test]
+    fn verify_stack_balance_when_call_of_void_function_then_pushes_nothing() {
+        // One argument, then the call of a function without a result, which
+        // leaves nothing to discard.
+        let mut caller = vec![opcode::LOAD_TRUE];
+        caller.extend_from_slice(&call_bytes());
+        caller.push(opcode::RET_VOID);
+
+        // No RET anywhere in the body: the function is void.
+        let function = vec![opcode::RET_VOID];
+
+        assert_eq!(
+            verify_stack_balance(&caller_and_method(caller, function, 2)),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn verify_stack_balance_when_call_of_void_function_result_popped_then_underflow() {
+        let mut caller = vec![opcode::LOAD_TRUE];
+        caller.extend_from_slice(&call_bytes());
+        caller.extend_from_slice(&[opcode::POP, opcode::RET_VOID]);
+        let function = vec![opcode::RET_VOID];
+
+        assert!(matches!(
+            verify_stack_balance(&caller_and_method(caller, function, 2)),
+            Err(StackImbalance::Underflow { .. })
+        ));
+    }
+
     /// Builds a two-function section: function 0 is the caller, function 1
-    /// the method body it invokes.
+    /// the function or method body it invokes.
     fn caller_and_method(caller: Vec<u8>, method: Vec<u8>, caller_max: u16) -> CodeSection {
         let caller_len = caller.len() as u32;
         let method_len = method.len() as u32;

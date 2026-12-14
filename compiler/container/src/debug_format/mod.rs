@@ -15,7 +15,8 @@
 //! - `STRING`/`WSTRING` slots are unused; the content lives in the data region
 //!   at the offset recorded in the debug section's STRING layout sub-table.
 //! - An enumeration's slot holds an ordinal; the value name lives in the
-//!   ENUM_DEF sub-table, keyed by the variable's declared type name.
+//!   ENUM_DEF sub-table, keyed by the variable's declared type name, and the
+//!   codec decodes the slot through that entry.
 //! - Everything else renders from the slot and its IEC type tag. A slot of a
 //!   type with a [`ValueType`] is first decoded to a [`Value`] by the codec
 //!   that `specs/design/vm-variable-access.md` specifies.
@@ -23,8 +24,10 @@
 //! The rendering rules are specified in
 //! `specs/design/variable-value-rendering.md` (`REQ-VR-container-*`).
 
+mod calendar;
 mod datetime;
 mod encode;
+mod enumerated;
 mod string_value;
 mod value;
 
@@ -32,7 +35,7 @@ use std::collections::HashMap;
 use std::format;
 use std::string::{String, ToString};
 
-use crate::debug_section::{iec_type_tag, DebugSection};
+use crate::debug_section::{iec_type_tag, DebugSection, EnumDefEntry};
 use crate::{Container, Slot};
 
 use string_value::read_string_value;
@@ -100,7 +103,7 @@ impl RenderedValue {
 pub struct VariableRenderer {
     vars: HashMap<u16, VarDebugInfo>,
     string_offsets: HashMap<u16, u32>,
-    enum_values: HashMap<(String, i32), String>,
+    enumerations: HashMap<String, EnumDefEntry>,
 }
 
 impl VariableRenderer {
@@ -114,7 +117,7 @@ impl VariableRenderer {
     pub fn from_debug_section(debug: Option<&DebugSection>) -> Self {
         let mut vars = HashMap::new();
         let mut string_offsets = HashMap::new();
-        let mut enum_values = HashMap::new();
+        let mut enumerations = HashMap::new();
 
         if let Some(debug) = debug {
             for entry in &debug.var_names {
@@ -131,16 +134,14 @@ impl VariableRenderer {
                 string_offsets.insert(layout.var_index.raw(), layout.data_offset);
             }
             for entry in &debug.enum_defs {
-                for (value_name, ordinal) in entry.values.iter().zip(&entry.ordinals) {
-                    enum_values.insert((entry.type_name.clone(), *ordinal), value_name.clone());
-                }
+                enumerations.insert(entry.type_name.clone(), entry.clone());
             }
         }
 
         VariableRenderer {
             vars,
             string_offsets,
-            enum_values,
+            enumerations,
         }
     }
 
@@ -205,15 +206,15 @@ impl VariableRenderer {
     }
 
     /// The `NAME (ordinal)` rendering for a slot holding an enumeration value,
-    /// or `None` when the declared type is not a known enumeration or the
-    /// ordinal is out of its range.
+    /// or `None` when the declared type is not a known enumeration or none of
+    /// its members holds the ordinal.
     fn enum_value_name(&self, type_name: &str, raw: u64) -> Option<String> {
-        if type_name.is_empty() {
+        let slot = Slot::from_u64(raw);
+        let Ok(Value::Enumerated(value_name)) = self.enumerations.get(type_name)?.decode_slot(slot)
+        else {
             return None;
-        }
-        let ordinal = raw as i32;
-        let value_name = self.enum_values.get(&(type_name.to_string(), ordinal))?;
-        Some(format!("{value_name} ({ordinal})"))
+        };
+        Some(format!("{value_name} ({})", slot.as_i32()))
     }
 }
 
@@ -246,30 +247,53 @@ fn render_aggregate(type_name: &str) -> RenderedValue {
 /// do not is how `STRING` came to print as `0`.
 ///
 /// A slot of a type that has a [`ValueType`] is decoded by the codec and the
-/// [`Value`] formatted, so the text shown is always the decoded value.
+/// [`Value`] formatted, so the text shown is always the decoded value. An
+/// unknown tag falls back to a signed 32-bit decimal so display never panics.
 fn format_slot_value(raw: u64, tag: u8) -> String {
-    let decoded = ValueType::from_slot_tag(tag)
-        .and_then(|value_type| Some((value_type, value_type.decode_slot(Slot::from_u64(raw))?)));
-    match decoded {
-        Some((_, Value::Bool(true))) => "TRUE".into(),
-        Some((_, Value::Bool(false))) => "FALSE".into(),
-        Some((_, Value::Int(value))) => format!("{value}"),
-        Some((ValueType::Byte, Value::Bits(bits))) => format!("16#{bits:02X}"),
-        Some((ValueType::Word, Value::Bits(bits))) => format!("16#{bits:04X}"),
-        Some((ValueType::Dword, Value::Bits(bits))) => format!("16#{bits:08X}"),
-        Some((_, Value::Bits(bits))) => format!("16#{bits:016X}"),
+    let Some(value_type) = ValueType::from_slot_tag(tag) else {
+        return format!("{}", raw as i32);
+    };
+    match value_type.decode_slot(Slot::from_u64(raw)) {
+        Ok(value) => format_value(value_type, value, raw),
+        // Only an LDATE or LDT after 9999-12-31 fails to decode from a slot
+        // its tag names; it shows the count of seconds the slot holds
+        // (REQ-VR-container-022).
+        Err(_) => format!("{raw}"),
+    }
+}
+
+/// Formats `value`, decoded from the slot `raw` of a variable of
+/// `value_type`.
+fn format_value(value_type: ValueType, value: Value, raw: u64) -> String {
+    match (value_type, value) {
+        (_, Value::Bool(true)) => "TRUE".into(),
+        (_, Value::Bool(false)) => "FALSE".into(),
+        (_, Value::Int(value)) => format!("{value}"),
+        (ValueType::Byte, Value::Bits(bits)) => format!("16#{bits:02X}"),
+        (ValueType::Word, Value::Bits(bits)) => format!("16#{bits:04X}"),
+        (ValueType::Dword, Value::Bits(bits)) => format!("16#{bits:08X}"),
+        (_, Value::Bits(bits)) => format!("16#{bits:016X}"),
         // A REAL is widened exactly, so narrowing it back gives the shortest
         // text that reads back as the same REAL.
-        Some((ValueType::Real, Value::Real(value))) => format!("{}", value as f32),
-        Some((_, Value::Real(value))) => format!("{value}"),
-        Some((ValueType::Time, Value::Duration(nanos))) => {
+        (ValueType::Real, Value::Real(value)) => format!("{}", value as f32),
+        (_, Value::Real(value)) => format!("{value}"),
+        (ValueType::Time, Value::Duration(nanos)) => {
             datetime::format_duration("T", whole_milliseconds(nanos))
         }
-        Some((_, Value::Duration(nanos))) => {
+        (_, Value::Duration(nanos)) => {
             datetime::format_duration("LTIME", whole_milliseconds(nanos))
         }
-        // No slot decodes to a string.
-        Some((_, Value::String(_))) | None => format_undecoded_slot(raw, tag),
+        (ValueType::Date, Value::Date(date)) => datetime::format_date("D", date),
+        (_, Value::Date(date)) => datetime::format_date("LDATE", date),
+        (ValueType::TimeOfDay, Value::TimeOfDay(time)) => datetime::format_time_of_day("TOD", time),
+        (_, Value::TimeOfDay(time)) => datetime::format_time_of_day("LTOD", time),
+        (ValueType::DateAndTime, Value::DateAndTime(stamp)) => {
+            datetime::format_date_and_time("DT", stamp)
+        }
+        (_, Value::DateAndTime(stamp)) => datetime::format_date_and_time("LDT", stamp),
+        // No slot decodes to a string or to an enumeration's member, whose
+        // names `VariableRenderer::render` looks up before reaching here.
+        (_, Value::String(_) | Value::Enumerated(_)) => format!("{}", raw as i32),
     }
 }
 
@@ -277,23 +301,6 @@ fn format_slot_value(raw: u64, tag: u8) -> String {
 /// a duration decoded from a slot, which holds milliseconds.
 fn whole_milliseconds(nanos: i128) -> i64 {
     (nanos / NANOS_PER_MILLISECOND) as i64
-}
-
-/// Formats a slot whose type has no [`ValueType`]: the calendar types, and any
-/// other tag. An unknown tag falls back to a signed 32-bit decimal so display
-/// never panics.
-fn format_undecoded_slot(raw: u64, tag: u8) -> String {
-    match tag {
-        iec_type_tag::DATE => datetime::format_date("D", raw as u32 as u64),
-        iec_type_tag::LDATE => datetime::format_date("LDATE", raw),
-        iec_type_tag::TIME_OF_DAY => datetime::format_time_of_day("TOD", raw as u32 as u64),
-        iec_type_tag::LTOD => datetime::format_time_of_day("LTOD", raw),
-        iec_type_tag::DATE_AND_TIME => datetime::format_date_and_time("DT", raw as u32 as u64),
-        iec_type_tag::LDT => datetime::format_date_and_time("LDT", raw),
-        // STRING and WSTRING never reach here — `VariableRenderer::render`
-        // routes them to the data region, whose content their slot lacks.
-        _ => format!("{}", raw as i32),
-    }
 }
 
 #[cfg(test)]
@@ -472,6 +479,19 @@ mod tests {
         assert_eq!(tagged(iec_type_tag::LTOD, 86_399_999), "LTOD#23:59:59.999");
     }
 
+    #[test]
+    fn render_when_time_of_day_past_midnight_then_wraps_within_the_day() {
+        assert_eq!(
+            tagged(iec_type_tag::TIME_OF_DAY, 86_401_000),
+            "TOD#00:00:01"
+        );
+    }
+
+    #[test]
+    fn render_when_date_holds_part_of_a_day_then_that_day() {
+        assert_eq!(tagged(iec_type_tag::DATE, 86_399), "D#1970-01-01");
+    }
+
     /// REQ-VR-container-019: dates and times render as both.
     #[spec_test(REQ_VR_container_019)]
     fn render_when_date_and_time_then_calendar_date_and_clock_time() {
@@ -483,6 +503,18 @@ mod tests {
             tagged(iec_type_tag::LDT, 1_705_329_000),
             "LDT#2024-01-15-14:30:00"
         );
+    }
+
+    /// REQ-VR-container-022: an LDATE or LDT after 9999-12-31 shows the count
+    /// of seconds its slot holds.
+    #[spec_test(REQ_VR_container_022)]
+    fn render_when_long_calendar_value_after_9999_then_count_of_seconds() {
+        let last_day = 253_402_214_400;
+        assert_eq!(tagged(iec_type_tag::LDATE, last_day), "LDATE#9999-12-31");
+        let next_day = last_day + 86_400;
+        assert_eq!(tagged(iec_type_tag::LDATE, next_day), "253402300800");
+        assert_eq!(tagged(iec_type_tag::LDT, next_day), "253402300800");
+        assert_eq!(tagged(iec_type_tag::LDT, u64::MAX), "18446744073709551615");
     }
 
     /// REQ-VR-container-020: an unknown tag falls back to a signed decimal.
@@ -657,6 +689,21 @@ mod tests {
     fn render_when_enumeration_ordinal_out_of_range_then_tag_rendering() {
         let renderer = enum_renderer(iec_type_tag::DINT);
         assert_eq!(renderer.render(0, 9, &[]).text, "9");
+    }
+
+    /// REQ-VR-container-052: of two members that hold the ordinal, the one
+    /// declared first names it.
+    #[spec_test(REQ_VR_container_052)]
+    fn render_when_two_members_hold_ordinal_then_first_declared() {
+        let renderer = enum_renderer_of(
+            iec_type_tag::DINT,
+            EnumDefEntry {
+                type_name: "E".into(),
+                values: vec!["A".into(), "B".into(), "C".into()],
+                ordinals: vec![1, 1, 5],
+            },
+        );
+        assert_eq!(renderer.render(0, 1, &[]).text, "A (1)");
     }
 
     #[test]

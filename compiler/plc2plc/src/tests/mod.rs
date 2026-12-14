@@ -6,8 +6,10 @@
 mod common;
 
 mod adr;
+mod array_bound_expressions;
 mod array_of_array_initializers;
 mod array_of_structure_initializers;
+mod array_subrange_element;
 mod array_type_initializers;
 mod case;
 mod conditional_return;
@@ -26,6 +28,8 @@ mod exit_return;
 mod expression_types;
 mod fb_inheritance;
 mod function_call_statement;
+mod function_without_return_type;
+mod global_references;
 mod global_variable_list;
 mod inline_subrange;
 mod interfaces;

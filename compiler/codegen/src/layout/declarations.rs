@@ -54,6 +54,7 @@ use ironplc_ir::lowered::{Declaration, Program};
 use ironplc_ir::lowered::{Nullability, PouId, Section, TypeId, TypeKind, TypeTable, VarId};
 use ironplc_ir::{Diagnostic, Label};
 
+use super::bodies::FunctionReturn;
 use super::calls::{Blocks, Calling};
 use super::debug_vars::DebugVars;
 use super::descriptors::Descriptors;
@@ -292,37 +293,51 @@ impl Layout {
                 layout.insert(scope, name.stored, next, held_type(lowering, var));
                 next = layout.counter.after(next);
             }
-            let result = frame.result?;
-            let name = named(lowering, result)?;
-            let result_index = next;
-            layout.debug.result(
-                types,
-                next,
-                function_id,
-                &name.name,
-                held(lowering, result)?,
-            );
-            layout.insert(scope, name.stored, next, held_type(lowering, result));
-            next = layout.counter.after(next);
-            let ty = held(lowering, result)?;
-            let return_string = layout.insert_string(&mut storage, scope, name.stored, ty)?;
+            // A function declared without a return type has no result, and
+            // so no slot for one (REQ-LOW-codegen-226).
+            let mut return_slot = None;
+            let mut return_string = None;
             let mut return_struct_desc_index = None;
-            if matches!(types.kind(ty), Some(TypeKind::Structure { .. })) {
-                let data_offset = storage.region.structure(ty)?;
-                let slots = storage.descriptors.structure(ty)?;
-                return_struct_desc_index = Some(slots.desc_index);
-                // A structure result takes its scratch slot after it, as a
-                // global's or the program's variable does, and the
-                // function's run counts it. The result is a result
-                // parameter, which refers to the caller's structure.
-                let scratch_index = needs_scratch(types, ty).then_some(next);
-                if scratch_index.is_some() {
-                    layout.counter.slot(usize::from(next.raw()));
-                    next = layout.counter.after(next);
+            if let Some(result) = frame.result {
+                let name = named(lowering, result)?;
+                let result_index = next;
+                layout.debug.result(
+                    types,
+                    next,
+                    function_id,
+                    &name.name,
+                    held(lowering, result)?,
+                );
+                layout.insert(scope, name.stored, next, held_type(lowering, result));
+                next = layout.counter.after(next);
+                let ty = held(lowering, result)?;
+                return_string = layout.insert_string(&mut storage, scope, name.stored, ty)?;
+                if matches!(types.kind(ty), Some(TypeKind::Structure { .. })) {
+                    let data_offset = storage.region.structure(ty)?;
+                    let slots = storage.descriptors.structure(ty)?;
+                    return_struct_desc_index = Some(slots.desc_index);
+                    // A structure result takes its scratch slot after it, as
+                    // a global's or the program's variable does, and the
+                    // function's run counts it. The result is a result
+                    // parameter, which refers to the caller's structure.
+                    let scratch_index = needs_scratch(types, ty).then_some(next);
+                    if scratch_index.is_some() {
+                        layout.counter.slot(usize::from(next.raw()));
+                        next = layout.counter.after(next);
+                    }
+                    let entry = entries::structure(
+                        ty,
+                        result_index,
+                        Some(data_offset),
+                        scratch_index,
+                        slots,
+                    );
+                    layout.struct_vars.insert(scope, name.stored, entry);
                 }
-                let entry =
-                    entries::structure(ty, result_index, Some(data_offset), scratch_index, slots);
-                layout.struct_vars.insert(scope, name.stored, entry);
+                return_slot = Some(FunctionReturn {
+                    var_index: result_index,
+                    op_type: loaded_at(held_type(lowering, result)),
+                });
             }
             next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
             next = layout.insert_region_scratch(scope, region_fields, next);
@@ -337,6 +352,7 @@ impl Layout {
                     char_width: string.char_width,
                 }),
                 return_struct_desc_index,
+                has_return_value: return_slot.is_some(),
                 outputs: calling.outputs,
                 string_outputs: calling.string_outputs,
             };
@@ -345,8 +361,7 @@ impl Layout {
                 scope,
                 num_locals: next.raw() - var_offset.raw(),
                 num_params: info.num_params,
-                return_var_index: result_index,
-                return_op_type: loaded_at(held_type(lowering, result)),
+                result: return_slot,
                 return_string_info: info.return_string_info.clone(),
             });
             layout.user_functions.insert(function, info);
