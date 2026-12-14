@@ -27,7 +27,10 @@ use core::fmt::Write as FmtWrite;
 use ironplc_container::opcode;
 use ironplc_container::Slot;
 
+mod advance;
 mod write_string;
+
+pub use advance::{AdvanceError, AdvanceOutcome};
 
 /// Context for a fault that occurred during task execution.
 #[derive(Debug)]
@@ -271,6 +274,7 @@ impl<'a> VmReady<'a> {
             shared_globals_size,
             scan_count: 0,
             uptime: Duration::ZERO,
+            time_us: 0,
             stop_requested: false,
             phase: Phase::Ready,
             debug_frame_count: 0,
@@ -302,6 +306,7 @@ impl<'a> VmReady<'a> {
             shared_globals_size,
             scan_count: initial_scan_count,
             uptime: Duration::ZERO,
+            time_us: 0,
             stop_requested: false,
             phase: Phase::Ready,
             debug_frame_count: 0,
@@ -387,6 +392,9 @@ pub struct VmRunning<'a> {
     /// globals, so an observer (the debugger) can read the time even for a
     /// program compiled without them.
     uptime: Duration,
+    /// The time the host has advanced the VM to, in microseconds (see
+    /// [`time_us`](VmRunning::time_us)). Only the host moves it.
+    time_us: u64,
     stop_requested: bool,
     /// Debug driver phase. `Ready` for the non-debug path.
     phase: Phase,
@@ -416,6 +424,8 @@ impl<'a> VmRunning<'a> {
         uptime_us: u64,
         clock: &mut C,
     ) -> Result<(), FaultContext> {
+        self.time_us = self.time_us.max(uptime_us);
+
         // Build a scheduler temporarily borrowing task_states.
         // We need to collect ready task indices into ready_buf, then drop the scheduler
         // before iterating, so we can mutably borrow task_states during record_execution.
@@ -542,6 +552,8 @@ impl<'a> VmRunning<'a> {
         H: DebugHook,
         H::Pause: Into<PauseReason>,
     {
+        self.time_us = self.time_us.max(uptime_us);
+
         // No program instance → nothing to debug; the scan is a no-op.
         if self.program_instances.is_empty() {
             self.phase = Phase::CompletedScan;
@@ -780,6 +792,18 @@ impl<'a> VmRunning<'a> {
     /// one the paused code is executing against.
     pub fn uptime(&self) -> Duration {
         self.uptime
+    }
+
+    /// Returns the time the host has advanced the VM to, in microseconds.
+    ///
+    /// It starts at 0. [`advance_to`](Self::advance_to) moves it to the time
+    /// it is given, and [`run_round`](Self::run_round) and
+    /// [`run_round_debug`](Self::run_round_debug) move it forward to the
+    /// uptime they are given. Unlike [`uptime`](Self::uptime), which is the
+    /// time of the most recently started scan, it can be later than any scan
+    /// that has run. See `specs/design/vm-advance-to.md`.
+    pub fn time_us(&self) -> u64 {
+        self.time_us
     }
 
     /// Returns the earliest `next_due_us` across all enabled cyclic tasks,

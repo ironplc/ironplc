@@ -136,5 +136,7 @@ fn main() {
         // Value-level variable access (`REQ-VA-vm-*`): storing a string from
         // outside the program.
         "vm-variable-access.md",
+        // Advancing to a host-given time (`REQ-AT-vm-*`).
+        "vm-advance-to.md",
     ]);
 }
