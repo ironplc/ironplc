@@ -82,7 +82,7 @@ fn diagnostic_codes(src: &str, options: &CompilerOptions) -> Vec<String> {
 #[case::product("0..N * 2", (0, 8))]
 #[case::mixed("0..2 * M - 1", (0, 5))]
 #[case::negative_lower("-N..N + 1", (-4, 5))]
-#[case::division_and_mod("N / 2..N MOD 3 + 10", (2, 11))]
+#[case::sum("N + 1..N + M + 10", (5, 17))]
 #[case::nested_parentheses("1..((N + M) * 2)", (1, 14))]
 fn apply_when_bound_is_constant_expression_then_resolves_to_value(
     #[case] bounds: &str,
@@ -125,8 +125,11 @@ fn apply_when_local_constant_of_other_pou_then_undefined_constant() {
 #[case::function_call("0..SQRT(16)", Problem::ArrayBoundNotConstantExpression)]
 #[case::real_literal("0..2.5 * N", Problem::ArrayBoundNotConstantExpression)]
 #[case::qualified_name("1..GVL_P.M", Problem::ArrayBoundNotConstantExpression)]
-#[case::division_by_zero("0..N / 0", Problem::ConstantExpressionDivisionByZero)]
-#[case::negative_power("0..N ** -1", Problem::ArrayBoundNotConstantExpression)]
+#[case::division("0..N / 2", Problem::ArrayBoundNotConstantExpression)]
+#[case::division_by_zero("0..N / 0", Problem::ArrayBoundNotConstantExpression)]
+#[case::modulo("0..N MOD 3", Problem::ArrayBoundNotConstantExpression)]
+#[case::power("0..N ** 2", Problem::ArrayBoundNotConstantExpression)]
+#[case::operator_in_parentheses("0..(N / 2) + 1", Problem::ArrayBoundNotConstantExpression)]
 fn apply_when_bound_does_not_reduce_then_error(#[case] bounds: &str, #[case] expected: Problem) {
     let src = format!(
         "

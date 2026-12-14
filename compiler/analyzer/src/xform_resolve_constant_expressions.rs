@@ -180,7 +180,10 @@ impl ConstantResolver {
     ///
     /// The operands are integer literals and the integer constants this pass
     /// collected (with the same POU scoping as a bound that is a bare name);
-    /// the operators are `+`, `-`, `*`, `/`, `MOD`, `**` and unary minus.
+    /// the operators are `+`, `-`, `*` and unary minus, with parentheses.
+    /// Those are the operators TwinCAT (XAE 4024.66) has been confirmed to
+    /// accept in a bound; `/`, `MOD` and `**` have not been, so they are
+    /// rejected rather than accepted on IronPLC's own authority (ADR-0036).
     /// Anything else does not reduce to a constant.
     fn evaluate_bound(&self, expr: &Expr) -> Result<i128, Diagnostic> {
         match &expr.kind {
@@ -196,15 +199,21 @@ impl ConstantResolver {
                     .checked_neg()
                     .ok_or_else(|| fold_error_to_diagnostic(FoldError::Overflow, expr.span()))
             }
-            ExprKind::BinaryOp(binary) => {
-                let left = self.evaluate_bound(&binary.left)?;
-                let right = self.evaluate_bound(&binary.right)?;
-                if binary.op == Operator::Pow && right < 0 {
-                    return Err(not_constant_bound(expr));
+            ExprKind::BinaryOp(binary) => match binary.op {
+                Operator::Add | Operator::Sub | Operator::Mul => {
+                    let left = self.evaluate_bound(&binary.left)?;
+                    let right = self.evaluate_bound(&binary.right)?;
+                    fold_integer_binary(&binary.op, left, right)
+                        .map_err(|e| fold_error_to_diagnostic(e, expr.span()))
                 }
-                fold_integer_binary(&binary.op, left, right)
-                    .map_err(|e| fold_error_to_diagnostic(e, expr.span()))
-            }
+                Operator::Div | Operator::Mod | Operator::Pow => Err(Diagnostic::problem(
+                    Problem::ArrayBoundNotConstantExpression,
+                    Label::span(
+                        expr.span(),
+                        format!("Operator {} is not accepted in an array bound", binary.op),
+                    ),
+                )),
+            },
             _ => Err(not_constant_bound(expr)),
         }
     }

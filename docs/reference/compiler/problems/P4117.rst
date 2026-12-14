@@ -5,10 +5,11 @@ P4117
 .. problem-summary:: P4117
 
 This error occurs when an array bound written as an expression (enabled by
-``--allow-constant-type-params``) does not reduce to an integer constant.
-A bound expression may use integer literals, integer constants, the
-operators ``+``, ``-``, ``*``, ``/``, ``MOD`` and ``**``, unary minus and
-parentheses.
+``--allow-constant-type-params``) is not an integer constant expression
+that a bound accepts. A bound expression may use integer literals, integer
+constants, the operators ``+``, ``-`` and ``*``, unary minus and
+parentheses. Division (``/``), ``MOD`` and ``**`` are not accepted in a
+bound, nor are function calls or real values.
 
 Example
 -------
