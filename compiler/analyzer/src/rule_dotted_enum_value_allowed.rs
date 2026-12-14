@@ -118,6 +118,32 @@ END_PROGRAM";
         opts_flag()
     );
 
+    // In an expression and a structure initializer the parser reads a
+    // variable, which the analyzer decides is the enumerated value.
+    const IN_EXPRESSIONS: &str = "
+TYPE E_Blink : (off, slow, fast); END_TYPE
+TYPE S : STRUCT b : E_Blink; END_STRUCT; END_TYPE
+
+PROGRAM main
+VAR
+    s : E_Blink;
+    r : S := (b := E_Blink.fast);
+END_VAR
+    s := E_Blink.slow;
+END_PROGRAM";
+
+    rule_err!(
+        apply_when_dotted_enum_value_in_expressions_and_flag_disabled_then_error,
+        IN_EXPRESSIONS,
+        [Problem::DottedEnumValueNotAllowed; 2]
+    );
+
+    rule_ok!(
+        apply_when_dotted_enum_value_in_expressions_and_flag_enabled_then_ok,
+        IN_EXPRESSIONS,
+        opts_flag()
+    );
+
     rule_ok!(
         apply_when_enum_value_uses_hash_then_never_flagged,
         "

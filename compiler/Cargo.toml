@@ -21,6 +21,7 @@ members = [
     "test",
     "vm",
     "vm-cli",
+    "vm-variables",
     "playground",
     "spec_test_macro"
 ]

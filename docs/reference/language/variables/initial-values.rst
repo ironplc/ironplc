@@ -74,6 +74,29 @@ the same way.
        threshold := threshold - 1;
    END_PROGRAM
 
+A constant may itself be initialized by an expression, and another
+initializer may then name it. The constants of a declaration block are
+worked out in the order they are declared, so such a constant must be
+declared after the constants its expression names (a constant with a plain
+literal value may appear anywhere in the block). Two constants that name
+each other are reported as
+:doc:`P4038 </reference/compiler/problems/P4038>`.
+
+.. playground::
+   :allows: constant-initializer-expressions
+
+   PROGRAM main
+       VAR CONSTANT
+           DEG_TO_RAD : LREAL := 3.14159/180.0;
+           ARCSEC_TO_RAD : LREAL := DEG_TO_RAD/3600.0;
+       END_VAR
+       VAR
+           angle : LREAL := ARCSEC_TO_RAD;
+       END_VAR
+
+       angle := angle * 2.0;
+   END_PROGRAM
+
 The constant's declared type must be compatible with the variable's type by
 the same rule as an assignment: an ``INT`` constant may initialize a
 ``DINT`` variable, but a ``UDINT`` constant initializing an ``INT``

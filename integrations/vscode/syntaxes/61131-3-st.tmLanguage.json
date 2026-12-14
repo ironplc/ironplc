@@ -149,7 +149,7 @@
         },
         {
           "name": "keyword.declaration.variable.st",
-          "match": "(?i)\\b(?:VAR|VAR_INPUT|VAR_OUTPUT|VAR_IN_OUT|VAR_TEMP|VAR_EXTERNAL|VAR_ACCESS|VAR_CONFIG|VAR_GLOBAL|END_VAR)\\b"
+          "match": "(?i)\\b(?:VAR|VAR_INPUT|VAR_OUTPUT|VAR_IN_OUT|VAR_TEMP|VAR_INST|VAR_EXTERNAL|VAR_ACCESS|VAR_CONFIG|VAR_GLOBAL|END_VAR)\\b"
         },
         {
           "name": "keyword.declaration.configuration.st",

@@ -74,6 +74,7 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             ExprKind::InPlaceCall(call) => write_in_place(f, call, &ty.to_string()),
+            ExprKind::Store { place, value } => write!(f, "(store {ty} {place} {value})"),
         }
     }
 }

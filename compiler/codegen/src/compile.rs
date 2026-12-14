@@ -42,7 +42,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ironplc_container::debug_section::{FuncNameEntry, StringLayoutEntry, VarNameEntry};
+use ironplc_container::debug_section::FuncNameEntry;
 use ironplc_container::{
     CharWidth, Container, ContainerBuilder, FbTypeId, FunctionId, UserFbDescriptor, VarIndex,
 };
@@ -56,12 +56,10 @@ use ironplc_ir::{Diagnostic, Label};
 
 use crate::access::{Named, Stored};
 use crate::emit::Emitter;
-use crate::held_instances::{HeldField, HeldInstance};
+use crate::held_instances::{HeldField, HeldInstance, HeldSlot, RegionField};
 use crate::layout::names::{ScopeId, Scoped};
 
-use super::compile_fn::{compile_user_function, compile_user_function_block};
-use super::compile_method::compile_user_method;
-use super::layout::BlockLayout;
+use super::compile_fn::compile_user_function;
 
 /// The native operation width used for arithmetic and comparisons.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -378,25 +376,8 @@ fn compile_program(
     for layout in bodies.functions {
         compiled_functions.push(compile_user_function(layout, &mut ctx)?);
     }
-    let mut compiled_fb_bodies: Vec<CompiledFunction> = Vec::new();
-    let mut compiled_methods: Vec<CompiledFunction> = Vec::new();
-    for layout in bodies.blocks {
-        let BlockLayout {
-            function_id,
-            scope,
-            num_locals,
-            methods,
-        } = layout;
-        compiled_fb_bodies.push(compile_user_function_block(
-            function_id,
-            scope,
-            num_locals,
-            &mut ctx,
-        )?);
-        for layout in methods {
-            compiled_methods.push(compile_user_method(layout, &mut ctx)?);
-        }
-    }
+    let (compiled_fb_bodies, compiled_methods) =
+        crate::body_order::compile_blocks(program, bodies.blocks, &mut ctx)?;
 
     let total_variables = bodies.slots;
 
@@ -606,16 +587,6 @@ fn compile_program(
             name: compiled.name.clone(),
         });
     }
-    for entry in ctx.debug_var_names {
-        builder = builder.add_var_name(entry);
-    }
-    for entry in ctx.debug_string_layouts {
-        builder = builder.add_string_layout(entry);
-    }
-    // By type name, for the same reason as the user FB type descriptors.
-    for entry in std::mem::take(&mut ctx.debug_enum_defs) {
-        builder = builder.add_enum_def(entry);
-    }
 
     // Add constants to the pool.
     //
@@ -708,6 +679,9 @@ pub(crate) struct UserFunctionInfo {
     /// whole variable (`s := f()`) needs it to emit `COPY_REGION`, whose
     /// source size comes from the descriptor rather than an operand.
     pub(crate) return_struct_desc_index: Option<u16>,
+    /// Whether the function returns a value: `false` for a function
+    /// declared without a return type, whose `CALL` leaves nothing.
+    pub(crate) has_return_value: bool,
     /// The slot of each `VAR_OUTPUT`, by its lowered variable, which a call
     /// reads its outputs from after the function returns.
     pub(crate) outputs: HashMap<VarId, VarIndex>,
@@ -736,8 +710,9 @@ pub(crate) struct FbInstanceInfo {
     /// keeps: the operation type a value stored in the field or read from
     /// it is compiled at, and the width a store narrows it to.
     pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
-    /// The instances its fields hold, and theirs, whose offsets the setup
-    /// block stores in the fields that hold them (`held_instances.rs`).
+    /// The instances, structures and arrays its fields hold, and theirs,
+    /// whose offsets the setup block stores in the fields that hold them
+    /// (`held_instances.rs`).
     pub(crate) held: Vec<HeldInstance>,
 }
 
@@ -768,6 +743,9 @@ pub(crate) struct UserFbTypeInfo {
     pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
     /// The fields that hold an instance of a block (`held_instances.rs`).
     pub(crate) held_fields: Vec<HeldField>,
+    /// The fields that hold a structure or an array in a run of the data
+    /// region of their own (`held_instances.rs`).
+    pub(crate) region_fields: Vec<RegionField>,
     /// What a call of each of the block's methods needs, by the method's
     /// lowered POU (OOP extension, ADR-0041 Phase 1).
     pub(crate) methods: HashMap<PouId, UserMethodInfo>,
@@ -821,6 +799,9 @@ pub(crate) struct CompileContext<'p> {
     pub(crate) string_vars: Scoped<StringVarInfo>,
     /// The layout of each FB instance variable.
     pub(crate) fb_instances: Scoped<FbInstanceInfo>,
+    /// The copy slot of each field of a user-defined function block that
+    /// holds an instance (`held_instances.rs`).
+    pub(crate) held_slots: Scoped<HeldSlot>,
     /// The layout of each array variable.
     pub(crate) array_vars: Scoped<crate::compile_array::ArrayVarInfo>,
     /// The layout of each structure variable.
@@ -841,12 +822,6 @@ pub(crate) struct CompileContext<'p> {
     /// True when any WSTRING (wide) string is declared. Temp buffers are then
     /// sized in wide bytes so an intermediate wide value fits (ADR-0035).
     pub(crate) has_wide_string: bool,
-    /// Debug info: variable name entries collected during assign_variables.
-    pub(crate) debug_var_names: Vec<VarNameEntry>,
-    /// Debug info: STRING variable data-region layouts collected during assign_variables.
-    pub(crate) debug_string_layouts: Vec<StringLayoutEntry>,
-    /// Debug info: the ENUM_DEF entries of the lowered program.
-    pub(crate) debug_enum_defs: Vec<ironplc_container::debug_section::EnumDefEntry>,
     /// Debug info: registry mapping each referenced source `FileId` to its
     /// `SourceFileId` (debug section SOURCE_FILE_TABLE index) plus cached
     /// source bytes for (line, column) conversion in `record_position`.
@@ -867,6 +842,10 @@ pub(crate) struct CompileContext<'p> {
     /// early `RETURN` statement should produce the return value before the
     /// `RET` opcode. `None` for programs and FBs (RETURN emits `RET_VOID`).
     pub(crate) current_function_return: Option<CurrentFunctionReturn>,
+    /// The copy of an inherited method whose body is being compiled, which
+    /// keeps what the body names where its relocation says; `None` for any
+    /// other body (REQ-LOW-codegen-222).
+    pub(crate) copy: Option<crate::layout::MethodCopy>,
     /// Function whose body is currently being emitted; `None` outside any
     /// body. Set by the body-compilation entry points (SCAN, user
     /// functions, user-FB bodies) so [`record_call_edge`] knows who the
@@ -891,6 +870,12 @@ pub(crate) struct CompileContext<'p> {
     /// [`in_out_ref_slot`]: CompileContext::in_out_ref_slot
     /// [`var_index`]: CompileContext::var_index
     pub(crate) in_out_params: Scoped<()>,
+    /// The slot of each scope that a copy into the structure or array a
+    /// field of a function block instance holds takes the field's data
+    /// offset in, since `COPY_REGION` names its destination by a slot. The
+    /// layout gives every scope one when a reachable block has such a field
+    /// (`held_instances.rs`), and none otherwise.
+    pub(crate) region_scratch: HashMap<ScopeId, VarIndex>,
 }
 
 /// Describes how a `RETURN` statement should yield the function's value.
@@ -916,24 +901,24 @@ impl<'p> CompileContext<'p> {
             constants: Vec::new(),
             string_vars: Scoped::default(),
             fb_instances: Scoped::default(),
+            held_slots: Scoped::default(),
             array_vars: Scoped::default(),
             struct_vars: Scoped::default(),
             struct_array_vars: Scoped::default(),
             string_refs: Scoped::default(),
             region_refs: Scoped::default(),
             in_out_params: Scoped::default(),
+            region_scratch: HashMap::new(),
             data_region_offset: 0,
             max_string_capacity: 0,
             has_wide_string: false,
-            debug_var_names: Vec::new(),
-            debug_string_layouts: Vec::new(),
-            debug_enum_defs: Vec::new(),
             debug_source_files: crate::source_lookup::SourceFileRegistry::new(),
             user_functions: HashMap::new(),
             function_stack_depths: HashMap::new(),
             user_fb_types: HashMap::new(),
             standard_blocks: HashMap::new(),
             current_function_return: None,
+            copy: None,
             current_function_id: None,
             call_graph: HashMap::new(),
         }
@@ -986,6 +971,13 @@ impl<'p> CompileContext<'p> {
         })
     }
 
+    /// The slot of the scope being compiled that a copy into the structure or
+    /// array a field of a function block instance holds takes the field's
+    /// data offset in, when the layout gives it one.
+    pub(crate) fn region_scratch(&self) -> Option<VarIndex> {
+        self.region_scratch.get(&self.scope).copied()
+    }
+
     /// Returns the slot holding the reference when `name` is a `VAR_IN_OUT`
     /// parameter of the function being compiled, or `None` for any other
     /// variable.
@@ -998,7 +990,13 @@ impl<'p> CompileContext<'p> {
 
     /// The slot of the variable `name`.
     fn slot(&self, name: &Named) -> Option<VarIndex> {
-        self.variables.get(&name.stored).copied()
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.slots.get(&name.stored));
+        relocated
+            .or_else(|| self.variables.get(&name.stored))
+            .copied()
     }
 
     /// Whether `name` has a slot in the variable table, a `VAR_IN_OUT`'s
@@ -1019,7 +1017,11 @@ impl<'p> CompileContext<'p> {
 
     /// Where the string variable `name` is held; `None` when it is no string.
     pub(crate) fn string_var(&self, name: &Named) -> Option<&StringVarInfo> {
-        self.string_vars.get(&name.stored)
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.strings.get(&name.stored));
+        relocated.or_else(|| self.string_vars.get(&name.stored))
     }
 
     /// How the strings the reference variable `name` refers to are reached

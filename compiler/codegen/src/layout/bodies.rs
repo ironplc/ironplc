@@ -2,10 +2,14 @@
 //! which their bodies are compiled against: the layout built from the
 //! lowered declarations gives one for each body ([`super::declarations`]).
 
+use std::collections::HashMap;
+
 use ironplc_container::{FunctionId, VarIndex};
+use ironplc_ir::lowered::PouId;
 
 use super::names::ScopeId;
-use crate::compile::{OpType, StringReturnInfo};
+use crate::access::Stored;
+use crate::compile::{OpType, StringReturnInfo, StringVarInfo};
 
 /// Where a user function's variables are, which its body is compiled
 /// against.
@@ -19,14 +23,21 @@ pub(crate) struct FunctionLayout {
     pub(crate) num_locals: u16,
     /// How many of them, at its start, hold the function's parameters.
     pub(crate) num_params: u16,
+    /// The function's result, or `None` for a function declared without a
+    /// return type, which has none.
+    pub(crate) result: Option<FunctionReturn>,
+    /// Where in the data region the result is, when it is a string.
+    pub(crate) return_string_info: Option<StringReturnInfo>,
+}
+
+/// Where a function's result is, and how it is loaded.
+pub(crate) struct FunctionReturn {
     /// The slot of the function's result.
-    pub(crate) return_var_index: VarIndex,
+    pub(crate) var_index: VarIndex,
     /// The type the result is loaded at: the declared return type, a
     /// subrange at its base type. A string or structure result lives in the
     /// data region, and its slot holds a data offset at the default type.
-    pub(crate) return_op_type: OpType,
-    /// Where in the data region the result is, when it is a string.
-    pub(crate) return_string_info: Option<StringReturnInfo>,
+    pub(crate) op_type: OpType,
 }
 
 /// Where a user function block's copy slots, its `VAR_TEMP` and its
@@ -65,4 +76,36 @@ pub(crate) struct MethodLayout {
     pub(crate) return_op_type: OpType,
     /// Whether the method declares a return type.
     pub(crate) has_return_value: bool,
+    /// For a copy of a method a function block inherits, the block it runs
+    /// for and where its variables are; `None` for a block's own method.
+    pub(crate) copy: Option<MethodCopy>,
+}
+
+impl MethodLayout {
+    /// The block a copy of an inherited method runs for; `None` for a
+    /// block's own method.
+    pub(crate) fn copy_for(&self) -> Option<PouId> {
+        self.copy.as_ref().map(|copy| copy.block)
+    }
+}
+
+/// A copy of a method that the function block `block` inherits, compiled
+/// from the method's lowered body against the block's slots
+/// (REQ-LOW-codegen-222).
+pub(crate) struct MethodCopy {
+    /// The block the copy runs for, whose instance it runs on.
+    pub(crate) block: PouId,
+    /// Where the copy keeps what the method's body names, in place of
+    /// where the method keeps it.
+    pub(crate) relocation: Relocation,
+}
+
+/// Where a copy of an inherited method keeps what the method's body names:
+/// the slot of each of its variables, and of each field of the method's
+/// block, which is the block's copy slot of that field, and the run of the
+/// data region of each of its strings.
+#[derive(Default)]
+pub(crate) struct Relocation {
+    pub(crate) slots: HashMap<Stored, VarIndex>,
+    pub(crate) strings: HashMap<Stored, StringVarInfo>,
 }

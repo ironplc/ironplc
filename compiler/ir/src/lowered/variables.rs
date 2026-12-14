@@ -23,23 +23,28 @@ pub enum Owner {
 }
 
 /// What a variable's declaration says of it besides its name, owner and
-/// type: the section that declares it, its direct address and its
-/// retention.
+/// type: the section that declares it, its direct address, its retention
+/// and whether it is `CONSTANT`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declared {
     pub section: Section,
     pub location: Option<DirectAddress>,
     pub retention: Retention,
+    /// Whether the variable is `CONSTANT`, declared so or inferred to be
+    /// (REQ-LOW-lowering-214).
+    pub constant: bool,
 }
 
 impl Declared {
-    /// A variable of `section` with no direct address and no retention, such
-    /// as a temporary lowering makes or the instance parameter of a body.
+    /// A variable of `section` with no direct address and no retention, and
+    /// not `CONSTANT`, such as a temporary lowering makes or the instance
+    /// parameter of a body.
     pub fn in_section(section: Section) -> Self {
         Self {
             section,
             location: None,
             retention: Retention::None,
+            constant: false,
         }
     }
 }
@@ -76,6 +81,11 @@ impl Variable {
 
     pub fn retention(&self) -> Retention {
         self.declared.retention
+    }
+
+    /// Whether the variable is `CONSTANT`, declared so or inferred to be.
+    pub fn is_constant(&self) -> bool {
+        self.declared.constant
     }
 
     pub fn ty(&self) -> TypeId {
@@ -197,8 +207,8 @@ impl FunctionSignature {
     }
 
     /// The variable that holds the result, the value of a call; `None` for
-    /// a method without a result, or a function that returns its result
-    /// through a parameter, whose call is only a statement.
+    /// a method or a function without a result, or a function that returns
+    /// its result through a parameter, whose call is only a statement.
     pub fn result(&self) -> Option<VarId> {
         self.result
     }

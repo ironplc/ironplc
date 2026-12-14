@@ -799,6 +799,8 @@ mod methods;
 
 mod places;
 
+mod stores;
+
 mod strings;
 
 mod whole_program;

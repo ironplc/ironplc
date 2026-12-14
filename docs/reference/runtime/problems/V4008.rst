@@ -1,0 +1,40 @@
+=====
+V4008
+=====
+
+.. problem-summary:: V4008
+
+A ``BCD_TO_INT`` conversion received a bit string with a nibble above 9, so
+the bit string is not BCD, and the program was compiled with the ``trap``
+alternative of the ``--policy-bcd-invalid-digit`` behavior policy (the
+default in every dialect). The message names the bit string's type and value.
+
+Example
+-------
+
+The following code will generate error V4008:
+
+.. playground::
+
+   PROGRAM Main
+   VAR
+       bcd_val : BYTE := 16#1A;
+       result : USINT;
+   END_VAR
+   result := BCD_TO_INT(bcd_val);  (* Error: the low nibble, 16#A, is above 9 *)
+   END_PROGRAM
+
+The low nibble of ``16#1A`` is 10, which is not a decimal digit, so the
+bit string has no BCD value, and the program stops rather than producing a
+number the bit string does not encode.
+
+To fix this error, decode only bit strings the program knows are BCD, or,
+for a program written for a platform that decodes such a bit string, select
+that platform's alternative: ``zero`` for matiec, ``digit-value`` for 4diac.
+
+.. code-block:: shell
+
+   ironplcc compile --policy-bcd-invalid-digit zero -o main.iplc main.st
+
+The alternatives are described in
+:doc:`/reference/standard-library/functions/bcd`.

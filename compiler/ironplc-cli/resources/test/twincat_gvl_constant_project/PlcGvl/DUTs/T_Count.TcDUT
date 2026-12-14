@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="T_Count" Id="{5b2e8a17-c3d4-4f90-8e61-7a9c0d2f4b35}">
+    <Declaration><![CDATA[TYPE T_Count : INT := 0;
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

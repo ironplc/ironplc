@@ -73,6 +73,7 @@ See Also
 * :doc:`tan` — tangent
 * :doc:`asin` — arc sine
 * :doc:`acos` — arc cosine
+* :doc:`atan2` — arc tangent of two inputs
 
 References
 ----------

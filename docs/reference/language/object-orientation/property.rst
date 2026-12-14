@@ -36,9 +36,10 @@ write-only, or read-write. A property declaration is terminated by
 Syntax
 ------
 
-A property is declared inside the function block it belongs to, between the
-function block's body and ``END_FUNCTION_BLOCK``, in any order with its
-:doc:`methods <method>`:
+A property is declared inside the function block it belongs to, after the
+function block's variable blocks and before its body, in any order with its
+:doc:`methods <method>`. With ``--allow-program-methods``, a ``PROGRAM``
+declares properties in the same place:
 
 .. code-block:: bnf
 

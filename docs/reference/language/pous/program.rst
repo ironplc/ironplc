@@ -40,6 +40,12 @@ Programs can contain local variables (``VAR``), input variables
 (``VAR_INPUT``), and output variables (``VAR_OUTPUT``). Unlike functions,
 programs retain their variable values between execution cycles.
 
+With ``--allow-program-methods``, a program can also declare
+:doc:`methods </reference/language/object-orientation/method>` and
+:doc:`properties </reference/language/object-orientation/property>` between
+its variable declarations and its statements, as CODESYS, TwinCAT and RuSTy
+allow.
+
 See Also
 --------
 

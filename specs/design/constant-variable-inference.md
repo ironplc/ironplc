@@ -74,6 +74,19 @@ the declaration itself. `rule_for_step_nonzero` (P4093) is the first: a
 Lowering reads it too, to fold `LEN` of a constant string
 ([Lowered Program](lowered-program.md#5-desugaring), REQ-LOW-lowering-205).
 
+### Which variables are constant
+
+**REQ-CVI-analyzer-062** After the transform runs, the symbol environment
+records which variables it marked (`SymbolInfo::inferred_constant`), and
+`SymbolInfo::is_constant_after_inference` answers whether a variable is
+`CONSTANT`, declared or inferred. `SymbolInfo::qualifier` keeps the qualifier
+the declaration was written with.
+
+Lowering reads it to carry `CONSTANT` into the lowered program
+([Lowered Program](lowered-program.md), REQ-LOW-lowering-214), so that a build
+that runs the transform can refuse to change an inferred constant, as the
+[contract](#contract-for-later-stages) requires.
+
 ## What counts as a write
 
 The transform is **conservative**: it may fail to mark a variable that is

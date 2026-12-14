@@ -262,6 +262,43 @@ END_PROGRAM");
     assert_eq!(snapshot.read("y"), 3);
 }
 
+#[spec_test(REQ_IV_codegen_034)]
+fn end_to_end_when_array_element_given_structure_initializer_then_fields_over_structure_default() {
+    let snapshot = run("
+PROGRAM main
+VAR a : ARRAY[1..3] OF P := [(y := 4), (x := 20)]; x1 : DINT; y1 : INT; x2 : DINT; y2 : INT; y3 : INT; END_VAR
+x1 := a[1].x;
+y1 := a[1].y;
+x2 := a[2].x;
+y2 := a[2].y;
+y3 := a[3].y;
+END_PROGRAM");
+
+    assert_eq!(snapshot.read("x1"), 10);
+    assert_eq!(snapshot.read("y1"), 4);
+    assert_eq!(snapshot.read("x2"), 20);
+    assert_eq!(snapshot.read("y2"), 3);
+    assert_eq!(snapshot.read("y3"), 3);
+}
+
+#[spec_test(REQ_IV_codegen_037)]
+fn end_to_end_when_array_element_given_array_initializer_then_starts_at_its_values() {
+    let snapshot = run("
+TYPE ROW : ARRAY[1..2] OF MYINT := [8, 9]; END_TYPE
+PROGRAM main
+VAR a : ARRAY[1..3] OF ROW := [[1, 2], [3]]; a12 : INT; a21 : INT; a22 : INT; a31 : INT; END_VAR
+a12 := a[1][2];
+a21 := a[2][1];
+a22 := a[2][2];
+a31 := a[3][1];
+END_PROGRAM");
+
+    assert_eq!(snapshot.read("a12"), 2);
+    assert_eq!(snapshot.read("a21"), 3);
+    assert_eq!(snapshot.read("a22"), 7);
+    assert_eq!(snapshot.read("a31"), 8);
+}
+
 #[spec_test(REQ_IV_codegen_033)]
 fn end_to_end_when_array_has_more_values_than_elements_then_check_error() {
     let (_, context) = parse(
@@ -275,6 +312,79 @@ fn end_to_end_when_array_has_more_values_than_elements_then_check_error() {
         .collect();
 
     assert_eq!(codes, vec![Problem::ArrayInitializerTooManyValues.code()]);
+}
+
+/// The codes analysis reports for `program`.
+fn check_codes(program: &str) -> Vec<String> {
+    let (_, context) = parse(program, &CompilerOptions::default());
+    context
+        .diagnostics()
+        .iter()
+        .map(|d| d.code.clone())
+        .collect()
+}
+
+#[spec_test(REQ_IV_codegen_035)]
+fn end_to_end_when_structure_initializer_names_no_field_then_check_error() {
+    let codes = check_codes(
+        "
+TYPE S : STRUCT a : DINT; END_STRUCT; END_TYPE
+FUNCTION_BLOCK F VAR_INPUT a : DINT; END_VAR END_FUNCTION_BLOCK
+PROGRAM main
+VAR
+    x : S := (b := 1);
+    f : F := (b := 2);
+    list : ARRAY[1..2] OF S := [(b := 3)];
+END_VAR
+END_PROGRAM",
+    );
+
+    assert_eq!(codes, vec![Problem::InitializerFieldNotFound.code(); 3]);
+}
+
+#[spec_test(REQ_IV_codegen_036)]
+fn end_to_end_when_array_element_has_wrong_form_then_check_error() {
+    let codes = check_codes(
+        "
+TYPE
+    S : STRUCT a : DINT; END_STRUCT;
+    A : ARRAY[1..2] OF S := [1, 2];
+    B : ARRAY[1..2] OF DINT := [(a := 1)];
+    H : STRUCT items : ARRAY[1..2] OF S := [1, 2]; END_STRUCT;
+    J : STRUCT items : ARRAY[1..2] OF S; END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    a : A;
+    b : B;
+    h : H;
+    j : J := (items := [1, 2]);
+END_VAR
+END_PROGRAM",
+    );
+
+    assert_eq!(codes, vec![Problem::InitializerTypeMismatch.code(); 4]);
+}
+
+#[spec_test(REQ_IV_codegen_038)]
+fn end_to_end_when_array_initializer_element_has_wrong_form_then_check_error() {
+    let codes = check_codes(
+        "
+TYPE
+    ROW : ARRAY[1..2] OF DINT;
+    A : ARRAY[1..2] OF ROW := [[1, 2], 3, 4];
+    H : STRUCT rows : ARRAY[1..2] OF ROW; END_STRUCT;
+END_TYPE
+PROGRAM main
+VAR
+    numbers : ARRAY[1..2] OF DINT := [[1], [2]];
+    mixed : ARRAY[1..2] OF ROW := [1, 2, [3, 4]];
+    h : H := (rows := [[1, 2], 2(5)]);
+END_VAR
+END_PROGRAM",
+    );
+
+    assert_eq!(codes, vec![Problem::InitializerTypeMismatch.code(); 4]);
 }
 
 // --- Function block instances ---

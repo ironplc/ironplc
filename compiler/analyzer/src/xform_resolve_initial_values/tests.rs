@@ -180,6 +180,7 @@ fn elements_text(elements: &[ArrayInitialElementKind]) -> String {
             ArrayInitialElementKind::Structure(members) => members_text(members),
             ArrayInitialElementKind::Expression(expr) => expression_text(&expr.kind),
             ArrayInitialElementKind::Repeated(_) => "repeated".to_owned(),
+            ArrayInitialElementKind::Array(_) => "nested".to_owned(),
         })
         .collect();
     format!("[{}]", texts.join(", "))
@@ -601,6 +602,38 @@ fn apply_when_array_of_structures_then_every_element_at_structure_default() {
     );
 }
 
+#[spec_test(REQ_IV_analyzer_035)]
+fn apply_when_array_element_given_structure_initializer_then_fields_over_structure_default() {
+    let library = resolve(&program(
+        "VAR a : ARRAY[1..4] OF P := [(y := 4), 2((x := 20))]; END_VAR",
+    ));
+
+    assert_eq!(
+        value(&library, "main", "a"),
+        "[(~x := ~10, y := 4), (x := 20, ~y := ~3), (x := 20, ~y := ~3), (~x := ~10, ~y := ~3)]"
+    );
+}
+
+#[spec_test(REQ_IV_analyzer_036)]
+fn apply_when_array_of_arrays_given_array_initializers_then_each_element_starts_at_its_values() {
+    let source = "
+TYPE ROW : ARRAY[1..2] OF MYINT := [8, 9]; END_TYPE
+PROGRAM main
+VAR
+  a : ARRAY[1..3] OF ROW := [[1, 2], [3]];
+  b : ARRAY[1..4] OF ROW := [2([4, 5]), 1(), [6]];
+END_VAR
+END_PROGRAM";
+    let library = resolve(&format!("{TYPES}{source}"));
+
+    // An element given an array initializer starts as a variable of its type
+    // with that initializer does: the values it lists, then the element
+    // type's default. An element the initializer does not reach starts at
+    // the inner array type's default.
+    assert_eq!(value(&library, "main", "a"), "[1, 2, 3, ~7, ~8, ~9]");
+    assert_eq!(value(&library, "main", "b"), "[4, 5, 4, 5, ~8, ~9, 6, ~7]");
+}
+
 #[spec_test(REQ_IV_analyzer_033)]
 fn apply_when_array_has_more_values_than_elements_then_initializer_as_written() {
     let library = parse_program(
@@ -654,6 +687,30 @@ END_PROGRAM";
         value(&library, "main", "b"),
         "(~limit := ~10, gain := 3, ~count := ~1)"
     );
+}
+
+#[spec_test(REQ_IV_analyzer_043)]
+fn apply_when_block_extends_then_inherited_fields_start_first_at_declared_values() {
+    let source = "
+FUNCTION_BLOCK root
+VAR x : INT := 1; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK middle EXTENDS root
+VAR_INPUT y : INT := 2; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK leaf EXTENDS middle
+VAR_OUTPUT z : INT := 3; END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR l : leaf; i : leaf := (x := 5); END_VAR
+END_PROGRAM";
+    let library = resolve_with(source, &fb_inheritance_options());
+
+    assert_eq!(
+        value(&library, "main", "l"),
+        "(~x := ~1, ~y := ~2, ~z := ~3)"
+    );
+    assert_eq!(value(&library, "main", "i"), "(x := 5, ~y := ~2, ~z := ~3)");
 }
 
 #[spec_test(REQ_IV_analyzer_042)]

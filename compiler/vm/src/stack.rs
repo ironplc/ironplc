@@ -1,5 +1,5 @@
 use crate::error::Trap;
-use crate::value::Slot;
+use ironplc_container::Slot;
 
 /// Fixed-capacity operand stack for VM execution.
 pub struct OperandStack<'a> {

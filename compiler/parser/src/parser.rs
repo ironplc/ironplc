@@ -35,15 +35,30 @@ use ironplc_dsl::member_qualifier::{
 };
 use ironplc_dsl::sfc::*;
 
-/// One member declared after a function block's body. TwinCAT stores
-/// methods and properties in file order, so the two interleave.
-enum FunctionBlockMember {
+/// One member declared in a function block or a program, between its
+/// variable blocks and its body. TwinCAT stores methods and properties in
+/// file order, so the two interleave.
+enum PouMember {
     Method(Box<MethodDeclaration>),
     Property(Box<PropertyDeclaration>),
 }
 
+/// Splits members into the methods and the properties the declaration
+/// keeps apart, each in declaration order.
+fn split_members(members: Vec<PouMember>) -> (Vec<MethodDeclaration>, Vec<PropertyDeclaration>) {
+    let mut methods = Vec::new();
+    let mut properties = Vec::new();
+    for member in members {
+        match member {
+            PouMember::Method(m) => methods.push(*m),
+            PouMember::Property(p) => properties.push(*p),
+        }
+    }
+    (methods, properties)
+}
+
 /// One member prototype declared in an interface. As with
-/// [`FunctionBlockMember`], methods and properties interleave.
+/// [`PouMember`], methods and properties interleave.
 enum InterfaceMember {
     Method(Box<MethodPrototype>),
     Property(Box<PropertyPrototype>),
@@ -425,7 +440,7 @@ parser! {
     // this rule: there it is the standard empty statement that begins the
     // body, and the body rules parse it exactly as they did before.
     rule pou_header_semicolon() -> () = semicolon() &(_ var_block_keyword())
-    rule var_block_keyword() -> () = (tok(TokenType::Var) / tok(TokenType::VarInput) / tok(TokenType::VarOutput) / tok(TokenType::VarInOut) / tok(TokenType::VarTemp) / tok(TokenType::VarExternal) / tok(TokenType::VarAccess) / tok(TokenType::VarGlobal) / tok(TokenType::VarConfig)) ()
+    rule var_block_keyword() -> () = (tok(TokenType::Var) / tok(TokenType::VarInput) / tok(TokenType::VarOutput) / tok(TokenType::VarInOut) / tok(TokenType::VarTemp) / tok(TokenType::VarInst) / tok(TokenType::VarExternal) / tok(TokenType::VarAccess) / tok(TokenType::VarGlobal) / tok(TokenType::VarConfig)) ()
     rule comma() -> () = tok(TokenType::Comma) ()
     rule whitespace() -> () = tok(TokenType::Whitespace) {} / tok(TokenType::Newline) {}
 
@@ -784,7 +799,13 @@ parser! {
         }),
       }
     }
-    rule simple_spec_init() -> InitialValueAssignmentKind = type_name:simple_specification() _ tok(TokenType::Assignment) _ e:expression() {
+    rule simple_spec_init() -> InitialValueAssignmentKind = type_name:simple_specification() _ tok(TokenType::Assignment) _ e:expression() {?
+      // A value written `Type#value` is an enumerated value, not a constant
+      // expression: rejected here, so that the declaration is read by the
+      // rule that takes an enumerated initial value.
+      if matches!(e.kind, ExprKind::EnumeratedValue(_)) {
+        return Err("a constant expression initializer");
+      }
       // A bare literal parses as ExprKind::Const via expression() too (it's
       // one of its own alternatives), so this single rule handles both the
       // standard literal-only case and the constant-expression dialect
@@ -795,7 +816,7 @@ parser! {
       // allow_constant_initializer_expressions and
       // xform_fold_initializer_expressions, which folds SimpleExpr back to
       // Simple or diagnoses it.
-      resolve_initializer_expr(type_name, e)
+      Ok(resolve_initializer_expr(type_name, e))
     } / type_name:simple_specification() {
       InitialValueAssignmentKind::Simple(SimpleInitializer {
         type_name,
@@ -900,7 +921,9 @@ parser! {
     // TwinCAT/CODESYS spell a qualified enumerated value `Type.value`. This is
     // only tried where an enumerated value is referenced (an initial value, a
     // TYPE default, an array initializer, a CASE label), where there is no
-    // variable reference for the dot to be confused with. A member
+    // variable reference for the dot to be confused with. In an expression it
+    // is read as a variable, and the analyzer decides which it is
+    // (`xform_resolve_late_bound_expr_kind`). A member
     // declaration names a value, so it never takes this form. The type may
     // carry a library prefix (`Lib.Type.value`). Each spelling is its own
     // alternative because a prefixed `type_name()` would take `Type.value`
@@ -966,13 +989,12 @@ parser! {
       / tn:non_generic_type_name() { ArrayElementType::Named(tn) }
     rule array_initialization() -> Vec<ArrayInitialElementKind> = tok(TokenType::LeftBracket) _ init:array_initial_elements() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) { init }
     rule array_initial_elements() -> ArrayInitialElementKind = size:integer() _ tok(TokenType::LeftParen) _ ai:array_initial_element()? _ tok(TokenType::RightParen) { ArrayInitialElementKind::repeated(size, ai) } / array_initial_element()
-    // TODO array_initial_element requires structure_initialization | array_initialization
-    rule array_initial_element() -> ArrayInitialElementKind = c:constant() { ArrayInitialElementKind::Constant(c) } / e:enumerated_value() { ArrayInitialElementKind::EnumValue(e) }
+    rule array_initial_element() -> ArrayInitialElementKind = c:constant() { ArrayInitialElementKind::Constant(c) } / e:enumerated_value() { ArrayInitialElementKind::EnumValue(e) } / s:structure_initialization() { ArrayInitialElementKind::Structure(s) } / a:array_initialization() { ArrayInitialElementKind::Array(a) }
     rule structure_type_declaration__with_constant() -> DataTypeDeclarationKind =
       type_name:declared_type_name() _ tok(TokenType::Colon) _ decl:structure_declaration() {
         DataTypeDeclarationKind::Structure(StructureDeclaration {
           type_name,
-          elements: decl.elements,
+          ..decl
         })
       }
       / type_name:declared_type_name() _ tok(TokenType::Colon) _ init:initialized_structure__without_ambiguous() {
@@ -1003,6 +1025,16 @@ parser! {
         // Requires a value but we don't know the name until one level up
         type_name: TypeName::from(""),
         elements,
+        layout: MemberLayout::Sequential,
+      }
+    }
+    // A UNION is only a named type: the UNION and END_UNION tokens reach
+    // the parser only with --allow-union (the keywords demote otherwise).
+    / tok(TokenType::Union) _ elements:semisep_oneplus(<structure_element_declaration()>) _ tok(TokenType::EndUnion) {
+      StructureDeclaration {
+        type_name: TypeName::from(""),
+        elements,
+        layout: MemberLayout::Overlapping,
       }
     }
     rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ tok(TokenType::Colon) _ init:(
@@ -1076,8 +1108,12 @@ parser! {
       // of a simple type initialized from a named constant" and "enum type
       // with an enum value default". The parser does not decide: the
       // alternative below records the value for the type resolver
-      // (ADR-0050).
-      if matches!(e.kind, ExprKind::Variable(_) | ExprKind::LateBound(_)) {
+      // (ADR-0050). A value written `Type#value` is an enumerated value,
+      // which that alternative also takes.
+      if matches!(
+        e.kind,
+        ExprKind::Variable(_) | ExprKind::LateBound(_) | ExprKind::EnumeratedValue(_)
+      ) {
         Err("ambiguous with enumerated value initializer")
       } else {
         Ok(resolve_initializer_expr(s, e))
@@ -1256,16 +1292,26 @@ parser! {
       VarDeclarations::with(declarations, qualifier.unwrap_or(DeclarationQualifier::Unspecified))
     }
     rule input_declaration() -> VarDeclarations =
-      edges:edge_declaration() { VarDeclarations::Edge(edges) }
+      edges:edge_declaration() { VarDeclarations::Inputs(edges) }
       / vars:var_init_decl() {
         let vars: Vec<VarDecl> = vars.into_iter().map(|v| v.into_var_decl(VariableType::Input)).collect();
         VarDeclarations::Inputs(vars)
       }
-    rule edge_declaration() -> Vec<EdgeVarDecl> = names:var1_list() _ tok(TokenType::Colon) _ tok(TokenType::Bool) _ edge:(tok(TokenType::REdge) { EdgeDirection::Rising } / tok(TokenType::FEdge) { EdgeDirection::Falling }) {
+    // An edge input is a `VAR_INPUT` like any other, in its place among the
+    // block's inputs, marked with the edge it detects. The standard's grammar
+    // takes only `BOOL` here; any other type name is accepted so that the
+    // analyzer can say what is wrong (P4112) rather than report a syntax
+    // error at the qualifier.
+    rule edge_declaration() -> Vec<VarDecl> = names:var1_list() _ tok(TokenType::Colon) _ init:edge_input_type() _ edge:(tok(TokenType::REdge) { EdgeDirection::Rising } / tok(TokenType::FEdge) { EdgeDirection::Falling }) {
       names.into_iter().map(|name| {
-        EdgeVarDecl { identifier: name, direction: edge.clone(), qualifier: DeclarationQualifier::Unspecified, }
+        let mut decl = UntypedVarDecl { name, location: None, initializer: init.clone() }.into_var_decl(VariableType::Input);
+        decl.edge = Some(edge);
+        decl
       }).collect()
     }
+    rule edge_input_type() -> InitialValueAssignmentKind =
+      et:elementary_type_name() { InitialValueAssignmentKind::simple_uninitialized(et.into()) }
+      / i:type_name() { InitialValueAssignmentKind::LateResolvedType(LateResolvedInitializer::bare(i)) }
     // We have to first handle the special case of enumeration or fb_name without an initializer
     // because these share the same syntax. We only know the type after trying to resolve the
     // type name.
@@ -1358,18 +1404,24 @@ parser! {
       }).collect()
     }
     rule fb_call_style_init_params() -> Vec<ParamAssignmentKind> = tok(TokenType::LeftParen) _ params:param_assignment() ** (_ tok(TokenType::Comma) _) _ tok(TokenType::RightParen) { params }
-    rule ref_to_var_init_decl() -> Vec<UntypedVarDecl> = names:var1_list() _ tok(TokenType::Colon) _ syntax:ref_to_keyword() _ ref_target:ref_to_target() _ init:(tok(TokenType::Assignment) _ v:ref_initial_value() { v })? {
+    rule ref_to_var_init_decl() -> Vec<UntypedVarDecl> = names:var1_list() _ tok(TokenType::Colon) _ init:ref_spec_init() {
       names.into_iter().map(|name| {
         UntypedVarDecl {
           location: None,
           name,
-          initializer: InitialValueAssignmentKind::Reference(ReferenceInitializer {
-            target: ref_target.clone(),
-            initial_value: init.clone(),
-            syntax,
-          }),
+          initializer: init.clone(),
         }
       }).collect()
+    }
+    // A reference or pointer type with its optional initial value, as a POU's
+    // variable or a global variable declares it.
+    rule ref_spec_init() -> InitialValueAssignmentKind = spec:ref_spec() _ initial_value:(tok(TokenType::Assignment) _ v:ref_initial_value() { v })? {
+      InitialValueAssignmentKind::Reference(ReferenceInitializer { initial_value, ..spec })
+    }
+    // A reference or pointer type with no initial value, as an external
+    // declaration names it.
+    rule ref_spec() -> ReferenceInitializer = syntax:ref_to_keyword() _ target:ref_to_target() {
+      ReferenceInitializer { target, initial_value: None, syntax }
     }
     // Matches the IEC `REF_TO` keyword or one of the TwinCAT/CODESYS
     // `REFERENCE TO` / `POINTER TO` keyword pairs, returning which surface
@@ -1486,6 +1538,7 @@ parser! {
         block: next_block_id(),
         type_id: None,
         reset_on_call: false,
+        edge: None,
       }
     }
     // We use the same type as in other places for VarInit, but the external always omits the initializer
@@ -1494,7 +1547,9 @@ parser! {
       VarDeclarations::External(VarDeclarations::map(declarations, &qualifier))
     }
     // TODO external_declaration_spec needs structure_type_name and others
-    rule external_declaration_spec() -> InitialValueAssignmentKind = spec:subrange_specification__with_range() {
+    rule external_declaration_spec() -> InitialValueAssignmentKind = spec:ref_spec() {
+      InitialValueAssignmentKind::Reference(spec)
+    } / spec:subrange_specification__with_range() {
       InitialValueAssignmentKind::Subrange(SubrangeInitialValueAssignment::bare(spec))
     } / spec:array_specification() {
       InitialValueAssignmentKind::Array(ArrayInitialValueAssignment {
@@ -1524,6 +1579,7 @@ parser! {
         block: next_block_id(),
         type_id: None,
         reset_on_call: false,
+        edge: None,
       }
     }
     rule global_var_name() -> Id = i:identifier() { i }
@@ -1560,6 +1616,7 @@ parser! {
           block: next_block_id(),
           type_id: None,
           reset_on_call: false,
+          edge: None,
         }
       }).collect()
      }
@@ -1567,7 +1624,14 @@ parser! {
     // The string and structure alternatives come before simple_spec_init: it
     // succeeds on a bare `STRING` or type name without consuming the `:=` or
     // `[n]` that follows, which commits the choice and fails the declaration.
-    rule located_var_spec_init() -> InitialValueAssignmentKind = subrange_spec_init__inline() / arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) } / string_spec__with_expression() / s:single_byte_string_spec() { InitialValueAssignmentKind::String(s) } / s:double_byte_string_spec() { InitialValueAssignmentKind::String(s) } / init:initialized_structure__without_ambiguous() { late_resolved_members(init) } / simple:simple_spec_init() { simple }
+    rule located_var_spec_init() -> InitialValueAssignmentKind = ref_spec_init() / subrange_spec_init__inline() / arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) } / string_spec__with_expression() / s:single_byte_string_spec() { InitialValueAssignmentKind::String(s) } / s:double_byte_string_spec() { InitialValueAssignmentKind::String(s) } / init:initialized_structure__without_ambiguous() { late_resolved_members(init) } / located_var_spec_init__simple()
+    // A type name with no value: an elementary type is a keyword, so the
+    // declaration is simple; any other name is recorded for the type
+    // resolver to classify, or to report as undeclared (ADR-0050), as for
+    // a variable declared in a POU.
+    rule located_var_spec_init__simple() -> InitialValueAssignmentKind = !(simple_specification() _ tok(TokenType::Assignment)) i:type_name() {
+      InitialValueAssignmentKind::LateResolvedType(LateResolvedInitializer::bare(i))
+    } / simple:simple_spec_init() { simple }
     rule location() -> AddressAssignment = tok(TokenType::At) _ v:direct_variable() { v }
     rule global_var_list() -> Vec<Id> = names:global_var_name() ++ (_ tok(TokenType::Comma) _) { names }
     rule string_var_declaration() -> Vec<UntypedVarDecl> = string_var_declaration__with_expression() / single_byte_string_var_declaration() / double_byte_string_var_declaration()
@@ -1691,15 +1755,13 @@ parser! {
       / tok:tok(TokenType::WString) length:(_ l:string_length_spec() { l })? { FunctionReturnType::WString(StringSpecification{ width: StringType::WString, length, keyword_span: tok.span.clone(), }) }
       / et:elementary_type_name() { FunctionReturnType::Named(et.into()) }
       / dt:derived_type_name() { FunctionReturnType::Named(dt) }
-    rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() _ tok(TokenType::Colon) _ rt:function_return_type() _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {
+    rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() rt:(_ tok(TokenType::Colon) _ rt:function_return_type() {rt})? _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {
       let var_decls = VarDeclarations::flatten(var_decls);
-      let (variables, remainder) = VarDeclarations::drain_var_decl(var_decls);
-      let (edge_variables, remainder) = VarDeclarations::drain_edge_decl(remainder);
+      let (variables, _) = VarDeclarations::drain_var_decl(var_decls);
       FunctionDeclaration {
         name,
         return_type: rt,
         variables,
-        edge_variables,
         body,
         result: Default::default(),
       }
@@ -1726,7 +1788,7 @@ parser! {
     // OOP extension: METHOD ... END_METHOD, declared on a function block.
     // TwinCAT's `.TcPOU` XML form stores each method as a separate `<Method>`
     // element; `ironplc-sources` reconstructs the textual form from that
-    // element and appends it after the function block body, so the XML form
+    // element and inserts it before the function block body, so the XML form
     // reaches `MethodDeclaration` through this rule as well. See ADR-0041
     // Phase 1.
     // A qualifier between `METHOD`/`FUNCTION_BLOCK` and the name. Except
@@ -1765,10 +1827,9 @@ parser! {
 
     // Unlike a function, a method may have an empty body: an `ABSTRACT`
     // method has none, and TwinCAT writes a do-nothing method that way.
-    rule method_declaration() -> MethodDeclaration = header:method_header() _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ body:function_body()? _ end:tok(TokenType::EndMethod) {
+    rule method_declaration() -> MethodDeclaration = header:method_header() _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / inst:inst_var_decls() { vec![inst] }) ** _ _ body:function_body()? _ end:tok(TokenType::EndMethod) {
       let decls = VarDeclarations::flatten(decls);
-      let (variables, remainder) = VarDeclarations::drain_var_decl(decls);
-      let (edge_variables, _) = VarDeclarations::drain_edge_decl(remainder);
+      let (variables, _) = VarDeclarations::drain_var_decl(decls);
       let (start, qualifiers, name, return_type) = header;
       MethodDeclaration {
         qualifiers,
@@ -1777,7 +1838,6 @@ parser! {
         return_type,
         implicit_variables: vec![],
         variables,
-        edge_variables,
         body: body.unwrap_or_default(),
         span: SourceSpan::join(&start.span, &end.span),
         result: Default::default(),
@@ -1790,11 +1850,10 @@ parser! {
     // form stores a `<Property>` element with `<Get>`/`<Set>` children;
     // `ironplc-sources` rebuilds this textual form from it. Each accessor
     // becomes a `MethodDeclaration`, see `PropertyDeclaration`.
-    rule property_accessor_parts() -> (Vec<VarDecl>, Vec<EdgeVarDecl>, Vec<StmtKind>) = decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ body:function_body()? {
+    rule property_accessor_parts() -> (Vec<VarDecl>, Vec<StmtKind>) = decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ body:function_body()? {
       let decls = VarDeclarations::flatten(decls);
-      let (variables, remainder) = VarDeclarations::drain_var_decl(decls);
-      let (edge_variables, _) = VarDeclarations::drain_edge_decl(remainder);
-      (variables, edge_variables, body.unwrap_or_default())
+      let (variables, _) = VarDeclarations::drain_var_decl(decls);
+      (variables, body.unwrap_or_default())
     }
     // `property_header` is `PROPERTY name : type`, shared with an interface's
     // property prototype. It returns the `PROPERTY` token for the span.
@@ -1803,11 +1862,11 @@ parser! {
     }
     rule property_declaration() -> PropertyDeclaration = header:property_header() _ get:(g:contextual_keyword("GET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndGet) { (g, parts, e) })? _ set:(s:contextual_keyword("SET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndSet) { (s, parts, e) })? _ end:tok(TokenType::EndProperty) {
       let (start, name, property_type) = header;
-      let get = get.map(|(g, (variables, edge_variables, body), e)| {
-        PropertyDeclaration::get_accessor(&name, &property_type, variables, edge_variables, body, SourceSpan::join(&g.span, &e.span))
+      let get = get.map(|(g, (variables, body), e)| {
+        PropertyDeclaration::get_accessor(&name, &property_type, variables, body, SourceSpan::join(&g.span, &e.span))
       });
-      let set = set.map(|(s, (variables, edge_variables, body), e)| {
-        PropertyDeclaration::set_accessor(&name, &property_type, variables, edge_variables, body, SourceSpan::join(&s.span, &e.span))
+      let set = set.map(|(s, (variables, body), e)| {
+        PropertyDeclaration::set_accessor(&name, &property_type, variables, body, SourceSpan::join(&s.span, &e.span))
       });
       PropertyDeclaration {
         name,
@@ -1818,21 +1877,18 @@ parser! {
       }
     }
 
-    rule function_block_member() -> FunctionBlockMember = m:method_declaration() { FunctionBlockMember::Method(Box::new(m)) } / p:property_declaration() { FunctionBlockMember::Property(Box::new(p)) }
+    rule pou_member() -> PouMember = m:method_declaration() { PouMember::Method(Box::new(m)) } / p:property_declaration() { PouMember::Property(Box::new(p)) }
 
-    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ body:function_block_body() _ members:(_ m:function_block_member() {m}) ** _ _ end:tok(TokenType::EndFunctionBlock) {
-      let mut methods = Vec::new();
-      let mut properties = Vec::new();
-      for member in members {
-        match member {
-          FunctionBlockMember::Method(m) => methods.push(*m),
-          FunctionBlockMember::Property(p) => properties.push(*p),
-        }
-      }
+    // Methods and properties, in any order among themselves, come between
+    // the variable blocks and the body: the order RuSTy and the Ed. 3
+    // grammar use. A body before a member matches no target, so it is a
+    // syntax error (ADR-0036). See "Position in the text form" in
+    // specs/design/beckhoff-twincat-dialect.md.
+    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ members:(_ m:pou_member() {m}) ** _ _ body:function_block_body() _ end:tok(TokenType::EndFunctionBlock) {
+      let (methods, properties) = split_members(members);
 
       let decls = VarDeclarations::flatten(decls);
-      let (variables, remainder) = VarDeclarations::drain_var_decl(decls);
-      let (edge_variables, _) = VarDeclarations::drain_edge_decl(remainder);
+      let (variables, _) = VarDeclarations::drain_var_decl(decls);
 
       let base = extends.as_ref().map(|(_, t)| t.clone());
       let implements_list = implements.as_ref().map(|(_, names)| names.clone()).unwrap_or_default();
@@ -1865,7 +1921,6 @@ parser! {
       FunctionBlockDeclaration {
         name,
         variables,
-        edge_variables,
         body,
         span: SourceSpan::join(&start.span, &end.span),
         oop,
@@ -1879,15 +1934,13 @@ parser! {
     // allowed, and there is no body.
     rule method_prototype() -> MethodPrototype = header:method_header() decls:(_ io:io_var_declarations() { io }) ** _ _ end:tok(TokenType::EndMethod) {
       let decls = VarDeclarations::flatten(decls);
-      let (variables, remainder) = VarDeclarations::drain_var_decl(decls);
-      let (edge_variables, _) = VarDeclarations::drain_edge_decl(remainder);
+      let (variables, _) = VarDeclarations::drain_var_decl(decls);
       let (start, qualifiers, name, return_type) = header;
       MethodPrototype {
         qualifiers,
         name,
         return_type,
         variables,
-        edge_variables,
         span: SourceSpan::join(&start.span, &end.span),
       }
     }
@@ -1932,6 +1985,10 @@ parser! {
     rule temp_var_decls() -> VarDeclarations = tok(TokenType::VarTemp) _ declarations:semisep_or_empty(<var2_init_decl()>) _ tok(TokenType::EndVar) {
       VarDeclarations::Var(VarDeclarations::flat_map(declarations, VariableType::VarTemp, None))
     }
+    // Only a method has this section, and it takes no qualifier.
+    rule inst_var_decls() -> VarDeclarations = tok(TokenType::VarInst) _ declarations:semisep_or_empty(<var_init_decl()>) _ tok(TokenType::EndVar) {
+      VarDeclarations::Var(VarDeclarations::flat_map(declarations, VariableType::VarInst, None))
+    }
     rule non_retentive_var_declarations() -> VarDeclarations = tok(TokenType::Var) _ tok(TokenType::NonRetain) _ declarations:semisep_or_empty(<var_init_decl()>) _ tok(TokenType::EndVar) {
       let qualifier = Option::Some(DeclarationQualifier::NonRetain);
       VarDeclarations::Var(VarDeclarations::flat_map(declarations, VariableType::Var, qualifier))
@@ -1972,15 +2029,24 @@ parser! {
     }
 
     // TODO program_access_decls
-    pub rule program_declaration() -> ProgramDeclaration = tok(TokenType::Program) _ p:program_type_name() _ pou_header_semicolon()? _ decls:(access:program_access_decls() { vec![access] } / io:io_var_declarations() { io } / mixed:program_var_declarations() { mixed } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / located:located_var_declarations() { vec![located] }) ** _ _ body:function_block_body() _ tok(TokenType::EndProgram) {
+    //
+    // Members take the place they take in a function block (see
+    // `function_block_declaration`). IEC 61131-3 has no members in a
+    // PROGRAM, so the grammar takes them unconditionally and
+    // `rule_pou_member_allowed` in the analyzer enforces
+    // `--allow-program-methods` (ADR-0040).
+    pub rule program_declaration() -> ProgramDeclaration = tok(TokenType::Program) _ p:program_type_name() _ pou_header_semicolon()? _ decls:(access:program_access_decls() { vec![access] } / io:io_var_declarations() { io } / mixed:program_var_declarations() { mixed } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / located:located_var_declarations() { vec![located] }) ** _ _ members:(_ m:pou_member() {m}) ** _ _ body:function_block_body() _ tok(TokenType::EndProgram) {
       let decls = VarDeclarations::flatten(decls);
       let (variables, remainder) = VarDeclarations::drain_var_decl(decls);
       let (access_variables, _) = VarDeclarations::drain_access(remainder);
+      let (methods, properties) = split_members(members);
       ProgramDeclaration {
         name: p,
         variables,
         access_variables,
         body,
+        methods,
+        properties,
       }
     }
     // TODO
@@ -2308,12 +2374,24 @@ parser! {
     // The operator's span comes back with it: `UnaryExpr` holds only the
     // operator kind, so this is the last point at which where the operator
     // was written is still known.
-    rule unary_operator() -> (UnaryOp, SourceSpan) = t:tok(TokenType::Minus) {(UnaryOp::Neg, t.span.clone())} / t:tok(TokenType::Not) {(UnaryOp::Not, t.span.clone())}
+    //
+    // Unary plus is an extension (IEC 61131-3 has only `-` and `NOT`); the
+    // grammar recognizes it unconditionally and the analyzer gates it on
+    // `allow_unary_plus` (ADR-0040). A plus sign written directly against
+    // decimal digits (`+5`, `+0.5`) is the sign of a standard signed literal
+    // (`signed_integer`, `real_literal`), not a unary plus, so it is left
+    // for `constant()`.
+    rule unary_operator() -> (UnaryOp, SourceSpan) = t:tok(TokenType::Minus) {(UnaryOp::Neg, t.span.clone())} / t:tok(TokenType::Plus) !(tok(TokenType::Digits) / tok(TokenType::FixedPoint) / tok(TokenType::FloatingPoint)) {(UnaryOp::Pos, t.span.clone())} / t:tok(TokenType::Not) {(UnaryOp::Not, t.span.clone())}
     rule primary_expression() -> Expr
       = constant:constant() {
           Expr::new(ExprKind::Const(constant))
         }
-      // TODO enumerated value
+      // `Type#value` (IEC 61131-3 2.3.3.1). A bare value is a name like any
+      // other until the analyzer resolves it (`LateBound` below). After
+      // `constant()`, which owns `INT#5` and `BOOL#TRUE`.
+      / value:enumerated_value__qualified() {
+          Expr::new(ExprKind::EnumeratedValue(value))
+        }
       / start:tok(TokenType::Ref) _ tok(TokenType::LeftParen) _ v:variable() _ end:tok(TokenType::RightParen) {
           Expr::new(ExprKind::Ref(Box::new(v))).with_span(SourceSpan::join(&start.span, &end.span))
         }
@@ -2342,10 +2420,7 @@ parser! {
       }
     rule function_expression() -> Expr = name:function_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
       let span = SourceSpan::join(&name.span, &end.span);
-      Expr::new(ExprKind::Function(Function {
-        name,
-        param_assignment: params
-      })).with_span(span)
+      Expr::new(ExprKind::Function(Function::new(name, params))).with_span(span)
     }
 
     // B.3.2 Statements

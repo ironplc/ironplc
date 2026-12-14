@@ -246,9 +246,6 @@ FUNCTION_BLOCK Counter
   VAR_OUTPUT q : DINT; END_VAR
   VAR total : DINT; END_VAR
   VAR_TEMP t : DINT := 10; END_VAR
-  t := t + 1;
-  total := total + t;
-  q := total;
   METHOD Bump : DINT
     VAR_INPUT amount : DINT; END_VAR
     VAR_TEMP scaled : DINT; END_VAR
@@ -256,6 +253,9 @@ FUNCTION_BLOCK Counter
     total := total + scaled;
     Bump := total;
   END_METHOD
+  t := t + 1;
+  total := total + t;
+  q := total;
 END_FUNCTION_BLOCK
 
 PROGRAM main

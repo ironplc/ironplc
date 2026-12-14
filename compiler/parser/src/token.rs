@@ -323,6 +323,11 @@ pub enum TokenType {
     #[token("END_STRUCT", ignore(case))]
     EndStruct,
 
+    #[token("UNION", ignore(case))]
+    Union,
+    #[token("END_UNION", ignore(case))]
+    EndUnion,
+
     #[token("TASK", ignore(case))]
     Task,
     #[token("END_TASK", ignore(case))]
@@ -355,6 +360,10 @@ pub enum TokenType {
     VarInOut,
     #[token("VAR_TEMP", ignore(case))]
     VarTemp,
+
+    // Not in IEC 61131-3; demoted unless `allow_var_inst`.
+    #[token("VAR_INST", ignore(case))]
+    VarInst,
     #[token("VAR_EXTERNAL", ignore(case))]
     VarExternal,
     #[token("VAR_ACCESS", ignore(case))]
@@ -647,6 +656,8 @@ impl TokenType {
             TokenType::Step => "'STEP'",
             TokenType::Struct => "'STRUCT'",
             TokenType::EndStruct => "'END_STRUCT'",
+            TokenType::Union => "'UNION'",
+            TokenType::EndUnion => "'END_UNION'",
             TokenType::Task => "'TASK'",
             TokenType::EndTask => "'END_TASK'",
             TokenType::Transition => "'TRANSITION'",
@@ -661,6 +672,7 @@ impl TokenType {
             TokenType::VarOutput => "'VAR_OUTPUT'",
             TokenType::VarInOut => "'VAR_IN_OUT'",
             TokenType::VarTemp => "'VAR_TEMP'",
+            TokenType::VarInst => "'VAR_INST'",
             TokenType::VarExternal => "'VAR_EXTERNAL'",
             TokenType::VarAccess => "'VAR_ACCESS'",
             TokenType::VarConfig => "'VAR_CONFIG'",
@@ -882,6 +894,8 @@ mod tests {
             (Step, "STEP"),
             (Struct, "STRUCT"),
             (EndStruct, "END_STRUCT"),
+            (Union, "UNION"),
+            (EndUnion, "END_UNION"),
             (Task, "TASK"),
             (EndTask, "END_TASK"),
             (Transition, "TRANSITION"),
@@ -896,6 +910,7 @@ mod tests {
             (VarOutput, "VAR_OUTPUT"),
             (VarInOut, "VAR_IN_OUT"),
             (VarTemp, "VAR_TEMP"),
+            (VarInst, "VAR_INST"),
             (VarExternal, "VAR_EXTERNAL"),
             (VarAccess, "VAR_ACCESS"),
             (VarConfig, "VAR_CONFIG"),

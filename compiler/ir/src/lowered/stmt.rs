@@ -135,42 +135,7 @@ impl Stmt {
         value: Expr,
         span: SourceSpan,
     ) -> Result<Self, Diagnostic> {
-        if value
-            .program()
-            .is_some_and(|program| program != place.stamp())
-        {
-            return Err(broken(
-                "Stmt::assign",
-                &span,
-                "the value reads places of another program",
-            ));
-        }
-        let operated = types.operation_type(place.ty());
-        if operated != Some(value.ty()) {
-            return Err(broken(
-                "Stmt::assign",
-                &span,
-                format!("a {} value cannot be stored at {}", value.ty(), place.ty()),
-            ));
-        }
-        if matches!(types.reference(place.ty()), Some((_, Nullability::NonNull))) {
-            return Err(broken(
-                "Stmt::assign",
-                &span,
-                "a non-null reference is bound only by a call",
-            ));
-        }
-        if let Some(width) = store_narrowing(types, place.ty(), &value) {
-            return Err(broken(
-                "Stmt::assign",
-                &span,
-                format!(
-                    "the value is not narrowed to the {} bits of {}",
-                    width.bits(),
-                    place.ty()
-                ),
-            ));
-        }
+        check_store("Stmt::assign", types, &place, &value, &span)?;
         let program = Some(place.stamp());
         Ok(Self {
             kind: StmtKind::Assign { place, value },
@@ -508,6 +473,58 @@ impl Stmt {
     }
 }
 
+/// Refuses to store `value` at `place` unless the value has the operation
+/// type of the place's type (REQ-LOW-lowering-060) and, where the place is
+/// stored narrower than that type, already fits it (REQ-LOW-lowering-046);
+/// the place is not a non-null reference, which only a call binds
+/// (REQ-LOW-lowering-036); and the value reads places of the place's
+/// program. An `Assign` and a `Store` expression store what this accepts.
+pub(crate) fn check_store(
+    constructor: &str,
+    types: &TypeTable,
+    place: &Place,
+    value: &Expr,
+    span: &SourceSpan,
+) -> Result<(), Diagnostic> {
+    if value
+        .program()
+        .is_some_and(|program| program != place.stamp())
+    {
+        return Err(broken(
+            constructor,
+            span,
+            "the value reads places of another program",
+        ));
+    }
+    let operated = types.operation_type(place.ty());
+    if operated != Some(value.ty()) {
+        return Err(broken(
+            constructor,
+            span,
+            format!("a {} value cannot be stored at {}", value.ty(), place.ty()),
+        ));
+    }
+    if matches!(types.reference(place.ty()), Some((_, Nullability::NonNull))) {
+        return Err(broken(
+            constructor,
+            span,
+            "a non-null reference is bound only by a call",
+        ));
+    }
+    if let Some(width) = store_narrowing(types, place.ty(), value) {
+        return Err(broken(
+            constructor,
+            span,
+            format!(
+                "the value is not narrowed to the {} bits of {}",
+                width.bits(),
+                place.ty()
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// The width a `Truncate` must narrow `value` to before it is stored at a
 /// place of type `place`; `None` when the value needs no narrowing, because
 /// the place is not stored narrower than its operation type or the value
@@ -527,7 +544,8 @@ fn fits(types: &TypeTable, place: TypeId, width: NarrowWidth, value: &Expr) -> b
         ExprKind::Const(constant) => constant
             .integer_value(value.ty())
             .is_some_and(|int| (min..=max).contains(&int)),
-        ExprKind::Read(source) => types
+        // A `Store` is the value its place then holds, as a `Read` of it is.
+        ExprKind::Read(source) | ExprKind::Store { place: source, .. } => types
             .value_range(source.ty())
             .is_some_and(|(low, high)| min <= low && high <= max),
         ExprKind::Convert(_)

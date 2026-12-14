@@ -11,14 +11,16 @@
 //! has an arm here.
 
 use ironplc_analyzer::{BitShift, BuiltinFunction, FormOf, NumericFunction};
+use ironplc_container::policy::{BcdInvalidDigit, BcdOverflow};
 use ironplc_dsl::common::ElementaryTypeName;
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::textual::{
     CompareOp, Expr as AstExpr, ExprKind as AstExprKind, Function, Operator,
 };
 use ironplc_ir::lowered::{
-    Arg, BinaryOp, CompareOp as LoweredCompareOp, Encoding, Expr, Intrinsic, Param, ScalarType,
-    Signedness, StringShape, TypeId, TypeKind, TypeTable,
+    Arg, BinaryOp, CompareOp as LoweredCompareOp, DigitOverflow, Encoding, Expr, Intrinsic,
+    InvalidDigit, NarrowWidth, Param, ScalarType, Signedness, StringShape, TypeId, TypeKind,
+    TypeTable,
 };
 
 use crate::typed::Arithmetic;
@@ -122,7 +124,23 @@ impl Lowering<'_> {
                 _ => Err(Unlowered::NotYet),
             },
             BuiltinFunction::IntToBcd => match args.as_slice() {
-                [value] => self.int_to_bcd(frame, expr, value),
+                [value] => {
+                    // The bit string as wide as its input.
+                    let width = self.bit_width_of(value)?;
+                    self.int_to_bcd(frame, expr, value, width)
+                }
+                _ => Err(Unlowered::NotYet),
+            },
+            BuiltinFunction::BcdToUnsigned { .. } => match args.as_slice() {
+                [value] => self.bcd_to_unsigned(frame, expr, value),
+                _ => Err(Unlowered::NotYet),
+            },
+            BuiltinFunction::UnsignedToBcd { .. } => match args.as_slice() {
+                [value] => {
+                    // The bit string the function's name fixes.
+                    let width = self.bit_width_of(expr)?;
+                    self.int_to_bcd(frame, expr, value, width)
+                }
                 _ => Err(Unlowered::NotYet),
             },
             BuiltinFunction::Sizeof => match args.as_slice() {
@@ -204,13 +222,25 @@ impl Lowering<'_> {
     }
 
     /// `BCD_TO_INT(value)`, the expression `expr`: the bit string `value`
-    /// decoded at its width, then converted to the integer the analyzer
-    /// recorded for the call, the integer of its context.
+    /// decoded at its width, under the alternative of the invalid-digit
+    /// policy the compiler's options select (REQ-LOW-lowering-073), then
+    /// converted to the integer the analyzer recorded for the call, the
+    /// integer of its context.
     fn bcd_to_int(&mut self, frame: &BodyFrame, expr: &AstExpr, value: &AstExpr) -> Lowered<Expr> {
         let to = self.typed(expr)?.scalar()?;
         if !to.is_integer() {
             return Err(Unlowered::NotYet);
         }
+        let invalid_digit = match self
+            .analysis
+            .context()
+            .compiler_options()
+            .policy_bcd_invalid_digit
+        {
+            BcdInvalidDigit::Trap => InvalidDigit::Trap,
+            BcdInvalidDigit::Zero => InvalidDigit::Zero,
+            BcdInvalidDigit::DigitValue => InvalidDigit::DigitValue,
+        };
         let ty = self.typed(value)?.ty;
         let intrinsic = self
             .program
@@ -220,10 +250,10 @@ impl Lowering<'_> {
                 at_width(
                     width,
                     [
-                        Intrinsic::BcdToIntU8,
-                        Intrinsic::BcdToIntU16,
-                        Intrinsic::BcdToIntU32,
-                        Intrinsic::BcdToIntU64,
+                        Intrinsic::BcdToIntU8(invalid_digit),
+                        Intrinsic::BcdToIntU16(invalid_digit),
+                        Intrinsic::BcdToIntU32(invalid_digit),
+                        Intrinsic::BcdToIntU64(invalid_digit),
                     ],
                 )
             })
@@ -235,33 +265,72 @@ impl Lowering<'_> {
         Ok(Expr::convert(decoded, to, expr.span())?)
     }
 
-    /// `INT_TO_BCD(value)`, the expression `expr`: the integer `value`
-    /// encoded at its width and signedness, as the bit string as wide as it.
-    fn int_to_bcd(&mut self, frame: &BodyFrame, expr: &AstExpr, value: &AstExpr) -> Lowered<Expr> {
-        let typed = self.typed(value)?;
-        let operated = typed.scalar()?;
-        let at_signedness = match operated.signedness() {
-            Some(Signedness::Signed) => [
-                Intrinsic::IntToBcdI8,
-                Intrinsic::IntToBcdI16,
-                Intrinsic::IntToBcdI32,
-                Intrinsic::IntToBcdI64,
-            ],
-            Some(Signedness::Unsigned) => [
-                Intrinsic::IntToBcdU8,
-                Intrinsic::IntToBcdU16,
-                Intrinsic::IntToBcdU32,
-                Intrinsic::IntToBcdU64,
-            ],
-            None => return Err(Unlowered::NotYet),
+    /// `<BIT>_BCD_TO_<UINT>(value)`, the expression `expr`: the bit string
+    /// `value` decoded as `BCD_TO_INT` decodes it, at the unsigned integer
+    /// the function's name fixes, then narrowed to that integer's storage as
+    /// the conversion `<BIT>_TO_<UINT>` narrows (REQ-LOW-lowering-220):
+    /// `LWORD_BCD_TO_USINT` of `16#300` keeps the low 8 bits of 300.
+    fn bcd_to_unsigned(
+        &mut self,
+        frame: &BodyFrame,
+        expr: &AstExpr,
+        value: &AstExpr,
+    ) -> Lowered<Expr> {
+        let decoded = self.bcd_to_int(frame, expr, value)?;
+        let target = self.typed(expr)?.ty;
+        match self.program.types().narrowed_storage(target) {
+            Some(width) => Ok(Expr::truncate(width, decoded, expr.span())?),
+            None => Ok(decoded),
+        }
+    }
+
+    /// The width in bits of the integer or bit string type of `expr`.
+    fn bit_width_of(&mut self, expr: &AstExpr) -> Lowered<u8> {
+        let ty = self.typed(expr)?.ty;
+        self.program.types().bit_width(ty).ok_or(Unlowered::NotYet)
+    }
+
+    /// `INT_TO_BCD(value)` or `<UINT>_TO_BCD_<BIT>(value)`, the expression
+    /// `expr`: the integer `value`'s bits of its width, read as an unsigned
+    /// integer, encoded as the bit string `width` bits wide, under the
+    /// alternative of the overflow policy the compiler's options select
+    /// (REQ-LOW-lowering-073). `INT_TO_BCD` encodes at its input's width, so
+    /// a negative value reads as more digits than the bit string holds: a
+    /// `SINT` of -1 is 255. A typed encode encodes at the width its name
+    /// fixes, so `ULINT_TO_BCD_BYTE` of 123 has more digits than its `BYTE`
+    /// holds (REQ-LOW-lowering-220).
+    fn int_to_bcd(
+        &mut self,
+        frame: &BodyFrame,
+        expr: &AstExpr,
+        value: &AstExpr,
+        width: u8,
+    ) -> Lowered<Expr> {
+        let overflow = match self
+            .analysis
+            .context()
+            .compiler_options()
+            .policy_bcd_overflow
+        {
+            BcdOverflow::Trap => DigitOverflow::Trap,
+            BcdOverflow::LowDigits => DigitOverflow::LowDigits,
         };
-        let intrinsic = self
-            .program
-            .types()
-            .bit_width(typed.ty)
-            .and_then(|width| at_width(width, at_signedness))
-            .ok_or(Unlowered::NotYet)?;
-        let encoded = self.intrinsic_call(frame, expr, intrinsic, &[value])?;
+        let intrinsic = at_width(
+            width,
+            [
+                Intrinsic::IntToBcdU8(overflow),
+                Intrinsic::IntToBcdU16(overflow),
+                Intrinsic::IntToBcdU32(overflow),
+                Intrinsic::IntToBcdU64(overflow),
+            ],
+        )
+        .ok_or(Unlowered::NotYet)?;
+        let operand = unsigned_u64(
+            self.expr(frame, value)?,
+            self.bit_width_of(value)?,
+            value.span(),
+        )?;
+        let encoded = Expr::call(intrinsic, vec![Arg::Value(operand)], expr.span())?;
         self.of_own_type(expr, encoded)
     }
 
@@ -492,7 +561,9 @@ impl Lowering<'_> {
 
     /// The function form of an operator, `expr`: the expression the
     /// operator itself lowers to (REQ-LOW-lowering-101). `ADD`, `MUL`, `AND`,
-    /// `OR` and `XOR` take two or more inputs and fold from the left.
+    /// `OR` and `XOR` take two or more inputs and fold from the left; `GT`,
+    /// `GE`, `EQ`, `LE` and `LT` take two or more and compare each input with
+    /// the next (REQ-LOW-lowering-218).
     fn operator_form(
         &mut self,
         frame: &BodyFrame,
@@ -523,6 +594,13 @@ impl Lowering<'_> {
                 }
                 None => match (compare_op(op), args) {
                     (Some(op), [left, right]) => self.compare(frame, op, left, right, span)?,
+                    // `GT(a, b, c)` is `(a > b) AND (b > c)`.
+                    (Some(op), [_, _, _, ..]) => {
+                        let AstExprKind::Function(func) = &expr.kind else {
+                            return Err(Unlowered::NotYet);
+                        };
+                        self.compare_chain(frame, func.name.original(), op, args, span)?
+                    }
                     _ => return Err(Unlowered::NotYet),
                 },
             },
@@ -558,7 +636,7 @@ impl Lowering<'_> {
     }
 
     /// Each of `args` lowered.
-    fn exprs(&mut self, frame: &BodyFrame, args: &[&AstExpr]) -> Lowered<Vec<Expr>> {
+    pub(crate) fn exprs(&mut self, frame: &BodyFrame, args: &[&AstExpr]) -> Lowered<Vec<Expr>> {
         args.iter().map(|arg| self.expr(frame, arg)).collect()
     }
 
@@ -662,6 +740,34 @@ fn shift_intrinsic(shift: BitShift, operated: ScalarType, width: u8) -> Option<I
             ],
         ),
     }
+}
+
+/// The integer `value`, `width` bits wide, read as an unsigned integer and
+/// widened to 64 bits: the operand of `INT_TO_BCD`. A signed value's bits
+/// are reinterpreted, not sign-extended, so a `SINT` of -1 is 255, and the
+/// bits above `width` that an operation at 32 bits can leave are dropped.
+fn unsigned_u64(value: Expr, width: u8, span: SourceSpan) -> Lowered<Expr> {
+    const U32: ScalarType = ScalarType::I32(Signedness::Unsigned);
+    const U64: ScalarType = ScalarType::I64(Signedness::Unsigned);
+    let unsigned = match value.ty() {
+        ScalarType::I32(Signedness::Signed) => Expr::convert(value, U32, span.clone())?,
+        ScalarType::I64(Signedness::Signed) => Expr::convert(value, U64, span.clone())?,
+        ScalarType::I32(Signedness::Unsigned) | ScalarType::I64(Signedness::Unsigned) => value,
+        ScalarType::Bool
+        | ScalarType::F32
+        | ScalarType::F64
+        | ScalarType::Ref
+        | ScalarType::Interface => return Err(Unlowered::NotYet),
+    };
+    let bits = match width {
+        8 => Expr::truncate(NarrowWidth::B8, unsigned, span.clone())?,
+        16 => Expr::truncate(NarrowWidth::B16, unsigned, span.clone())?,
+        _ => unsigned,
+    };
+    if bits.ty() == U64 {
+        return Ok(bits);
+    }
+    Ok(Expr::convert(bits, U64, span)?)
 }
 
 /// The operation on a value `width` bits wide, from its variants for 8, 16,

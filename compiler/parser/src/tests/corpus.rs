@@ -50,11 +50,11 @@ fn parse_when_first_steps_function_block_counter_fbd_then_builds_structure() {
                     block: next_block_id(),
                     type_id: None,
                     reset_on_call: false,
+                    edge: None,
                 },
                 VarDecl::simple("_TMP_ADD4_OUT", "INT"),
                 VarDecl::simple("_TMP_SEL7_OUT", "INT"),
             ],
-            edge_variables: vec![],
             body: FunctionBlockBodyKind::stmts(vec![
                 StmtKind::simple_assignment("Cnt", "_TMP_SEL7_OUT"),
                 StmtKind::simple_assignment("OUT", "Cnt"),
@@ -74,7 +74,7 @@ fn parse_when_first_steps_func_avg_val_then_builds_structure() {
     let expected = new_library(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name: Id::from("AverageVal"),
-            return_type: FunctionReturnType::Named(TypeName::from("REAL")),
+            return_type: Some(FunctionReturnType::Named(TypeName::from("REAL"))),
             variables: vec![
                 VarDecl::simple("Cnt1", "INT").with_type(VariableType::Input),
                 VarDecl::simple("Cnt2", "INT").with_type(VariableType::Input),
@@ -96,14 +96,15 @@ fn parse_when_first_steps_func_avg_val_then_builds_structure() {
                     block: next_block_id(),
                     type_id: None,
                     reset_on_call: false,
+                    edge: None,
                 },
             ],
-            edge_variables: vec![],
             body: vec![StmtKind::assignment(
                 Variable::named("AverageVal"),
                 ExprKind::binary(
                     Operator::Div,
                     ExprKind::Function(Function {
+                        qualifier: None,
                         name: Id::from("INT_TO_REAL"),
                         param_assignment: vec![ParamAssignmentKind::positional(ExprKind::binary(
                             Operator::Add,
@@ -171,6 +172,8 @@ fn parse_when_first_steps_program_declaration_then_builds_structure() {
             StmtKind::fb_call_mapped("CounterLD0", vec![("Reset", "Reset")]),
             StmtKind::structured_assignment("Cnt5", "CounterLD0", "Out"),
         ]),
+        methods: vec![],
+        properties: vec![],
     }));
     assert_eq!(actual, expected)
 }
@@ -192,6 +195,7 @@ fn parse_when_first_steps_configuration_then_builds_structure() {
                 block: next_block_id(),
                 type_id: None,
                 reset_on_call: false,
+                edge: None,
             }],
             resource_decl: vec![ResourceDeclaration {
                 name: Id::from("resource1"),
@@ -240,7 +244,6 @@ fn parse_when_first_steps_function_block_logger_then_test_apply_when_names_corre
                     .with_type(VariableType::Input),
                 VarDecl::simple("TRIG0", "BOOL"),
             ],
-            edge_variables: vec![],
             body: FunctionBlockBodyKind::stmts(vec![
                 StmtKind::if_then(
                     ExprKind::compare(
@@ -283,9 +286,9 @@ fn parse_when_first_steps_function_block_counter_sfc_then_builds_structure() {
                     block: next_block_id(),
                     type_id: None,
                     reset_on_call: false,
+                    edge: None,
                 },
             ],
-            edge_variables: vec![],
             body: FunctionBlockBodyKind::sfc(vec![Network {
                 initial_step: Step {
                     name: Id::from("Start"),

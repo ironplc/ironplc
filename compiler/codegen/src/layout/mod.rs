@@ -10,6 +10,7 @@
 
 mod bodies;
 mod calls;
+mod copies;
 mod debug_vars;
 pub(crate) mod declarations;
 mod descriptors;
@@ -18,7 +19,9 @@ mod limits;
 pub(crate) mod names;
 pub(crate) mod pous;
 mod region;
+mod shape;
 pub(crate) mod var_table;
 
-pub(crate) use bodies::{BlockLayout, FunctionLayout, MethodLayout};
+pub(crate) use bodies::{BlockLayout, FunctionLayout, MethodCopy, MethodLayout, Relocation};
 pub(crate) use region::{elements, slots, string_shape};
+pub(crate) use shape::ArrayShape;

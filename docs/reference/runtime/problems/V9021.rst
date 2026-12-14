@@ -1,0 +1,30 @@
+=====
+V9021
+=====
+
+.. problem-summary:: V9021
+
+A tool that runs the VM tried to store a ``STRING`` or ``WSTRING`` value
+with more characters than the variable can hold.
+
+A string variable has a fixed capacity: ``STRING[10]`` holds at most 10
+characters, and a ``STRING`` declared without a length holds at most 254. An
+assignment in the program does not reach this trap: ``:=`` cuts a value
+that is too long down to the variable's capacity.
+
+The trap is for a value set from outside the program, such as a test
+harness or a debugger setting a variable between scans. A value from
+outside is refused rather than cut, so that a wrong input is reported
+instead of hidden. A tool that sets values is expected to check the
+length first and to report an over-long value as its own error, naming
+the variable's capacity. The VM checks again as it stores the value, and
+this trap is that second check: reaching it means the tool skipped its
+own. Nothing is stored, so the variable keeps the value it had.
+
+The message gives the length of the value and the capacity of the
+variable, both counted in characters (code units for ``WSTRING``).
+
+This error indicates a bug in the tool that set the value or in the
+IronPLC VM, not a mistake in the program being run.
+
+.. include:: ../../../includes/report-internal-vm-error.rst

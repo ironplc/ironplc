@@ -2,8 +2,8 @@ use ironplc_container::{Container, FunctionId};
 
 use crate::frame_stack::Frame;
 use crate::scheduler::{ProgramInstanceState, TaskState};
-use crate::value::Slot;
 use crate::variable_table::VariableScope;
+use ironplc_container::Slot;
 
 /// Heap-allocated buffers that back a VM instance.
 ///

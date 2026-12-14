@@ -13,6 +13,7 @@ use log::debug;
 
 use crate::{
     function_environment::FunctionEnvironmentBuilder,
+    intermediates::stdlib_function_block::get_optional_stdlib_function_blocks,
     ironplc_dsl::common::Library,
     library_files::LibraryFiles,
     result::SemanticResult,
@@ -23,24 +24,27 @@ use crate::{
     rule_case_label_type, rule_case_radix_label, rule_case_selector_type,
     rule_comparison_operand_type, rule_condition_type, rule_constant_not_written,
     rule_constant_range, rule_decl_struct_element_unique_names, rule_dotted_enum_value_allowed,
-    rule_edge_input_owner, rule_enum_base_type_allowed, rule_enum_explicit_value_allowed,
-    rule_enumeration_values_unique, rule_extends_base_declared, rule_extends_field_duplicated,
-    rule_for_control_type, rule_for_step_nonzero, rule_function_block_call_unsupported,
-    rule_function_block_invocation, rule_function_call_declared,
-    rule_function_call_in_out_argument, rule_function_call_type_check,
-    rule_function_inputs_common_type, rule_interface_conformance, rule_interface_conversion,
-    rule_keyword_name_allowed, rule_loop_control_inside_loop, rule_member_qualifier_allowed,
-    rule_member_qualifier_invalid, rule_method_call_declared, rule_mixed_located_var_declarations,
-    rule_no_top_level_var_global, rule_operator_operand_type_check, rule_override_signature,
-    rule_persistent_var_owner, rule_pou_hierarchy, rule_program_task_definition_exists,
-    rule_program_var_hides_global, rule_qualified_type_name_allowed,
-    rule_qualified_type_name_library, rule_range_limits, rule_real_literal_integer_position,
-    rule_real_literal_range, rule_ref_to, rule_return_type_declared, rule_self_reference_context,
-    rule_stdlib_type_redefinition, rule_string_encoding_compat, rule_string_length_range,
-    rule_string_literal_char_range, rule_struct_initializer_expression_allowed,
-    rule_task_configuration, rule_task_names_unique, rule_temporal_literal_range,
-    rule_unsupported_extension, rule_use_declared_enumerated_value, rule_use_declared_field,
-    rule_use_declared_symbolic_var, rule_var_decl_const_initialized, rule_var_decl_const_not_fb,
+    rule_edge_input_owner, rule_edge_input_type, rule_enum_base_type_allowed,
+    rule_enum_explicit_value_allowed, rule_enumeration_values_unique, rule_extends_base_declared,
+    rule_extends_field_duplicated, rule_for_control_type, rule_for_step_nonzero,
+    rule_function_block_call_unsupported, rule_function_block_invocation,
+    rule_function_call_declared, rule_function_call_in_out_argument,
+    rule_function_call_statement_allowed, rule_function_call_type_check,
+    rule_function_call_without_result, rule_function_inputs_common_type,
+    rule_function_return_type_allowed, rule_initializer_field_declared, rule_interface_conformance,
+    rule_interface_conversion, rule_keyword_name_allowed, rule_loop_control_inside_loop,
+    rule_member_qualifier_allowed, rule_member_qualifier_invalid, rule_method_call_declared,
+    rule_mixed_located_var_declarations, rule_no_top_level_var_global,
+    rule_operator_operand_type_check, rule_override_signature, rule_persistent_var_owner,
+    rule_pou_hierarchy, rule_pou_member_allowed, rule_program_task_definition_exists,
+    rule_program_var_hides_global, rule_qualified_name_allowed, rule_qualified_name_library,
+    rule_range_limits, rule_real_literal_integer_position, rule_real_literal_range, rule_ref_to,
+    rule_return_type_declared, rule_self_reference_context, rule_stdlib_type_redefinition,
+    rule_string_encoding_compat, rule_string_length_range, rule_string_literal_char_range,
+    rule_struct_initializer_expression_allowed, rule_task_configuration, rule_task_names_unique,
+    rule_temporal_literal_range, rule_unary_plus_allowed, rule_unsupported_extension,
+    rule_use_declared_enumerated_value, rule_use_declared_field, rule_use_declared_symbolic_var,
+    rule_var_decl_const_initialized, rule_var_decl_const_not_fb,
     rule_var_decl_global_const_requires_external_const, rule_var_decl_initializer_type_compat,
     rule_var_external_matches_global, rule_var_temp_fb_instance_allowed,
     semantic_context::SemanticContext,
@@ -52,8 +56,9 @@ use crate::{
     xform_mark_unwritten_constants, xform_remove_unsigned_abs, xform_resolve_adr,
     xform_resolve_constant_expressions, xform_resolve_decl_types, xform_resolve_expr_types,
     xform_resolve_initial_values, xform_resolve_late_bound_expr_kind,
-    xform_resolve_late_bound_type_initializer, xform_resolve_symbol_and_function_environment,
-    xform_resolve_type_decl_environment, xform_toposort_declarations,
+    xform_resolve_late_bound_type_initializer, xform_resolve_self_method_calls,
+    xform_resolve_symbol_and_function_environment, xform_resolve_type_decl_environment,
+    xform_toposort_declarations,
 };
 
 /// Analyze runs semantic analysis on the set of files as a self-contained and complete unit.
@@ -183,12 +188,24 @@ pub fn resolve_types(
         library = library.extend((*x).clone());
     }
 
+    // Unary plus is a dialect extension. Checked before anything folds a
+    // unary plus of a literal into the literal, which would hide it.
+    if let Err(mut unary_plus) = rule_unary_plus_allowed::apply(&library, options) {
+        diagnostics.append(&mut unary_plus);
+    }
+
     // Hard failures: these are foundational and all subsequent steps depend on them.
     let mut type_environment = TypeEnvironmentBuilder::new()
         .with_elementary_types()
         .with_stdlib_function_blocks()
         .build()
         .map_err(|err| vec![err])?;
+
+    // Register the standard function blocks only some dialects name, before
+    // any declaration, so that one named like them is a duplicate (P4013).
+    for (name, block) in get_optional_stdlib_function_blocks(options) {
+        type_environment.insert_standard_block(name, block);
+    }
 
     let mut function_environment = FunctionEnvironmentBuilder::new()
         .with_stdlib_functions()
@@ -202,11 +219,29 @@ pub fn resolve_types(
             .expect("SIZEOF should not conflict with stdlib");
     }
 
+    // ATAN2 is an Edition 3 standard function; without the flag it is an
+    // ordinary name a program may declare (REQ-AT-analyzer-001).
+    if options.allow_atan2 {
+        use crate::intermediates::stdlib_function::get_atan2_function;
+        function_environment
+            .insert(get_atan2_function())
+            .expect("ATAN2 should not conflict with stdlib");
+    }
+
     // CODESYS and TwinCAT declare CONCAT with two inputs, where IEC 61131-3
     // declares it extensible (REQ-CB-analyzer-056).
     if !options.allow_extensible_concat {
         use crate::intermediates::stdlib_function::get_two_input_concat_function;
         function_environment.replace(get_two_input_concat_function());
+    }
+
+    // GT, GE, EQ, LE and LT take two inputs where the extensible comparisons
+    // are off (REQ-KF-analyzer-012).
+    if !options.allow_extensible_compare {
+        use crate::intermediates::operator_function_form::two_input_comparison_signatures;
+        for signature in two_input_comparison_signatures() {
+            function_environment.replace(signature);
+        }
     }
 
     let mut symbol_environment =
@@ -235,10 +270,9 @@ pub fn resolve_types(
     });
 
     // Hard failure: declaration ordering is required for all subsequent transforms.
-    // Also computes the set of declarations reachable from PROGRAM roots,
-    // which codegen uses to skip unused functions. A repeated declaration
-    // name survives the sort; the environments built below diagnose it.
-    let (mut library, reachable) = xform_toposort_declarations::apply(library)?;
+    // A repeated declaration name survives the sort; the environments built
+    // below diagnose it.
+    let mut library = xform_toposort_declarations::apply(library)?;
 
     // Best effort: a repeated type or function block name is diagnosed by
     // the type environment, which keeps the first declaration, so the rest
@@ -283,9 +317,8 @@ pub fn resolve_types(
         xform_resolve_decl_types::apply(lib, &mut type_environment)
     });
 
-    // Resolve the default of every declared type while the declarations
-    // still name the types they were written with: resolving expression
-    // types rewrites an alias in an initializer to the type it aliases.
+    // Resolve the default of every declared type, from the type ids the
+    // declarations now record.
     let type_defaults = xform_resolve_initial_values::TypeDefaults::of(&type_environment, &library);
 
     // Best effort: a repeated declaration name is diagnosed here, by the
@@ -307,7 +340,30 @@ pub fn resolve_types(
     // field, the implicit input of a property accessor). Runs before the
     // passes that need bare names to already be variables.
     library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_resolve_late_bound_expr_kind::apply(lib, &symbol_environment)
+        xform_resolve_late_bound_expr_kind::apply(
+            lib,
+            &symbol_environment,
+            &type_environment,
+            &function_environment,
+        )
+    });
+
+    // The set of declarations reachable from PROGRAM roots, which codegen
+    // uses to skip unused functions. Computed now that a call written
+    // `Lib.F(args)` is known to call the function `F`: before name
+    // resolution it reads as a method call, which is no dependency of its
+    // caller. A prefixed call makes the function reachable and closes a
+    // recursive cycle (P4005) as an unprefixed call does. The declarations
+    // keep the order the first sort gave them.
+    let reachable = xform_toposort_declarations::reachable(&library)?;
+
+    // Write a call of the enclosing function block's own or inherited method
+    // by its bare name as the call through `THIS^` it is, so every later pass
+    // treats it as one (REQ-CB-analyzer-069). It needs the symbol
+    // environment, as a variable of the name hides the method, and runs after
+    // late-bound resolution, before call binding.
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_self_method_calls::apply(lib, &symbol_environment, &type_environment)
     });
 
     // Give TwinCAT `REFERENCE TO` variables their auto-dereferencing semantics
@@ -342,6 +398,7 @@ pub fn resolve_types(
         &symbol_environment,
         &type_environment,
         &function_environment,
+        options,
     );
     library = bound;
     diagnostics.extend(binding_diagnostics);
@@ -429,15 +486,19 @@ pub(crate) fn semantic(
         rule_function_block_call_unsupported::apply,
         rule_function_block_invocation::apply,
         rule_function_call_declared::apply,
+        rule_function_call_statement_allowed::apply,
         rule_function_call_in_out_argument::apply,
         rule_function_call_type_check::apply,
+        rule_function_call_without_result::apply,
         rule_function_inputs_common_type::apply,
+        rule_function_return_type_allowed::apply,
+        rule_initializer_field_declared::apply,
         rule_interface_conformance::apply,
         rule_interface_conversion::apply,
         rule_keyword_name_allowed::apply,
         rule_dotted_enum_value_allowed::apply,
-        rule_qualified_type_name_allowed::apply,
-        rule_qualified_type_name_library::apply,
+        rule_qualified_name_allowed::apply,
+        rule_qualified_name_library::apply,
         rule_member_qualifier_allowed::apply,
         rule_member_qualifier_invalid::apply,
         rule_method_call_declared::apply,
@@ -469,7 +530,9 @@ pub(crate) fn semantic(
         rule_var_temp_fb_instance_allowed::apply,
         rule_mixed_located_var_declarations::apply,
         rule_pou_hierarchy::apply,
+        rule_pou_member_allowed::apply,
         rule_edge_input_owner::apply,
+        rule_edge_input_type::apply,
         rule_persistent_var_owner::apply,
         rule_bit_and_partial_access_range::apply,
         rule_array_index_range::apply,
@@ -509,4 +572,18 @@ pub(crate) fn semantic(
 }
 
 #[cfg(test)]
+mod edge_input_tests;
+#[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod atan2_tests;
+
+#[cfg(test)]
+mod const_undeclared_type_tests;
+
+#[cfg(test)]
+mod qualified_call_tests;
+
+#[cfg(test)]
+mod union_tests;

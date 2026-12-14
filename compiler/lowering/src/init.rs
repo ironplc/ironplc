@@ -163,6 +163,7 @@ impl<'a> Lowering<'a> {
             // path names another variable.
             VariableType::InOut
             | VariableType::VarTemp
+            | VariableType::VarInst
             | VariableType::External
             | VariableType::Access => return Ok(()),
         }

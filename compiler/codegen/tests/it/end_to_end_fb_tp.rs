@@ -140,6 +140,17 @@ END_PROGRAM
     run(5_000_000), expect("result", 0), expect("elapsed", Duration::seconds(5)),
     run(8_000_000), expect("result", 0), expect("elapsed", Duration::seconds(5)),
 ])]
+// IN rising in the very scan the pulse ends: the timing diagram leaves this
+// open. IN is read when the pulse ends, so the rise is not a new pulse: ET
+// holds PT, and the next pulse needs IN to fall and rise again.
+#[case::in_rises_in_scan_pulse_ends(TP_ENABLE_Q_ET, &[
+    write("enable", 1), run(0),
+    write("enable", 0), run(2_000_000), expect("result", 1),
+    write("enable", 1), run(5_000_000), expect("result", 0), expect("elapsed", Duration::seconds(5)),
+    run(6_000_000), expect("result", 0), expect("elapsed", Duration::seconds(5)),
+    write("enable", 0), run(7_000_000), expect("result", 0), expect("elapsed", Duration::ZERO),
+    write("enable", 1), run(8_000_000), expect("result", 1), expect("elapsed", Duration::ZERO),
+])]
 // With PT zero, Q is TRUE in the scan IN rises in and FALSE in the next,
 // even one at the same time: the same one-scan step as TON and TOF.
 #[case::zero_preset_ends_one_scan_after_edge(TP_PRESET, &[
@@ -164,6 +175,15 @@ END_PROGRAM
     run(3_000_000), expect("result", 1), expect("elapsed", Duration::seconds(3)),
     write("preset", Duration::seconds(2)),
     run(4_000_000), expect("result", 0), expect("elapsed", Duration::seconds(2)),
+])]
+// PT is read on every call: raising it while pulsing lengthens the pulse to
+// the new PT, measured from the same rising edge.
+#[case::preset_raised_while_pulsing(TP_PRESET, &[
+    write("enable", 1), run(0),
+    run(3_000_000), expect("result", 1), expect("elapsed", Duration::seconds(3)),
+    write("preset", Duration::seconds(8)),
+    run(6_000_000), expect("result", 1), expect("elapsed", Duration::seconds(6)),
+    run(8_000_000), expect("result", 0), expect("elapsed", Duration::seconds(8)),
 ])]
 fn end_to_end_fb_tp(#[case] source: &str, #[case] steps: &[FbStep]) {
     drive_fb(source, &CompilerOptions::default(), steps);

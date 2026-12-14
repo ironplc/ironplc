@@ -33,7 +33,7 @@
 //! END_FUNCTION_BLOCK
 //! ```
 use ironplc_dsl::{
-    common::{FunctionBlockDeclaration, MethodDeclaration},
+    common::{FunctionBlockDeclaration, MethodDeclaration, ProgramDeclaration},
     diagnostic::{Diagnostic, Label},
     member_qualifier::{AccessSpecifier, MemberQualifier, MemberQualifierKind, MemberQualifiers},
     visitor::Visitor,
@@ -144,25 +144,20 @@ impl RuleMemberQualifierInvalid {
         }
     }
 
-    fn check_method(
-        &mut self,
-        node: &MethodDeclaration,
-        function_block: &FunctionBlockDeclaration,
-    ) {
+    /// Checks a method of the POU `pou`, a function block that may be
+    /// `pou_is_abstract` or a program, which never is.
+    fn check_method(&mut self, node: &MethodDeclaration, pou: &str, pou_is_abstract: bool) {
         let owner = node.name.to_string();
         self.check_combination(&node.qualifiers, &owner);
         for qualifier in node.qualifiers.iter() {
             if qualifier.kind != MemberQualifierKind::Abstract {
                 continue;
             }
-            if !function_block.is_abstract() {
+            if !pou_is_abstract {
                 self.report(
                     qualifier,
                     &owner,
-                    format!(
-                        "ABSTRACT method in {}, which is not ABSTRACT",
-                        function_block.name
-                    ),
+                    format!("ABSTRACT method in {pou}, which is not ABSTRACT"),
                 );
             }
             if !node.body.is_empty() {
@@ -199,8 +194,20 @@ impl Visitor<Infallible> for RuleMemberQualifierInvalid {
         node: &FunctionBlockDeclaration,
     ) -> Result<Self::Value, Infallible> {
         self.check_function_block(node);
+        let name = node.name.to_string();
         for method in &node.methods {
-            self.check_method(method, node);
+            self.check_method(method, &name, node.is_abstract());
+        }
+        node.recurse_visit(self)
+    }
+
+    fn visit_program_declaration(
+        &mut self,
+        node: &ProgramDeclaration,
+    ) -> Result<Self::Value, Infallible> {
+        let name = node.name.to_string();
+        for method in &node.methods {
+            self.check_method(method, &name, false);
         }
         node.recurse_visit(self)
     }
@@ -354,6 +361,37 @@ mod tests {
             messages(&method_in(fb_header, method)),
             vec![expected.to_string()]
         );
+    }
+
+    fn method_in_program(method: &str) -> String {
+        format!("PROGRAM main\nVAR\n    x : INT;\nEND_VAR\n{method}\nx := 2;\nEND_PROGRAM")
+    }
+
+    // A program is never ABSTRACT, so its methods are checked as those of
+    // a concrete function block.
+    #[rstest]
+    #[case::abstract_(
+        "METHOD ABSTRACT M\nEND_METHOD",
+        "ABSTRACT method in main, which is not ABSTRACT"
+    )]
+    #[case::public_public(
+        "METHOD PUBLIC PUBLIC M\n    x := 1;\nEND_METHOD",
+        "PUBLIC appears more than once"
+    )]
+    fn apply_when_program_method_qualifiers_invalid_then_error(
+        #[case] method: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(
+            messages(&method_in_program(method)),
+            vec![expected.to_string()]
+        );
+    }
+
+    #[test]
+    fn apply_when_program_method_qualifiers_valid_then_ok() {
+        let source = method_in_program("METHOD PRIVATE FINAL M\n    x := 1;\nEND_METHOD");
+        assert_eq!(messages(&source), Vec::<String>::new());
     }
 
     // Both method-position problems at once are both reported.

@@ -21,11 +21,12 @@ Signature
      VAR_INPUT
        IN1 : ANY_ELEMENTARY;
        IN2 : ANY_ELEMENTARY;
+       (* ... INn ... *)
      END_VAR
    END_FUNCTION
 
 Returns ``BOOL``. ``EQ`` accepts ``SINT``, ``INT``, ``DINT``, ``LINT``,
-``USINT``, ``UINT``, ``UDINT``, ``ULINT``, ``REAL``, ``LREAL``. Both
+``USINT``, ``UINT``, ``UDINT``, ``ULINT``, ``REAL``, ``LREAL``. All
 inputs must share the same type.
 
 .. rubric:: Inputs
@@ -44,6 +45,10 @@ inputs must share the same type.
    * - ``IN2``
      - ``ANY``
      - The second value to compare.
+   * - ``IN3``, ..., ``INn``
+     - ``ANY``
+     - Further values to compare, each with the one before it; the
+       function is extensible, so any number of inputs may follow ``IN2``.
 
 .. rubric:: Outputs
 
@@ -57,7 +62,7 @@ inputs must share the same type.
      - Description
    * - Return value
      - ``BOOL``
-     - TRUE if IN1 equals IN2, otherwise FALSE.
+     - TRUE if each input equals the next, otherwise FALSE.
 
 Description
 -----------
@@ -69,6 +74,10 @@ Both forms are equivalent.
 For ``REAL`` and ``LREAL`` types, equality comparison is subject to
 floating-point precision limitations.
 
+.. |fn| replace:: ``EQ``
+.. |chain| replace:: ``EQ(a, b, c)`` is ``(a = b) AND (b = c)``
+.. include:: /includes/extensible-comparison.rst
+
 Example
 -------
 
@@ -76,6 +85,7 @@ Example
    :vars: result : BOOL;
 
    result := EQ(5, 5);     (* result = TRUE *)
+   result := EQ(5, 5, 5);  (* result = TRUE, every input is 5 *)
    result := 5 = 5;        (* result = TRUE, operator form *)
    result := 5 = 10;       (* result = FALSE *)
 

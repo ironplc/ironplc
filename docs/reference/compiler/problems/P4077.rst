@@ -42,3 +42,7 @@ array large enough to hold every value:
 The same applies to the default of an array type, and to an array field of a
 structure, whether its default is declared in the structure or set by a
 structure initializer.
+
+For an array of arrays, an inner list such as ``[1, 2]`` in
+``[[1, 2], [3, 4]]`` counts as one value of the outer list, and its own values
+are counted against the elements of the inner array.

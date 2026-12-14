@@ -195,6 +195,9 @@ pub struct Field {
     pub location: Option<DirectAddress>,
     /// The retention the field's declaration states.
     pub retention: Retention,
+    /// Whether the field is `CONSTANT`, declared so or inferred to be
+    /// (REQ-LOW-lowering-214).
+    pub constant: bool,
 }
 
 /// One value of an enumeration.
@@ -824,7 +827,7 @@ fn wide_integer(width: WideWidth, signedness: Signedness) -> ScalarType {
 
 impl Field {
     /// A field named `name`, declared at `span`, with no direct address and
-    /// no retention.
+    /// no retention, and not `CONSTANT`.
     pub fn new(name: &str, span: SourceSpan, section: Option<Section>, ty: TypeId) -> Self {
         Self {
             name: DebugName::new(name, span),
@@ -832,14 +835,22 @@ impl Field {
             ty,
             location: None,
             retention: Retention::None,
+            constant: false,
         }
     }
 
     /// This field, at the direct address `location`, with the retention
-    /// `retention`, as its declaration states them.
-    pub fn declared(mut self, location: Option<DirectAddress>, retention: Retention) -> Self {
+    /// `retention`, and `CONSTANT` when `constant` is, as its declaration
+    /// states them.
+    pub fn declared(
+        mut self,
+        location: Option<DirectAddress>,
+        retention: Retention,
+        constant: bool,
+    ) -> Self {
         self.location = location;
         self.retention = retention;
+        self.constant = constant;
         self
     }
 }

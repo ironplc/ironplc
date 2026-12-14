@@ -39,7 +39,7 @@ fn read_i32(instance: &[u8], field: usize) -> Result<i32, Trap> {
 }
 
 /// Writes an i32 to an FB instance field, sign-extended as
-/// [`crate::value::Slot::from_i32`] holds it, so that `FB_LOAD_PARAM` reads
+/// [`ironplc_container::Slot::from_i32`] holds it, so that `FB_LOAD_PARAM` reads
 /// the field as the slot a store of the same value would have written.
 fn write_i32(instance: &mut [u8], field: usize, value: i32) -> Result<(), Trap> {
     write_field(instance, field, i64::from(value).to_le_bytes())

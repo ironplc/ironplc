@@ -36,7 +36,7 @@ END_FUNCTION";
     let expected = new_library(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name: Id::from("fun"),
-            return_type: FunctionReturnType::Named(TypeName::from("DWORD")),
+            return_type: Some(FunctionReturnType::Named(TypeName::from("DWORD"))),
             variables: vec![VarDecl {
                 identifier: VariableIdentifier::new_symbol("InputsNumber"),
                 var_type: VariableType::Var,
@@ -52,8 +52,8 @@ END_FUNCTION";
                 block: next_block_id(),
                 type_id: None,
                 reset_on_call: false,
+                edge: None,
             }],
-            edge_variables: vec![],
             body: vec![StmtKind::simple_assignment("fun", "InputsNumber")],
             result: Default::default(),
         },
@@ -78,7 +78,7 @@ END_FUNCTION";
     let expected = new_library(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name: Id::from("fun"),
-            return_type: FunctionReturnType::Named(TypeName::from("DWORD")),
+            return_type: Some(FunctionReturnType::Named(TypeName::from("DWORD"))),
             variables: vec![VarDecl {
                 identifier: VariableIdentifier::new_symbol("InputsNumber"),
                 var_type: VariableType::Var,
@@ -94,8 +94,8 @@ END_FUNCTION";
                 block: next_block_id(),
                 type_id: None,
                 reset_on_call: false,
+                edge: None,
             }],
-            edge_variables: vec![],
             body: vec![StmtKind::simple_assignment("fun", "InputsNumber")],
             result: Default::default(),
         },
@@ -120,7 +120,7 @@ END_FUNCTION";
     let expected = new_library(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name: Id::from("fun"),
-            return_type: FunctionReturnType::Named(TypeName::from("DWORD")),
+            return_type: Some(FunctionReturnType::Named(TypeName::from("DWORD"))),
             variables: vec![VarDecl {
                 identifier: VariableIdentifier::new_symbol("InputsNumber"),
                 var_type: VariableType::Var,
@@ -136,8 +136,8 @@ END_FUNCTION";
                 block: next_block_id(),
                 type_id: None,
                 reset_on_call: false,
+                edge: None,
             }],
-            edge_variables: vec![],
             body: vec![StmtKind::simple_assignment("fun", "InputsNumber")],
             result: Default::default(),
         },
@@ -162,7 +162,7 @@ END_FUNCTION";
     let expected = new_library(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name: Id::from("fun"),
-            return_type: FunctionReturnType::Named(TypeName::from("TIME")),
+            return_type: Some(FunctionReturnType::Named(TypeName::from("TIME"))),
             variables: vec![VarDecl {
                 identifier: VariableIdentifier::new_symbol("tv"),
                 var_type: VariableType::Var,
@@ -177,8 +177,8 @@ END_FUNCTION";
                 block: next_block_id(),
                 type_id: None,
                 reset_on_call: false,
+                edge: None,
             }],
-            edge_variables: vec![],
             body: vec![StmtKind::simple_assignment("fun", "tv")],
             result: Default::default(),
         },

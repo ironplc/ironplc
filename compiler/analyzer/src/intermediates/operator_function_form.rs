@@ -35,8 +35,8 @@ enum Arity {
     Unary,
     /// Exactly two operands, `IN1` and `IN2` (`SUB`, `GT`).
     Binary,
-    /// Two or more operands, `IN1`, `IN2`, ..., `INn` (`ADD`, `AND`): what
-    /// IEC 61131-3 calls an extensible function.
+    /// Two or more operands, `IN1`, `IN2`, ..., `INn` (`ADD`, `AND`, `GT`):
+    /// what IEC 61131-3 calls an extensible function.
     Extensible,
 }
 
@@ -157,11 +157,13 @@ const OPERATOR_FUNCTION_FORMS: &[OperatorFunctionForm] = &[
     ),
     // Comparison (IEC 61131-3 Section 2.5.1.5.3, Table 33): defined for
     // ANY_ELEMENTARY, which includes ANY_NUM, ANY_BIT and the string and
-    // time types; the result is BOOL.
+    // time types; the result is BOOL. GT, GE, EQ, LE and LT are extensible:
+    // each input is compared with the next, so GT(a, b, c) is
+    // (a > b) AND (b > c). NE is not.
     form(
         "GT",
         FormOf::Compare(CompareOp::Gt),
-        Arity::Binary,
+        Arity::Extensible,
         "ANY_ELEMENTARY",
         FormResult::Bool,
         &[],
@@ -169,7 +171,7 @@ const OPERATOR_FUNCTION_FORMS: &[OperatorFunctionForm] = &[
     form(
         "GE",
         FormOf::Compare(CompareOp::GtEq),
-        Arity::Binary,
+        Arity::Extensible,
         "ANY_ELEMENTARY",
         FormResult::Bool,
         &[],
@@ -177,7 +179,7 @@ const OPERATOR_FUNCTION_FORMS: &[OperatorFunctionForm] = &[
     form(
         "EQ",
         FormOf::Compare(CompareOp::Eq),
-        Arity::Binary,
+        Arity::Extensible,
         "ANY_ELEMENTARY",
         FormResult::Bool,
         &[],
@@ -185,7 +187,7 @@ const OPERATOR_FUNCTION_FORMS: &[OperatorFunctionForm] = &[
     form(
         "LE",
         FormOf::Compare(CompareOp::LtEq),
-        Arity::Binary,
+        Arity::Extensible,
         "ANY_ELEMENTARY",
         FormResult::Bool,
         &[],
@@ -193,7 +195,7 @@ const OPERATOR_FUNCTION_FORMS: &[OperatorFunctionForm] = &[
     form(
         "LT",
         FormOf::Compare(CompareOp::Lt),
-        Arity::Binary,
+        Arity::Extensible,
         "ANY_ELEMENTARY",
         FormResult::Bool,
         &[],
@@ -252,6 +254,13 @@ impl OperatorFunctionForm {
     /// against the same type.
     pub(crate) fn operand_type(&self) -> TypeName {
         TypeName::from(self.operands)
+    }
+
+    /// Whether the form is a comparison IEC 61131-3 declares extensible:
+    /// `GT`, `GE`, `EQ`, `LE` or `LT`.
+    fn is_extensible_comparison(&self) -> bool {
+        matches!(&self.operator, FormOf::Compare(op) if op.is_comparison())
+            && self.arity == Arity::Extensible
     }
 
     /// The short-form names of the operator's typed overloads on the time
@@ -320,6 +329,32 @@ pub(super) fn signatures() -> Vec<FunctionSignature> {
         .collect()
 }
 
+/// Returns the signatures of `GT`, `GE`, `EQ`, `LE` and `LT` with exactly
+/// the two inputs they declare. The analyzer registers them in place of the
+/// extensible ones when the `allow_extensible_compare` compiler option is off
+/// (REQ-KF-analyzer-012).
+pub fn two_input_comparison_signatures() -> Vec<FunctionSignature> {
+    OPERATOR_FUNCTION_FORMS
+        .iter()
+        .filter(|form| form.is_extensible_comparison())
+        .map(|form| FunctionSignature {
+            is_extensible: false,
+            ..form.signature()
+        })
+        .collect()
+}
+
+/// Whether `signature` is one of [`two_input_comparison_signatures`]: a
+/// comparison IEC 61131-3 declares extensible, narrowed to two inputs.
+pub(crate) fn is_two_input_comparison(signature: &FunctionSignature) -> bool {
+    !signature.is_extensible
+        && matches!(
+            &signature.builtin_function,
+            Some(BuiltinFunction::Operator(operator))
+                if form_of_operator(operator).is_some_and(OperatorFunctionForm::is_extensible_comparison)
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,11 +372,11 @@ mod tests {
     #[case::mul("MUL", &["IN1", "IN2"], "ANY_NUM", "ANY_NUM", true, &["MUL_TIME"])]
     #[case::div("DIV", &["IN1", "IN2"], "ANY_NUM", "ANY_NUM", false, &["DIV_TIME"])]
     #[case::modulo("MOD", &["IN1", "IN2"], "ANY_INT", "ANY_INT", false, &[])]
-    #[case::gt("GT", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", false, &[])]
-    #[case::ge("GE", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", false, &[])]
-    #[case::eq("EQ", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", false, &[])]
-    #[case::le("LE", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", false, &[])]
-    #[case::lt("LT", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", false, &[])]
+    #[case::gt("GT", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", true, &[])]
+    #[case::ge("GE", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", true, &[])]
+    #[case::eq("EQ", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", true, &[])]
+    #[case::le("LE", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", true, &[])]
+    #[case::lt("LT", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", true, &[])]
     #[case::ne("NE", &["IN1", "IN2"], "ANY_ELEMENTARY", "BOOL", false, &[])]
     #[case::and("AND", &["IN1", "IN2"], "ANY_BIT", "ANY_BIT", true, &[])]
     #[case::or("OR", &["IN1", "IN2"], "ANY_BIT", "ANY_BIT", true, &[])]
@@ -395,6 +430,28 @@ mod tests {
     #[test]
     fn form_of_operator_when_operator_has_no_function_form_then_none() {
         assert!(form_of_operator(&FormOf::Arithmetic(Operator::Pow)).is_none());
+    }
+
+    #[test]
+    fn two_input_comparison_signatures_when_called_then_extensible_comparisons_with_two_inputs() {
+        let signatures = two_input_comparison_signatures();
+        let names: Vec<String> = signatures.iter().map(|s| s.name.to_string()).collect();
+        assert_eq!(names, ["GT", "GE", "EQ", "LE", "LT"]);
+        for signature in &signatures {
+            assert!(!signature.is_extensible, "{}", signature.name);
+            assert_eq!(signature.parameters.len(), 2, "{}", signature.name);
+            assert!(is_two_input_comparison(signature), "{}", signature.name);
+        }
+    }
+
+    #[rstest]
+    #[case::extensible_gt("GT")]
+    #[case::binary_ne("NE")]
+    #[case::extensible_add("ADD")]
+    #[case::binary_sub("SUB")]
+    fn is_two_input_comparison_when_registered_signature_then_false(#[case] name: &str) {
+        let signature = operator_function_form(name).unwrap().signature();
+        assert!(!is_two_input_comparison(&signature));
     }
 
     #[test]

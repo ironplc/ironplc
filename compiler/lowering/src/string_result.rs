@@ -37,7 +37,7 @@ impl<'a> Lowering<'a> {
             call: func,
             function,
         };
-        let (args, stores) = self.call_with_stores(frame, call, &span)?;
+        let (args, stores) = self.call_with_stores(frame, &call, &span)?;
         if args.result.is_none() {
             return Err(Unlowered::NotYet);
         }

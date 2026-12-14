@@ -79,6 +79,30 @@ impl<'a> FunctionBlocks<'a> {
         })
     }
 
+    /// A block that extends `fb_name`, directly or through others, and
+    /// declares a method named `method_name`, which overrides the one a call
+    /// on an instance of `fb_name` resolves to: the first by name, or `None`
+    /// when no block does.
+    pub(crate) fn overriding_block(
+        &self,
+        fb_name: &TypeName,
+        method_name: &Id,
+    ) -> Option<&'a FunctionBlockDeclaration> {
+        let mut overriding: Vec<&'a FunctionBlockDeclaration> = self
+            .by_name
+            .values()
+            .copied()
+            .filter(|fb| fb.name != *fb_name)
+            .filter(|fb| fb.methods.iter().any(|m| &m.name == method_name))
+            .filter(|fb| {
+                self.chain(&fb.name)
+                    .any(|ancestor| ancestor.name == *fb_name)
+            })
+            .collect();
+        overriding.sort_by_key(|fb| fb.name.to_string());
+        overriding.first().copied()
+    }
+
     /// The declaration of the block `fb` `EXTENDS`, as the type environment
     /// records it.
     fn base_of(&self, fb: &FunctionBlockDeclaration) -> Option<&'a FunctionBlockDeclaration> {

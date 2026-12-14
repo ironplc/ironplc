@@ -63,3 +63,4 @@ See Also
 - :doc:`/reference/language/object-orientation/extends` — fields a function block inherits
 - :doc:`P4007` — a variable that is not declared
 - :doc:`P4046` — a method that is not declared
+- :doc:`P4109` — a structure initializer, such as ``(sped := 100)``, that names no field

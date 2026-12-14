@@ -1,0 +1,41 @@
+=====
+P4111
+=====
+
+.. problem-summary:: P4111
+
+This error occurs when a function call has a library prefix, such as
+``Tc2_Math.LTRUNC(x)``, without the ``--allow-qualified-names`` compiler flag.
+
+IEC 61131-3 Edition 2 names a function by its bare identifier. Writing the
+library a function comes from before its name, as TwinCAT and CODESYS do, is
+an extension. With the extension enabled, the prefix must name the library
+that declares the function (:doc:`P2048 </reference/compiler/problems/P2048>`).
+
+``Lib.F(x)`` is a call with a prefix only when no variable, function block
+instance, type or program in scope is named ``Lib`` and ``F`` is a function.
+A prefix on a type name is :doc:`P4105 </reference/compiler/problems/P4105>`.
+
+Example
+-------
+
+The following code will generate error P4111:
+
+.. code-block::
+
+   FUNCTION_BLOCK FB_Round
+   VAR_INPUT value : LREAL; END_VAR
+   VAR_OUTPUT whole : LREAL; END_VAR
+       whole := Tc2_Math.LTRUNC(value);
+   END_FUNCTION_BLOCK
+
+To fix this error, either drop the prefix:
+
+.. code-block::
+
+   whole := LTRUNC(value);
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-qualified-names``
+.. include:: /includes/enabled-by-flag.rst

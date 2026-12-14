@@ -2,11 +2,14 @@
 //! program it makes, and what it reports when a part does not lower yet.
 
 use ironplc_analyzer::CompilerOptions;
-use ironplc_container::policy::FTrigFirstCall;
+use ironplc_container::policy::{BcdInvalidDigit, BcdOverflow, FTrigFirstCall};
 use ironplc_dsl::diagnostic::Diagnostic;
-use ironplc_ir::lowered::{Declaration, FirstCall, Owner, PouId, Section, StandardFunctionBlock};
+use ironplc_ir::lowered::{
+    Callee, Declaration, DigitOverflow, ExprKind, FirstCall, Intrinsic, InvalidDigit, Owner, PouId,
+    Section, StandardFunctionBlock, StmtKind, TypeKind,
+};
 
-use crate::test_support::{lower_whole, lower_whole_with, options};
+use crate::test_support::{declared, lower_whole, lower_whole_with, options, pou};
 use crate::PartialProgram;
 
 /// One task running the instance `inst` of the program `main`.
@@ -39,14 +42,6 @@ fn unsupported_at(program: PartialProgram, source: &str) -> Vec<String> {
         .collect()
 }
 
-/// The POU named `name`.
-fn pou(program: &PartialProgram, name: &str) -> PouId {
-    let pous = program.pous();
-    pous.ids()
-        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == name))
-        .unwrap_or_else(|| panic!("no POU {name}"))
-}
-
 /// REQ-LOW-lowering-001, REQ-LOW-lowering-193: a program, a function, a
 /// block and a method lower with every declaration and body, and the
 /// execution model bound to them. The POUs are in the library's order once
@@ -63,7 +58,6 @@ END_FUNCTION
 FUNCTION_BLOCK Counter
   VAR_INPUT delta : INT; END_VAR
   VAR count : INT; END_VAR
-  count := count + delta;
   METHOD Bump : INT
     VAR_INPUT n : INT; END_VAR
     VAR_TEMP t : INT; END_VAR
@@ -71,6 +65,7 @@ FUNCTION_BLOCK Counter
     count := count + t;
     Bump := count;
   END_METHOD
+  count := count + delta;
 END_FUNCTION_BLOCK
 
 PROGRAM main
@@ -375,6 +370,73 @@ END_PROGRAM
     }
 }
 
+/// The intrinsic a statement `place := intrinsic(...)` of `pou` calls: its
+/// `index`th top-level statement, lowered to one assignment of a call,
+/// possibly truncated to the place's width.
+fn assigned_intrinsic(program: &PartialProgram, pou: PouId, index: usize) -> Intrinsic {
+    let stmts = program.statement(pou, index).unwrap().unwrap();
+    let [stmt] = stmts else {
+        panic!("statement {index} is not one assignment")
+    };
+    let StmtKind::Assign { value, .. } = stmt.kind() else {
+        panic!("statement {index} is not an assignment")
+    };
+    let mut expr = value;
+    while let ExprKind::Truncate { value, .. } | ExprKind::Convert(value) = expr.kind() {
+        expr = value;
+    }
+    let ExprKind::Call {
+        callee: Callee::Intrinsic(intrinsic),
+        ..
+    } = expr.kind()
+    else {
+        panic!("statement {index} assigns no call of an intrinsic")
+    };
+    *intrinsic
+}
+
+/// REQ-LOW-lowering-073: `BCD_TO_INT` and `INT_TO_BCD` name the alternative
+/// of the BCD policy the options select, so no backend reads the option.
+#[test]
+fn into_program_when_bcd_conversion_then_intrinsic_names_selected_alternative() {
+    let source = format!(
+        "
+PROGRAM main
+  VAR b : BYTE; i : INT; w : WORD; END_VAR
+  i := BCD_TO_INT(b);
+  w := INT_TO_BCD(i);
+END_PROGRAM
+{CONFIGURATION}"
+    );
+    for (invalid_digit, decode) in [
+        (BcdInvalidDigit::Trap, InvalidDigit::Trap),
+        (BcdInvalidDigit::Zero, InvalidDigit::Zero),
+        (BcdInvalidDigit::DigitValue, InvalidDigit::DigitValue),
+    ] {
+        for (overflow, encode) in [
+            (BcdOverflow::Trap, DigitOverflow::Trap),
+            (BcdOverflow::LowDigits, DigitOverflow::LowDigits),
+        ] {
+            let options = CompilerOptions {
+                policy_bcd_invalid_digit: invalid_digit,
+                policy_bcd_overflow: overflow,
+                ..options()
+            };
+            let program = lower_whole_with(&source, &options);
+            let main = pou(&program, "main");
+
+            assert_eq!(
+                assigned_intrinsic(&program, main, 0),
+                Intrinsic::BcdToIntU8(decode)
+            );
+            assert_eq!(
+                assigned_intrinsic(&program, main, 1),
+                Intrinsic::IntToBcdU16(encode)
+            );
+        }
+    }
+}
+
 /// REQ-LOW-ir-203: a standard function block has no body in the library,
 /// so its POU stands for the block, which the type of its name is, and the
 /// program is whole without a body for it.
@@ -382,18 +444,18 @@ END_PROGRAM
 fn into_program_when_standard_function_block_then_pou_names_block() {
     let program = whole(
         "
-FUNCTION_BLOCK CTU_INT
+FUNCTION_BLOCK CTU_UINT
   VAR_INPUT CU : BOOL; END_VAR
 END_FUNCTION_BLOCK
 PROGRAM main
-  VAR timer : TON; counter : CTU_INT; END_VAR
+  VAR timer : TON; counter : CTU_UINT; END_VAR
   timer(IN := TRUE, PT := T#1s);
   counter(CU := TRUE);
 END_PROGRAM
 ",
     );
     let ton = pou(&program, "TON");
-    let user = pou(&program, "CTU_INT");
+    let user = pou(&program, "CTU_UINT");
     assert_eq!(
         program.standard_block(ton),
         Some(StandardFunctionBlock::Ton)
@@ -408,32 +470,6 @@ END_PROGRAM
     );
     assert!(whole.parts(ton).is_none());
     assert!(whole.parts(user).is_some());
-}
-
-/// What each declaration of the body of the POU `name` declares, by kind
-/// and name.
-fn declared(program: &PartialProgram, name: &str) -> Vec<String> {
-    let pou = pou(program, name);
-    let variable = |var| program.variables().get(var).unwrap().name().to_string();
-    let instance = program.parts(pou).unwrap().instance;
-    let fields = instance.map(|this| {
-        let ty = program.variables().get(this).unwrap().ty();
-        let (instance_type, _) = program.types().reference(ty).unwrap();
-        program.types().fields(instance_type).unwrap().to_vec()
-    });
-    program
-        .declarations(pou)
-        .unwrap()
-        .iter()
-        .map(|declaration| match declaration {
-            Declaration::Field(field) => {
-                let fields = fields.as_ref().unwrap();
-                format!("field {}", fields[field.index() as usize].name)
-            }
-            Declaration::Variable(var) => format!("variable {}", variable(*var)),
-            Declaration::External(var) => format!("external {}", variable(*var)),
-        })
-        .collect()
 }
 
 /// REQ-LOW-lowering-197: each body's declarations are in the order it
@@ -573,4 +609,101 @@ END_PROGRAM
     let ret = program.statement_span(f, 1).unwrap();
     assert_eq!(ret.start, ret.end);
     assert!(program.statement_span(f, 2).is_none());
+}
+
+/// REQ-LOW-lowering-219, REQ-LOW-lowering-218: the temporary a `Store` keeps
+/// a comparison's middle input in is a `VAR_TEMP` of its body, declared after
+/// the body's own and not by the source, of the `DINT` an `INT` sum is
+/// computed at.
+#[test]
+fn declarations_when_comparison_keeps_input_then_temporary_declared_last() {
+    let program = whole(
+        "
+FUNCTION F : BOOL
+  VAR_INPUT a : INT; b : INT; END_VAR
+  VAR d : DINT; END_VAR
+  F := LT(1, a + b, 8);
+END_FUNCTION
+PROGRAM main
+  VAR x : BOOL; END_VAR
+  x := F(1, 2);
+END_PROGRAM
+",
+    );
+    let f = pou(&program, "F");
+    let declarations = program.declarations(f).unwrap();
+    let [Declaration::Variable(a), Declaration::Variable(b), Declaration::Variable(d), Declaration::Variable(kept)] =
+        declarations
+    else {
+        panic!("F declares {declarations:?}");
+    };
+    assert!(program.is_declared(*d));
+    assert!(!program.is_declared(*kept));
+    let variables = program.variables();
+    let temporary = variables.get(*kept).unwrap();
+    assert_eq!(temporary.section(), Section::Temporary);
+    assert_eq!(temporary.ty(), variables.get(*d).unwrap().ty());
+    let statement: Vec<String> = program
+        .statement(f, 0)
+        .unwrap()
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let result = program.result(f).unwrap();
+    assert_eq!(
+        statement,
+        [format!(
+            "assign {result} (bool_and bool (lt (const i32s 1) (store i32s {kept} (add i32s (read i32s {a}) (read i32s {b})))) (lt (read i32s {kept}) (const i32s 8)))"
+        )]
+    );
+    // A body with no input kept declares only its own.
+    let main = pou(&program, "main");
+    assert_eq!(program.declarations(main).unwrap().len(), 1);
+}
+
+/// REQ-LOW-lowering-219, REQ-LOW-lowering-204: the temporaries a selection
+/// of strings stores its selector and an input with a call in are
+/// `VAR_TEMP`s of its body, in order, after the body's own, and not
+/// declared by the source.
+#[test]
+fn declarations_when_selection_stores_inputs_then_temporaries_declared_last() {
+    let program = whole(
+        "
+FUNCTION h : STRING
+  VAR_INPUT x : DINT; END_VAR
+  h := 'h';
+END_FUNCTION
+FUNCTION F : STRING
+  VAR_INPUT k : DINT; END_VAR
+  F := MUX(k, 'a', h(1));
+END_FUNCTION
+PROGRAM main
+  VAR s : STRING; END_VAR
+  s := F(1);
+END_PROGRAM
+",
+    );
+    let f = pou(&program, "F");
+    let declarations = program.declarations(f).unwrap();
+    let [Declaration::Variable(k), Declaration::Variable(selector), Declaration::Variable(input)] =
+        declarations
+    else {
+        panic!("F declares {declarations:?}");
+    };
+    assert!(program.is_declared(*k));
+    let variables = program.variables();
+    for kept in [selector, input] {
+        assert!(!program.is_declared(*kept));
+        assert_eq!(variables.get(*kept).unwrap().section(), Section::Temporary);
+    }
+    assert_eq!(
+        variables.get(*selector).unwrap().ty(),
+        variables.get(*k).unwrap().ty()
+    );
+    let input_type = variables.get(*input).unwrap().ty();
+    assert!(matches!(
+        program.types().kind(input_type),
+        Some(TypeKind::String(_))
+    ));
 }

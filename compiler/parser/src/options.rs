@@ -16,7 +16,8 @@ use std::fmt;
 use std::str::FromStr;
 
 pub use ironplc_container::policy::{
-    BehaviorPolicy, FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
+    StringToNumNonNumeric, UnknownAlternative,
 };
 
 /// A named configuration preset that sets the IEC edition and
@@ -403,6 +404,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_persistent_var,
 
+    "Allow a VAR_INST section in a method, whose variables keep their values between calls",
+    "--allow-var-inst",
+    [Codesys, TwinCat],
+    allow_var_inst,
+
     "Allow arithmetic (+, -) and ordering comparisons (<, >, <=, >=) on REF_TO types",
     "--allow-ref-arithmetic",
     [Rusty, Codesys],
@@ -438,7 +444,7 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_cross_family_widening,
 
-    "Allow implicit conversion between UDINT and DWORD, in both directions, at equal width",
+    "Allow implicit conversion between a bit string and the unsigned integer of its width (WORD<->UINT), in both directions",
     "--allow-cross-family-conversion",
     [Rusty, Codesys, TwinCat],
     allow_cross_family_conversion,
@@ -542,6 +548,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_trailing_call_comma,
 
+    "Allow a call that passes its first inputs by position and the rest by name, e.g. F(x, P := 2.0)",
+    "--allow-positional-prefix-call",
+    [Codesys, TwinCat],
+    allow_positional_prefix_call,
+
     "Allow Type.value as the spelling of a qualified enumerated value, besides Type#value",
     "--allow-dotted-enum-value",
     [Codesys, TwinCat],
@@ -552,15 +563,55 @@ define_compiler_options! {
     [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
     allow_extensible_concat,
 
-    "Allow a library prefix on a type name (TcUnit.FB_TestSuite)",
-    "--allow-qualified-type-names",
+    "Allow GT, GE, EQ, LE and LT of more than two inputs, as IEC 61131-3 declares them extensible: GT(a, b, c) is a > b AND b > c",
+    "--allow-extensible-compare",
+    [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
+    allow_extensible_compare,
+
+    "Allow a library prefix on a type name (TcUnit.FB_TestSuite) or a function call (Tc2_Math.LTRUNC(x))",
+    "--allow-qualified-names",
     [Codesys, TwinCat],
-    allow_qualified_type_names,
+    allow_qualified_names,
 
     "Allow a function block instance declared in VAR_TEMP, which starts again on every execution of the POU that declares it",
     "--allow-var-temp-fb-instances",
     [Rusty, Codesys, TwinCat],
     allow_var_temp_fb_instances,
+
+    "Allow CTU_INT, CTD_INT and CTUD_INT, the IEC 61131-3:2013 names of the INT counters CTU, CTD and CTUD",
+    "--allow-int-counter-names",
+    [Iec61131_3Ed3],
+    allow_int_counter_names,
+
+    "Allow ATAN2, the two-input arc tangent IEC 61131-3:2013 adds to the numerical functions",
+    "--allow-atan2",
+    [Iec61131_3Ed3],
+    allow_atan2,
+
+    "Allow METHOD and PROPERTY declarations in a PROGRAM, between its variable blocks and its body",
+    "--allow-program-methods",
+    [Rusty, Codesys, TwinCat],
+    allow_program_methods,
+
+    "Allow the unary plus operator (+x), which yields its numeric operand unchanged",
+    "--allow-unary-plus",
+    [Codesys, TwinCat],
+    allow_unary_plus,
+
+    "Allow calling a function as a statement, which discards its result: F(x);",
+    "--allow-function-call-statement",
+    [Codesys, TwinCat],
+    allow_function_call_statement,
+
+    "Allow UNION ... END_UNION type declarations, whose members share storage",
+    "--allow-union",
+    [Codesys, TwinCat],
+    allow_union,
+
+    "Allow a function declared without a return type, which returns no value and is called only as a statement: FUNCTION F VAR_INPUT ... END_VAR",
+    "--allow-function-without-return-type",
+    [Codesys, TwinCat],
+    allow_function_without_return_type,
 
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
@@ -580,6 +631,18 @@ define_compiler_options! {
         FTrigFirstCall,
         [Rusty => NoEdge, Codesys => NoEdge, TwinCat => NoEdge],
         policy_f_trig_first_call,
+
+        "What BCD_TO_INT does when a nibble of the bit string is above 9",
+        "--policy-bcd-invalid-digit",
+        BcdInvalidDigit,
+        [],
+        policy_bcd_invalid_digit,
+
+        "What INT_TO_BCD does when the value has more digits than the bit string holds",
+        "--policy-bcd-overflow",
+        BcdOverflow,
+        [],
+        policy_bcd_overflow,
     }
 }
 

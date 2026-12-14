@@ -77,6 +77,7 @@ impl ScopeTracker {
             },
             ScopeNode::MethodPrototype(node) => node.name.clone(),
             ScopeNode::Interface(node) => node.name.clone(),
+            ScopeNode::GlobalVariableList(node) => node.name.clone(),
         }
     }
 
@@ -141,8 +142,6 @@ pub enum SymbolKind {
     Constant,
     /// Structure element
     StructureElement,
-    /// Edge variable (rising/falling edge)
-    EdgeVariable,
     /// The implicit result variable of a function, or of a method that
     /// declares a return type: the declaration's own name, assigned by its
     /// body (`F := ...` inside `FUNCTION F`). A declared variable of the
@@ -199,6 +198,11 @@ pub struct SymbolInfo {
     /// structure). A `VAR_EXTERNAL` records nothing: its global holds the
     /// value, which [`SymbolEnvironment::constant_value`] reaches.
     pub constant_value: Option<ConstantKind>,
+    /// Whether `xform_mark_unwritten_constants` marked the declaration
+    /// `CONSTANT` because nothing writes it (see
+    /// `specs/design/constant-variable-inference.md`). `qualifier` keeps
+    /// the qualifier the declaration was written with.
+    pub inferred_constant: bool,
 }
 
 impl SymbolInfo {
@@ -217,6 +221,7 @@ impl SymbolInfo {
             is_abstract: false,
             extends: None,
             constant_value: None,
+            inferred_constant: false,
         }
     }
 
@@ -273,6 +278,12 @@ impl SymbolInfo {
     /// Whether the variable was declared `CONSTANT`.
     pub fn is_constant(&self) -> bool {
         self.qualifier == Some(DeclarationQualifier::Constant)
+    }
+
+    /// Whether the variable is `CONSTANT`, declared so or inferred to be
+    /// (REQ-CVI-analyzer-062).
+    pub fn is_constant_after_inference(&self) -> bool {
+        self.is_constant() || self.inferred_constant
     }
 }
 
@@ -341,7 +352,6 @@ fn is_variable(kind: &SymbolKind) -> bool {
             | SymbolKind::Parameter
             | SymbolKind::OutputParameter
             | SymbolKind::InOutParameter
-            | SymbolKind::EdgeVariable
             | SymbolKind::Constant
     )
 }
@@ -640,13 +650,28 @@ impl SymbolEnvironment {
     /// `scope`, holds for the whole run (see [`SymbolInfo::constant_value`]).
     /// Nothing is recorded when `scope` declares no such name.
     pub fn record_constant_value(&mut self, name: &Id, scope: &ScopeKind, value: ConstantKind) {
+        if let Some(info) = self.declared_symbol_mut(name, scope) {
+            info.constant_value = Some(value);
+        }
+    }
+
+    /// Records that the variable `name`, declared in `scope`, was inferred
+    /// to be `CONSTANT` (see [`SymbolInfo::inferred_constant`]). Nothing is
+    /// recorded when `scope` declares no such name.
+    pub(crate) fn record_inferred_constant(&mut self, name: &Id, scope: &ScopeKind) {
+        if let Some(info) = self.declared_symbol_mut(name, scope) {
+            info.inferred_constant = true;
+        }
+    }
+
+    /// The symbol `name` that `scope` itself declares, to record what a
+    /// later pass learns of it.
+    fn declared_symbol_mut(&mut self, name: &Id, scope: &ScopeKind) -> Option<&mut SymbolInfo> {
         let symbols = match scope {
             ScopeKind::Global => Some(&mut self.global_symbols),
             ScopeKind::Named(_) => self.scoped_symbols.get_mut(scope),
         };
-        if let Some(info) = symbols.and_then(|symbols| symbols.get_mut(name)) {
-            info.constant_value = Some(value);
-        }
+        symbols?.get_mut(name)
     }
 
     /// The value the variable `name` holds for the whole run, reached from

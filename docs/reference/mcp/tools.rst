@@ -158,9 +158,10 @@ global variable by its bare name.
   variables, the global variables without an address, and the
   variables at a ``%Q`` address.
 * A variable at an ``%M`` address is in neither list.
-* A ``CONSTANT`` variable, or a global the compiler declares such as
-  ``__SYSTEM_UP_TIME``, is never an input, because the caller cannot
-  change it.
+* A ``CONSTANT`` variable, a global with an initial value that no code
+  writes, which the compiler treats as constant, or a global the
+  compiler declares such as ``__SYSTEM_UP_TIME``, is never an input,
+  because the caller cannot change it.
 
 Execution Tools
 ===============

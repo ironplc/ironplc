@@ -214,6 +214,35 @@ pub fn edition3_options() -> ironplc_parser::options::CompilerOptions {
     )
 }
 
+/// The `VAR_GLOBAL` blocks of `declarations` as the global variable list
+/// `name`, the way `ironplc-sources` reads a TwinCAT `.TcGVL`: the
+/// declarations are parsed, and the list takes their variables.
+#[cfg(test)]
+pub fn global_variable_list(
+    name: &str,
+    declarations: &str,
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Library {
+    use ironplc_dsl::core::Id;
+    use ironplc_parser::parse_program;
+
+    let parsed = parse_program(declarations, &FileId::default(), options).unwrap();
+    let variables = parsed
+        .elements
+        .into_iter()
+        .flat_map(|element| match element {
+            LibraryElementKind::GlobalVarDeclarations(decls) => decls,
+            other => panic!("a global variable list holds VAR_GLOBAL blocks, not {other:?}"),
+        })
+        .collect();
+    Library {
+        elements: vec![LibraryElementKind::GlobalVariableList(GlobalVariableList {
+            name: Id::from(name),
+            variables,
+        })],
+    }
+}
+
 /// A configuration declaring the globals `globals`, with a resource that
 /// runs the program `main`.
 #[cfg(test)]

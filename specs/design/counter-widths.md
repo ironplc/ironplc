@@ -40,3 +40,21 @@ A counter writes `CV` as a store of the value writes a slot: a signed count sign
 **REQ-CW-codegen-001** A counter of each width keeps the values of its type end to end: a `CTD_LINT` and a `CTUD_LINT` loaded with 5,000,000,000 hold it in `CV`, read as a field and as an output; a `CTU_UDINT` with a preset of 3,000,000,000 keeps `Q` `FALSE`; a `CTD_UDINT` counting down from 0 stays at 0; and a `CTD_ULINT` loaded with 10,000,000,000,000,000,000 holds it.
 
 **REQ-CW-codegen-002** A counter of `INT` keeps `CV` within the bounds of `INT` end to end: a `CTD` loaded with -32768 and counted down holds -32768, read as an output into an `INT` and as a field into a `DINT`, and `CV < -32768` is `FALSE`; a `CTU` after 40,000 rising edges holds 32767, and `CV > 32767` is `FALSE`.
+
+## Names of the `INT` counters
+
+IEC 61131-3 Edition 2 names the counters that count in `INT` only `CTU`, `CTD` and `CTUD`. Edition 3 also names them `CTU_INT`, `CTD_INT` and `CTUD_INT`. As an Edition 3 construct, those names are accepted only with `--allow-int-counter-names`, which the `iec61131-3-ed3` dialect turns on ([ADR-0022](../adrs/0022-edition-3-compiler-flag.md)). No vendor dialect turns it on.
+
+A name is the counter it names, not a counter of its own: `CTU_INT` records the identity `CTU` records, so it runs on the same VM block as `CTU`, counts in 16 bits and saturates at the bounds of `INT`. The analyzer registers the names before any declaration, so the standard block is the one a name resolves to.
+
+Without the flag the names are ordinary identifiers, so an Edition 2 program may declare a function block of its own named `CTU_INT`. With it, such a declaration is reported as one named like any other standard function block is.
+
+**REQ-CW-parser-001** The `iec61131-3-ed3` dialect enables `allow_int_counter_names`, and no other dialect does.
+
+**REQ-CW-analyzer-001** With `allow_int_counter_names`, `CTU_INT`, `CTD_INT` and `CTUD_INT` are the standard function blocks `CTU`, `CTD` and `CTUD`: the type environment records for each the identity of the counter it names, counting in `INT`, and a program that declares and calls them has no problem.
+
+**REQ-CW-analyzer-002** Without `allow_int_counter_names`, `CTU_INT`, `CTD_INT` and `CTUD_INT` name no standard function block: a variable declared with one is P2008, and a function block a program declares with one of these names is a user-defined block.
+
+**REQ-CW-analyzer-003** With `allow_int_counter_names`, a function block a program declares named `CTU_INT`, `CTD_INT` or `CTUD_INT` is P4013 and P4015, as one named like any other standard function block is.
+
+**REQ-CW-codegen-003** With `allow_int_counter_names`, `CTU_INT`, `CTD_INT` and `CTUD_INT` compute what `CTU`, `CTD` and `CTUD` compute: after the same calls they leave the same `CV`, `Q`, `QU` and `QD`.

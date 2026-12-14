@@ -106,11 +106,11 @@ fn lower_program_when_method_then_prologue_stores_locals_and_result() {
         "
 FUNCTION_BLOCK Fb
   VAR k : INT := 5; END_VAR
-  k := k;
   METHOD M : INT
     VAR w : INT := 2; END_VAR
     M := w + k;
   END_METHOD
+  k := k;
 END_FUNCTION_BLOCK
 PROGRAM main
   VAR b : Fb; y : INT; END_VAR

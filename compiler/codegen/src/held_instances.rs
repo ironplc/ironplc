@@ -1,4 +1,5 @@
-//! The storage of the instances that the fields of a function block hold.
+//! The storage of the instances, structures and arrays that the fields of a
+//! function block hold.
 //!
 //! An instance's slot holds the data region offset of its fields, one slot
 //! each. A field of a function block type holds an
@@ -8,11 +9,29 @@
 //! field's slot holds what an instance's slot holds. An instance that a field
 //! of a held instance holds is laid out the same way, to any depth: the
 //! analyzer rejects a block that holds itself (P4005).
+//!
+//! A structure or array field, `p` in `VAR p : ARRAY[0..2] OF DINT;
+//! END_VAR`, has a run of the data region of its own the same way
+//! (ADR-0068, REQ-LOW-codegen-219): the layout reserves it after the fields
+//! of the instance that holds it, and the setup block stores its offset in
+//! the field's slot, so the field's slot holds what the slot of a structure
+//! or an array variable holds. A call copies the slot into the block's body
+//! and back, so the body reaches the structure or array through its copy
+//! slot as it reaches its own variable's.
+//!
+//! The block's body and its methods reach a held instance through the
+//! field's copy slot, which the call copies the field into: a call of it,
+//! and a read or write of one of its fields, push the slot's offset as they
+//! push the slot of an instance the layout keeps storage for
+//! ([`reached`]).
 
-use ironplc_container::FbTypeId;
+use std::collections::HashMap;
+
+use ironplc_container::{FbTypeId, VarIndex};
 use ironplc_ir::lowered::{FieldIdx, PouId};
 
-use crate::compile::{CompileContext, FbFieldIndex};
+use crate::access::Named;
+use crate::compile::{CompileContext, FbFieldIndex, VarTypeInfo};
 use crate::compile_call::standard_fb_layout;
 use crate::emit::Emitter;
 
@@ -29,6 +48,73 @@ pub(crate) struct HeldField {
     pub(crate) block: PouId,
 }
 
+/// A field of a user-defined function block that holds a structure or an
+/// array in a run of the data region of its own.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RegionField {
+    /// The field, of the block's lowered type.
+    pub(crate) field: FieldIdx,
+    /// The field's index.
+    pub(crate) index: FbFieldIndex,
+    /// The descriptor that sizes the whole of the structure or array, which
+    /// a copy into or out of it is sized by.
+    pub(crate) desc_index: u16,
+}
+
+/// The copy slot of a field of a user-defined function block that holds an
+/// instance, through which the block's body and its methods reach that
+/// instance.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HeldSlot {
+    /// The field's copy slot, which holds the data region offset of the
+    /// instance's fields while the body runs.
+    pub(crate) var_index: VarIndex,
+    /// The type ID of the instance's block.
+    pub(crate) type_id: FbTypeId,
+    /// The index of each field of the instance's block's lowered type.
+    pub(crate) field_indices: HashMap<FieldIdx, FbFieldIndex>,
+    /// The declared type of each field of the instance's block's lowered
+    /// type.
+    pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
+}
+
+/// An instance as a call of it, or a read or write of one of its fields,
+/// reaches it: the slot that holds the data region offset of its fields,
+/// and its block's fields.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Reached<'c> {
+    /// The slot that holds the offset of the instance's fields.
+    pub(crate) var_index: VarIndex,
+    /// The type ID `FB_CALL` dispatches on.
+    pub(crate) type_id: FbTypeId,
+    /// The index of each field of the instance's block's lowered type.
+    pub(crate) field_indices: &'c HashMap<FieldIdx, FbFieldIndex>,
+    /// The declared type of each field of the instance's block's lowered
+    /// type.
+    pub(crate) field_types: &'c HashMap<FieldIdx, VarTypeInfo>,
+}
+
+/// The instance `name` is: one the layout keeps storage for, or one that a
+/// field of a function block holds, which the block's body and its methods
+/// reach through the field's copy slot; `None` when `name` is neither.
+pub(crate) fn reached<'c>(ctx: &'c CompileContext, name: &Named) -> Option<Reached<'c>> {
+    if let Some(info) = ctx.fb_instance(name) {
+        return Some(Reached {
+            var_index: info.var_index,
+            type_id: info.type_id,
+            field_indices: &info.field_indices,
+            field_types: &info.field_types,
+        });
+    }
+    let held = ctx.held_slots.get(&name.stored)?;
+    Some(Reached {
+        var_index: held.var_index,
+        type_id: held.type_id,
+        field_indices: &held.field_indices,
+        field_types: &held.field_types,
+    })
+}
+
 /// What the layout keeps for each instance of a block.
 pub(crate) struct BlockLayout<'c> {
     /// The block's type ID, which `FB_CALL` dispatches on.
@@ -37,13 +123,17 @@ pub(crate) struct BlockLayout<'c> {
     pub(crate) fields: usize,
     /// The fields that hold an instance. A standard block's hold none.
     pub(crate) held: &'c [HeldField],
+    /// The fields that hold a structure or an array in a run of their own.
+    /// A standard block's hold none.
+    pub(crate) regions: &'c [RegionField],
 }
 
 /// A byte offset into the data region: where the fields of an instance
 /// start.
 pub(crate) type DataOffset = u32;
 
-/// An instance that a field holds.
+/// An instance, a structure or an array that a field holds in a run of the
+/// data region of its own.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HeldInstance {
     /// The data region offset of the fields of the instance whose field
@@ -51,12 +141,13 @@ pub(crate) struct HeldInstance {
     holder: DataOffset,
     /// The index of the field that holds it.
     index: FbFieldIndex,
-    /// The data region offset of its own fields.
+    /// The data region offset of its own fields, or of the structure or
+    /// array.
     data_offset: DataOffset,
 }
 
 impl HeldInstance {
-    /// The instance whose fields are at `data_offset`, which the field
+    /// The instance, structure or array at `data_offset`, which the field
     /// `index` of the instance whose fields are at `holder` holds.
     pub(crate) fn new(holder: DataOffset, index: FbFieldIndex, data_offset: DataOffset) -> Self {
         Self {
@@ -74,6 +165,7 @@ pub(crate) fn layout<'c>(ctx: &'c CompileContext, block: PouId) -> Option<BlockL
             type_id: user_fb.type_id,
             fields: user_fb.num_fields,
             held: &user_fb.held_fields,
+            regions: &user_fb.region_fields,
         });
     }
     let (type_id, fields, _) = standard_fb_layout(*ctx.standard_blocks.get(&block)?);
@@ -81,6 +173,7 @@ pub(crate) fn layout<'c>(ctx: &'c CompileContext, block: PouId) -> Option<BlockL
         type_id,
         fields,
         held: &[],
+        regions: &[],
     })
 }
 
@@ -98,6 +191,7 @@ pub(crate) fn layout_of_type<'c>(
             type_id,
             fields: user_fb.num_fields,
             held: &user_fb.held_fields,
+            regions: &user_fb.region_fields,
         });
     }
     ctx.standard_blocks
@@ -108,13 +202,14 @@ pub(crate) fn layout_of_type<'c>(
             type_id,
             fields,
             held: &[],
+            regions: &[],
         })
 }
 
 /// Emits the stores that give each field that holds one of `instances` the
-/// offset of that instance's fields: the holder's offset pushed as the
-/// instance `FB_STORE_PARAM` stores in, the held instance's offset stored in
-/// the field, and the holder's offset popped.
+/// offset of that instance's fields, or of that structure or array: the
+/// holder's offset pushed as the instance `FB_STORE_PARAM` stores in, the
+/// held offset stored in the field, and the holder's offset popped.
 pub(crate) fn emit_offsets(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,

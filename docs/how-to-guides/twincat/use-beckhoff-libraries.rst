@@ -54,16 +54,36 @@ you know immediately which dependency is missing rather than getting a
 cascade of undefined-symbol errors.
 
 -------------------------------------------
-Activate a Library for Loose Files
+Ignore a Library Your Project Does Not Use
 -------------------------------------------
 
-When you check files without a :file:`.plcproj` — a single POU, or plain
-Structured Text — there is no project file to read references from. Use
-the ``--library`` option to activate a library explicitly:
+A project file sometimes references a library that the project's code never
+uses. If IronPLC does not bundle that library, the reference alone stops the
+check with P6011. When you know the project uses nothing from the library,
+name it with ``--ignore-library``:
 
 .. code-block:: shell
 
-   ironplcc check --dialect twincat --library Tc2_System MyFunction.TcPOU
+   ironplcc check --dialect twincat --ignore-library Tc3_Module MySolution
+
+The option is repeatable: pass ``--ignore-library`` once per library. Every
+reference you do not name is handled as before. In the editor, list the
+names in the ``ironplc.ignoredLibraries`` setting
+(:doc:`/reference/editor/settings`).
+
+.. include:: ../../includes/ignore-library-risk.rst
+
+-------------------------------------------
+Activate a Library for Loose Files
+-------------------------------------------
+
+When you check plain Structured Text files without a :file:`.plcproj`,
+there is no project file to read references from. Use the ``--library``
+option to activate a library explicitly:
+
+.. code-block:: shell
+
+   ironplcc check --dialect twincat --library Tc2_System MyFunction.st
 
 The option is repeatable: pass ``--library`` once per library.
 

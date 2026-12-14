@@ -19,9 +19,16 @@ it.
 ## Ownership
 
 `ironplc_container::debug_format::VariableRenderer` is the **only** renderer.
-The per-tag match, the data-region string reader and the enumeration lookup are
-private to that module; a surface holds a `VariableRenderer` and calls
+The per-tag formatting, the data-region string reader and the enumeration lookup
+are private to that module; a surface holds a `VariableRenderer` and calls
 `name`, `render` or `line`.
+
+Decoding a slot is shared. For each type that has a `ValueType`, enumerations
+and the calendar types among them, the renderer decodes the slot through the
+codec that
+[Value-Level Variable Access](vm-variable-access.md) defines
+(`debug_format::{Value, ValueType}`, §3.3 there) and then formats the value, so
+the text rendered and the value read cannot disagree about what a slot holds.
 
 This is a structural rule, not a stylistic one. The rules below are policy —
 which literal syntax, which unit, what to show when a value cannot be read —
@@ -70,6 +77,12 @@ The calendar types take their units from
 [ADR-0025](../adrs/0025-datetime-unsigned-representation.md) as amended:
 `DATE`, `LDATE`, `DATE_AND_TIME` and `LDT` hold seconds since 1970-01-01;
 `TIME_OF_DAY` and `LTOD` hold milliseconds since midnight.
+
+- **REQ-VR-container-022** An `LDATE` or `LDT` after 9999-12-31, which the
+  codec does not decode (REQ-VA-vm-variables-033 in
+  [Value-Level Variable Access](vm-variable-access.md)), renders as the
+  unsigned decimal count of seconds its slot holds, as an enumeration value no
+  member holds shows its number (REQ-VR-container-051).
 
 ## Values held in the data region
 
@@ -128,11 +141,17 @@ remains the rendering for an aggregate whose layout is missing or unresolved.
 ## Enumerations
 
 An enumeration variable's slot holds an ordinal. The debug section's ENUM_DEF
-sub-table maps the declared type name to its value names in ordinal order.
+sub-table maps the declared type name to its members' names, and the value
+each holds: its position, unless the ENUM_VALUE sub-table records another
+([Enumeration Code Generation](enumeration-codegen.md) §7).
 
 - **REQ-VR-container-050** A variable whose declared type name matches an
-  ENUM_DEF entry that has a value at the slot's ordinal renders as
-  `<VALUE_NAME> (<ordinal>)`.
-- **REQ-VR-container-051** An ordinal with no value name in that entry falls
-  back to the type-tag rendering, so an out-of-range enumeration value still
-  shows the number the VM holds.
+  ENUM_DEF entry with a member that holds the slot's ordinal renders as
+  `<VALUE_NAME> (<ordinal>)`, the name being that member's.
+- **REQ-VR-container-051** An ordinal that no member of that entry holds
+  falls back to the type-tag rendering, so an out-of-range enumeration value
+  still shows the number the VM holds.
+- **REQ-VR-container-052** When two members of that entry hold the slot's
+  ordinal, the name is that of the member declared first, as a read through
+  [Value-Level Variable Access](vm-variable-access.md) returns it
+  (REQ-VA-vm-variables-025).

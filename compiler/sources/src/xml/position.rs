@@ -9,6 +9,8 @@ use ironplc_dsl::{
 };
 use ironplc_problems::Problem;
 
+mod members;
+
 use super::schema::{
     Action, Actions, ArrayType, Body, Configuration, Configurations, ContentHeader, CoordinateInfo,
     DataType, DataTypeDecl, DataTypes, DerivedType, Dimension, EnumType, EnumValue, EnumValues,
@@ -418,6 +420,8 @@ fn parse_pou(doc: &roxmltree::Document, node: roxmltree::Node) -> Result<Pou, St
     let mut body = None;
     let mut actions = None;
     let mut transitions = None;
+    let mut methods = Vec::new();
+    let mut properties = Vec::new();
 
     for child in node.children().filter(|n| n.is_element()) {
         match child.tag_name().name() {
@@ -425,6 +429,7 @@ fn parse_pou(doc: &roxmltree::Document, node: roxmltree::Node) -> Result<Pou, St
             "body" => body = Some(parse_body(doc, child)?),
             "actions" => actions = Some(parse_actions(doc, child)?),
             "transitions" => transitions = Some(parse_transitions(doc, child)?),
+            "addData" => members::parse_pou_add_data(doc, child, &mut methods, &mut properties)?,
             _ => {}
         }
     }
@@ -437,6 +442,8 @@ fn parse_pou(doc: &roxmltree::Document, node: roxmltree::Node) -> Result<Pou, St
         body,
         actions,
         transitions,
+        methods,
+        properties,
     })
 }
 

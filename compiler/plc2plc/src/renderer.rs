@@ -221,13 +221,20 @@ impl<'a> LibraryRenderer<'a> {
 
         self.write_ws(":");
         self.visit_initial_value_assignment_kind(&node.initializer)?;
+        if let Some(edge) = &node.edge {
+            self.write_ws(match edge {
+                EdgeDirection::Rising => "R_EDGE",
+                EdgeDirection::Falling => "F_EDGE",
+            });
+        }
 
         self.write(";");
         self.newline();
         Ok(())
     }
 
-    /// Writes the `VAR_GLOBAL` block of a `CONFIGURATION` or a `RESOURCE`.
+    /// Writes the `VAR_GLOBAL` block of a `CONFIGURATION`, a `RESOURCE` or a
+    /// named global variable list.
     ///
     /// The grammar allows one block there, and the parser copies the block's
     /// qualifier onto each declaration, so parsed text renders as one block.
@@ -303,22 +310,12 @@ impl<'a> LibraryRenderer<'a> {
     fn render_callable_body(
         &mut self,
         variables: &[VarDecl],
-        edge_variables: &[EdgeVarDecl],
         body: &[dsl::textual::StmtKind],
     ) -> Result<(), Diagnostic> {
         if !variables.is_empty() {
             self.indent();
             for item in variables.iter() {
                 self.visit_var_decl(item)?;
-            }
-            self.outdent();
-            self.newline();
-        }
-
-        if !edge_variables.is_empty() {
-            self.indent();
-            for item in edge_variables.iter() {
-                self.visit_edge_var_decl(item)?;
             }
             self.outdent();
             self.newline();
@@ -647,7 +644,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         self.write_ws(":");
 
-        self.write_ws("STRUCT");
+        self.write_ws(node.layout.keyword());
 
         self.indent();
         self.newline();
@@ -658,7 +655,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         self.outdent();
 
-        self.write_ws("END_STRUCT");
+        self.write_ws(node.layout.end_keyword());
 
         Ok(())
     }
@@ -866,6 +863,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         let var_type = match node.var_type {
             VariableType::Var => "VAR",
             VariableType::VarTemp => "VAR_TEMP",
+            VariableType::VarInst => "VAR_INST",
             VariableType::Input => "VAR_INPUT",
             VariableType::Output => "VAR_OUTPUT",
             VariableType::InOut => "VAR_IN_OUT",
@@ -886,36 +884,6 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
-    // 2.4.3
-    fn visit_edge_var_decl(&mut self, node: &EdgeVarDecl) -> Result<Self::Value, Diagnostic> {
-        self.newline();
-
-        self.write_ws("VAR_INPUT");
-        self.write_declaration_qualifier(&node.qualifier);
-        self.newline();
-
-        self.indent();
-        self.visit_id(&node.identifier)?;
-
-        self.write_ws(":");
-        self.write_ws("BOOL");
-
-        let direction = match node.direction {
-            EdgeDirection::Rising => "R_EDGE",
-            EdgeDirection::Falling => "F_EDGE",
-        };
-        self.write_ws(direction);
-
-        self.write(";");
-        self.newline();
-        self.outdent();
-
-        self.write_ws("END_VAR");
-        self.newline();
-        Ok(())
-    }
-
-    // 2.4.3.1
     fn visit_address_assignment(
         &mut self,
         node: &AddressAssignment,
@@ -1071,6 +1039,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         match node {
             ArrayInitialElementKind::Structure(elements) => self.write_members(elements),
+            ArrayInitialElementKind::Array(elements) => self.write_elements(elements),
             _ => node.recurse_visit(self),
         }
     }
@@ -1136,22 +1105,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         self.write_ws("FUNCTION");
         self.visit_id(&node.name)?;
-        self.write_ws(":");
-        self.visit_function_return_type(&node.return_type)?;
+        if let Some(return_type) = &node.return_type {
+            self.write_ws(":");
+            self.visit_function_return_type(return_type)?;
+        }
 
         if !node.variables.is_empty() {
             self.indent();
             for item in node.variables.iter() {
                 self.visit_var_decl(item)?;
-            }
-            self.outdent();
-            self.newline();
-        }
-
-        if !node.edge_variables.is_empty() {
-            self.indent();
-            for item in node.edge_variables.iter() {
-                self.visit_edge_var_decl(item)?;
             }
             self.outdent();
             self.newline();
@@ -1201,11 +1163,8 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         self.outdent();
 
-        self.indent();
-        node.body.recurse_visit(self)?;
-        self.outdent();
-        self.newline();
-
+        // Methods and properties go before the body, the only place the
+        // grammar accepts them.
         for method in node.methods.iter() {
             self.visit_method_declaration(method)?;
         }
@@ -1213,6 +1172,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         for property in node.properties.iter() {
             self.visit_property_declaration(property)?;
         }
+
+        self.indent();
+        node.body.recurse_visit(self)?;
+        self.outdent();
+        self.newline();
 
         self.write_ws("END_FUNCTION_BLOCK");
         self.newline();
@@ -1225,7 +1189,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &MethodDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
         self.render_method_header(&node.qualifiers, &node.name, &node.return_type)?;
-        self.render_callable_body(&node.variables, &node.edge_variables, &node.body)?;
+        self.render_callable_body(&node.variables, &node.body)?;
 
         self.write_ws("END_METHOD");
         self.newline();
@@ -1246,7 +1210,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         if let Some(get) = &node.get {
             self.write_ws("GET");
             self.newline();
-            self.render_callable_body(&get.variables, &get.edge_variables, &get.body)?;
+            self.render_callable_body(&get.variables, &get.body)?;
             self.write_ws("END_GET");
             self.newline();
         }
@@ -1254,7 +1218,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         if let Some(set) = &node.set {
             self.write_ws("SET");
             self.newline();
-            self.render_callable_body(&set.variables, &set.edge_variables, &set.body)?;
+            self.render_callable_body(&set.variables, &set.body)?;
             self.write_ws("END_SET");
             self.newline();
         }
@@ -1270,7 +1234,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &MethodPrototype,
     ) -> Result<Self::Value, Diagnostic> {
         self.render_method_header(&node.qualifiers, &node.name, &node.return_type)?;
-        self.render_callable_body(&node.variables, &node.edge_variables, &[])?;
+        self.render_callable_body(&node.variables, &[])?;
         self.write_ws("END_METHOD");
         self.newline();
         Ok(())
@@ -1330,6 +1294,18 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    /// A named global variable list renders as its `VAR_GLOBAL` blocks.
+    /// Structured Text has no place for the list's name (TwinCAT keeps it in
+    /// the XML), so a comment gives it.
+    fn visit_global_variable_list(
+        &mut self,
+        node: &GlobalVariableList,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&format!("(* global variable list {} *)", node.name));
+        self.newline();
+        self.write_global_var_blocks(&node.variables)
+    }
+
     // 2.5.3
     fn visit_program_declaration(
         &mut self,
@@ -1345,6 +1321,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         for var in node.access_variables.iter() {
             self.visit_program_access_decl(var)?;
+        }
+
+        // As in a function block, members go before the body.
+        for method in node.methods.iter() {
+            self.visit_method_declaration(method)?;
+        }
+
+        for property in node.properties.iter() {
+            self.visit_property_declaration(property)?;
         }
 
         node.body.recurse_visit(self)?;
@@ -1695,6 +1680,14 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
                 self.newline();
                 Ok(())
             }
+            // A function called as a statement; the analyzer decides a call
+            // statement is one, so a library rendered after analysis has it.
+            dsl::textual::StmtKind::FunctionCall(stmt) => {
+                self.visit_function(&stmt.call)?;
+                self.write_ws(";");
+                self.newline();
+                Ok(())
+            }
             dsl::textual::StmtKind::Return => self.write_keyword_statement("RETURN"),
             dsl::textual::StmtKind::Exit(_) => self.write_keyword_statement("EXIT"),
             dsl::textual::StmtKind::Continue(_) => self.write_keyword_statement("CONTINUE"),
@@ -1791,6 +1784,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     ) -> Result<Self::Value, Diagnostic> {
         let op = match node.op {
             dsl::textual::UnaryOp::Neg => "-",
+            dsl::textual::UnaryOp::Pos => "+",
             dsl::textual::UnaryOp::Not => "NOT",
         };
         self.write_ws(op);
@@ -1799,7 +1793,14 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     }
 
     fn visit_function(&mut self, node: &dsl::textual::Function) -> Result<Self::Value, Diagnostic> {
-        self.visit_id(&node.name)?;
+        match &node.qualifier {
+            Some(qualifier) => {
+                self.visit_id(qualifier)?;
+                self.write(".");
+                self.write(node.name.original().as_str());
+            }
+            None => self.visit_id(&node.name)?,
+        }
 
         // The analyzer writes an input the call omits into the call, which
         // the program did not write, so it is left out.

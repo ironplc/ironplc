@@ -1,6 +1,9 @@
-//! The debug section's entry of each variable (`VAR_NAME`) and of each
-//! string a global or the program declares (`STRING_LAYOUT`), from the
-//! lowered declarations.
+//! The debug section's entry of each variable (`VAR_NAME`), of each
+//! string a global or the program declares (`STRING_LAYOUT`), of each
+//! enumeration type (`ENUM_DEF`, and `ENUM_VALUE` for one whose members do
+//! not hold their positions) and of each global or program variable that
+//! nothing outside the program may write (`READ_ONLY_VAR`), from the lowered
+//! program; and adding them to the container.
 //!
 //! A variable gets its debug type two ways:
 //!
@@ -14,9 +17,10 @@
 //!   analyzer resolves the declaration to.
 
 use ironplc_container::debug_section::{
-    function_id, iec_type_tag, var_section, EnumDefEntry, StringLayoutEntry, VarNameEntry,
+    function_id, iec_type_tag, read_only_reason, var_section, EnumDefEntry, ReadOnlyVarEntry,
+    StringLayoutEntry, VarNameEntry,
 };
-use ironplc_container::{FunctionId, VarIndex};
+use ironplc_container::{ContainerBuilder, FunctionId, VarIndex};
 use ironplc_ir::lowered::{
     Encoding, IntWidth, Section, TemporalKind, TypeId, TypeKind, TypeTable, WideWidth,
 };
@@ -24,37 +28,57 @@ use ironplc_ir::Id;
 
 use crate::compile::StringVarInfo;
 
-/// The debug entries the layout records, in the walk's order.
+/// The debug entries the layout records: the variables', the strings' and
+/// the read-only variables' in the walk's order, and the enumeration types'.
 #[derive(Default)]
 pub(crate) struct DebugVars {
-    pub(super) var_names: Vec<VarNameEntry>,
-    pub(super) string_layouts: Vec<StringLayoutEntry>,
-}
-
-/// The `ENUM_DEF` entries: one for each enumeration type of the lowered
-/// program, its values' names in the order the type lists them, sorted by
-/// type name so one source always gives the same bytes (REQ-EN-codegen-064).
-pub(super) fn enum_definitions(types: &TypeTable) -> Vec<EnumDefEntry> {
-    let mut entries: Vec<EnumDefEntry> = types
-        .iter()
-        .filter_map(|(ty, entry)| {
-            let TypeKind::Enumeration { values, .. } = &entry.kind else {
-                return None;
-            };
-            Some(EnumDefEntry {
-                type_name: enumeration_name(types, ty),
-                values: values
-                    .iter()
-                    .map(|value| value.name.to_string().to_uppercase())
-                    .collect(),
-            })
-        })
-        .collect();
-    entries.sort_by(|a, b| a.type_name.cmp(&b.type_name));
-    entries
+    var_names: Vec<VarNameEntry>,
+    string_layouts: Vec<StringLayoutEntry>,
+    enum_defs: Vec<EnumDefEntry>,
+    read_only_vars: Vec<ReadOnlyVarEntry>,
 }
 
 impl DebugVars {
+    /// Adds the entries to the debug section `builder` makes.
+    pub(super) fn add_to(self, mut builder: ContainerBuilder) -> ContainerBuilder {
+        for entry in self.var_names {
+            builder = builder.add_var_name(entry);
+        }
+        for entry in self.string_layouts {
+            builder = builder.add_string_layout(entry);
+        }
+        for entry in self.enum_defs {
+            builder = builder.add_enum_def(entry);
+        }
+        // Even with no entries, so that the container says no variable is
+        // read-only rather than nothing about them (REQ-VA-codegen-010).
+        builder.read_only_vars(self.read_only_vars)
+    }
+
+    /// Records the `ENUM_DEF` entries: one for each enumeration type of
+    /// `types`, its values' names in the order the type lists them and the
+    /// ordinal each holds, sorted by type name so one source always gives
+    /// the same bytes (REQ-EN-codegen-064, REQ-EN-codegen-066).
+    pub(super) fn enumerations(&mut self, types: &TypeTable) {
+        self.enum_defs = types
+            .iter()
+            .filter_map(|(ty, entry)| {
+                let TypeKind::Enumeration { values, .. } = &entry.kind else {
+                    return None;
+                };
+                Some(EnumDefEntry {
+                    type_name: enumeration_name(types, ty),
+                    values: values
+                        .iter()
+                        .map(|value| value.name.to_string().to_uppercase())
+                        .collect(),
+                    ordinals: values.iter().map(|value| value.ordinal).collect(),
+                })
+            })
+            .collect();
+        self.enum_defs.sort_by(|a, b| a.type_name.cmp(&b.type_name));
+    }
+
     /// Records the global or the program's variable `name` of the type
     /// `ty`, of the section `section`, in the slot `var_index`, which holds
     /// the string `string` when it is one.
@@ -85,8 +109,19 @@ impl DebugVars {
         }
     }
 
+    /// Records that the global or the program's variable in the slot
+    /// `var_index` is `CONSTANT`, so nothing outside the program may write
+    /// it (REQ-VA-codegen-011).
+    pub(super) fn constant(&mut self, var_index: VarIndex) {
+        self.read_only_vars.push(ReadOnlyVarEntry {
+            var_index,
+            reason: read_only_reason::CONSTANT,
+        });
+    }
+
     /// Records the compiler-provided global `name` of the type `ty`, in the
-    /// slot `var_index`.
+    /// slot `var_index`, which the VM maintains, so nothing outside the
+    /// program may write it (REQ-VA-codegen-012).
     pub(super) fn system(&mut self, types: &TypeTable, var_index: VarIndex, name: &Id, ty: TypeId) {
         let (iec_type_tag, type_name) = named(types, ty);
         self.push(
@@ -97,6 +132,10 @@ impl DebugVars {
             iec_type_tag,
             type_name,
         );
+        self.read_only_vars.push(ReadOnlyVarEntry {
+            var_index,
+            reason: read_only_reason::MAINTAINED_BY_VM,
+        });
     }
 
     /// Records the variable `name` of the function or function block
@@ -305,10 +344,14 @@ fn base_tag(types: &TypeTable, base: TypeId) -> u8 {
 }
 
 /// The debug name of an array of the type `ty`, whose elements are of the
-/// type `element`: an array of structures by its own name, or else by its
-/// elements' (`compile_array.rs`, `compile_array_struct.rs`).
+/// type `element`: an array of structures by its own name, an array of
+/// arrays by the name of its inner array, or else by its elements'
+/// (`compile_array.rs`, `compile_array_struct.rs`).
 fn array_name(types: &TypeTable, ty: TypeId, element: TypeId) -> String {
     match types.kind(element) {
+        Some(TypeKind::Array { element: inner, .. }) => {
+            format!("ARRAY OF {}", array_name(types, element, *inner))
+        }
         Some(TypeKind::Structure { .. }) => {
             match types.get(ty).and_then(|entry| entry.name.as_ref()) {
                 Some(name) => name.to_string().to_uppercase(),

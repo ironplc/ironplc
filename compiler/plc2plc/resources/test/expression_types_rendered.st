@@ -3,11 +3,11 @@ TYPE
 END_TYPE
 FUNCTION Scale : LREAL
    VAR_INPUT
-      raw : dint;
+      raw : DINT;
    END_VAR
 
    VAR_INPUT
-      gain : lreal;
+      gain : LREAL;
    END_VAR
 
    Scale := ( raw (* DINT -> LREAL *) * gain (* LREAL *) ) (* LREAL *) ;
@@ -15,27 +15,27 @@ END_FUNCTION
 PROGRAM main
 
 VAR
-   count : int;
+   count : INT;
 END_VAR
 
 VAR
-   total : dint;
+   total : DINT;
 END_VAR
 
 VAR
-   big : lint;
+   big : LINT;
 END_VAR
 
 VAR
-   level : real;
+   level : REAL;
 END_VAR
 
 VAR
-   out : lreal;
+   out : LREAL;
 END_VAR
 
 VAR
-   flag : bool;
+   flag : BOOL;
 END_VAR
 
 VAR
@@ -43,7 +43,7 @@ VAR
 END_VAR
 
 VAR
-   i : int;
+   i : INT;
 END_VAR
 
 VAR
@@ -51,7 +51,7 @@ VAR
 END_VAR
 
 VAR
-   elapsed : time;
+   elapsed : TIME;
 END_VAR
 
 VAR

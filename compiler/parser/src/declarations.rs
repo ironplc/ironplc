@@ -93,6 +93,9 @@ fn element_to_summary(element: &LibraryElementKind) -> Option<DeclarationSummary
             })
         }
         LibraryElementKind::GlobalVarDeclarations(_) => None,
+        // Built from a TwinCAT `.TcGVL` object by `ironplc-sources`; parsing
+        // Structured Text never produces one.
+        LibraryElementKind::GlobalVariableList(_) => None,
         LibraryElementKind::InterfaceDeclaration(decl) => {
             let span = decl.name.span();
             Some(DeclarationSummary {

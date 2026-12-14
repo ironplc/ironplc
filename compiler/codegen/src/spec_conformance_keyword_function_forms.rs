@@ -17,9 +17,14 @@ use spec_test_macro::spec_test;
 
 /// Compiles `source` and returns the bytecode of its program body.
 fn program_bytecode(source: &str) -> Vec<u8> {
-    let options = CompilerOptions::default();
-    let library = ironplc_parser::parse_program(source, &FileId::default(), &options).unwrap();
-    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+    program_bytecode_with(source, &CompilerOptions::default())
+}
+
+/// Compiles `source` with `options` and returns the bytecode of its program
+/// body.
+fn program_bytecode_with(source: &str, options: &CompilerOptions) -> Vec<u8> {
+    let library = ironplc_parser::parse_program(source, &FileId::default(), options).unwrap();
+    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], options).unwrap();
     let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
     container
         .code
@@ -80,15 +85,15 @@ fn codegen_spec_req_kf_001_function_form_compiles_as_the_operator(
 }
 
 /// A program that assigns `expr`, over operands `a`, `b` and `c` of
-/// `operand_type`, to `result` of `operand_type`.
-fn program3(operand_type: &str, expr: &str) -> String {
+/// `operand_type`, to `result` of `result_type`.
+fn program3(operand_type: &str, result_type: &str, expr: &str) -> String {
     format!(
         "PROGRAM main
 VAR
     a : {operand_type};
     b : {operand_type};
     c : {operand_type};
-    result : {operand_type};
+    result : {result_type};
 END_VAR
     result := {expr};
 END_PROGRAM"
@@ -115,8 +120,38 @@ fn codegen_spec_req_kf_002_extensible_form_compiles_as_the_left_fold(
     #[case] operator: &str,
 ) {
     assert_eq!(
-        program_bytecode(&program3(operand_type, call)),
-        program_bytecode(&program3(operand_type, operator)),
+        program_bytecode(&program3(operand_type, operand_type, call)),
+        program_bytecode(&program3(operand_type, operand_type, operator)),
         "{call} and {operator} on {operand_type} compiled differently"
+    );
+}
+
+/// REQ-KF-codegen-003: an n-input comparison of variables and constants
+/// compiles to each input compared with the next, joined by `AND` from the
+/// left.
+#[spec_test(REQ_KF_codegen_003)]
+#[rstest]
+#[case::gt_dint("DINT", "GT(a, b, c)", "(a > b) AND (b > c)")]
+#[case::ge_int("INT", "GE(a, b, c)", "(a >= b) AND (b >= c)")]
+#[case::eq_lreal("LREAL", "EQ(a, b, c)", "(a = b) AND (b = c)")]
+#[case::le_bool("BOOL", "LE(a, b, c)", "(a <= b) AND (b <= c)")]
+#[case::lt_time("TIME", "LT(a, b, c)", "(a < b) AND (b < c)")]
+#[case::lt_string("STRING", "LT(a, b, c)", "(a < b) AND (b < c)")]
+#[case::gt_constant_between("DINT", "GT(a, 5, c)", "(a > 5) AND (5 > c)")]
+#[case::ge_four("UDINT", "GE(a, b, c, 1)", "(a >= b) AND (b >= c) AND (c >= 1)")]
+fn codegen_spec_req_kf_003_comparison_of_n_compiles_as_joined_comparisons(
+    #[case] operand_type: &str,
+    #[case] call: &str,
+    #[case] joined: &str,
+) {
+    let options = CompilerOptions {
+        allow_extensible_compare: true,
+        ..CompilerOptions::default()
+    };
+    let compiled = |expr| program_bytecode_with(&program3(operand_type, "BOOL", expr), &options);
+    assert_eq!(
+        compiled(call),
+        compiled(joined),
+        "{call} and {joined} on {operand_type} compiled differently"
     );
 }

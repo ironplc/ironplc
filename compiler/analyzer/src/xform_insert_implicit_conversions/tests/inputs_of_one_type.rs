@@ -1,6 +1,7 @@
 //! Tests for the conversions the pass records for a function of several
 //! inputs of one type: `MIN`, `MAX`, `LIMIT`, `SEL`, `MUX`, `EXPT`, `ATAN2`.
 
+use super::call_arguments::call_arguments_with;
 use super::*;
 
 /// The variables the programs of these tests declare.
@@ -25,7 +26,6 @@ fn strings(values: &[&str]) -> Vec<String> {
 #[case::limit("LIMIT(i, d, l)", "LIMIT", &["INT->LINT", "DINT->LINT", "LINT"])]
 #[case::sel("SEL(g, i, l)", "SEL", &["BOOL", "INT->LINT", "LINT"])]
 #[case::mux("MUX(n, i, l)", "MUX", &["INT", "INT->LINT", "LINT"])]
-#[case::atan2("ATAN2(r, lr)", "ATAN2", &["REAL->LREAL", "LREAL"])]
 #[case::expt_exponent("EXPT(r, l)", "EXPT", &["REAL", "LINT->REAL"])]
 #[case::real_literal_with_narrow_integer("MIN(i, 1.5)", "MIN", &["INT->REAL", "REAL"])]
 fn apply_when_input_of_another_operation_type_then_converted_to_result_type(
@@ -34,6 +34,25 @@ fn apply_when_input_of_another_operation_type_then_converted_to_result_type(
     #[case] expected: &[&str],
 ) {
     assert_eq!(inputs("LREAL", value, name), strings(expected));
+}
+
+/// `ATAN2`, a standard function with `allow_atan2`, converts its narrower
+/// input to the type of its result.
+#[spec_test(REQ_IC_analyzer_073)]
+#[test]
+fn apply_when_atan2_of_real_and_lreal_then_real_converted_to_lreal() {
+    let options = CompilerOptions {
+        allow_atan2: true,
+        ..CompilerOptions::default()
+    };
+    assert_eq!(
+        call_arguments_with(
+            &arithmetic_program("LREAL", VARS, "ATAN2(r, lr)"),
+            "ATAN2",
+            &options
+        ),
+        strings(&["REAL->LREAL", "LREAL"])
+    );
 }
 
 #[spec_test(REQ_IC_analyzer_074)]

@@ -36,7 +36,7 @@
 //! END_FUNCTION
 //! ```
 use ironplc_dsl::{
-    common::{EdgeVarDecl, FunctionDeclaration, Library},
+    common::{FunctionDeclaration, Library, VarDecl},
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     oop::MethodDeclaration,
@@ -76,10 +76,10 @@ impl DiagnosticVisitor for RuleEdgeInputOwner {
 }
 
 impl RuleEdgeInputOwner {
-    /// Reports each of `edge_variables`, declared by the POU named `name`
-    /// of the kind `kind`.
-    fn report(&mut self, kind: &str, name: &Id, edge_variables: &[EdgeVarDecl]) {
-        for edge in edge_variables {
+    /// Reports each edge input among `variables`, declared by the POU named
+    /// `name` of the kind `kind`.
+    fn report(&mut self, kind: &str, name: &Id, variables: &[VarDecl]) {
+        for edge in variables.iter().filter(|decl| decl.edge.is_some()) {
             self.diagnostics.push(
                 Diagnostic::problem(
                     Problem::EdgeInputNotAllowed,
@@ -98,7 +98,7 @@ impl Visitor<Infallible> for RuleEdgeInputOwner {
         &mut self,
         node: &FunctionDeclaration,
     ) -> Result<Self::Value, Infallible> {
-        self.report("function", &node.name, &node.edge_variables);
+        self.report("function", &node.name, &node.variables);
         node.recurse_visit(self)
     }
 
@@ -110,7 +110,7 @@ impl Visitor<Infallible> for RuleEdgeInputOwner {
             Some(_) => "property",
             None => "method",
         };
-        self.report(kind, &node.name, &node.edge_variables);
+        self.report(kind, &node.name, &node.variables);
         node.recurse_visit(self)
     }
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="MAIN" Id="{e8f03b5d-1a62-4c7e-b9d4-6c2a5f1e8d93}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR
+	nLimit : INT := GVL.cLimit;
+	nCount : T_Count := GVL.cLimit;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[nCount := nCount + nLimit;]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

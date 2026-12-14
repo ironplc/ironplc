@@ -40,6 +40,20 @@ pub enum BuiltinFunction {
     BcdToInt,
     /// `INT_TO_BCD`: an integer encoded as a BCD bit string.
     IntToBcd,
+    /// A typed BCD decode `<SOURCE>_BCD_TO_<TARGET>`, such as
+    /// `WORD_BCD_TO_UINT`: the bit string `source` decoded to the unsigned
+    /// integer `target` (IEC 61131-3:2003 Table 22, feature 3).
+    BcdToUnsigned {
+        source: ElementaryTypeName,
+        target: ElementaryTypeName,
+    },
+    /// A typed BCD encode `<SOURCE>_TO_BCD_<TARGET>`, such as
+    /// `UINT_TO_BCD_WORD`: the unsigned integer `source` encoded as the bit
+    /// string `target` (IEC 61131-3:2003 Table 22, feature 4).
+    UnsignedToBcd {
+        source: ElementaryTypeName,
+        target: ElementaryTypeName,
+    },
     /// `SIZEOF`: the size in bytes of its argument (extension).
     Sizeof,
     /// A string function: `LEN`, `CONCAT`, `LEFT`, ...
@@ -94,6 +108,8 @@ impl BuiltinFunction {
             | BuiltinFunction::Sizeof
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
+            | BuiltinFunction::BcdToUnsigned { .. }
+            | BuiltinFunction::UnsignedToBcd { .. }
             | BuiltinFunction::Time { .. }
             | BuiltinFunction::DtToDate
             | BuiltinFunction::DtToTod => false,
@@ -102,7 +118,8 @@ impl BuiltinFunction {
 
     /// Returns `true` for an operation whose result has a type its signature
     /// fixes, whatever its inputs and its context: a type conversion
-    /// (`INT_TO_REAL` is a `REAL`), a typed time or date function
+    /// (`INT_TO_REAL` is a `REAL`), a typed BCD conversion
+    /// (`WORD_BCD_TO_UINT` is a `UINT`), a typed time or date function
     /// (`SUB_DT_TIME` is a `DATE_AND_TIME`), `DT_TO_DATE` and `DT_TO_TOD`, and
     /// a string function (`LEN` is an `INT`). Its result is converted to the
     /// type of its context, as a user-defined function's is: `lr :=
@@ -111,6 +128,8 @@ impl BuiltinFunction {
         match self {
             BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
+            | BuiltinFunction::BcdToUnsigned { .. }
+            | BuiltinFunction::UnsignedToBcd { .. }
             | BuiltinFunction::Time { .. }
             | BuiltinFunction::DtToDate
             | BuiltinFunction::DtToTod => true,
@@ -143,6 +162,8 @@ impl BuiltinFunction {
             | BuiltinFunction::IntToBcd
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
+            | BuiltinFunction::BcdToUnsigned { .. }
+            | BuiltinFunction::UnsignedToBcd { .. }
             | BuiltinFunction::Time { .. }
             | BuiltinFunction::DtToDate
             | BuiltinFunction::DtToTod => false,
@@ -179,6 +200,8 @@ impl BuiltinFunction {
             | BuiltinFunction::Sizeof
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
+            | BuiltinFunction::BcdToUnsigned { .. }
+            | BuiltinFunction::UnsignedToBcd { .. }
             | BuiltinFunction::Time { .. }
             | BuiltinFunction::DtToDate
             | BuiltinFunction::DtToTod => None,
@@ -379,6 +402,22 @@ mod tests {
         #[case] builtin: BuiltinFunction,
     ) {
         assert!(!builtin.computes_at_own_type());
+    }
+
+    #[rstest]
+    #[case::bcd_to_unsigned(BuiltinFunction::BcdToUnsigned {
+        source: ElementaryTypeName::WORD,
+        target: ElementaryTypeName::UINT,
+    })]
+    #[case::unsigned_to_bcd(BuiltinFunction::UnsignedToBcd {
+        source: ElementaryTypeName::UINT,
+        target: ElementaryTypeName::WORD,
+    })]
+    fn result_has_fixed_type_when_typed_bcd_conversion_then_true(#[case] builtin: BuiltinFunction) {
+        assert!(builtin.result_has_fixed_type());
+        assert!(!builtin.computes_at_own_type());
+        assert!(!builtin.result_is_integer_of_context());
+        assert_eq!(builtin.inputs_of_one_type(), None);
     }
 
     #[rstest]

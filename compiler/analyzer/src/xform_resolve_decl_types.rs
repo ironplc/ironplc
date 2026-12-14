@@ -140,6 +140,7 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
         VariableType::InOut => FunctionBlockVarType::InOut,
         VariableType::Var => FunctionBlockVarType::Internal,
         VariableType::VarTemp
+        | VariableType::VarInst
         | VariableType::External
         | VariableType::Global
         | VariableType::Access => return None,
@@ -154,6 +155,7 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
         field_type: decl.type_id,
         qualifier: decl.qualifier.clone(),
         address,
+        edge: decl.edge,
     })
 }
 

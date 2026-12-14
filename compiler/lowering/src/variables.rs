@@ -85,6 +85,13 @@ pub(crate) struct Instance {
     scope: ScopeKind,
 }
 
+impl Instance {
+    /// The scope that declares the instance's fields.
+    pub(crate) fn scope(&self) -> &ScopeKind {
+        &self.scope
+    }
+}
+
 impl<'e> BodyFrame<'e> {
     /// This frame inside the loop `scope`.
     pub(crate) fn in_loop<'i>(&self, scope: &'i LoopScope) -> BodyFrame<'i>
@@ -249,12 +256,14 @@ impl<'a> Lowering<'a> {
     /// `VAR_TEMP`, a `VAR_EXTERNAL`, a global variable or an access path,
     /// which a PLCopen program declares in its interface and statements
     /// reach in global scope, and a located variable with no name, which no
-    /// statement names (REQ-LOW-lowering-170).
+    /// statement names (REQ-LOW-lowering-170); then the trigger of each of
+    /// its edge inputs (REQ-LOW-lowering-222).
     fn instance_fields(&mut self, variables: &[VarDecl]) -> Lowered<Vec<Field>> {
         let mut fields = Vec::new();
         for decl in variables {
             let section = match decl.var_type {
                 VariableType::VarTemp
+                | VariableType::VarInst
                 | VariableType::External
                 | VariableType::Global
                 | VariableType::Access => continue,
@@ -280,8 +289,21 @@ impl<'a> Lowering<'a> {
                 Some(section),
                 ty,
             );
-            fields.push(field.declared(location, retention(&decl.qualifier)));
+            fields.push(field.declared(
+                location,
+                retention(&decl.qualifier),
+                decl.qualifier == DeclarationQualifier::Constant,
+            ));
         }
+        let edges = variables.iter().filter_map(|decl| {
+            let edge = decl.edge?;
+            Some((
+                decl.identifier.symbolic_id()?,
+                edge,
+                retention(&decl.qualifier),
+            ))
+        });
+        fields.extend(self.trigger_fields(edges)?);
         Ok(fields)
     }
 
@@ -331,7 +353,7 @@ impl<'a> Lowering<'a> {
         if let Some(instance) = frame
             .instance
             .as_ref()
-            .filter(|instance| instance.scope == decl.scope)
+            .filter(|instance| self.is_field_of(instance, &decl))
         {
             match info.variable_type {
                 // A `VAR_TEMP` of a program or function block is a variable
@@ -350,8 +372,8 @@ impl<'a> Lowering<'a> {
             return self.field_of(root, &decl.name, span);
         }
         if decl.scope != frame.scope {
-            // A field a function block inherits through `EXTENDS` is not
-            // lowered yet.
+            // A variable of another scope that is no field of the body's
+            // instance is not lowered yet.
             return Err(Unlowered::NotYet);
         }
         // A variable of a function or method. Its `VAR_IN_OUT` is a non-null
@@ -370,6 +392,26 @@ impl<'a> Lowering<'a> {
             return Ok(self.program.deref(parameter, span)?);
         }
         self.declared_variable(decl, info, owner, false, span)
+    }
+
+    /// Whether `decl` declares a field of `instance`: one its block or
+    /// program declares, or one its block inherits through `EXTENDS`, which
+    /// the instance's type holds as well (REQ-LOW-lowering-170).
+    pub(crate) fn is_field_of(&self, instance: &Instance, decl: &DeclRef) -> bool {
+        if instance.scope == decl.scope {
+            return true;
+        }
+        let ScopeKind::Named(path) = &instance.scope else {
+            return false;
+        };
+        let [block] = path.segments() else {
+            return false;
+        };
+        self.analysis
+            .context()
+            .symbols()
+            .inherited_member(&decl.name, block)
+            .is_some_and(|(_, inherited)| inherited.scope == decl.scope)
     }
 
     /// The variable of the global `name`, declared in global scope. A
@@ -500,7 +542,7 @@ impl<'a> Lowering<'a> {
 /// owns is a global, a compiler-provided one included, which records no
 /// section. A function's or method's result is an output, as the debug
 /// section shows it. `None` for a declaration that is no variable lowering
-/// expresses yet, a `VAR_ACCESS`.
+/// expresses yet, a `VAR_ACCESS` or a `VAR_INST`.
 fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
     let section = if owner == Owner::Global {
         Section::Global
@@ -514,13 +556,14 @@ fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
             Some(VariableType::InOut) => Section::InOut,
             Some(VariableType::Var) => Section::Local,
             Some(VariableType::VarTemp) => Section::Temporary,
-            Some(VariableType::Access) | None => return None,
+            Some(VariableType::Access | VariableType::VarInst) | None => return None,
         }
     };
     Some(Declared {
         section,
         location: info.address.as_ref().map(direct_address),
         retention: info.qualifier.as_ref().map_or(Retention::None, retention),
+        constant: info.is_constant_after_inference(),
     })
 }
 

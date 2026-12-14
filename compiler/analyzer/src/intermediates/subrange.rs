@@ -25,62 +25,7 @@ pub fn try_from(
 ) -> Result<TypeResolution, Diagnostic> {
     match spec {
         SpecificationKind::Inline(spec) => {
-            // Direct subrange specification: MY_RANGE : INT (1..100);
-            let base_type_name: TypeName = spec.type_name.clone().into();
-            let base_type = type_environment.get(&base_type_name).ok_or_else(|| {
-                Diagnostic::problem(
-                    Problem::ParentTypeNotDeclared,
-                    Label::span(node_name.span(), "Subrange declaration"),
-                )
-                .with_secondary(Label::span(base_type_name.span(), "Base type"))
-            })?;
-
-            // Validate that base type is numeric
-            if !base_type.representation.is_numeric() {
-                return Err(Diagnostic::problem(
-                    Problem::SubrangeBaseTypeNotNumeric,
-                    Label::span(node_name.span(), "Subrange declaration"),
-                )
-                .with_secondary(Label::span(base_type_name.span(), "Non-numeric base type")));
-            }
-
-            // Extract min and max values from the subrange
-            let start = spec.subrange.start.as_signed_integer().ok_or_else(|| {
-                Diagnostic::internal_error_at(Label::span(
-                    node_name.span(),
-                    "Subrange start bound is an unresolved constant",
-                ))
-            })?;
-            let end = spec.subrange.end.as_signed_integer().ok_or_else(|| {
-                Diagnostic::internal_error_at(Label::span(
-                    node_name.span(),
-                    "Subrange end bound is an unresolved constant",
-                ))
-            })?;
-
-            let min_value = if start.is_neg {
-                -(start.value.value as i128)
-            } else {
-                start.value.value as i128
-            };
-            let max_value = if end.is_neg {
-                -(end.value.value as i128)
-            } else {
-                end.value.value as i128
-            };
-
-            // Validate range is within base type bounds
-            base_type
-                .representation
-                .validate_bounds(min_value, max_value, node_name)?;
-
-            Ok(TypeResolution::Type(TypeAttributes::new(
-                SemanticType::Subrange {
-                    base_type: Box::new(base_type.representation.clone()),
-                    min_value,
-                    max_value,
-                },
-            )))
+            from_inline(node_name, spec, type_environment).map(TypeResolution::Type)
         }
         SpecificationKind::Named(base_type_name) => {
             // Subrange type alias: MY_RANGE : OTHER_RANGE;
@@ -95,6 +40,69 @@ pub fn try_from(
             Ok(TypeResolution::Alias(base_type_name.clone()))
         }
     }
+}
+
+/// The type a subrange spelled in place (`INT (1..100)`) gives, for the
+/// declaration `node_name`: a `TYPE`, a variable or a structure field.
+pub fn from_inline(
+    node_name: &TypeName,
+    spec: &SubrangeSpecification,
+    type_environment: &TypeEnvironment,
+) -> Result<TypeAttributes, Diagnostic> {
+    // Direct subrange specification: MY_RANGE : INT (1..100);
+    let base_type_name: TypeName = spec.type_name.clone().into();
+    let base_type = type_environment.get(&base_type_name).ok_or_else(|| {
+        Diagnostic::problem(
+            Problem::ParentTypeNotDeclared,
+            Label::span(node_name.span(), "Subrange declaration"),
+        )
+        .with_secondary(Label::span(base_type_name.span(), "Base type"))
+    })?;
+
+    // Validate that base type is numeric
+    if !base_type.representation.is_numeric() {
+        return Err(Diagnostic::problem(
+            Problem::SubrangeBaseTypeNotNumeric,
+            Label::span(node_name.span(), "Subrange declaration"),
+        )
+        .with_secondary(Label::span(base_type_name.span(), "Non-numeric base type")));
+    }
+
+    // Extract min and max values from the subrange
+    let start = spec.subrange.start.as_signed_integer().ok_or_else(|| {
+        Diagnostic::internal_error_at(Label::span(
+            node_name.span(),
+            "Subrange start bound is an unresolved constant",
+        ))
+    })?;
+    let end = spec.subrange.end.as_signed_integer().ok_or_else(|| {
+        Diagnostic::internal_error_at(Label::span(
+            node_name.span(),
+            "Subrange end bound is an unresolved constant",
+        ))
+    })?;
+
+    let min_value = if start.is_neg {
+        -(start.value.value as i128)
+    } else {
+        start.value.value as i128
+    };
+    let max_value = if end.is_neg {
+        -(end.value.value as i128)
+    } else {
+        end.value.value as i128
+    };
+
+    // Validate range is within base type bounds
+    base_type
+        .representation
+        .validate_bounds(min_value, max_value, node_name)?;
+
+    Ok(TypeAttributes::new(SemanticType::Subrange {
+        base_type: Box::new(base_type.representation.clone()),
+        min_value,
+        max_value,
+    }))
 }
 
 #[cfg(test)]
@@ -590,7 +598,7 @@ END_TYPE
             .unwrap();
         let result = apply(input, &mut env);
 
-        let error = result.unwrap_err();
+        let (_, error) = result.unwrap();
         assert_eq!(
             Problem::SubrangeOutOfBounds.code(),
             error.first().unwrap().code
@@ -610,7 +618,7 @@ END_TYPE
         let mut env = TypeEnvironment::new();
         let result = apply(input, &mut env);
 
-        let error = result.unwrap_err();
+        let (_, error) = result.unwrap();
         assert_eq!(
             Problem::ParentTypeNotDeclared.code(),
             error.first().unwrap().code

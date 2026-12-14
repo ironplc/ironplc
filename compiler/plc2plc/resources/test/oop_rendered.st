@@ -9,13 +9,13 @@ FUNCTION_BLOCK ABSTRACT FB_BaseMotor IMPLEMENTS I_Drivable , I_Nameable
    VAR
       bRunning : BOOL;
    END_VAR
-
 METHOD Start
    bRunning := BOOL#TRUE ;
 END_METHOD
 METHOD Stop
    bRunning := BOOL#FALSE ;
 END_METHOD
+
 END_FUNCTION_BLOCK
 FUNCTION_BLOCK FB_ServoMotor EXTENDS FB_BaseMotor IMPLEMENTS I_Drivable
 
@@ -26,7 +26,6 @@ FUNCTION_BLOCK FB_ServoMotor EXTENDS FB_BaseMotor IMPLEMENTS I_Drivable
    VAR
       aHistory : ARRAY [ 0.. 3 ] OF REAL;
    END_VAR
-
 METHOD SetSpeed : BOOL
 
    VAR_INPUT
@@ -49,6 +48,7 @@ METHOD Reset
    THIS^. LogState ( ) ;
    SUPER^. Stop ( ) ;
 END_METHOD
+
 END_FUNCTION_BLOCK
 PROGRAM main
 

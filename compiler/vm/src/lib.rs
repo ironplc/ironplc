@@ -15,6 +15,7 @@
     )
 )]
 
+pub(crate) mod bcd;
 mod buffers;
 pub(crate) mod builtin;
 mod clock;
@@ -37,7 +38,6 @@ pub(crate) mod string_array;
 pub(crate) mod string_ops;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
-pub(crate) mod value;
 pub(crate) mod variable_table;
 mod vm;
 
@@ -51,13 +51,13 @@ pub use freewheeling::{
     has_freewheeling_task, interval_from_ms, interval_us, resolve_cycle_time, IntervalError,
     DEFAULT_FREEWHEELING_INTERVAL, MAX_FREEWHEELING_INTERVAL,
 };
+pub use ironplc_container::Slot;
 #[cfg(feature = "profiling")]
 pub use profile::InstructionProfile;
 pub use scheduler::{ProgramInstanceState, TaskState};
-pub use value::Slot;
 pub use vm::{
-    ExecuteOutcome, FaultContext, Phase, RoundOutcome, VariableView, Vm, VmFaulted, VmReady,
-    VmRunning, VmStopped,
+    AdvanceError, AdvanceOutcome, ExecuteOutcome, FaultContext, Phase, RoundOutcome, VariableView,
+    Vm, VmFaulted, VmReady, VmRunning, VmStopped,
 };
 
 /// Spec-conformance requirements generated from the design documents

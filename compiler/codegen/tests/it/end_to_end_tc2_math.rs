@@ -190,3 +190,74 @@ fn end_to_end_when_frac_negative_then_sign_of_input() {
 fn end_to_end_when_frac_integral_then_exact_zero() {
     assert_eq!(eval(5.0, 0.0, "FRAC(a)"), 0.0);
 }
+
+// ---------------------------------------------------------------------------
+// FLOOR — round down, staying LREAL (exact equality).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn end_to_end_when_floor_positive_fractional_then_rounds_down() {
+    assert_eq!(eval(2.8, 0.0, "FLOOR(a)"), 2.0);
+    assert_eq!(eval(0.9, 0.0, "FLOOR(a)"), 0.0);
+}
+
+#[test]
+fn end_to_end_when_floor_negative_fractional_then_rounds_down_not_toward_zero() {
+    // Where FLOOR differs from LTRUNC: LTRUNC(-2.8) is -2.0.
+    assert_eq!(eval(-2.8, 0.0, "FLOOR(a)"), -3.0);
+    assert_eq!(eval(-0.5, 0.0, "FLOOR(a)"), -1.0);
+}
+
+#[test]
+fn end_to_end_when_floor_integral_then_unchanged() {
+    assert_eq!(eval(5.0, 0.0, "FLOOR(a)"), 5.0);
+    assert_eq!(eval(-5.0, 0.0, "FLOOR(a)"), -5.0);
+}
+
+#[test]
+fn end_to_end_when_floor_signed_zero_then_sign_preserved() {
+    let positive = eval(0.0, 0.0, "FLOOR(a)");
+    assert_eq!(positive, 0.0);
+    assert!(positive.is_sign_positive(), "expected +0.0, got {positive}");
+    let negative = eval(-0.0, 0.0, "FLOOR(a)");
+    assert_eq!(negative, 0.0);
+    assert!(negative.is_sign_negative(), "expected -0.0, got {negative}");
+}
+
+#[test]
+fn end_to_end_when_floor_beyond_integer_range_then_exact_no_clamping() {
+    assert_eq!(eval(1.5e300, 0.0, "FLOOR(a)"), 1.5e300);
+    assert_eq!(eval(-9.3e18, 0.0, "FLOOR(a)"), -9.3e18);
+}
+
+#[test]
+fn end_to_end_when_floor_infinity_then_infinity() {
+    // Infinities come from division by zero, which is IEEE-754, not a trap,
+    // for LREAL.
+    assert_eq!(eval(1.0, 0.0, "FLOOR(a / b)"), f64::INFINITY);
+    assert_eq!(eval(-1.0, 0.0, "FLOOR(a / b)"), f64::NEG_INFINITY);
+}
+
+#[test]
+fn end_to_end_when_floor_nan_then_nan_not_trap() {
+    // LMOD by zero is the spec's NaN source.
+    assert!(eval(1.5, 0.0, "FLOOR(LMOD(a, b))").is_nan());
+}
+
+#[test]
+fn end_to_end_when_floor_formal_argument_then_resolves_vendor_parameter_name() {
+    assert_eq!(eval(-2.5, 0.0, "FLOOR(lr_in := a)"), -3.0);
+}
+
+#[test]
+fn end_to_end_when_floor_real_argument_then_widened_to_lreal() {
+    let source = "PROGRAM main
+VAR
+    r : REAL := -2.5;
+    result : LREAL;
+END_VAR
+    result := FLOOR(r);
+END_PROGRAM
+";
+    assert_eq!(run_with_tc2_math(source).read_as::<f64>("result"), -3.0);
+}

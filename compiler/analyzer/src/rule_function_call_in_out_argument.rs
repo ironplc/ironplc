@@ -117,6 +117,7 @@ fn is_declared_writable(info: &SymbolInfo) -> bool {
         Some(
             VariableType::Var
             | VariableType::VarTemp
+            | VariableType::VarInst
             | VariableType::Output
             | VariableType::InOut
             | VariableType::External

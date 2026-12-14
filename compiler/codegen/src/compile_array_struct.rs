@@ -21,8 +21,10 @@ use ironplc_ir::lowered::{TypeId, TypeKind, TypeTable};
 
 use super::compile::CompileContext;
 use super::compile_array::{
-    dimensions_of_bounds, DimensionInfo, ResolvedAccess, StructStringElement,
+    dimensions_of_bounds, held_array_desc, DimensionInfo, ResolvedAccess, StructStringElement,
 };
+use crate::compile_element_region::IndexedArray;
+use crate::layout::ArrayShape;
 
 /// Metadata for a top-level `ARRAY OF <struct>` variable.
 ///
@@ -40,8 +42,9 @@ pub(crate) struct StructArrayVarInfo {
     pub var_index: VarIndex,
     /// Slot-typed array descriptor covering the whole array.
     pub desc_index: u16,
-    /// Data region byte offset where element 0 starts.
-    pub data_offset: u32,
+    /// Data region byte offset where element 0 starts, which the array's
+    /// setup stores in its slot; `None` when the array is at no one offset.
+    pub data_offset: Option<u32>,
     /// The element structure's lowered type.
     pub element: TypeId,
     /// The bounds of each dimension, `(lower, upper)`, in element (not slot)
@@ -52,6 +55,8 @@ pub(crate) struct StructArrayVarInfo {
     pub scratch_var_index: Option<VarIndex>,
     /// The STRING fields of the element structure.
     pub element_strings: Vec<ElementStringField>,
+    /// Every string the element structure holds, to any depth.
+    pub element_string_headers: Vec<ElementStringHeader>,
     /// The descriptor that sizes a whole value of the element's type, and
     /// of each structure or array the element holds, to any depth, by the
     /// type. A copy into or out of an element, or such a field of one, is
@@ -72,6 +77,24 @@ pub(crate) struct ElementStringField {
     /// it identifies the field.
     pub slot_offset: u32,
     /// STRING descriptor over every element's copy of the field.
+    pub desc_index: u16,
+}
+
+/// A string each element of an array of structures holds in the same place,
+/// to any depth: a STRING field, a string of an ARRAY OF STRING field, or one
+/// that a structure field, or an element of an array of structures field,
+/// holds.
+///
+/// Its copies sit one structure apart, so a single strided STRING descriptor
+/// (ADR-0054) reaches every element's copy, through which the setup writes
+/// its header. A [`ElementStringField`] is reached through the same
+/// descriptor.
+#[derive(Clone)]
+pub(crate) struct ElementStringHeader {
+    /// Byte offset of element 0's copy of the string, from the start of the
+    /// variable's data region.
+    pub byte_offset: u32,
+    /// STRING descriptor over every element's copy of the string.
     pub desc_index: u16,
 }
 
@@ -145,75 +168,6 @@ pub(crate) fn resolve_struct_array_element_field<'ctx, S: Clone>(
     struct_array_element_field(types, array, &fields, field_subscripts)
 }
 
-/// A structure or array held in an element of an array of structures, which a
-/// copy moves whole: the element itself, `a[i]`, or a structure or array
-/// field of it, to any depth of structure fields, `a[i].tl`.
-///
-/// Its position depends on the subscripts, so it has no fixed slot: the flat
-/// index of `subscripts` over `dimensions`, whose strides count slots, is the
-/// slot the element starts at from the start of the array, and the value
-/// starts `slot_offset` slots further from the start of the variable's region.
-pub(crate) struct ElementRegion<S> {
-    /// The variable whose data region holds the array: the array itself, or
-    /// a structure whose field the array is.
-    pub var_index: VarIndex,
-    /// The descriptor that sizes the whole array, which bounds the slot an
-    /// element starts at.
-    pub array_desc: u16,
-    /// The dimensions of the array, with each stride counted in slots.
-    pub dimensions: Vec<DimensionInfo>,
-    /// The element's subscripts, outermost first.
-    pub subscripts: Vec<S>,
-    /// The slot element 0's copy of the value starts at, from the start of
-    /// the variable's region: where the array starts in it, plus where the
-    /// value starts in an element.
-    pub slot_offset: u32,
-    /// The descriptor that sizes the value.
-    pub desc_index: u16,
-    /// The variable's scratch slot.
-    pub scratch_var_index: VarIndex,
-    /// Where the array is named, for diagnostics.
-    pub span: SourceSpan,
-}
-
-/// The [`ElementRegion`] `access` names: an element of an array of
-/// structures that the layout keeps as a variable or as a field of a
-/// structure, through a structure field of the element, to any depth.
-/// `None` for any other access.
-pub(crate) fn element_region<S: Clone>(
-    types: &TypeTable,
-    ctx: &CompileContext,
-    access: &Access<S>,
-) -> Option<ElementRegion<S>> {
-    let (array_var, fields) = match access {
-        Access::Index(array_var) => (array_var, Vec::new()),
-        Access::Field(structured) => {
-            let (element, fields) = element_field_chain(structured)?;
-            let Access::Index(array_var) = element.record.as_ref() else {
-                return None;
-            };
-            (array_var, fields)
-        }
-        Access::Named(_) | Access::Deref(_) => return None,
-    };
-    let array = locate_array_of_struct(types, ctx, array_var, access.span()).ok()?;
-    if array.subscripts.len() != array.dimensions.len() {
-        return None;
-    }
-    let element_slots = crate::layout::slots(types, array.element)?;
-    let (offset, ty) = element_field(types, array.element, &fields).ok()?;
-    Some(ElementRegion {
-        var_index: array.region.var_index,
-        array_desc: array.array_desc?,
-        dimensions: slot_dimensions(&array.dimensions, element_slots, &array.span).ok()?,
-        subscripts: array.subscripts,
-        slot_offset: array.base_slot_offset.checked_add(offset.raw())?,
-        desc_index: *array.region.regions.get(&ty)?,
-        scratch_var_index: array.region.scratch_var_index?,
-        span: array.span,
-    })
-}
-
 /// The slot offset, from the start of an element of the type `element`, of
 /// the field `fields` selects, through structure fields, and its type.
 fn element_field<S>(
@@ -239,7 +193,7 @@ struct LocatedArrayOfStruct<'ctx, S> {
     region: ArrayOfStructRegion<'ctx>,
     /// Slot offset of element 0 within the region.
     base_slot_offset: u32,
-    /// The element structure's lowered type.
+    /// The element's lowered type, as the array is laid out.
     element: TypeId,
     /// The bounds of each dimension, in element units.
     dimensions: Vec<(i32, i32)>,
@@ -247,10 +201,8 @@ struct LocatedArrayOfStruct<'ctx, S> {
     subscripts: Vec<S>,
     /// Where the array is named, for diagnostics.
     span: SourceSpan,
-    /// The descriptor that sizes the whole array, when the layout registers
-    /// one for it: the variable's own when the variable is the array, the
-    /// one the structure registers for its field otherwise.
-    array_desc: Option<u16>,
+    /// The descriptor that sizes the whole array, in slots.
+    array_desc: u16,
 }
 
 /// Locates the array of structures that `array_var`, an element of it,
@@ -287,10 +239,10 @@ fn locate_array_of_struct<'ctx, S: Clone>(
             let (root_name, field_slot_offset, field_type) =
                 crate::compile_struct::walk_struct_chain(types, ctx, base, 0)?;
 
-            let Some(TypeKind::Array {
+            let Some(ArrayShape {
                 element,
                 dimensions,
-            }) = types.kind(field_type)
+            }) = ArrayShape::of(types, field_type)
             else {
                 return Err(Diagnostic::not_implemented(Label::span(
                     base.field.span(),
@@ -314,11 +266,11 @@ fn locate_array_of_struct<'ctx, S: Clone>(
                     regions: &struct_info.regions,
                 },
                 base_slot_offset: field_slot_offset.raw(),
-                element: *element,
-                dimensions: dimensions.clone(),
+                element,
+                dimensions,
                 subscripts,
                 span: base.field.span(),
-                array_desc: struct_info.regions.get(&field_type).copied(),
+                array_desc: held_array_desc(&struct_info.regions, field_type, &base.field.span())?,
             })
         }
         ArrayOfStructBase::Variable(name) => {
@@ -342,7 +294,7 @@ fn locate_array_of_struct<'ctx, S: Clone>(
                 dimensions: info.dimensions.clone(),
                 subscripts,
                 span: name.span(),
-                array_desc: Some(info.desc_index),
+                array_desc: info.desc_index,
             })
         }
     }
@@ -369,10 +321,11 @@ enum ArrayOfStructBase<'a, S> {
 ///
 /// `emit_flat_index` already multiplies each subscript by its dimension
 /// stride, so scaling every stride by `element_slots` makes the emitted flat
-/// index a slot offset directly. That lets this reuse
-/// [`ResolvedAccess::StructFieldArrayElement`] unchanged -- no new opcode and
-/// no new emission path. Bounds checks are unaffected because they validate
-/// against the unscaled `lower_bound`/`size`.
+/// index a slot offset directly. The bounds stay in element units, so a
+/// constant subscript is still checked against its dimension. The flat
+/// index is checked at run time against the descriptor that sizes the
+/// whole array, not the variable's, which may hold more than the array
+/// ([`IndexedArray`]).
 ///
 /// `base_slot_offset` is the slot offset of element 0 within the region: the
 /// array field's own offset when the array is a struct field, and zero when
@@ -393,7 +346,7 @@ fn struct_array_element_field<'ctx, S>(
         dimensions: array_dims,
         subscripts: element_subscripts,
         span: array_span,
-        ..
+        array_desc,
     } = array;
     let array_span = &array_span;
     // The field selected last, which the access reads or writes.
@@ -432,31 +385,38 @@ fn struct_array_element_field<'ctx, S>(
         return string_element_field(&region, slot_offset, &array_dims, element_subscripts, field);
     }
 
-    let mut dimensions = slot_dimensions(&array_dims, element_slots, array_span)?;
-    let mut subscripts = element_subscripts;
+    let mut arrays = vec![IndexedArray::of_slots(
+        slot_dimensions(&array_dims, element_slots, array_span)?,
+        element_subscripts,
+        array_desc,
+        array_span.clone(),
+    )];
 
-    // `a[i].values[j]` -- the selected field is itself an array, so its own
-    // dimensions extend the index computation. Its elements are single slots
-    // sitting side by side inside the element structure, so their strides need
-    // no scaling: appending them after the (scaled) element dimensions makes
-    // `emit_flat_index` produce `i * element_slots + j` in one pass, and the
-    // field's own offset is still the compile-time part.
+    // `a[i].values[j]` -- the selected field is itself an array, whose
+    // position is checked against its own length. Its elements are single
+    // slots sitting side by side inside the element structure, so its
+    // strides need no scaling: the slot is the element's flat index, plus
+    // the field's, plus the field's own offset, the compile-time part.
     let value_type = if field_subscripts.is_empty() {
         leaf_type
     } else {
-        let Some(TypeKind::Array {
+        let Some(ArrayShape {
             element: inner_element,
             dimensions: inner_dims,
-        }) = types.kind(leaf_type)
+        }) = ArrayShape::of(types, leaf_type)
         else {
             return Err(Diagnostic::not_implemented(Label::span(
                 field.span(),
                 format!("Field '{}' is not an array type", field),
             )));
         };
-        dimensions.extend(dimensions_of_bounds(inner_dims));
-        subscripts.extend(field_subscripts);
-        *inner_element
+        arrays.push(IndexedArray::of_slots(
+            dimensions_of_bounds(&inner_dims),
+            field_subscripts,
+            held_array_desc(region.regions, leaf_type, &field.span())?,
+            field.span(),
+        ));
+        inner_element
     };
 
     // `a[i].names[j]` -- an array of STRING inside the element. Its elements
@@ -473,8 +433,8 @@ fn struct_array_element_field<'ctx, S>(
         )));
     }
 
-    // A composite value has no single-slot load or store, and the appended
-    // strides above assume one slot per innermost element.
+    // A composite value has no single-slot load or store, and the field's
+    // unscaled strides above assume one slot per innermost element.
     let Some(type_info) = crate::body::slot_type(types, value_type) else {
         return Err(Diagnostic::not_implemented(Label::span(
             field.span(),
@@ -495,8 +455,7 @@ fn struct_array_element_field<'ctx, S>(
         var_index: region.var_index,
         desc_index: region.desc_index,
         field_slot_offset: SlotIndex::new(combined_offset),
-        dimensions,
-        subscripts,
+        arrays,
         type_info,
     })
 }

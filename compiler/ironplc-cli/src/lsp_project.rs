@@ -18,9 +18,38 @@ use lsp_types::{SemanticToken, Uri};
 use crate::lsp_runner::{RunResult, VmRunner};
 use crate::semantic_tokens::to_semantic_tokens;
 use ironplc_project::Project;
+use ironplc_sources::{FileType, Support};
 
+/// Converts a `file://` URI to the file system path it names.
+///
+/// The URI path is percent-decoded (editors send `c%3A` for `c:`), and on
+/// Windows the `/` that a URI puts before the drive letter is removed and
+/// the separators become native, so that `file:///C:/a/b.st` names
+/// `C:\a\b.st` and matches the paths found by reading the directory.
 fn to_path_buf(uri: &Uri) -> Result<PathBuf, ()> {
-    Ok(PathBuf::from(uri.path().as_str()))
+    let decoded = uri
+        .path()
+        .as_estr()
+        .decode()
+        .into_string()
+        .map_err(|_| ())?;
+    if cfg!(windows) {
+        let path = strip_slash_before_drive(&decoded);
+        Ok(Path::new(path).components().collect())
+    } else {
+        Ok(PathBuf::from(decoded.as_ref()))
+    }
+}
+
+/// Removes the leading `/` of a URI path that starts with a drive letter
+/// (`/C:/a` becomes `C:/a`) and returns any other path unchanged.
+fn strip_slash_before_drive(path: &str) -> &str {
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+        &path[1..]
+    } else {
+        path
+    }
 }
 
 /// A hashable, equality-comparable key derived from an LSP `Uri`.
@@ -141,10 +170,22 @@ impl LspProject {
         self.wrapped.initialize_many(&refs);
     }
 
+    /// Records the editor's text for the document at `uri`.
+    ///
+    /// A file read only through a manifest, such as a TwinCAT file, is
+    /// ignored when the opened project does not list it: it is not read, and
+    /// nothing is reported for it (ADR-0071, `REQ-TPD-cli-001`).
     pub(crate) fn change_text_document(&mut self, uri: &Uri, content: String) {
         let path = to_path_buf(uri);
         if let Ok(path) = path {
             let file_id = FileId::from_path(&path);
+            if matches!(
+                FileType::from_path(&path).support(),
+                Support::ThroughManifest(_)
+            ) && self.wrapped.find(&file_id).is_none()
+            {
+                return;
+            }
             self.wrapped.change_text_document(&file_id, content);
             self.last_changed_uri_key = Some(UriKey::from_uri(uri));
         } else {
@@ -501,6 +542,7 @@ mod test {
     use lsp_types::Uri;
 
     use ironplc_project::FileBackedProject;
+    use spec_test_macro::spec_test;
 
     use super::LspProject;
     use crate::semantic_tokens::TOKEN_TYPE_LEGEND;
@@ -585,6 +627,105 @@ mod test {
             all_diagnostics.is_empty(),
             "unexpected diagnostics: {all_diagnostics:?}"
         );
+    }
+
+    // -----------------------------------------------------------------
+    // TwinCAT files are read only through their project.
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn strip_slash_before_drive_when_drive_letter_then_removes_slash() {
+        assert_eq!(super::strip_slash_before_drive("/C:/Users/a"), "C:/Users/a");
+    }
+
+    #[test]
+    fn strip_slash_before_drive_when_unix_path_then_unchanged() {
+        assert_eq!(super::strip_slash_before_drive("/home/a"), "/home/a");
+    }
+
+    #[test]
+    fn to_path_buf_when_percent_encoded_then_decodes() {
+        let uri = Uri::from_str("file:///home/my%20dir/a.st").unwrap();
+        let path = super::to_path_buf(&uri).unwrap();
+        assert!(path.ends_with("my dir/a.st"), "{path:?}");
+    }
+
+    #[test]
+    fn to_path_buf_when_workspace_folder_of_temp_dir_then_names_that_dir() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = super::to_path_buf(&workspace_folder(dir.path()).uri).unwrap();
+        assert_eq!(path, dir.path());
+    }
+
+    /// The `file://` URI of `path`, normalised as `workspace_folder` does.
+    fn file_uri(path: &std::path::Path) -> Uri {
+        workspace_folder(path).uri
+    }
+
+    /// A TwinCAT `.TcPOU` holding a program whose body is `body`.
+    fn tcpou(name: &str, body: &str) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <POU Name="{name}" Id="{{00000000-0000-0000-0000-000000000000}}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM {name}
+VAR
+    x : INT;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[{body}]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>"#
+        )
+    }
+
+    /// REQ-TPD-cli-001: The language server does not read a TwinCAT file the
+    /// opened project does not list, and reports nothing for it.
+    #[spec_test(REQ_TPD_cli_001)]
+    fn cli_spec_req_tpd_001_language_server_ignores_twincat_file_outside_project() {
+        use std::fs;
+
+        let dir = tempfile::TempDir::new().unwrap();
+        fs::write(
+            dir.path().join("Plc.plcproj"),
+            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Compile Include="MAIN.TcPOU" />
+  </ItemGroup>
+</Project>"#,
+        )
+        .unwrap();
+        fs::write(dir.path().join("MAIN.TcPOU"), tcpou("MAIN", "x := x + 1;")).unwrap();
+        let stale = dir.path().join("Stale.TcPOU");
+        fs::write(&stale, tcpou("Stale", "x := ;")).unwrap();
+
+        let mut proj = new_empty_project();
+        proj.initialize_many(&[workspace_folder(dir.path())]);
+
+        // Opening a file the project does not list, even a broken one,
+        // reports nothing.
+        proj.change_text_document(&file_uri(&stale), tcpou("Stale", "x := ;"));
+        let diagnostics = proj.semantic_all();
+        assert!(diagnostics.is_empty(), "unexpected: {diagnostics:?}");
+
+        // A file the project lists is still read when it changes.
+        let main = dir.path().join("MAIN.TcPOU");
+        proj.change_text_document(&file_uri(&main), tcpou("MAIN", "x := ;"));
+        let diagnostics = proj.semantic_all();
+        assert_eq!(diagnostics.len(), 1, "unexpected: {diagnostics:?}");
+        assert!(diagnostics.contains_key(&super::UriKey::from_uri(&file_uri(&main))));
+    }
+
+    #[test]
+    fn change_text_document_when_no_project_and_twincat_file_then_not_read() {
+        let mut proj = new_empty_project();
+        let uri = Uri::from_str("file:///localhost/MAIN.TcPOU").unwrap();
+
+        proj.change_text_document(&uri, tcpou("MAIN", "x := ;"));
+
+        assert!(proj.semantic_all().is_empty());
+        assert!(proj.tokenize(&uri).is_err());
     }
 
     #[test]

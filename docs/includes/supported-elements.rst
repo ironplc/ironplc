@@ -12,6 +12,9 @@
 - Functions
 - Function Blocks
 - Programs
+- Methods and properties of function blocks and programs (with
+  ``--allow-fb-inheritance``, and in a program also
+  ``--allow-program-methods``)
 
 **Configuration:**
 

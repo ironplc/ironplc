@@ -90,15 +90,13 @@ the declared ones for an extensible function by counting on from the last
 declared name, so the argument-type check and named-argument binding treat the
 third input exactly as the second. Codegen folds the arguments from the left:
 `ADD(a, b, c)` is `(a + b) + c`, which for the two inputs of a binary form is
-the same code as before. The remaining forms stay binary. The standard also
-marks the ordered comparisons extensible, meaning a monotonic sequence
-(`GT(a, b, c)` is `a > b AND b > c`); that is not a fold and is not
-implemented ([#1618](https://github.com/ironplc/ironplc/issues/1618) asked
-only for the five above).
+the same code as before. `GT`, `GE`, `EQ`, `LE` and `LT` are extensible too,
+but they are not a fold (see [Extensible comparisons](#extensible-comparisons)).
+The remaining forms, `NE` among them, stay binary.
 
 **REQ-KF-analyzer-008** `ADD`, `MUL`, `AND`, `OR` and `XOR` accept any number of inputs of their operand category, two or more.
 
-**REQ-KF-analyzer-009** Every other function form of an operator accepts exactly the inputs it declares; a call with more is reported as P4018.
+**REQ-KF-analyzer-009** Every other function form of an operator, `NE` among them, accepts exactly the inputs it declares; a call with more is reported as P4018.
 
 **REQ-KF-analyzer-010** Every input of an extensible call without typed overloads (`AND`, `OR`, `XOR`) is checked against the operand category, so an input beyond the second outside it is reported as P4026.
 
@@ -106,8 +104,42 @@ only for the five above).
 
 **REQ-KF-codegen-002** A call to an extensible function form with `n` inputs compiles to the same bytecode as the operator expression folded from the left over the same inputs.
 
+### Extensible comparisons
+
+IEC 61131-3 also declares `GT`, `GE`, `EQ`, `LE` and `LT` extensible, with
+another meaning: each input is compared with the next, and the result is
+`TRUE` when every comparison is. `GT(a, b, c)` is `(a > b) AND (b > c)`, a
+decreasing sequence, and `EQ(a, b, c)` says the inputs are all equal. `NE` is
+not extensible. A conformance test of the standard reported the missing form.
+
+Their rows say `Arity::Extensible`, so they bind and check their inputs as
+`ADD` does. CODESYS and TwinCAT may not take three inputs, and their
+documentation could not be checked when this was written, so the form is a
+dialect flag, `--allow-extensible-compare`, as the extensible `CONCAT` is: on
+in the `iec61131-3-ed2`, `iec61131-3-ed3` and `rusty` dialects and off in
+`codesys` and `twincat`. With the flag off, `stages::analyze` registers the
+two-input signatures in place of the extensible ones, and a third input is
+P4018 with help on writing the call as comparisons joined by `AND`.
+
+Every input compares at one type, the type all of them widen to, as
+`MAX(a, b, c)` computes at it (see
+[Comparison Operand Type](comparison-operand-type.md)). Lowering joins the
+comparisons with the eager `AND`, as the standard's `&` reads. An input
+between two others is compared twice but evaluated once: a variable or a
+constant is read again, and any other input is stored in a temporary the
+first time and read from it the second (see
+[Lowered Program](lowered-program.md), REQ-LOW-lowering-218). So a function
+called as a middle input runs once.
+
+**REQ-KF-analyzer-012** With `allow_extensible_compare` on, `GT`, `GE`, `EQ`, `LE` and `LT` accept any number of inputs, two or more; with it off, as in the `codesys` and `twincat` dialects, they accept exactly two, and a call with more is reported as P4018 with help on writing it as comparisons joined by `AND`.
+
+**REQ-KF-codegen-003** A call to `GT`, `GE`, `EQ`, `LE` or `LT` with `n` inputs that are variables or constants compiles to the same bytecode as each input compared with the next and the comparisons joined by `AND` from the left: `GT(a, b, c)` as `(a > b) AND (b > c)`.
+
+**REQ-KF-codegen-004** Each input of an extensible comparison is evaluated once, in order, so `GT(a, f(), c)` calls `f` once and compares its one result with `a` and with `c`.
+
 ## Testing
 
 - Add parser tests for each keyword-as-function-call (`MOD(a, b)`, `AND(a, b)`, `OR(a, b)`, `XOR(a, b)`).
 - Add end-to-end tests for MOD, AND, OR, XOR through the full pipeline.
+- Run the extensible comparisons end to end, a middle input with a side effect among them.
 - Confirm `NOT(x)` produces the correct result via the existing unary operator path.

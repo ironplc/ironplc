@@ -89,7 +89,9 @@ impl Visitor<Infallible> for RuleReturnTypeDeclared<'_> {
         &mut self,
         node: &FunctionDeclaration,
     ) -> Result<Self::Value, Infallible> {
-        self.check(&node.return_type);
+        if let Some(return_type) = &node.return_type {
+            self.check(return_type);
+        }
         node.recurse_visit(self)
     }
 

@@ -4,7 +4,7 @@ P0009
 
 .. problem-summary:: P0009
 
-This error occurs when a TwinCAT XML file (``.TcPOU``, ``.TcGVL``, or ``.TcDUT``) does not have the expected structure. TwinCAT files must have a ``TcPlcObject`` root element containing a POU, GVL, or DUT child element with a ``Declaration`` section.
+This error occurs when a TwinCAT XML file (``.TcPOU``, ``.TcGVL``, or ``.TcDUT``) does not have the expected structure. TwinCAT files must have a ``TcPlcObject`` root element containing a POU, GVL, or DUT child element with a ``Declaration`` section. A GVL element must also have a ``Name`` attribute, and its ``Declaration`` must hold only ``VAR_GLOBAL`` blocks.
 
 Example
 -------
