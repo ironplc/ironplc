@@ -1404,18 +1404,22 @@ parser! {
       }).collect()
     }
     rule fb_call_style_init_params() -> Vec<ParamAssignmentKind> = tok(TokenType::LeftParen) _ params:param_assignment() ** (_ tok(TokenType::Comma) _) _ tok(TokenType::RightParen) { params }
-    rule ref_to_var_init_decl() -> Vec<UntypedVarDecl> = names:var1_list() _ tok(TokenType::Colon) _ syntax:ref_to_keyword() _ ref_target:ref_to_target() _ init:(tok(TokenType::Assignment) _ v:ref_initial_value() { v })? {
+    rule ref_to_var_init_decl() -> Vec<UntypedVarDecl> = names:var1_list() _ tok(TokenType::Colon) _ init:ref_spec_init() {
       names.into_iter().map(|name| {
         UntypedVarDecl {
           location: None,
           name,
-          initializer: InitialValueAssignmentKind::Reference(ReferenceInitializer {
-            target: ref_target.clone(),
-            initial_value: init.clone(),
-            syntax,
-          }),
+          initializer: init.clone(),
         }
       }).collect()
+    }
+    // A reference or pointer type with its optional initial value.
+    rule ref_spec_init() -> InitialValueAssignmentKind = spec:ref_spec() _ initial_value:(tok(TokenType::Assignment) _ v:ref_initial_value() { v })? {
+      InitialValueAssignmentKind::Reference(ReferenceInitializer { initial_value, ..spec })
+    }
+    // A reference or pointer type with no initial value.
+    rule ref_spec() -> ReferenceInitializer = syntax:ref_to_keyword() _ target:ref_to_target() {
+      ReferenceInitializer { target, initial_value: None, syntax }
     }
     // Matches the IEC `REF_TO` keyword or one of the TwinCAT/CODESYS
     // `REFERENCE TO` / `POINTER TO` keyword pairs, returning which surface
