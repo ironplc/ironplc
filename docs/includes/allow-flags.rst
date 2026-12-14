@@ -341,6 +341,15 @@
    declaration is a :doc:`syntax error </reference/compiler/problems/P0002>`.
    Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-function-without-return-type``
+   Allow a function declared without a return type, such as
+   ``FUNCTION F_LOG`` followed directly by its ``VAR_INPUT``. The function
+   returns no value, so it is called only as a statement, and calling it in an
+   expression produces :doc:`P4115 </reference/compiler/problems/P4115>`.
+   IEC 61131-3 declares every function with a return type. Without this flag
+   the declaration produces :doc:`P4114 </reference/compiler/problems/P4114>`.
+   Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to

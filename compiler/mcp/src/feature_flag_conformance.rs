@@ -494,6 +494,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "TYPE U : UNION i : INT; r : REAL; END_UNION; END_TYPE\nPROGRAM main\nVAR\nx : INT;\nEND_VAR\nx := 1;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `FUNCTION F` with no return type: rejected (P4114) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_function_without_return_type",
+        prereqs: &[],
+        source: "FUNCTION F\nVAR\nb : INT;\nEND_VAR\nb := 1;\nEND_FUNCTION",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

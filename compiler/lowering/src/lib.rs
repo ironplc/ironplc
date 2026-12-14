@@ -72,6 +72,8 @@ mod function_statement_tests;
 #[cfg(test)]
 mod function_tests;
 #[cfg(test)]
+mod function_without_result_tests;
+#[cfg(test)]
 mod in_place_tests;
 #[cfg(test)]
 mod init_tests;

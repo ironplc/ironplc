@@ -107,6 +107,43 @@ parameter's type (:doc:`P4059 </reference/compiler/problems/P4059>`) that
 the compiler can prove is writable: not ``CONSTANT``, and not a ``VAR_INPUT``
 of the calling POU (:doc:`P4060 </reference/compiler/problems/P4060>`).
 
+Functions Without a Return Type
+-------------------------------
+
+With ``--allow-function-without-return-type``, a function may be declared
+without a return type. Such a function returns no value: it is called as a
+statement, which ``--allow-function-call-statement`` allows, for what it does,
+such as writing its ``VAR_OUTPUT`` and ``VAR_IN_OUT`` parameters.
+
+.. code-block:: bnf
+
+   FUNCTION function_name
+       variable_declarations
+       statement_list
+   END_FUNCTION
+
+.. code-block::
+
+   FUNCTION Increment
+       VAR_IN_OUT
+           count : DINT;
+       END_VAR
+       count := count + 1;
+   END_FUNCTION
+
+   PROGRAM main
+       VAR
+           n : DINT;
+       END_VAR
+       Increment(count := n);   (* n is now 1 *)
+   END_PROGRAM
+
+The function's name is not a variable in its body, so there is no result to
+assign: assigning to it reports
+:doc:`P4007 </reference/compiler/problems/P4007>`. Calling the function in an expression reports
+:doc:`P4115 </reference/compiler/problems/P4115>`, and declaring one without
+the flag reports :doc:`P4114 </reference/compiler/problems/P4114>`.
+
 Calling a Function
 ------------------
 
@@ -192,6 +229,8 @@ Related Problem Codes
 - :doc:`/reference/compiler/problems/P4058` — ``VAR_IN_OUT`` argument is not a variable
 - :doc:`/reference/compiler/problems/P4059` — ``VAR_IN_OUT`` argument type is not the parameter type
 - :doc:`/reference/compiler/problems/P4060` — ``VAR_IN_OUT`` argument cannot be proved writable
+- :doc:`/reference/compiler/problems/P4114` — Function without a return type is not enabled
+- :doc:`/reference/compiler/problems/P4115` — Function without a return type is called in an expression
 
 See Also
 --------
