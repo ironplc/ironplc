@@ -237,6 +237,23 @@ impl ProgramBuilder {
         self.declare(CONSTRUCTOR, pou, parameters, Some(result), span)
     }
 
+    /// Declares the POU `pou` a function that takes each of `parameters`, as
+    /// [`Self::declare_function`]'s, and returns no value: a function
+    /// declared without a return type, whose call is only a statement
+    /// (REQ-LOW-lowering-226).
+    pub fn declare_function_without_result(
+        &mut self,
+        pou: PouId,
+        parameters: Vec<VarId>,
+        span: &SourceSpan,
+    ) -> Result<(), Diagnostic> {
+        const CONSTRUCTOR: &str = "ProgramBuilder::declare_function_without_result";
+        if self.pous.method_of(pou).is_some() {
+            return Err(broken(CONSTRUCTOR, span, format!("{pou} is a method")));
+        }
+        self.declare(CONSTRUCTOR, pou, parameters, None, span)
+    }
+
     /// Declares the POU `pou` a function whose result is a string or a
     /// structure, which it returns through its first parameter, the result
     /// parameter: a non-null reference to the result, a variable `pou` owns

@@ -23,14 +23,21 @@ pub(crate) struct FunctionLayout {
     pub(crate) num_locals: u16,
     /// How many of them, at its start, hold the function's parameters.
     pub(crate) num_params: u16,
+    /// The function's result, or `None` for a function declared without a
+    /// return type, which has none.
+    pub(crate) result: Option<FunctionReturn>,
+    /// Where in the data region the result is, when it is a string.
+    pub(crate) return_string_info: Option<StringReturnInfo>,
+}
+
+/// Where a function's result is, and how it is loaded.
+pub(crate) struct FunctionReturn {
     /// The slot of the function's result.
-    pub(crate) return_var_index: VarIndex,
+    pub(crate) var_index: VarIndex,
     /// The type the result is loaded at: the declared return type, a
     /// subrange at its base type. A string or structure result lives in the
     /// data region, and its slot holds a data offset at the default type.
-    pub(crate) return_op_type: OpType,
-    /// Where in the data region the result is, when it is a string.
-    pub(crate) return_string_info: Option<StringReturnInfo>,
+    pub(crate) op_type: OpType,
 }
 
 /// Where a user function block's copy slots, its `VAR_TEMP` and its

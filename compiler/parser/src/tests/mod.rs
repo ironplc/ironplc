@@ -28,6 +28,7 @@ mod expression_spans;
 mod fb_inheritance;
 mod fb_member_order;
 mod function_calls;
+mod function_without_return_type;
 mod global_initializers;
 mod inline_subrange;
 mod interfaces;

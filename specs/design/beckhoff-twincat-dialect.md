@@ -560,7 +560,7 @@ and a call of it leaves no value. TcUnit calls each of these functions only as a
 statement (`--allow-function-call-statement`), and never assigns to the
 function's name, so IronPLC rejects both other uses: calling one in an
 expression is P4115 (`rule_function_call_without_result`), and assigning to its
-name is an assignment to an undeclared variable. A `VOID` spelling of the
+name is an assignment to an undeclared variable (P4007). A `VOID` spelling of the
 return type is not accepted; TcUnit does not use one.
 
 ## Parser Integration

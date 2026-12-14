@@ -139,7 +139,8 @@ such as writing its ``VAR_OUTPUT`` and ``VAR_IN_OUT`` parameters.
    END_PROGRAM
 
 The function's name is not a variable in its body, so there is no result to
-assign. Calling the function in an expression reports
+assign: assigning to it reports
+:doc:`P4007 </reference/compiler/problems/P4007>`. Calling the function in an expression reports
 :doc:`P4115 </reference/compiler/problems/P4115>`, and declaring one without
 the flag reports :doc:`P4114 </reference/compiler/problems/P4114>`.
 
