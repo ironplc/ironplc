@@ -2,7 +2,7 @@
 
 status: proposed
 date: 2026-11-01
-amended: 2026-12-05 (call binding and arrays of references confirmed by the maintainer)
+amended: 2026-12-05 (call binding and arrays of references confirmed by the maintainer); 2026-12-14 (what a reference may not refer to confirmed by the maintainer)
 
 ## Context and Problem Statement
 
@@ -249,16 +249,25 @@ Confirmed by the maintainer, garretfick, on 2026-12-05:
   whose example is `fbDoIt(riInput:=iValue);`).
 * TwinCAT does not support an array of references.
 
-Still taken from search summaries of Beckhoff's and CODESYS's pages, which
-the session that drafted this ADR could not open because its network policy
-blocks both hosts. Each is to be checked against the pages, or against the
-toolchains, before this ADR moves to `accepted`:
+Confirmed by the maintainer on 2026-12-14: TwinCAT rejects each of these
+declarations, so a reference may not be the base type of an array, a
+pointer or a reference, and may not refer to a bit
+([Beckhoff](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/136301707.html)).
+IronPLC on `main` at `60252db`, under `--dialect twincat` and
+`--dialect codesys` alike:
 
-* A reference type may not be the base type of a pointer or a reference,
-  and may not refer to a bit
-  ([Beckhoff](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/136301707.html)).
-  IronPLC already rejects a `REFERENCE TO` a reference and a
-  `POINTER TO REFERENCE TO` (P2036, REQ-IC-analyzer-134).
+| Declaration | TwinCAT | IronPLC |
+|---|---|---|
+| `aRefInt : ARRAY[0..9] OF REFERENCE TO INT;` | Rejected | Accepted (question 4) |
+| `pRefInt : POINTER TO REFERENCE TO INT;` | Rejected | P2036 (REQ-IC-analyzer-134) |
+| `refRefInt : REFERENCE TO REFERENCE TO INT;` | Rejected | P2036 (REQ-IC-analyzer-134) |
+| `refBit : REFERENCE TO BIT;` | Rejected | P2011, because IronPLC declares no `BIT` type; a reference to one needs its own rejection if `BIT` is added |
+
+Still open, each to be checked against the vendors' pages or toolchains
+before this ADR moves to `accepted`. The session that drafted this ADR could
+not open Beckhoff's or CODESYS's pages, because its network policy blocks
+both hosts:
+
 * Whether CODESYS supports an array of references.
 * Not found either way: what `ADR` of a `REFERENCE TO` yields, and whether
   `^` is accepted on one.
