@@ -168,6 +168,7 @@ mod end_to_end_func_forms_extensible_compare;
 mod end_to_end_function_call_statement;
 mod end_to_end_function_without_return_type;
 mod end_to_end_global;
+mod end_to_end_global_references;
 mod end_to_end_global_variable_list;
 mod end_to_end_held_array_bounds;
 mod end_to_end_held_instance_call;
