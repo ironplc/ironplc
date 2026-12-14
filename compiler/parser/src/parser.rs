@@ -1742,7 +1742,7 @@ parser! {
       let (variables, _) = VarDeclarations::drain_var_decl(var_decls);
       FunctionDeclaration {
         name,
-        return_type: rt,
+        return_type: Some(rt),
         variables,
         body,
         result: Default::default(),

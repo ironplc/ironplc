@@ -38,7 +38,7 @@ impl<'a> Lowering<'a> {
         let Some(Body::Function(function)) = self.body_named(&func.name) else {
             return None;
         };
-        let FunctionReturnType::Named(result) = &function.return_type else {
+        let Some(FunctionReturnType::Named(result)) = &function.return_type else {
             return None;
         };
         self.analysis
