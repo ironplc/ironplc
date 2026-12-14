@@ -23,18 +23,30 @@ use ironplc_problems::Problem;
 /// Populates the type environment (this also transforms late bound
 /// declarations).
 ///
-/// A repeated type or function block name is returned as a diagnostic
-/// alongside the library rather than failing the pass: the environment keeps
-/// the first declaration and every other declaration still resolves. `Err`
-/// is reserved for a declaration that cannot be resolved at all.
+/// Problems are returned as diagnostics alongside the library rather than
+/// failing the pass, so that every other declaration still resolves. A
+/// declaration that cannot be resolved is left as written and its type is not
+/// registered. For a repeated type or function block name the environment
+/// keeps the first declaration.
 pub fn apply(
     lib: Library,
     type_environment: &mut TypeEnvironment,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
-    let lib = type_environment
-        .fold_library(lib)
-        .map_err(|err| vec![err])?;
-    Ok((lib, type_environment.take_duplicates()))
+    let mut diagnostics = vec![];
+    let elements = lib
+        .elements
+        .into_iter()
+        .map(|element| {
+            type_environment
+                .fold_library_element_kind(element.clone())
+                .unwrap_or_else(|diagnostic| {
+                    diagnostics.push(diagnostic);
+                    element
+                })
+        })
+        .collect();
+    diagnostics.extend(type_environment.take_duplicates());
+    Ok((Library { elements }, diagnostics))
 }
 
 impl TypeEnvironment {

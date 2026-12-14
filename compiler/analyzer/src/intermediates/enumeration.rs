@@ -248,7 +248,7 @@ END_TYPE
             .with_elementary_types()
             .build()
             .unwrap();
-        let errors = apply(input, &mut env).err().unwrap();
+        let errors = apply(input, &mut env).unwrap().1;
         assert_eq!(1, errors.len());
         assert_eq!(
             Problem::EnumerationTooManyValues.code(),
@@ -265,7 +265,7 @@ END_TYPE
             .with_elementary_types()
             .build()
             .unwrap();
-        apply(input, &mut env).err().unwrap_or_default()
+        apply(input, &mut env).unwrap().1
     }
 
     /// REQ-EN-codegen-084: an ordinal above `DINT` is reported, whatever the
