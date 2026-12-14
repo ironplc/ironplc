@@ -190,6 +190,7 @@ impl<'a> LibraryRenderer<'a> {
                     self.write_ws("]");
                 }
             }
+            FunctionReturnType::Subrange(subrange) => subrange.spec.recurse_visit(self)?,
         }
         Ok(())
     }

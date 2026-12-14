@@ -187,3 +187,4 @@ P2049,QualifiedFunctionNameOwnLibrary,Library prefix on a function call names th
 P4111,QualifiedFunctionNameNotAllowed,Library prefix on a function call requires choosing a dialect or --allow-qualified-names flag
 P4112,EdgeInputNotBool,R_EDGE or F_EDGE input is not declared BOOL
 P4113,FunctionCallStatementNotAllowed,Function called as a statement requires choosing a dialect or --allow-function-call-statement flag
+P4114,SubrangeReturnTypeNotAllowed,Subrange spelled in place as a return type requires choosing a dialect or --allow-subrange-return-type flag

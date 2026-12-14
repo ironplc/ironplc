@@ -169,6 +169,20 @@ impl Fold<Diagnostic> for DeclTypeResolver<'_> {
         Ok(VarDecl { type_id, ..node })
     }
 
+    /// A subrange spelled in place as a return type (`METHOD M : UINT(0..9)`)
+    /// is entered as an anonymous type, as the same subrange declaring a
+    /// variable is.
+    fn fold_subrange_return_type(
+        &mut self,
+        node: SubrangeReturnType,
+    ) -> Result<SubrangeReturnType, Diagnostic> {
+        let init = InitialValueAssignmentKind::Subrange(SubrangeInitialValueAssignment::bare(
+            node.spec.clone(),
+        ));
+        let type_id = declared_type_id(self.type_environment, &TypeName::from("_"), &init);
+        Ok(SubrangeReturnType { type_id, ..node })
+    }
+
     fn fold_structure_declaration(
         &mut self,
         node: StructureDeclaration,

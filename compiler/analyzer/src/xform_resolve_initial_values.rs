@@ -207,6 +207,14 @@ impl InitialValueFolder<'_> {
                 let id = self.types.id_of(&initializer.type_name());
                 Some((InitialValueAssignmentKind::String(initializer), id))
             }
+            // The type has no name to label the initializer with, so it
+            // spells the subrange in place, as the declaration does.
+            FunctionReturnType::Subrange(subrange) => {
+                let bare = InitialValueAssignmentKind::Subrange(
+                    SubrangeInitialValueAssignment::bare(subrange.spec.clone()),
+                );
+                Some((value::complete(&bare, value)?, Some(subrange.type_id?)))
+            }
         }
     }
 

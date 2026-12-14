@@ -341,6 +341,15 @@
    declaration is a :doc:`syntax error </reference/compiler/problems/P0002>`.
    Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-subrange-return-type``
+   Allow a subrange spelled in place as the return type of a function, method
+   or property, such as ``METHOD GetOrder : UINT(0..100)``. The result is a
+   value of that subrange, as if the subrange had been declared as a named
+   type and returned by name, which is the only form IEC 61131-3 allows.
+   Without this flag the return type produces
+   :doc:`P4114 </reference/compiler/problems/P4114>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to

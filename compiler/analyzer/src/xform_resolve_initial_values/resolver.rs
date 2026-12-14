@@ -163,6 +163,7 @@ impl<'a> Resolver<'a> {
     pub(super) fn return_value(&mut self, return_type: &FunctionReturnType) -> Option<Value> {
         let place = match return_type {
             FunctionReturnType::Named(type_name) => self.place_of(self.types.id_of(type_name)?)?,
+            FunctionReturnType::Subrange(subrange) => self.place_of(subrange.type_id?)?,
             FunctionReturnType::String(spec) | FunctionReturnType::WString(spec) => {
                 let char_width = match spec.width {
                     StringType::String => CharWidth::Narrow,

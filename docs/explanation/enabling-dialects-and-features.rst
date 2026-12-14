@@ -125,7 +125,8 @@ Supported Dialects
    ``--allow-dotted-enum-value``,
    ``--allow-qualified-names``, ``--allow-var-temp-fb-instances``,
    ``--allow-program-methods``, ``--allow-unary-plus``,
-   ``--allow-function-call-statement``, and ``--allow-union``.
+   ``--allow-function-call-statement``, ``--allow-union``, and
+   ``--allow-subrange-return-type``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero`` and
@@ -179,8 +180,8 @@ Supported Dialects
    ``--allow-positional-prefix-call``,
    ``--allow-dotted-enum-value``, ``--allow-qualified-names``,
    ``--allow-var-temp-fb-instances``, ``--allow-program-methods``,
-   ``--allow-unary-plus``, ``--allow-function-call-statement``, and
-   ``--allow-union``.
+   ``--allow-unary-plus``, ``--allow-function-call-statement``,
+   ``--allow-union``, and ``--allow-subrange-return-type``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero``,

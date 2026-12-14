@@ -244,6 +244,7 @@ pub trait Fold<E> {
     dispatch!(GlobalVariableList);
 
     dispatch!(FunctionReturnType);
+    dispatch!(SubrangeReturnType);
 
     // 2.5.1
     dispatch!(FunctionDeclaration);

@@ -50,6 +50,7 @@ mod sfc_action_qualifiers;
 mod short_circuit;
 mod string_literals;
 mod struct_init_expressions;
+mod subrange_return_type;
 mod tc2_builtins_types;
 mod tc2_math_calls;
 mod tc2_utilities_calls;
