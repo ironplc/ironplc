@@ -261,7 +261,7 @@ IronPLC on `main` at `60252db`, under `--dialect twincat` and
 | `aRefInt : ARRAY[0..9] OF REFERENCE TO INT;` | Rejected | Accepted (question 4) |
 | `pRefInt : POINTER TO REFERENCE TO INT;` | Rejected | P2036 (REQ-IC-analyzer-134) |
 | `refRefInt : REFERENCE TO REFERENCE TO INT;` | Rejected | P2036 (REQ-IC-analyzer-134) |
-| `refBit : REFERENCE TO BIT;` | Rejected | P2011, because IronPLC declares no `BIT` type; a reference to one needs its own rejection if `BIT` is added |
+| `refBit : REFERENCE TO BIT;` | Rejected | P2011, because IronPLC declares no `BIT` type yet; [#2837](https://github.com/ironplc/ironplc/pull/2837), which adds `BIT`, rejects it with P2050 |
 
 Still open, each to be checked against the vendors' pages or toolchains
 before this ADR moves to `accepted`. The session that drafted this ADR could
