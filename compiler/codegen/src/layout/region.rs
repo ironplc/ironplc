@@ -253,7 +253,12 @@ pub(crate) fn held_strings(
         TypeKind::String(shape) => out.push((base, *shape)),
         TypeKind::Structure { .. } => {
             for (slot, field) in field_slots(types, ty)? {
-                held_strings(types, field.ty, base.checked_add(slot.checked_mul(8)?)?, out)?;
+                held_strings(
+                    types,
+                    field.ty,
+                    base.checked_add(slot.checked_mul(8)?)?,
+                    out,
+                )?;
             }
         }
         TypeKind::Array { .. } => {

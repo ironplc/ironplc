@@ -72,14 +72,12 @@ pub(crate) fn field_in<S>(
     let fields = crate::layout::field_slots(types, record).ok_or_else(|| {
         Diagnostic::not_supported(Label::span(field.span(), "Structure too large"))
     })?;
-    let (slot, candidate) = fields
-        .get(selected.idx.index() as usize)
-        .ok_or_else(|| {
-            Diagnostic::not_implemented(Label::span(
-                field.span(),
-                format!("Unknown field '{field}'"),
-            ))
-        })?;
+    let (slot, candidate) = fields.get(selected.idx.index() as usize).ok_or_else(|| {
+        Diagnostic::not_implemented(Label::span(
+            field.span(),
+            format!("Unknown field '{field}'"),
+        ))
+    })?;
     Ok((SlotIndex::new(*slot), candidate.ty))
 }
 
