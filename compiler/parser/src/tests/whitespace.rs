@@ -239,6 +239,11 @@ END_CONFIGURATION"
     verbatim,
     opts_with_paren_string_length
 )]
+#[case::array_element_subrange(
+    "TYPE A : ARRAY[0..3] OF UINT·(·1·..·10·); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::enumeration_values(
     "TYPE E : (·RED·,·GREEN·); END_TYPE",
     verbatim,

@@ -351,6 +351,16 @@
    the declaration produces :doc:`P4114 </reference/compiler/problems/P4114>`.
    Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-array-subrange-element``
+   Allow the element type of an :doc:`array
+   </reference/language/data-types/derived/array-types>` to be a subrange
+   written in place, such as ``ARRAY[1..3] OF UINT(1..10)``. IEC 61131-3
+   gives an array's element type by name. Without this flag such an element
+   type produces :doc:`P4116 </reference/compiler/problems/P4116>`. A subrange
+   written in place as a variable's own type (``n : UINT(0..10)``) is
+   standard syntax and is always allowed.
+   Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to

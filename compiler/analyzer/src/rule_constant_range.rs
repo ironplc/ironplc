@@ -913,6 +913,9 @@ mod array_of_array_tests;
 mod array_of_structure_tests;
 
 #[cfg(test)]
+mod array_subrange_element_tests;
+
+#[cfg(test)]
 mod method_argument_tests;
 
 #[cfg(test)]

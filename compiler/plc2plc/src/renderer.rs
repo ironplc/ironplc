@@ -808,6 +808,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
                     self.write_ws("]");
                 }
             }
+            ArrayElementType::Subrange(spec) => self.visit_subrange_specification(spec)?,
         }
         Ok(())
     }
