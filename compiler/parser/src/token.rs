@@ -186,10 +186,10 @@ pub enum TokenType {
     #[token("END_CONFIGURATION", ignore(case))]
     EndConfiguration,
 
-    #[token("EN", ignore(case))]
-    En,
-    #[token("ENO", ignore(case))]
-    Eno,
+    // `EN` and `ENO`, the enable input and output a function or function
+    // block may declare, are not keywords: IEC 61131-3 does not reserve them
+    // (2003, annex C), so they lex as identifiers and name variables and
+    // arguments like any other.
 
     #[token("EXIT", ignore(case))]
     Exit,
@@ -603,8 +603,6 @@ impl TokenType {
             TokenType::Constant => "'CONSTANT'",
             TokenType::Configuration => "'CONFIGURATION'",
             TokenType::EndConfiguration => "'END_CONFIGURATION'",
-            TokenType::En => "'EN'",
-            TokenType::Eno => "'ENO'",
             TokenType::Exit => "'EXIT'",
             TokenType::Continue => "'CONTINUE'",
             TokenType::False => "'FALSE'",
@@ -841,8 +839,6 @@ mod tests {
             (Constant, "CONSTANT"),
             (Configuration, "CONFIGURATION"),
             (EndConfiguration, "END_CONFIGURATION"),
-            (En, "EN"),
-            (Eno, "ENO"),
             (Exit, "EXIT"),
             (Continue, "CONTINUE"),
             (False, "FALSE"),

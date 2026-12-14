@@ -137,6 +137,7 @@ mod end_to_end_div;
 mod end_to_end_dotted_enum_value;
 mod end_to_end_dup;
 mod end_to_end_duration_fraction;
+mod end_to_end_enable_names;
 mod end_to_end_enum;
 mod end_to_end_enum_inline;
 mod end_to_end_enum_value_expressions;

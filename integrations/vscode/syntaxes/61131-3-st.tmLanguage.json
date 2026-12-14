@@ -165,7 +165,7 @@
         },
         {
           "name": "keyword.other.st",
-          "match": "(?i)\\b(?:AT|OF|ON|WITH|EN|ENO|F_EDGE|R_EDGE)\\b"
+          "match": "(?i)\\b(?:AT|OF|ON|WITH|F_EDGE|R_EDGE)\\b"
         },
         {
           "name": "constant.language.boolean.st",
