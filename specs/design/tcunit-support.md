@@ -190,7 +190,9 @@ below is built on them.
   - Interfaces, properties, and `REFERENCE TO` with `REF=`.
   - `FB_init` with extra inputs, `{attribute 'call_after_init'}`, `VAR_INST`, and
     access specifiers.
-  - Arrays and subranges sized by library parameters.
+  - Arrays and subranges sized by library parameters, and an array whose
+    element type is a subrange written in place, a TwinCAT extension that
+    `--allow-array-subrange-element` enables.
   - `{attribute 'qualified_only'}` and `{attribute 'pack_mode'}`.
   - Library prefixes that run through a library's own references, such as
     `SysFile.SysTypes.RTS_IEC_RESULT` and `SysDir.CmpErrors.Errors.ERR_OK`.

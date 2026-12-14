@@ -2112,8 +2112,9 @@ impl ArraySpecificationKind {
 
 /// The element type of an array declaration.
 ///
-/// Distinguishes between named types (e.g. `INT`, `MY_TYPE`) and sized string
-/// types (e.g. `STRING[10]`, `WSTRING[100]`). Modeled after [`FunctionReturnType`].
+/// Distinguishes between named types (e.g. `INT`, `MY_TYPE`), sized string
+/// types (e.g. `STRING[10]`, `WSTRING[100]`) and subrange types spelled in
+/// place (e.g. `UINT(1..10)`). Modeled after [`FunctionReturnType`].
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum ArrayElementType {
     /// A named type (elementary or derived), e.g. `INT`, `REAL`, `MY_TYPE`.
@@ -2122,6 +2123,9 @@ pub enum ArrayElementType {
     String(StringSpecification),
     /// `WSTRING` with optional length, e.g. `WSTRING[100]`.
     WString(StringSpecification),
+    /// A subrange type spelled in place, e.g. `UINT(1..10)`. A dialect
+    /// extension: IEC 61131-3 names the element type.
+    Subrange(SubrangeSpecification),
 }
 
 impl ArrayElementType {
@@ -2130,12 +2134,14 @@ impl ArrayElementType {
     ///
     /// For `Named`, the inner `TypeName`. For `String`/`WString`,
     /// `STRING` or `WSTRING`: a sized string is looked up by the name of
-    /// the elementary string type.
+    /// the elementary string type. A subrange spelled in place is an
+    /// anonymous type, so it has none.
     pub fn named_type(&self) -> Option<TypeName> {
         match self {
             ArrayElementType::Named(tn) => Some(tn.clone()),
             ArrayElementType::String(_) => Some(TypeName::from("STRING")),
             ArrayElementType::WString(_) => Some(TypeName::from("WSTRING")),
+            ArrayElementType::Subrange(_) => None,
         }
     }
 }

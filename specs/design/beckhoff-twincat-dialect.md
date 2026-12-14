@@ -297,6 +297,31 @@ END_VAR
 
 **Design:** Add these as keyword tokens. They are handled identically to the existing `TIME`, `DATE`, `TOD`, `DT` types — the parser recognizes them as elementary type names. Their semantics (64-bit resolution) are a future semantic analysis concern.
 
+#### 2.4 Subrange as an Array Element Type
+
+```
+VAR_GLOBAL
+    CurrentTest : ARRAY[1..GVL_Param_TcUnit.MaxNumberOfTestSuites]
+        OF UINT(1..GVL_Param_TcUnit.MaxNumberOfTestsForEachTestSuite);
+END_VAR
+```
+
+TwinCAT and CODESYS accept a subrange written in place as the element type of
+an array; TcUnit 1.3.1 declares one in `GVL_TcUnit`. IEC 61131-3 does not:
+Ed. 2 gives the element type as a `non_generic_type_name` and Ed. 3 as a
+`data_type_access`, both of which only name a type. The parser accepts the form
+in every dialect, as `ArrayElementType::Subrange`, and
+`rule_array_subrange_element_allowed` enforces `--allow-array-subrange-element`
+(P4116; ADR-0040), on for the `codesys` and `twincat` dialects. A reference
+element (`ARRAY[..] OF REF_TO T`) takes no subrange.
+
+The element type is the anonymous subrange type a variable declared with the
+same subrange in place gets, built by the same `intermediates::subrange` rule,
+so a bound may be anything a variable's subrange bound may be. An element
+without an initial value starts at the lower bound, and a constant outside the
+range, whether initializing an element or assigned to one, is P2026, as for an
+array of a named subrange type.
+
 ### Priority 3: Variable Sections and Misc
 
 #### 3.1 `VAR_INST`

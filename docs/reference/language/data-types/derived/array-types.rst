@@ -215,7 +215,29 @@ hex, binary, or octal. Without the flag, such a bound is reported as
      END_VAR
    END_PROGRAM
 
+Subrange Element Type (Language Extension)
+------------------------------------------
+
+.. include:: ../../../../includes/requires-dialect-extension.rst
+
+With the ``--allow-array-subrange-element`` flag, the element type can be a
+subrange written in place, as a variable's type can be. Each element is
+then a value of the subrange: it starts at the lower bound, and a constant
+outside the range is error :doc:`P2026 </reference/compiler/problems/P2026>`.
+Without the flag, such an element type is reported as
+:doc:`P4116 </reference/compiler/problems/P4116>`.
+
+.. code-block::
+
+   PROGRAM main
+     VAR
+       channels : ARRAY[1..3] OF UINT(1..10);  (* each starts at 1 *)
+     END_VAR
+     channels[2] := 7;
+   END_PROGRAM
+
 See Also
 --------
 
+- :doc:`subrange-types` — integer type restricted to a range
 - :doc:`structure-types` — record with named fields
