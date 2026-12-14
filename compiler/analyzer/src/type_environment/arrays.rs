@@ -23,7 +23,11 @@ impl TypeEnvironment {
     /// element for `ARRAY[..] OF REF_TO T`. Nothing is recorded when the
     /// element type is not known.
     pub(crate) fn record_array_element(&mut self, array: TypeId, elements: &ArraySubranges) {
-        let Some(element) = self.id_of(&elements.type_name.to_type_name()) else {
+        let Some(element) = elements
+            .type_name
+            .named_type()
+            .and_then(|name| self.id_of(&name))
+        else {
             return;
         };
         let element = if elements.ref_to.is_some() {
