@@ -417,7 +417,10 @@ END_PROGRAM",
     let spec = cast!(&init.target, dsl::common::ReferenceTarget::Reference);
     assert_eq!(spec.syntax, dsl::common::RefSyntax::RefTo);
     assert_eq!(spec.target.type_name().unwrap().to_string(), "INT");
-    assert_eq!(init.target.innermost_type_name().to_string(), "INT");
+    assert_eq!(
+        init.target.innermost_type_name().unwrap().to_string(),
+        "INT"
+    );
 }
 
 /// `rr^^ := v` stores through the reference `rr^` refers to: the target is
