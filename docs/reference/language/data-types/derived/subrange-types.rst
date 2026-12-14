@@ -113,6 +113,8 @@ use global constants for the subrange bounds:
        Percent : INT (MIN_PERCENT .. MAX_PERCENT);
    END_TYPE
 
+.. include:: ../../../../includes/gvl-constant-bounds.rst
+
 Radix Bounds (Language Extension)
 ---------------------------------
 

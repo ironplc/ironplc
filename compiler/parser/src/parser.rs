@@ -873,7 +873,7 @@ parser! {
     rule subrange_specification__with_range() -> SubrangeSpecificationKind
       = spec:subrange_specification__inline() { SpecificationKind::Inline(spec) }
     rule subrange_specification__inline() -> SubrangeSpecification
-      = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
+      = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange_type_range() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
     rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(id) }
     rule signed_integer_ref() -> SignedIntegerRef = si:signed_integer() { SignedIntegerRef::Literal(si) } / id:identifier() { SignedIntegerRef::Constant(Box::new(ConstantRef::bare(id))) }
     // A bound may also be a radix integer (`16#0F`), an extension that
@@ -886,7 +886,8 @@ parser! {
     // under allow_constant_type_params. A bound that is a whole literal or
     // name keeps its plain form, so only what follows decides: the expression
     // is tried only when the plain bound is not followed by `..`, `,` or `]`.
-    // Subrange types and CASE labels keep subrange().
+    // A name through a GVL (`GVL.cLimit`, `GVL.cLimit - 1`) is such an
+    // expression. Subrange types and CASE labels do not take expressions.
     rule array_subrange() -> Subrange = start:array_lower_bound() _ tok(TokenType::Range) _ end:array_upper_bound() { Subrange{start, end} }
     rule array_lower_bound() -> SignedIntegerRef
       = b:subrange_bound() &(_ tok(TokenType::Range)) { b }
@@ -894,6 +895,14 @@ parser! {
     rule array_upper_bound() -> SignedIntegerRef
       = b:subrange_bound() &(_ (tok(TokenType::Comma) / tok(TokenType::RightBracket))) { b }
       / e:expression() { SignedIntegerRef::Expression(Box::new(e)) }
+    // A subrange type's bound may also name a constant through the global
+    // variable list (GVL) that declares it (`UINT(1..GVL.cLimit)`), as
+    // TwinCAT accepts: TcUnit's GVL_TcUnit uses it. A CASE label's subrange
+    // does not, as whether TwinCAT accepts the form there is not known.
+    rule subrange_type_range() -> Subrange = start:subrange_type_bound() _ tok(TokenType::Range) _ end:subrange_type_bound() { Subrange{start, end} }
+    rule subrange_type_bound() -> SignedIntegerRef = gvl:identifier() _ tok(TokenType::Period) _ name:identifier() {
+      SignedIntegerRef::Constant(Box::new(ConstantRef { list: Some(gvl), name }))
+    } / subrange_bound()
 
     rule enumerated_type_declaration__with_value() -> EnumerationDeclaration =
       type_name:declared_type_name() _ tok(TokenType::Colon) _ spec:enumerated_specification() _ underlying_type:enum_underlying_type()? _ tok(TokenType::Assignment) _ def:enumerated_value() {

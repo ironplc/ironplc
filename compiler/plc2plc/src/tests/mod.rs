@@ -14,6 +14,7 @@ mod array_type_initializers;
 mod case;
 mod conditional_return;
 mod configuration_globals;
+mod constant_bounds;
 mod constant_initializers;
 mod constant_name_bounds;
 mod constant_name_initializers;
