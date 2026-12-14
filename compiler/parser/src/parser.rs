@@ -865,7 +865,9 @@ parser! {
       InitialValueAssignmentKind::Subrange(SubrangeInitialValueAssignment { spec: subrange.0, initial_value: subrange.1 })
     }
     rule subrange_specification__with_range() -> SubrangeSpecificationKind
-      = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange() _ tok(TokenType::RightParen) { SpecificationKind::Inline(SubrangeSpecification{ type_name, subrange }) }
+      = spec:subrange_specification__inline() { SpecificationKind::Inline(spec) }
+    rule subrange_specification__inline() -> SubrangeSpecification
+      = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
     rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(id) }
     rule signed_integer_ref() -> SignedIntegerRef = si:signed_integer() { SignedIntegerRef::Literal(si) } / id:identifier() { SignedIntegerRef::Constant(id) }
     // A bound may also be a radix integer (`16#0F`), an extension that
@@ -976,14 +978,28 @@ parser! {
       }
     }
     rule array_specification() -> ArraySpecificationKind = subranges:array_subranges() { SpecificationKind::Inline(subranges) }
-    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ ranges:subrange() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ ref_to:ref_to_keyword()? _ type_name:array_element_type() {
+    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ ranges:subrange() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ element:(
+        ref_to:ref_to_keyword() _ type_name:array_element_type__referenceable() { (Some(ref_to), type_name) }
+        / type_name:array_element_type() { (None, type_name) }
+      ) {
+      let (ref_to, type_name) = element;
       ArraySubranges { ranges, type_name, ref_to }
     }
     // The length delimiter comes from string_length_spec() so that the array
     // element type accepts the same spellings as every other string position
     // -- standard `STRING[n]` brackets and the `STRING(n)` parenthesis
     // extension, the latter gated by rule_token_no_paren_string_length.
+    //
+    //
+    // A subrange spelled in place (`UINT(1..10)`) is a dialect extension
+    // that rule_array_subrange_element_allowed gates (ADR-0040). An integer
+    // type keyword followed by `(` can only start a subrange, so trying it
+    // first changes no other element type's meaning. A reference element
+    // (`REF_TO T`) names its target, so it takes no subrange.
     rule array_element_type() -> ArrayElementType =
+      spec:subrange_specification__inline() { ArrayElementType::Subrange(spec) }
+      / array_element_type__referenceable()
+    rule array_element_type__referenceable() -> ArrayElementType =
       tok:tok(TokenType::String) length:(_ l:string_length_spec() { l })? { ArrayElementType::String(StringSpecification { width: StringType::String, length, keyword_span: tok.span.clone() }) }
       / tok:tok(TokenType::WString) length:(_ l:string_length_spec() { l })? { ArrayElementType::WString(StringSpecification { width: StringType::WString, length, keyword_span: tok.span.clone() }) }
       / tn:non_generic_type_name() { ArrayElementType::Named(tn) }
