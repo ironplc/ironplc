@@ -189,3 +189,4 @@ P4112,EdgeInputNotBool,R_EDGE or F_EDGE input is not declared BOOL
 P4113,FunctionCallStatementNotAllowed,Function called as a statement requires choosing a dialect or --allow-function-call-statement flag
 P4114,FunctionWithoutReturnTypeNotAllowed,Function without a return type requires choosing a dialect or --allow-function-without-return-type flag
 P4115,FunctionCallWithoutReturnValue,Function has no return value and cannot be used in an expression
+P4117,ArrayBoundNotConstantExpression,Array bound expression does not reduce to an integer constant

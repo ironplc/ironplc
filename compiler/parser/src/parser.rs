@@ -873,6 +873,19 @@ parser! {
     // negative.
     rule subrange_bound() -> SignedIntegerRef = signed_integer_ref() / value:radix_integer() { SignedIntegerRef::Literal(SignedInteger { value, is_neg: false }) }
     rule subrange() -> Subrange = start:subrange_bound() _ tok(TokenType::Range) _ end:subrange_bound() { Subrange{start, end} }
+    // An array bound may also be a constant expression (`N - 1`, `(N - 1)`),
+    // an extension that xform_resolve_constant_expressions evaluates and gates
+    // under allow_constant_type_params. A bound that is a whole literal or
+    // name keeps its plain form, so only what follows decides: the expression
+    // is tried only when the plain bound is not followed by `..`, `,` or `]`.
+    // Subrange types and CASE labels keep subrange().
+    rule array_subrange() -> Subrange = start:array_lower_bound() _ tok(TokenType::Range) _ end:array_upper_bound() { Subrange{start, end} }
+    rule array_lower_bound() -> SignedIntegerRef
+      = b:subrange_bound() &(_ tok(TokenType::Range)) { b }
+      / e:expression() { SignedIntegerRef::Expression(Box::new(e)) }
+    rule array_upper_bound() -> SignedIntegerRef
+      = b:subrange_bound() &(_ (tok(TokenType::Comma) / tok(TokenType::RightBracket))) { b }
+      / e:expression() { SignedIntegerRef::Expression(Box::new(e)) }
 
     rule enumerated_type_declaration__with_value() -> EnumerationDeclaration =
       type_name:declared_type_name() _ tok(TokenType::Colon) _ spec:enumerated_specification() _ underlying_type:enum_underlying_type()? _ tok(TokenType::Assignment) _ def:enumerated_value() {
@@ -976,7 +989,7 @@ parser! {
       }
     }
     rule array_specification() -> ArraySpecificationKind = subranges:array_subranges() { SpecificationKind::Inline(subranges) }
-    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ ranges:subrange() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ ref_to:ref_to_keyword()? _ type_name:array_element_type() {
+    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ ranges:array_subrange() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ ref_to:ref_to_keyword()? _ type_name:array_element_type() {
       ArraySubranges { ranges, type_name, ref_to }
     }
     // The length delimiter comes from string_length_spec() so that the array
