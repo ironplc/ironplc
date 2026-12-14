@@ -16,12 +16,14 @@ pub(crate) mod declarations;
 mod descriptors;
 mod entries;
 mod limits;
+mod members;
 pub(crate) mod names;
 pub(crate) mod pous;
 mod region;
 mod shape;
 pub(crate) mod var_table;
 
+pub(crate) use members::field_slots;
 pub(crate) use bodies::{BlockLayout, FunctionLayout, MethodCopy, MethodLayout, Relocation};
 pub(crate) use region::{elements, slots, string_shape};
 pub(crate) use shape::ArrayShape;
