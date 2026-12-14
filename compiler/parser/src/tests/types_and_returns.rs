@@ -491,7 +491,9 @@ fn parse_when_function_returns_subrange_with_constant_bound_then_bound_is_consta
     assert_eq!(spec.type_name, dsl::common::ElementaryTypeName::UINT);
     assert_eq!(
         spec.subrange.end,
-        dsl::common::SignedIntegerRef::Constant(Id::from("MaxN"))
+        dsl::common::SignedIntegerRef::Constant(Box::new(dsl::common::ConstantRef::bare(
+            Id::from("MaxN")
+        )))
     );
     // The span covers the whole type, from its name to its `)`, which is
     // what the flag's diagnostic points at.

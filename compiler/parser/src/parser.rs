@@ -875,7 +875,7 @@ parser! {
     rule subrange_specification__inline() -> SubrangeSpecification
       = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
     rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(id) }
-    rule signed_integer_ref() -> SignedIntegerRef = si:signed_integer() { SignedIntegerRef::Literal(si) } / id:identifier() { SignedIntegerRef::Constant(id) }
+    rule signed_integer_ref() -> SignedIntegerRef = si:signed_integer() { SignedIntegerRef::Literal(si) } / id:identifier() { SignedIntegerRef::Constant(Box::new(ConstantRef::bare(id))) }
     // A bound may also be a radix integer (`16#0F`), an extension that
     // rule_token_radix_subrange_bound gates. It is unsigned, so it is never
     // negative.

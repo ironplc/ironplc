@@ -389,7 +389,9 @@ impl IntegerRef {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum SignedIntegerRef {
     Literal(SignedInteger),
-    Constant(Id),
+    /// Boxed, as a name through a GVL makes it larger than a literal, and a
+    /// subrange spelled in place as an array's element type holds two.
+    Constant(Box<ConstantRef>),
     /// A constant expression such as `N - 1`, accepted only as an array
     /// bound. An extension under the same flag as `Constant`, evaluated to a
     /// `Literal` before the type environment is built.
@@ -401,6 +403,45 @@ impl SignedIntegerRef {
         match self {
             SignedIntegerRef::Literal(si) => Some(si),
             SignedIntegerRef::Constant(_) | SignedIntegerRef::Expression(_) => None,
+        }
+    }
+}
+
+/// The name of a constant used where an integer literal is expected.
+///
+/// A constant that a TwinCAT global variable list (GVL) declares is reached
+/// through the GVL's name (`GVL.cLimit`), so the reference carries that
+/// name too when it has one (see [`GlobalVariableList`]).
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct ConstantRef {
+    /// The name of the GVL that declares the constant, or `None` for a
+    /// constant reached by its name alone.
+    pub list: Option<Id>,
+    /// The constant's name.
+    pub name: Id,
+}
+
+impl ConstantRef {
+    /// A reference to a constant by its name alone.
+    pub fn bare(name: Id) -> Self {
+        ConstantRef { list: None, name }
+    }
+}
+
+impl Located for ConstantRef {
+    fn span(&self) -> SourceSpan {
+        match &self.list {
+            Some(list) => SourceSpan::join2(list, &self.name),
+            None => self.name.span(),
+        }
+    }
+}
+
+impl Display for ConstantRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.list {
+            Some(list) => write!(f, "{list}.{}", self.name),
+            None => write!(f, "{}", self.name),
         }
     }
 }
@@ -4153,7 +4194,7 @@ mod tests {
 
     #[test]
     fn as_signed_integer_when_constant_then_returns_none() {
-        let sir = SignedIntegerRef::Constant(Id::from("MY_CONST"));
+        let sir = SignedIntegerRef::Constant(Box::new(ConstantRef::bare(Id::from("MY_CONST"))));
         assert!(sir.as_signed_integer().is_none());
     }
 
