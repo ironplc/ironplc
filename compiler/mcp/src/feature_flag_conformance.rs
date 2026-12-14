@@ -502,6 +502,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION F\nVAR\nb : INT;\nEND_VAR\nb := 1;\nEND_FUNCTION",
         project_files: &[],
     },
+    // `ARRAY[..] OF UINT(1..10)`: rejected (P4116) when the flag is off.
+    FlagFixture {
+        key: "allow_array_subrange_element",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\na : ARRAY[1..3] OF UINT(1..10);\nEND_VAR\na[1] := 2;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",
