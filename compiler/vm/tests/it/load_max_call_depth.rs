@@ -9,6 +9,7 @@
 use ironplc_container::{opcode, ContainerBuilder, FunctionId};
 use ironplc_vm::error::Trap;
 use ironplc_vm::Vm;
+use std::time::Duration;
 
 use crate::common::{ManualClock, VmBuffers};
 
@@ -106,6 +107,8 @@ fn resume_when_container_declares_call_depth_within_buffer_then_continues_scan_c
     let mut b = VmBuffers::from_container(&c);
     let mut running = Vm::new().load(&c, &mut b).unwrap().resume(41);
     assert_eq!(running.scan_count(), 41);
-    running.run_round(0, &mut ManualClock::default()).unwrap();
+    running
+        .run_round(Duration::ZERO, &mut ManualClock::default())
+        .unwrap();
     assert_eq!(running.scan_count(), 42);
 }

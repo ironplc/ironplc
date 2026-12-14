@@ -15,6 +15,7 @@ use ironplc_container::{ContainerBuilder, FunctionId, VarIndex};
 use ironplc_vm::error::Trap;
 use rstest::rstest;
 use spec_test_macro::spec_test;
+use std::time::Duration;
 
 use crate::common::VmBuffers;
 
@@ -55,7 +56,7 @@ fn run(func_id: u16, operand: u64, operand_is_64: bool, result_is_64: bool) -> R
         .build();
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).map_err(|fault| fault.trap)?;
+    vm.run_round(Duration::ZERO).map_err(|fault| fault.trap)?;
     Ok(if result_is_64 {
         vm.read_variable_i64(VarIndex::new(0)).unwrap() as u64
     } else {

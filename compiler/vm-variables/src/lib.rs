@@ -8,7 +8,7 @@
 //! let vars = Variables::new(&container)?;
 //! let cmd = vars.find("cmd")?;        // STRING[10]
 //! cmd.write(&mut running, &Value::String("START".into()))?;
-//! running.run_round(uptime_us, &mut clock)?;
+//! running.run_round(uptime, &mut clock)?;
 //! let state = vars.find("state")?.read(&running)?;
 //! ```
 //!

@@ -4,6 +4,7 @@ use ironplc_container::opcode;
 use ironplc_container::{ContainerBuilder, FunctionId};
 use ironplc_vm::error::Trap;
 use spec_test_macro::spec_test;
+use std::time::Duration;
 
 #[test]
 fn execute_when_stack_overflow_then_traps() {
@@ -120,7 +121,7 @@ fn execute_when_exactly_at_stack_limit_then_succeeds() {
         .build();
     let mut b = crate::common::VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(
         vm.read_variable(ironplc_container::VarIndex::new(0))

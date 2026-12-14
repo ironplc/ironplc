@@ -10,6 +10,7 @@ use ironplc_container::opcode::{self, fb_type};
 use ironplc_container::{ContainerBuilder, FunctionId, VarIndex};
 use rstest::rstest;
 use spec_test_macro::spec_test;
+use std::time::Duration;
 
 use crate::common::VmBuffers;
 
@@ -49,7 +50,7 @@ fn q_after_each_round(type_id: u16, clks: &[i32]) -> Vec<i32> {
     clks.iter()
         .map(|clk| {
             vm.write_variable(VarIndex::new(1), *clk).unwrap();
-            vm.run_round(0).unwrap();
+            vm.run_round(Duration::ZERO).unwrap();
             vm.read_variable(VarIndex::new(2)).unwrap()
         })
         .collect()

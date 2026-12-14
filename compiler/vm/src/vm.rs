@@ -6,7 +6,7 @@ use ironplc_container::{
 
 use crate::buffers::VmBuffers;
 use crate::builtin;
-use crate::clock::Clock;
+use crate::clock::{whole_micros, Clock};
 use crate::debug::PauseReason;
 use crate::debug_hook::{DebugHook, HookAction, NoopDebugHook};
 use crate::error::Trap;
@@ -410,8 +410,10 @@ impl<'a> VmRunning<'a> {
     /// Executes one scheduling round: collects ready tasks, executes them
     /// in priority order, and updates timing.
     ///
-    /// The caller provides `uptime_us` (microseconds since VM start), the
-    /// PLC's time, which it may simulate. It also provides the `clock` that
+    /// The caller provides `uptime` (the time since VM start), the PLC's
+    /// time, which it may simulate. The scheduler counts whole microseconds,
+    /// so a fraction of a microsecond is dropped and a time past `u64::MAX`
+    /// microseconds is taken as `u64::MAX` microseconds. It also provides the `clock` that
     /// measures how long each task actually executes, for the watchdog and
     /// the task's execution statistics (see [`Clock`]).
     /// Sleep logic is the caller's responsibility.
@@ -421,9 +423,10 @@ impl<'a> VmRunning<'a> {
     /// `VmFaulted` on trap.
     pub fn run_round<C: Clock>(
         &mut self,
-        uptime_us: u64,
+        uptime: Duration,
         clock: &mut C,
     ) -> Result<(), FaultContext> {
+        let uptime_us = whole_micros(uptime);
         self.time_us = self.time_us.max(uptime_us);
 
         // Build a scheduler temporarily borrowing task_states.
@@ -450,7 +453,7 @@ impl<'a> VmRunning<'a> {
             let task_idx = self.ready_buf[ri];
             let task_id = self.task_states[task_idx].task_id;
 
-            let start_us = clock.now_us();
+            let start = clock.now();
             let mut last_instance_id = InstanceId::DEFAULT;
 
             // Iterate over program instances for this task.
@@ -478,7 +481,7 @@ impl<'a> VmRunning<'a> {
             }
 
             // A clock that went backwards measures zero rather than wrapping.
-            let elapsed_us = clock.now_us().saturating_sub(start_us);
+            let elapsed_us = whole_micros(clock.now().saturating_sub(start));
 
             // Watchdog check: if the task has a watchdog configured and
             // execution exceeded the timeout, trap.
@@ -545,13 +548,14 @@ impl<'a> VmRunning<'a> {
     /// scheduling/lifecycle policy around it differs between the two drivers.
     pub fn run_round_debug<H>(
         &mut self,
-        uptime_us: u64,
+        uptime: Duration,
         hook: &mut H,
     ) -> Result<RoundOutcome, FaultContext>
     where
         H: DebugHook,
         H::Pause: Into<PauseReason>,
     {
+        let uptime_us = whole_micros(uptime);
         self.time_us = self.time_us.max(uptime_us);
 
         // No program instance → nothing to debug; the scan is a no-op.
@@ -807,14 +811,15 @@ impl<'a> VmRunning<'a> {
         Duration::from_micros(self.time_us)
     }
 
-    /// Returns the earliest `next_due_us` across all enabled cyclic tasks,
-    /// or `None` if no cyclic tasks exist (e.g. freewheeling only).
-    pub fn next_due_us(&self) -> Option<u64> {
+    /// Returns the earliest time any enabled cyclic task is next due, or
+    /// `None` if no cyclic tasks exist (e.g. freewheeling only).
+    pub fn next_due(&self) -> Option<Duration> {
         self.task_states
             .iter()
             .filter(|t| t.enabled && t.task_type == TaskType::Cyclic)
             .map(|t| t.next_due_us)
             .min()
+            .map(Duration::from_micros)
     }
 
     /// Requests the VM to stop after the current round.
@@ -3170,7 +3175,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
 
         assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
         assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 42);
@@ -3346,7 +3351,7 @@ mod tests {
             .build();
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
 
         // result should be 3 + 7 = 10
         assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
@@ -3358,7 +3363,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert!(vm.run_round(0).is_ok());
+        assert!(vm.run_round(Duration::ZERO).is_ok());
     }
 
     #[test]
@@ -3485,7 +3490,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert!(vm.run_round(0).is_ok());
+        assert!(vm.run_round(Duration::ZERO).is_ok());
     }
 
     #[test]
@@ -3505,7 +3510,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(2_500_000).unwrap();
+        vm.run_round(Duration::from_micros(2_500_000)).unwrap();
 
         assert_eq!(vm.uptime(), Duration::from_millis(2500));
     }
@@ -3516,9 +3521,9 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(1_000).unwrap();
+        vm.run_round(Duration::from_micros(1_000)).unwrap();
         assert_eq!(vm.uptime(), Duration::from_millis(1));
-        vm.run_round(7_500).unwrap();
+        vm.run_round(Duration::from_micros(7_500)).unwrap();
         assert_eq!(vm.uptime(), Duration::from_micros(7_500));
     }
 }
