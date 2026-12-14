@@ -282,7 +282,7 @@ END_UNION;
 END_TYPE
 ```
 
-**Design:** Add `Union` and `EndUnion` as keyword tokens. The parser recognizes `UNION ... END_UNION` as a type body within a `TYPE` declaration, parallel to `STRUCT ... END_STRUCT`. In the AST, unions are a new type declaration variant.
+**Design:** See [UNION Type Declarations](union-types.md). `UNION` and `END_UNION` are keyword tokens behind `--allow-union`. The parser recognizes `UNION ... END_UNION` as a type body within a `TYPE` declaration, parallel to `STRUCT ... END_STRUCT`. In the AST, a union is a structure declaration whose members overlap, not a new type declaration variant.
 
 #### 2.3 Additional Time Types
 
@@ -725,13 +725,10 @@ TypeSpec:
     + PointerTo(Box<TypeSpec>)     // POINTER TO type
     + ReferenceTo(Box<TypeSpec>)   // REFERENCE TO type
 
-// In data type declarations:
-DataTypeDeclarationKind:
-    + Union(UnionDeclaration)      // UNION ... END_UNION
-
-pub struct UnionDeclaration {
-    pub type_name: TypeName,
-    pub elements: Vec<StructureElementDeclaration>,  // reuses struct field representation
+// In structure declarations (UNION ... END_UNION, see union-types.md):
+pub struct StructureDeclaration {
+    // ... existing fields ...
+    pub layout: MemberLayout,  // NEW: Sequential (STRUCT) or Overlapping (UNION)
 }
 
 // Enum extension for underlying type:
@@ -1033,7 +1030,7 @@ This test lives in `compiler/parser/src/tests/` alongside the other parser tests
    - Enum underlying types
    - `AND_THEN` / `OR_ELSE` short-circuit operators
    - `CONTINUE` statement
-   - DSL: `PointerTo`, `ReferenceTo`, `UnionDeclaration`, `RefAssign`, `Continue`, `AndThen`/`OrElse`
+   - DSL: `PointerTo`, `ReferenceTo`, `MemberLayout`, `RefAssign`, `Continue`, `AndThen`/`OrElse`
    - `LanguageExtension` impls on new nodes
 
 4. **Phase 4 — Advanced features**:

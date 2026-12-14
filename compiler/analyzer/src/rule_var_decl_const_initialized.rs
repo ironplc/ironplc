@@ -238,8 +238,8 @@ impl<'a> RuleConstantVarsInitialized<'a> {
         };
 
         // Extract fields from the structure type
-        let fields = match &type_attrs.representation {
-            SemanticType::Structure { fields } => fields,
+        let (fields, layout) = match &type_attrs.representation {
+            SemanticType::Structure { fields, layout } => (fields, layout),
             _ => {
                 // Not a structure type - another rule will catch this error
                 return;
@@ -252,6 +252,21 @@ impl<'a> RuleConstantVarsInitialized<'a> {
             .iter()
             .map(|init| &init.name)
             .collect();
+
+        // A union's fields share one storage, so giving any one of them a
+        // value, by default or explicitly, gives the whole union its value.
+        if *layout == MemberLayout::Overlapping {
+            if initialized_fields.is_empty() && !fields.iter().any(|field| field.has_default) {
+                self.diagnostics.push(
+                    Diagnostic::problem(
+                        Problem::ConstantMustHaveInitializer,
+                        Label::span(node.span(), "Constant union variable"),
+                    )
+                    .with_context("variable", &node.identifier.to_string()),
+                );
+            }
+            return;
+        }
 
         // Check each field that doesn't have a default
         for field in fields {

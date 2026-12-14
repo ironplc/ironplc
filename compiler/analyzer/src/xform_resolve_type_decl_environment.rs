@@ -72,17 +72,21 @@ impl TypeEnvironment {
                         },
                     },
                 )),
-                SemanticType::Structure { fields: _ } => {
-                    Ok(DataTypeDeclarationKind::StructureInitialization(
-                        StructureInitializationTypeDeclaration {
-                            type_name: node.data_type_name,
-                            init: StructureInitializationDeclaration {
-                                type_name: node.base_type_name,
-                                elements_init: vec![],
-                            },
+                // A name for a structure or a union is a structure
+                // initialization with no element values either way; the
+                // layout comes with the base type.
+                SemanticType::Structure {
+                    fields: _,
+                    layout: _,
+                } => Ok(DataTypeDeclarationKind::StructureInitialization(
+                    StructureInitializationTypeDeclaration {
+                        type_name: node.data_type_name,
+                        init: StructureInitializationDeclaration {
+                            type_name: node.base_type_name,
+                            elements_init: vec![],
                         },
-                    ))
-                }
+                    },
+                )),
                 SemanticType::Array { .. } => {
                     Ok(DataTypeDeclarationKind::Array(ArrayDeclaration {
                         type_name: node.data_type_name,

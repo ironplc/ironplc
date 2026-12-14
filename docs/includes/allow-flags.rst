@@ -331,6 +331,16 @@
    produces :doc:`P4113 </reference/compiler/problems/P4113>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-union``
+   Allow :doc:`UNION </reference/language/data-types/derived/union-types>`
+   type declarations, ``TYPE U : UNION i : INT; r : REAL; END_UNION;
+   END_TYPE``, whose members all share one storage. IEC 61131-3 has no union
+   type. IronPLC does not yet execute a union, so a program that holds one
+   produces :doc:`P9999 </reference/compiler/problems/P9999>`. Without this
+   flag ``UNION`` and ``END_UNION`` are ordinary names, so a union
+   declaration is a :doc:`syntax error </reference/compiler/problems/P0002>`.
+   Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to

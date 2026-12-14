@@ -56,4 +56,5 @@ mod tc2_utilities_calls;
 mod this_super;
 mod time_and_sizeof;
 mod unary_plus;
+mod union;
 mod var_inst;

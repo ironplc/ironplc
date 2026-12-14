@@ -394,7 +394,7 @@ Returns every user-defined type (UDT, enumeration, type alias, array, subrange, 
 - `sources`: required array of `{ name: string, content: string }`
 - `options`: required object; same schema as `check`
 
-**REQ-TOL-mcp-240** The `types_all` tool returns a `types` array. Each entry contains `name`, `kind` (`"enum"`, `"struct"`, `"array"`, `"subrange"`, `"alias"`, `"string"`, `"reference"`), and kind-specific detail fields: `values` for enumerations, `fields` for structures, `element_type` + `bounds` for arrays, `base_type` + `low` + `high` for subranges, `target_type` for aliases, `length` for strings, `target_type` for references.
+**REQ-TOL-mcp-240** The `types_all` tool returns a `types` array. Each entry contains `name`, `kind` (`"enum"`, `"struct"`, `"union"`, `"array"`, `"subrange"`, `"alias"`, `"string"`, `"reference"`), and kind-specific detail fields: `values` for enumerations, `fields` for structures and unions, `element_type` + `bounds` for arrays, `base_type` + `low` + `high` for subranges, `target_type` for aliases, `length` for strings, `target_type` for references.
 
 **Output:**
 ```json

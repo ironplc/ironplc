@@ -339,6 +339,7 @@ mod tests {
     use crate::test_helpers::{fb_inheritance_options, parse_and_resolve_types_with_options};
     use crate::type_attributes::TypeAttributes;
     use crate::type_environment::TypeEnvironmentBuilder;
+    use ironplc_dsl::common::MemberLayout;
     use rstest::rstest;
     use spec_test_macro::spec_test;
 
@@ -368,7 +369,10 @@ mod tests {
         let type_name = TypeName::from(name);
         env.insert_type(
             &type_name,
-            TypeAttributes::new(SemanticType::Structure { fields: vec![] }),
+            TypeAttributes::new(SemanticType::Structure {
+                fields: vec![],
+                layout: MemberLayout::Sequential,
+            }),
         );
         env.id_of(&type_name).unwrap()
     }

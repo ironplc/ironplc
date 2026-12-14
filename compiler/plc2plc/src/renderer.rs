@@ -644,7 +644,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         self.write_ws(":");
 
-        self.write_ws("STRUCT");
+        self.write_ws(node.layout.keyword());
 
         self.indent();
         self.newline();
@@ -655,7 +655,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         }
         self.outdent();
 
-        self.write_ws("END_STRUCT");
+        self.write_ws(node.layout.end_keyword());
 
         Ok(())
     }

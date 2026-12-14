@@ -102,6 +102,8 @@ impl From<LspTokenType> for Vec<SemanticToken> {
             TokenType::Array => Some(KEYWORD_INDEX),
             TokenType::Struct => Some(KEYWORD_INDEX),
             TokenType::EndStruct => Some(KEYWORD_INDEX),
+            TokenType::Union => Some(KEYWORD_INDEX),
+            TokenType::EndUnion => Some(KEYWORD_INDEX),
             TokenType::WString => Some(KEYWORD_INDEX),
             TokenType::Var => Some(KEYWORD_INDEX),
             TokenType::VarInput => Some(KEYWORD_INDEX),
