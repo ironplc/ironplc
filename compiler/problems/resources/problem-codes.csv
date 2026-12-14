@@ -184,6 +184,7 @@ P4109,InitializerFieldNotFound,Structure or function block instance initializer 
 P4110,UnaryPlusNotAllowed,Unary plus operator requires choosing a dialect or --allow-unary-plus flag
 P2048,QualifiedFunctionNameLibraryMismatch,Library prefix on a function call does not name the library or project that declares the function
 P2049,QualifiedFunctionNameOwnLibrary,Library prefix on a function call names the library or project the call is written in
+P2050,BitTypeNotAllowedHere,BIT is allowed only as the type of a structure member or a function block variable
 P4111,QualifiedFunctionNameNotAllowed,Library prefix on a function call requires choosing a dialect or --allow-qualified-names flag
 P4112,EdgeInputNotBool,R_EDGE or F_EDGE input is not declared BOOL
 P4113,FunctionCallStatementNotAllowed,Function called as a statement requires choosing a dialect or --allow-function-call-statement flag

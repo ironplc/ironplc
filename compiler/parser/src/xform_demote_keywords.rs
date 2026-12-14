@@ -46,6 +46,8 @@ use crate::{
 ///   IEC 61131-3:2013).
 /// * **`VAR_INST`** — demoted unless `allow_var_inst`.
 /// * **`UNION`, `END_UNION`** — demoted unless `allow_union`.
+/// * **`BIT`** — demoted unless `allow_bit_type` (CODESYS/TwinCAT one-bit
+///   Boolean type).
 ///
 /// The context-sensitive `TIME` keyword is handled by [`apply_time`], and
 /// `EN` and `ENO` by [`apply_enable`].
@@ -61,6 +63,7 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
     let demote_continue = !options.allow_continue;
     let demote_var_inst = !options.allow_var_inst;
     let demote_union = !options.allow_union;
+    let demote_bit = !options.allow_bit_type;
 
     for tok in tokens.iter_mut() {
         let demote = match tok.token_type {
@@ -88,6 +91,7 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
             TokenType::Continue => demote_continue,
             TokenType::VarInst => demote_var_inst,
             TokenType::Union | TokenType::EndUnion => demote_union,
+            TokenType::Bit => demote_bit,
             _ => false,
         };
         if demote {
@@ -360,6 +364,27 @@ mod tests {
             allow_keywords_as_names: true,
             ..CompilerOptions::default()
         }
+    }
+
+    // --- BIT: demoted unless allow_bit_type ---
+
+    #[test]
+    fn apply_when_bit_and_not_allow_bit_type_then_demoted_to_identifier() {
+        let mut tokens = vec![make_token(TokenType::Bit, "BIT")];
+        apply(&mut tokens, &opts_default());
+        assert_eq!(tokens[0].token_type, TokenType::Identifier);
+        assert_eq!(tokens[0].text, "BIT");
+    }
+
+    #[test]
+    fn apply_when_bit_and_allow_bit_type_then_stays_keyword() {
+        let mut tokens = vec![make_token(TokenType::Bit, "BIT")];
+        let options = CompilerOptions {
+            allow_bit_type: true,
+            ..CompilerOptions::default()
+        };
+        apply(&mut tokens, &options);
+        assert_eq!(tokens[0].token_type, TokenType::Bit);
     }
 
     // --- Long-time-type keywords: demoted when edition3 is off ---

@@ -36,5 +36,7 @@ fn main() {
         // Value-level variable access (`REQ-VA-codegen-*`): which variables
         // the compiler records as read-only.
         "vm-variable-access.md",
+        // The BIT data type (`REQ-BIT-codegen-*`): stored as a BOOL.
+        "bit-data-type.md",
     ]);
 }

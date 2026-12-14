@@ -43,6 +43,7 @@ mod rule_array_subscript_type;
 mod rule_assignment_aggregate_type_compat;
 mod rule_bit_and_partial_access_range;
 mod rule_bit_shift_input_type;
+mod rule_bit_type_placement;
 mod rule_call_input_type;
 mod rule_case_label_type;
 mod rule_case_radix_label;

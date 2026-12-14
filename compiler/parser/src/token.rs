@@ -457,6 +457,10 @@ pub enum TokenType {
     Lword,
     #[token("WSTRING", ignore(case))]
     WString,
+    /// The CODESYS/TwinCAT one-bit Boolean type. A keyword only under
+    /// `allow_bit_type`; otherwise demoted to an identifier.
+    #[token("BIT", ignore(case))]
+    Bit,
 
     // B.1.3.2 Generic data types
     #[token("ANY", ignore(case))]
@@ -709,6 +713,7 @@ impl TokenType {
             TokenType::Dword => "'DWORD'",
             TokenType::Lword => "'LWORD'",
             TokenType::WString => "'WSTRING'",
+            TokenType::Bit => "'BIT'",
             TokenType::Any => "'ANY'",
             TokenType::AnyDerived => "'ANY_DERIVED'",
             TokenType::AnyElementary => "'ANY_ELEMENTARY'",
@@ -942,6 +947,7 @@ mod tests {
             (Dword, "DWORD"),
             (Lword, "LWORD"),
             (WString, "WSTRING"),
+            (Bit, "BIT"),
             (Any, "ANY"),
             (AnyDerived, "ANY_DERIVED"),
             (AnyElementary, "ANY_ELEMENTARY"),

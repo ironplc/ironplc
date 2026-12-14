@@ -903,6 +903,10 @@ pub enum ElementaryTypeName {
     DWORD,
     LWORD,
     WSTRING,
+    /// The CODESYS/TwinCAT one-bit Boolean (`allow_bit_type`). It is a type
+    /// of its own, not an alias of `BOOL`, and matches no generic type but
+    /// `ANY`.
+    BIT,
 }
 
 /// Type family for widening classification. See ADR-0031.
@@ -942,6 +946,7 @@ impl ElementaryTypeName {
             ElementaryTypeName::DWORD => Id::from("DWORD"),
             ElementaryTypeName::LWORD => Id::from("LWORD"),
             ElementaryTypeName::WSTRING => Id::from("WSTRING"),
+            ElementaryTypeName::BIT => Id::from("BIT"),
         }
     }
 
@@ -1120,6 +1125,7 @@ impl From<ElementaryTypeName> for Id {
             ElementaryTypeName::DWORD => Id::from("DWORD"),
             ElementaryTypeName::LWORD => Id::from("LWORD"),
             ElementaryTypeName::WSTRING => Id::from("WSTRING"),
+            ElementaryTypeName::BIT => Id::from("BIT"),
         }
     }
 }
@@ -1152,6 +1158,7 @@ impl From<ElementaryTypeName> for TypeName {
             ElementaryTypeName::DWORD => TypeName::from("DWORD"),
             ElementaryTypeName::LWORD => TypeName::from("LWORD"),
             ElementaryTypeName::WSTRING => TypeName::from("WSTRING"),
+            ElementaryTypeName::BIT => TypeName::from("BIT"),
         }
     }
 }
@@ -1185,6 +1192,10 @@ impl TryFrom<&Id> for ElementaryTypeName {
             "dword" => Ok(ElementaryTypeName::DWORD),
             "lword" => Ok(ElementaryTypeName::LWORD),
             "wstring" => Ok(ElementaryTypeName::WSTRING),
+            // `BIT` is a type only under `allow_bit_type`; without the flag the
+            // type environment does not register it, and a program may name a
+            // type of its own `BIT`.
+            "bit" => Ok(ElementaryTypeName::BIT),
             _ => Err(()),
         }
     }
@@ -1362,7 +1373,9 @@ impl GenericTypeName {
         match self {
             GenericTypeName::Any => true,
             GenericTypeName::AnyDerived => false, // Elementary types are not derived
-            GenericTypeName::AnyElementary => true,
+            // `BIT` is a CODESYS/TwinCAT type outside the standard's
+            // generic hierarchy; only `ANY` takes it.
+            GenericTypeName::AnyElementary => *elementary != ElementaryTypeName::BIT,
             GenericTypeName::AnyMagnitude => {
                 matches!(
                     elementary,

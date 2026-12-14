@@ -3,6 +3,7 @@
 //! feature area has its own file. Adding tests for a new feature area =
 //! a new file here plus one `mod` line.
 
+mod bit_type;
 mod common;
 
 mod adr;

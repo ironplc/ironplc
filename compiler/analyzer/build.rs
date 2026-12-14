@@ -41,5 +41,7 @@ fn main() {
         "atan2-edition-3.md",
         // UNION (`REQ-UN-analyzer-*`): a union as a type.
         "union-types.md",
+        // The BIT data type (`REQ-BIT-analyzer-*`): the type and where it is allowed.
+        "bit-data-type.md",
     ]);
 }

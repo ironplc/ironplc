@@ -96,6 +96,9 @@ Elementary Types
    * - :doc:`LDATE_AND_TIME <elementary/ldate-and-time>`
      - 64 bits
      - Date and time of day (:doc:`Edition 3 </reference/language/edition-support>`)
+   * - :doc:`BIT <elementary/bit>`
+     - 1 bit
+     - One-bit Boolean for structure and function block members (CODESYS, TwinCAT)
 
 Derived Types
 -------------
@@ -149,6 +152,7 @@ Derived Types
    elementary/ltime-of-day
    elementary/date-and-time
    elementary/ldate-and-time
+   elementary/bit
 
 .. toctree::
    :maxdepth: 1

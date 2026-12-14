@@ -370,6 +370,15 @@
    :doc:`P4118 </reference/compiler/problems/P4118>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-bit-type``
+   Allow the :doc:`BIT </reference/language/data-types/elementary/bit>` data
+   type, a one-bit Boolean, as the type of a structure member or of a
+   function block's variable. With this flag ``BIT`` is a keyword; without it,
+   ``BIT`` is an ordinary name and a program may declare a type or a variable
+   with it. ``BIT`` used anywhere else produces
+   :doc:`P2050 </reference/compiler/problems/P2050>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to
