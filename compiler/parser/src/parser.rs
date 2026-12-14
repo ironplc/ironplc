@@ -1426,11 +1426,13 @@ parser! {
         }
       }).collect()
     }
-    // A reference or pointer type with its optional initial value.
+    // A reference or pointer type with its optional initial value, as a POU's
+    // variable or a global variable declares it.
     rule ref_spec_init() -> InitialValueAssignmentKind = spec:ref_spec() _ initial_value:(tok(TokenType::Assignment) _ v:ref_initial_value() { v })? {
       InitialValueAssignmentKind::Reference(ReferenceInitializer { initial_value, ..spec })
     }
-    // A reference or pointer type with no initial value.
+    // A reference or pointer type with no initial value, as an external
+    // declaration names it.
     rule ref_spec() -> ReferenceInitializer = syntax:ref_to_keyword() _ target:ref_to_target() {
       ReferenceInitializer { target, initial_value: None, syntax }
     }
@@ -1558,7 +1560,9 @@ parser! {
       VarDeclarations::External(VarDeclarations::map(declarations, &qualifier))
     }
     // TODO external_declaration_spec needs structure_type_name and others
-    rule external_declaration_spec() -> InitialValueAssignmentKind = spec:subrange_specification__with_range() {
+    rule external_declaration_spec() -> InitialValueAssignmentKind = spec:ref_spec() {
+      InitialValueAssignmentKind::Reference(spec)
+    } / spec:subrange_specification__with_range() {
       InitialValueAssignmentKind::Subrange(SubrangeInitialValueAssignment::bare(spec))
     } / spec:array_specification() {
       InitialValueAssignmentKind::Array(ArrayInitialValueAssignment {
@@ -1633,7 +1637,7 @@ parser! {
     // The string and structure alternatives come before simple_spec_init: it
     // succeeds on a bare `STRING` or type name without consuming the `:=` or
     // `[n]` that follows, which commits the choice and fails the declaration.
-    rule located_var_spec_init() -> InitialValueAssignmentKind = subrange_spec_init__inline() / arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) } / string_spec__with_expression() / s:single_byte_string_spec() { InitialValueAssignmentKind::String(s) } / s:double_byte_string_spec() { InitialValueAssignmentKind::String(s) } / init:initialized_structure__without_ambiguous() { late_resolved_members(init) } / located_var_spec_init__simple()
+    rule located_var_spec_init() -> InitialValueAssignmentKind = ref_spec_init() / subrange_spec_init__inline() / arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) } / string_spec__with_expression() / s:single_byte_string_spec() { InitialValueAssignmentKind::String(s) } / s:double_byte_string_spec() { InitialValueAssignmentKind::String(s) } / init:initialized_structure__without_ambiguous() { late_resolved_members(init) } / located_var_spec_init__simple()
     // A type name with no value: an elementary type is a keyword, so the
     // declaration is simple; any other name is recorded for the type
     // resolver to classify, or to report as undeclared (ADR-0050), as for
