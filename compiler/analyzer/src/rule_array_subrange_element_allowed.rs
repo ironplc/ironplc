@@ -75,6 +75,7 @@ fn bound_span(bound: &SignedIntegerRef) -> SourceSpan {
     match bound {
         SignedIntegerRef::Literal(value) => value.value.span(),
         SignedIntegerRef::Constant(name) => name.span(),
+        SignedIntegerRef::Expression(expr) => expr.span(),
     }
 }
 

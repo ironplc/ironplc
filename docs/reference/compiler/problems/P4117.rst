@@ -1,0 +1,41 @@
+=====
+P4117
+=====
+
+.. problem-summary:: P4117
+
+This error occurs when an array bound written as an expression (enabled by
+``--allow-constant-type-params``) is not an integer constant expression
+that a bound accepts. A bound expression may use integer literals, integer
+constants, the operators ``+``, ``-`` and ``*``, unary minus and
+parentheses. Division (``/``), ``MOD`` and ``**`` are not accepted in a
+bound, nor are function calls or real values.
+
+Example
+-------
+
+The following code will generate error P4117:
+
+.. playground::
+   :allows: constant-type-params
+
+   PROGRAM main
+   VAR
+       a : ARRAY[0..SQRT(16)] OF INT;
+   END_VAR
+   END_PROGRAM
+
+``SQRT(16)`` is a function call, which is not evaluated at compile time. To
+fix this error, write the bound with literals and constants:
+
+.. playground::
+   :allows: constant-type-params
+
+   PROGRAM main
+   VAR CONSTANT
+       N : INT := 4;
+   END_VAR
+   VAR
+       a : ARRAY[0..N - 1] OF INT;
+   END_VAR
+   END_PROGRAM
