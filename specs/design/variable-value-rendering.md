@@ -23,8 +23,9 @@ The per-tag formatting, the data-region string reader and the enumeration lookup
 are private to that module; a surface holds a `VariableRenderer` and calls
 `name`, `render` or `line`.
 
-Decoding a slot is shared. For each type that has a `ValueType`, the renderer
-decodes the slot through the codec that
+Decoding a slot is shared. For each type that has a `ValueType`, enumerations
+and the calendar types among them, the renderer decodes the slot through the
+codec that
 [Value-Level Variable Access](vm-variable-access.md) defines
 (`debug_format::{Value, ValueType}`, §3.3 there) and then formats the value, so
 the text rendered and the value read cannot disagree about what a slot holds.
@@ -76,6 +77,12 @@ The calendar types take their units from
 [ADR-0025](../adrs/0025-datetime-unsigned-representation.md) as amended:
 `DATE`, `LDATE`, `DATE_AND_TIME` and `LDT` hold seconds since 1970-01-01;
 `TIME_OF_DAY` and `LTOD` hold milliseconds since midnight.
+
+- **REQ-VR-container-022** An `LDATE` or `LDT` after 9999-12-31, which the
+  codec does not decode (REQ-VA-vm-variables-033 in
+  [Value-Level Variable Access](vm-variable-access.md)), renders as the
+  unsigned decimal count of seconds its slot holds, as an enumeration value no
+  member holds shows its number (REQ-VR-container-051).
 
 ## Values held in the data region
 
@@ -144,3 +151,7 @@ each holds: its position, unless the ENUM_VALUE sub-table records another
 - **REQ-VR-container-051** An ordinal that no member of that entry holds
   falls back to the type-tag rendering, so an out-of-range enumeration value
   still shows the number the VM holds.
+- **REQ-VR-container-052** When two members of that entry hold the slot's
+  ordinal, the name is that of the member declared first, as a read through
+  [Value-Level Variable Access](vm-variable-access.md) returns it
+  (REQ-VA-vm-variables-025).
