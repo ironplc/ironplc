@@ -18,6 +18,7 @@ fn subrange_element(subranges: &ArraySubranges) -> (ElementaryTypeName, String, 
     let bound = |bound: &SignedIntegerRef| match bound {
         SignedIntegerRef::Literal(value) => value.to_string(),
         SignedIntegerRef::Constant(name) => name.to_string(),
+        SignedIntegerRef::Expression(_) => panic!("an element type's bound is never an expression"),
     };
     (
         spec.type_name.clone(),

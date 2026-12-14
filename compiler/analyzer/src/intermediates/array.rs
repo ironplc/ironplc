@@ -117,7 +117,8 @@ fn resolve_signed_integer_ref<'a>(
         // The name of an array declared in place has no location of its own.
         let span = match sir {
             SignedIntegerRef::Constant(name) => name.span(),
-            _ => context.span(),
+            SignedIntegerRef::Expression(expr) => expr.span(),
+            SignedIntegerRef::Literal(_) => context.span(),
         };
         Diagnostic::problem(
             Problem::ArrayDimensionInvalid,
