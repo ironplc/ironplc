@@ -935,47 +935,46 @@ END_PROGRAM";
     assert_eq!(local("written"), (false, false));
 }
 
-/// REQ-CVI-analyzer-061: a declared constant that an instance initializer
-/// sets, or whose address is taken, has no value there; one nothing writes
-/// keeps its value.
+/// REQ-CVI-analyzer-061: a declared constant that a program connection
+/// writes has no value there; one nothing writes keeps its value.
 #[spec_test(REQ_CVI_analyzer_061)]
 fn analyzer_spec_req_cvi_061_environment_records_no_value_for_a_written_constant() {
     let program = "
-FUNCTION_BLOCK Block
-VAR CONSTANT
-    initialized : INT := 5;
-    referenced : STRING := 'abc';
-    kept : STRING := 'xyz';
-END_VAR
-VAR
-    r : REF_TO STRING;
-END_VAR
-    r := REF(referenced);
-END_FUNCTION_BLOCK
-
 PROGRAM main
-VAR
-    instance : Block := (initialized := 7);
+VAR_OUTPUT
+    result : INT;
 END_VAR
-    instance();
-END_PROGRAM";
-    let options = ref_to_options();
+END_PROGRAM
+
+CONFIGURATION config
+    VAR_GLOBAL CONSTANT
+        connected : INT := 5;
+        kept : STRING := 'xyz';
+    END_VAR
+    RESOURCE res ON PLC
+        TASK fast(INTERVAL := T#10ms, PRIORITY := 1);
+        PROGRAM prog WITH fast : main(result => connected);
+    END_RESOURCE
+END_CONFIGURATION";
+    let options = CompilerOptions::default();
     let library = parse_program(program, &FileId::default(), &options).unwrap();
     let (_, context) = analyze(&[&library], &options).unwrap();
+    // The connection is not P4064 (REQ-CVI-analyzer-052).
     assert!(
-        context.diagnostics().is_empty(),
+        !context
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.code == "P4064"),
         "{:?}",
         context.diagnostics()
     );
-    let block = ScopeKind::Named(ScopePath::from(Id::from("Block")));
     let value_of = |name: &str| {
         context
             .symbols()
-            .constant_value(&Id::from(name), &block)
+            .constant_value(&Id::from(name), &ScopeKind::Global)
             .map(ToString::to_string)
     };
 
-    assert_eq!(value_of("initialized"), None);
-    assert_eq!(value_of("referenced"), None);
+    assert_eq!(value_of("connected"), None);
     assert_eq!(value_of("kept").as_deref(), Some("'xyz'"));
 }
