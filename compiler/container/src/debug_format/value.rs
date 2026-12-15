@@ -135,7 +135,8 @@ impl ValueType {
     /// its tag does not make it [`ValueType::Enumerated`].
     pub fn from_slot_tag(tag: u8) -> Option<ValueType> {
         Some(match tag {
-            iec_type_tag::BOOL => ValueType::Bool,
+            // A `BIT` is held in its slot as a `BOOL` is.
+            iec_type_tag::BOOL | iec_type_tag::BIT => ValueType::Bool,
             iec_type_tag::SINT => ValueType::Sint,
             iec_type_tag::INT => ValueType::Int,
             iec_type_tag::DINT => ValueType::Dint,
@@ -236,6 +237,7 @@ mod tests {
     fn from_slot_tag_when_slot_type_then_its_value_type() {
         let cases = [
             (iec_type_tag::BOOL, ValueType::Bool),
+            (iec_type_tag::BIT, ValueType::Bool),
             (iec_type_tag::SINT, ValueType::Sint),
             (iec_type_tag::INT, ValueType::Int),
             (iec_type_tag::DINT, ValueType::Dint),

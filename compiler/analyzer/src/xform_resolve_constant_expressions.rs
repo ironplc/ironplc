@@ -9,8 +9,15 @@
 //! This is an extension — the IEC 61131-3 standard requires integer
 //! literals in these positions. The `--allow-constant-type-params` flag
 //! controls whether unresolved references are accepted or rejected.
+//!
+//! The bound of an array or a subrange type may name a constant that a
+//! TwinCAT global variable list (GVL, a `.TcGVL`) declares, through the
+//! GVL's name: `ARRAY[0..GVL.cLimit] OF INT`, `ARRAY[0..GVL.cLimit - 1] OF
+//! INT`, `UINT(1..GVL.cLimit)`. A variable that a POU declares with the
+//! GVL's name hides the GVL inside that POU, as it does for an initializer
+//! (see `xform_fold_initializer_expressions`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Id, Located};
@@ -23,6 +30,7 @@ use ironplc_problems::Problem;
 use crate::constant_folding::{
     fold_error_to_diagnostic, fold_integer_binary, integer_value, FoldError,
 };
+use crate::constant_reference::ConstantReference;
 
 /// Stored information about an integer constant.
 #[derive(Debug, Clone)]
@@ -57,9 +65,12 @@ pub fn apply(
     options: &CompilerOptions,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let constants = collect_constants(&lib);
+    let in_gvls = collect_gvl_constants(&lib);
 
     let mut resolver = ConstantResolver {
         constants,
+        in_gvls,
+        declared: HashSet::new(),
         allow_constant_type_params: options.allow_constant_type_params,
         diagnostics: vec![],
     };
@@ -94,6 +105,28 @@ fn collect_constants(lib: &Library) -> HashMap<String, ConstantInfo> {
     }
 
     constants
+}
+
+/// Scan the library for the integer constants of each global variable list
+/// (GVL), by the GVL's name. A GVL declared twice under one name keeps the
+/// constants of both.
+fn collect_gvl_constants(lib: &Library) -> HashMap<String, HashMap<String, ConstantInfo>> {
+    let mut gvls: HashMap<String, HashMap<String, ConstantInfo>> = HashMap::new();
+    for element in &lib.elements {
+        if let LibraryElementKind::GlobalVariableList(gvl) = element {
+            let constants = gvls.entry(gvl.name.to_string().to_uppercase()).or_default();
+            collect_from_var_decls(&gvl.variables, constants);
+        }
+    }
+    gvls
+}
+
+/// The names, in upper case, of the variables that `decls` declares.
+fn declared_names(decls: &[VarDecl]) -> impl Iterator<Item = String> + '_ {
+    decls
+        .iter()
+        .filter_map(|decl| decl.identifier.symbolic_id())
+        .map(|id| id.to_string().to_uppercase())
 }
 
 fn collect_from_var_decls(decls: &[VarDecl], constants: &mut HashMap<String, ConstantInfo>) {
@@ -146,8 +179,20 @@ fn extract_integer_value(init: &InitialValueAssignmentKind) -> Option<u128> {
     }
 }
 
+/// The constants known and the names declared outside a POU, restored when
+/// the fold leaves it.
+struct Scope {
+    constants: HashMap<String, ConstantInfo>,
+    declared: HashSet<String>,
+}
+
 struct ConstantResolver {
     constants: HashMap<String, ConstantInfo>,
+    /// The constants of each global variable list (GVL), by the GVL's name.
+    in_gvls: HashMap<String, HashMap<String, ConstantInfo>>,
+    /// The names of the variables the POU being folded declares. A GVL
+    /// whose name is among them is hidden.
+    declared: HashSet<String>,
     /// Whether the `--allow-constant-type-params` extension is enabled.
     /// When false, a constant reference in a type parameter is rejected outright
     /// (P4029) rather than resolved.
@@ -156,6 +201,45 @@ struct ConstantResolver {
 }
 
 impl ConstantResolver {
+    /// The constant that `constant` names, if it is known here.
+    fn find(&self, constant: &ConstantRef) -> Option<&ConstantInfo> {
+        match &constant.list {
+            None => self
+                .constants
+                .get(&constant.name.to_string().to_uppercase()),
+            Some(gvl) => self.find_in_gvl(gvl, &constant.name),
+        }
+    }
+
+    /// The constant `name` that the GVL `gvl` declares, unless a variable of
+    /// the POU being folded hides the GVL.
+    fn find_in_gvl(&self, gvl: &Id, name: &Id) -> Option<&ConstantInfo> {
+        let gvl = gvl.to_string().to_uppercase();
+        if self.declared.contains(&gvl) {
+            return None;
+        }
+        self.in_gvls
+            .get(&gvl)?
+            .get(&name.to_string().to_uppercase())
+    }
+
+    /// Enters a POU: its own constants become known and its variables'
+    /// names declared. Returns what [`Self::leave_pou`] restores.
+    fn enter_pou(&mut self, variables: &[VarDecl]) -> Scope {
+        let saved = Scope {
+            constants: self.constants.clone(),
+            declared: self.declared.clone(),
+        };
+        collect_from_var_decls(variables, &mut self.constants);
+        self.declared.extend(declared_names(variables));
+        saved
+    }
+
+    fn leave_pou(&mut self, saved: Scope) {
+        self.constants = saved.constants;
+        self.declared = saved.declared;
+    }
+
     /// Records a P4029 diagnostic for a constant reference that appears in a type
     /// parameter while the extension is disabled. Returns `true` when the
     /// reference was rejected (flag off), so callers skip resolution.
@@ -179,20 +263,20 @@ impl ConstantResolver {
     /// Evaluates an array bound written as a constant expression (`N - 1`).
     ///
     /// The operands are integer literals and the integer constants this pass
-    /// collected (with the same POU scoping as a bound that is a bare name);
+    /// collected (with the same POU scoping as a bound that is a bare name),
+    /// a GVL's by the GVL's name (`GVL.cLimit`);
     /// the operators are `+`, `-`, `*` and unary minus, with parentheses.
     /// Those are the operators TwinCAT (XAE 4024.66) has been confirmed to
     /// accept in a bound; `/`, `MOD` and `**` have not been, so they are
     /// rejected rather than accepted on IronPLC's own authority (ADR-0036).
     /// Anything else does not reduce to a constant.
     fn evaluate_bound(&self, expr: &Expr) -> Result<i128, Diagnostic> {
+        if let Some(reference) = ConstantReference::of(&expr.kind) {
+            return self.reference_value(&reference, expr);
+        }
         match &expr.kind {
             ExprKind::Const(ConstantKind::IntegerLiteral(lit)) => Ok(integer_value(lit)),
             ExprKind::Expression(inner) => self.evaluate_bound(inner),
-            ExprKind::LateBound(late_bound) => self.constant_value(&late_bound.value),
-            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
-                self.constant_value(&named.name)
-            }
             ExprKind::UnaryOp(unary) if unary.op == UnaryOp::Neg => {
                 let value = self.evaluate_bound(&unary.term)?;
                 value
@@ -215,6 +299,30 @@ impl ConstantResolver {
                 )),
             },
             _ => Err(not_constant_bound(expr)),
+        }
+    }
+
+    /// The value of the constant that `reference`, the whole of `expr`,
+    /// names, or P4030 when it names none that is known here.
+    fn reference_value(
+        &self,
+        reference: &ConstantReference,
+        expr: &Expr,
+    ) -> Result<i128, Diagnostic> {
+        match reference {
+            ConstantReference::Bare(id) => self.constant_value(id),
+            ConstantReference::InList { list, name } => self
+                .find_in_gvl(list, name)
+                .map(|info| info.value as i128)
+                .ok_or_else(|| {
+                    Diagnostic::problem(
+                        Problem::UndefinedConstantReference,
+                        Label::span(
+                            expr.span(),
+                            format!("Constant '{list}.{name}' is not defined"),
+                        ),
+                    )
+                }),
         }
     }
 
@@ -271,23 +379,25 @@ impl<E> Fold<E> for ConstantResolver {
     fn fold_signed_integer_ref(&mut self, node: SignedIntegerRef) -> Result<SignedIntegerRef, E> {
         match node {
             SignedIntegerRef::Literal(_) => Ok(node),
-            SignedIntegerRef::Constant(ref id) => {
-                if self.reject_if_not_allowed(id) {
+            SignedIntegerRef::Constant(ref constant) => {
+                if self.reject_if_not_allowed(&constant.name) {
                     return Ok(node);
                 }
-                let name = id.to_string().to_uppercase();
-                match self.constants.get(&name) {
+                match self.find(constant) {
                     Some(info) => Ok(SignedIntegerRef::Literal(SignedInteger {
                         value: Integer {
                             value: info.value,
-                            span: id.span(),
+                            span: constant.span(),
                         },
                         is_neg: false,
                     })),
                     None => {
                         self.diagnostics.push(Diagnostic::problem(
                             Problem::UndefinedConstantReference,
-                            Label::span(id.span(), format!("Constant '{}' is not defined", id)),
+                            Label::span(
+                                constant.span(),
+                                format!("Constant '{constant}' is not defined"),
+                            ),
                         ));
                         Ok(node)
                     }
@@ -331,10 +441,9 @@ impl<E> Fold<E> for ConstantResolver {
         &mut self,
         node: FunctionBlockDeclaration,
     ) -> Result<FunctionBlockDeclaration, E> {
-        let saved = self.constants.clone();
-        collect_from_var_decls(&node.variables, &mut self.constants);
+        let saved = self.enter_pou(&node.variables);
         let result = node.recurse_fold(self);
-        self.constants = saved;
+        self.leave_pou(saved);
         result
     }
 
@@ -342,10 +451,9 @@ impl<E> Fold<E> for ConstantResolver {
         &mut self,
         node: FunctionDeclaration,
     ) -> Result<FunctionDeclaration, E> {
-        let saved = self.constants.clone();
-        collect_from_var_decls(&node.variables, &mut self.constants);
+        let saved = self.enter_pou(&node.variables);
         let result = node.recurse_fold(self);
-        self.constants = saved;
+        self.leave_pou(saved);
         result
     }
 
@@ -353,10 +461,9 @@ impl<E> Fold<E> for ConstantResolver {
         &mut self,
         node: ProgramDeclaration,
     ) -> Result<ProgramDeclaration, E> {
-        let saved = self.constants.clone();
-        collect_from_var_decls(&node.variables, &mut self.constants);
+        let saved = self.enter_pou(&node.variables);
         let result = node.recurse_fold(self);
-        self.constants = saved;
+        self.leave_pou(saved);
         result
     }
 }

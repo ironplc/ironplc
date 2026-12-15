@@ -236,6 +236,7 @@ impl From<LspTokenType> for Vec<SemanticToken> {
             TokenType::Word => Some(KEYWORD_INDEX),
             TokenType::Dword => Some(KEYWORD_INDEX),
             TokenType::Lword => Some(KEYWORD_INDEX),
+            TokenType::Bit => Some(KEYWORD_INDEX),
             TokenType::Range => None,
             TokenType::SingleByteString => Some(STRING_INDEX),
             TokenType::DoubleByteString => Some(STRING_INDEX),

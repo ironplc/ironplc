@@ -1,0 +1,57 @@
+=====
+P2050
+=====
+
+.. problem-summary:: P2050
+
+This error occurs when the ``BIT`` data type is used anywhere but as the type
+of a structure or union member or of a function block's variable.
+
+A ``BIT`` takes one bit of the byte it shares with the ``BIT`` members declared
+next to it, so it is only allowed where it can share one: in a structure, a
+union or a function block. It cannot be the type of a program's, a function's or a
+method's variable, a global variable, a function's return value or a type
+alias, and an array of ``BIT``, a ``POINTER TO BIT`` and a ``REFERENCE TO BIT``
+are not allowed.
+
+``BIT`` is a type only with the ``--allow-bit-type`` flag. See
+:doc:`/reference/language/data-types/elementary/bit`.
+
+Example
+-------
+
+The following code will generate error P2050:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       ready : BIT;
+   END_VAR
+   END_PROGRAM
+
+To fix this error, declare the variable as a ``BOOL``:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       ready : BOOL;
+   END_VAR
+   END_PROGRAM
+
+Or declare it as a member of a structure:
+
+.. code-block::
+
+   TYPE Flags :
+   STRUCT
+       ready : BIT;
+   END_STRUCT
+   END_TYPE
+
+   PROGRAM main
+   VAR
+       flags : Flags;
+   END_VAR
+   END_PROGRAM

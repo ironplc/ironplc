@@ -485,6 +485,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION F : INT\nVAR_INPUT\na : INT;\nEND_VAR\nF := a;\nEND_FUNCTION\nPROGRAM main\nVAR\nx : INT;\nEND_VAR\nF(x);\nEND_PROGRAM",
         project_files: &[],
     },
+    // A `BIT` structure member: `BIT` names no type (P2008) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_bit_type",
+        prereqs: &[],
+        source: "TYPE S : STRUCT b : BIT; END_STRUCT; END_TYPE\nPROGRAM main\nVAR\ns : S;\nEND_VAR\ns.b := TRUE;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `UNION ... END_UNION`: the keywords demote to identifiers when the
     // flag is off, so the declaration is a syntax error (P0002). No program
     // holds a union, so `check` does not lower it.

@@ -815,6 +815,16 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.visit_signed_integer_ref(&node.end)
     }
 
+    fn visit_constant_ref(&mut self, node: &ConstantRef) -> Result<Self::Value, Diagnostic> {
+        if let Some(gvl) = &node.list {
+            self.visit_id(gvl)?;
+            self.write(".");
+            self.write(node.name.original().as_str());
+            return Ok(());
+        }
+        self.visit_id(&node.name)
+    }
+
     fn visit_program_access_decl(
         &mut self,
         node: &ProgramAccessDecl,

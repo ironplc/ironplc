@@ -398,6 +398,13 @@ mod tests {
         assert_eq!(tagged(iec_type_tag::BOOL, 0xFFFF_FFFF), "TRUE");
     }
 
+    /// REQ-BIT-container-001: tag 28 (BIT) renders as a BOOL does.
+    #[spec_test(REQ_BIT_container_001)]
+    fn render_when_bit_then_true_or_false() {
+        assert_eq!(tagged(iec_type_tag::BIT, 0), "FALSE");
+        assert_eq!(tagged(iec_type_tag::BIT, 1), "TRUE");
+    }
+
     /// REQ-VR-container-012: signed integers render as signed decimals.
     #[spec_test(REQ_VR_container_012)]
     fn render_when_signed_integer_then_signed_decimal() {

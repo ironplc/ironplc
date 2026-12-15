@@ -3,6 +3,7 @@
 //! feature area has its own file. Adding tests for a new feature area =
 //! a new file here plus one `mod` line.
 
+mod bit_type;
 mod common;
 
 mod adr;
@@ -14,6 +15,7 @@ mod array_type_initializers;
 mod case;
 mod conditional_return;
 mod configuration_globals;
+mod constant_bounds;
 mod constant_initializers;
 mod constant_name_bounds;
 mod constant_name_initializers;
