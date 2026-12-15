@@ -2048,12 +2048,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &dsl::textual::MethodReceiver,
     ) -> Result<Self::Value, Diagnostic> {
-        match node {
-            dsl::textual::MethodReceiver::Instance(name) => self.visit_id(name),
-            dsl::textual::MethodReceiver::SelfRef(self_ref) => {
-                self.visit_self_ref_variable(self_ref)
-            }
-        }
+        // Written as the variable reference it is, through the same
+        // renderer as any other variable.
+        self.visit_symbolic_variable_kind(&node.to_variable())
     }
 
     fn visit_reference_declaration(

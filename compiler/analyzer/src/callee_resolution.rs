@@ -22,7 +22,7 @@ use ironplc_dsl::common::{
     TypeName, VariableType,
 };
 use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::MethodReceiver;
+use ironplc_dsl::textual::{MethodReceiver, ReceiverHead};
 
 use crate::function_environment::FunctionSignature;
 use crate::semantic_type::FunctionBlockVarType;
@@ -180,9 +180,11 @@ pub(crate) fn receiver_block(
     symbols: &SymbolEnvironment,
     types: &TypeEnvironment,
 ) -> Option<TypeName> {
-    match receiver {
-        MethodReceiver::Instance(instance) => instance_type(instance, scope, symbols, types),
-        MethodReceiver::SelfRef(self_ref) => symbols.self_type(scope, self_ref.kind),
+    match (&receiver.head, receiver.steps.as_slice()) {
+        (ReceiverHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
+        (ReceiverHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
+        // The parser writes no step yet (#1422).
+        (_, [_, ..]) => None,
     }
 }
 
@@ -842,7 +844,7 @@ END_PROGRAM";
     }
 
     fn self_ref(kind: SelfRefKind) -> MethodReceiver {
-        MethodReceiver::SelfRef(SelfRefVariable {
+        MethodReceiver::self_ref(SelfRefVariable {
             kind,
             position: ironplc_dsl::core::SourceSpan::default(),
         })
@@ -852,7 +854,7 @@ END_PROGRAM";
     fn receiver_block_when_instance_then_its_declared_block() {
         assert_eq!(
             Some(TypeName::from("FB_Derived")),
-            receiver_block_in(&["main"], MethodReceiver::Instance(Id::from("d")))
+            receiver_block_in(&["main"], MethodReceiver::named(Id::from("d")))
         );
     }
 
