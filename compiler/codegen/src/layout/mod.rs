@@ -15,6 +15,7 @@ mod debug_vars;
 pub(crate) mod declarations;
 mod descriptors;
 mod entries;
+mod field_storage;
 mod limits;
 mod members;
 pub(crate) mod names;

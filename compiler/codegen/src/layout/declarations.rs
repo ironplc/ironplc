@@ -70,14 +70,14 @@ use super::{BlockLayout, FunctionLayout, MethodLayout};
 use crate::access::{Named, Stored};
 use crate::body::slot_type;
 use crate::compile::{
-    CompileContext, FbFieldIndex, FbInstanceInfo, OpType, StringReturnInfo, StringVarInfo,
-    UserFbTypeInfo, UserFunctionInfo, UserMethodInfo, VarTypeInfo, DEFAULT_OP_TYPE,
+    CompileContext, FbInstanceInfo, OpType, StringReturnInfo, StringVarInfo, UserFbTypeInfo,
+    UserFunctionInfo, UserMethodInfo, VarTypeInfo, DEFAULT_OP_TYPE,
 };
 use crate::compile_array::ArrayVarInfo;
 use crate::compile_array_struct::StructArrayVarInfo;
 use crate::compile_reference::StringRefInfo;
 use crate::compile_struct::StructVarInfo;
-use crate::held_instances::{HeldSlot, RegionField};
+use crate::held_instances::{HeldSlot, StringField};
 
 /// What the layout built from the lowered declarations knows of each name:
 /// its slot, the type the slot is operated at, a string's run of the data
@@ -98,6 +98,7 @@ pub(crate) struct Layout {
     pub(super) region_refs: Scoped<u16>,
     pub(super) fb_instances: Scoped<FbInstanceInfo>,
     pub(super) held_slots: Scoped<HeldSlot>,
+    pub(super) string_fields: Scoped<StringField>,
     pub(super) in_out_params: Scoped<()>,
     /// The slot of each scope that a copy into the structure or array a
     /// field of an instance holds takes the field's data offset in.
@@ -145,19 +146,19 @@ pub(crate) struct Bodies {
 /// Where a variable the layout gives storage to is: its slot, where its run
 /// of the data region starts, if it has one, and its scratch slot, if it
 /// takes one.
-struct Placed {
-    index: VarIndex,
-    start: Option<u32>,
-    scratch: Option<VarIndex>,
+pub(super) struct Placed {
+    pub(super) index: VarIndex,
+    pub(super) start: Option<u32>,
+    pub(super) scratch: Option<VarIndex>,
 }
 
 /// What the declarations reserve as the walk visits them: the runs of the
 /// data region, and the array descriptors; and the function blocks an
 /// instance can be of.
-struct Storage<'a> {
-    region: Region<'a>,
-    descriptors: Descriptors<'a>,
-    blocks: Blocks<'a>,
+pub(super) struct Storage<'a> {
+    pub(super) region: Region<'a>,
+    pub(super) descriptors: Descriptors<'a>,
+    pub(super) blocks: Blocks<'a>,
 }
 
 impl Layout {
@@ -382,7 +383,11 @@ impl Layout {
                 layout
                     .debug
                     .local(types, next, function_id, section, &name.name, ty);
-                layout.insert_string(&mut storage, scope, name.stored, ty)?;
+                // A string field has a run in each instance instead, which
+                // its copy slot holds the offset of.
+                if section == Some(Section::Temporary) || !has_field_run(types, ty) {
+                    layout.insert_string(&mut storage, scope, name.stored, ty)?;
+                }
                 layout.insert_reference(&mut storage, scope, name.stored, ty, next)?;
                 layout.insert(scope, name.stored, next, slot_type(types, ty));
                 // A field that holds an instance is reached through its copy
@@ -531,6 +536,7 @@ impl Layout {
         ctx.region_refs = self.region_refs;
         ctx.fb_instances = self.fb_instances;
         ctx.held_slots = self.held_slots;
+        ctx.string_fields = self.string_fields;
         ctx.in_out_params = self.in_out_params;
         ctx.region_scratch = self.region_scratch;
         ctx.scope = self.program;
@@ -550,7 +556,8 @@ impl Layout {
 
     /// What the temporary buffers are sized for: the largest capacity of a
     /// string the layout holds, and whether a string of a global or the
-    /// program, or an array of strings, is wide. A wide string of a function,
+    /// program, an array of strings or a string field of a function block,
+    /// which is loaded as an element of one, is wide. A wide string of a function,
     /// a function block or a method does not size them (`compile_fn.rs`).
     /// Its structures' fields are those of their types in `types`.
     pub(super) fn temporary_buffers(&self, types: &TypeTable) -> (u16, bool) {
@@ -565,6 +572,11 @@ impl Layout {
                 .iter()
                 .map(|(_, string)| string.max_length)
                 .chain(arrays.iter().map(|(_, array)| array.string_max_len))
+                .chain(
+                    self.string_fields
+                        .entries()
+                        .map(|(_, field)| field.max_length),
+                )
                 .chain(self.struct_vars.entries().flat_map(|(_, entry)| {
                     entries::struct_capacities(types, entry, &self.descriptors)
                 }))
@@ -579,7 +591,11 @@ impl Layout {
             .any(|(_, string)| string.char_width.is_wide())
             || arrays
                 .iter()
-                .any(|(_, array)| array.string_char_width.is_wide());
+                .any(|(_, array)| array.string_char_width.is_wide())
+            || self
+                .string_fields
+                .entries()
+                .any(|(_, field)| field.char_width.is_wide());
         (capacity, wide)
     }
 
@@ -693,85 +709,12 @@ impl Layout {
         Some(next)
     }
 
-    /// Records how each of `fields`, a structure or array field of the block
-    /// whose body is compiled in `scope`, with its type and copy slot, is
-    /// reached: in the run of the data region each instance keeps for it,
-    /// at no one offset, whose offset the copy slot holds
-    /// (`held_instances.rs`), with its array descriptors and, when it takes
-    /// one, a scratch slot from `next` on, after the frame's other slots.
-    /// The block's copy slots start at `field_var_off`. Returns each field's
-    /// [`RegionField`] and the slot after the last scratch slot.
-    fn insert_field_storage(
-        &mut self,
-        storage: &mut Storage,
-        scope: ScopeId,
-        fields: Vec<(Stored, TypeId, VarIndex)>,
-        field_var_off: VarIndex,
-        mut next: VarIndex,
-    ) -> Option<(Vec<RegionField>, VarIndex)> {
-        let types = storage.region.lowering().types();
-        let mut regions = Vec::with_capacity(fields.len());
-        for (stored, ty, index) in fields {
-            let scratch = if needs_scratch(types, ty) {
-                let scratch = self.counter.slot(usize::from(next.raw()));
-                next = self.counter.after(next);
-                Some(scratch)
-            } else {
-                None
-            };
-            let placed = Placed {
-                index,
-                start: None,
-                scratch,
-            };
-            self.insert_storage(storage, scope, stored, ty, placed)?;
-            let Stored::Field(_, field) = stored else {
-                return None;
-            };
-            let desc_index = match (
-                self.struct_vars.get(&stored),
-                self.struct_array_vars.get(&stored),
-                self.array_vars.get(&stored),
-            ) {
-                (Some(structure), _, _) => structure.desc_index,
-                (None, Some(array), _) => array.desc_index,
-                (None, None, Some(array)) => array.desc_index,
-                (None, None, None) => return None,
-            };
-            regions.push(RegionField {
-                field,
-                index: FbFieldIndex::try_from(index.raw().checked_sub(field_var_off.raw())?)
-                    .ok()?,
-                desc_index,
-            });
-        }
-        Some((regions, next))
-    }
-
-    /// Gives `scope` the scratch slot a copy into the structure or array a
-    /// field of an instance holds takes the field's data offset in, at
-    /// `next`, when `region_fields` says a reachable block has such a field;
-    /// and returns the slot after it.
-    fn insert_region_scratch(
-        &mut self,
-        scope: ScopeId,
-        region_fields: bool,
-        next: VarIndex,
-    ) -> VarIndex {
-        if !region_fields {
-            return next;
-        }
-        let scratch = self.counter.slot(usize::from(next.raw()));
-        self.region_scratch.insert(scope, scratch);
-        self.counter.after(next)
-    }
-
     /// Adds the array descriptors of `stored`, of the type `ty`, in `scope`,
     /// which is where `placed` says, and records how it is reached: as a
     /// structure or an array of structures, as an array, with its scratch
     /// slot when it is an array of arrays, and through the strings or the
     /// whole of what it refers to, of those it is.
-    fn insert_storage(
+    pub(super) fn insert_storage(
         &mut self,
         storage: &mut Storage,
         scope: ScopeId,
@@ -959,7 +902,7 @@ fn keeps_own(types: &TypeTable, section: Section, ty: TypeId) -> bool {
 /// with a field that is a structure or an array, an array of structures, or
 /// an array of arrays, which a string access, or a copy into a field, an
 /// element or an inner array, reaches through the scratch slot.
-fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
+pub(super) fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
     match types.kind(ty) {
         Some(TypeKind::Array { element, .. })
             if matches!(types.kind(*element), Some(TypeKind::Array { .. })) =>

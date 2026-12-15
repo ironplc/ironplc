@@ -1465,8 +1465,8 @@ method, and a structure or array `VAR_TEMP` of a function block, a data
 region of its own (REQ-LOW-codegen-206), so a `Copy` into or out of one moves
 its bytes, as for a program's variable. So does a structure or array field
 of the block (REQ-LOW-codegen-219), but one that holds a string, for which
-the layout keeps no data region yet ([issue
-1753](https://github.com/ironplc/ironplc/issues/1753)). It calls an instance
+the layout keeps no data region yet. A string field of the block has a run
+of its own too (REQ-LOW-codegen-228). It calls an instance
 that a field of the block holds (REQ-LOW-codegen-221), but not one in its
 `VAR_TEMP`, which has no storage yet. The backend compiles no read inside a
 structure or array field that holds a string there, and no call of an
@@ -1507,6 +1507,34 @@ destination's field holds, sized by the descriptor of the field's type, so
 `g := f` leaves `g` no alias of `f`. A field or element inside such a field
 of another instance, `f.p.a` or `f.d[i]`, is not reached from outside the
 block yet (P9999), except by `init` (REQ-LOW-codegen-227).
+
+**REQ-LOW-codegen-228** The bytecode backend gives each `STRING` or
+`WSTRING` field of a function block instance, of any section, a run of the
+data region of its own, sized by the field's capacity, which the layout
+reserves after the instance's fields, as it reserves the run of a structure
+or array field (REQ-LOW-codegen-219), and whose offset the setup block stores
+in the field's slot
+([ADR-0068](../adrs/0068-a-bodys-structures-and-arrays-have-static-storage.md)).
+The setup block writes the string's header there, empty, before any starting
+value is stored, for an instance the layout keeps as a variable and for each
+instance its fields hold, to any depth. The block's body and its methods
+reach the string at the offset the field's copy slot holds, as the one element
+of a one-element array of strings, with `STR_LOAD_ARRAY_ELEM` and
+`STR_STORE_ARRAY_ELEM`. Each instance keeps its own string, and the string
+keeps its value from call to call. A reference to the field taken in the body,
+`REF(t)`, refers to it through the copy slot, as a reference to any other
+field of the block does
+([ADR-0062](../adrs/0062-a-body-works-on-its-instances-fields-in-place.md)).
+
+**REQ-LOW-codegen-229** The bytecode backend reads and writes a string field
+of an instance it reaches, other than the current instance, `s := f.t`,
+`f.t := s`, `f(i := s)` and `f(t => s)`, at the offset the field's slot
+holds: it first stores that offset in the scope's region scratch slot
+(REQ-LOW-codegen-220), which the string instructions read it from. A string
+stored in the field keeps the code units its capacity holds
+(REQ-LOW-codegen-056). A `Copy` of a whole instance copies the run each
+string field of the source holds into the run the destination's field holds,
+with `COPY_REGION`, as it copies a structure or array field's.
 
 **REQ-LOW-codegen-227** The bytecode backend's `init` stores a starting
 value inside an instance that a field of the program instance holds, through
@@ -1647,18 +1675,15 @@ the field's copy slot. The slot holds the data region offset of the
 instance's fields while the body runs (REQ-LOW-codegen-196), as the slot of
 an instance the layout keeps as a variable does.
 
-That backend's layout keeps no data region yet for a string, structure or
-array field of an instance it keeps as a variable. It keeps in the field's
-slot the index of the temporary buffer that holds a string, or the region
-offset of a structure or an array, and stores and loads it by
+That backend's layout keeps no data region yet for a structure or array
+field of an instance that holds a string. It keeps in the field's slot the
+region offset of the value last stored in it, and stores and loads it by
 `FB_STORE_PARAM` and `FB_LOAD_PARAM`, for a call's input or output and for a
-field read or written outside a call. So a string stored in such a field does
-not reach the block's body
-([issue 1753](https://github.com/ironplc/ironplc/issues/1753)). A `Copy`
-to a structure or array field shares the source's region rather than meeting
-REQ-LOW-codegen-165, but the backend compiles no read of what such a field
-holds, in the block's body, a method or a caller, so no program observes the
-difference. A `Copy` of an instance to a field of a function block type,
+field read or written outside a call. A `Copy` to such a field shares the
+source's region rather than meeting REQ-LOW-codegen-165, but the backend
+compiles no read of what such a field holds, in the block's body, a method
+or a caller, so no program observes the difference. A string field has a run
+of its own (REQ-LOW-codegen-228, REQ-LOW-codegen-229). A `Copy` of an instance to a field of a function block type,
 `g(inner := f)` or `g.inner := f`, copies it into the instance the field
 holds (REQ-LOW-codegen-196), which the block's body calls
 (REQ-LOW-codegen-221).

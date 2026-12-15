@@ -332,7 +332,8 @@ lower bound.
 - An expression initializer for a structure field, which codegen refuses as
   not implemented, and a non-empty initial value for a `STRING` nested inside
   an array element, whose header codegen does not write.
-- Function block fields of a string type, and of a structure or array type
-  that holds a string, which have no storage of their own in an instance
-  ([issue 1753](https://github.com/ironplc/ironplc/issues/1753)); a non-empty
-  starting value for one is refused as not implemented.
+- Function block fields of a structure or array type that holds a string,
+  which have no storage of their own in an instance; a non-empty starting
+  value for one is refused as not implemented. A string field has storage of
+  its own, and its starting value is stored as any other field's
+  (REQ-LOW-codegen-228 in [Lowered Program](lowered-program.md)).
