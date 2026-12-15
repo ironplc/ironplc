@@ -61,10 +61,12 @@ END_PROGRAM
 
 const TOF_PRESET: &str = "
 PROGRAM main
+  VAR_INPUT
+    preset : TIME := T#5s;
+  END_VAR
   VAR
     timer : TOF;
     enable : BOOL;
-    preset : TIME := T#5s;
     result : BOOL;
     elapsed : TIME;
   END_VAR

@@ -6,6 +6,7 @@ use ironplc_vm::test_support::ManualClock;
 use ironplc_vm::VmBuffers;
 use ironplc_vm_variables::{AccessError, Value};
 use spec_test_macro::spec_test;
+use std::time::Duration;
 
 use crate::common::{compile, start, storage, string_offset, variable, with_running};
 
@@ -30,7 +31,7 @@ fn read_when_running_or_stopped_then_reads_value() {
     let count = variable(&container, "count");
     let label = variable(&container, "label");
 
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
     assert_eq!(count.read(&*vm), Ok(Value::Int(1)));
     assert_eq!(label.read(&*vm), Ok(Value::String("scan".into())));
 
@@ -55,7 +56,7 @@ END_PROGRAM
     );
     let mut bufs = VmBuffers::from_container(&container);
     let mut vm = start(&container, &mut bufs);
-    let fault = vm.run_round(0).unwrap_err();
+    let fault = vm.run_round(Duration::ZERO).unwrap_err();
     let faulted = vm.fault(fault);
 
     assert_eq!(
@@ -67,7 +68,8 @@ END_PROGRAM
 #[spec_test(REQ_VA_vm_variables_031)]
 fn read_when_any_variable_then_vm_storage_unchanged() {
     with_running(PROGRAM, CompilerOptions::default(), |container, vm| {
-        vm.run_round(0, &mut ManualClock::default()).unwrap();
+        vm.run_round(Duration::ZERO, &mut ManualClock::default())
+            .unwrap();
         let before = storage(vm);
 
         for name in ["count", "label", "wide"] {

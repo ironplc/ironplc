@@ -141,6 +141,13 @@ chosen by the variable's declared type. Today the test chooses an accessor
 for the slot. With this design, a representation change, such as packing a
 `SINT` into one byte, changes the backend and no test.
 
+The bytecode backend does not decode storage itself. It finds, reads and
+writes each variable through `ironplc-vm-variables`, as every IronPLC
+surface does ([VM Variable Access](vm-variable-access.md), §2 "One path for
+values"), and converts that API's values into the `Value` of §1. So the
+suite also checks that API: a variable it reads or writes wrongly fails the
+end-to-end tests.
+
 ### Dates and durations are values, not counts
 
 **Chosen:** a duration, a date, a time of day and a date-and-time each read
@@ -244,6 +251,7 @@ pub enum Value {
     Date(time::Date),                      // DATE, LDATE
     TimeOfDay(time::Time),                 // TIME_OF_DAY, LTIME_OF_DAY
     DateAndTime(time::PrimitiveDateTime),  // DATE_AND_TIME, LDATE_AND_TIME
+    Enumerated(String),                    // an enumeration's member
 }
 ```
 
@@ -316,7 +324,7 @@ The `Value` a variable reads as depends only on its declared type.
 
 **REQ-OBS-codegen-023** A `REAL` reads as `Value::Real` holding its `f32` value widened to `f64`, and an `LREAL` reads as `Value::Real` holding its value unchanged.
 
-**REQ-OBS-codegen-024** An enumeration reads as `Value::Int` holding its ordinal, and a subrange reads as `Value::Int` holding its value.
+**REQ-OBS-codegen-024** An enumeration reads as `Value::Enumerated` holding the name of its member in upper case, and a subrange reads as `Value::Int` holding its value: a `(RED, GREEN, BLUE)` variable assigned `GREEN` reads as `Enumerated("GREEN")`, which a test expects as `member("GREEN")`.
 
 **REQ-OBS-codegen-025** `STRING` and `WSTRING` read as `Value::Str` holding the current content, and never the capacity or the bytes past the current length: a `STRING[10]` assigned `'hi'` reads as `Str("hi")`.
 
@@ -341,8 +349,8 @@ REQ-OBS-codegen-035 keeps the encoding out of the tests. If an integer
 expectation could match a `TIME`, it would have to be in some unit, and
 that unit is the thing this section avoids.
 
-The VM's decoder is the only code that knows the current encodings
-([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md),
+`ironplc-vm-variables` is the only code that knows the VM's current
+encodings ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md),
 [ADR-0025](../adrs/0025-datetime-unsigned-representation.md)), and any
 backend converts its own encoding into these values. A value reads as
 exactly what the backend holds. A backend that stores `TIME` in whole
@@ -350,11 +358,11 @@ milliseconds holds `T#1.5ms` as one millisecond, so an expectation of
 1.5 ms fails there. That failure is correct: it reports what the program
 can actually hold.
 
-Some declarations still reach the debug table with tag `OTHER`: named
-subranges, and the initializer kinds in the fallback arm of
-`assign_variables`. For those, the VM falls back to reading the slot as a
-signed integer, which is what the tests assert today. Recording the real
-base type is a separate codegen fix.
+A subrange reads as its base type. A reference (`REF_TO`) has no value
+that `ironplc-vm-variables` reads, so, like a structure, an array or a
+function block instance (§5), it is not among the variables that `Running`
+lists and that the backends must agree on, and reading one by name fails
+the test.
 
 ## 4. Writes, scans and assertion helpers
 
@@ -519,5 +527,6 @@ Each amendment lands in the PR that changes the behaviour:
 1. **Aggregates: wait, or copy now?** Resolved: copy now (§5). Waiting
    would have tied the suite to the Variable Inspection Model, which a
    codegen refactor does not need.
-2. **Enumerations: ordinal or value name?** The ordinal causes no churn.
-   The name would be more neutral across backends.
+2. **Enumerations: ordinal or value name?** Resolved: the member's name
+   (REQ-OBS-codegen-024), as `ironplc-vm-variables` reads it. The name is
+   neutral across backends, and the ordinal a backend stores is its own.

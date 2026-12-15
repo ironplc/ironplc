@@ -130,6 +130,21 @@ on each expression from its operands' types:
 | `NULL` | `Null` |
 | Implicit conversion | the type it converts to, recorded when the node is inserted |
 
+### Unary plus
+
+Unary plus (`+x`) is a dialect extension: IEC 61131-3 defines only negation
+and `NOT` as unary operators, and a plus sign belongs to a literal only when
+it is written directly against the digits (`+0.5`). The parser recognizes
+it everywhere; the analyzer rejects it unless `--allow-unary-plus` is set,
+before constant folding can fold it away, so a unary plus in a `VAR`
+initializer is reported as one in a statement is. Where it is allowed it is
+the identity: it takes the operands negation takes and has its operand's
+type, and lowering passes its operand through, so no back end sees it.
+
+**REQ-ETR-analyzer-017** Without `--allow-unary-plus`, a unary plus reports P4110, in a statement and in a `VAR` initializer: `y := (+x)` and `y := ( +    0.5 * x)` each report it, while `y := +0.5 * x`, whose sign belongs to the literal, does not.
+
+**REQ-ETR-analyzer-018** A unary plus has the type of its operand and accepts the operands negation accepts: with `--allow-unary-plus`, `+n` on a `DINT` is a `DINT`, and `+x` on a `BOOL`, a `TOD`, a `DATE` or a `DT` reports P4049.
+
 ### Untyped integer literals
 
 IEC 61131-3 defines an integer literal as one that represents a value of an

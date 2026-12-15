@@ -12,20 +12,24 @@
 //! element of an array of structures, which a copy into or out of it is sized
 //! by; an array of structures', as a flat array of slots, then the strided
 //! ones of its elements' strings the same way, then one that sizes each
-//! structure or array it holds the same way; and the ones a reference reaches
-//! its target through (`compile_reference.rs`).
+//! structure or array it holds the same way; the ones a reference reaches
+//! its target through (`compile_reference.rs`); and the one-element array of
+//! strings each string field of a function block is reached as
+//! (`held_instances.rs`).
 
 use std::collections::HashMap;
 
 use ironplc_container::{ArrayDescriptor, CharWidth, FieldType, VarIndex};
-use ironplc_ir::lowered::{Field, FieldIdx, StringShape, TypeId, TypeKind, TypeTable};
+use ironplc_ir::lowered::{FieldIdx, StringShape, TypeId, TypeKind, TypeTable};
 use ironplc_ir::SourceSpan;
 
+use super::members::field_slots;
 use super::region::{elements, held_strings, slots, string_shape};
 use super::shape::ArrayShape;
 use crate::compile::{OpWidth, Signedness, VarTypeInfo};
 use crate::compile_array::{compute_dimensions, var_type_info_to_type_byte, ArrayVarInfo};
 use crate::compile_reference::StringRefInfo;
+use crate::held_instances::StringField;
 
 /// A reference's 64-bit slot, and an element of an array of references.
 const REFERENCE_TYPE: VarTypeInfo = VarTypeInfo {
@@ -140,7 +144,7 @@ impl<'a> Descriptors<'a> {
                     });
                 }
                 return Some(Reached {
-                    array: Some(self.array(ty, var_index, data_offset?)?),
+                    array: Some(self.array(ty, var_index, data_offset)?),
                     ..Reached::default()
                 });
             }
@@ -179,7 +183,7 @@ impl<'a> Descriptors<'a> {
             }
         }
         let mut element_strings = ElementStrings::default();
-        self.held_element_strings(fields, 0, &mut element_strings)?;
+        self.held_element_strings(ty, 0, &mut element_strings)?;
         let mut regions = Vec::new();
         self.regions(ty, &mut regions)?;
         Some(Slots {
@@ -314,7 +318,7 @@ impl<'a> Descriptors<'a> {
                 let array = ArrayVarInfo {
                     var_index,
                     desc_index,
-                    data_offset: 0,
+                    data_offset: None,
                     element_var_type_info: element_type,
                     total_elements: total,
                     dimensions,
@@ -355,6 +359,18 @@ impl<'a> Descriptors<'a> {
         }
     }
 
+    /// Adds the descriptor of the one-element array of strings that a string
+    /// field of the shape `shape` of a function block is reached as, and
+    /// returns how the field is reached.
+    pub(super) fn string_field(&mut self, shape: StringShape) -> Option<StringField> {
+        let (max_length, char_width) = string_shape(shape)?;
+        Some(StringField {
+            desc_index: self.add(string_array(char_width, 1, max_length)),
+            max_length,
+            char_width,
+        })
+    }
+
     /// Adds the descriptor of the `total` strings of the shape `shape` a
     /// reference refers to, and returns how it reaches them.
     fn string_ref(&mut self, shape: StringShape, total: u32) -> Option<StringRefInfo> {
@@ -367,8 +383,13 @@ impl<'a> Descriptors<'a> {
 
     /// Adds the descriptor of an array of the type `ty`, whose elements are
     /// not structures, and returns how the array whose slot is `var_index`
-    /// and whose run starts at `data_offset` is reached.
-    fn array(&mut self, ty: TypeId, var_index: VarIndex, data_offset: u32) -> Option<ArrayVarInfo> {
+    /// and whose run starts at `data_offset`, if at one offset, is reached.
+    fn array(
+        &mut self,
+        ty: TypeId,
+        var_index: VarIndex,
+        data_offset: Option<u32>,
+    ) -> Option<ArrayVarInfo> {
         let types = self.types;
         let ArrayShape {
             element,
@@ -423,20 +444,20 @@ impl<'a> Descriptors<'a> {
     }
 
     /// Adds the strided descriptors of the strings of the elements of each
-    /// array of structures that the structure fields `fields`, from the slot
-    /// `base`, hold, to any depth of structures, as [`Self::element_strings`]
-    /// does one array's, and records each in `out`.
+    /// array of structures that the fields of the structure of the type
+    /// `ty`, from the slot `base`, hold, to any depth of structures, as
+    /// [`Self::element_strings`] does one array's, and records each in `out`.
     fn held_element_strings(
         &mut self,
-        fields: &[Field],
+        ty: TypeId,
         base: u32,
         out: &mut ElementStrings,
     ) -> Option<()> {
         let types = self.types;
-        let mut slot = base;
-        for field in fields {
+        for (offset, field) in field_slots(types, ty)? {
+            let slot = base.checked_add(offset)?;
             match types.kind(field.ty)? {
-                TypeKind::Structure { fields } => self.held_element_strings(fields, slot, out)?,
+                TypeKind::Structure { .. } => self.held_element_strings(field.ty, slot, out)?,
                 TypeKind::Array { .. } => self.element_strings(field.ty, slot, out)?,
                 TypeKind::Bool
                 | TypeKind::Integer { .. }
@@ -450,7 +471,6 @@ impl<'a> Descriptors<'a> {
                 | TypeKind::Program { .. }
                 | TypeKind::Reference { .. } => {}
             }
-            slot = slot.checked_add(slots(types, field.ty)?)?;
         }
         Some(())
     }
@@ -466,18 +486,18 @@ impl<'a> Descriptors<'a> {
     fn element_strings(&mut self, ty: TypeId, base: u32, out: &mut ElementStrings) -> Option<()> {
         let types = self.types;
         let shape = ArrayShape::of(types, ty)?;
-        let TypeKind::Structure { fields } = types.kind(shape.element)? else {
+        if !matches!(types.kind(shape.element)?, TypeKind::Structure { .. }) {
             return Some(());
-        };
+        }
         let stride = slots(types, shape.element)?.checked_mul(8)?;
         let total = shape.elements()?;
-        let mut slot = base;
-        for field in fields {
+        for (offset, field) in field_slots(types, shape.element)? {
             if let TypeKind::String(string) = types.kind(field.ty)? {
-                out.fields
-                    .push((slot, self.element_string(*string, total, stride)?));
+                out.fields.push((
+                    base.checked_add(offset)?,
+                    self.element_string(*string, total, stride)?,
+                ));
             }
-            slot = slot.checked_add(slots(types, field.ty)?)?;
         }
         let mut held = Vec::new();
         held_strings(types, shape.element, base.checked_mul(8)?, &mut held)?;

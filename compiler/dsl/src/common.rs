@@ -389,14 +389,59 @@ impl IntegerRef {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum SignedIntegerRef {
     Literal(SignedInteger),
-    Constant(Id),
+    /// Boxed, as a name through a GVL makes it larger than a literal, and a
+    /// subrange spelled in place as an array's element type holds two.
+    Constant(Box<ConstantRef>),
+    /// A constant expression such as `N - 1`, accepted only as an array
+    /// bound. An extension under the same flag as `Constant`, evaluated to a
+    /// `Literal` before the type environment is built.
+    Expression(Box<Expr>),
 }
 
 impl SignedIntegerRef {
     pub fn as_signed_integer(&self) -> Option<&SignedInteger> {
         match self {
             SignedIntegerRef::Literal(si) => Some(si),
-            SignedIntegerRef::Constant(_) => None,
+            SignedIntegerRef::Constant(_) | SignedIntegerRef::Expression(_) => None,
+        }
+    }
+}
+
+/// The name of a constant used where an integer literal is expected.
+///
+/// A constant that a TwinCAT global variable list (GVL) declares is reached
+/// through the GVL's name (`GVL.cLimit`), so the reference carries that
+/// name too when it has one (see [`GlobalVariableList`]).
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct ConstantRef {
+    /// The name of the GVL that declares the constant, or `None` for a
+    /// constant reached by its name alone.
+    pub list: Option<Id>,
+    /// The constant's name.
+    pub name: Id,
+}
+
+impl ConstantRef {
+    /// A reference to a constant by its name alone.
+    pub fn bare(name: Id) -> Self {
+        ConstantRef { list: None, name }
+    }
+}
+
+impl Located for ConstantRef {
+    fn span(&self) -> SourceSpan {
+        match &self.list {
+            Some(list) => SourceSpan::join2(list, &self.name),
+            None => self.name.span(),
+        }
+    }
+}
+
+impl Display for ConstantRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.list {
+            Some(list) => write!(f, "{list}.{}", self.name),
+            None => write!(f, "{}", self.name),
         }
     }
 }
@@ -899,6 +944,10 @@ pub enum ElementaryTypeName {
     DWORD,
     LWORD,
     WSTRING,
+    /// The CODESYS/TwinCAT one-bit Boolean (`allow_bit_type`). It is a type
+    /// of its own, not an alias of `BOOL`, and matches no generic type but
+    /// `ANY`.
+    BIT,
 }
 
 /// Type family for widening classification. See ADR-0031.
@@ -938,6 +987,7 @@ impl ElementaryTypeName {
             ElementaryTypeName::DWORD => Id::from("DWORD"),
             ElementaryTypeName::LWORD => Id::from("LWORD"),
             ElementaryTypeName::WSTRING => Id::from("WSTRING"),
+            ElementaryTypeName::BIT => Id::from("BIT"),
         }
     }
 
@@ -1034,8 +1084,8 @@ impl ElementaryTypeName {
     /// Widening moves a value into a type that can hold strictly more: only
     /// bit-string → integer, and only where the target is strictly wider.
     /// Integer → bit-string never widens, and equal-width pairs widen
-    /// nothing, so neither is answered here. For the one equal-width pair
-    /// that converts implicitly, see [`Self::can_convert_cross_family_to`].
+    /// nothing, so neither is answered here. For the equal-width pairs that
+    /// convert implicitly, see [`Self::can_convert_cross_family_to`].
     pub fn can_widen_cross_family_to(&self, target: &ElementaryTypeName) -> bool {
         use TypeFamily::*;
         let Some((src_family, src_bits)) = self.type_properties() else {
@@ -1058,15 +1108,15 @@ impl ElementaryTypeName {
     /// conversion is a bit-pattern no-op and runs in both directions. It is
     /// also the one case where integer → bit-string is implicit.
     ///
-    /// Exactly one pair qualifies: `UDINT` ↔ `DWORD` (32-bit). Beckhoff's own
-    /// documentation states no implicit conversion exists between bit-string
-    /// and integer types even at equal width, but this was confirmed
-    /// permissive against a real TcXaeShell build. Other same-width
-    /// bit-string/unsigned-integer pairs (`BYTE`↔`USINT`, `WORD`↔`UINT`,
-    /// `LWORD`↔`ULINT`) and signed integers are not verified and must not be
-    /// assumed to behave the same.
+    /// The pairs are each bit string and the unsigned integer of its width:
+    /// `BYTE`↔`USINT`, `WORD`↔`UINT`, `DWORD`↔`UDINT` and `LWORD`↔`ULINT`.
+    /// Beckhoff's own documentation states no implicit conversion exists
+    /// between bit-string and integer types even at equal width, but a real
+    /// TcXaeShell build accepted `UDINT`↔`DWORD`, and the TwinCAT library
+    /// AstroBROT assigns a `UINT` to a `WORD`. The other pairs and directions
+    /// follow from the same rule rather than from a build of their own (see
+    /// ADR-0031). Signed integers are excluded even at equal width.
     pub fn can_convert_cross_family_to(&self, target: &ElementaryTypeName) -> bool {
-        use ElementaryTypeName::{DWORD, UDINT};
         use TypeFamily::*;
         let Some((src_family, src_bits)) = self.type_properties() else {
             return false;
@@ -1074,15 +1124,11 @@ impl ElementaryTypeName {
         let Some((tgt_family, tgt_bits)) = target.type_properties() else {
             return false;
         };
-        if src_bits != tgt_bits {
-            return false;
-        }
-        match (&src_family, &tgt_family) {
-            (BitString, UnsignedInteger) | (UnsignedInteger, BitString) => {
-                matches!(self, DWORD | UDINT) && matches!(target, DWORD | UDINT)
-            }
-            _ => false,
-        }
+        src_bits == tgt_bits
+            && matches!(
+                (&src_family, &tgt_family),
+                (BitString, UnsignedInteger) | (UnsignedInteger, BitString)
+            )
     }
 }
 
@@ -1120,6 +1166,7 @@ impl From<ElementaryTypeName> for Id {
             ElementaryTypeName::DWORD => Id::from("DWORD"),
             ElementaryTypeName::LWORD => Id::from("LWORD"),
             ElementaryTypeName::WSTRING => Id::from("WSTRING"),
+            ElementaryTypeName::BIT => Id::from("BIT"),
         }
     }
 }
@@ -1152,6 +1199,7 @@ impl From<ElementaryTypeName> for TypeName {
             ElementaryTypeName::DWORD => TypeName::from("DWORD"),
             ElementaryTypeName::LWORD => TypeName::from("LWORD"),
             ElementaryTypeName::WSTRING => TypeName::from("WSTRING"),
+            ElementaryTypeName::BIT => TypeName::from("BIT"),
         }
     }
 }
@@ -1185,6 +1233,10 @@ impl TryFrom<&Id> for ElementaryTypeName {
             "dword" => Ok(ElementaryTypeName::DWORD),
             "lword" => Ok(ElementaryTypeName::LWORD),
             "wstring" => Ok(ElementaryTypeName::WSTRING),
+            // `BIT` is a type only under `allow_bit_type`; without the flag the
+            // type environment does not register it, and a program may name a
+            // type of its own `BIT`.
+            "bit" => Ok(ElementaryTypeName::BIT),
             _ => Err(()),
         }
     }
@@ -1362,7 +1414,9 @@ impl GenericTypeName {
         match self {
             GenericTypeName::Any => true,
             GenericTypeName::AnyDerived => false, // Elementary types are not derived
-            GenericTypeName::AnyElementary => true,
+            // `BIT` is a CODESYS/TwinCAT type outside the standard's
+            // generic hierarchy; only `ANY` takes it.
+            GenericTypeName::AnyElementary => *elementary != ElementaryTypeName::BIT,
             GenericTypeName::AnyMagnitude => {
                 matches!(
                     elementary,
@@ -1581,11 +1635,13 @@ impl ReferenceTarget {
 
     /// The named type the target is spelled from: the type itself, the
     /// element type of an inline array, or the named type a reference
-    /// spelled in place ends in (`INT` for `REF_TO REF_TO INT`).
-    pub fn innermost_type_name(&self) -> TypeName {
+    /// spelled in place ends in (`INT` for `REF_TO REF_TO INT`). `None`
+    /// when that element type has no name (see
+    /// [`ArrayElementType::named_type`]).
+    pub fn innermost_type_name(&self) -> Option<TypeName> {
         match self {
-            ReferenceTarget::Named(tn) => tn.clone(),
-            ReferenceTarget::Array(subranges) => subranges.type_name.to_type_name(),
+            ReferenceTarget::Named(tn) => Some(tn.clone()),
+            ReferenceTarget::Array(subranges) => subranges.type_name.named_type(),
             ReferenceTarget::Reference(spec) => spec.target.innermost_type_name(),
         }
     }
@@ -1947,9 +2003,46 @@ impl Repeated {
     }
 }
 
+/// How the members of a structured type share storage.
+///
+/// A `STRUCT` and a `UNION` have the same members, member access and
+/// declaration rules, and differ only in where the members are stored, so
+/// both are a [`StructureDeclaration`] that records which it is here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberLayout {
+    /// `STRUCT ... END_STRUCT`: each member has its own storage, one after
+    /// another.
+    Sequential,
+    /// `UNION ... END_UNION`: every member starts at the same place, so
+    /// the members share one storage the size of the largest. A vendor
+    /// extension behind `--allow-union`.
+    Overlapping,
+}
+
+impl MemberLayout {
+    /// The keyword that opens a declaration with this layout.
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            MemberLayout::Sequential => "STRUCT",
+            MemberLayout::Overlapping => "UNION",
+        }
+    }
+
+    /// The keyword that closes a declaration with this layout.
+    pub fn end_keyword(&self) -> &'static str {
+        match self {
+            MemberLayout::Sequential => "END_STRUCT",
+            MemberLayout::Overlapping => "END_UNION",
+        }
+    }
+}
+
 /// Structure declaration creates a combination of multiple elements (each having
 /// a specific type) as a single unit. Components are accessed by a name. Structures
 /// may be nested but must not contain an instance of itself.
+///
+/// A `UNION` is also a structure declaration, one whose members overlap
+/// (see [`MemberLayout`]).
 ///
 /// See section 2.3.3.1.
 #[derive(Clone, Debug, PartialEq, Recurse)]
@@ -1958,6 +2051,10 @@ pub struct StructureDeclaration {
     pub type_name: TypeName,
     /// The elements (components) of the structure declaration.
     pub elements: Vec<StructureElementDeclaration>,
+    /// Whether the elements have their own storage (`STRUCT`) or share it
+    /// (`UNION`).
+    #[recurse(ignore)]
+    pub layout: MemberLayout,
 }
 
 /// Declares an element contained within a structure.
@@ -2073,8 +2170,9 @@ impl ArraySpecificationKind {
 
 /// The element type of an array declaration.
 ///
-/// Distinguishes between named types (e.g. `INT`, `MY_TYPE`) and sized string
-/// types (e.g. `STRING[10]`, `WSTRING[100]`). Modeled after [`FunctionReturnType`].
+/// Distinguishes between named types (e.g. `INT`, `MY_TYPE`), sized string
+/// types (e.g. `STRING[10]`, `WSTRING[100]`) and subrange types spelled in
+/// place (e.g. `UINT(1..10)`). Modeled after [`FunctionReturnType`].
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum ArrayElementType {
     /// A named type (elementary or derived), e.g. `INT`, `REAL`, `MY_TYPE`.
@@ -2083,18 +2181,25 @@ pub enum ArrayElementType {
     String(StringSpecification),
     /// `WSTRING` with optional length, e.g. `WSTRING[100]`.
     WString(StringSpecification),
+    /// A subrange type spelled in place, e.g. `UINT(1..10)`. A dialect
+    /// extension: IEC 61131-3 names the element type.
+    Subrange(SubrangeSpecification),
 }
 
 impl ArrayElementType {
-    /// Returns the type name suitable for type resolution.
+    /// The name of the type the element type is looked up by, or `None`
+    /// when the element type has no name of its own.
     ///
-    /// For `Named`, returns the inner `TypeName`.
-    /// For `String`/`WString`, returns `TypeName::from("STRING")` or `TypeName::from("WSTRING")`.
-    pub fn to_type_name(&self) -> TypeName {
+    /// For `Named`, the inner `TypeName`. For `String`/`WString`,
+    /// `STRING` or `WSTRING`: a sized string is looked up by the name of
+    /// the elementary string type. A subrange spelled in place is an
+    /// anonymous type, so it has none.
+    pub fn named_type(&self) -> Option<TypeName> {
         match self {
-            ArrayElementType::Named(tn) => tn.clone(),
-            ArrayElementType::String(_) => TypeName::from("STRING"),
-            ArrayElementType::WString(_) => TypeName::from("WSTRING"),
+            ArrayElementType::Named(tn) => Some(tn.clone()),
+            ArrayElementType::String(_) => Some(TypeName::from("STRING")),
+            ArrayElementType::WString(_) => Some(TypeName::from("WSTRING")),
+            ArrayElementType::Subrange(_) => None,
         }
     }
 }
@@ -2189,6 +2294,10 @@ pub struct VarDecl {
     /// analyzer and left out of `PartialEq` like `type_id`.
     #[recurse(ignore)]
     pub reset_on_call: bool,
+    /// The edge a `VAR_INPUT` detects, when it is declared `R_EDGE` or
+    /// `F_EDGE` (`x : BOOL R_EDGE`); `None` for any other declaration.
+    #[recurse(ignore)]
+    pub edge: Option<EdgeDirection>,
 }
 
 impl PartialEq for VarDecl {
@@ -2197,6 +2306,7 @@ impl PartialEq for VarDecl {
             && self.var_type == other.var_type
             && self.qualifier == other.qualifier
             && self.initializer == other.initializer
+            && self.edge == other.edge
     }
 }
 
@@ -2214,6 +2324,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2231,6 +2342,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2250,6 +2362,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2269,6 +2382,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2293,6 +2407,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2312,6 +2427,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2330,6 +2446,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2349,6 +2466,7 @@ impl VarDecl {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -2465,18 +2583,6 @@ impl VariableType {
             VariableType::Input | VariableType::Output | VariableType::InOut
         )
     }
-}
-
-/// Declaration (that does not permit a location).
-///
-/// See section 2.4.3.
-#[derive(Clone, Debug, PartialEq, Recurse)]
-pub struct EdgeVarDecl {
-    pub identifier: Id,
-    #[recurse(ignore)]
-    pub direction: EdgeDirection,
-    #[recurse(ignore)]
-    pub qualifier: DeclarationQualifier,
 }
 
 /// Ways of identifying variable data objects. These are used
@@ -3062,7 +3168,9 @@ pub struct StringSpecification {
     pub keyword_span: SourceSpan,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// The edge an `R_EDGE` or `F_EDGE` input detects (see
+/// [`VarDecl::edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeDirection {
     Rising,
     Falling,
@@ -3107,6 +3215,49 @@ pub enum FunctionReturnType {
     String(StringSpecification),
     /// `WSTRING` with optional length, e.g. `WSTRING[100]`.
     WString(StringSpecification),
+    /// A subrange spelled in place, e.g. `UINT(0..100)` (extension, gated
+    /// by `--allow-subrange-return-type`). A named subrange is a `Named`
+    /// return type.
+    Subrange(SubrangeReturnType),
+}
+
+/// A subrange spelled in place as the return type of a function, method or
+/// property, e.g. the `UINT(0..100)` of `METHOD M : UINT(0..100)`.
+///
+/// The type has no name, so like a variable declared `x : UINT(0..100)` it
+/// is a type of its own, entered in the type environment by the analyzer,
+/// which records its id here.
+#[derive(Clone, Debug, Recurse, Located)]
+pub struct SubrangeReturnType {
+    pub spec: SubrangeSpecificationKind,
+    /// The id of the anonymous subrange type, set by the analyzer. `None`
+    /// before then or when the type could not be resolved. Left out of
+    /// `PartialEq`: it is derived from `spec`, as `VarDecl::type_id` is.
+    #[recurse(ignore)]
+    pub type_id: Option<TypeId>,
+    /// Where the type is written, from its type name to its `)`. Left out of
+    /// `PartialEq`, so a test can build the node without knowing where it is
+    /// written.
+    #[located(position)]
+    pub span: SourceSpan,
+}
+
+impl SubrangeReturnType {
+    /// A subrange return type, written at `span`, that the analyzer has not
+    /// resolved yet.
+    pub fn new(spec: SubrangeSpecificationKind, span: SourceSpan) -> Self {
+        Self {
+            spec,
+            type_id: None,
+            span,
+        }
+    }
+}
+
+impl PartialEq for SubrangeReturnType {
+    fn eq(&self, other: &Self) -> bool {
+        self.spec == other.spec
+    }
 }
 
 impl FunctionReturnType {
@@ -3114,11 +3265,17 @@ impl FunctionReturnType {
     ///
     /// For `Named`, returns the inner `TypeName`.
     /// For `String`/`WString`, returns `TypeName::from("STRING")` or `TypeName::from("WSTRING")`.
+    /// For an inline `Subrange`, returns the base type it restricts, the
+    /// type a subrange value is operated at.
     pub fn to_type_name(&self) -> TypeName {
         match self {
             FunctionReturnType::Named(tn) => tn.clone(),
             FunctionReturnType::String(_) => TypeName::from("STRING"),
             FunctionReturnType::WString(_) => TypeName::from("WSTRING"),
+            FunctionReturnType::Subrange(subrange) => match &subrange.spec {
+                SpecificationKind::Named(tn) => tn.clone(),
+                SpecificationKind::Inline(spec) => spec.type_name.clone().into(),
+            },
         }
     }
 }
@@ -3140,9 +3297,10 @@ impl From<TypeName> for FunctionReturnType {
 #[recurse(scope)]
 pub struct FunctionDeclaration {
     pub name: Id,
-    pub return_type: FunctionReturnType,
+    /// The type of the function's result, or `None` for a function
+    /// declared without one (as `MethodDeclaration::return_type`).
+    pub return_type: Option<FunctionReturnType>,
     pub variables: Vec<VarDecl>,
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: Vec<StmtKind>,
     /// The variable that holds the result (see [`ResultVariable`]).
     #[recurse(ignore)]
@@ -3191,7 +3349,6 @@ impl HasVariables for FunctionDeclaration {
 pub struct FunctionBlockDeclaration {
     pub name: TypeName,
     pub variables: Vec<VarDecl>,
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: FunctionBlockBodyKind,
     #[located(position)]
     pub span: SourceSpan,
@@ -3335,6 +3492,7 @@ mod tests {
             block,
             type_id: None,
             reset_on_call: false,
+            edge: None,
         }
     }
 
@@ -4049,7 +4207,7 @@ mod tests {
 
     #[test]
     fn as_signed_integer_when_constant_then_returns_none() {
-        let sir = SignedIntegerRef::Constant(Id::from("MY_CONST"));
+        let sir = SignedIntegerRef::Constant(Box::new(ConstantRef::bare(Id::from("MY_CONST"))));
         assert!(sir.as_signed_integer().is_none());
     }
 
@@ -4154,16 +4312,23 @@ mod tests {
     }
 
     /// Equal-width cross-family conversion is a separate rule from widening:
-    /// it converts nothing wider, runs in both directions, and is scoped to
-    /// the one verified pair.
+    /// it converts nothing wider, runs in both directions, and covers each
+    /// bit string and the unsigned integer of its width.
     #[rstest]
     #[case::udint_to_dword(ElementaryTypeName::UDINT, ElementaryTypeName::DWORD, true)]
     #[case::dword_to_udint(ElementaryTypeName::DWORD, ElementaryTypeName::UDINT, true)]
-    // Other equal-width bit-string/unsigned pairs are unverified, so rejected.
-    #[case::word_to_uint(ElementaryTypeName::WORD, ElementaryTypeName::UINT, false)]
-    #[case::uint_to_word(ElementaryTypeName::UINT, ElementaryTypeName::WORD, false)]
-    #[case::byte_to_usint(ElementaryTypeName::BYTE, ElementaryTypeName::USINT, false)]
-    #[case::lword_to_ulint(ElementaryTypeName::LWORD, ElementaryTypeName::ULINT, false)]
+    #[case::word_to_uint(ElementaryTypeName::WORD, ElementaryTypeName::UINT, true)]
+    #[case::uint_to_word(ElementaryTypeName::UINT, ElementaryTypeName::WORD, true)]
+    #[case::byte_to_usint(ElementaryTypeName::BYTE, ElementaryTypeName::USINT, true)]
+    #[case::usint_to_byte(ElementaryTypeName::USINT, ElementaryTypeName::BYTE, true)]
+    #[case::lword_to_ulint(ElementaryTypeName::LWORD, ElementaryTypeName::ULINT, true)]
+    #[case::ulint_to_lword(ElementaryTypeName::ULINT, ElementaryTypeName::LWORD, true)]
+    // A bit string and an unsigned integer of different widths do not convert.
+    #[case::uint_to_dword(ElementaryTypeName::UINT, ElementaryTypeName::DWORD, false)]
+    #[case::word_to_udint(ElementaryTypeName::WORD, ElementaryTypeName::UDINT, false)]
+    // Signed integers are excluded even at equal width.
+    #[case::word_to_int(ElementaryTypeName::WORD, ElementaryTypeName::INT, false)]
+    #[case::int_to_word(ElementaryTypeName::INT, ElementaryTypeName::WORD, false)]
     // Signed integers are excluded even at equal width.
     #[case::dword_to_dint(ElementaryTypeName::DWORD, ElementaryTypeName::DINT, false)]
     #[case::dint_to_dword(ElementaryTypeName::DINT, ElementaryTypeName::DWORD, false)]

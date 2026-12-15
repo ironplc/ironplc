@@ -4,6 +4,7 @@ use crate::common::VmBuffers;
 use ironplc_container::opcode;
 use ironplc_container::{ContainerBuilder, FunctionId, VarIndex};
 use ironplc_vm::error::Trap;
+use std::time::Duration;
 
 /// Helper: builds a container with init, scan, and one or more user functions.
 /// The scan function is the entry point (function ID 1).
@@ -70,7 +71,7 @@ fn execute_when_call_function_with_return_value_then_correct() {
     let c = call_container(&scan_bytecode, &[(&func_body, 4, 1, 1)], 3, &[21]);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     // 21 * 2 = 42
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 42);
@@ -101,7 +102,7 @@ fn execute_when_call_function_with_two_params_then_correct() {
     let c = call_container(&scan_bytecode, &[(&func_body, 4, 2, 2)], 4, &[30, 12]);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 42);
 }
@@ -151,7 +152,7 @@ fn execute_when_nested_call_then_correct() {
     );
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     // inner(10) = 11, outer(10) = inner(10) + inner(10) = 11 + 11 = 22
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 22);
@@ -196,7 +197,7 @@ fn execute_when_call_void_function_then_no_return_value() {
     let c = call_container(&scan_bytecode, &[(&func_body, 4, 1, 0)], 3, &[0, 99]);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 99);
 }

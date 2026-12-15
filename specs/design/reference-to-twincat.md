@@ -149,6 +149,12 @@ off): a program declaring a variable named `REFERENCE` parses.
 **REQ-RTO-parser-220** `ARRAY [..] OF REFERENCE TO T` parses and tags the
 element `Some(RefSyntax::ReferenceTo)`.
 
+**REQ-RTO-parser-230** `r : REFERENCE TO INT;` in a `VAR_GLOBAL` block yields a
+global variable whose reference initializer is tagged `RefSyntax::ReferenceTo`.
+
+**REQ-RTO-parser-231** With `allow_reference_to` off, `r : REFERENCE TO INT;`
+in a `VAR_GLOBAL` block is a syntax error.
+
 ### Type resolution & checking (analyzer)
 
 **REQ-RTO-analyzer-300** `REFERENCE TO T` resolves to
@@ -174,6 +180,9 @@ variable stores to the referenced variable.
 **REQ-RTO-codegen-421** A reference whose target is a named array type
 (`REFERENCE TO ARR4` with `TYPE ARR4 : ARRAY [..] OF T`) is subscripted
 through `^` exactly as a reference to the inline `ARRAY [..] OF T`.
+
+**REQ-RTO-codegen-430** A global `REFERENCE TO` variable bound with `REF=` by a
+program reads and writes the bound global.
 
 ### Round-trip rendering (plc2plc)
 

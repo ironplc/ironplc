@@ -88,8 +88,9 @@ fn restarting(lowering: &Program, pou: PouId) -> Option<Vec<Named>> {
 /// starting value.
 struct Declared<'l> {
     name: Named,
-    /// The type of what it declares, as its stores reach it; `None` when
-    /// nothing is stored into it.
+    /// The type of what it declares, as its stores reach it, or its own type
+    /// when nothing is stored into it, which the prologue still sets up
+    /// (REQ-LOW-codegen-202).
     ty: Option<TypeId>,
     /// Whether it is a structure, an array or an instance this backend's
     /// layout gives no storage of its own in the body ([`unstored`]), whose
@@ -293,8 +294,8 @@ fn planned<'l>(
         .into_iter()
         .chain(result)
         .map(|name| Declared {
+            ty: own_type(lowering, &name),
             name,
-            ty: None,
             cleared: false,
             stores: Vec::new(),
         })
@@ -389,6 +390,14 @@ fn temporary_instance(lowering: &Program, name: &Named) -> bool {
                 Some(TypeKind::FunctionBlock { .. })
             )
     })
+}
+
+/// The type the variable `name` is declared with; `None` for a field.
+fn own_type(lowering: &Program, name: &Named) -> Option<TypeId> {
+    match name.stored {
+        Stored::Var(var) => Some(lowering.variables().get(var)?.ty()),
+        Stored::Field(..) => None,
+    }
 }
 
 /// The type of the variable `place` stores into, through the reference that

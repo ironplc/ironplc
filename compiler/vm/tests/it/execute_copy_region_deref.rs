@@ -8,6 +8,7 @@ use ironplc_container::reference::data_region_reference;
 use ironplc_container::{Container, ContainerBuilder, FunctionId, ProgramInstanceEntry, VarIndex};
 use ironplc_vm::error::Trap;
 use rstest::rstest;
+use std::time::Duration;
 
 /// The destination's offset in the data region, and the source's: two
 /// regions of up to four 8-byte slots.
@@ -102,7 +103,7 @@ fn deref_container(dst_elements: u32, src_elements: u32, reference: u64) -> Cont
 fn run(container: &Container) -> Result<i32, Trap> {
     let mut bufs = VmBuffers::from_container(container);
     let mut vm = load_and_start(container, &mut bufs).unwrap();
-    match vm.run_round(0) {
+    match vm.run_round(Duration::ZERO) {
         Ok(_) => Ok(vm.read_variable(VarIndex::new(READ_VAR)).unwrap()),
         Err(fault) => Err(fault.trap),
     }

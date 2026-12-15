@@ -246,7 +246,7 @@ SUPER^.Start();
 
 **Design:** Add `This` and `Super` as keyword tokens. Both are promoted from identifiers by the token transform, ensuring consistent treatment. The parser recognizes `THIS^` and `SUPER^` as primary expressions (like variable references) that can be followed by member access (`.`). The `^` is the existing dereference operator in IEC 61131-3. In the AST, these map to new expression variants.
 
-**As shipped (analysis):** `THIS^` has the type of the enclosing function block (in its body, methods and property accessors) and `SUPER^` that of its `EXTENDS` base (`SymbolEnvironment::self_type`). `THIS^.x` is the block's own or inherited field even where a method parameter or local named `x` hides it; `SUPER^.x` looks only at inherited fields. `THIS^.M()` resolves along the block's `EXTENDS` chain and `SUPER^.M()` along the base's. `THIS^` outside a function block and `SUPER^` without a base are P4074. A value of the wrong type assigned to a member, and a bit or partial access or array subscript through one, are checked like any other variable. Not yet supported (P9999): code generation for both, and `THIS^`/`SUPER^` used as a value on its own. `SUPER^();`, a statement that calls the base block's body, parses as `StmtKind::BaseBodyCall`. It holds its `SUPER^`, so it is checked as any other `SUPER^` is (P4074 without a base), and code generation reports it as P9999. Only the empty argument list is parsed: the TwinCAT corpus that motivated it (#2579) calls it with no arguments, and no target was checked for arguments. `THIS^()` is a syntax error. As with any instance, a member that doesn't exist is not reported yet.
+**As shipped (analysis):** `THIS^` has the type of the enclosing function block (in its body, methods and property accessors) and `SUPER^` that of its `EXTENDS` base (`SymbolEnvironment::self_type`). `THIS^.x` is the block's own or inherited field even where a method parameter or local named `x` hides it; `SUPER^.x` looks only at inherited fields. `THIS^.M()` resolves along the block's `EXTENDS` chain and `SUPER^.M()` along the base's. `THIS^` outside a function block and `SUPER^` without a base are P4074. A value of the wrong type assigned to a member, and a bit or partial access or array subscript through one, are checked like any other variable. A method call through either is compiled (REQ-LOW-lowering-221, REQ-LOW-codegen-222); a `THIS^` call of a method that a block extending the calling one overrides is P9999, since it needs dynamic dispatch (REQ-CB-analyzer-068). Not yet supported (P9999): code generation for a member reached through either, and `THIS^`/`SUPER^` used as a value on its own. `SUPER^();`, a statement that calls the base block's body, parses as `StmtKind::BaseBodyCall`. It holds its `SUPER^`, so it is checked as any other `SUPER^` is (P4074 without a base), and code generation reports it as P9999. Only the empty argument list is parsed: the TwinCAT corpus that motivated it (#2579) calls it with no arguments, and no target was checked for arguments. `THIS^()` is a syntax error. As with any instance, a member that doesn't exist is not reported yet.
 
 ### Priority 2: Type System Extensions
 
@@ -282,7 +282,7 @@ END_UNION;
 END_TYPE
 ```
 
-**Design:** Add `Union` and `EndUnion` as keyword tokens. The parser recognizes `UNION ... END_UNION` as a type body within a `TYPE` declaration, parallel to `STRUCT ... END_STRUCT`. In the AST, unions are a new type declaration variant.
+**Design:** See [UNION Type Declarations](union-types.md). `UNION` and `END_UNION` are keyword tokens behind `--allow-union`. The parser recognizes `UNION ... END_UNION` as a type body within a `TYPE` declaration, parallel to `STRUCT ... END_STRUCT`. In the AST, a union is a structure declaration whose members overlap, not a new type declaration variant.
 
 #### 2.3 Additional Time Types
 
@@ -296,6 +296,31 @@ END_VAR
 ```
 
 **Design:** Add these as keyword tokens. They are handled identically to the existing `TIME`, `DATE`, `TOD`, `DT` types — the parser recognizes them as elementary type names. Their semantics (64-bit resolution) are a future semantic analysis concern.
+
+#### 2.4 Subrange as an Array Element Type
+
+```
+VAR_GLOBAL
+    CurrentTest : ARRAY[1..GVL_Param_TcUnit.MaxNumberOfTestSuites]
+        OF UINT(1..GVL_Param_TcUnit.MaxNumberOfTestsForEachTestSuite);
+END_VAR
+```
+
+TwinCAT and CODESYS accept a subrange written in place as the element type of
+an array; TcUnit 1.3.1 declares one in `GVL_TcUnit`. IEC 61131-3 does not:
+Ed. 2 gives the element type as a `non_generic_type_name` and Ed. 3 as a
+`data_type_access`, both of which only name a type. The parser accepts the form
+in every dialect, as `ArrayElementType::Subrange`, and
+`rule_array_subrange_element_allowed` enforces `--allow-array-subrange-element`
+(P4116; ADR-0040), on for the `codesys` and `twincat` dialects. A reference
+element (`ARRAY[..] OF REF_TO T`) takes no subrange.
+
+The element type is the anonymous subrange type a variable declared with the
+same subrange in place gets, built by the same `intermediates::subrange` rule,
+so a bound may be anything a variable's subrange bound may be. An element
+without an initial value starts at the lower bound, and a constant outside the
+range, whether initializing an element or assigned to one, is P2026, as for an
+array of a named subrange type.
 
 ### Priority 3: Variable Sections and Misc
 
@@ -491,6 +516,14 @@ END_TYPE
 
 **Design:** After the closing `)` of an enum value list, the parser optionally accepts a type name specifying the underlying type. This is stored as metadata on the enum declaration AST node.
 
+#### 3.11 Unary Plus
+
+```
+nT := ( +    0.0000003337 * t );
+```
+
+**Design:** IEC 61131-3 Ed. 2 has two unary operators, `-` and `NOT` (B.3.1); a `+` belongs to a literal only when it is written directly against the digits. TwinCAT and CODESYS accept a unary plus wherever a unary minus may be written. The parser recognizes it in every dialect as `UnaryOp::Pos`, and `rule_unary_plus_allowed` enforces `--allow-unary-plus` (P4110; ADR-0040), on for the `codesys` and `twincat` dialects. Whether RuSTy and IEC 61131-3 Ed. 3 accept it has not been checked, so those dialects leave it off. See [Unary plus](expression-type-resolution.md#unary-plus) for its typing.
+
 ## Keyword Promotion Is Gated by Dialect and Flags
 
 Whether a non-standard keyword is recognized is decided entirely by the active
@@ -516,6 +549,44 @@ table in `compiler/parser/src/options.rs` (for example `--allow-fb-inheritance`
 is enabled for the `Rusty` and `Codesys` dialects). This dialect table is the
 single place that records which dialects accept a given extension — there is no
 separate per-extension enumeration of vendors.
+
+#### 3.11 Positional Inputs Before Named Ones
+
+```
+dr := co_refract_forward(old_alt, P := P, T := T, clamped => c);
+```
+
+TwinCAT builds a call whose positional inputs come before its named ones,
+though its manual says a call may not mix the two. The call parses as any call
+does; `--allow-positional-prefix-call` decides whether it binds. [Call
+Binding](call-binding.md#normal-form) records how it binds and the evidence for
+what TwinCAT and CODESYS accept.
+
+#### 3.12 Function Without a Return Type
+
+```
+FUNCTION WRITE_PROTECTED_INT
+VAR_INPUT
+    Ptr : POINTER TO INT;
+    Value : INT;
+END_VAR
+```
+
+TwinCAT and CODESYS accept a `FUNCTION` declared without `: type`; TcUnit 1.3.1
+declares 26 of its functions this way, `TEST` and `RUN` among them. IEC 61131-3
+Ed. 2 requires the return type. The parser accepts the declaration in every
+dialect, with `FunctionDeclaration::return_type` `None`, the model a method
+without a return type already has, and `rule_function_return_type_allowed`
+enforces `--allow-function-without-return-type` (P4114; ADR-0040), on for the
+`codesys` and `twincat` dialects.
+
+Such a function has no result: no variable of its name is declared in its body,
+and a call of it leaves no value. TcUnit calls each of these functions only as a
+statement (`--allow-function-call-statement`), and never assigns to the
+function's name, so IronPLC rejects both other uses: calling one in an
+expression is P4115 (`rule_function_call_without_result`), and assigning to its
+name is an assignment to an undeclared variable (P4007). A `VOID` spelling of the
+return type is not accepted; TcUnit does not use one.
 
 ## Parser Integration
 
@@ -705,13 +776,10 @@ TypeSpec:
     + PointerTo(Box<TypeSpec>)     // POINTER TO type
     + ReferenceTo(Box<TypeSpec>)   // REFERENCE TO type
 
-// In data type declarations:
-DataTypeDeclarationKind:
-    + Union(UnionDeclaration)      // UNION ... END_UNION
-
-pub struct UnionDeclaration {
-    pub type_name: TypeName,
-    pub elements: Vec<StructureElementDeclaration>,  // reuses struct field representation
+// In structure declarations (UNION ... END_UNION, see union-types.md):
+pub struct StructureDeclaration {
+    // ... existing fields ...
+    pub layout: MemberLayout,  // NEW: Sequential (STRUCT) or Overlapping (UNION)
 }
 
 // Enum extension for underlying type:
@@ -1013,7 +1081,7 @@ This test lives in `compiler/parser/src/tests/` alongside the other parser tests
    - Enum underlying types
    - `AND_THEN` / `OR_ELSE` short-circuit operators
    - `CONTINUE` statement
-   - DSL: `PointerTo`, `ReferenceTo`, `UnionDeclaration`, `RefAssign`, `Continue`, `AndThen`/`OrElse`
+   - DSL: `PointerTo`, `ReferenceTo`, `MemberLayout`, `RefAssign`, `Continue`, `AndThen`/`OrElse`
    - `LanguageExtension` impls on new nodes
 
 4. **Phase 4 — Advanced features**:

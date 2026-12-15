@@ -3,7 +3,7 @@
 //! Tests the complete pipeline from IEC 61131-3 source with enumeration
 //! types through code generation and VM execution.
 
-use crate::common::parse_and_compile;
+use crate::common::{member, parse_and_compile};
 use ironplc_container::debug_section::iec_type_tag;
 use ironplc_parser::options::CompilerOptions;
 
@@ -40,45 +40,41 @@ END_PROGRAM
 
 // --- PR 2: Variable allocation + initialization tests ---
 
-// MEDIUM is ordinal 1.
-e2e_i32!(
-    end_to_end_when_enum_variable_with_explicit_init_then_initializes_to_ordinal,
+e2e!(
+    end_to_end_when_enum_variable_with_explicit_init_then_initializes_to_member,
     "TYPE LEVEL : (LOW, MEDIUM, HIGH) := LOW; END_TYPE PROGRAM main VAR x : LEVEL := MEDIUM; END_VAR END_PROGRAM",
-    &[("x", 1)],
+    &[("x", member("MEDIUM"))],
 );
 
 // `ON` is a keyword that `--allow-keywords-as-names` accepts as a member
-// name; assigning it stores its ordinal like any other member.
+// name; assigning it stores it like any other member.
 // See https://github.com/ironplc/ironplc/issues/1944.
-e2e_i32_with!(
-    end_to_end_when_assign_keyword_named_enum_member_then_stores_ordinal,
+e2e_with!(
+    end_to_end_when_assign_keyword_named_enum_member_then_holds_member,
     CompilerOptions {
         allow_keywords_as_names: true,
         ..CompilerOptions::default()
     },
     "TYPE M : (Off, On); END_TYPE PROGRAM main VAR c : M; END_VAR c := On; END_PROGRAM",
-    &[("c", 1)],
+    &[("c", member("ON"))],
 );
 
-// Type default is LOW = ordinal 0.
-e2e_i32!(
+e2e!(
     end_to_end_when_enum_variable_no_explicit_init_then_uses_type_default,
     "TYPE LEVEL : (LOW, MEDIUM, HIGH) := LOW; END_TYPE PROGRAM main VAR x : LEVEL; END_VAR END_PROGRAM",
-    &[("x", 0)],
+    &[("x", member("LOW"))],
 );
 
-// Type default is HIGH = ordinal 2.
-e2e_i32!(
+e2e!(
     end_to_end_when_enum_variable_with_non_first_default_then_uses_type_default,
     "TYPE LEVEL : (LOW, MEDIUM, HIGH) := HIGH; END_TYPE PROGRAM main VAR x : LEVEL; END_VAR END_PROGRAM",
-    &[("x", 2)],
+    &[("x", member("HIGH"))],
 );
 
-// RED = 0, GREEN = 1, BLUE = 2.
-e2e_i32!(
-    end_to_end_when_multiple_enum_variables_then_each_has_correct_ordinal,
+e2e!(
+    end_to_end_when_multiple_enum_variables_then_each_holds_its_member,
     "TYPE COLOR : (RED, GREEN, BLUE) := RED; END_TYPE PROGRAM main VAR a : COLOR := RED; b : COLOR := GREEN; c : COLOR := BLUE; END_VAR END_PROGRAM",
-    &[("a", 0), ("b", 1), ("c", 2)],
+    &[("a", member("RED")), ("b", member("GREEN")), ("c", member("BLUE"))],
 );
 
 #[test]
@@ -99,20 +95,18 @@ END_PROGRAM
     assert_eq!(var.iec_type_tag, iec_type_tag::DINT);
 }
 
-// BLUE = 2, HIGH = 2.
-e2e_i32!(
+e2e!(
     end_to_end_when_two_enum_types_with_variables_then_each_initialized_correctly,
     "TYPE COLOR : (RED, GREEN, BLUE) := RED; END_TYPE TYPE LEVEL : (LOW, MEDIUM, HIGH) := LOW; END_TYPE PROGRAM main VAR c : COLOR := BLUE; l : LEVEL := HIGH; END_VAR END_PROGRAM",
-    &[("c", 2), ("l", 2)],
+    &[("c", member("BLUE")), ("l", member("HIGH"))],
 );
 
 // --- PR 3: Enum value expressions + CASE selectors ---
 
-// BLUE = ordinal 2.
-e2e_i32!(
-    end_to_end_when_enum_assignment_in_body_then_stores_ordinal,
+e2e!(
+    end_to_end_when_enum_assignment_in_body_then_holds_member,
     "TYPE COLOR : (RED, GREEN, BLUE) := RED; END_TYPE PROGRAM main VAR c : COLOR; END_VAR c := BLUE; END_PROGRAM",
-    &[("c", 2)],
+    &[("c", member("BLUE"))],
 );
 
 e2e_i32!(

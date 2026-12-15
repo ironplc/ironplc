@@ -1,0 +1,123 @@
+# Design: TwinCAT Project Discovery
+
+status: implemented
+date: 2026-12-10
+
+## Overview
+
+A TwinCAT project is a chain of manifests, each naming the next by a relative,
+Windows-style path:
+
+- a `.sln` names its `.tsproj` files;
+- a `.tsproj` names its `.plcproj` files through `PrjFilePath`, or names an
+  `.xti` file that does (a PLC project saved as an *independent project file*);
+- a `.plcproj` names its source files through `<Compile Include>`.
+
+This document covers how IronPLC resolves those declared paths to files on disk,
+and that a TwinCAT file is read only through a `.plcproj` that names it.
+It does not cover which manifest a directory names, or the library references a
+`.plcproj` declares (see [Compatibility Libraries](compatibility-libraries.md)).
+
+> **Requirement markers.** This document carries `REQ-TPD-*` requirement markers
+> (area `TPD` = TwinCAT project discovery). The `sources` crate owns most of
+> them and the CLI crate, which holds the language server, owns
+> `REQ-TPD-cli-*`. Each lists this document in its `build.rs` and carries the
+> matching `#[spec_test]` conformance tests.
+
+## Problem
+
+TwinCAT runs only on Windows, where the filesystem ignores case. A manifest
+whose declared path differs from the file on disk only by case works there, and
+nothing in TwinCAT reports it. The same project fails on a case-sensitive
+filesystem, the default on Linux:
+
+```text
+AstroBROT.plcproj:  <Compile Include="POUs\FUNCTION_BLOCKS\FB_EQ2HOR.TcPOU">
+on disk:            POUs/FUNCTION_BLOCKS/FB_Eq2Hor.TcPOU
+```
+
+Strictly, the manifest is wrong and the fix belongs upstream. But every TwinCAT
+project can drift this way without its authors ever seeing it, so refusing such
+projects means refusing projects that work for every TwinCAT user.
+
+## Design
+
+A declared path is resolved the way the filesystem TwinCAT runs on resolves it:
+ignoring case. The rule applies to TwinCAT manifests only, because it is a
+property of where those manifests are written. It does not depend on `--dialect`,
+which selects language behaviour, not a project format. Source files that are not
+named by a manifest are unaffected.
+
+- **REQ-TPD-sources-001** A path declared in a TwinCAT manifest is first resolved
+  exactly as written, after normalizing `\` separators to `/`. When that path
+  exists, it is used.
+- **REQ-TPD-sources-002** When the exact path does not exist, each component of
+  the declared path, directories included, is matched against the directory
+  entries on disk ignoring case. A component that exists exactly as written is
+  used as written; otherwise the single entry that matches ignoring case is
+  used, under its on-disk name.
+- **REQ-TPD-sources-003** When a component matches more than one entry ignoring
+  case and none exactly, the declared path is ambiguous and is reported as an
+  error naming the candidates: P6004 for a `<Compile Include>`, P6012 for a
+  `.sln` or `.tsproj` reference. Two such entries cannot exist side by side on
+  Windows, so TwinCAT itself never sees this layout and IronPLC does not guess.
+- **REQ-TPD-sources-004** The same resolution applies to every declared path in
+  the chain: a `.sln`'s `.tsproj` references, a `.tsproj`'s `PrjFilePath`
+  references, and a `.plcproj`'s `<Compile Include>` references.
+- **REQ-TPD-sources-007** A `<Project File="Name.xti"/>` element directly under
+  a `.tsproj`'s `<Plc>` element names a PLC project saved as an independent
+  project file. The `.xti` is resolved in the `_Config/PLC/` folder beside the
+  `.tsproj`, and the `.plcproj` its `PrjFilePath` names is resolved against the
+  `.xti`'s own folder, by the same resolution as every other declared path. An
+  `.xti` that cannot be read is reported as P6012.
+- **REQ-TPD-sources-008** A `..` component in a declared path is resolved
+  against the component before it, from the text of the path, as Windows
+  resolves it, rather than by following the filesystem. The path IronPLC reads
+  and reports holds no `..` that an earlier component absorbs, so a file an
+  `.xti` names through `..\..\` is reported at the path it has beside the
+  `.tsproj`.
+
+A declared path that matches nothing, exactly or ignoring case, is reported as
+before (P6004 for a `<Compile Include>`, P6012 for a `.sln`, `.tsproj` or
+`.xti` reference).
+
+No warning is reported for a path resolved ignoring case: the compiler does not
+produce warnings ([ADR-0039](../adrs/0039-compiler-does-not-produce-warnings.md)),
+and a path TwinCAT resolves is not a problem in the project.
+
+Case is compared by Unicode lowercase. NTFS uses its own upper-case table, which
+differs from Unicode lowercase only for rare characters. Every case mismatch seen
+in real projects so far is ASCII.
+
+## Reading TwinCAT Files Only Through a Project
+
+TwinCAT builds a file only because a `.plcproj` names it, so IronPLC reads a
+TwinCAT file (`.TcPOU`, `.TcGVL`, `.TcDUT` or `.TcIO`) only that way
+([ADR-0071](../adrs/0071-twincat-files-are-read-through-their-project.md)).
+The project files themselves (`.sln`, `.tsproj`, `.plcproj`) are manifests, not
+TwinCAT files in this sense.
+
+- **REQ-TPD-sources-005** A path that names no project and is a directory is
+  enumerated for source files, and the TwinCAT files under it are not among
+  them.
+- **REQ-TPD-sources-006** A path that names a TwinCAT file directly is not read.
+  It is reported as P6013, labelled at the file.
+- **REQ-TPD-cli-001** The language server does not read a TwinCAT file that the
+  project it opened does not list, when the editor opens or changes it, and
+  reports no diagnostics for it.
+
+The playground and the MCP server take source text with no project, so they
+read TwinCAT text as before.
+
+## Alternatives Considered
+
+- **Keep exact matching and report the mismatch as an error.** This was the
+  earlier position: the manifest is wrong, and the fix is upstream. It rejects
+  projects that work for every TwinCAT user, and the mismatch recurs in any
+  project authored on Windows. Rejected in favour of matching the filesystem
+  TwinCAT runs on.
+- **Exact matching with an error that names the case-differing file.** Makes the
+  error actionable, but still rejects a working project. Rejected for the same
+  reason.
+- **Pick one candidate when the match is ambiguous.** Accepts a layout no
+  TwinCAT installation can hold, and the choice would be arbitrary. Rejected.

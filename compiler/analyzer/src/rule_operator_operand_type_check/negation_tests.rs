@@ -1,12 +1,14 @@
 //! Tests for negation, `-x`: a `BOOL`, a time of day, a date or a date and
 //! time has no negative, in any dialect (P4049); a number, a duration and a
-//! bit string do.
+//! bit string do. Unary plus, `+x` (`--allow-unary-plus`), takes the same
+//! operands.
 
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_problems::Problem;
 use rstest::rstest;
 
 use crate::test_helpers::rule_codes;
+use spec_test_macro::spec_test;
 
 /// Edition 3, which has the long time and date types.
 fn ed3() -> CompilerOptions {
@@ -129,3 +131,40 @@ END_PROGRAM",
     Problem::OperatorOperandTypeMismatch,
     "TOD#08:00:00"
 );
+
+/// Edition 3 with `--allow-unary-plus`.
+fn ed3_unary_plus() -> CompilerOptions {
+    CompilerOptions {
+        allow_unary_plus: true,
+        ..ed3()
+    }
+}
+
+/// A program with a variable `x` of `declared_type` that it writes with a
+/// unary plus.
+fn unary_plus_of(declared_type: &str) -> String {
+    negating(declared_type).replace("x := -x;", "x := +x;")
+}
+
+#[spec_test(REQ_ETR_analyzer_018)]
+#[rstest]
+#[case::bool("BOOL")]
+#[case::tod("TOD")]
+#[case::date("DATE")]
+#[case::dt("DT")]
+fn apply_when_unary_plus_of_non_number_then_p4049(#[case] declared_type: &str) {
+    assert_eq!(
+        codes_for(&unary_plus_of(declared_type), &ed3_unary_plus()),
+        p4049()
+    );
+}
+
+#[spec_test(REQ_ETR_analyzer_018)]
+#[rstest]
+#[case::dint("DINT")]
+#[case::lreal("LREAL")]
+#[case::time("TIME")]
+#[case::word("WORD")]
+fn apply_when_unary_plus_of_number_duration_or_bit_string_then_ok(#[case] declared_type: &str) {
+    assert!(codes_for(&unary_plus_of(declared_type), &ed3_unary_plus()).is_empty());
+}

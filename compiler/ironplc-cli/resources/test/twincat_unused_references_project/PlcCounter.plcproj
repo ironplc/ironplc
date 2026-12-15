@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <FileVersion>1.0.0.0</FileVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <Name>PlcCounter</Name>
+    <ProgramVersion>3.1.4024.0</ProgramVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="POUs\MAIN.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <PlaceholderReference Include="NotBundledOne">
+      <DefaultResolution>NotBundledOne, * (Example Vendor)</DefaultResolution>
+      <Namespace>NotBundledOne</Namespace>
+    </PlaceholderReference>
+    <PlaceholderReference Include="NotBundledTwo">
+      <DefaultResolution>NotBundledTwo, * (Example Vendor)</DefaultResolution>
+      <Namespace>NotBundledTwo</Namespace>
+    </PlaceholderReference>
+  </ItemGroup>
+</Project>

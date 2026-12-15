@@ -18,10 +18,10 @@ use serde::{de::DeserializeOwned, Serialize};
 use std::collections::HashSet;
 use std::str::FromStr;
 
+use crate::lsp_libraries;
 use crate::lsp_project::{LspProject, UriKey};
 use crate::semantic_tokens::TOKEN_TYPE_LEGEND;
 use ironplc_project::disassemble;
-use ironplc_project::FileBackedProject;
 
 /// Start the LSP server.
 ///
@@ -137,7 +137,10 @@ fn start_with_connection(
         None => {
             let compiler_options = extract_compiler_options(&initialize_params);
             LspProject::with_options(
-                Box::new(FileBackedProject::with_options(compiler_options)),
+                Box::new(lsp_libraries::file_backed_project(
+                    &initialize_params,
+                    compiler_options,
+                )),
                 compiler_options,
             )
         }

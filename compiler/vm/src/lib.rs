@@ -56,8 +56,8 @@ pub use ironplc_container::Slot;
 pub use profile::InstructionProfile;
 pub use scheduler::{ProgramInstanceState, TaskState};
 pub use vm::{
-    ExecuteOutcome, FaultContext, Phase, RoundOutcome, VariableView, Vm, VmFaulted, VmReady,
-    VmRunning, VmStopped,
+    AdvanceError, AdvanceOutcome, ExecuteOutcome, FaultContext, Phase, RoundOutcome, RunTaskError,
+    TaskInfo, TaskStatus, VariableView, Vm, VmFaulted, VmReady, VmRunning, VmStopped,
 };
 
 /// Spec-conformance requirements generated from the design documents

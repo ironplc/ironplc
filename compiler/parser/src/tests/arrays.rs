@@ -19,7 +19,10 @@ END_PROGRAM",
     );
     let subranges = cast!(&arr.spec, SpecificationKind::Inline);
     assert!(subranges.ref_to.is_some());
-    assert_eq!(subranges.type_name.to_type_name().to_string(), "BYTE");
+    assert_eq!(
+        subranges.type_name.named_type().unwrap().to_string(),
+        "BYTE"
+    );
     assert_eq!(subranges.ranges.len(), 1);
 }
 
@@ -30,7 +33,7 @@ fn parse_when_array_of_ref_to_type_decl_then_ok() {
     let arr = cast!(dt, DataTypeDeclarationKind::Array);
     let subranges = cast!(&arr.spec, SpecificationKind::Inline);
     assert!(subranges.ref_to.is_some());
-    assert_eq!(subranges.type_name.to_type_name().to_string(), "INT");
+    assert_eq!(subranges.type_name.named_type().unwrap().to_string(), "INT");
 }
 
 #[test]
@@ -66,7 +69,10 @@ END_PROGRAM",
         InitialValueAssignmentKind::Array
     );
     let subranges = cast!(&arr.spec, SpecificationKind::Inline);
-    assert_eq!(subranges.type_name.to_type_name().to_string(), "STRING");
+    assert_eq!(
+        subranges.type_name.named_type().unwrap().to_string(),
+        "STRING"
+    );
     assert_eq!(subranges.ranges.len(), 1);
     let spec = cast!(&subranges.type_name, ArrayElementType::String);
     assert_eq!(
@@ -90,7 +96,10 @@ END_PROGRAM",
         InitialValueAssignmentKind::Array
     );
     let subranges = cast!(&arr.spec, SpecificationKind::Inline);
-    assert_eq!(subranges.type_name.to_type_name().to_string(), "WSTRING");
+    assert_eq!(
+        subranges.type_name.named_type().unwrap().to_string(),
+        "WSTRING"
+    );
     let spec = cast!(&subranges.type_name, ArrayElementType::WString);
     assert_eq!(
         spec.length.as_ref().unwrap().as_integer().unwrap().value,

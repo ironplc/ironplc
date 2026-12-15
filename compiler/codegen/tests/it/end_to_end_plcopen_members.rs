@@ -58,8 +58,7 @@ fn run(xml: &str) -> Snapshot {
 }
 
 /// A function block whose `Add` method has an input, a local and a result,
-/// and whose `Clamp` method is PRIVATE. Nothing calls `Clamp`: a call of a
-/// block's own method by its bare name is not supported yet (P9999).
+/// and whose `Clamp` method is PRIVATE. Nothing calls `Clamp`.
 const COUNTER_BLOCK: &str = r#"
       <pou name="FB_Counter" pouType="functionBlock">
         <interface>

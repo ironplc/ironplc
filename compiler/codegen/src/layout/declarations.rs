@@ -18,7 +18,11 @@
 //!    returns one or not.
 //!
 //! A structure with a structure or array field, and an array of structures,
-//! take a scratch slot after their own.
+//! take a scratch slot after their own. When a reachable block has a
+//! structure or array field with a run of its own (`held_instances.rs`),
+//! the program, each function, each block and each method take one more
+//! scratch slot after their own, which a copy into such a field of an
+//! instance takes the field's data offset in.
 //!
 //! Each slot that holds one value is operated at its type, the one a
 //! `VAR_IN_OUT` or `VAR_OUTPUT` of a function or method refers to for one
@@ -50,13 +54,16 @@ use ironplc_ir::lowered::{Declaration, Program};
 use ironplc_ir::lowered::{Nullability, PouId, Section, TypeId, TypeKind, TypeTable, VarId};
 use ironplc_ir::{Diagnostic, Label};
 
+use super::bodies::FunctionReturn;
 use super::calls::{Blocks, Calling};
 use super::debug_vars::DebugVars;
 use super::descriptors::Descriptors;
 use super::entries;
 use super::names::{ScopeId, Scoped};
-use super::pous::{block_frame, frame, globals, instance_type, named, named_field, Pous};
-use super::region::{string_at, Region};
+use super::pous::{
+    block_frame, copy_slots, frame, globals, instance_type, named, named_field, Pous,
+};
+use super::region::{has_field_run, string_at, Region};
 use super::shape::ArrayShape;
 use super::var_table::Counter;
 use super::{BlockLayout, FunctionLayout, MethodLayout};
@@ -70,6 +77,7 @@ use crate::compile_array::ArrayVarInfo;
 use crate::compile_array_struct::StructArrayVarInfo;
 use crate::compile_reference::StringRefInfo;
 use crate::compile_struct::StructVarInfo;
+use crate::held_instances::{HeldSlot, StringField};
 
 /// What the layout built from the lowered declarations knows of each name:
 /// its slot, the type the slot is operated at, a string's run of the data
@@ -89,7 +97,12 @@ pub(crate) struct Layout {
     pub(super) string_refs: Scoped<StringRefInfo>,
     pub(super) region_refs: Scoped<u16>,
     pub(super) fb_instances: Scoped<FbInstanceInfo>,
+    pub(super) held_slots: Scoped<HeldSlot>,
+    pub(super) string_fields: Scoped<StringField>,
     pub(super) in_out_params: Scoped<()>,
+    /// The slot of each scope that a copy into the structure or array a
+    /// field of an instance holds takes the field's data offset in.
+    pub(super) region_scratch: HashMap<ScopeId, VarIndex>,
     pub(super) data_end: u32,
     pub(super) descriptors: Vec<ArrayDescriptor>,
     /// What a call of each user function needs, by its lowered POU.
@@ -112,7 +125,7 @@ pub(crate) struct Layout {
     /// How many slots the variable table holds.
     pub(super) slot_end: VarIndex,
     /// Whether every slot fits the variable table.
-    counter: Counter,
+    pub(super) counter: Counter,
     /// How many slots the globals and the program count so far.
     counted: usize,
 }
@@ -133,19 +146,19 @@ pub(crate) struct Bodies {
 /// Where a variable the layout gives storage to is: its slot, where its run
 /// of the data region starts, if it has one, and its scratch slot, if it
 /// takes one.
-struct Placed {
-    index: VarIndex,
-    start: Option<u32>,
-    scratch: Option<VarIndex>,
+pub(super) struct Placed {
+    pub(super) index: VarIndex,
+    pub(super) start: Option<u32>,
+    pub(super) scratch: Option<VarIndex>,
 }
 
 /// What the declarations reserve as the walk visits them: the runs of the
 /// data region, and the array descriptors; and the function blocks an
 /// instance can be of.
-struct Storage<'a> {
-    region: Region<'a>,
-    descriptors: Descriptors<'a>,
-    blocks: Blocks<'a>,
+pub(super) struct Storage<'a> {
+    pub(super) region: Region<'a>,
+    pub(super) descriptors: Descriptors<'a>,
+    pub(super) blocks: Blocks<'a>,
 }
 
 impl Layout {
@@ -195,6 +208,16 @@ impl Layout {
             ..Self::default()
         };
 
+        // Whether a copy can go into the structure or array a field of an
+        // instance holds, which every scope then takes a scratch slot for.
+        let mut region_fields = false;
+        for block in &pous.blocks {
+            let fields = copy_slots(lowering, *block)?;
+            region_fields |= fields
+                .iter()
+                .any(|(_, field)| has_field_run(types, field.ty));
+        }
+
         let program_declarations = lowering.declarations(pous.program)?;
         for (var, system) in globals(lowering) {
             if system {
@@ -229,6 +252,10 @@ impl Layout {
                 }
                 Declaration::External(_) => {}
             }
+        }
+        if region_fields {
+            let scratch = layout.count();
+            layout.region_scratch.insert(layout.program, scratch);
         }
 
         // Saturated: a count past the table has marked it full.
@@ -267,38 +294,54 @@ impl Layout {
                 layout.insert(scope, name.stored, next, held_type(lowering, var));
                 next = layout.counter.after(next);
             }
-            let result = frame.result?;
-            let name = named(lowering, result)?;
-            let result_index = next;
-            layout.debug.result(
-                types,
-                next,
-                function_id,
-                &name.name,
-                held(lowering, result)?,
-            );
-            layout.insert(scope, name.stored, next, held_type(lowering, result));
-            next = layout.counter.after(next);
-            let ty = held(lowering, result)?;
-            let return_string = layout.insert_string(&mut storage, scope, name.stored, ty)?;
+            // A function declared without a return type has no result, and
+            // so no slot for one (REQ-LOW-codegen-226).
+            let mut return_slot = None;
+            let mut return_string = None;
             let mut return_struct_desc_index = None;
-            if matches!(types.kind(ty), Some(TypeKind::Structure { .. })) {
-                let data_offset = storage.region.structure(ty)?;
-                let slots = storage.descriptors.structure(ty)?;
-                return_struct_desc_index = Some(slots.desc_index);
-                // A structure result takes its scratch slot after it, as a
-                // global's or the program's variable does, and the
-                // function's run counts it. The result is a result
-                // parameter, which refers to the caller's structure.
-                let scratch_index = needs_scratch(types, ty).then_some(next);
-                if scratch_index.is_some() {
-                    layout.counter.slot(usize::from(next.raw()));
-                    next = layout.counter.after(next);
+            if let Some(result) = frame.result {
+                let name = named(lowering, result)?;
+                let result_index = next;
+                layout.debug.result(
+                    types,
+                    next,
+                    function_id,
+                    &name.name,
+                    held(lowering, result)?,
+                );
+                layout.insert(scope, name.stored, next, held_type(lowering, result));
+                next = layout.counter.after(next);
+                let ty = held(lowering, result)?;
+                return_string = layout.insert_string(&mut storage, scope, name.stored, ty)?;
+                if matches!(types.kind(ty), Some(TypeKind::Structure { .. })) {
+                    let data_offset = storage.region.structure(ty)?;
+                    let slots = storage.descriptors.structure(ty)?;
+                    return_struct_desc_index = Some(slots.desc_index);
+                    // A structure result takes its scratch slot after it, as
+                    // a global's or the program's variable does, and the
+                    // function's run counts it. The result is a result
+                    // parameter, which refers to the caller's structure.
+                    let scratch_index = needs_scratch(types, ty).then_some(next);
+                    if scratch_index.is_some() {
+                        layout.counter.slot(usize::from(next.raw()));
+                        next = layout.counter.after(next);
+                    }
+                    let entry = entries::structure(
+                        ty,
+                        result_index,
+                        Some(data_offset),
+                        scratch_index,
+                        slots,
+                    );
+                    layout.struct_vars.insert(scope, name.stored, entry);
                 }
-                let entry = entries::structure(ty, result_index, data_offset, scratch_index, slots);
-                layout.struct_vars.insert(scope, name.stored, entry);
+                return_slot = Some(FunctionReturn {
+                    var_index: result_index,
+                    op_type: loaded_at(held_type(lowering, result)),
+                });
             }
             next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
+            next = layout.insert_region_scratch(scope, region_fields, next);
             let info = UserFunctionInfo {
                 function_id,
                 var_offset,
@@ -310,6 +353,7 @@ impl Layout {
                     char_width: string.char_width,
                 }),
                 return_struct_desc_index,
+                has_return_value: return_slot.is_some(),
                 outputs: calling.outputs,
                 string_outputs: calling.string_outputs,
             };
@@ -318,8 +362,7 @@ impl Layout {
                 scope,
                 num_locals: next.raw() - var_offset.raw(),
                 num_params: info.num_params,
-                return_var_index: result_index,
-                return_op_type: loaded_at(held_type(lowering, result)),
+                result: return_slot,
                 return_string_info: info.return_string_info.clone(),
             });
             layout.user_functions.insert(function, info);
@@ -328,19 +371,38 @@ impl Layout {
             let field_var_off = next;
             let scope = ScopeId::Pou(block);
             let mut own = Vec::new();
+            let mut fields = Vec::new();
             for (name, ty, section) in block_frame(lowering, block)? {
-                if section == Some(Section::Temporary) && keeps_own(types, Section::Temporary, ty) {
-                    own.push((name.stored, ty, next));
+                if section == Some(Section::Temporary) {
+                    if keeps_own(types, Section::Temporary, ty) {
+                        own.push((name.stored, ty, next));
+                    }
+                } else if has_field_run(types, ty) {
+                    fields.push((name.stored, ty, next));
                 }
                 layout
                     .debug
                     .local(types, next, function_id, section, &name.name, ty);
-                layout.insert_string(&mut storage, scope, name.stored, ty)?;
+                // A string field has a run in each instance instead, which
+                // its copy slot holds the offset of.
+                if section == Some(Section::Temporary) || !has_field_run(types, ty) {
+                    layout.insert_string(&mut storage, scope, name.stored, ty)?;
+                }
                 layout.insert_reference(&mut storage, scope, name.stored, ty, next)?;
                 layout.insert(scope, name.stored, next, slot_type(types, ty));
+                // A field that holds an instance is reached through its copy
+                // slot; an instance in `VAR_TEMP` has no storage yet.
+                if section != Some(Section::Temporary) {
+                    if let Some(held) = storage.blocks.held_slot(ty, next)? {
+                        layout.held_slots.insert(scope, name.stored, held);
+                    }
+                }
                 next = layout.counter.after(next);
             }
             next = layout.insert_frame_storage(&mut storage, scope, own, next)?;
+            let (region_fields_of_block, after) =
+                layout.insert_field_storage(&mut storage, scope, fields, field_var_off, next)?;
+            next = layout.insert_region_scratch(scope, region_fields, after);
             let mut body = BlockLayout {
                 function_id,
                 scope,
@@ -382,6 +444,7 @@ impl Layout {
                 }
                 current = layout.counter.after(current);
                 current = layout.insert_frame_storage(&mut storage, scope, own, current)?;
+                current = layout.insert_region_scratch(scope, region_fields, current);
                 // The next method's slots follow this method's own.
                 next = current;
                 let info = UserMethodInfo {
@@ -403,13 +466,38 @@ impl Layout {
                     return_var_index,
                     return_op_type,
                     has_return_value,
+                    copy: None,
                 });
                 methods.insert(method, info);
             }
+            // The copies of the methods the block inherits that its bodies
+            // call on the instance they run on (REQ-LOW-codegen-222).
+            for (copy_id, method) in pous.copies(block) {
+                let copy =
+                    layout.copy(&mut storage.region, lowering, block, copy_id, method, next)?;
+                if let Some((copy, info, after)) = copy {
+                    body.methods.push(copy);
+                    methods.insert(method, info);
+                    next = after;
+                }
+            }
+            // The body's frame, and each method's and copy's, spans the
+            // block's copy slots and every method's and copy's slots, so a
+            // body reads the outputs of a method it calls on the instance it
+            // runs on (REQ-LOW-codegen-222).
+            let span = next.raw() - field_var_off.raw();
+            body.num_locals = span;
+            for method in &mut body.methods {
+                method.num_locals = span;
+            }
             layout.blocks.push(body);
-            let info = storage
-                .blocks
-                .block_type(block, function_id, field_var_off, methods)?;
+            let info = storage.blocks.block_type(
+                block,
+                function_id,
+                field_var_off,
+                methods,
+                region_fields_of_block,
+            )?;
             layout.user_fb_types.insert(block, info);
         }
         layout.slot_end = next;
@@ -447,7 +535,10 @@ impl Layout {
         ctx.string_refs = self.string_refs;
         ctx.region_refs = self.region_refs;
         ctx.fb_instances = self.fb_instances;
+        ctx.held_slots = self.held_slots;
+        ctx.string_fields = self.string_fields;
         ctx.in_out_params = self.in_out_params;
+        ctx.region_scratch = self.region_scratch;
         ctx.scope = self.program;
         ctx.user_functions = self.user_functions;
         ctx.user_fb_types = self.user_fb_types;
@@ -465,7 +556,8 @@ impl Layout {
 
     /// What the temporary buffers are sized for: the largest capacity of a
     /// string the layout holds, and whether a string of a global or the
-    /// program, or an array of strings, is wide. A wide string of a function,
+    /// program, an array of strings or a string field of a function block,
+    /// which is loaded as an element of one, is wide. A wide string of a function,
     /// a function block or a method does not size them (`compile_fn.rs`).
     /// Its structures' fields are those of their types in `types`.
     pub(super) fn temporary_buffers(&self, types: &TypeTable) -> (u16, bool) {
@@ -480,6 +572,11 @@ impl Layout {
                 .iter()
                 .map(|(_, string)| string.max_length)
                 .chain(arrays.iter().map(|(_, array)| array.string_max_len))
+                .chain(
+                    self.string_fields
+                        .entries()
+                        .map(|(_, field)| field.max_length),
+                )
                 .chain(self.struct_vars.entries().flat_map(|(_, entry)| {
                     entries::struct_capacities(types, entry, &self.descriptors)
                 }))
@@ -494,7 +591,11 @@ impl Layout {
             .any(|(_, string)| string.char_width.is_wide())
             || arrays
                 .iter()
-                .any(|(_, array)| array.string_char_width.is_wide());
+                .any(|(_, array)| array.string_char_width.is_wide())
+            || self
+                .string_fields
+                .entries()
+                .any(|(_, field)| field.char_width.is_wide());
         (capacity, wide)
     }
 
@@ -613,7 +714,7 @@ impl Layout {
     /// structure or an array of structures, as an array, with its scratch
     /// slot when it is an array of arrays, and through the strings or the
     /// whole of what it refers to, of those it is.
-    fn insert_storage(
+    pub(super) fn insert_storage(
         &mut self,
         storage: &mut Storage,
         scope: ScopeId,
@@ -629,7 +730,7 @@ impl Layout {
         let types = storage.region.lowering().types();
         let reached = storage.descriptors.variable(ty, index, start)?;
         if let Some(slots) = reached.slots {
-            let data_offset = start?;
+            let data_offset = start;
             if matches!(types.kind(ty)?, TypeKind::Structure { .. }) {
                 let entry = entries::structure(ty, index, data_offset, scratch_index, slots);
                 self.struct_vars.insert(scope, stored, entry);
@@ -737,21 +838,21 @@ impl Layout {
 /// The type a result held at `held` is loaded at: a string or a structure
 /// result lives in the data region, and its slot holds a data offset at the
 /// default type.
-fn loaded_at(held: Option<VarTypeInfo>) -> OpType {
+pub(super) fn loaded_at(held: Option<VarTypeInfo>) -> OpType {
     held.map(|info| (info.op_width, info.signedness))
         .unwrap_or(DEFAULT_OP_TYPE)
 }
 
 /// The type the slot of the variable `var` of a function or method is
 /// operated at: that of what it [holds](held).
-fn held_type(lowering: &Program, var: VarId) -> Option<VarTypeInfo> {
+pub(super) fn held_type(lowering: &Program, var: VarId) -> Option<VarTypeInfo> {
     slot_type(lowering.types(), held(lowering, var)?)
 }
 
 /// The type of what the variable `var` of a function or method holds: for
 /// a `VAR_IN_OUT`, a `VAR_OUTPUT` or a result parameter, which lowering
 /// makes a reference to the caller's place, the type of what it refers to.
-fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
+pub(super) fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
     let types = lowering.types();
     let ty = lowering.variables().get(var)?.ty();
     Some(match types.reference(ty) {
@@ -801,7 +902,7 @@ fn keeps_own(types: &TypeTable, section: Section, ty: TypeId) -> bool {
 /// with a field that is a structure or an array, an array of structures, or
 /// an array of arrays, which a string access, or a copy into a field, an
 /// element or an inner array, reaches through the scratch slot.
-fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
+pub(super) fn needs_scratch(types: &TypeTable, ty: TypeId) -> bool {
     match types.kind(ty) {
         Some(TypeKind::Array { element, .. })
             if matches!(types.kind(*element), Some(TypeKind::Array { .. })) =>

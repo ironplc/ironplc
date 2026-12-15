@@ -10,9 +10,10 @@
 //!
 //! [`apply`] is the single place that defines *which keyword demotes under
 //! which flag*: each `match` arm pairs a set of keyword `TokenType`s with the
-//! gate that keeps them as keywords. `TIME` is the one context-sensitive
-//! case (it depends on neighbouring tokens and has inverted polarity), so it
-//! lives in the separate [`apply_time`] helper called at the end.
+//! gate that keeps them as keywords. Two cases depend on the neighbouring
+//! tokens, so they live in helpers called at the end: `TIME`, which has
+//! inverted polarity ([`apply_time`]), and `EN` and `ENO`, which demote
+//! wherever they name an enable input or output ([`apply_enable`]).
 
 use crate::{
     options::CompilerOptions,
@@ -44,8 +45,12 @@ use crate::{
 /// * **`CONTINUE`** — demoted unless `allow_continue` (standardized in
 ///   IEC 61131-3:2013).
 /// * **`VAR_INST`** — demoted unless `allow_var_inst`.
+/// * **`UNION`, `END_UNION`** — demoted unless `allow_union`.
+/// * **`BIT`** — demoted unless `allow_bit_type` (CODESYS/TwinCAT one-bit
+///   Boolean type).
 ///
-/// The context-sensitive `TIME` keyword is handled by [`apply_time`].
+/// The context-sensitive `TIME` keyword is handled by [`apply_time`], and
+/// `EN` and `ENO` by [`apply_enable`].
 pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
     // Precompute each gate once. Demotion happens when the gate is `true`.
     let demote_time_types = !options.allow_long_time_types;
@@ -57,6 +62,8 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
     let demote_persistent = !options.allow_persistent_var;
     let demote_continue = !options.allow_continue;
     let demote_var_inst = !options.allow_var_inst;
+    let demote_union = !options.allow_union;
+    let demote_bit = !options.allow_bit_type;
 
     for tok in tokens.iter_mut() {
         let demote = match tok.token_type {
@@ -83,6 +90,8 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
             TokenType::Persistent => demote_persistent,
             TokenType::Continue => demote_continue,
             TokenType::VarInst => demote_var_inst,
+            TokenType::Union | TokenType::EndUnion => demote_union,
+            TokenType::Bit => demote_bit,
             _ => false,
         };
         if demote {
@@ -91,6 +100,7 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
     }
 
     apply_time(tokens, options);
+    apply_enable(tokens, options);
 }
 
 /// Returns true if the non-whitespace token immediately before `index` has the
@@ -157,14 +167,129 @@ fn apply_time(tokens: &mut [Token], options: &CompilerOptions) {
     }
 }
 
+/// Whether a function, function block or method declared `EN` and `ENO`.
+#[derive(Default)]
+struct EnableScope {
+    declares_en: bool,
+    declares_eno: bool,
+}
+
+/// The kind of variable section the scan is in, as far as `EN` and `ENO` care.
+#[derive(Clone, Copy, PartialEq)]
+enum Section {
+    None,
+    Input,
+    Output,
+    Other,
+}
+
+/// Demote `EN` and `ENO` to identifiers where they name the enable input and
+/// output.
+///
+/// IEC 61131-3 lists `EN` and `ENO` as keywords (2003, annex C) and uses them
+/// as the names of the execution control input and output that a function or
+/// function block may declare (2.5.1.2, 2.5.2.1a). No grammar rule accepts the
+/// keyword tokens, so this pass makes them identifiers in those uses:
+///
+/// * the declaration of `EN` in a `VAR_INPUT` and of `ENO` in a `VAR_OUTPUT`
+///   of a function, function block or method;
+/// * every later use in the POU that declared them, including its methods;
+/// * a call's formal arguments `EN := ...` and `ENO => ...`;
+/// * an access through an instance, `inst.EN` and `inst.ENO`.
+///
+/// Anywhere else they stay keywords, so the parser rejects them, unless
+/// `allow_keywords_as_names` is on: then they are names everywhere.
+fn apply_enable(tokens: &mut [Token], options: &CompilerOptions) {
+    if options.allow_keywords_as_names {
+        for tok in tokens.iter_mut() {
+            if matches!(tok.token_type, TokenType::En | TokenType::Eno) {
+                tok.token_type = TokenType::Identifier;
+            }
+        }
+        return;
+    }
+
+    let mut scopes: Vec<EnableScope> = Vec::new();
+    let mut section = Section::None;
+    for i in 0..tokens.len() {
+        let is_name = match tokens[i].token_type {
+            TokenType::Function | TokenType::FunctionBlock | TokenType::Method => {
+                scopes.push(EnableScope::default());
+                false
+            }
+            TokenType::EndFunction | TokenType::EndFunctionBlock | TokenType::EndMethod => {
+                scopes.pop();
+                false
+            }
+            TokenType::VarInput => {
+                section = Section::Input;
+                false
+            }
+            TokenType::VarOutput => {
+                section = Section::Output;
+                false
+            }
+            TokenType::Var
+            | TokenType::VarInOut
+            | TokenType::VarTemp
+            | TokenType::VarInst
+            | TokenType::VarExternal
+            | TokenType::VarAccess
+            | TokenType::VarConfig
+            | TokenType::VarGlobal => {
+                section = Section::Other;
+                false
+            }
+            TokenType::EndVar => {
+                section = Section::None;
+                false
+            }
+            TokenType::En => {
+                if section == Section::Input && declares(tokens, i) {
+                    if let Some(scope) = scopes.last_mut() {
+                        scope.declares_en = true;
+                    }
+                }
+                scopes.iter().any(|s| s.declares_en)
+                    || (followed_by(tokens, i, TokenType::Assignment)
+                        && (preceded_by(tokens, i, TokenType::LeftParen)
+                            || preceded_by(tokens, i, TokenType::Comma)))
+                    || preceded_by(tokens, i, TokenType::Period)
+            }
+            TokenType::Eno => {
+                if section == Section::Output && declares(tokens, i) {
+                    if let Some(scope) = scopes.last_mut() {
+                        scope.declares_eno = true;
+                    }
+                }
+                scopes.iter().any(|s| s.declares_eno)
+                    || followed_by(tokens, i, TokenType::RightArrow)
+                    || preceded_by(tokens, i, TokenType::Period)
+            }
+            _ => false,
+        };
+        if is_name {
+            tokens[i].token_type = TokenType::Identifier;
+        }
+    }
+}
+
+/// Whether the token at `index`, inside a variable section, is a name being
+/// declared: one that a `:` or the `,` of a name list follows.
+fn declares(tokens: &[Token], index: usize) -> bool {
+    followed_by(tokens, index, TokenType::Colon) || followed_by(tokens, index, TokenType::Comma)
+}
+
 #[cfg(test)]
 mod tests {
-    use dsl::core::SourceSpan;
+    use dsl::core::{FileId, SourceSpan};
+    use rstest::rstest;
 
     use super::apply;
     use crate::{
         options::CompilerOptions,
         token::{Token, TokenType},
+        tokenize_program,
     };
 
     fn make_token(token_type: TokenType, text: &str) -> Token {
@@ -232,6 +357,34 @@ mod tests {
             allow_time_as_function_name: true,
             ..CompilerOptions::default()
         }
+    }
+
+    fn opts_keywords_as_names() -> CompilerOptions {
+        CompilerOptions {
+            allow_keywords_as_names: true,
+            ..CompilerOptions::default()
+        }
+    }
+
+    // --- BIT: demoted unless allow_bit_type ---
+
+    #[test]
+    fn apply_when_bit_and_not_allow_bit_type_then_demoted_to_identifier() {
+        let mut tokens = vec![make_token(TokenType::Bit, "BIT")];
+        apply(&mut tokens, &opts_default());
+        assert_eq!(tokens[0].token_type, TokenType::Identifier);
+        assert_eq!(tokens[0].text, "BIT");
+    }
+
+    #[test]
+    fn apply_when_bit_and_allow_bit_type_then_stays_keyword() {
+        let mut tokens = vec![make_token(TokenType::Bit, "BIT")];
+        let options = CompilerOptions {
+            allow_bit_type: true,
+            ..CompilerOptions::default()
+        };
+        apply(&mut tokens, &options);
+        assert_eq!(tokens[0].token_type, TokenType::Bit);
     }
 
     // --- Long-time-type keywords: demoted when edition3 is off ---
@@ -656,5 +809,94 @@ mod tests {
         ];
         apply(&mut tokens, &opts_default());
         assert_eq!(tokens[2].token_type, TokenType::Time);
+    }
+
+    // --- EN and ENO: names where the standard uses them ---
+
+    /// Whether each `EN` and `ENO` in `source`, in order, is a name once the
+    /// whole lexing pipeline has run.
+    fn enable_names(source: &str, options: &CompilerOptions) -> Vec<bool> {
+        let (tokens, _) = tokenize_program(source, &FileId::default(), options, 0, 0);
+        tokens
+            .iter()
+            .filter(|t| t.text.eq_ignore_ascii_case("EN") || t.text.eq_ignore_ascii_case("ENO"))
+            .map(|t| t.token_type == TokenType::Identifier)
+            .collect()
+    }
+
+    #[rstest]
+    #[case::function_block_declares_and_uses(
+        "FUNCTION_BLOCK F VAR_INPUT EN : BOOL; END_VAR VAR_OUTPUT ENO : BOOL; END_VAR
+         IF EN THEN ENO := FALSE; END_IF END_FUNCTION_BLOCK",
+        opts_default(),
+        vec![true, true, true, true]
+    )]
+    #[case::function_declares_and_uses(
+        "FUNCTION F : INT VAR_INPUT en : BOOL := TRUE; END_VAR VAR_OUTPUT eno : BOOL; END_VAR
+         F := 1; eno := en; END_FUNCTION",
+        opts_default(),
+        vec![true, true, true, true]
+    )]
+    #[case::method_declares_and_reads_block_input(
+        "FUNCTION_BLOCK F VAR_INPUT EN : BOOL; END_VAR
+         METHOD M VAR_OUTPUT ENO : BOOL; END_VAR ENO := EN; END_METHOD END_FUNCTION_BLOCK",
+        opts_fb_inheritance(),
+        vec![true, true, true, true]
+    )]
+    #[case::call_arguments(
+        "PROGRAM P c(EN := a, x := 1, ENO => b); c(x := 1, EN := a, NOT ENO => b); END_PROGRAM",
+        opts_default(),
+        vec![true, true, true, true]
+    )]
+    #[case::instance_access(
+        "PROGRAM P b := c.ENO; c.EN := TRUE; END_PROGRAM",
+        opts_default(),
+        vec![true, true]
+    )]
+    #[case::program_declares(
+        "PROGRAM P VAR_INPUT EN : BOOL; END_VAR VAR_OUTPUT ENO : BOOL; END_VAR
+         ENO := EN; END_PROGRAM",
+        opts_default(),
+        vec![false, false, false, false]
+    )]
+    #[case::function_block_local(
+        "FUNCTION_BLOCK F VAR EN : BOOL; END_VAR EN := TRUE; END_FUNCTION_BLOCK",
+        opts_default(),
+        vec![false, false]
+    )]
+    #[case::declared_in_other_direction(
+        "FUNCTION_BLOCK F VAR_OUTPUT EN : BOOL; END_VAR VAR_INPUT ENO : BOOL; END_VAR
+         END_FUNCTION_BLOCK",
+        opts_default(),
+        vec![false, false]
+    )]
+    #[case::after_declaring_block_ends(
+        "FUNCTION_BLOCK F VAR_INPUT EN : BOOL; END_VAR END_FUNCTION_BLOCK
+         PROGRAM P EN := TRUE; END_PROGRAM",
+        opts_default(),
+        vec![true, false]
+    )]
+    #[case::structure_member(
+        "TYPE S : STRUCT EN : BOOL; END_STRUCT; END_TYPE",
+        opts_default(),
+        vec![false]
+    )]
+    #[case::program_declares_and_keywords_as_names(
+        "PROGRAM P VAR_INPUT EN : BOOL; END_VAR VAR_OUTPUT ENO : BOOL; END_VAR
+         ENO := EN; END_PROGRAM",
+        opts_keywords_as_names(),
+        vec![true, true, true, true]
+    )]
+    #[case::structure_member_and_keywords_as_names(
+        "TYPE S : STRUCT EN : BOOL; END_STRUCT; END_TYPE",
+        opts_keywords_as_names(),
+        vec![true]
+    )]
+    fn apply_when_enable_keyword_then_name_only_in_standard_use(
+        #[case] source: &str,
+        #[case] options: CompilerOptions,
+        #[case] expected: Vec<bool>,
+    ) {
+        assert_eq!(enable_names(source, &options), expected);
     }
 }

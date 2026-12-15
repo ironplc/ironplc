@@ -17,9 +17,10 @@ Supported Dialects
    Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
    This is the default when no dialect is specified.
 
-   **Enables:** nothing beyond strict IEC 61131-3 (no extensions). Its one
-   flag, ``--allow-extensible-concat``, names a standard feature that the
-   ``codesys`` and ``twincat`` dialects leave off.
+   **Enables:** nothing beyond strict IEC 61131-3 (no extensions). Its two
+   flags, ``--allow-extensible-concat`` and ``--allow-extensible-compare``,
+   name standard features that the ``codesys`` and ``twincat`` dialects
+   leave off.
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
@@ -44,8 +45,9 @@ Supported Dialects
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-continue``, ``--allow-int-counter-names``, and, as in Edition 2,
-   ``--allow-extensible-concat``.
+   ``--allow-continue``, ``--allow-int-counter-names``, ``--allow-atan2``,
+   and, as in Edition 2,
+   ``--allow-extensible-concat`` and ``--allow-extensible-compare``.
 
    **Selects:** the default of every behavior policy
    (``--policy-string-to-num-non-numeric reject``,
@@ -77,8 +79,8 @@ Supported Dialects
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
-   ``--allow-extensible-concat``, ``--allow-var-temp-fb-instances``, and
-   ``--allow-program-methods``.
+   ``--allow-extensible-concat``, ``--allow-extensible-compare``,
+   ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
 
    **Selects:** ``--policy-string-to-num-non-numeric reject``,
    ``--policy-string-to-num-failure zero`` and
@@ -119,9 +121,14 @@ Supported Dialects
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
-   ``--allow-trailing-call-comma``, ``--allow-dotted-enum-value``,
-   ``--allow-qualified-type-names``, ``--allow-var-temp-fb-instances``, and
-   ``--allow-program-methods``.
+   ``--allow-trailing-call-comma``, ``--allow-positional-prefix-call``,
+   ``--allow-dotted-enum-value``,
+   ``--allow-qualified-names``, ``--allow-var-temp-fb-instances``,
+   ``--allow-program-methods``, ``--allow-unary-plus``,
+   ``--allow-function-call-statement``, ``--allow-union``,
+   ``--allow-function-without-return-type``,
+   ``--allow-array-subrange-element``,
+   ``--allow-subrange-return-type``, and ``--allow-bit-type``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero`` and
@@ -172,8 +179,13 @@ Supported Dialects
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
    ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
-   ``--allow-dotted-enum-value``, ``--allow-qualified-type-names``,
-   ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
+   ``--allow-positional-prefix-call``,
+   ``--allow-dotted-enum-value``, ``--allow-qualified-names``,
+   ``--allow-var-temp-fb-instances``, ``--allow-program-methods``,
+   ``--allow-unary-plus``, ``--allow-function-call-statement``,
+   ``--allow-union``, ``--allow-function-without-return-type``,
+   ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
+   and ``--allow-bit-type``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero``,
@@ -291,12 +303,14 @@ dialect, and the selected alternative is compiled into the program, so a
    the block) or ``no-edge`` (as Edition 1 did).
 
 ``--policy-bcd-invalid-digit``
-   What ``BCD_TO_INT`` does with a nibble above 9: ``trap`` (default,
+   What ``BCD_TO_INT`` and a typed decode such as ``WORD_BCD_TO_UINT`` do
+   with a nibble above 9: ``trap`` (default,
    runtime error :doc:`V4008 </reference/runtime/problems/V4008>`),
    ``zero``, or ``digit-value``.
 
 ``--policy-bcd-overflow``
-   What ``INT_TO_BCD`` does with a value that has more digits than its bit
+   What ``INT_TO_BCD`` and a typed encode such as ``UINT_TO_BCD_WORD`` do
+   with a value that has more digits than its bit
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
 

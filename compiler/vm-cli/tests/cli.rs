@@ -738,7 +738,7 @@ fn run_when_cyclic_task_then_sleeps_between_rounds() -> Result<(), Box<dyn std::
 
     // Spawning a cargo binary has non-trivial overhead, so the exact wall-clock
     // depends on the host. We just assert the run took at least a single
-    // interval — proof that `next_due_us`-driven sleep was exercised at least
+    // interval — proof that `next_due`-driven sleep was exercised at least
     // once. A busy-loop would finish in microseconds.
     let interval = std::time::Duration::from_micros(interval_us);
     assert!(

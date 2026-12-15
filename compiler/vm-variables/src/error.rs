@@ -89,8 +89,11 @@ pub enum AccessError {
     /// handle came from records, such as when the handle is used with a VM
     /// that runs another container.
     ContainerMismatch { variable: String },
-    /// The variable holds a value a Rust value cannot hold: a `WSTRING` with
-    /// a surrogate code unit that is not part of a pair.
+    /// The variable holds content no [`Value`](crate::Value) of its type can
+    /// represent: a `WSTRING` with a surrogate code unit that is not part of a
+    /// pair, an `LDATE` or `LDATE_AND_TIME` after 9999-12-31, the last day a
+    /// `time::Date` holds, or an enumeration holding a number none of its
+    /// members holds.
     Unrepresentable { variable: String },
     /// The VM refused the access. The checks this crate makes first leave
     /// only a corrupt data region, or a defect in this crate, to reach it.
@@ -154,7 +157,7 @@ impl fmt::Display for AccessError {
             ),
             AccessError::Unrepresentable { variable } => write!(
                 f,
-                "variable '{variable}' holds a UTF-16 surrogate that is not part of a pair"
+                "variable '{variable}' holds content that no value of its type can represent"
             ),
             AccessError::Vm { variable, trap } => write!(f, "variable '{variable}': {trap}"),
         }

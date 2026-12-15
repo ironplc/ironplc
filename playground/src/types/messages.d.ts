@@ -98,6 +98,11 @@ export interface ResultMessage {
   id: number;
   type: "result";
   json: string;
+  // Milliseconds the worker spent in the WASM call that produced `json`,
+  // measured inside the worker. Unlike a round trip timed on the browser
+  // thread, it excludes message passing and any time the browser thread spent
+  // on other work (rendering, garbage collection) before reading the reply.
+  execMs: number;
 }
 
 export type WorkerResponse = ReadyMessage | ErrorMessage | ResultMessage;

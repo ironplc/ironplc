@@ -359,7 +359,7 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_top_level_var_global,
 
-    "Allow constant references in type parameters (e.g. STRING[MY_CONST])",
+    "Allow constant references in type parameters (e.g. STRING[MY_CONST]) and constant expressions as array bounds",
     "--allow-constant-type-params",
     [Rusty, Codesys, TwinCat],
     allow_constant_type_params,
@@ -444,7 +444,7 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_cross_family_widening,
 
-    "Allow implicit conversion between UDINT and DWORD, in both directions, at equal width",
+    "Allow implicit conversion between a bit string and the unsigned integer of its width (WORD<->UINT), in both directions",
     "--allow-cross-family-conversion",
     [Rusty, Codesys, TwinCat],
     allow_cross_family_conversion,
@@ -519,7 +519,7 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_enum_base_type,
 
-    "Allow the keywords ON, STEP, R_EDGE and F_EDGE as names of variables and enumeration members",
+    "Allow the keywords ON, STEP, R_EDGE, F_EDGE, EN and ENO as names of variables and enumeration members",
     "--allow-keywords-as-names",
     [Rusty, Codesys, TwinCat],
     allow_keywords_as_names,
@@ -548,6 +548,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_trailing_call_comma,
 
+    "Allow a call that passes its first inputs by position and the rest by name, e.g. F(x, P := 2.0)",
+    "--allow-positional-prefix-call",
+    [Codesys, TwinCat],
+    allow_positional_prefix_call,
+
     "Allow Type.value as the spelling of a qualified enumerated value, besides Type#value",
     "--allow-dotted-enum-value",
     [Codesys, TwinCat],
@@ -558,10 +563,15 @@ define_compiler_options! {
     [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
     allow_extensible_concat,
 
-    "Allow a library prefix on a type name (TcUnit.FB_TestSuite)",
-    "--allow-qualified-type-names",
+    "Allow GT, GE, EQ, LE and LT of more than two inputs, as IEC 61131-3 declares them extensible: GT(a, b, c) is a > b AND b > c",
+    "--allow-extensible-compare",
+    [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
+    allow_extensible_compare,
+
+    "Allow a library prefix on a type name (TcUnit.FB_TestSuite) or a function call (Tc2_Math.LTRUNC(x))",
+    "--allow-qualified-names",
     [Codesys, TwinCat],
-    allow_qualified_type_names,
+    allow_qualified_names,
 
     "Allow a function block instance declared in VAR_TEMP, which starts again on every execution of the POU that declares it",
     "--allow-var-temp-fb-instances",
@@ -573,10 +583,50 @@ define_compiler_options! {
     [Iec61131_3Ed3],
     allow_int_counter_names,
 
+    "Allow ATAN2, the two-input arc tangent IEC 61131-3:2013 adds to the numerical functions",
+    "--allow-atan2",
+    [Iec61131_3Ed3],
+    allow_atan2,
+
     "Allow METHOD and PROPERTY declarations in a PROGRAM, between its variable blocks and its body",
     "--allow-program-methods",
     [Rusty, Codesys, TwinCat],
     allow_program_methods,
+
+    "Allow the unary plus operator (+x), which yields its numeric operand unchanged",
+    "--allow-unary-plus",
+    [Codesys, TwinCat],
+    allow_unary_plus,
+
+    "Allow calling a function as a statement, which discards its result: F(x);",
+    "--allow-function-call-statement",
+    [Codesys, TwinCat],
+    allow_function_call_statement,
+
+    "Allow UNION ... END_UNION type declarations, whose members share storage",
+    "--allow-union",
+    [Codesys, TwinCat],
+    allow_union,
+
+    "Allow a function declared without a return type, which returns no value and is called only as a statement: FUNCTION F VAR_INPUT ... END_VAR",
+    "--allow-function-without-return-type",
+    [Codesys, TwinCat],
+    allow_function_without_return_type,
+
+    "Allow a subrange spelled in place as the element type of an array, e.g. ARRAY[1..3] OF UINT(1..10)",
+    "--allow-array-subrange-element",
+    [Codesys, TwinCat],
+    allow_array_subrange_element,
+
+    "Allow a subrange spelled in place as the return type of a FUNCTION, METHOD or PROPERTY, e.g. METHOD M : UINT(0..100)",
+    "--allow-subrange-return-type",
+    [Codesys, TwinCat],
+    allow_subrange_return_type,
+
+    "Allow the BIT data type for structure and function block members (one-bit Boolean)",
+    "--allow-bit-type",
+    [Codesys, TwinCat],
+    allow_bit_type,
 
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",

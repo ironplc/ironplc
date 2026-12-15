@@ -25,8 +25,7 @@ pub(crate) fn compile_user_function(
         scope,
         num_locals,
         num_params,
-        return_var_index,
-        return_op_type,
+        result,
         return_string_info,
     } = layout;
     let caller = std::mem::replace(&mut ctx.scope, scope);
@@ -42,18 +41,20 @@ pub(crate) fn compile_user_function(
     // Make the return descriptor visible to nested `RETURN` statements so an
     // early RETURN produces the function's value before the RET opcode (rather
     // than emitting a bare RET_VOID, which would leave the caller's stack
-    // empty and trigger a stack underflow on the assignment).
+    // empty and trigger a stack underflow on the assignment). A function
+    // without a result has none, so its RETURN is a bare RET_VOID
+    // (REQ-LOW-codegen-226).
     let saved_return_ctx = ctx.current_function_return.take();
-    ctx.current_function_return = Some(if let Some(ref str_info) = return_string_info {
-        CurrentFunctionReturn::String {
+    ctx.current_function_return = match (&return_string_info, &result) {
+        (Some(str_info), _) => Some(CurrentFunctionReturn::String {
             data_offset: str_info.data_offset,
-        }
-    } else {
-        CurrentFunctionReturn::Scalar {
-            var_index: return_var_index,
-            op_type: return_op_type,
-        }
-    });
+        }),
+        (None, Some(result)) => Some(CurrentFunctionReturn::Scalar {
+            var_index: result.var_index,
+            op_type: result.op_type,
+        }),
+        (None, None) => None,
+    };
 
     // Mark this function as the current caller so nested CALL / FB_CALL
     // emissions record edges into ctx.call_graph.
@@ -65,15 +66,21 @@ pub(crate) fn compile_user_function(
     ctx.current_function_id = saved_current_fn;
     ctx.current_function_return = saved_return_ctx;
 
-    // Load the return value and emit RET.
-    if let Some(ref str_info) = return_string_info {
-        // For STRING return: load the return string from the data region into
-        // a temp buffer, leaving buf_idx on the stack for the caller.
-        func_emitter.emit_str_load_var(str_info.data_offset);
-    } else {
-        emit_load_var(&mut func_emitter, return_var_index, return_op_type);
+    // Load the return value and emit RET, or RET_VOID for a function without
+    // a result.
+    match (&return_string_info, &result) {
+        (Some(str_info), _) => {
+            // For STRING return: load the return string from the data region
+            // into a temp buffer, leaving buf_idx on the stack for the caller.
+            func_emitter.emit_str_load_var(str_info.data_offset);
+            func_emitter.emit_ret();
+        }
+        (None, Some(result)) => {
+            emit_load_var(&mut func_emitter, result.var_index, result.op_type);
+            func_emitter.emit_ret();
+        }
+        (None, None) => func_emitter.emit_ret_void(),
     }
-    func_emitter.emit_ret();
 
     let finalized = finalize_function(&mut func_emitter, ctx)?;
 

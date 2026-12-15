@@ -15,13 +15,14 @@ used nominatively: it records whose interface this library mirrors.
 
 ## Scope
 
-One function mirroring Beckhoff's TwinCAT 3 `Tc2_Utilities` PLC library:
-`LREAL_TO_FMTSTR`. This resolves the `LREAL_TO_FMTSTR` portion of the
+One function and one data type mirroring Beckhoff's TwinCAT 3
+`Tc2_Utilities` PLC library: the function `LREAL_TO_FMTSTR` and the
+structure `TIMESTRUCT`. The function resolves the `LREAL_TO_FMTSTR` portion of the
 stalled contribution in
 [#1246](https://github.com/ironplc/ironplc/pull/1246) the way review
 directed — as a compatibility library, not a flag-gated stdlib
-registration. Other `Tc2_Utilities` functions are out of scope and follow
-this same process when added.
+registration. Other `Tc2_Utilities` functions and types are out of scope
+and follow this same process when added.
 
 `LREAL_TO_FMTSTR` is **not** a general format-string engine. It is a
 single, narrow formatter: fixed-point decimal notation with an adjustable
@@ -44,7 +45,7 @@ dependency in the project file (the
 shows a real-world pinned `LibraryReference` for exactly this library), so
 IronPLC activates it exactly when a real project would have it in scope.
 The manifest carries **no bindings table**: the function is a
-fully-defined ST body.
+fully-defined ST body and the data type is a plain ST type declaration.
 
 ## Implementation medium
 
@@ -194,12 +195,75 @@ Domain boundaries:
 
 ---
 
+## `TIMESTRUCT` — broken-down calendar date and time
+
+### Declaration
+
+```iecst
+TYPE TIMESTRUCT :
+STRUCT
+    wYear         : WORD;
+    wMonth        : WORD;
+    wDayOfWeek    : WORD;
+    wDay          : WORD;
+    wHour         : WORD;
+    wMinute       : WORD;
+    wSecond       : WORD;
+    wMilliseconds : WORD;
+END_STRUCT
+END_TYPE
+```
+
+The type name, the eight member names, their order, and their type
+(`WORD` each) are the vendor's documented interface and are matched
+exactly, so that vendor source declaring a `TIMESTRUCT` variable, reading
+or writing its members by name, or initializing it with a structure
+initializer resolves unchanged. Member order is part of the interface: a
+positional reading of the structure (for example, a byte-level copy into
+an `ARRAY[0..7] OF WORD`) depends on it.
+
+### Behavior (normative)
+
+`TIMESTRUCT` is data only. IronPLC defines:
+
+1. **Declaration order.** Members are laid out in the order above.
+2. **Default initial value.** Every member is `0` (the `WORD` default). A
+   default-initialized `TIMESTRUCT` therefore does not name a valid
+   calendar date (`wMonth = 0`, `wDay = 0`); that is the plain consequence
+   of an uninitialized structure, not an error.
+3. **No range checking.** Members accept any `WORD` value. The vendor's
+   public page describes each member's conventional meaning (year, month
+   of the year, day of the week, day of the month, hour, minute, second,
+   millisecond); IronPLC does not enforce any range on assignment, and no
+   diagnostic is produced for an out-of-range value.
+4. **Library-qualified name.** Because the type is declared in the
+   `Tc2_Utilities` library, user source may write it as
+   `Tc2_Utilities.TIMESTRUCT` (the qualifier compares ignoring case), per
+   the existing library-prefix rule for type names.
+
+The functions in the vendor library that produce or consume a
+`TIMESTRUCT` (conversions to and from `DT`, `FILETIME`, and strings) are
+**out of scope** here; each is specified separately when added.
+
+### Test vectors
+
+| Program | Result |
+|---|---|
+| `VAR t : TIMESTRUCT; END_VAR` (no assignment) | every member reads `0` |
+| `t.wYear := 2026; t.wMonth := 12; t.wDay := 11; t.wMilliseconds := 999;` | the assigned members read back `2026`, `12`, `11`, `999`; the others read `0` |
+| `VAR t : TIMESTRUCT := (wYear := 2026, wHour := 23); END_VAR` | `wYear` reads `2026`, `wHour` reads `23`, the others read `0` |
+| `VAR t : Tc2_Utilities.TIMESTRUCT; END_VAR` | compiles; same type as unqualified `TIMESTRUCT` |
+| a project **not** referencing `Tc2_Utilities` declaring `t : TIMESTRUCT` | fails `check`: the type is undeclared (dormant by default) |
+
+---
+
 ## Package contents (normative for the implementation PR)
 
 ```
 compiler/sources/resources/libs/Tc2_Utilities/
 ├── library.toml
 └── 1.0.0/
+    ├── TIMESTRUCT.st
     └── Tc2_Utilities.st
 ```
 
@@ -210,6 +274,8 @@ compiler/sources/resources/libs/Tc2_Utilities/
 - `Tc2_Utilities.st`: `LREAL_TO_FMTSTR` as a fully-defined ST body
   implementing the definition above, with a header comment carrying the
   non-affiliation statement and a pointer to this specification.
+- `TIMESTRUCT.st`: the `TIMESTRUCT` type declaration above, with the same
+  header comment.
 
 ## Acceptance criteria for the implementation PR
 
@@ -223,7 +289,10 @@ compiler/sources/resources/libs/Tc2_Utilities/
 4. Shadowing: a user-defined function named `LREAL_TO_FMTSTR` takes
    precedence over the library's.
 5. `plc2plc` round-trips user source calling the function unchanged.
-6. Full CI (`cd compiler && just`) green.
+6. Every `TIMESTRUCT` test vector above is pinned: the runtime rows by an
+   end-to-end test, the qualified-name and dormancy rows by analysis
+   tests.
+7. Full CI (`cd compiler && just`) green.
 
 ## Clearance
 
@@ -237,6 +306,12 @@ this specification first, then the implementation.
 
 Public Beckhoff InfoSys documentation (to be recorded in the library's
 manifest `references`):
+
+- Beckhoff InfoSys, TwinCAT 3 PLC Library `Tc2_Utilities`: `TIMESTRUCT`
+  data type page (section *TwinCAT 3 → PLC libraries → Tc2_Utilities →
+  Data types*). The declaration above (type name, member names, order,
+  and types) is the one documented there, as supplied by the project
+  owner.
 
 - Beckhoff InfoSys, TwinCAT 3 PLC Library `Tc2_Utilities`:
   `LREAL_TO_FMTSTR` function page (infosys.beckhoff.com, section

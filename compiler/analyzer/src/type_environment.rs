@@ -693,6 +693,10 @@ impl TypeEnvironment {
     /// a matching `SemanticType`. For aliases like `MyByte → BYTE`, returns
     /// `Some(TypeName::from("BYTE"))`. For complex types, returns `None`.
     pub fn resolve_elementary_type_name(&self, type_name: &TypeName) -> Option<TypeName> {
+        // `BIT` is stored as a `BOOL` but is a type of its own.
+        if self.id_of(type_name) == Some(type_id::elementary(&ElementaryTypeName::BIT)) {
+            return Some(TypeName::from("bit"));
+        }
         let repr = &self.get(type_name)?.representation;
         ELEMENTARY_TYPES_LOWER_CASE
             .iter()
@@ -767,6 +771,7 @@ impl Default for TypeEnvironment {
 
 pub struct TypeEnvironmentBuilder {
     has_elementary_types: bool,
+    has_bit_type: bool,
     has_stdlib_function_blocks: bool,
 }
 
@@ -775,6 +780,7 @@ impl TypeEnvironmentBuilder {
     pub fn new() -> Self {
         Self {
             has_elementary_types: false,
+            has_bit_type: false,
             has_stdlib_function_blocks: false,
         }
     }
@@ -783,6 +789,16 @@ impl TypeEnvironmentBuilder {
     /// The elementary types are the types that are built into the language.
     pub fn with_elementary_types(mut self) -> Self {
         self.has_elementary_types = true;
+        self
+    }
+
+    /// Adds the CODESYS/TwinCAT `BIT` type when `enabled` (`allow_bit_type`).
+    ///
+    /// `BIT` is not among the elementary types [`Self::with_elementary_types`]
+    /// adds because IEC 61131-3 does not reserve the word: without the flag a
+    /// program may declare a type of its own named `BIT`.
+    pub fn with_bit_type(mut self, enabled: bool) -> Self {
+        self.has_bit_type = enabled;
         self
     }
 
@@ -810,6 +826,15 @@ impl TypeEnvironmentBuilder {
                 );
             }
         }
+        if self.has_bit_type {
+            // A `BIT` is stored as a `BOOL`; it is a type of its own, with an
+            // id of its own, so it neither assigns to nor compares with one.
+            env.insert_elementary(
+                &TypeName::from("bit"),
+                &ElementaryTypeName::BIT,
+                crate::type_attributes::TypeAttributes::new(SemanticType::Bool),
+            );
+        }
         if self.has_stdlib_function_blocks {
             for (name, block) in
                 crate::intermediates::stdlib_function_block::get_all_stdlib_function_blocks()
@@ -831,6 +856,9 @@ impl Default for TypeEnvironmentBuilder {
 pub use crate::type_attributes::TypeAttributes;
 
 #[cfg(test)]
+mod bit_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
@@ -838,6 +866,7 @@ mod tests {
         standard_function_block::StandardFunctionBlock,
         type_attributes::TypeAttributes,
     };
+    use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::common::{
         ArrayElementType, ArraySubranges, Integer, SignedInteger, SignedIntegerRef, Subrange,
     };
@@ -957,7 +986,11 @@ mod tests {
             underlying_type: None,
         }
         .is_primitive());
-        assert!(!SemanticType::Structure { fields: vec![] }.is_primitive());
+        assert!(!SemanticType::Structure {
+            fields: vec![],
+            layout: MemberLayout::Sequential,
+        }
+        .is_primitive());
         assert!(!SemanticType::Array {
             element_type: Box::new(SemanticType::Int {
                 size: ByteSized::B16
@@ -1110,7 +1143,10 @@ mod tests {
     #[test]
     fn resolve_struct_type_when_structure_then_returns_type() {
         let mut env = TypeEnvironment::new();
-        let struct_type = SemanticType::Structure { fields: vec![] };
+        let struct_type = SemanticType::Structure {
+            fields: vec![],
+            layout: MemberLayout::Sequential,
+        };
         env.insert_type(
             &TypeName::from("MY_STRUCT"),
             TypeAttributes::new(struct_type.clone()),

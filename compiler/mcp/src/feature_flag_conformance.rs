@@ -214,7 +214,7 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         project_files: &[],
     },
     // Cross-family conversion at equal width: a UDINT arg to a DWORD
-    // parameter (P4026) is only allowed when the flag is on. This widens
+    // parameter (or any bit string and the unsigned integer of its width) (P4026) is only allowed when the flag is on. This widens
     // nothing, which is why it is not the widening flag.
     FlagFixture {
         key: "allow_cross_family_conversion",
@@ -417,11 +417,19 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK FB_X\nVAR_INPUT\nb : INT;\nc : INT;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR\nf : FB_X;\nEND_VAR\nf(c := 1, );\nEND_PROGRAM",
         project_files: &[],
     },
+    // Positional inputs before named ones: rejected (P4001) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_positional_prefix_call",
+        prereqs: &[],
+        source: "FUNCTION F : INT\nVAR_INPUT\na : INT;\nb : INT := 1;\nEND_VAR\nF := a + b;\nEND_FUNCTION\nPROGRAM main\nVAR\nx : INT;\nEND_VAR\nx := F(1, b := 2);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A library prefix on a type name: rejected (P4105) when the flag is off.
     // The prefix must name the project that declares the type, so the
     // fixture checks that project's source alongside.
     FlagFixture {
-        key: "allow_qualified_type_names",
+        key: "allow_qualified_names",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nb : BROTLib.FB_Blinker;\nEND_VAR\nEND_PROGRAM",
         project_files: &[ProjectFile {
@@ -446,12 +454,74 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nc : CTU_INT;\nEND_VAR\nc(CU := TRUE, PV := 1);\nEND_PROGRAM",
         project_files: &[],
     },
+    // A call to `ATAN2`: an undeclared function (P4017) when the flag is
+    // off, as Edition 2 has only `ATAN`.
+    FlagFixture {
+        key: "allow_atan2",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nr : LREAL;\nEND_VAR\nr := ATAN2(LREAL#1.0, LREAL#2.0);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A METHOD in a PROGRAM: rejected (P4108) when the flag is off.
     // `allow_fb_inheritance` is what recognizes METHOD at all.
     FlagFixture {
         key: "allow_program_methods",
         prereqs: &["allow_fb_inheritance"],
         source: "PROGRAM main\nVAR\nx : INT;\nEND_VAR\nMETHOD Reset\nx := 0;\nEND_METHOD\nx := x + 1;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `+x`: rejected (P4110) when the flag is off.
+    FlagFixture {
+        key: "allow_unary_plus",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nx : DINT;\nEND_VAR\nx := +x;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `F(x);`, a function called as a statement: rejected (P4113) when the
+    // flag is off.
+    FlagFixture {
+        key: "allow_function_call_statement",
+        prereqs: &[],
+        source: "FUNCTION F : INT\nVAR_INPUT\na : INT;\nEND_VAR\nF := a;\nEND_FUNCTION\nPROGRAM main\nVAR\nx : INT;\nEND_VAR\nF(x);\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // A `BIT` structure member: `BIT` names no type (P2008) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_bit_type",
+        prereqs: &[],
+        source: "TYPE S : STRUCT b : BIT; END_STRUCT; END_TYPE\nPROGRAM main\nVAR\ns : S;\nEND_VAR\ns.b := TRUE;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `UNION ... END_UNION`: the keywords demote to identifiers when the
+    // flag is off, so the declaration is a syntax error (P0002). No program
+    // holds a union, so `check` does not lower it.
+    FlagFixture {
+        key: "allow_union",
+        prereqs: &[],
+        source: "TYPE U : UNION i : INT; r : REAL; END_UNION; END_TYPE\nPROGRAM main\nVAR\nx : INT;\nEND_VAR\nx := 1;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `FUNCTION F` with no return type: rejected (P4114) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_function_without_return_type",
+        prereqs: &[],
+        source: "FUNCTION F\nVAR\nb : INT;\nEND_VAR\nb := 1;\nEND_FUNCTION",
+        project_files: &[],
+    },
+    // `ARRAY[..] OF UINT(1..10)`: rejected (P4116) when the flag is off.
+    FlagFixture {
+        key: "allow_array_subrange_element",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\na : ARRAY[1..3] OF UINT(1..10);\nEND_VAR\na[1] := 2;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `FUNCTION F : UINT(0..10)`: rejected (P4118) when the flag is off.
+    FlagFixture {
+        key: "allow_subrange_return_type",
+        prereqs: &[],
+        source: "FUNCTION F : UINT(0..10)\nF := 1;\nEND_FUNCTION\nPROGRAM main\nVAR\nx : UINT;\nEND_VAR\nx := F();\nEND_PROGRAM",
         project_files: &[],
     },
     // `Type.value`: rejected (P4104) when the flag is off.
@@ -468,6 +538,15 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_extensible_concat",
         prereqs: &[],
         source: "PROGRAM main\nVAR\ns : STRING;\nEND_VAR\ns := CONCAT('a', 'b', 'c');\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `GT` of three inputs: P4018 when the flag is off, as for `CONCAT`.
+    // The ed2 preset turns this flag on, so the off run turns it off
+    // explicitly.
+    FlagFixture {
+        key: "allow_extensible_compare",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nb : BOOL;\nEND_VAR\nb := GT(3, 2, 1);\nEND_PROGRAM",
         project_files: &[],
     },
 ];

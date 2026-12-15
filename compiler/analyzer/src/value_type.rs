@@ -17,8 +17,10 @@
 //!     n := a;        (* P4035 *)
 //! ```
 
-use ironplc_dsl::common::{GenericTypeName, TypeName};
-use ironplc_dsl::textual::{Expr, ExprType};
+use ironplc_dsl::common::{
+    ConstantKind, ElementaryTypeName, GenericTypeName, MemberLayout, TypeName,
+};
+use ironplc_dsl::textual::{Expr, ExprKind, ExprType};
 use ironplc_dsl::type_id::TypeId;
 use ironplc_parser::options::CompilerOptions;
 
@@ -82,6 +84,11 @@ pub fn operand_type_name(types: &TypeEnvironment, expr_type: &ExprType) -> Optio
 }
 
 fn operand_name_of(types: &TypeEnvironment, id: TypeId) -> Option<TypeName> {
+    // `BIT` is stored as a `BOOL` but is a type of its own, so it is known by
+    // its own name rather than by its representation's.
+    if id == crate::type_id::elementary(&ElementaryTypeName::BIT) {
+        return Some(TypeName::from("bit"));
+    }
     let representation = &types.get_by_id(id)?.representation;
     match representation {
         SemanticType::Bool
@@ -287,6 +294,14 @@ pub(crate) fn of(types: &TypeEnvironment, expr: &Expr) -> Option<ValueType> {
     }
 }
 
+/// Whether `expr` is `TRUE` or `FALSE` where a `BIT` is expected. A Boolean
+/// literal is typed `BOOL`, and `BIT` is a type of its own, but a literal
+/// writes a `BIT` as it does a `BOOL`.
+fn is_boolean_literal_for_bit(expected: &TypeName, expr: &Expr) -> bool {
+    ElementaryTypeName::try_from(&expected.id) == Ok(ElementaryTypeName::BIT)
+        && matches!(&expr.kind, ExprKind::Const(ConstantKind::Boolean(_)))
+}
+
 /// Checks that the value of `expr` may be used where `expected` is
 /// required. `Ok` when it may, and when the analyzer resolved no type for
 /// the value or the error type, since there is nothing to compare.
@@ -300,6 +315,9 @@ pub(crate) fn check(
         if types.id_of(expected) == Some(id) {
             return Ok(());
         }
+    }
+    if is_boolean_literal_for_bit(expected, expr) {
+        return Ok(());
     }
     match of(types, expr) {
         None => Ok(()),
@@ -470,7 +488,14 @@ fn describe_representation(types: &TypeEnvironment, representation: &SemanticTyp
                 None => keyword.to_string(),
             }
         }
-        SemanticType::Structure { .. } => "a structure".to_string(),
+        SemanticType::Structure {
+            layout: MemberLayout::Sequential,
+            ..
+        } => "a structure".to_string(),
+        SemanticType::Structure {
+            layout: MemberLayout::Overlapping,
+            ..
+        } => "a union".to_string(),
         SemanticType::Enumeration { .. } => "an enumeration".to_string(),
         SemanticType::FunctionBlock { name, .. } | SemanticType::Interface { name } => name.clone(),
         SemanticType::Reference { target_type } => {

@@ -8,7 +8,7 @@
 //! let vars = Variables::new(&container)?;
 //! let cmd = vars.find("cmd")?;        // STRING[10]
 //! cmd.write(&mut running, &Value::String("START".into()))?;
-//! running.run_round(uptime_us, &mut clock)?;
+//! running.run_round(uptime, &mut clock)?;
 //! let state = vars.find("state")?.read(&running)?;
 //! ```
 //!
@@ -25,5 +25,7 @@ mod variables;
 
 pub use error::{AccessError, ReadOnlyReason};
 pub use ironplc_container::debug_format::{Value, ValueType};
-pub use variable::Variable;
+/// The `time` crate, whose types the date and time-of-day values are.
+pub use time;
+pub use variable::{VarSection, Variable};
 pub use variables::Variables;

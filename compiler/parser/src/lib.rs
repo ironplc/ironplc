@@ -59,6 +59,8 @@ mod spec_conformance_adr;
 #[cfg(test)]
 mod spec_conformance_behavior_policies;
 #[cfg(test)]
+mod spec_conformance_global_references;
+#[cfg(test)]
 mod spec_conformance_pointer_to;
 #[cfg(test)]
 mod spec_conformance_string_literals;

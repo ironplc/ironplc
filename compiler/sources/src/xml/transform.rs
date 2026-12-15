@@ -10,8 +10,8 @@ use ironplc_dsl::{
         EnumeratedSpecificationInit, EnumeratedSpecificationValues, EnumeratedValue,
         EnumerationDeclaration, FunctionBlockBodyKind, FunctionBlockDeclaration,
         FunctionDeclaration, FunctionReturnType, InitialValueAssignmentKind, Integer,
-        LateResolvedInitializer, Library, LibraryElementKind, ProgramDeclaration, SignedInteger,
-        SignedIntegerRef, SimpleDeclaration, SimpleInitializer, SpecificationKind,
+        LateResolvedInitializer, Library, LibraryElementKind, MemberLayout, ProgramDeclaration,
+        SignedInteger, SignedIntegerRef, SimpleDeclaration, SimpleInitializer, SpecificationKind,
         StructureDeclaration, StructureElementDeclaration, Subrange, SubrangeDeclaration,
         SubrangeSpecification, TypeName, VarDecl, VariableIdentifier, VariableType,
     },
@@ -237,6 +237,7 @@ fn transform_struct_decl(
     Ok(DataTypeDeclarationKind::Structure(StructureDeclaration {
         type_name: type_name.clone(),
         elements: elements?,
+        layout: MemberLayout::Sequential,
     }))
 }
 
@@ -467,9 +468,8 @@ fn transform_function(
     Ok(LibraryElementKind::FunctionDeclaration(
         FunctionDeclaration {
             name,
-            return_type,
+            return_type: Some(return_type),
             variables,
-            edge_variables: vec![],
             body,
             result: Default::default(),
         },
@@ -492,7 +492,6 @@ fn transform_function_block(
         FunctionBlockDeclaration {
             name,
             variables,
-            edge_variables: vec![],
             body,
             span,
             // TC6 has no EXTENDS, IMPLEMENTS or ABSTRACT. CODESYS exports
@@ -641,6 +640,7 @@ fn transform_variable(
         block: next_block_id(),
         type_id: None,
         reset_on_call: false,
+        edge: None,
     })
 }
 

@@ -207,8 +207,8 @@ impl FunctionSignature {
     }
 
     /// The variable that holds the result, the value of a call; `None` for
-    /// a method without a result, or a function that returns its result
-    /// through a parameter, whose call is only a statement.
+    /// a method or a function without a result, or a function that returns
+    /// its result through a parameter, whose call is only a statement.
     pub fn result(&self) -> Option<VarId> {
         self.result
     }

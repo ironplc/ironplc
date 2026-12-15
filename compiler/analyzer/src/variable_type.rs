@@ -29,6 +29,7 @@
 use ironplc_dsl::{common::*, core::Id, textual::*, type_id::TypeId};
 
 use crate::{
+    intermediates::subrange,
     semantic_context::SemanticContext,
     semantic_type::{ArrayDimension, SemanticType},
     symbol_environment::{ScopeKind, ScopePath, SymbolEnvironment, SymbolInfo},
@@ -57,10 +58,15 @@ pub(crate) fn resolve_initializer(
         InitialValueAssignmentKind::Array(ai) => match &ai.spec {
             SpecificationKind::Named(tn) => Some(type_env.get(tn)?.representation.clone()),
             SpecificationKind::Inline(subranges) => {
-                let element_type = type_env
-                    .get(&subranges.type_name.to_type_name())?
-                    .representation
-                    .clone();
+                let element_type = match &subranges.type_name {
+                    // The name labels only a diagnostic, which is discarded.
+                    ArrayElementType::Subrange(spec) => {
+                        subrange::from_inline(&TypeName::from(""), spec, type_env)
+                            .ok()?
+                            .representation
+                    }
+                    element => type_env.get(&element.named_type()?)?.representation.clone(),
+                };
                 Some(SemanticType::Array {
                     element_type: Box::new(element_type),
                     dimensions: vec![],

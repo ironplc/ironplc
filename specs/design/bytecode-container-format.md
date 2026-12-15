@@ -470,6 +470,7 @@ iec_type_tag encoding:
 | 25 | STRUCT | Slot holds the data-region offset of the contents, not a value |
 | 26 | ARRAY | As STRUCT; includes an array of structures |
 | 27 | FB_INSTANCE | As STRUCT |
+| 28 | BIT | As BOOL ([ADR-0072](../adrs/0072-bit-is-an-elementary-type-with-debug-tag-28.md)) |
 | 255 | OTHER | Fallback; use type_name for display |
 
 Tags 25-27 mark a variable whose slot holds a data-region offset rather than

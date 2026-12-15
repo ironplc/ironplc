@@ -176,7 +176,7 @@ impl ExprTypeResolver<'_> {
             }
             ExprKind::UnaryOp(op) => {
                 let category = match op.op {
-                    UnaryOp::Neg => GenericTypeName::AnyNum,
+                    UnaryOp::Neg | UnaryOp::Pos => GenericTypeName::AnyNum,
                     UnaryOp::Not => GenericTypeName::AnyBit,
                 };
                 self.narrowed(op.term.expr_type.clone(), &category)
@@ -256,9 +256,11 @@ impl ExprTypeResolver<'_> {
             // The method's return type. A call to a method without a return
             // type has no type here; the method call rule reports it.
             ExprKind::MethodCall(call) => {
-                let block = match &call.receiver {
-                    MethodReceiver::Instance(instance) => self.declared_type_id(instance)?,
-                    MethodReceiver::SelfRef(self_ref) => {
+                let block = match (&call.receiver.head, call.receiver.steps.as_slice()) {
+                    (ReceiverHead::Named(instance), []) => self.declared_type_id(instance)?,
+                    // The parser writes no step yet (#1422).
+                    (_, [_, ..]) => return None,
+                    (ReceiverHead::SelfRef(self_ref), []) => {
                         let block = self
                             .symbols
                             .self_type(&self.scope.current(), self_ref.kind)?;
@@ -331,14 +333,11 @@ impl ExprTypeResolver<'_> {
                     ParameterType::Generic(_) | ParameterType::Unresolved(_) => None,
                 }
             }
-            CallFrame::Method {
-                receiver: MethodReceiver::Instance(instance),
-                method,
-            } => {
-                let block = self.declared_type_id(instance)?;
+            // Only a receiver named by a variable gives its outputs a type.
+            CallFrame::Method { receiver, method } => {
+                let block = self.declared_type_id(receiver.as_named()?)?;
                 self.method_of(block, method)?.output_type(output)
             }
-            CallFrame::Method { .. } => None,
         }
     }
 
@@ -735,24 +734,6 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
             }
         }
         Ok(node)
-    }
-
-    fn fold_initial_value_assignment_kind(
-        &mut self,
-        node: InitialValueAssignmentKind,
-    ) -> Result<InitialValueAssignmentKind, Diagnostic> {
-        if let InitialValueAssignmentKind::Simple(simple) = &node {
-            if let Some(resolved) = self
-                .type_environment
-                .resolve_elementary_type_name(&simple.type_name)
-            {
-                return Ok(InitialValueAssignmentKind::Simple(SimpleInitializer {
-                    type_name: resolved,
-                    initial_value: simple.initial_value.clone(),
-                }));
-            }
-        }
-        node.recurse_fold(self)
     }
 }
 

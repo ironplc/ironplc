@@ -49,9 +49,8 @@ An instance of a block that `EXTENDS` another has the inputs, in-outs and
 outputs each block up its chain declares as well as its own, and a call binds
 them alike. The type environment lists an instance's fields from the root of
 the chain down (`TypeEnvironment::instance_fields`), so normal form writes
-the inherited arguments first. Code generation does not yet lay out the
-fields a derived block inherits, so it reports such a call as not implemented
-(P9999), as it does a read of an inherited field.
+the inherited arguments first. Code generation lays out the fields a derived
+block inherits before its own, so a call binds them as it does the block's own.
 
 **REQ-CB-analyzer-053** A call to a block that `EXTENDS` another binds an argument to an input or output the block inherits as it does one the block declares, and writes the inherited arguments first: with `count` and `seen` declared by the base and `speed` and `twice` by the derived block, `d(twice => r, speed := x, seen => s, count := 3)` binds as `d(count := 3, speed := x, seen => s, twice => r)`, and `d(1, 2)` as `d(count := 1, speed := 2)`.
 
@@ -83,6 +82,63 @@ enclosing function block, and a call through `SUPER^` at the block that one
 **REQ-CB-analyzer-006** `THIS^` outside a function block, and `SUPER^` in a
 block that extends nothing, start the search at no block.
 
+**REQ-CB-analyzer-068** A call through `THIS^` of a method that a block
+extending the enclosing block, directly or through others, declares again is
+reported as not implemented (P9999): on an instance of that block it would
+run the override, which takes dynamic dispatch. A call through `SUPER^` runs
+the base's method whatever block extends the enclosing one, so it is not.
+
+Inside a function block, its body and its methods may call a method the block
+declares or inherits by its name alone, `Check(a, b);` or `r := Sq(x);`: the
+internal method call of IEC 61131-3 Edition 3, which CODESYS and TwinCAT
+accept too. `xform_resolve_self_method_calls` writes it as the call through
+`THIS^` it is, so every later pass checks, binds and lowers it as one.
+
+**REQ-CB-analyzer-069** In a function block's body or one of its methods, a
+call by a bare name, as a statement or in an expression, of a method the block
+declares or inherits is a call of that method through `THIS^`.
+
+**REQ-CB-analyzer-070** A bare name in such a call names, in order: a variable
+the scope may use, so a function block instance of the name is invoked; then a
+method the block declares or inherits; then a function. A method hides a
+function of its name, a standard function included. A call written with a
+library prefix names a function. A program's own methods are reached by their
+bare name too, which is not supported yet (P9999).
+
+A statement may also call a function by its bare name and discard the result,
+`F_T('x');`: a TwinCAT and CODESYS extension that IEC 61131-3 Edition 2 does
+not have, gated by `--allow-function-call-statement`. The parser reads it as
+the invocation of a function block instance, as it reads `Check(a, b);`.
+`xform_resolve_late_bound_expr_kind` decides what it is once the symbol
+environment exists, and `xform_resolve_self_method_calls` then makes it a
+call of the block's own method where REQ-CB-analyzer-070 says the name is one.
+
+**REQ-CB-analyzer-071** A call statement `F(args);` whose name is not a
+variable the scope may use, nor the enclosing block's method, but is a
+function, a standard function included, is a call of that function whose
+result is discarded. Its arguments are checked and bound as those of a call
+in an expression are. Any other call statement is the invocation of a
+function block instance, and one whose name is not a variable in scope is
+P4012.
+
+**REQ-CB-analyzer-072** Without `--allow-function-call-statement`, a call
+statement of a function is P4113. The `codesys` and `twincat` dialects set the
+flag.
+
+TwinCAT and CODESYS also declare a function without a return type,
+`FUNCTION F` followed directly by its variables, which IEC 61131-3 Edition 2
+does not have. Such a function has no result, so a statement is the only way
+to call it.
+
+**REQ-CB-analyzer-073** A function declared without a return type has no
+result: its name is not a variable in its body. Without
+`--allow-function-without-return-type`, the declaration is P4114. The
+`codesys` and `twincat` dialects set the flag.
+
+**REQ-CB-analyzer-074** A call of a function declared without a return type
+in an expression is P4115. A call statement of it (REQ-CB-analyzer-071) is
+not.
+
 **REQ-CB-analyzer-007** The arguments of a call to an inherited method are
 converted to the declared types of that method's parameters.
 
@@ -94,11 +150,15 @@ method of the same name its base declares, and the base's method still runs
 on an instance of the base.
 
 **REQ-CB-codegen-005** A call on an instance of a derived block to a method
-of a base block that declares fields is reported as not implemented (P9999):
-a derived block's layout does not yet hold the fields it inherits.
+of a base block that declares fields runs the base's method on the fields the
+derived instance inherits (REQ-LOW-codegen-178).
 
-`rule_method_call_declared` still reports a call through `THIS^` or `SUPER^`
-as not implemented, so code generation does not compile one yet.
+A call through `THIS^` or `SUPER^` runs the method on the instance the
+calling body runs on (REQ-LOW-lowering-221, REQ-LOW-codegen-222).
+`rule_method_call_declared` reports a call through `THIS^` of a method a
+block extending the calling block overrides as not implemented (P9999): on
+an instance of that block it would run the override, which takes dynamic
+dispatch (ADR-0041 Phase 2).
 
 ## How arguments bind
 
@@ -154,6 +214,26 @@ method's binds to its `VAR_INPUT` parameters alone. An extensible function,
 such as `ADD` or `MUX`, takes inputs beyond the ones it declares, named by
 counting on from its last declared input: `IN3` after `IN1` and `IN2`.
 
+IEC 61131-3 has two call forms, the formal call and the non-formal call
+(IEC 61131-3:2003 2.5.1.1, table 19 a), and a call that mixes named and
+positional inputs is neither. CODESYS and TwinCAT also take a call that passes
+its first inputs by position and the rest by name, as in
+`co_refract_forward(old_alt, P := P, T := T, clamped => c)`. With
+`allow_positional_prefix_call`, which their dialects enable, positional inputs
+may come before the named ones. They bind as a positional call's do, to the
+first inputs in declaration order, and the named ones bind by name. An input
+neither supplies is omitted as it is from a formal call ([Omitted
+inputs](#omitted-inputs)). A named input that names an input a positional one
+binds to names it twice. A positional input after a named one is still a mix,
+and output assignments may come anywhere, as in any call.
+
+Both vendors' manuals say a call may not mix the two forms, and their one
+example passes a positional input after a named one. TwinCAT builds the
+prefix form: AstroBROT's `FB_CO_REFRACT`, built by TwinCAT 3.1.4024 in the
+library's own CI, calls `co_refract_forward` this way. STruC++, checking its
+rules against CODESYS 3.5.22.20, found that CODESYS rejects a positional input
+after a named one, and accepts it before.
+
 A parameter is named as its callee declares it, so with the callee's scope it
 is the declaration's `DeclRef` ([Variable Binding](variable-binding.md)). A
 call whose arguments do not bind keeps them as written, and the problem is
@@ -182,7 +262,9 @@ supplies one for each (P4003).
 that name. Any other name is P4002 or P4004.
 
 **REQ-CB-analyzer-023** A call that mixes named and positional inputs is
-P4001, and nothing else is reported for it.
+P4001, and nothing else is reported for it, unless every positional input comes
+before the named ones and `allow_positional_prefix_call` is set
+(REQ-CB-analyzer-063).
 
 **REQ-CB-analyzer-024** A function, function block or method call that names
 a parameter twice is P4024.
@@ -218,6 +300,30 @@ and `VAR_IN_OUT` declarations.
 **REQ-CB-analyzer-033** A further input of an extensible function is named by
 counting on from its last declared input, and binds in number order after the
 declared ones; one numbered past the inputs the call supplies is P4023.
+
+**REQ-CB-analyzer-063** With `allow_positional_prefix_call`, a function,
+function block or method call whose positional inputs all come before its
+named inputs binds: the positional inputs to the first inputs a positional call
+binds to, in declaration order, and the named ones by name. With inputs `a`,
+`b` and `c` and an output `q`, `F(1, c := 3, q => t)` binds as `F(a := 1,
+c := 3, q => t)`.
+
+**REQ-CB-analyzer-064** With `allow_positional_prefix_call`, a call with a
+positional input after a named one is P4001, and nothing else is reported for
+it.
+
+**REQ-CB-analyzer-065** With `allow_positional_prefix_call`, a named input that
+names an input a positional input before it binds to is P4024.
+
+**REQ-CB-analyzer-066** With `allow_positional_prefix_call`, a call whose
+positional inputs before its named ones are more than the inputs they bind to
+is P4018 for a function call and P4003 for a function block or method call.
+
+**REQ-CB-analyzer-067** The help of P4001 says how to write the call in the
+dialect: with `allow_positional_prefix_call`, that positional inputs come
+before named ones; without it, to name every input or none, and that CODESYS
+and TwinCAT take positional inputs before named ones
+(`--allow-positional-prefix-call`).
 
 **REQ-CB-analyzer-054** `MIN` and `MAX` are extensible, as IEC 61131-3 table
 31 declares them and as `ADD`, `MUL` and `MUX` are here: their declared inputs
@@ -382,6 +488,12 @@ inputs than the function declares is P4018.
 **REQ-CB-analyzer-061** An input a formal call of a standard function omits has the type its parameter has in the call: `G` of `SEL(IN1 := i)` a `BOOL`; `MN` of `LIMIT(IN := i, MX := 5)` on an `INT` an `INT`, and the call an `INT`; `IN2` of `ADD(IN1 := t)` on a `TIME` a `TIME`; `IN2` of `FIND(IN1 := s)` a `STRING`; `K` of `MUX(IN0 := i, IN1 := j)` an untyped integer literal; `IN2` of `MAX()` none.
 
 **REQ-CB-analyzer-062** A formal call of a standard function that omits an input is P4018, once for each, when the input has no type, and is not P4018 otherwise: `LIMIT(IN := b, MX := 5)`, `ADD(IN1 := a)` and `MUX(IN0 := i, IN1 := j)` are not P4018, `MAX()` and `SEL(G := TRUE)` are twice, and `LIMIT()` three times.
+
+**REQ-CB-codegen-063** A call with positional inputs before named ones
+computes what its normal form does, and an input it omits is omitted as from
+a formal call: with `a : INT; b : INT := 1; c : INT := 2` and `F := a * 100 +
+b * 10 + c`, `F(4, c := 7)` is 417 and `F(4, 5, c := 7)` 457; and the function block call
+`fb(4, c := 7)` leaves `b` with the value the previous call gave it.
 
 **REQ-CB-codegen-050** An input a function block call omits keeps the value
 the previous call gave it.

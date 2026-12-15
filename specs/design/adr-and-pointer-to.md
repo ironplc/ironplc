@@ -126,7 +126,10 @@ tag, which flows into the shared `ReferenceDeclaration`,
 `ReferenceInitializer`, and `ArraySubranges.ref_to` nodes. No new AST node
 shapes are introduced, so every declaration position that accepts `REF_TO`
 (variable declarations, `TYPE` declarations, array element types) accepts
-`POINTER TO` under the flag.
+`POINTER TO` under the flag. That includes a global variable, declared in a
+`VAR_GLOBAL` block (of a configuration, a resource or a TwinCAT global
+variable list) and named in a `VAR_EXTERNAL` block, as TcUnit's
+`GVL_TcUnit` declares `CurrentTestSuiteBeingCalled : POINTER TO FB_TestSuite`.
 
 ```rust
 pub enum RefSyntax {
@@ -140,6 +143,10 @@ pub enum RefSyntax {
 - **REQ-PTR-parser-201** `TYPE T : POINTER TO INT; END_TYPE` yields a reference declaration tagged `RefSyntax::PointerTo`.
 - **REQ-PTR-parser-210** `ARRAY [..] OF POINTER TO T` tags the element type `Some(RefSyntax::PointerTo)`.
 - **REQ-PTR-parser-211** With `allow_pointer_to` off, `p : POINTER TO INT;` is a syntax error.
+- **REQ-PTR-parser-220** `p : POINTER TO INT;` in a `VAR_GLOBAL` block yields a global variable whose reference initializer is tagged `RefSyntax::PointerTo`.
+- **REQ-PTR-parser-221** A global `POINTER TO` declaration keeps its initial value and its block's qualifier (`p : POINTER TO INT := NULL;` in `VAR_GLOBAL CONSTANT`).
+- **REQ-PTR-parser-222** `p : POINTER TO INT;` in a `VAR_EXTERNAL` block yields an external variable whose reference initializer is tagged `RefSyntax::PointerTo`.
+- **REQ-PTR-parser-223** With `allow_pointer_to` off, `p : POINTER TO INT;` in a `VAR_GLOBAL` block is a syntax error.
 
 ## Analyzer semantics
 
@@ -206,6 +213,7 @@ behavior.
 - **REQ-PTR-codegen-501** Storing through an `ADR`-bound pointer (`p^ := v`) updates the addressed variable.
 - **REQ-PTR-codegen-502** An `ADR`-bound pointer compares non-equal to `NULL`, and an unbound pointer defaults to `NULL` (dereferencing it traps).
 - **REQ-PTR-codegen-510** The `twincat` and `codesys` dialect presets compile and run the Goal example with no explicit flags.
+- **REQ-PTR-codegen-520** A global `POINTER TO` variable bound with `ADR` by a program reads and writes the addressed global through `^`.
 
 ## Rendering (plc2plc)
 

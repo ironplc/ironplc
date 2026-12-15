@@ -48,6 +48,37 @@ Signature
 is the bit string of the same width (``BYTE``, ``WORD``, ``DWORD``,
 ``LWORD``).
 
+Typed forms
+^^^^^^^^^^^
+
+Each pairing of a bit string with an unsigned integer also has a typed
+function of its own, which takes and returns the types its name says:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+   :align: left
+
+   * - Name
+     - IN
+     - Return value
+   * - ``<BIT>_BCD_TO_<UINT>``, such as ``WORD_BCD_TO_UINT``
+     - ``<BIT>``: ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD``
+     - ``<UINT>``: ``USINT``, ``UINT``, ``UDINT`` or ``ULINT``
+   * - ``<UINT>_TO_BCD_<BIT>``, such as ``UINT_TO_BCD_WORD``
+     - ``<UINT>``: ``USINT``, ``UINT``, ``UDINT`` or ``ULINT``
+     - ``<BIT>``: ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD``
+
+There are 32 typed functions, every bit string with every unsigned integer
+in both directions. IEC 61131-3 defines them only for the unsigned integers,
+so there is no signed form such as ``INT_TO_BCD_WORD``.
+
+A typed encode encodes at the width of the bit string its name says, so
+``ULINT_TO_BCD_BYTE`` of 123 has more digits than its ``BYTE`` holds. A
+typed decode whose value does not fit its integer keeps the low bits, as the
+conversion ``<BIT>_TO_<UINT>`` does: ``LWORD_BCD_TO_USINT(LWORD#16#300)`` is
+``44``, the low 8 bits of 300.
+
 .. rubric:: Inputs (BCD_TO_INT)
 
 .. list-table::
@@ -137,7 +168,7 @@ with the flags. A platform marked *observed* behaves this way in its source
 code, which does not document the behavior.
 
 ``--policy-bcd-invalid-digit``
-   What ``BCD_TO_INT`` does with a nibble above 9.
+   What ``BCD_TO_INT`` and a typed decode do with a nibble above 9.
 
    ``trap`` *(default)*
       Halt with :doc:`/reference/runtime/problems/V4008`. truST (observed).
@@ -152,7 +183,8 @@ code, which does not document the behavior.
       (observed).
 
 ``--policy-bcd-overflow``
-   What ``INT_TO_BCD`` does with a value above the maximum for its width.
+   What ``INT_TO_BCD`` and a typed encode do with a value above the maximum
+   for its width.
 
    ``trap`` *(default)*
       Halt with :doc:`/reference/runtime/problems/V4009`. truST (observed).
@@ -177,6 +209,8 @@ Example
 
    int_val := BCD_TO_INT(BYTE#16#42);  (* int_val = 42 *)
    bcd_val := INT_TO_BCD(USINT#42);    (* bcd_val = 16#42 *)
+   int_val := BYTE_BCD_TO_USINT(BYTE#16#25);  (* int_val = 25 *)
+   bcd_val := USINT_TO_BCD_BYTE(USINT#25);    (* bcd_val = 16#25 *)
 
 See Also
 --------
@@ -186,7 +220,7 @@ See Also
 References
 ----------
 
-* IEC 61131-3 §2.5.1.5.1
+* IEC 61131-3 §2.5.1.5.1, Table 22, features 3 and 4
 * `CODESYS: Operators (overview) <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_struct_reference_operators.html>`_
 * `Beckhoff TwinCAT 3: Type conversion (overview) <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/63050398781277579.html>`_
 * `Fernhill SCADA: BCD_TO_INT <https://www.fernhillsoftware.com/help/iec-61131/common-elements/conversion-functions/bcd-to-integer.html>`_

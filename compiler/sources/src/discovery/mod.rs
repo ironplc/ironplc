@@ -11,7 +11,7 @@
 //! 1. a `.sln` or `.plcproj` file -> TwinCAT
 //! 2. a directory holding exactly one `.sln` or `.plcproj` -> TwinCAT
 //! 3. a `plc.xml` file, or a directory holding one -> Beremiz
-//! 4. anything else -> unstructured
+//! 4. anything else -> unstructured, which never reads a TwinCAT file
 //!
 //! Rules 2 and 3 read the given directory and nothing below it. A project
 //! is defined by its manifest, and the manifest names everything else by
@@ -39,24 +39,18 @@ use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
 use log::info;
 
-use crate::file_type::FileType;
+use crate::file_type::{FileType, Support, TWINCAT_MANIFESTS};
 use crate::libraries::LibraryReference;
 
+mod declared_path;
+#[cfg(test)]
+pub(crate) use declared_path::is_case_sensitive;
 #[cfg(test)]
 mod fixtures;
 mod plcproj;
 mod sln;
 use plcproj::merge_plcproj_projects;
 use sln::{find_manifests, resolve_plcproj_via_sln};
-
-/// The manifests that name a TwinCAT project: the two files a user
-/// actually opens.
-///
-/// `.tsproj` is deliberately absent. It is part of the resolution chain --
-/// a `.sln` reaches its `.plcproj` files through one -- but it is not an
-/// entry point, because nobody opens a solution by naming its system
-/// project.
-const TWINCAT_MANIFESTS: &[&str] = &["sln", "plcproj"];
 
 /// The file a Beremiz project is named by.
 const BEREMIZ_MANIFEST: &str = "plc.xml";
@@ -101,8 +95,8 @@ pub struct DiscoveredProject {
     pub projects: Vec<NamedProject>,
     /// Problems found during discovery that should not abort discovery of
     /// the rest of the project -- currently just `.plcproj`
-    /// `<Compile Include="...">` entries that don't resolve to a real
-    /// file. Discovery still returns all files that DID resolve, but
+    /// `<Compile Include="...">` entries that don't resolve to exactly one
+    /// real file. Discovery still returns all files that DID resolve, but
     /// these are genuine errors: a project that names a file it doesn't
     /// have is broken, and callers must still treat the overall result
     /// as failed (matching the "keep going, but still fail the build"
@@ -310,20 +304,30 @@ fn resolve_manifest(manifest_path: &Path) -> Result<DiscoveredProject, Diagnosti
     merge_plcproj_projects(manifest_dir, plcproj_paths)
 }
 
-/// Fallback detection: enumerate the supported files at `path`.
+/// Fallback detection: enumerate the files at `path` that are read on
+/// their own ([`Support::Direct`]).
 ///
-/// For a directory that means every supported file beneath it, sorted --
-/// the one place discovery recurses, and the one place it may, because
-/// with no manifest in play the enumeration *is* the project definition.
-/// For a file it means that file, whatever it is: the caller named it, so
-/// letting the parser reject it says more than silently dropping it here.
+/// For a directory that means every such file beneath it, sorted -- the one
+/// place discovery recurses, and the one place it may, because with no
+/// manifest in play the enumeration *is* the project definition. A file
+/// read only through a manifest ([`Support::ThroughManifest`]) is skipped:
+/// the manifest defines which of them belong together (ADR-0071,
+/// `REQ-TPD-sources-005`).
+/// For a file it means that file, unless it is read only through a
+/// manifest, which is reported instead (`REQ-TPD-sources-006`). Any other
+/// file the caller named is passed on: letting the parser reject it says
+/// more than silently dropping it here.
 fn detect_fallback(path: &Path) -> DiscoveredProject {
+    let mut errors = Vec::new();
     let files = if path.is_dir() {
         let mut found = Vec::new();
         walk_files(path, &mut found);
-        found.retain(|path| FileType::from_path(path).is_supported());
+        found.retain(|path| FileType::from_path(path).support() == Support::Direct);
         found.sort();
         found
+    } else if let Support::ThroughManifest(manifests) = FileType::from_path(path).support() {
+        errors.push(outside_project(path, manifests));
+        vec![]
     } else {
         vec![path.to_path_buf()]
     };
@@ -340,8 +344,28 @@ fn detect_fallback(path: &Path) -> DiscoveredProject {
         files,
         library_references: vec![],
         projects: vec![],
-        errors: vec![],
+        errors,
     }
+}
+
+/// The P6013 diagnostic for `path`, a file read only through one of
+/// `manifests`, named directly (`REQ-TPD-sources-006`).
+fn outside_project(path: &Path, manifests: &[&str]) -> Diagnostic {
+    let manifests = manifests
+        .iter()
+        .map(|extension| format!(".{extension}"))
+        .collect::<Vec<_>>()
+        .join(" or ");
+    Diagnostic::problem(
+        Problem::FileOutsideProject,
+        Label::file(
+            FileId::from_path(path),
+            format!("File named directly; it is read only through a {manifests} that lists it"),
+        ),
+    )
+    .with_help(format!(
+        "Name the project's {manifests}, or the folder that holds it."
+    ))
 }
 
 #[cfg(test)]
@@ -388,9 +412,11 @@ mod tests {
         let result = detect_fallback(&tree("mixed_file_types"));
 
         assert_eq!(result.project_type, ProjectType::Unstructured);
-        // .st, .xml and .TcPOU are supported; readme.txt is not.
-        assert_eq!(result.files.len(), 3);
+        // .st and .xml are read; readme.txt is not supported, and MAIN.TcPOU
+        // is read only through a .plcproj.
+        assert_eq!(result.files.len(), 2);
         assert!(!result.files.iter().any(|f| f.ends_with("readme.txt")));
+        assert!(!result.files.iter().any(|f| f.ends_with("MAIN.TcPOU")));
     }
 
     #[test]
@@ -614,6 +640,26 @@ mod tests {
     }
 
     // -- A manifest that was found but cannot be followed --
+
+    #[test]
+    fn discover_when_plc_project_in_independent_project_file_then_resolves_chain() {
+        // TcUnit 1.3.1's layout: the .tsproj names `Runtime.xti`, which
+        // sits in `_Config/PLC/` and names the .plcproj.
+        let result = discover(&tree("sln_xti_chain")).unwrap();
+
+        assert_eq!(result.project_type, ProjectType::TwinCat);
+        assert_eq!(
+            result.files,
+            vec![tree_file("sln_xti_chain", "Main/Runtime/POUs/LIVE.TcPOU")]
+        );
+    }
+
+    #[test]
+    fn discover_when_independent_project_file_missing_then_reports_unresolvable() {
+        let error = discover(&tree("sln_xti_missing")).unwrap_err();
+
+        assert_eq!(error.code, "P6012");
+    }
 
     #[test]
     fn discover_when_sln_names_no_plcproj_then_reports_unresolvable() {

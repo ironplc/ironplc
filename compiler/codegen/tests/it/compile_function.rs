@@ -278,7 +278,8 @@ const INSTANCE_INPUTS: &str = "
 /// field of another instance, lower and compile: each is passed as the slot
 /// of the instance or of the field, which holds the data offset of the
 /// instance's fields. A structure input taken from a field of an instance is
-/// not passed yet (`compile_aggregate.rs`, issue 2679).
+/// passed by the offset of the field's own run
+/// (`end_to_end_block_aggregate_field.rs`).
 #[rstest]
 #[case::instance("r := b.Go(i := f, d := 5);")]
 #[case::standard_instance("r := b.Tm(t := t);")]

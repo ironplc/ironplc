@@ -278,6 +278,20 @@ END_TYPE",
         "10"
     );
 
+    // A subrange written in place as an array's element type is a subrange
+    // like any other: its bounds are checked, not the array's.
+    rule_err_at!(
+        apply_when_array_subrange_element_inverted_then_error,
+        "
+PROGRAM main
+    VAR
+        arr : ARRAY[1..3] OF INT(9..-9);
+    END_VAR
+END_PROGRAM",
+        Problem::SubrangeMinStrictlyLessMax,
+        "9"
+    );
+
     rule_err!(
         apply_when_subrange_single_value_then_error,
         "

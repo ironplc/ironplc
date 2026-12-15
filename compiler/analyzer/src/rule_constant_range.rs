@@ -392,7 +392,7 @@ impl RuleConstantRange<'_> {
     fn check_expr(&mut self, expr: &Expr, expected: &SemanticType) {
         match &expr.kind {
             ExprKind::Const(constant) => self.check_constant(constant, expected),
-            ExprKind::UnaryOp(unary) if unary.op == UnaryOp::Neg => {
+            ExprKind::UnaryOp(unary) if matches!(unary.op, UnaryOp::Neg | UnaryOp::Pos) => {
                 self.check_expr(&unary.term, expected)
             }
             ExprKind::Expression(inner) => self.check_expr(inner, expected),
@@ -455,9 +455,12 @@ impl RuleConstantRange<'_> {
                         SpecificationKind::Named(type_name) => {
                             self.type_environment.id_of(type_name)
                         }
-                        SpecificationKind::Inline(subranges) if subranges.ref_to.is_none() => self
-                            .type_environment
-                            .id_of(&subranges.type_name.to_type_name()),
+                        SpecificationKind::Inline(subranges) if subranges.ref_to.is_none() => {
+                            subranges
+                                .type_name
+                                .named_type()
+                                .and_then(|name| self.type_environment.id_of(&name))
+                        }
                         SpecificationKind::Inline(_) => None,
                     }
                     .and_then(|id| self.type_environment.innermost_element_type(id));
@@ -910,10 +913,16 @@ mod array_of_array_tests;
 mod array_of_structure_tests;
 
 #[cfg(test)]
+mod array_subrange_element_tests;
+
+#[cfg(test)]
 mod method_argument_tests;
 
 #[cfg(test)]
 mod named_array_tests;
+
+#[cfg(test)]
+mod subrange_return_type_tests;
 
 #[cfg(test)]
 mod tests;

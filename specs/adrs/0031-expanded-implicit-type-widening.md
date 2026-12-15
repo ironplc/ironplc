@@ -9,6 +9,9 @@ amended: 2026-09-21 (REAL → LREAL widening recorded; status unchanged — see 
 amendment note at the end)
 amended: 2026-11-30 (the bare-integer-literal rule superseded by ADR-0067;
 status unchanged for the other rules — see the amendment note at the end)
+amended: 2026-12-11 (the equal-width conversion extended to every bit string
+and the unsigned integer of its width; status unchanged — see the amendment
+note at the end)
 
 ## Context and Problem Statement
 
@@ -264,3 +267,43 @@ argument.
 The other rules of this ADR, the standard widening and the two cross-family
 flags `--allow-cross-family-widening` and `--allow-cross-family-conversion`,
 are unchanged.
+
+## Amendment: every bit string converts with the unsigned integer of its width (2026-12-11)
+
+The 2026-09-12 amendment scoped `--allow-cross-family-conversion` to exactly
+`UDINT` ↔ `DWORD`, the one pair a TcXaeShell build had confirmed, and said that
+extending it meant gathering that evidence again. New evidence is one more
+pair in one direction: the TwinCAT library AstroBROT assigns a `UINT` to a
+`WORD` (`t.wYear := wYear` on a `TIMESTRUCT`), which IronPLC reported as P4035.
+
+The project maintainer decided to extend the rule to all four pairs, both
+directions, without verifying the remaining ones against a real build:
+
+| Pair | Width |
+|---|---|
+| `BYTE` ↔ `USINT` | 8 |
+| `WORD` ↔ `UINT` | 16 |
+| `DWORD` ↔ `UDINT` | 32 |
+| `LWORD` ↔ `ULINT` | 64 |
+
+The reasoning is that the rule is one rule, not four: each pair shares a slot,
+so the conversion is the same bit-pattern no-op at every width, and a
+compiler that accepts it for `UDINT` and `DWORD` and for `UINT` into `WORD` has
+no evident reason to refuse the rest. Treating `UDINT` ↔ `DWORD` as the only
+pair made one width arbitrary. This is the reasoning outward that the
+2026-09-12 amendment warned against, taken knowingly: if a real build is
+found to reject one of these pairs, narrow the rule again.
+
+The flag keeps its name and dialects (`Rusty`, `CODESYS`, `TwinCAT`); the
+maintainer chose to extend it in all three rather than narrow it to TwinCAT.
+Signed integers stay excluded even at equal width, and a bit string and an
+unsigned integer of different widths (`UINT` → `DWORD`) are still not this
+rule. `ElementaryTypeName::can_convert_cross_family_to` now states the rule by
+family and width instead of naming the pair.
+
+Every position that judges type compatibility through
+`are_types_compatible` follows: assignment, a function or function block
+argument and output, and a comparison. A program that passes the flag
+explicitly and relied on `WORD` ↔ `UINT` being rejected now compiles; no
+alias or deprecation was added.
+

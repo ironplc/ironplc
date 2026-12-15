@@ -99,7 +99,8 @@ pub(crate) fn are_types_compatible(
             {
                 return true;
             }
-            // Cross-family conversion at equal width (UDINT ↔ DWORD, both
+            // Cross-family conversion at equal width (a bit string and the
+            // unsigned integer of its width, such as UINT ↔ WORD, both
             // directions). Widens nothing, so it is a separate flag.
             if options.allow_cross_family_conversion
                 && actual_elem.can_convert_cross_family_to(&expected_elem)

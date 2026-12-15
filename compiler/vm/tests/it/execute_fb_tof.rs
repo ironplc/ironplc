@@ -10,6 +10,7 @@
 use crate::common::VmBuffers;
 use ironplc_container::opcode;
 use ironplc_container::VarIndex;
+use std::time::Duration;
 
 #[test]
 fn tof_when_in_false_after_pt_then_q_false_et_clamped() {
@@ -19,14 +20,14 @@ fn tof_when_in_false_after_pt_then_q_false_et_clamped() {
 
     // IN = TRUE first
     vm.write_variable(VarIndex::new(1), 1).unwrap();
-    vm.run_round(1_000_000).unwrap(); // t=1s
+    vm.run_round(Duration::from_micros(1_000_000)).unwrap(); // t=1s
 
     // IN falls
     vm.write_variable(VarIndex::new(1), 0).unwrap();
-    vm.run_round(2_000_000).unwrap(); // t=2s: falling edge
+    vm.run_round(Duration::from_micros(2_000_000)).unwrap(); // t=2s: falling edge
 
     // After PT
-    vm.run_round(8_000_000).unwrap(); // t=8s: 6s elapsed > 5s PT
+    vm.run_round(Duration::from_micros(8_000_000)).unwrap(); // t=8s: 6s elapsed > 5s PT
 
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 0); // Q = FALSE
     assert_eq!(vm.read_variable(VarIndex::new(3)).unwrap(), 5000); // ET clamped to PT (5000 ms)
@@ -42,7 +43,7 @@ fn tof_when_in_never_true_then_q_false_et_zero_every_scan() {
     // off-delay. Q must be FALSE from the first scan, not only once PT has
     // passed (issue 2545).
     for t in [0, 1_000_000, 4_000_000, 7_000_000, 60_000_000] {
-        vm.run_round(t).unwrap();
+        vm.run_round(Duration::from_micros(t)).unwrap();
         assert_eq!(
             vm.read_variable(VarIndex::new(2)).unwrap(),
             0,
@@ -62,20 +63,20 @@ fn tof_when_in_rises_after_idle_start_then_delay_timed_from_falling_edge() {
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
-    vm.run_round(1_000_000).unwrap(); // t=1s: IN FALSE from the start
+    vm.run_round(Duration::from_micros(1_000_000)).unwrap(); // t=1s: IN FALSE from the start
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 0); // Q = FALSE
 
     vm.write_variable(VarIndex::new(1), 1).unwrap();
-    vm.run_round(3_000_000).unwrap(); // t=3s: IN rises
+    vm.run_round(Duration::from_micros(3_000_000)).unwrap(); // t=3s: IN rises
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 1); // Q = TRUE
 
     vm.write_variable(VarIndex::new(1), 0).unwrap();
-    vm.run_round(4_000_000).unwrap(); // t=4s: falling edge
-    vm.run_round(8_000_000).unwrap(); // t=8s: 4s into the delay
+    vm.run_round(Duration::from_micros(4_000_000)).unwrap(); // t=4s: falling edge
+    vm.run_round(Duration::from_micros(8_000_000)).unwrap(); // t=8s: 4s into the delay
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 1); // Q = TRUE
     assert_eq!(vm.read_variable(VarIndex::new(3)).unwrap(), 4000); // ET = 4s
 
-    vm.run_round(9_000_000).unwrap(); // t=9s: PT reached
+    vm.run_round(Duration::from_micros(9_000_000)).unwrap(); // t=9s: PT reached
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 0); // Q = FALSE
     assert_eq!(vm.read_variable(VarIndex::new(3)).unwrap(), 5000); // ET = PT
 }

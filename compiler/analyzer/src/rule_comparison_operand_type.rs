@@ -10,6 +10,12 @@
 //! no type that holds both, so it is reported as P4049, the code `d + r`
 //! reports. See `specs/design/comparison-operand-type.md`.
 //!
+//! An extensible comparison of three or more inputs, `GT(a, b, c)`, compares
+//! every input at the one type all of them widen to
+//! (`comparison_operand_type_of`), as
+//! `MAX(a, b, c)` computes at it. Inputs with no such type are reported as
+//! P4049, naming the type of each input by its parameter.
+//!
 //! A subrange is judged at its base type, as it is operated at. An operand
 //! whose resolved type the relation cannot judge (an enumeration, a
 //! structure, `NULL`) is skipped, as the other operand rules skip it. Two string operands are left to
@@ -40,6 +46,7 @@
 //! END_VAR
 //!     b := d < u;        (* P4049: neither DINT nor UDINT widens to the other *)
 //!     b := GT(d, r);     (* P4049: DINT does not widen to REAL *)
+//!     b := GT(d, d, u);  (* P4049: no type holds a DINT and a UDINT *)
 //! END_PROGRAM
 //! ```
 
@@ -54,7 +61,9 @@ use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 use std::convert::Infallible;
 
-use crate::intermediates::comparison_operand::comparison_operand_type;
+use crate::intermediates::comparison_operand::{
+    comparison_operand_type, comparison_operand_type_of,
+};
 use crate::intermediates::operator_function_form::{operator_function_form, FormOf};
 use crate::result::SemanticResult;
 use crate::rule_support::{run_rule, DiagnosticVisitor};
@@ -124,9 +133,9 @@ impl RuleComparisonOperandType<'_> {
         );
     }
 
-    /// Checks a call to `EQ`, `NE`, `LT`, `LE`, `GT` or `GE` on two inputs,
-    /// labelled at the function name. Resolution names positional inputs, so
-    /// either kind is read.
+    /// Checks a call to `EQ`, `NE`, `LT`, `LE`, `GT` or `GE`, labelled at the
+    /// function name. Resolution names positional inputs, so either kind is
+    /// read.
     fn check_call(&mut self, function: &Function) {
         let Some(form) = operator_function_form(&function.name.to_string()) else {
             return;
@@ -137,18 +146,53 @@ impl RuleComparisonOperandType<'_> {
         if !op.is_comparison() {
             return;
         }
-        let [left, right] = function.param_assignment.as_slice() else {
+        let inputs: Option<Vec<&Expr>> = function
+            .param_assignment
+            .iter()
+            .map(|param| param.input_expr())
+            .collect();
+        let Some(inputs) = inputs else {
             return;
         };
-        let (Some(left), Some(right)) = (left.input_expr(), right.input_expr()) else {
+        let label = Label::span(function.name.span(), "Function call");
+        let operator = function.name.original().to_string();
+        match inputs.as_slice() {
+            [left, right] => self.check(label, &operator, left, right),
+            // A call of another number of inputs than its function takes is
+            // reported as P4018.
+            [_, _, _, ..] => self.check_inputs(label, &operator, &inputs),
+            [] | [_] => {}
+        }
+    }
+
+    /// Reports P4049 at `label` when `inputs`, the three or more inputs of
+    /// an extensible comparison, have types the relation can judge and no
+    /// type every one of them widens to, naming the type of each input by
+    /// its parameter, `IN1`, `IN2`, ... (REQ-CMP-analyzer-016).
+    fn check_inputs(&mut self, label: Label, operator: &str, inputs: &[&Expr]) {
+        let names: Option<Vec<TypeName>> = inputs
+            .iter()
+            .map(|input| self.checkable_name(input))
+            .collect();
+        let Some(names) = names else {
             return;
         };
-        self.check(
-            Label::span(function.name.span(), "Function call"),
-            &function.name.original().to_string(),
-            left,
-            right,
-        );
+        if names.iter().all(is_string_type) {
+            return;
+        }
+        let operands: Vec<Option<&TypeName>> = names.iter().map(Some).collect();
+        if comparison_operand_type_of(&operands, self.options).is_some() {
+            return;
+        }
+        let mut diagnostic = Diagnostic::problem(Problem::OperatorOperandTypeMismatch, label)
+            .with_context("operator", &operator.to_string());
+        for (index, name) in names.iter().enumerate() {
+            diagnostic = diagnostic.with_context(
+                &format!("IN{}", index + 1),
+                &name.to_string().to_uppercase(),
+            );
+        }
+        self.diagnostics.push(diagnostic);
     }
 }
 
@@ -392,5 +436,61 @@ END_PROGRAM"
     #[test]
     fn apply_when_logical_operator_then_not_this_rule() {
         assert_ok(&check(&program("BOOL", "BOOL", "a AND b")));
+    }
+
+    /// A program comparing inputs `a`, `b` and `c` of the types `types` as
+    /// `expr`.
+    fn program3(types: [&str; 3], expr: &str) -> String {
+        let [a, b, c] = types;
+        format!(
+            "
+PROGRAM main
+VAR
+    a : {a};
+    b : {b};
+    c : {c};
+    x : BOOL;
+END_VAR
+    x := {expr};
+END_PROGRAM"
+        )
+    }
+
+    #[spec_test(REQ_CMP_analyzer_016)]
+    #[rstest]
+    #[case::same_type(["DINT", "DINT", "DINT"], "GT(a, b, c)")]
+    #[case::one_widest(["INT", "LINT", "DINT"], "GE(a, b, c)")]
+    #[case::widest_holds_unsigned_and_signed(["DINT", "UDINT", "LINT"], "LT(a, b, c)")]
+    #[case::literals(["DINT", "DINT", "DINT"], "EQ(a, 1, 2)")]
+    #[case::real_literal(["INT", "INT", "INT"], "LE(a, 1.5, b)")]
+    #[case::strings(["STRING", "STRING", "STRING"], "GT(a, b, c)")]
+    fn apply_when_inputs_of_extensible_comparison_widen_to_one_then_ok(
+        #[case] types: [&str; 3],
+        #[case] expr: &str,
+    ) {
+        assert_ok(&check(&program3(types, expr)));
+    }
+
+    #[spec_test(REQ_CMP_analyzer_016)]
+    #[rstest]
+    #[case::signed_unsigned(["DINT", "DINT", "UDINT"], "GT(a, b, c)")]
+    #[case::integer_beside_real(["INT", "REAL", "DINT"], "LT(a, b, c)")]
+    #[case::string_and_number(["STRING", "STRING", "DINT"], "EQ(a, b, c)")]
+    fn apply_when_inputs_of_extensible_comparison_have_no_common_type_then_p4049(
+        #[case] types: [&str; 3],
+        #[case] expr: &str,
+    ) {
+        assert_p4049(&check(&program3(types, expr)));
+    }
+
+    #[test]
+    fn apply_when_inputs_of_extensible_comparison_have_no_common_type_then_names_each_input() {
+        let diagnostics = check(&program3(["DINT", "INT", "UDINT"], "GT(a, b, c)"));
+        assert_p4049(&diagnostics);
+        let described = diagnostics[0].described.join(" ");
+        assert!(described.contains("operator=GT"), "{described}");
+        assert!(described.contains("IN1=DINT"), "{described}");
+        assert!(described.contains("IN2=INT"), "{described}");
+        assert!(described.contains("IN3=UDINT"), "{described}");
     }
 }

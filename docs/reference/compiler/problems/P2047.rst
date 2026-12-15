@@ -9,11 +9,12 @@ This error occurs when a type name has a library prefix, such as
 is written in.
 
 A prefix names another library that a project uses, to say where a type comes
-from. Inside a project, its own types are named without a prefix. TwinCAT
-rejects a project's own name as a prefix, so IronPLC rejects it too, and the
-same source compiles in both. The prefix is reported even though the library
-it names does declare the type, which is what
-:doc:`P2046 </reference/compiler/problems/P2046>` checks.
+from. Inside a project, its own types are named without a prefix.
+
+.. include:: /includes/library-prefix-own-project.rst
+
+The prefix is reported even though the library it names does declare the
+type, which is what :doc:`P2046 </reference/compiler/problems/P2046>` checks.
 
 Example
 -------
@@ -57,3 +58,4 @@ See Also
 
 - :doc:`P2046` — the prefix does not name the library that declares the type
 - :doc:`P4105` — a library prefix requires a dialect or flag
+- :doc:`P2049` — the same error for a prefix on a function call

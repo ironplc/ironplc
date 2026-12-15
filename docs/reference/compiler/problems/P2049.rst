@@ -1,0 +1,54 @@
+=====
+P2049
+=====
+
+.. problem-summary:: P2049
+
+This error occurs when a function call has a library prefix, such as
+``App.Scale(x)``, and the prefix names the project or library that the call
+is written in.
+
+A prefix names another library that a project uses, to say where a function
+comes from. Inside a project, its own functions are called without a prefix.
+
+.. include:: /includes/library-prefix-own-project.rst
+
+The prefix is reported even though the library it names does declare the
+function, which is what :doc:`P2048 </reference/compiler/problems/P2048>`
+checks.
+
+Example
+-------
+
+The following code in the project ``App`` generates error P2049:
+
+.. code-block::
+
+   FUNCTION Scale : LREAL
+   VAR_INPUT x : LREAL; END_VAR
+       Scale := x * 2.0;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR
+       y : LREAL;
+   END_VAR
+       y := App.Scale(1.5);  (* Error: App is this project *)
+   END_PROGRAM
+
+To fix this error, call the function by its name alone:
+
+.. code-block::
+
+   y := Scale(1.5);
+
+The same holds inside a library project: a project that uses the library may
+write the library's name before its functions, but the library itself may not.
+
+See Also
+--------
+
+- :doc:`P2048` — the prefix does not name the library that declares the
+  function
+- :doc:`P2047` — the same error for a prefix on a type name
+- :doc:`P4111` — a library prefix on a call requires a dialect or flag

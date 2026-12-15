@@ -434,8 +434,10 @@ impl Visitor<Infallible> for RuleDeclaredEnumeratedValues<'_> {
                 }
             }
             SpecificationKind::Inline(subranges) if subranges.ref_to.is_none() => {
-                if let Some(element) = types
-                    .id_of(&subranges.type_name.to_type_name())
+                if let Some(element) = subranges
+                    .type_name
+                    .named_type()
+                    .and_then(|name| types.id_of(&name))
                     .and_then(|element| types.innermost_element_type(element))
                 {
                     self.check_elements(element, &node.initial_values);

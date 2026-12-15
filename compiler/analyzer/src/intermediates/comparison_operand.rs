@@ -11,7 +11,7 @@
 use ironplc_dsl::common::TypeName;
 use ironplc_parser::options::CompilerOptions;
 
-use super::common_operand::common_operand;
+use super::common_operand::{common_operand, common_operand_of, CommonOperand};
 
 /// Returns the type at which a comparison of operands of types `left` and
 /// `right` compares them, or `None` when an operand has no type or the pair
@@ -22,6 +22,25 @@ pub(crate) fn comparison_operand_type(
     options: &CompilerOptions,
 ) -> Option<TypeName> {
     common_operand(left?, right?, options)
+}
+
+/// Returns the type at which a comparison of operands of types `operands`
+/// compares every one of them: for two, [`comparison_operand_type`]; for the
+/// three or more inputs of an extensible comparison such as `GT(a, b, c)`,
+/// the type every one of them computes at ([`common_operand_of`]), as
+/// `MAX(a, b, c)` computes at it (REQ-CMP-analyzer-015). `None` when an
+/// operand has no type or no type holds every one.
+pub(crate) fn comparison_operand_type_of(
+    operands: &[Option<&TypeName>],
+    options: &CompilerOptions,
+) -> Option<TypeName> {
+    match operands {
+        [left, right] => comparison_operand_type(*left, *right, options),
+        _ => match common_operand_of(operands, options)? {
+            CommonOperand::Input(position) => operands.get(position).copied().flatten().cloned(),
+            CommonOperand::Type(type_name) => Some(type_name),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -132,5 +151,27 @@ mod tests {
         let options = CompilerOptions::default();
         assert_eq!(comparison_operand_type(None, Some(&lint), &options), None);
         assert_eq!(comparison_operand_type(Some(&lint), None, &options), None);
+    }
+
+    fn operand_type_of(operands: &[&str]) -> Option<TypeName> {
+        let names: Vec<TypeName> = operands.iter().map(|name| TypeName::from(name)).collect();
+        let operands: Vec<Option<&TypeName>> = names.iter().map(Some).collect();
+        comparison_operand_type_of(&operands, &CompilerOptions::default())
+    }
+
+    #[spec_test(REQ_CMP_analyzer_015)]
+    #[rstest]
+    #[case::pair_as_comparison_operand_type(&["DINT", "LINT"], Some("LINT"))]
+    #[case::widest_of_three(&["INT", "LINT", "DINT"], Some("LINT"))]
+    #[case::widest_holds_signed_and_unsigned(&["DINT", "UDINT", "LINT"], Some("LINT"))]
+    #[case::literal_takes_concrete(&["ANY_INT", "SINT", "ANY_INT"], Some("SINT"))]
+    #[case::real_literal_beside_integer(&["INT", "ANY_REAL", "INT"], Some("REAL"))]
+    #[case::no_type_holds_signed_and_unsigned(&["DINT", "DINT", "UDINT"], None)]
+    #[case::integer_beside_real(&["INT", "REAL", "DINT"], None)]
+    fn comparison_operand_type_of_when_inputs_then_type_every_one_computes_at(
+        #[case] operands: &[&str],
+        #[case] expected: Option<&str>,
+    ) {
+        assert_eq!(operand_type_of(operands), expected.map(TypeName::from));
     }
 }

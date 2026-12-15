@@ -1,5 +1,5 @@
 //! Emits a lowered in-place call, and a call statement of a method or of a
-//! function whose result is a structure.
+//! function.
 //!
 //! An in-place call is a call of a function or method with outputs, or of a
 //! function whose result is a string, and the stores of its outputs
@@ -10,7 +10,9 @@
 //! statement, the store of each output, then the copy of the result to its
 //! target (REQ-LOW-lowering-186): the call leaves the offset of the
 //! function's structure on the stack, the outputs are stored, and
-//! `COPY_REGION` copies the structure to the target.
+//! `COPY_REGION` copies the structure to the target. A function called as a
+//! statement, `F(a, q => x);`, lowers to a `Call` statement, then the store
+//! of each output (REQ-LOW-lowering-223): its result is dropped.
 //!
 //! Each is emitted where its expression is evaluated (REQ-LOW-codegen-175):
 //! the call's inputs, `STR_INIT` of a string result, its `CALL` or
@@ -20,7 +22,8 @@
 //! call leaves on the stack. An output is the callee's own variable, which
 //! this backend's layout keeps the output in and which keeps its value until
 //! the callee is called again (ADR-0046), so a call passes no reference for
-//! it.
+//! it. The caller reads a scalar output through a reference to that variable
+//! (REQ-LOW-codegen-228).
 
 use std::collections::HashMap;
 
@@ -43,7 +46,6 @@ use super::{
     args_can_emit, callee_function, op_type, operand, operation_can_emit, reaches, same_span,
 };
 use crate::compile::{CompileContext, StringVarInfo, UserFunctionInfo};
-use crate::compile_expr::emit_load_var;
 use crate::compile_partial_access::Bits;
 use crate::emit::Emitter;
 
@@ -192,18 +194,12 @@ pub(super) fn output_call<'s>(
     };
     let mut call = call_target(lowering, ctx, *pou, args)?;
     call.outputs = outputs_of(&call.temporaries, rest, first.span());
-    let result = match &call.target {
-        Target::Method(_) => None,
-        Target::Function(function) => {
-            function.return_struct_desc_index?;
-            Some(result_copy(
-                args,
-                &rest[call.outputs.len()..],
-                first.span(),
-            )?)
+    call.result = match &call.target {
+        Target::Function(function) if function.return_struct_desc_index.is_some() => {
+            result_copy(args, &rest[call.outputs.len()..], first.span())
         }
+        Target::Function(_) | Target::Method(_) => None,
     };
-    call.result = result;
     Some(call)
 }
 
@@ -287,21 +283,13 @@ pub(super) fn emit_in_place(
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
     let emitted = in_place(lowering, ctx, call).ok_or_else(|| no_output(span))?;
-    let inputs = emitted.inputs.iter().copied();
-    match &emitted.target {
-        Target::Function(function) => {
-            emit_user_call(emitter, ctx, lowering, function, inputs, span)?;
-            emitted.emit_outputs(emitter, ctx, lowering)
-        }
-        Target::Method(site) => {
-            emit_method_call(emitter, ctx, lowering, site, inputs, span)?;
-            emitted.emit_outputs(emitter, ctx, lowering)?;
-            // Drop the instance from beneath the result.
-            emitter.emit_swap();
-            emitter.emit_pop();
-            Ok(())
-        }
+    emitted.emit_with_outputs(emitter, ctx, lowering, span)?;
+    if let Target::Method(_) = &emitted.target {
+        // Drop the instance from beneath the result.
+        emitter.emit_swap();
+        emitter.emit_pop();
     }
+    Ok(())
 }
 
 /// The assignments of outputs read from `temporaries` at the head of
@@ -368,8 +356,9 @@ fn call_target<'s>(
 
 /// Emits `call`, a call statement at `span`, then the stores of its
 /// outputs: of a method, then drops its result, if any, and the instance
-/// beneath it; of a function whose result is a structure, then copies the
-/// structure the call leaves to its target.
+/// beneath it; of a function, then copies the structure the call leaves to
+/// its target, when the result is a structure copied, or else drops the
+/// result.
 pub(super) fn emit_call_statement(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
@@ -377,44 +366,62 @@ pub(super) fn emit_call_statement(
     call: &Call<'_>,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let site = match &call.target {
-        Target::Method(site) => site,
-        Target::Function(function) => {
-            // `output_call` makes a statement of a function's call only when
-            // its result is a structure, which it copies.
-            let (Some(target), Some(desc)) = (call.result, function.return_struct_desc_index)
-            else {
-                return Err(no_output(span));
-            };
-            emit_user_call(
-                emitter,
-                ctx,
-                lowering,
-                function,
-                call.inputs.iter().copied(),
-                span,
-            )?;
-            call.emit_outputs(emitter, ctx, lowering)?;
-            return emit_copy_from_stack(emitter, ctx, lowering, target, desc, span);
+    // `output_call` finds a copy of a function's result only when the
+    // result is a structure.
+    let copy = match (&call.target, call.result) {
+        (Target::Function(function), Some(target)) => {
+            let desc = function
+                .return_struct_desc_index
+                .ok_or_else(|| no_output(span))?;
+            Some((target, desc))
         }
+        (Target::Function(_) | Target::Method(_), _) => None,
     };
-    emit_method_call(
-        emitter,
-        ctx,
-        lowering,
-        site,
-        call.inputs.iter().copied(),
-        span,
-    )?;
-    call.emit_outputs(emitter, ctx, lowering)?;
-    if site.has_return_value {
-        emitter.emit_pop();
+    call.emit_with_outputs(emitter, ctx, lowering, span)?;
+    if let Some((target, desc)) = copy {
+        return emit_copy_from_stack(emitter, ctx, lowering, target, desc, span);
     }
-    emitter.emit_pop();
+    match &call.target {
+        // A function leaves its result, which the statement discards
+        // (REQ-LOW-codegen-224); one without a result leaves nothing
+        // (REQ-LOW-codegen-226).
+        Target::Function(function) => {
+            if function.has_return_value {
+                emitter.emit_pop();
+            }
+        }
+        Target::Method(site) => {
+            if site.has_return_value {
+                emitter.emit_pop();
+            }
+            emitter.emit_pop();
+        }
+    }
     Ok(())
 }
 
 impl Call<'_> {
+    /// Emits the call, at `span`: its inputs and its `CALL` or
+    /// `METHOD_CALL`, then the stores of its outputs. It leaves on the stack
+    /// what the callee leaves: a method's instance, beneath its result, if
+    /// any; a function's result, if any.
+    fn emit_with_outputs(
+        &self,
+        emitter: &mut Emitter,
+        ctx: &mut CompileContext,
+        lowering: &Program,
+        span: &SourceSpan,
+    ) -> Result<(), Diagnostic> {
+        let inputs = self.inputs.iter().copied();
+        match &self.target {
+            Target::Function(function) => {
+                emit_user_call(emitter, ctx, lowering, function, inputs, span)?
+            }
+            Target::Method(site) => emit_method_call(emitter, ctx, lowering, site, inputs, span)?,
+        }
+        self.emit_outputs(emitter, ctx, lowering)
+    }
+
     /// Emits the stores of the call's outputs, each read where the callee
     /// left it.
     fn emit_outputs(
@@ -446,13 +453,13 @@ fn emit_output(
                 Some(Output::Scalar(slot)) => *slot,
                 Some(Output::String(_)) | None => return Err(no_output(span)),
             };
-            let at = op_type(read.ty()).ok_or_else(|| no_output(span))?;
+            op_type(read.ty()).ok_or_else(|| no_output(span))?;
             resolve(lowering, ctx, place, span)?.emit_assign_fitting(
                 emitter,
                 ctx,
                 |emitter, ctx| {
-                    emit_around(emitter, ctx, value, |emitter, _| {
-                        emit_load_var(emitter, slot, at);
+                    emit_around(emitter, ctx, value, |emitter, ctx| {
+                        emit_load_output(emitter, ctx, slot);
                         Ok(())
                     })
                 },
@@ -481,14 +488,14 @@ fn emit_output(
                 Some(Output::Scalar(slot)) => *slot,
                 Some(Output::String(_)) | None => return Err(no_output(span)),
             };
-            let at = op_type(innermost(value).ty()).ok_or_else(|| no_output(span))?;
+            op_type(innermost(value).ty()).ok_or_else(|| no_output(span))?;
             let storage = resolve(lowering, ctx, place, span)?;
             let width = storage.op_type().0;
             let selection = Bits::new(u32::from(*shift), u32::from(*bits));
             storage.emit_update(emitter, ctx, |emitter, ctx| {
                 selection.emit_insert(emitter, ctx, width, |emitter, ctx| {
-                    emit_around(emitter, ctx, value, |emitter, _| {
-                        emit_load_var(emitter, slot, at);
+                    emit_around(emitter, ctx, value, |emitter, ctx| {
+                        emit_load_output(emitter, ctx, slot);
                         Ok(())
                     })
                 })
@@ -505,6 +512,24 @@ fn emit_output(
         | StmtKind::Continue(_)
         | StmtKind::Return => Err(no_output(span)),
     }
+}
+
+/// Pushes the scalar output the callee left in its variable `slot`, read
+/// through a reference to it: the slot's index as a constant, then
+/// `LOAD_INDIRECT` (REQ-LOW-codegen-228).
+///
+/// `LOAD_VAR` would read the slot directly, but the VM checks it against the
+/// scope of the body that runs it, and the scope of a function block, method
+/// or function covers only its own variables, so a call in one of those
+/// bodies would trap (`InvalidVariableIndex`). `LOAD_INDIRECT` is checked
+/// against the program instance's scope instead, which covers the callee's
+/// variables, as it does for a `VAR_IN_OUT` argument. Every body, the
+/// program's included, reads an output this one way. A slot holds its value
+/// whatever its type, so the read loads the same value `LOAD_VAR` would.
+fn emit_load_output(emitter: &mut Emitter, ctx: &mut CompileContext, slot: VarIndex) {
+    let reference = ctx.add_i64_constant(i64::from(slot.raw()));
+    emitter.emit_load_const_i64(reference);
+    emitter.emit_load_indirect();
 }
 
 /// Emits `expr`, operations of one operand applied in turn to its innermost

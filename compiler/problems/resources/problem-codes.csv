@@ -107,6 +107,7 @@ P6009,OutputPathConflictsWithInput,Output path conflicts with an input file
 P6010,LibraryManifestInvalid,Compatibility library manifest is malformed or missing a required field
 P6011,LibraryNotFound,Referenced compatibility library not found
 P6012,ProjectManifestUnresolvable,Project manifest does not resolve to a project
+P6013,FileOutsideProject,File is read only through the project that lists it
 P8001,McpInputValidation,MCP tool input validation error
 P9001,UnsupportedStdLibType,Referenced type is valid but not implemented
 P9002,NoContent,Set of valid source files has no content
@@ -175,8 +176,21 @@ P4103,TrailingCallCommaNotAllowed,Trailing comma in a call's argument list requi
 P4104,DottedEnumValueNotAllowed,Type.value enumerated value requires choosing a dialect or --allow-dotted-enum-value flag
 P2046,QualifiedTypeNameLibraryMismatch,Library prefix on a type name does not name the library or project that declares the type
 P2047,QualifiedTypeNameOwnLibrary,Library prefix on a type name names the library or project the name is written in
-P4105,QualifiedTypeNameNotAllowed,Library prefix on a type name requires choosing a dialect or --allow-qualified-type-names flag
+P4105,QualifiedTypeNameNotAllowed,Library prefix on a type name requires choosing a dialect or --allow-qualified-names flag
 P4106,VarTempFunctionBlockNotAllowed,Function block instance in VAR_TEMP requires choosing a dialect or --allow-var-temp-fb-instances flag
 P4107,MemberDeclarationNotAllowed,METHOD or PROPERTY declaration requires choosing a dialect or --allow-fb-inheritance flag
 P4108,ProgramMemberNotAllowed,METHOD or PROPERTY in a PROGRAM requires choosing a dialect or --allow-program-methods flag
 P4109,InitializerFieldNotFound,Structure or function block instance initializer names a field the type does not declare
+P4110,UnaryPlusNotAllowed,Unary plus operator requires choosing a dialect or --allow-unary-plus flag
+P2048,QualifiedFunctionNameLibraryMismatch,Library prefix on a function call does not name the library or project that declares the function
+P2049,QualifiedFunctionNameOwnLibrary,Library prefix on a function call names the library or project the call is written in
+P2050,BitTypeNotAllowedHere,BIT is allowed only as the type of a structure or union member or a function block variable
+P4111,QualifiedFunctionNameNotAllowed,Library prefix on a function call requires choosing a dialect or --allow-qualified-names flag
+P4112,EdgeInputNotBool,R_EDGE or F_EDGE input is not declared BOOL
+P4113,FunctionCallStatementNotAllowed,Function called as a statement requires choosing a dialect or --allow-function-call-statement flag
+P4114,FunctionWithoutReturnTypeNotAllowed,Function without a return type requires choosing a dialect or --allow-function-without-return-type flag
+P4115,FunctionCallWithoutReturnValue,Function has no return value and cannot be used in an expression
+P4116,ArraySubrangeElementNotAllowed,Subrange spelled in place as an array element type requires choosing a dialect or --allow-array-subrange-element flag
+P4117,ArrayBoundNotConstantExpression,Array bound expression is not an integer constant expression a bound accepts
+P4118,SubrangeReturnTypeNotAllowed,Subrange spelled in place as a return type requires choosing a dialect or --allow-subrange-return-type flag
+P4119,ConstantAddressTaken,Address of a variable declared CONSTANT is taken

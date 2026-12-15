@@ -212,6 +212,8 @@ and written back as the initializer; it is not kept anywhere else.
 
 **REQ-IV-analyzer-041** An instance of a user-defined function block starts with its member initializer applied over the values the block declares for its variables.
 
+**REQ-IV-analyzer-043** An instance of a user-defined function block that `EXTENDS` another also starts with a value for each variable it inherits, the value the block that declares it declares, listed before its own from the root of its chain down, and its member initializer may name an inherited variable.
+
 **REQ-IV-analyzer-042** A reference starts at `NULL` unless its initializer names a variable (`REF(x)`), which it then refers to.
 
 ### Omitted inputs of standard functions
@@ -297,6 +299,10 @@ is, since it overwrites what the last call left.
 
 **REQ-IV-codegen-041** A function block member initialized by an expression (an extension) is evaluated when the instance is initialized.
 
+**REQ-IV-codegen-042** A structure or array field of a function block instance -- its `VAR`, `VAR CONSTANT`, `VAR_INPUT` or `VAR_OUTPUT` -- starts with the value its block declares, with the instance's member initializer applied over it, in a run of its own for each instance.
+
+**REQ-IV-codegen-043** A function block instance that a field of another instance holds starts with the values its block declares, to any depth, each instance with its own.
+
 ## 4. What changes for an existing program
 
 A program whose variables started at the right values keeps the same
@@ -326,6 +332,8 @@ lower bound.
 - An expression initializer for a structure field, which codegen refuses as
   not implemented, and a non-empty initial value for a `STRING` nested inside
   an array element, whose header codegen does not write.
-- Function block fields of a string, array or structure type, which have no
-  storage of their own in an instance; a non-empty starting value for one is
-  refused as not implemented.
+- Function block fields of a structure or array type that holds a string,
+  which have no storage of their own in an instance; a non-empty starting
+  value for one is refused as not implemented. A string field has storage of
+  its own, and its starting value is stored as any other field's
+  (REQ-LOW-codegen-228 in [Lowered Program](lowered-program.md)).

@@ -117,8 +117,9 @@ impl Scalar {
 /// standard, by the block's name and then the field's, both lower case.
 ///
 /// A function block's type names the block and lists none of its fields:
-/// the type environment records them (`TypeEnvironment::block_fields`), and
-/// the value of an instance is read against those.
+/// the type environment records them, those it inherits through `EXTENDS`
+/// included (`TypeEnvironment::instance_fields`), and the value of an
+/// instance is read against those.
 pub type BlockMembers = HashMap<String, HashMap<String, SemanticType>>;
 
 /// The types of the fields of every function block in `types`.
@@ -130,8 +131,8 @@ pub fn block_members(types: &TypeEnvironment) -> BlockMembers {
                 return None;
             };
             let members = types
-                .block_fields(id)?
-                .iter()
+                .instance_fields(id)?
+                .into_iter()
                 .filter_map(|field| {
                     let field_type = &types.get_by_id(field.field_type?)?.representation;
                     Some((field.name.to_string().to_lowercase(), field_type.clone()))
@@ -337,7 +338,16 @@ impl Reader<'_> {
         representation: &SemanticType,
     ) -> Result<InitialValue, Diagnostic> {
         match representation {
-            SemanticType::Structure { fields } if fields.len() != members.len() => {
+            // A union has no lowered type (see `types.rs`), so no place to
+            // store an initial value in.
+            SemanticType::Structure {
+                fields: _,
+                layout: MemberLayout::Overlapping,
+            } => return Err(self.error("Union initializer for a type that is not lowered")),
+            SemanticType::Structure {
+                fields,
+                layout: MemberLayout::Sequential,
+            } if fields.len() != members.len() => {
                 return Err(self.error("Structure initializer does not list every field"));
             }
             // An instance holds a value for each field that is not a
@@ -386,7 +396,7 @@ impl Reader<'_> {
         name: &Id,
     ) -> Option<&'r SemanticType> {
         match representation {
-            SemanticType::Structure { fields } => fields
+            SemanticType::Structure { fields, layout: _ } => fields
                 .iter()
                 .find(|field| field.name == *name)
                 .map(|field| &field.field_type),

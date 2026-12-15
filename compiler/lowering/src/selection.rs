@@ -131,6 +131,8 @@ impl Lowering<'_> {
             | BuiltinFunction::Sizeof
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
+            | BuiltinFunction::BcdToUnsigned { .. }
+            | BuiltinFunction::UnsignedToBcd { .. }
             | BuiltinFunction::Time { .. }
             | BuiltinFunction::DtToDate
             | BuiltinFunction::DtToTod => return None,
@@ -184,7 +186,7 @@ impl Lowering<'_> {
         if !settled && !matches!(selected_by.kind(), ExprKind::Const(_)) {
             let ty = self.typed(selector)?.ty;
             let label = format!("{name}.{}", function.name());
-            let temporary = self.temporary(frame, label, ty, &span)?;
+            let temporary = self.kept_temporary(frame, label, ty, &span)?;
             stmts.push(self.assign_value(temporary.clone(), selected_by, span.clone())?);
             selected_by = self.program.read(temporary, span.clone())?;
         }
@@ -373,7 +375,7 @@ impl Lowering<'_> {
                 return Err(Unlowered::NotYet);
             }
             let label = format!("{name}.{}", selection.input(index));
-            let temporary = self.temporary(frame, label, ty, span)?;
+            let temporary = self.kept_temporary(frame, label, ty, span)?;
             stmts.extend(self.store_at(frame, temporary.clone(), input, span.clone())?);
             sources.push(Source::Temporary(temporary));
         }
@@ -411,7 +413,7 @@ impl Lowering<'_> {
     /// value is the one it has once the selector is evaluated: a literal, or a
     /// variable reached through fields and constant subscripts only, neither a
     /// reference nor a `VAR_IN_OUT` read through.
-    fn is_settled(&mut self, frame: &BodyFrame, input: &AstExpr) -> bool {
+    pub(crate) fn is_settled(&mut self, frame: &BodyFrame, input: &AstExpr) -> bool {
         let input = self.unwrapped(input);
         // An input the call omits is a value its prologue or arm stores.
         if let AstExprKind::Const(_) | AstExprKind::OmittedInput(_) = &input.kind {

@@ -30,6 +30,38 @@
 //! variable. The value records the spelling (`EnumeratedValue::dotted`), so
 //! `rule_dotted_enum_value_allowed` reports it without
 //! `--allow-dotted-enum-value`, as it reports the spelling everywhere else.
+//!
+//! TwinCAT and CODESYS also write a function call with the library that
+//! declares the function, `Lib.F(args)`. The parser reads it as a method
+//! call, as it reads `instance.Method(args)`. It is a call of the function
+//! `F` when nothing in scope declares the name `Lib` and `F` is a function.
+//! This follows TwinCAT's search order for the first name of a dotted name:
+//! local variables, then global variables, then the names of function
+//! blocks, types and programs, and the namespaces of libraries last. So a
+//! variable, instance or type named `Lib` keeps the call a method call. The
+//! call records the prefix (`Function::qualifier`), so
+//! `rule_qualified_name_allowed` reports it without `--allow-qualified-names`
+//! and `rule_qualified_name_library` checks that it names the library that
+//! declares the function. A function's name stays flat: the prefix takes no
+//! part in finding it.
+//!
+//! The same rule decides what a call statement `F(args);` is. It is written
+//! as a function block invocation is, so the parser reads it as an
+//! `FbCall`. When `F` is a variable the current scope may use, it stays one:
+//! a variable hides a function of the same name. Otherwise, when `F` is a
+//! function, the statement calls the function and discards its result
+//! (`StmtKind::FunctionCall`), which `rule_function_call_statement_allowed`
+//! reports without `--allow-function-call-statement`. Otherwise it stays an
+//! `FbCall`, which the function block invocation rule reports.
+//!
+//! A call statement written with a library prefix, `Lib.F(args);`, is
+//! written as a method call statement is, so the parser reads it as a
+//! `StmtKind::MethodCall`. It is decided as `Lib.F(args)` in an expression
+//! is: when nothing in scope declares the name `Lib` and `F` is a function,
+//! the statement calls the function and discards its result
+//! (`StmtKind::FunctionCall`), recording the prefix. Both rules above then
+//! report it: the prefix without `--allow-qualified-names`, the statement
+//! without `--allow-function-call-statement`.
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
@@ -40,6 +72,7 @@ use ironplc_dsl::{
 };
 use std::collections::HashSet;
 
+use crate::function_environment::FunctionEnvironment;
 use crate::symbol_environment::{Resolution, ScopeTracker, SymbolEnvironment};
 use crate::type_environment::TypeEnvironment;
 
@@ -47,12 +80,14 @@ pub fn apply(
     lib: Library,
     symbols: &SymbolEnvironment,
     types: &TypeEnvironment,
+    functions: &FunctionEnvironment,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let enum_values = collect_enum_values(&lib);
 
     let mut resolver = LateBoundResolver {
         symbols,
         types,
+        functions,
         scope: ScopeTracker::default(),
         enum_values,
     };
@@ -114,6 +149,7 @@ fn collect_enum_values_from_vars(variables: &[VarDecl], values: &mut HashSet<Id>
 struct LateBoundResolver<'a> {
     symbols: &'a SymbolEnvironment,
     types: &'a TypeEnvironment,
+    functions: &'a FunctionEnvironment,
     scope: ScopeTracker,
     // Known enumeration value names collected from type declarations
     enum_values: HashSet<Id>,
@@ -174,6 +210,28 @@ impl LateBoundResolver<'_> {
             value: value.clone(),
             dotted: true,
             explicit_value: None,
+        })
+    }
+
+    /// `call` as the call of a function with a library prefix, when it is
+    /// written `Lib.F(args)`, nothing in scope declares the name `Lib`, and
+    /// `F` is a function. Otherwise `call` is given back: it stays a method
+    /// call.
+    fn library_function_call(&self, call: MethodCall) -> Result<Function, MethodCall> {
+        let Some(prefix) = call.receiver.as_named() else {
+            return Err(call);
+        };
+        let undeclared = matches!(
+            self.symbols.resolve_variable(prefix, &self.scope.current()),
+            Resolution::Undeclared
+        );
+        if !undeclared || !self.functions.contains(&call.method) {
+            return Err(call);
+        }
+        Ok(Function {
+            qualifier: Some(prefix.clone()),
+            name: call.method,
+            param_assignment: call.params,
         })
     }
 }
@@ -244,6 +302,32 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
         node.recurse_fold(self)
     }
 
+    fn fold_stmt_kind(&mut self, node: StmtKind) -> Result<StmtKind, Diagnostic> {
+        match node {
+            StmtKind::FbCall(call)
+                if !self.is_variable_in_scope(&call.var_name)
+                    && self.functions.contains(&call.var_name) =>
+            {
+                StmtKind::FunctionCall(FunctionCallStatement {
+                    call: Function::new(call.var_name, call.params),
+                    position: call.position,
+                })
+                .recurse_fold(self)
+            }
+            // The arguments may hold calls of their own, so they are
+            // resolved first.
+            StmtKind::MethodCall(call) => {
+                let call = self.fold_method_call(call)?;
+                let position = call.position.clone();
+                Ok(match self.library_function_call(call) {
+                    Ok(call) => StmtKind::FunctionCall(FunctionCallStatement { call, position }),
+                    Err(call) => StmtKind::MethodCall(call),
+                })
+            }
+            other => other.recurse_fold(self),
+        }
+    }
+
     fn fold_expr_kind(&mut self, node: ExprKind) -> Result<ExprKind, Diagnostic> {
         match node {
             ExprKind::LateBound(late_bound) => Ok(self.resolve_late_bound(late_bound.value)),
@@ -251,10 +335,24 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
                 Some(value) => Ok(ExprKind::EnumeratedValue(value)),
                 None => ExprKind::Variable(variable).recurse_fold(self),
             },
+            // The arguments may hold calls of their own, so they are
+            // resolved first.
+            ExprKind::MethodCall(call) => {
+                let call = self.fold_method_call(call)?;
+                Ok(self
+                    .library_function_call(call)
+                    .map_or_else(ExprKind::MethodCall, ExprKind::Function))
+            }
             other => other.recurse_fold(self),
         }
     }
 }
+
+#[cfg(test)]
+mod call_statement_tests;
+
+#[cfg(test)]
+mod qualified_call_statement_tests;
 
 #[cfg(test)]
 mod tests {
@@ -618,5 +716,69 @@ END_FUNCTION_BLOCK";
         let values = super::collect_enum_values(&library);
         assert!(values.contains(&ironplc_dsl::core::Id::from("T0")));
         assert!(values.contains(&ironplc_dsl::core::Id::from("T1")));
+    }
+
+    /// Each call in `program`, in source order: `Lib.F` for a call of the
+    /// function `F` written with the prefix `Lib`, `F` for one without, and
+    /// `method` for a method call.
+    fn calls(program: &str) -> Vec<String> {
+        struct Collect(Vec<String>);
+        impl Visitor<Infallible> for Collect {
+            type Value = ();
+            fn visit_expr_kind(&mut self, node: &ExprKind) -> Result<(), Infallible> {
+                match node {
+                    ExprKind::Function(f) => self.0.push(match &f.qualifier {
+                        Some(prefix) => format!("{prefix}.{}", f.name),
+                        None => f.name.to_string(),
+                    }),
+                    ExprKind::MethodCall(_) => self.0.push("method".to_string()),
+                    _ => {}
+                }
+                node.recurse_visit(self)
+            }
+        }
+        let (library, _) = parse_and_resolve_types_with_options(program, &options());
+        let mut collect = Collect(Vec::new());
+        let _ = collect.walk(&library);
+        collect.0
+    }
+
+    /// The declarations the call tests use: a function `F` and a function
+    /// block whose method is also named `F`.
+    const CALLEES: &str = "
+FUNCTION F : LREAL
+VAR_INPUT a : LREAL; END_VAR
+F := a;
+END_FUNCTION
+FUNCTION_BLOCK FB_Calc
+METHOD F : LREAL
+VAR_INPUT a : LREAL; END_VAR
+F := a;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+    /// `Lib.F(args)` is a call of the function `F` only when nothing in scope
+    /// declares `Lib`, following TwinCAT's search order for the first name:
+    /// variables, then function block, type and program names, then library
+    /// namespaces.
+    #[rstest]
+    #[case::library_prefix("x := Lib.F(1.0);", "", &["Lib.F"])]
+    #[case::named_argument("x := Lib.F(a := 1.0);", "", &["Lib.F"])]
+    #[case::argument_of_a_call("x := F(Lib.F(1.0));", "", &["F", "Lib.F"])]
+    #[case::argument_of_a_prefixed_call("x := Lib.F(Lib.F(1.0));", "", &["Lib.F", "Lib.F"])]
+    #[case::operand("x := 1.0 + Lib.F(1.0);", "", &["Lib.F"])]
+    #[case::variable_in_scope("x := Lib.F(1.0);", "Lib : FB_Calc;", &["method"])]
+    #[case::function_block_type_name("x := FB_Calc.F(1.0);", "", &["method"])]
+    #[case::program_name("x := main.F(1.0);", "", &["method"])]
+    #[case::not_a_function("x := Lib.G(1.0);", "", &["method"])]
+    fn apply_when_dotted_call_then_function_call_only_when_prefix_not_in_scope(
+        #[case] body: &str,
+        #[case] variables: &str,
+        #[case] expected: &[&str],
+    ) {
+        let program = format!(
+            "{CALLEES}\nPROGRAM main VAR x : LREAL; {variables} END_VAR {body} END_PROGRAM"
+        );
+        assert_eq!(calls(&program), expected);
     }
 }

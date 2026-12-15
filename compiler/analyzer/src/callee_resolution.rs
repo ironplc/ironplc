@@ -22,7 +22,7 @@ use ironplc_dsl::common::{
     TypeName, VariableType,
 };
 use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::MethodReceiver;
+use ironplc_dsl::textual::{MethodReceiver, ReceiverHead};
 
 use crate::function_environment::FunctionSignature;
 use crate::semantic_type::FunctionBlockVarType;
@@ -77,6 +77,30 @@ impl<'a> FunctionBlocks<'a> {
             current = self.base_of(fb);
             Some(fb)
         })
+    }
+
+    /// A block that extends `fb_name`, directly or through others, and
+    /// declares a method named `method_name`, which overrides the one a call
+    /// on an instance of `fb_name` resolves to: the first by name, or `None`
+    /// when no block does.
+    pub(crate) fn overriding_block(
+        &self,
+        fb_name: &TypeName,
+        method_name: &Id,
+    ) -> Option<&'a FunctionBlockDeclaration> {
+        let mut overriding: Vec<&'a FunctionBlockDeclaration> = self
+            .by_name
+            .values()
+            .copied()
+            .filter(|fb| fb.name != *fb_name)
+            .filter(|fb| fb.methods.iter().any(|m| &m.name == method_name))
+            .filter(|fb| {
+                self.chain(&fb.name)
+                    .any(|ancestor| ancestor.name == *fb_name)
+            })
+            .collect();
+        overriding.sort_by_key(|fb| fb.name.to_string());
+        overriding.first().copied()
     }
 
     /// The declaration of the block `fb` `EXTENDS`, as the type environment
@@ -156,9 +180,11 @@ pub(crate) fn receiver_block(
     symbols: &SymbolEnvironment,
     types: &TypeEnvironment,
 ) -> Option<TypeName> {
-    match receiver {
-        MethodReceiver::Instance(instance) => instance_type(instance, scope, symbols, types),
-        MethodReceiver::SelfRef(self_ref) => symbols.self_type(scope, self_ref.kind),
+    match (&receiver.head, receiver.steps.as_slice()) {
+        (ReceiverHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
+        (ReceiverHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
+        // The parser writes no step yet (#1422).
+        (_, [_, ..]) => None,
     }
 }
 
@@ -818,7 +844,7 @@ END_PROGRAM";
     }
 
     fn self_ref(kind: SelfRefKind) -> MethodReceiver {
-        MethodReceiver::SelfRef(SelfRefVariable {
+        MethodReceiver::self_ref(SelfRefVariable {
             kind,
             position: ironplc_dsl::core::SourceSpan::default(),
         })
@@ -828,7 +854,7 @@ END_PROGRAM";
     fn receiver_block_when_instance_then_its_declared_block() {
         assert_eq!(
             Some(TypeName::from("FB_Derived")),
-            receiver_block_in(&["main"], MethodReceiver::Instance(Id::from("d")))
+            receiver_block_in(&["main"], MethodReceiver::named(Id::from("d")))
         );
     }
 

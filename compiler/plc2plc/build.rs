@@ -15,5 +15,7 @@ fn main() {
         // Inspecting the expression type annotation (`REQ-ETR-plc2plc-*`):
         // the annotated rendering.
         "expression-type-resolution.md",
+        // UNION (`REQ-UN-plc2plc-*`): round-trip rendering.
+        "union-types.md",
     ]);
 }

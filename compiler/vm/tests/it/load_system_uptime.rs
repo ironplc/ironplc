@@ -9,6 +9,7 @@
 use ironplc_container::{opcode, VarIndex, FLAG_HAS_SYSTEM_UPTIME};
 use ironplc_vm::error::Trap;
 use ironplc_vm::Vm;
+use std::time::Duration;
 
 use crate::common::{load_and_start, single_function_container, VmBuffers};
 
@@ -75,7 +76,7 @@ fn load_when_uptime_flag_clear_and_no_variables_then_runs() {
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
 
-    assert!(vm.run_round(1_000).is_ok());
+    assert!(vm.run_round(Duration::from_micros(1_000)).is_ok());
 }
 
 #[test]
@@ -84,7 +85,7 @@ fn run_round_when_uptime_flag_set_and_two_variables_then_writes_uptime() {
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
 
-    vm.run_round(2_500_000).unwrap();
+    vm.run_round(Duration::from_micros(2_500_000)).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 2_500);
     assert_eq!(vm.read_variable_i64(VarIndex::new(1)).unwrap(), 2_500);

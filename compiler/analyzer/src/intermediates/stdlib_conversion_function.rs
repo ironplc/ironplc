@@ -37,6 +37,7 @@ pub(super) fn get_conversion_functions() -> Vec<FunctionSignature> {
     functions.extend(get_int_to_bit_string_conversions());
     functions.extend(get_bool_bit_string_conversions());
     functions.extend(get_bit_string_real_conversions());
+    functions.extend(get_typed_bcd_conversions());
 
     functions.extend(get_time_date_conversions());
 
@@ -376,6 +377,41 @@ fn get_bit_string_real_conversions() -> Vec<FunctionSignature> {
         for real_type in REAL_TYPES {
             functions.push(build_conversion_function(bit_type, real_type));
             functions.push(build_conversion_function(real_type, bit_type));
+        }
+    }
+
+    functions
+}
+
+/// Generates the typed BCD conversion functions of IEC 61131-3:2003
+/// Table 22, features 3 and 4: `<BIT>_BCD_TO_<UINT>` and
+/// `<UINT>_TO_BCD_<BIT>` for every pairing of a bit string (`BYTE`, `WORD`,
+/// `DWORD`, `LWORD`) with an unsigned integer (`USINT`, `UINT`, `UDINT`,
+/// `ULINT`), as footnote d defines them. Footnote d names only unsigned
+/// integers, so there is no signed form such as `INT_TO_BCD_WORD`.
+fn get_typed_bcd_conversions() -> Vec<FunctionSignature> {
+    let mut functions = Vec::new();
+
+    for (bit_name, bit_type) in BIT_STRING_TYPES {
+        for (int_name, int_type) in UNSIGNED_INT_TYPES {
+            functions.push(FunctionSignature::stdlib(
+                &format!("{bit_name}_BCD_TO_{int_name}"),
+                BuiltinFunction::BcdToUnsigned {
+                    source: bit_type.clone(),
+                    target: int_type.clone(),
+                },
+                TypeName::from(int_name),
+                vec![input_param("IN", bit_name)],
+            ));
+            functions.push(FunctionSignature::stdlib(
+                &format!("{int_name}_TO_BCD_{bit_name}"),
+                BuiltinFunction::UnsignedToBcd {
+                    source: int_type.clone(),
+                    target: bit_type.clone(),
+                },
+                TypeName::from(bit_name),
+                vec![input_param("IN", int_name)],
+            ));
         }
     }
 
@@ -766,6 +802,72 @@ mod tests {
         assert!(functions
             .iter()
             .any(|f| f.name.original() == "DWORD_TO_UINT"));
+    }
+
+    #[test]
+    fn get_typed_bcd_conversions_when_called_then_every_bit_string_and_unsigned_pairing() {
+        let functions = get_typed_bcd_conversions();
+
+        assert_eq!(functions.len(), 32);
+        assert!(functions
+            .iter()
+            .any(|f| f.name.original() == "BYTE_BCD_TO_ULINT"));
+        assert!(functions
+            .iter()
+            .any(|f| f.name.original() == "ULINT_TO_BCD_BYTE"));
+        assert!(!functions
+            .iter()
+            .any(|f| f.name.original() == "INT_TO_BCD_WORD"));
+    }
+
+    #[test]
+    fn get_typed_bcd_conversions_when_decode_then_bit_string_in_unsigned_out() {
+        let functions = get_typed_bcd_conversions();
+        let sig = functions
+            .iter()
+            .find(|f| f.name.original() == "WORD_BCD_TO_UINT")
+            .unwrap();
+
+        assert_eq!(
+            sig.parameters[0].param_type,
+            elementary(ElementaryTypeName::WORD)
+        );
+        assert_eq!(
+            sig.return_type,
+            Some(FunctionReturnType::Named(TypeName::from("UINT")))
+        );
+        assert_eq!(
+            sig.builtin_function,
+            Some(BuiltinFunction::BcdToUnsigned {
+                source: ElementaryTypeName::WORD,
+                target: ElementaryTypeName::UINT,
+            })
+        );
+    }
+
+    #[test]
+    fn get_typed_bcd_conversions_when_encode_then_unsigned_in_bit_string_out() {
+        let functions = get_typed_bcd_conversions();
+        let sig = functions
+            .iter()
+            .find(|f| f.name.original() == "UINT_TO_BCD_WORD")
+            .unwrap();
+
+        assert_eq!(
+            sig.parameters[0].param_type,
+            elementary(ElementaryTypeName::UINT)
+        );
+        assert_eq!(
+            sig.return_type,
+            Some(FunctionReturnType::Named(TypeName::from("WORD")))
+        );
+        assert_eq!(
+            sig.builtin_function,
+            Some(BuiltinFunction::UnsignedToBcd {
+                source: ElementaryTypeName::UINT,
+                target: ElementaryTypeName::WORD,
+            })
+        );
     }
 
     #[test]

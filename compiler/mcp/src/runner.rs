@@ -1,9 +1,10 @@
 //! VM execution helper for the `run` MCP tool.
 //!
 //! This module owns everything that touches the IronPLC VM: it builds the
-//! symbol map from a freshly-compiled container, converts raw VM variable
-//! slots into JSON values, and drives the execution loop under the resource
-//! limits specified in the design doc (REQ-ARC-mcp-030..035).
+//! symbol map from a freshly-compiled container, reads variables through
+//! `ironplc-vm-variables` and encodes their values as JSON (REQ-TOL-mcp-043),
+//! and drives the execution loop under the resource limits specified in the
+//! design doc (REQ-ARC-mcp-030..035).
 //!
 //! The module is deliberately independent of the MCP transport so that the
 //! unit tests can exercise it without spawning a JSON-RPC client.
@@ -23,9 +24,11 @@ use std::time::Duration;
 use ironplc_analyzer::symbol_environment::ScopeKind;
 use ironplc_analyzer::SemanticContext;
 use ironplc_cli_support::clock::InstantClock;
-use ironplc_container::debug_section::{iec_type_tag, DebugSection, VarNameEntry};
+use ironplc_container::debug_format::temporal_literal;
+use ironplc_container::debug_section::{DebugSection, VarNameEntry};
 use ironplc_container::Container;
-use ironplc_vm::{resolve_cycle_time, Vm, VmBuffers};
+use ironplc_vm::{resolve_cycle_time, VariableView, Vm, VmBuffers};
+use ironplc_vm_variables::{self as variables, ValueType, Variable, Variables};
 use serde_json::Value;
 
 use crate::cache::{CachedContainer, ResolvedVar, VariableSymbolMap};
@@ -55,8 +58,8 @@ impl EffectiveLimits {
 /// Builds the `VariableSymbolMap` that the `run` tool uses to resolve
 /// fully-qualified variable names (REQ-ARC-mcp-020, REQ-ARC-mcp-070).
 ///
-/// The container's debug section owns `VarIndex` + `iec_type_tag`, keyed
-/// by bare variable name. The analyzer's `SemanticContext` owns the scope
+/// The container's debug section lists the variables, keyed by bare
+/// variable name. The analyzer's `SemanticContext` owns the scope
 /// information needed to build qualified names. This function joins the
 /// two: for each program in the context, walk its variables and pair each
 /// one with the matching debug entry, emitting a `Main.Counter`-style
@@ -86,8 +89,6 @@ pub fn build_symbol_map(context: &SemanticContext, container: &Container) -> Var
             // queryable even if the debug entries are indistinguishable.
             let entry = entries[0];
             map.insert(ResolvedVar {
-                var_index: entry.var_index,
-                iec_type_tag: entry.iec_type_tag,
                 var_section: entry.var_section,
                 address: info.address_text(),
                 program: Some(program.clone()),
@@ -104,8 +105,6 @@ pub fn build_symbol_map(context: &SemanticContext, container: &Container) -> Var
         };
         let entry = entries[0];
         map.insert(ResolvedVar {
-            var_index: entry.var_index,
-            iec_type_tag: entry.iec_type_tag,
             var_section: entry.var_section,
             address: info.address_text(),
             program: None,
@@ -124,33 +123,79 @@ fn index_debug_entries_by_name(debug: &DebugSection) -> HashMap<&str, Vec<&VarNa
     by_bare
 }
 
-/// Converts a raw 64-bit VM slot to a typed JSON value per REQ-TOL-mcp-043.
+/// The variables of a trace set, found once before the run, each with the
+/// name the trace reports it under. A variable the container does not list
+/// is `None` and reads as `null`.
+fn find_traced(
+    container: &Container,
+    trace_set: &[ResolvedVar],
+) -> Vec<(String, Option<Variable>)> {
+    let variables = Variables::new(container).ok();
+    trace_set
+        .iter()
+        .map(|v| {
+            let variable = variables
+                .as_ref()
+                .and_then(|variables| variables.find(v.declared_name()).ok());
+            (v.canonical_name.clone(), variable)
+        })
+        .collect()
+}
+
+/// The value of each traced variable in `vm`, as JSON.
+fn read_traced(
+    traced: &[(String, Option<Variable>)],
+    vm: &impl VariableView,
+) -> Vec<(String, Value)> {
+    traced
+        .iter()
+        .map(|(name, variable)| {
+            let value = variable
+                .as_ref()
+                .and_then(|variable| {
+                    let value = variable.read(vm).ok()?;
+                    Some(json_value(
+                        variable.value_type()?,
+                        variable.type_name(),
+                        value,
+                    ))
+                })
+                .unwrap_or(Value::Null);
+            (name.clone(), value)
+        })
+        .collect()
+}
+
+/// Encodes `value`, read from a variable of `value_type` whose declared type
+/// is named `type_name`, as REQ-TOL-mcp-043 gives it.
 ///
-/// MVP: covers every numeric and time tag. Returns `null` for types whose
-/// JSON encoding (strings, dates, enums, arrays, structs) is deferred to
-/// the Phase 11 follow-up.
-pub fn value_from_raw(raw: u64, tag: u8) -> Value {
-    match tag {
-        iec_type_tag::BOOL => Value::Bool((raw as i32) != 0),
-        iec_type_tag::SINT => Value::from(raw as i32 as i8 as i64),
-        iec_type_tag::INT => Value::from(raw as i32 as i16 as i64),
-        iec_type_tag::DINT => Value::from(raw as i32 as i64),
-        iec_type_tag::USINT => Value::from(raw as u8 as u64),
-        iec_type_tag::UINT => Value::from(raw as u16 as u64),
-        iec_type_tag::UDINT => Value::from(raw as u32 as u64),
-        iec_type_tag::LINT => Value::String((raw as i64).to_string()),
-        iec_type_tag::ULINT => Value::String(raw.to_string()),
-        iec_type_tag::REAL => finite_or_special(f32::from_bits(raw as u32) as f64),
-        iec_type_tag::LREAL => finite_or_special(f64::from_bits(raw)),
-        iec_type_tag::BYTE => Value::from(raw as u8 as u64),
-        iec_type_tag::WORD => Value::from(raw as u16 as u64),
-        iec_type_tag::DWORD => Value::from(raw as u32 as u64),
-        iec_type_tag::LWORD => Value::String(raw.to_string()),
-        iec_type_tag::TIME => Value::String(format!("T#{}ms", raw as i32)),
-        iec_type_tag::LTIME => Value::String(format!("LTIME#{}ms", raw as i64)),
-        // STRING/WSTRING/DATE/LDATE/TOD/LTOD/DT/LDT and OTHER fall through
-        // to null in the MVP. Phase 11 extends this table.
-        _ => Value::Null,
+/// A 64-bit integer or bit string is a decimal string, to keep its precision;
+/// a duration, date or time of day is its IEC literal; a member of a named
+/// enumeration is `TYPE.MEMBER` and of an inline one, which has no type name,
+/// the bare `MEMBER`. The names are upper case, as the container records
+/// them. A value with no encoding yet is `null`.
+pub fn json_value(value_type: ValueType, type_name: &str, value: variables::Value) -> Value {
+    use variables::Value as V;
+    match value {
+        V::Bool(b) => Value::Bool(b),
+        V::Int(i) if matches!(value_type, ValueType::Lint | ValueType::Ulint) => {
+            Value::String(i.to_string())
+        }
+        V::Int(i) => i64::try_from(i)
+            .map(Value::from)
+            .or_else(|_| u64::try_from(i).map(Value::from))
+            .unwrap_or_else(|_| Value::String(i.to_string())),
+        V::Bits(bits) if value_type == ValueType::Lword => Value::String(bits.to_string()),
+        V::Bits(bits) => Value::from(bits),
+        V::Real(r) => finite_or_special(r),
+        V::String(text) => Value::String(text),
+        // An inline enumeration's debug name starts with a parenthesis, which
+        // no declared type's can (REQ-EN-codegen-092).
+        V::Enumerated(member) if type_name.starts_with('(') => Value::String(member),
+        V::Enumerated(member) => Value::String(format!("{type_name}.{member}")),
+        other => temporal_literal(value_type, &other)
+            .map(Value::String)
+            .unwrap_or(Value::Null),
     }
 }
 
@@ -257,7 +302,7 @@ pub fn execute(
         Container::read_from(&mut bytes).map_err(|e| format!("container read error: {e}"))?;
 
     // Applying the caller's assumed rate to the task table means every
-    // downstream step — `next_due_us()`, the round loop, `time_ms` stamping —
+    // downstream step — `next_due()`, the round loop, `time_ms` stamping —
     // works off it as usual, with no freewheeling special case. `None` means
     // nothing named a rate, which this tool treats as an error rather than
     // invent one the agent never chose.
@@ -265,6 +310,7 @@ pub fn execute(
         .ok_or("container has a freewheeling task but no cycle time to run it at")?;
 
     let task_names: Vec<String> = cached.tasks.iter().map(|t| t.name.clone()).collect();
+    let traced = find_traced(&container, trace_set);
 
     let mut bufs = VmBuffers::from_container(&container);
 
@@ -290,7 +336,7 @@ pub fn execute(
 
     let wall_start = std::time::Instant::now();
     let mut execution_clock = InstantClock::new();
-    let mut simulated_us: u64 = 0;
+    let mut simulated = Duration::ZERO;
     let mut trace: Vec<TraceSample> = Vec::new();
     let mut prev_scan_counts: Vec<u64> = vec![0; task_names.len()];
     let mut truncated = false;
@@ -308,7 +354,7 @@ pub fn execute(
 
     let terminated_reason = loop {
         // Between-rounds limit gates (REQ-ARC-mcp-032/035).
-        if simulated_us / 1_000 >= run_duration_ms {
+        if whole_millis(simulated) >= run_duration_ms {
             break duration_stop;
         }
         if wall_start.elapsed().as_millis() as u64 >= limits.max_wall_clock_ms {
@@ -323,12 +369,12 @@ pub fn execute(
         }
 
         // Advance simulated time to the next cycle that's due.
-        let next_due = running.next_due_us().unwrap_or(simulated_us);
-        let uptime_us = simulated_us.max(next_due);
+        let next_due = running.next_due().unwrap_or(simulated);
+        let uptime = simulated.max(next_due);
 
-        // Re-check the duration gate against `uptime_us` so a cyclic task
+        // Re-check the duration gate against `uptime` so a cyclic task
         // due after the deadline doesn't execute.
-        if uptime_us / 1_000 >= run_duration_ms {
+        if whole_millis(uptime) >= run_duration_ms {
             break duration_stop;
         }
 
@@ -341,19 +387,18 @@ pub fn execute(
         // path here is to rely on `scan_count()` (which currently returns
         // an aggregate) — the VM does not expose per-task scan_count while
         // running. We work around it with a pre/post diff on a reference
-        // we hold via `running.next_due_us()` changes.
+        // we hold via `running.next_due()` changes.
         //
         // Simpler: just read from `running.scan_count()` (total) and
         // attribute the delta to the task the scheduler ran. The scheduler
-        // runs at most one task per round at the chosen `uptime_us`, so
+        // runs at most one task per round at the chosen `uptime`, so
         // this attribution is accurate.
         let before_total = running.scan_count();
 
-        if let Err(ctx) = running.run_round(uptime_us, &mut execution_clock) {
+        if let Err(ctx) = running.run_round(uptime, &mut execution_clock) {
             let trap_msg = ctx.trap.to_string();
             let faulted = running.fault(ctx);
-            let final_values =
-                read_final_values(trace_set, |idx| faulted.read_variable_raw(idx).ok());
+            let final_values = read_traced(&traced, &faulted);
             // Per-task scan_count is not reachable from VmFaulted; report
             // totals that we tracked outside.
             let completed_cycles = task_names
@@ -390,36 +435,25 @@ pub fn execute(
                 *slot += 1;
             }
 
-            let variables: Vec<(String, Value)> = trace_set
-                .iter()
-                .map(|v| {
-                    let raw = running.read_variable_raw(v.var_index).unwrap_or(0);
-                    (
-                        v.canonical_name.clone(),
-                        value_from_raw(raw, v.iec_type_tag),
-                    )
-                })
-                .collect();
-
             trace.push(TraceSample {
-                time_ms: uptime_us / 1_000,
+                time_ms: whole_millis(uptime),
                 task: task_name,
-                variables,
+                variables: read_traced(&traced, &running),
             });
         }
 
         // Advance simulated time past this cycle. Every task has a cycle time
         // by now — declared or supplied — so `None` means the container has
         // nothing that can ever be scheduled; break rather than spin.
-        match running.next_due_us() {
-            Some(next) if next > uptime_us => simulated_us = next,
-            Some(_) => simulated_us = uptime_us.saturating_add(1),
+        match running.next_due() {
+            Some(next) if next > uptime => simulated = next,
+            Some(_) => simulated = uptime.saturating_add(Duration::from_micros(1)),
             None => break TerminatedReason::Completed,
         }
     };
 
     let stopped = running.stop();
-    let final_values = read_final_values(trace_set, |idx| stopped.read_variable_raw(idx).ok());
+    let final_values = read_traced(&traced, &stopped);
     let completed_cycles = task_names
         .iter()
         .cloned()
@@ -437,118 +471,136 @@ pub fn execute(
     })
 }
 
-fn read_final_values<F>(trace_set: &[ResolvedVar], mut read: F) -> Vec<(String, Value)>
-where
-    F: FnMut(ironplc_container::VarIndex) -> Option<u64>,
-{
-    trace_set
-        .iter()
-        .map(|v| {
-            let raw = read(v.var_index).unwrap_or(0);
-            (
-                v.canonical_name.clone(),
-                value_from_raw(raw, v.iec_type_tag),
-            )
-        })
-        .collect()
+/// `t` in whole milliseconds, the unit the trace and the duration limit use,
+/// saturating at `u64::MAX`.
+fn whole_millis(t: Duration) -> u64 {
+    u64::try_from(t.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ironplc_vm_variables::time::{Date, Month};
+    use variables::Value as V;
 
-    #[test]
-    fn value_from_raw_when_bool_true_then_json_true() {
-        assert_eq!(value_from_raw(1, iec_type_tag::BOOL), Value::Bool(true));
+    /// The JSON of `value`, read from a variable of `value_type` whose type
+    /// is an elementary one.
+    fn json(value_type: ValueType, value: V) -> Value {
+        json_value(value_type, "", value)
     }
 
     #[test]
-    fn value_from_raw_when_bool_zero_then_json_false() {
-        assert_eq!(value_from_raw(0, iec_type_tag::BOOL), Value::Bool(false));
+    fn json_value_when_bool_then_json_bool() {
+        assert_eq!(json(ValueType::Bool, V::Bool(true)), Value::Bool(true));
+        assert_eq!(json(ValueType::Bool, V::Bool(false)), Value::Bool(false));
     }
 
     #[test]
-    fn value_from_raw_when_dint_negative_then_sign_extended_i64() {
-        let raw = 0xFFFF_FFFF_u64;
-        assert_eq!(value_from_raw(raw, iec_type_tag::DINT), Value::from(-1i64));
+    fn json_value_when_negative_int_then_json_number() {
+        assert_eq!(json(ValueType::Int, V::Int(-1)), Value::from(-1i64));
     }
 
     #[test]
-    fn value_from_raw_when_int_negative_then_sign_extended_from_16_bits() {
-        let raw = 0xFFFF_u64;
-        assert_eq!(value_from_raw(raw, iec_type_tag::INT), Value::from(-1i64));
-    }
-
-    #[test]
-    fn value_from_raw_when_udint_then_unsigned_number() {
+    fn json_value_when_udint_all_ones_then_unsigned_number() {
         assert_eq!(
-            value_from_raw(0xFFFF_FFFF, iec_type_tag::UDINT),
+            json(ValueType::Udint, V::Int(0xFFFF_FFFF)),
             Value::from(0xFFFF_FFFF_u64)
         );
     }
 
     #[test]
-    fn value_from_raw_when_lint_max_then_json_string() {
-        let raw = i64::MAX as u64;
+    fn json_value_when_lint_or_ulint_then_decimal_string() {
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::LINT),
+            json(ValueType::Lint, V::Int(i64::MAX.into())),
             Value::String(i64::MAX.to_string())
         );
-    }
-
-    #[test]
-    fn value_from_raw_when_ulint_max_then_json_string() {
-        let raw = u64::MAX;
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::ULINT),
+            json(ValueType::Ulint, V::Int(u64::MAX.into())),
             Value::String(u64::MAX.to_string())
         );
     }
 
     #[test]
-    fn value_from_raw_when_real_finite_then_number() {
-        let raw = 1.5_f32.to_bits() as u64;
-        let v = value_from_raw(raw, iec_type_tag::REAL);
-        assert_eq!(v, Value::from(1.5_f64));
+    fn json_value_when_bit_string_then_number_and_lword_decimal_string() {
+        assert_eq!(
+            json(ValueType::Word, V::Bits(0xFF00)),
+            Value::from(0xFF00_u64)
+        );
+        assert_eq!(
+            json(ValueType::Lword, V::Bits(u64::MAX)),
+            Value::String(u64::MAX.to_string())
+        );
     }
 
     #[test]
-    fn value_from_raw_when_real_nan_then_json_string_nan() {
-        let raw = f32::NAN.to_bits() as u64;
+    fn json_value_when_real_finite_then_number() {
+        assert_eq!(json(ValueType::Real, V::Real(1.5)), Value::from(1.5_f64));
+    }
+
+    #[test]
+    fn json_value_when_real_special_then_named_string() {
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::REAL),
+            json(ValueType::Real, V::Real(f64::NAN)),
             Value::String("NaN".into())
         );
-    }
-
-    #[test]
-    fn value_from_raw_when_lreal_infinity_then_json_string_infinity() {
-        let raw = f64::INFINITY.to_bits();
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::LREAL),
+            json(ValueType::Lreal, V::Real(f64::INFINITY)),
             Value::String("Infinity".into())
         );
-    }
-
-    #[test]
-    fn value_from_raw_when_lreal_neg_infinity_then_json_string_neg_infinity() {
-        let raw = f64::NEG_INFINITY.to_bits();
         assert_eq!(
-            value_from_raw(raw, iec_type_tag::LREAL),
+            json(ValueType::Lreal, V::Real(f64::NEG_INFINITY)),
             Value::String("-Infinity".into())
         );
     }
 
     #[test]
-    fn value_from_raw_when_time_then_iec_duration_string() {
+    fn json_value_when_time_then_iec_duration_literal() {
         assert_eq!(
-            value_from_raw(250, iec_type_tag::TIME),
+            json(ValueType::Time, V::Duration(250_000_000)),
             Value::String("T#250ms".into())
         );
     }
 
     #[test]
-    fn value_from_raw_when_string_tag_then_null_mvp_placeholder() {
-        assert_eq!(value_from_raw(0, iec_type_tag::STRING), Value::Null);
+    fn json_value_when_date_then_iec_date_literal() {
+        assert_eq!(
+            json(
+                ValueType::Date,
+                V::Date(Date::from_calendar_date(2025, Month::January, 1).unwrap())
+            ),
+            Value::String("D#2025-01-01".into())
+        );
+    }
+
+    #[test]
+    fn json_value_when_string_then_json_string() {
+        assert_eq!(
+            json(ValueType::String { capacity: 10 }, V::String("hi".into())),
+            Value::String("hi".into())
+        );
+    }
+
+    #[test]
+    fn json_value_when_named_enumeration_then_type_dot_member() {
+        assert_eq!(
+            json_value(
+                ValueType::Enumerated,
+                "MOTORSTATE",
+                V::Enumerated("RUNNING".into())
+            ),
+            Value::String("MOTORSTATE.RUNNING".into())
+        );
+    }
+
+    #[test]
+    fn json_value_when_inline_enumeration_then_bare_member() {
+        assert_eq!(
+            json_value(
+                ValueType::Enumerated,
+                "(ANONYMOUS ENUMERATION 7)",
+                V::Enumerated("B".into())
+            ),
+            Value::String("B".into())
+        );
     }
 }

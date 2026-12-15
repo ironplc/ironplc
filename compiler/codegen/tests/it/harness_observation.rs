@@ -5,8 +5,8 @@
 use ironplc_parser::options::{CompilerOptions, Dialect};
 
 use crate::common::{
-    assert_run, assert_run_with, date, datetime, drive_fb, expect, pulse, run, run_scans, time,
-    write, Duration, Snapshot, Value,
+    assert_run, assert_run_with, date, datetime, drive_fb, expect, member, pulse, run, run_scans,
+    time, write, Duration, Snapshot, Value,
 };
 
 fn snapshot(source: &str) -> Snapshot {
@@ -110,7 +110,7 @@ END_PROGRAM
 
 // REQ-OBS-codegen-006
 #[test]
-#[should_panic(expected = "declares no variable `missing`; it declares present")]
+#[should_panic(expected = "declares no variable `missing` a test can read; it declares present")]
 fn observe_when_name_not_declared_then_fails_listing_declared_names() {
     snapshot("PROGRAM main VAR present : DINT; END_VAR present := 1; END_PROGRAM").read("missing");
 }
@@ -150,7 +150,7 @@ fn observe_when_real_then_reads_f32_widened_and_lreal_unchanged() {
 
 // REQ-OBS-codegen-024
 #[test]
-fn observe_when_enumeration_and_subrange_then_read_ordinal_and_value() {
+fn observe_when_enumeration_and_subrange_then_read_member_and_value() {
     let snapshot = snapshot(
         "
 TYPE
@@ -168,8 +168,21 @@ PROGRAM main
 END_PROGRAM
 ",
     );
-    assert_eq!(snapshot.read("c"), Value::Int(1));
+    assert_eq!(snapshot.read("c"), Value::Enumerated("GREEN".into()));
     assert_eq!(snapshot.read("level"), Value::Int(42));
+}
+
+// REQ-OBS-codegen-024: a reference holds no value a test compares, so it is
+// not read; the other variables of the program still are.
+#[test]
+#[should_panic(expected = "declares no variable `r` a test can read; it declares x, y")]
+fn observe_when_reference_read_by_name_then_fails() {
+    let snapshot = Snapshot::run(
+        "PROGRAM main VAR x : INT := 5; r : REF_TO INT; y : INT; END_VAR r := REF(x); y := r^; END_PROGRAM",
+        &CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3),
+    );
+    assert_eq!(snapshot.read("y"), 5);
+    snapshot.read("r");
 }
 
 // REQ-OBS-codegen-025
@@ -238,7 +251,7 @@ fn observe_when_integer_expected_from_time_then_fails() {
 
 // REQ-OBS-codegen-035
 #[test]
-#[should_panic(expected = "its type cannot hold")]
+#[should_panic(expected = "of type DATE does not hold a value of that kind")]
 fn observe_when_integer_written_to_date_then_fails() {
     run_scans(
         "PROGRAM main VAR d : DATE; END_VAR END_PROGRAM",
@@ -261,9 +274,26 @@ fn observe_when_value_written_between_scans_then_next_scan_reads_it() {
     );
 }
 
+// REQ-OBS-codegen-040
+#[test]
+fn observe_when_member_written_between_scans_then_next_scan_reads_it() {
+    run_scans(
+        "TYPE Color : (RED, GREEN, BLUE); END_TYPE
+         PROGRAM main VAR_INPUT c : Color; END_VAR VAR is_blue : BOOL; END_VAR
+           is_blue := c = BLUE;
+         END_PROGRAM",
+        &CompilerOptions::default(),
+        |session| {
+            session.write("c", member("BLUE"));
+            session.scan(0).unwrap();
+            assert_eq!(session.read("is_blue"), true);
+        },
+    );
+}
+
 // REQ-OBS-codegen-041
 #[test]
-#[should_panic(expected = "300 is out of range")]
+#[should_panic(expected = "of type USINT cannot hold the value exactly")]
 fn observe_when_written_value_does_not_fit_declared_type_then_fails() {
     run_scans(
         "PROGRAM main VAR small : USINT; END_VAR END_PROGRAM",

@@ -32,7 +32,9 @@
 
 mod bits;
 mod call;
+mod compare_chain;
 mod control;
+mod edge;
 mod execution_model;
 mod expr;
 mod fb_call;
@@ -62,9 +64,15 @@ mod copy_tests;
 #[cfg(test)]
 mod declaration_tests;
 #[cfg(test)]
+mod edge_tests;
+#[cfg(test)]
 mod fb_call_tests;
 #[cfg(test)]
+mod function_statement_tests;
+#[cfg(test)]
 mod function_tests;
+#[cfg(test)]
+mod function_without_result_tests;
 #[cfg(test)]
 mod in_place_tests;
 #[cfg(test)]
@@ -93,6 +101,8 @@ mod tests;
 mod time_tests;
 #[cfg(test)]
 mod types_tests;
+#[cfg(test)]
+mod union_tests;
 
 // Spec conformance testing infrastructure (test-only)
 #[cfg(test)]
@@ -185,6 +195,10 @@ pub struct Lowering<'a> {
     /// The analyzer types being lowered, each with the lowered type declared
     /// for it if a reference reached it again (`types::reference_target`).
     types_in_progress: HashMap<ironplc_dsl::type_id::TypeId, Option<ironplc_ir::lowered::TypeId>>,
+    /// The function blocks a reference reached while a block they extend
+    /// was being lowered, each with the lowered type declared for it, to be
+    /// defined once that block is (`types::reference_target_type`).
+    deferred_types: Vec<(ironplc_dsl::type_id::TypeId, ironplc_ir::lowered::TypeId)>,
     /// The variable of each declaration that is not a field.
     declared: HashMap<DeclRef, VarId>,
     pou_ids: HashMap<String, PouId>,
@@ -205,6 +219,11 @@ pub struct Lowering<'a> {
     /// call in them omits, which the body's prologue runs
     /// (REQ-LOW-lowering-211); `None` anywhere else.
     omitted_inputs: Option<Vec<Stmt>>,
+    /// While the statements of a body are lowered, each temporary a `Store`
+    /// in them keeps a value in, which the body declares after its own
+    /// declarations, as a `VAR_TEMP` (REQ-LOW-lowering-219); `None`
+    /// anywhere else.
+    kept: Option<Vec<VarId>>,
 }
 
 impl<'a> Lowering<'a> {
@@ -217,6 +236,7 @@ impl<'a> Lowering<'a> {
             program: ProgramBuilder::new(),
             type_ids: HashMap::new(),
             types_in_progress: HashMap::new(),
+            deferred_types: Vec::new(),
             declared: HashMap::new(),
             pou_ids: HashMap::new(),
             bodies: HashMap::new(),
@@ -224,11 +244,13 @@ impl<'a> Lowering<'a> {
             aggregate_results: HashMap::new(),
             values: Rc::new(init::Values::of(analysis.context().types())),
             omitted_inputs: None,
+            kept: None,
         }
     }
 
     /// Lowers `stmt`, a top-level statement of `body`, with every statement
-    /// and expression inside it, to the statements it runs.
+    /// and expression inside it, to the statements it runs, keeping the
+    /// temporaries it declares as `lower_body` does.
     #[cfg(test)]
     pub(crate) fn lower_statement(
         &mut self,
@@ -236,6 +258,7 @@ impl<'a> Lowering<'a> {
         stmt: &ironplc_dsl::textual::StmtKind,
     ) -> Lowered<Vec<ironplc_ir::lowered::Stmt>> {
         let frame = self.frame(body)?;
+        self.kept.get_or_insert_with(Vec::new);
         self.statement(&frame, stmt)
     }
 

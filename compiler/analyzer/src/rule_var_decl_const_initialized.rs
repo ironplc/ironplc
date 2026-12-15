@@ -192,9 +192,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                         );
                     }
                 }
-                InitialValueAssignmentKind::LateResolvedType(_) => {
-                    self.diagnostics.push(Diagnostic::internal_error());
-                }
+                // Type resolution leaves a declaration in this form only when
+                // its type is undeclared, and has already reported that (P2008).
+                InitialValueAssignmentKind::LateResolvedType(_) => {}
                 InitialValueAssignmentKind::SimpleExpr(_)
                 | InitialValueAssignmentKind::StringExpr(_) => {
                     // A constant-expression initializer — normalized to
@@ -238,8 +238,8 @@ impl<'a> RuleConstantVarsInitialized<'a> {
         };
 
         // Extract fields from the structure type
-        let fields = match &type_attrs.representation {
-            SemanticType::Structure { fields } => fields,
+        let (fields, layout) = match &type_attrs.representation {
+            SemanticType::Structure { fields, layout } => (fields, layout),
             _ => {
                 // Not a structure type - another rule will catch this error
                 return;
@@ -252,6 +252,21 @@ impl<'a> RuleConstantVarsInitialized<'a> {
             .iter()
             .map(|init| &init.name)
             .collect();
+
+        // A union's fields share one storage, so giving any one of them a
+        // value, by default or explicitly, gives the whole union its value.
+        if *layout == MemberLayout::Overlapping {
+            if initialized_fields.is_empty() && !fields.iter().any(|field| field.has_default) {
+                self.diagnostics.push(
+                    Diagnostic::problem(
+                        Problem::ConstantMustHaveInitializer,
+                        Label::span(node.span(), "Constant union variable"),
+                    )
+                    .with_context("variable", &node.identifier.to_string()),
+                );
+            }
+            return;
+        }
 
         // Check each field that doesn't have a default
         for field in fields {
@@ -635,5 +650,29 @@ END_VAR
 END_FUNCTION_BLOCK",
         Problem::ConstantMustHaveInitializer,
         "ResetCounterValue"
+    );
+
+    // An undeclared type is reported by type resolution (P2008), which
+    // leaves the declaration late-resolved; this rule has nothing to add.
+    rule_ok!(
+        apply_when_const_undeclared_type_with_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR CONSTANT
+v : UnknownT := (a := 1);
+END_VAR
+F := 1;
+END_FUNCTION"
+    );
+
+    rule_ok!(
+        apply_when_const_undeclared_type_without_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR CONSTANT
+v : UnknownT;
+END_VAR
+F := 1;
+END_FUNCTION"
     );
 }

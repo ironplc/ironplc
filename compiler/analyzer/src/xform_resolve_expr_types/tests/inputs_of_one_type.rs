@@ -26,7 +26,6 @@ fn call_type(value: &str) -> Option<String> {
 #[case::limit("LIMIT(i, d, l)", "LINT")]
 #[case::sel_after_its_selector("SEL(g, i, l)", "LINT")]
 #[case::mux_after_its_selector("MUX(k, s, d, l)", "LINT")]
-#[case::atan2("ATAN2(r, lr)", "LREAL")]
 #[case::same_type("MAX(d, d)", "DINT")]
 // A real literal beside an INT is a REAL, the type neither input has.
 #[case::real_literal_with_narrow_integer("MIN(i, 1.5)", "REAL")]
@@ -37,6 +36,26 @@ fn apply_when_inputs_of_one_type_then_type_every_input_widens_to(
     #[case] expected: &str,
 ) {
     assert_eq!(call_type(value), Some(expected.to_string()));
+}
+
+/// `ATAN2`, a standard function with `allow_atan2`, computes at the type
+/// both inputs widen to.
+#[spec_test(REQ_IC_analyzer_070)]
+#[test]
+fn apply_when_atan2_of_real_and_lreal_then_lreal() {
+    let program = "PROGRAM main
+         VAR x : LINT; r : REAL; lr : LREAL; END_VAR
+         x := ATAN2(r, lr);
+         END_PROGRAM";
+    let options = CompilerOptions {
+        allow_atan2: true,
+        ..CompilerOptions::default()
+    };
+    let resolved = run_pass_with_options(program, &options);
+    assert_eq!(
+        type_name_upper(&collect_assignment_types(&resolved)[0]),
+        Some("LREAL".to_string())
+    );
 }
 
 #[spec_test(REQ_IC_analyzer_071)]

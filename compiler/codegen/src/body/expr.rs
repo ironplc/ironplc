@@ -228,7 +228,8 @@ pub(super) fn emit_operation(emitter: &mut Emitter, expr: &Expr) -> Result<(), D
 
 /// Calls the user-defined function `function` with `args`, the arguments it
 /// takes for its inputs and in-outs, at `span`, leaving its result on the
-/// stack: a value, or a string's buffer. A string result's header is
+/// stack: a value, or a string's buffer, or nothing for a function without a
+/// result. A string result's header is
 /// initialized before `CALL`, for the function's body to write to.
 pub(super) fn emit_user_call<'s>(
     emitter: &mut Emitter,
@@ -247,6 +248,7 @@ pub(super) fn emit_user_call<'s>(
         function.function_id,
         function.num_params,
         function.var_offset,
+        function.has_return_value,
         stack_depth,
     );
     ctx.record_call_edge(function.function_id);

@@ -71,6 +71,9 @@ pub mod iec_type_tag {
     /// A function-block instance. As for [`STRUCT`], the slot holds a
     /// data-region offset.
     pub const FB_INSTANCE: u8 = 27;
+    /// The CODESYS/TwinCAT one-bit Boolean `BIT` (ADR-0072). Its slot holds
+    /// the value as a `BOOL` slot does.
+    pub const BIT: u8 = 28;
     /// Anything else. The slot may or may not hold the value; `type_name`
     /// carries whatever the compiler knew. A variable tagged here may hold its
     /// value, which is why the aggregate tags above are distinct rather than

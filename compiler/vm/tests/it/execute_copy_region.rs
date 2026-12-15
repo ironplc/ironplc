@@ -12,6 +12,7 @@ use ironplc_container::VarIndex;
 use ironplc_vm::error::Trap;
 use ironplc_vm::test_support::load_and_start;
 use rstest::rstest;
+use std::time::Duration;
 
 /// Descriptor indices used by every container this module builds.
 const DST_DESC: u16 = 0;
@@ -144,7 +145,7 @@ fn copy_container(
 fn run(container: &ironplc_container::Container) -> Result<i32, Trap> {
     let mut bufs = VmBuffers::from_container(container);
     let mut vm = load_and_start(container, &mut bufs).unwrap();
-    match vm.run_round(0) {
+    match vm.run_round(Duration::ZERO) {
         Ok(_) => Ok(vm.read_variable(VarIndex::new(READ_VAR)).unwrap()),
         Err(fault) => Err(fault.trap),
     }
@@ -265,7 +266,7 @@ fn execute_when_copy_region_descriptor_index_unknown_then_traps() {
     let mut bufs = VmBuffers::from_container(&container);
     let mut vm = load_and_start(&container, &mut bufs).unwrap();
     assert_eq!(
-        vm.run_round(0).unwrap_err().trap,
+        vm.run_round(Duration::ZERO).unwrap_err().trap,
         Trap::InvalidVariableIndex(VarIndex::new(DST_VAR))
     );
 }

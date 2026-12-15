@@ -394,7 +394,7 @@ Returns every user-defined type (UDT, enumeration, type alias, array, subrange, 
 - `sources`: required array of `{ name: string, content: string }`
 - `options`: required object; same schema as `check`
 
-**REQ-TOL-mcp-240** The `types_all` tool returns a `types` array. Each entry contains `name`, `kind` (`"enum"`, `"struct"`, `"array"`, `"subrange"`, `"alias"`, `"string"`, `"reference"`), and kind-specific detail fields: `values` for enumerations, `fields` for structures, `element_type` + `bounds` for arrays, `base_type` + `low` + `high` for subranges, `target_type` for aliases, `length` for strings, `target_type` for references.
+**REQ-TOL-mcp-240** The `types_all` tool returns a `types` array. Each entry contains `name`, `kind` (`"enum"`, `"struct"`, `"union"`, `"array"`, `"subrange"`, `"alias"`, `"string"`, `"reference"`), and kind-specific detail fields: `values` for enumerations, `fields` for structures and unions, `element_type` + `bounds` for arrays, `base_type` + `low` + `high` for subranges, `target_type` for aliases, `length` for strings, `target_type` for references.
 
 **Output:**
 ```json
@@ -509,8 +509,9 @@ A `TraceOptions` object has these fields (all optional):
   - `LINT`/`ULINT` ↔ JSON string in decimal (to preserve 64-bit precision). Stimuli may also supply a JSON number for these types when the value fits in a signed 53-bit integer; larger magnitudes must use the string form.
   - `REAL`/`LREAL` ↔ JSON number. The special IEEE-754 values are encoded as the JSON strings `"NaN"`, `"Infinity"`, and `"-Infinity"`.
   - `STRING`/`WSTRING` ↔ JSON string.
-  - `TIME`/`DATE`/`DT`/`TOD` ↔ JSON string in IEC 61131-3 literal syntax (e.g. `"T#500ms"`, `"D#2025-01-01"`).
-  - Enumeration values ↔ JSON string of the form `"<EnumTypeName>.<ValueName>"` (e.g. `"MotorState.Running"`). The bare value name (`"Running"`) is also accepted on input when it is unambiguous across the container's type table; ambiguous bare names are rejected with a diagnostic.
+  - `BYTE`/`WORD`/`DWORD` ↔ JSON number; `LWORD` ↔ JSON string in decimal, as for `ULINT`.
+  - `TIME`/`DATE`/`DT`/`TOD` and their long forms ↔ JSON string in IEC 61131-3 literal syntax (e.g. `"T#500ms"`, `"D#2025-01-01"`, `"LTOD#12:30:15.500"`).
+  - Enumeration values ↔ JSON string of the form `"<EnumTypeName>.<ValueName>"`, both names in upper case as the container records them (e.g. `"MOTORSTATE.RUNNING"`). A value of an enumeration declared inline in a variable's declaration, which has no type name, is its bare value name (e.g. `"BUSY"`). The bare value name (`"Running"`) is also accepted on input when it is unambiguous across the container's type table; ambiguous bare names are rejected with a diagnostic.
   - `ARRAY[L..U] OF T` ↔ JSON array of length `U - L + 1`, lowest index first, each element encoded per this same rule. On `stimuli.set`, the entire array must be supplied; partial updates by index are out of scope for this milestone (see Future Work).
   - `STRUCT` / function-block instances ↔ JSON object whose keys are field names and whose values are encoded per this same rule. On `stimuli.set`, every field must be supplied; partial updates by field are out of scope for this milestone (see Future Work).
   - Nested aggregates apply the rules recursively.

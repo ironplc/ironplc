@@ -11,7 +11,7 @@ use ironplc_dsl::core::Located;
 use ironplc_dsl::diagnostic::*;
 use ironplc_problems::Problem;
 
-use super::{string, TypeResolution};
+use super::{string, subrange, TypeResolution};
 
 /// Try to create the semantic type information from the array specification.
 pub fn try_from(
@@ -77,7 +77,8 @@ pub fn try_from(
 ///
 /// A named element type must be declared in `type_environment`; when it is
 /// not, the diagnostic is P2013 with `node_name` (the declaration that owns
-/// the array) as its primary label.
+/// the array) as its primary label. A subrange spelled in place is the
+/// subrange a variable declared with it has.
 pub fn element_type(
     node_name: &TypeName,
     array_subranges: &ArraySubranges,
@@ -86,6 +87,9 @@ pub fn element_type(
     Ok(match &array_subranges.type_name {
         ArrayElementType::String(spec) | ArrayElementType::WString(spec) => {
             string::from_spec(spec).representation
+        }
+        ArrayElementType::Subrange(spec) => {
+            subrange::from_inline(node_name, spec, type_environment)?.representation
         }
         ArrayElementType::Named(element_type_name) => type_environment
             .get(element_type_name)
@@ -103,19 +107,22 @@ pub fn element_type(
 
 /// Resolves a `SignedIntegerRef` to a `SignedInteger` reference.
 ///
-/// The transform pass resolves all `Constant` variants before analysis runs,
-/// so encountering one here indicates an internal error.
+/// `xform_resolve_constant_expressions` replaces every constant it can. One
+/// that remains here did not resolve.
 fn resolve_signed_integer_ref<'a>(
     sir: &'a SignedIntegerRef,
     context: &TypeName,
 ) -> Result<&'a SignedInteger, Diagnostic> {
     sir.as_signed_integer().ok_or_else(|| {
+        // The name of an array declared in place has no location of its own.
+        let span = match sir {
+            SignedIntegerRef::Constant(constant) => constant.span(),
+            SignedIntegerRef::Expression(expr) => expr.span(),
+            SignedIntegerRef::Literal(_) => context.span(),
+        };
         Diagnostic::problem(
             Problem::ArrayDimensionInvalid,
-            Label::span(
-                context.span(),
-                "Array dimension contains unresolved constant",
-            ),
+            Label::span(span, "Array dimension contains unresolved constant"),
         )
     })
 }

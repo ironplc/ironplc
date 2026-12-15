@@ -1,8 +1,10 @@
-use ironplc_container::{Container, FunctionId};
+use ironplc_container::{Container, FunctionId, VarIndex};
 
+use crate::error::Trap;
 use crate::frame_stack::Frame;
 use crate::scheduler::{ProgramInstanceState, TaskState};
 use crate::variable_table::VariableScope;
+use crate::VariableView;
 use ironplc_container::Slot;
 
 /// Heap-allocated buffers that back a VM instance.
@@ -60,5 +62,56 @@ impl VmBuffers {
             // `Trap::ZeroCallDepth` before any code runs.
             frames: vec![zero_frame; h.max_call_depth as usize],
         }
+    }
+}
+
+/// The variables as the buffers hold them, which is what an init that trapped
+/// leaves: [`VmReady::start`](crate::VmReady::start) gives back no VM then,
+/// only these buffers.
+impl VariableView for VmBuffers {
+    fn num_variables(&self) -> u16 {
+        // `from_container` sizes `vars` from the header's u16 count.
+        u16::try_from(self.vars.len()).unwrap_or(u16::MAX)
+    }
+
+    fn read_variable_raw(&self, index: VarIndex) -> Result<u64, Trap> {
+        self.vars
+            .get(usize::from(index.raw()))
+            .map(|slot| slot.as_u64())
+            .ok_or(Trap::InvalidVariableIndex(index))
+    }
+
+    fn data_region(&self) -> &[u8] {
+        &self.data_region
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::single_function_container;
+
+    #[test]
+    fn read_variable_raw_when_buffers_hold_slot_then_returns_its_bits() {
+        let container = single_function_container(&[], 2, &[]);
+        let mut bufs = VmBuffers::from_container(&container);
+        bufs.vars[1] = Slot::from_i64(-7);
+
+        assert_eq!(bufs.num_variables(), 2);
+        assert_eq!(
+            bufs.read_variable_raw(VarIndex::new(1)),
+            Ok(Slot::from_i64(-7).as_u64())
+        );
+    }
+
+    #[test]
+    fn read_variable_raw_when_index_past_variables_then_invalid_variable_index() {
+        let container = single_function_container(&[], 2, &[]);
+        let bufs = VmBuffers::from_container(&container);
+
+        assert_eq!(
+            bufs.read_variable_raw(VarIndex::new(2)),
+            Err(Trap::InvalidVariableIndex(VarIndex::new(2)))
+        );
     }
 }

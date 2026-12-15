@@ -378,7 +378,7 @@ There is no `JMP_IF` (branch-if-true) opcode: the compiler inverts the predicate
 
 #### Calling convention
 
-`CALL` carries both the callee's `function_id` and its `var_offset` — the base of the callee's window in the flat variable table (ADR-0046 — flat variable table). The VM pops `num_params` arguments (declared in the callee's function descriptor) into `var_offset .. var_offset + num_params` in reverse order, so the leftmost argument lands in the lowest slot, then pushes a call frame. The frame stack is bounded by the container's declared worst-case call depth, computed by codegen from the static call graph; exceeding it traps `V9012 CallStackOverflow`, and a container declaring zero depth is rejected at start with `ZeroCallDepth`.
+`CALL` carries both the callee's `function_id` and its `var_offset` — the base of the callee's window in the flat variable table (ADR-0046 — flat variable table). The VM pops `num_params` arguments (declared in the callee's function descriptor) into `var_offset .. var_offset + num_params` in reverse order, so the leftmost argument lands in the lowest slot, then pushes a call frame. A function with a return type leaves its value on the operand stack (`RET`); a function without one leaves nothing (`RET_VOID`). As for `METHOD_CALL`, the instruction carries no flag saying which: the verifier reads it from the callee's own returns. The frame stack is bounded by the container's declared worst-case call depth, computed by codegen from the static call graph; exceeding it traps `V9012 CallStackOverflow`, and a container declaring zero depth is rejected at start with `ZeroCallDepth`.
 
 Falling off the end of a function body behaves as `RET_VOID` ([ADR-0044](../adrs/0044-implicit-ret-void-at-end-of-function-body.md), superseding ADR-0011). `verify_stack_balance` checks that point as a return site, and codegen runs it over every container it emits, so an emitted body cannot fall off the end with a non-empty operand stack.
 
@@ -473,7 +473,7 @@ POP                           -- discard fb_ref
 
 Arguments are popped into the method's own parameter slots at `param_var_off` before `fb_ref` is read, matching `CALL`'s convention. The instance's fields are then copied from the data region into the owning type's field scratch region at `field_var_off`, the body runs as its own frame, and the fields are copied back on return. A method with a return type leaves its value above `fb_ref`; a void method leaves nothing. Either way the caller `POP`s what the method left, then the fb_ref.
 
-Methods reached only through a type's `EXTENDS` chain are not yet compiled: a derived type reserves no storage for its base type's fields, so there is nothing correct to copy in or out.
+A derived type's fields begin with its base type's, in the order the base type's are, so `num_fields` of the base's fields copied from a derived instance are the base's. A call of a method a derived type inherits copies the fields of the type that declares the method, from the start of the derived instance (REQ-LOW-codegen-178).
 
 ---
 

@@ -38,9 +38,11 @@ pub fn check(
     paths: &[PathBuf],
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
+    ignored_libraries: &[LibraryName],
     suppress_output: bool,
 ) -> Result<(), String> {
-    let (mut project, mut diagnostics) = create_project(paths, compiler_options, libraries);
+    let (mut project, mut diagnostics) =
+        create_project(paths, compiler_options, libraries, ignored_libraries);
 
     // Analyze the set
     diagnostics.extend(project.semantic());
@@ -54,7 +56,7 @@ pub fn echo(
     suppress_output: bool,
 ) -> Result<(), String> {
     // Echo renders parsed source; it runs no analysis, so no library activation.
-    let (mut project, mut diagnostics) = create_project(paths, compiler_options, &[]);
+    let (mut project, mut diagnostics) = create_project(paths, compiler_options, &[], &[]);
 
     // Collect the results and output after because getting the results may change
     // the project itself
@@ -90,7 +92,7 @@ pub fn echo_types(
     libraries: &[LibraryName],
     suppress_output: bool,
 ) -> Result<(), String> {
-    let (mut project, mut diagnostics) = create_project(paths, compiler_options, libraries);
+    let (mut project, mut diagnostics) = create_project(paths, compiler_options, libraries, &[]);
     diagnostics.extend(project.semantic());
 
     if let (Some(context), Some(library)) = (project.semantic_context(), project.analyzed_library())
@@ -136,7 +138,7 @@ pub fn tokenize(
     suppress_output: bool,
 ) -> Result<(), String> {
     // Tokenize only lexes each source; library activation is irrelevant here.
-    let (project, mut diagnostics) = create_project(paths, compiler_options, &[]);
+    let (project, mut diagnostics) = create_project(paths, compiler_options, &[], &[]);
 
     for src in project.sources() {
         diagnostics.extend(tokenizer::tokenize_source(src));
@@ -154,9 +156,11 @@ pub fn compile(
     output: &Path,
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
+    ignored_libraries: &[LibraryName],
     suppress_output: bool,
 ) -> Result<(), String> {
-    let (mut project, mut diagnostics) = create_project(paths, compiler_options, libraries);
+    let (mut project, mut diagnostics) =
+        create_project(paths, compiler_options, libraries, ignored_libraries);
 
     // Refuse to write the container over a loaded source file. `File::create`
     // truncates immediately, so this must be diagnosed before codegen runs:
@@ -262,6 +266,7 @@ fn create_project(
     paths: &[PathBuf],
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
+    ignored_libraries: &[LibraryName],
 ) -> (FileBackedProject, Vec<Diagnostic>) {
     trace!("Reading paths {paths:?}");
     let mut files: Vec<PathBuf> = vec![];
@@ -285,9 +290,14 @@ fn create_project(
     }
     let project_names: Vec<String> = projects.iter().map(|p| p.name.clone()).collect();
 
+    // A reference the caller named with `--ignore-library` activates nothing
+    // and reports nothing (`REQ-CL-sources-010`); `--library` is not affected.
     let (discovered_libraries, library_diagnostics) =
-        ironplc_sources::libraries::LibraryRegistry::bundled()
-            .resolve_references_with_siblings(&references, &project_names);
+        ironplc_sources::libraries::LibraryRegistry::bundled().resolve_references_with(
+            &references,
+            &project_names,
+            ignored_libraries,
+        );
     for library in discovered_libraries {
         if !activated_libraries.contains(&library) {
             activated_libraries.push(library);
@@ -592,7 +602,7 @@ mod tests {
     #[test]
     fn check_first_steps_dir_when_valid_syntax_then_ok() {
         let paths = vec![resource_path("set")];
-        let result = check(&paths, CompilerOptions::default(), &[], true);
+        let result = check(&paths, CompilerOptions::default(), &[], &[], true);
         assert!(result.is_ok())
     }
 
@@ -614,7 +624,7 @@ mod tests {
         .unwrap();
 
         let paths = vec![dir.path().to_path_buf()];
-        let result = check(&paths, CompilerOptions::default(), &[], true);
+        let result = check(&paths, CompilerOptions::default(), &[], &[], true);
         assert!(result.is_err())
     }
 
@@ -640,7 +650,7 @@ mod tests {
         .unwrap();
 
         let paths = vec![dir.path().join("project.plcproj")];
-        let err = check(&paths, CompilerOptions::default(), &[], true).unwrap_err();
+        let err = check(&paths, CompilerOptions::default(), &[], &[], true).unwrap_err();
 
         // Exactly the semantic error in A.st: the .plcproj resolved to
         // its sources instead of being parsed as Structured Text, which
@@ -673,12 +683,13 @@ mod tests {
             &[dir.path().to_path_buf()],
             CompilerOptions::default(),
             &[],
+            &[],
             true
         )
         .is_ok());
 
         let named = vec![dir.path().join("ZZZ.plcproj")];
-        let err = check(&named, CompilerOptions::default(), &[], true).unwrap_err();
+        let err = check(&named, CompilerOptions::default(), &[], &[], true).unwrap_err();
         assert_eq!(problem_count(&err), 1, "{err}");
     }
 
@@ -711,7 +722,7 @@ mod tests {
         .unwrap();
 
         let paths = vec![dir.path().to_path_buf()];
-        let result = check(&paths, CompilerOptions::default(), &[], true);
+        let result = check(&paths, CompilerOptions::default(), &[], &[], true);
         let err = result.unwrap_err();
         assert!(
             problem_count(&err) >= 2,
@@ -743,7 +754,7 @@ mod tests {
         .unwrap();
 
         let paths = vec![dir.path().to_path_buf()];
-        let result = check(&paths, CompilerOptions::default(), &[], true);
+        let result = check(&paths, CompilerOptions::default(), &[], &[], true);
         let err = result.unwrap_err();
         assert!(
             problem_count(&err) >= 2,
@@ -787,11 +798,17 @@ mod tests {
             r#"<PlaceholderReference Include="SiblingLib" />"#,
         );
 
-        let result = check(&[app.clone(), lib], CompilerOptions::default(), &[], true);
+        let result = check(
+            &[app.clone(), lib],
+            CompilerOptions::default(),
+            &[],
+            &[],
+            true,
+        );
         assert!(result.is_ok(), "{result:?}");
 
         // Without the sibling, the reference is reported as unbundled.
-        let err = check(&[app], CompilerOptions::default(), &[], true).unwrap_err();
+        let err = check(&[app], CompilerOptions::default(), &[], &[], true).unwrap_err();
         assert!(problem_count(&err) >= 1, "{err}");
     }
 
@@ -816,8 +833,12 @@ mod tests {
             r#"<PlaceholderReference Include="SiblingLib" />"#,
         );
 
-        let (mut project, _) =
-            super::create_project(&[app.clone(), lib.clone()], CompilerOptions::default(), &[]);
+        let (mut project, _) = super::create_project(
+            &[app.clone(), lib.clone()],
+            CompilerOptions::default(),
+            &[],
+            &[],
+        );
         project.semantic();
 
         let files = project.semantic_context().unwrap().library_files();
@@ -854,11 +875,11 @@ mod tests {
         let options = CompilerOptions::from_dialect(Dialect::TwinCat);
 
         let named = app_with("named", "SiblingLib");
-        let result = check(&[named, lib.clone()], options, &[], true);
+        let result = check(&[named, lib.clone()], options, &[], &[], true);
         assert!(result.is_ok(), "{result:?}");
 
         let unknown = app_with("unknown", "Nonsense");
-        let (mut project, _) = super::create_project(&[unknown, lib], options, &[]);
+        let (mut project, _) = super::create_project(&[unknown, lib], options, &[], &[]);
         let codes: Vec<String> = ironplc_project::project::Project::semantic(&mut project)
             .into_iter()
             .map(|diagnostic| diagnostic.code)
@@ -901,7 +922,14 @@ mod tests {
 
         let paths = vec![dir.path().to_path_buf()];
         let output = tempfile::NamedTempFile::new().unwrap();
-        let result = compile(&paths, output.path(), CompilerOptions::default(), &[], true);
+        let result = compile(
+            &paths,
+            output.path(),
+            CompilerOptions::default(),
+            &[],
+            &[],
+            true,
+        );
 
         assert!(result.is_err());
         assert_eq!(output.path().metadata().unwrap().len(), 0);
@@ -911,7 +939,15 @@ mod tests {
     fn compile_when_output_is_valid_container_then_roundtrips() {
         let paths = vec![shared_resource_path("steel_thread.st")];
         let output = tempfile::NamedTempFile::new().unwrap();
-        compile(&paths, output.path(), CompilerOptions::default(), &[], true).unwrap();
+        compile(
+            &paths,
+            output.path(),
+            CompilerOptions::default(),
+            &[],
+            &[],
+            true,
+        )
+        .unwrap();
 
         // Verify the output is a valid container by reading it back
         let mut file = std::fs::File::open(output.path()).unwrap();
@@ -951,6 +987,7 @@ mod tests {
             &[source.path().to_path_buf()],
             output.path(),
             CompilerOptions::default(),
+            &[],
             &[],
             true,
         );

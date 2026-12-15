@@ -89,8 +89,8 @@ Operators are listed from highest to lowest precedence.
      - Function calls
      - Function and function block invocation
    * - 3
-     - ``-``, ``NOT``
-     - Negation, boolean complement
+     - ``-``, ``+``, ``NOT``
+     - Negation, unary plus (with ``--allow-unary-plus``), boolean complement
    * - 4
      - ``**``
      - Exponentiation

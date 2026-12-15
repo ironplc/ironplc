@@ -11,7 +11,8 @@ use crate::variable::Variable;
 /// The program variables and globals of a container, by name.
 ///
 /// Built once from the container's debug section; each [`find`](Self::find)
-/// returns an owned [`Variable`] handle.
+/// returns an owned [`Variable`] handle, and [`iter`](Self::iter) lists them
+/// all.
 #[derive(Clone, Debug)]
 pub struct Variables {
     variables: Vec<Variable>,
@@ -31,22 +32,27 @@ impl Variables {
             .iter()
             .map(|layout| (layout.var_index.raw(), layout))
             .collect();
-        let enumerations: HashSet<&str> = debug
+        let enumerations: HashMap<&str, _> = debug
             .enum_defs
             .iter()
-            .map(|def| def.type_name.as_str())
+            .map(|def| (def.type_name.as_str(), def))
             .collect();
-        let variables = debug
-            .program_variables()
-            .map(|entry| {
-                Variable::new(
-                    entry,
-                    strings.get(&entry.var_index.raw()).copied(),
-                    enumerations.contains(entry.type_name.as_str()),
-                    read_only(debug, entry.var_index.raw()),
-                )
-            })
-            .collect();
+        let mut names = HashSet::new();
+        let mut variables = Vec::new();
+        for entry in debug.program_variables() {
+            // `find` matches without regard to case and returns the first
+            // match, so a later name equal to an earlier one is one `find`
+            // never returns, and is not listed (REQ-VA-vm-variables-006).
+            if !names.insert(entry.name.to_ascii_lowercase()) {
+                continue;
+            }
+            variables.push(Variable::new(
+                entry,
+                strings.get(&entry.var_index.raw()).copied(),
+                enumerations.get(entry.type_name.as_str()).copied(),
+                read_only(debug, entry.var_index.raw()),
+            ));
+        }
         Ok(Variables { variables })
     }
 
@@ -62,6 +68,23 @@ impl Variables {
             .ok_or_else(|| AccessError::NotFound {
                 name: name.to_string(),
             })
+    }
+
+    /// Every variable [`find`](Self::find) can return, once each
+    /// (REQ-VA-vm-variables-006), in the order the container's debug section
+    /// records them, which is the same each time for the same container
+    /// (REQ-VA-vm-variables-007).
+    pub fn iter(&self) -> impl Iterator<Item = &Variable> {
+        self.variables.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a Variables {
+    type Item = &'a Variable;
+    type IntoIter = std::slice::Iter<'a, Variable>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.variables.iter()
     }
 }
 

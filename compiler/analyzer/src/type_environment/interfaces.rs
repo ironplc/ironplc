@@ -124,11 +124,13 @@ END_FUNCTION_BLOCK";
                     name: Id::from("data"),
                     section: VariableType::Input,
                     type_id: Some(id(types, "INT")),
+                    edge: None,
                 },
                 MethodParameter {
                     name: Id::from("sent"),
                     section: VariableType::Output,
                     type_id: Some(id(types, "UINT")),
+                    edge: None,
                 },
             ],
             methods[0].parameters

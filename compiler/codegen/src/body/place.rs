@@ -20,15 +20,17 @@ use ironplc_ir::{Diagnostic, Label};
 use ironplc_ir::{Id, SourceSpan};
 
 use super::expr::emit_expr;
+use super::instance_path::through_instances;
 use super::{constant, instance_field, op_type, stored_field, stored_variable};
 use crate::access::{Access, Field, Index, Named};
 use crate::compile::{CompileContext, OpWidth, Signedness, VarTypeInfo};
-use crate::compile_array_struct::{element_region, ElementRegion};
+use crate::compile_element_region::{element_region, ElementRegion};
 use crate::compile_place::Place;
 use crate::compile_string_place::StringPlace;
 use crate::compile_struct::walk_struct_chain;
 use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
+use crate::held_instances::layout_of_type;
 use ironplc_container::SlotIndex;
 
 /// A subscript of a lowered place.
@@ -244,9 +246,10 @@ pub(super) fn struct_field(
     walk_struct_chain(lowering.types(), ctx, &field, 0).ok()
 }
 
-/// The element of an array of structures `place` is, or the structure or
-/// array field of one, through fields only, as this backend's layout keeps
-/// the array: `ps[i]` and `ps[i].tl`. `None` for any other place.
+/// The structure or array `place` is, when this backend's layout keeps it
+/// in the region of a variable at a position the subscripts of at least one
+/// array give: `ps[i]`, `ps[i].tl`, `rows[i]` and `recs[i].m[j]`. `None` for
+/// any other place.
 pub(super) fn struct_element<'l>(
     lowering: &'l Program,
     ctx: &CompileContext,
@@ -282,10 +285,11 @@ pub(super) fn referenced_by(
 /// than the current instance, that holds the field `place` is (`f.si`), whatever the
 /// field's type. `None` for any other place.
 ///
-/// This backend's layout keeps no data region for a string, structure or
-/// array field of such an instance: its slot holds the index of a temporary
-/// buffer for a string (issue 1753) and the region offset of the value stored
-/// for a structure or an array.
+/// This backend's layout keeps no data region for a structure or array
+/// field of such an instance that holds a string: its slot holds the region
+/// offset of the value stored. A string field is reached in the run of its
+/// own the instance keeps for it ([`resolve_string`]), not through this
+/// slot.
 pub(super) fn instance_slot<'l>(
     lowering: &'l Program,
     ctx: &CompileContext,
@@ -297,10 +301,36 @@ pub(super) fn instance_slot<'l>(
     Place::fb_field(ctx, &field).ok()?
 }
 
+/// The field of an instance this backend reaches as a variable, other than
+/// the current instance, that `place` is (`f.p`), when the field holds a
+/// structure or an array in a run of the data region of its own
+/// (`held_instances.rs`): the field's slot, which holds the run's offset,
+/// and the descriptor that sizes the run. `None` for any other place.
+pub(super) fn instance_region<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<(Place<LoweredSubscript<'l>>, u16)> {
+    let Access::Field(field) = access(lowering, ctx, place)? else {
+        return None;
+    };
+    let Access::Named(name) = field.record.as_ref() else {
+        return None;
+    };
+    let instance = ctx.fb_instance(name)?;
+    let desc_index = layout_of_type(ctx, instance.type_id)?
+        .regions
+        .iter()
+        .find(|region| region.field == field.idx && !region.string)?
+        .desc_index;
+    Some((Place::fb_field(ctx, &field).ok()??, desc_index))
+}
+
 /// Where codegen's layout stores the string `place`: a string variable, an
-/// element of a string array or a string field of a structure, or the string
+/// element of a string array or a string field of a structure, the string
 /// a reference variable refers to, `rs^` or `rsa^[i]`, reached through the
-/// reference.
+/// reference, or a string field of a function block instance, in the run of
+/// the data region the instance keeps for it (`held_instances.rs`).
 pub(super) fn resolve_string<'l>(
     lowering: &'l Program,
     ctx: &CompileContext,
@@ -308,12 +338,53 @@ pub(super) fn resolve_string<'l>(
     span: &SourceSpan,
 ) -> Result<StringPlace<LoweredSubscript<'l>>, Diagnostic> {
     let access = access(lowering, ctx, place).ok_or_else(|| no_storage(span))?;
+    if let Some(string) = instance_string(ctx, &access, span)? {
+        return Ok(string);
+    }
     match StringPlace::through_reference(ctx, &access) {
         Some(string) => Ok(string),
         None => {
             StringPlace::resolve(lowering.types(), ctx, &access)?.ok_or_else(|| no_storage(span))
         }
     }
+}
+
+/// The string field of an instance this backend reaches, other than the
+/// current instance, that `access` is (`f.t`): at the offset the field's
+/// slot holds, which a load or store takes in the scope's region scratch
+/// slot first (REQ-LOW-codegen-229). `None` for any other access.
+fn instance_string<'l>(
+    ctx: &CompileContext,
+    access: &LoweredAccess<'l>,
+    span: &SourceSpan,
+) -> Result<Option<StringPlace<LoweredSubscript<'l>>>, Diagnostic> {
+    let Access::Field(field) = access else {
+        return Ok(None);
+    };
+    let Access::Named(name) = field.record.as_ref() else {
+        return Ok(None);
+    };
+    let Some(instance) = crate::held_instances::reached(ctx, name) else {
+        return Ok(None);
+    };
+    let Some(desc_index) = layout_of_type(ctx, instance.type_id).and_then(|block| {
+        block
+            .regions
+            .iter()
+            .find(|region| region.field == field.idx && region.string)
+            .map(|region| region.desc_index)
+    }) else {
+        return Ok(None);
+    };
+    let (Some(slot), Some(scratch)) = (Place::fb_field(ctx, field)?, ctx.region_scratch()) else {
+        return Err(no_storage(span));
+    };
+    Ok(Some(StringPlace::instance_field(
+        slot,
+        scratch,
+        desc_index,
+        span.clone(),
+    )))
 }
 
 /// The internal error for a place `can_emit` should have rejected.
@@ -331,6 +402,14 @@ fn access<'l>(
     let types = lowering.types();
     let root = lowering.variables().get(place.root())?;
     let (mut access, mut ty, path) = match instance_field(lowering, root.ty(), place.path()) {
+        // A field of the program instance, as `init` reaches it: through the
+        // copy slots of the instances it holds (`instance_path.rs`).
+        Some((instance, field, rest))
+            if matches!(types.kind(root.ty()), Some(TypeKind::Program { .. })) =>
+        {
+            let path = through_instances(lowering, ctx, instance, field, rest)?;
+            (Access::Named(path.name), path.ty, path.rest)
+        }
         // A field of the current instance, which codegen copies into a slot
         // of the field's name.
         Some((instance, field, rest)) => {

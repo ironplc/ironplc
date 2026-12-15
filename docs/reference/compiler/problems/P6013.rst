@@ -1,0 +1,35 @@
+=====
+P6013
+=====
+
+.. problem-summary:: P6013
+
+This error occurs when a file that is read only through its project is named
+directly. Some project formats define which files belong to a project in a
+manifest, and their tools build a file only as part of the project that lists
+it. A file checked on its own would be checked without the project's other
+files and without the libraries the project uses, which the vendor's tool never
+does. IronPLC therefore reads such a file only when the project's manifest
+names it.
+
+The files read only through their project are:
+
+- TwinCAT files (:file:`.TcPOU`, :file:`.TcGVL`, :file:`.TcDUT` and
+  :file:`.TcIO`), read through the :file:`.plcproj` that lists them. Name the
+  project's :file:`.sln` or :file:`.plcproj` instead. See
+  :doc:`/reference/compiler/source-formats/twincat`.
+
+Example
+-------
+
+The following command generates error P6013:
+
+.. code-block:: shell
+
+   ironplcc check --dialect twincat MyProject/POUs/MAIN.TcPOU
+
+To fix this error, name the project's manifest, or the folder that holds it:
+
+.. code-block:: shell
+
+   ironplcc check --dialect twincat MyProject/MyProject.plcproj

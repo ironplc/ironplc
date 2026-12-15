@@ -24,8 +24,11 @@ fn all_spec_requirements_have_tests() {
     );
 }
 
+mod calendar;
+mod enumerations;
 mod errors;
 mod finding;
+mod listing;
 mod read_only;
 mod reading;
 mod values;

@@ -1,0 +1,118 @@
+//! The shape of an expression that names a constant.
+//!
+//! An expression names a constant when it is exactly a bare name (`C`) or
+//! a name reached through a named global variable list (`GVL.C`, a TwinCAT
+//! `.TcGVL`). Any other expression, `C + 1` included, names none.
+//!
+//! This module says only which name an expression is written as. Whether
+//! that name is a known constant, and whether a variable in scope hides a
+//! list of the same name, is for the pass that looks the name up: each
+//! pass keeps its own table of the constants it knows.
+
+use ironplc_dsl::core::Id;
+use ironplc_dsl::textual::*;
+
+/// A reference to a named constant, as an expression writes it.
+#[derive(Debug, PartialEq)]
+pub(crate) enum ConstantReference<'a> {
+    /// A bare name (`C`).
+    Bare(&'a Id),
+    /// A name reached through a named global variable list (`GVL.C`).
+    InList { list: &'a Id, name: &'a Id },
+}
+
+impl<'a> ConstantReference<'a> {
+    /// The constant that `kind` names, when it is exactly a bare name or a
+    /// name reached through a list's name.
+    ///
+    /// A `LateBound` name is usually already resolved to a `Variable` by
+    /// `xform_resolve_late_bound_expr_kind`, but a pass that runs before
+    /// it sees the `LateBound` form, so both are accepted.
+    pub(crate) fn of(kind: &'a ExprKind) -> Option<Self> {
+        match kind {
+            ExprKind::LateBound(late_bound) => Some(ConstantReference::Bare(&late_bound.value)),
+            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
+                Some(ConstantReference::Bare(&named.name))
+            }
+            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Structured(
+                structured,
+            ))) => match structured.record.as_ref() {
+                SymbolicVariableKind::Named(list) => Some(ConstantReference::InList {
+                    list: &list.name,
+                    name: &structured.field,
+                }),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::constant_folding::make_integer_constant;
+    use ironplc_dsl::core::SourceSpan;
+
+    fn one() -> ExprKind {
+        ExprKind::Const(make_integer_constant(1, SourceSpan::default()))
+    }
+
+    #[test]
+    fn of_when_late_bound_name_then_bare() {
+        let kind = ExprKind::late_bound("C");
+        assert_eq!(
+            ConstantReference::of(&kind),
+            Some(ConstantReference::Bare(&Id::from("C")))
+        );
+    }
+
+    #[test]
+    fn of_when_named_variable_then_bare() {
+        let kind = ExprKind::named_variable("C");
+        assert_eq!(
+            ConstantReference::of(&kind),
+            Some(ConstantReference::Bare(&Id::from("C")))
+        );
+    }
+
+    #[test]
+    fn of_when_structured_on_named_record_then_in_list() {
+        let kind = ExprKind::Variable(Variable::structured("GVL", "C"));
+        assert_eq!(
+            ConstantReference::of(&kind),
+            Some(ConstantReference::InList {
+                list: &Id::from("GVL"),
+                name: &Id::from("C"),
+            })
+        );
+    }
+
+    #[test]
+    fn of_when_structured_on_structured_record_then_none() {
+        let kind = ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Structured(
+            StructuredVariable {
+                record: Box::new(SymbolicVariableKind::Structured(StructuredVariable {
+                    record: Box::new(SymbolicVariableKind::Named(NamedVariable {
+                        name: Id::from("Lib"),
+                    })),
+                    field: Id::from("GVL"),
+                })),
+                field: Id::from("C"),
+            },
+        )));
+        assert_eq!(ConstantReference::of(&kind), None);
+    }
+
+    #[test]
+    fn of_when_binary_expression_then_none() {
+        let kind = ExprKind::binary(Operator::Add, ExprKind::named_variable("C"), one());
+        assert_eq!(ConstantReference::of(&kind), None);
+    }
+
+    #[test]
+    fn of_when_literal_then_none() {
+        let kind = one();
+        assert_eq!(ConstantReference::of(&kind), None);
+    }
+}

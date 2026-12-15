@@ -12,7 +12,7 @@
 
 use crate::enumeration_members::EnumerationMembers;
 use ironplc_container::{string_region_size, CharWidth, DEFAULT_STRING_MAX_LENGTH};
-use ironplc_dsl::common::{GenericTypeName, TypeName};
+use ironplc_dsl::common::{GenericTypeName, MemberLayout, TypeName};
 use ironplc_dsl::core::Id;
 use ironplc_dsl::type_id::TypeId;
 
@@ -107,10 +107,15 @@ pub enum SemanticType {
         /// the enumeration is stored nor how it is operated on.
         underlying_type: Option<Box<SemanticType>>,
     },
-    /// Structure type containing named fields
+    /// Structure type containing named fields: a `STRUCT`, or a `UNION`
+    /// whose fields overlap.
     Structure {
         /// Ordered list of fields in the structure
         fields: Vec<SemanticStructField>,
+        /// Whether the fields have their own storage (`STRUCT`) or share it
+        /// (`UNION`). A pattern that reads `fields` names this too, so
+        /// adding a use of the fields means deciding what a `UNION` does.
+        layout: MemberLayout,
     },
     /// Array type with element type and per-dimension bounds.
     Array {
@@ -228,9 +233,12 @@ impl SemanticType {
     /// The fields a structure lists, `None` for any other type. A function
     /// block's fields are in the type environment
     /// (`TypeEnvironment::block_fields`), not in its type.
+    ///
+    /// A union's fields are named and typed the same way as a structure's,
+    /// so this answers for both; where they are stored is not part of it.
     pub fn structure_fields(&self) -> Option<&Vec<SemanticStructField>> {
         match self {
-            SemanticType::Structure { fields } => Some(fields),
+            SemanticType::Structure { fields, layout: _ } => Some(fields),
             _ => None,
         }
     }
@@ -442,7 +450,10 @@ impl SemanticType {
             | SemanticType::Reference { .. } => Ok(1),
 
             // Structures: sum of field slot counts
-            SemanticType::Structure { fields } => {
+            SemanticType::Structure {
+                fields,
+                layout: MemberLayout::Sequential,
+            } => {
                 let mut total = 0u32;
                 for field in fields {
                     let field_slots = field.field_type.slot_count_inner(depth + 1)?;
@@ -452,6 +463,14 @@ impl SemanticType {
                 }
                 Ok(total)
             }
+            // Unions: every field starts at the same slot, so the largest
+            // field's slot count
+            SemanticType::Structure {
+                fields,
+                layout: MemberLayout::Overlapping,
+            } => fields.iter().try_fold(0u32, |largest, field| {
+                Ok(largest.max(field.field_type.slot_count_inner(depth + 1)?))
+            }),
 
             // Arrays: total_elements * element_slots
             SemanticType::Array {
@@ -557,6 +576,7 @@ mod tests {
         ArrayDimension, ByteSized, SemanticStructField, SemanticType, SlotCountError,
     };
     use ironplc_container::{CharWidth, STRING_HEADER_BYTES};
+    use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::core::Id;
 
     #[test]
@@ -790,6 +810,7 @@ mod tests {
             has_default: false,
         }];
         let struct_type = SemanticType::Structure {
+            layout: MemberLayout::Sequential,
             fields: fields.clone(),
         };
 
@@ -903,6 +924,7 @@ mod tests {
     #[test]
     fn slot_count_when_structure_with_two_fields_then_returns_2() {
         let s = SemanticType::Structure {
+            layout: MemberLayout::Sequential,
             fields: vec![
                 SemanticStructField {
                     name: Id::from("a"),
@@ -924,6 +946,7 @@ mod tests {
     #[test]
     fn slot_count_when_nested_structure_then_returns_sum() {
         let inner = SemanticType::Structure {
+            layout: MemberLayout::Sequential,
             fields: vec![
                 SemanticStructField {
                     name: Id::from("x"),
@@ -942,6 +965,7 @@ mod tests {
             ],
         };
         let outer = SemanticType::Structure {
+            layout: MemberLayout::Sequential,
             fields: vec![
                 SemanticStructField {
                     name: Id::from("inner"),
@@ -976,6 +1000,7 @@ mod tests {
     #[test]
     fn slot_count_when_array_of_structures_then_returns_elements_times_struct_slots() {
         let s = SemanticType::Structure {
+            layout: MemberLayout::Sequential,
             fields: vec![
                 SemanticStructField {
                     name: Id::from("a"),
@@ -1117,6 +1142,7 @@ mod tests {
         let mut t = SemanticType::Bool;
         for i in 0..34 {
             t = SemanticType::Structure {
+                layout: MemberLayout::Sequential,
                 fields: vec![SemanticStructField {
                     name: Id::from(&format!("f{}", i)),
                     field_type: t,

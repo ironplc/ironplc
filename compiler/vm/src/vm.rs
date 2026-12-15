@@ -6,7 +6,7 @@ use ironplc_container::{
 
 use crate::buffers::VmBuffers;
 use crate::builtin;
-use crate::clock::Clock;
+use crate::clock::{whole_micros, Clock};
 use crate::debug::PauseReason;
 use crate::debug_hook::{DebugHook, HookAction, NoopDebugHook};
 use crate::error::Trap;
@@ -27,7 +27,12 @@ use core::fmt::Write as FmtWrite;
 use ironplc_container::opcode;
 use ironplc_container::Slot;
 
+mod advance;
+mod run_task;
 mod write_string;
+
+pub use advance::{AdvanceError, AdvanceOutcome};
+pub use run_task::{RunTaskError, TaskInfo, TaskStatus};
 
 /// Context for a fault that occurred during task execution.
 #[derive(Debug)]
@@ -271,6 +276,7 @@ impl<'a> VmReady<'a> {
             shared_globals_size,
             scan_count: 0,
             uptime: Duration::ZERO,
+            time_us: 0,
             stop_requested: false,
             phase: Phase::Ready,
             debug_frame_count: 0,
@@ -302,6 +308,7 @@ impl<'a> VmReady<'a> {
             shared_globals_size,
             scan_count: initial_scan_count,
             uptime: Duration::ZERO,
+            time_us: 0,
             stop_requested: false,
             phase: Phase::Ready,
             debug_frame_count: 0,
@@ -387,6 +394,9 @@ pub struct VmRunning<'a> {
     /// globals, so an observer (the debugger) can read the time even for a
     /// program compiled without them.
     uptime: Duration,
+    /// The time the host has advanced the VM to, in microseconds (see
+    /// [`time`](VmRunning::time)). Only the host moves it.
+    time_us: u64,
     stop_requested: bool,
     /// Debug driver phase. `Ready` for the non-debug path.
     phase: Phase,
@@ -402,8 +412,10 @@ impl<'a> VmRunning<'a> {
     /// Executes one scheduling round: collects ready tasks, executes them
     /// in priority order, and updates timing.
     ///
-    /// The caller provides `uptime_us` (microseconds since VM start), the
-    /// PLC's time, which it may simulate. It also provides the `clock` that
+    /// The caller provides `uptime` (the time since VM start), the PLC's
+    /// time, which it may simulate. The scheduler counts whole microseconds,
+    /// so a fraction of a microsecond is dropped and a time past `u64::MAX`
+    /// microseconds is taken as `u64::MAX` microseconds. It also provides the `clock` that
     /// measures how long each task actually executes, for the watchdog and
     /// the task's execution statistics (see [`Clock`]).
     /// Sleep logic is the caller's responsibility.
@@ -413,9 +425,12 @@ impl<'a> VmRunning<'a> {
     /// `VmFaulted` on trap.
     pub fn run_round<C: Clock>(
         &mut self,
-        uptime_us: u64,
+        uptime: Duration,
         clock: &mut C,
     ) -> Result<(), FaultContext> {
+        let uptime_us = whole_micros(uptime);
+        self.time_us = self.time_us.max(uptime_us);
+
         // Build a scheduler temporarily borrowing task_states.
         // We need to collect ready task indices into ready_buf, then drop the scheduler
         // before iterating, so we can mutably borrow task_states during record_execution.
@@ -438,51 +453,8 @@ impl<'a> VmRunning<'a> {
 
         for ri in 0..ready_count {
             let task_idx = self.ready_buf[ri];
-            let task_id = self.task_states[task_idx].task_id;
-
-            let start_us = clock.now_us();
-            let mut last_instance_id = InstanceId::DEFAULT;
-
-            // Iterate over program instances for this task.
-            for pi in 0..self.program_instances.len() {
-                if self.program_instances[pi].task_id != task_id {
-                    continue;
-                }
-                let instance_id = self.program_instances[pi].instance_id;
-                last_instance_id = instance_id;
-
-                // Production scan: run the instance to completion with the
-                // zero-cost hook and fresh (non-resumable) frame state.
-                let (outcome, _, _) = self
-                    .run_instance(pi, uptime_us, 0, 0, &mut NoopDebugHook)
-                    .map_err(|trap| FaultContext {
-                        trap,
-                        task_id,
-                        instance_id,
-                    })?;
-                // `NoopDebugHook` cannot pause: its pause type is uninhabited.
-                match outcome {
-                    ExecuteOutcome::Completed => {}
-                    ExecuteOutcome::Paused(never) => match never {},
-                }
-            }
-
-            // A clock that went backwards measures zero rather than wrapping.
-            let elapsed_us = clock.now_us().saturating_sub(start_us);
-
-            // Watchdog check: if the task has a watchdog configured and
-            // execution exceeded the timeout, trap.
-            let watchdog_us = self.task_states[task_idx].watchdog_us;
-            if watchdog_us > 0 && elapsed_us > watchdog_us {
-                return Err(FaultContext {
-                    trap: Trap::WatchdogTimeout(task_id),
-                    task_id,
-                    instance_id: last_instance_id,
-                });
-            }
-
-            let mut scheduler = TaskScheduler::new(self.task_states);
-            scheduler.record_execution(task_idx, elapsed_us, uptime_us);
+            self.execute_task(task_idx, uptime_us, clock)?;
+            TaskScheduler::new(self.task_states).advance_schedule(task_idx, uptime_us);
         }
 
         // Stub: OUTPUT_FLUSH (no-op)
@@ -535,13 +507,16 @@ impl<'a> VmRunning<'a> {
     /// scheduling/lifecycle policy around it differs between the two drivers.
     pub fn run_round_debug<H>(
         &mut self,
-        uptime_us: u64,
+        uptime: Duration,
         hook: &mut H,
     ) -> Result<RoundOutcome, FaultContext>
     where
         H: DebugHook,
         H::Pause: Into<PauseReason>,
     {
+        let uptime_us = whole_micros(uptime);
+        self.time_us = self.time_us.max(uptime_us);
+
         // No program instance → nothing to debug; the scan is a no-op.
         if self.program_instances.is_empty() {
             self.phase = Phase::CompletedScan;
@@ -603,6 +578,67 @@ impl<'a> VmRunning<'a> {
                 }
             }
         }
+    }
+
+    /// Runs every program instance of the task at `task_idx` in the task
+    /// table once, in declaration order, against `uptime_us`. Times the
+    /// instances with `clock`, traps on a watchdog overrun, and records the
+    /// scan in the task's statistics.
+    ///
+    /// This is the EXECUTE phase for one task. The caller owns the rest of
+    /// the round: recording the uptime, the INPUT_FREEZE and OUTPUT_FLUSH
+    /// phases, the round counter and the task's schedule.
+    fn execute_task<C: Clock>(
+        &mut self,
+        task_idx: usize,
+        uptime_us: u64,
+        clock: &mut C,
+    ) -> Result<(), FaultContext> {
+        let task_id = self.task_states[task_idx].task_id;
+
+        let start = clock.now();
+        let mut last_instance_id = InstanceId::DEFAULT;
+
+        // Iterate over program instances for this task.
+        for pi in 0..self.program_instances.len() {
+            if self.program_instances[pi].task_id != task_id {
+                continue;
+            }
+            let instance_id = self.program_instances[pi].instance_id;
+            last_instance_id = instance_id;
+
+            // Production scan: run the instance to completion with the
+            // zero-cost hook and fresh (non-resumable) frame state.
+            let (outcome, _, _) = self
+                .run_instance(pi, uptime_us, 0, 0, &mut NoopDebugHook)
+                .map_err(|trap| FaultContext {
+                    trap,
+                    task_id,
+                    instance_id,
+                })?;
+            // `NoopDebugHook` cannot pause: its pause type is uninhabited.
+            match outcome {
+                ExecuteOutcome::Completed => {}
+                ExecuteOutcome::Paused(never) => match never {},
+            }
+        }
+
+        // A clock that went backwards measures zero rather than wrapping.
+        let elapsed_us = whole_micros(clock.now().saturating_sub(start));
+
+        // Watchdog check: if the task has a watchdog configured and
+        // execution exceeded the timeout, trap.
+        let watchdog_us = self.task_states[task_idx].watchdog_us;
+        if watchdog_us > 0 && elapsed_us > watchdog_us {
+            return Err(FaultContext {
+                trap: Trap::WatchdogTimeout(task_id),
+                task_id,
+                instance_id: last_instance_id,
+            });
+        }
+
+        TaskScheduler::new(self.task_states).record_scan(task_idx, elapsed_us);
+        Ok(())
     }
 
     /// Records the uptime this scan cycle runs against and, if the loaded
@@ -782,14 +818,28 @@ impl<'a> VmRunning<'a> {
         self.uptime
     }
 
-    /// Returns the earliest `next_due_us` across all enabled cyclic tasks,
-    /// or `None` if no cyclic tasks exist (e.g. freewheeling only).
-    pub fn next_due_us(&self) -> Option<u64> {
+    /// Returns the time the host has advanced the VM to.
+    ///
+    /// It starts at zero. [`advance_to`](Self::advance_to) moves it to the
+    /// time it is given, and [`run_round`](Self::run_round) and
+    /// [`run_round_debug`](Self::run_round_debug) move it forward to the
+    /// uptime they are given. Unlike [`uptime`](Self::uptime), which is the
+    /// time of the most recently started scan, it can be later than any scan
+    /// that has run. It is a whole number of microseconds. See
+    /// `specs/design/vm-advance-to.md`.
+    pub fn time(&self) -> Duration {
+        Duration::from_micros(self.time_us)
+    }
+
+    /// Returns the earliest time any enabled cyclic task is next due, or
+    /// `None` if no cyclic tasks exist (e.g. freewheeling only).
+    pub fn next_due(&self) -> Option<Duration> {
         self.task_states
             .iter()
             .filter(|t| t.enabled && t.task_type == TaskType::Cyclic)
             .map(|t| t.next_due_us)
             .min()
+            .map(Duration::from_micros)
     }
 
     /// Requests the VM to stop after the current round.
@@ -3145,7 +3195,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
 
         assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
         assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 42);
@@ -3321,7 +3371,7 @@ mod tests {
             .build();
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
 
         // result should be 3 + 7 = 10
         assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
@@ -3333,7 +3383,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert!(vm.run_round(0).is_ok());
+        assert!(vm.run_round(Duration::ZERO).is_ok());
     }
 
     #[test]
@@ -3460,7 +3510,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        assert!(vm.run_round(0).is_ok());
+        assert!(vm.run_round(Duration::ZERO).is_ok());
     }
 
     #[test]
@@ -3480,7 +3530,7 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(2_500_000).unwrap();
+        vm.run_round(Duration::from_micros(2_500_000)).unwrap();
 
         assert_eq!(vm.uptime(), Duration::from_millis(2500));
     }
@@ -3491,9 +3541,9 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(1_000).unwrap();
+        vm.run_round(Duration::from_micros(1_000)).unwrap();
         assert_eq!(vm.uptime(), Duration::from_millis(1));
-        vm.run_round(7_500).unwrap();
+        vm.run_round(Duration::from_micros(7_500)).unwrap();
         assert_eq!(vm.uptime(), Duration::from_micros(7_500));
     }
 }

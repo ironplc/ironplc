@@ -14,7 +14,7 @@ use super::compile::{string_region_size, CompileContext};
 use super::compile_array_struct::{ElementStringHeader, StructArrayVarInfo};
 use super::compile_struct::StructVarInfo;
 use crate::emit::Emitter;
-use crate::layout::{elements, slots, string_shape, ArrayShape};
+use crate::layout::{elements, field_slots, string_shape, ArrayShape};
 
 /// Sets up the storage the layout gives a structure variable, before `init`
 /// stores its fields' values (REQ-LOW-codegen-200): its data-region offset
@@ -29,14 +29,15 @@ pub(crate) fn set_up_struct_variable(
     info: &StructVarInfo,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let offset_const = ctx.add_i32_constant(info.data_offset as i32);
+    let data_offset = fixed_offset(info.data_offset, span)?;
+    let offset_const = ctx.add_i32_constant(data_offset as i32);
     emitter.emit_load_const_i32(offset_const);
     emitter.emit_store_var_i32(info.var_index);
-    string_headers(emitter, types, info.ty, 0, info.data_offset, span)?;
+    string_headers(emitter, types, info.ty, 0, data_offset, span)?;
     initialize_element_strings(
         emitter,
         ctx,
-        info.data_offset,
+        data_offset,
         info.scratch_var_index,
         &info.element_string_headers,
         span,
@@ -53,13 +54,14 @@ pub(crate) fn set_up_struct_array_variable(
     info: &StructArrayVarInfo,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let offset_const = ctx.add_i32_constant(info.data_offset as i32);
+    let data_offset = fixed_offset(info.data_offset, span)?;
+    let offset_const = ctx.add_i32_constant(data_offset as i32);
     emitter.emit_load_const_i32(offset_const);
     emitter.emit_store_var_i32(info.var_index);
     initialize_element_strings(
         emitter,
         ctx,
-        info.data_offset,
+        data_offset,
         info.scratch_var_index,
         &info.element_string_headers,
         span,
@@ -80,9 +82,9 @@ fn string_headers(
 ) -> Result<(), Diagnostic> {
     let unsupported =
         || Diagnostic::not_supported(Label::span(span.clone(), "Structure too large"));
-    let fields = types.fields(ty).ok_or_else(unsupported)?;
-    let mut slot = base;
-    for field in fields {
+    let fields = field_slots(types, ty).ok_or_else(unsupported)?;
+    for (offset, field) in fields {
+        let slot = base.checked_add(offset).ok_or_else(unsupported)?;
         match types.kind(field.ty) {
             Some(TypeKind::Structure { .. }) => {
                 string_headers(emitter, types, field.ty, slot, data_offset, span)?;
@@ -118,9 +120,6 @@ fn string_headers(
             )
             | None => {}
         }
-        slot = slots(types, field.ty)
-            .and_then(|slots| slot.checked_add(slots))
-            .ok_or_else(unsupported)?;
     }
     Ok(())
 }
@@ -168,4 +167,16 @@ fn byte_offset(data_offset: u32, slot: u32, span: &SourceSpan) -> Result<u32, Di
     slot.checked_mul(8)
         .and_then(|offset| offset.checked_add(data_offset))
         .ok_or_else(|| Diagnostic::not_supported(Label::span(span.clone(), "Data region overflow")))
+}
+
+/// The data offset of an aggregate the layout gives a run at one offset,
+/// which only such an aggregate is set up at; the internal error for any
+/// other.
+pub(crate) fn fixed_offset(data_offset: Option<u32>, span: &SourceSpan) -> Result<u32, Diagnostic> {
+    data_offset.ok_or_else(|| {
+        Diagnostic::internal_error_at(Label::span(
+            span.clone(),
+            "An aggregate at no one offset is set up",
+        ))
+    })
 }

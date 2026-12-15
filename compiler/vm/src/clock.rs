@@ -1,12 +1,15 @@
-//! The clock that times task execution.
+//! The clock that times task execution, and the whole microseconds the
+//! scheduler counts time in.
 
-/// A monotonic clock, read in microseconds.
+use core::time::Duration;
+
+/// A monotonic clock.
 ///
 /// [`VmRunning::run_round`](crate::VmRunning::run_round) reads it before and
 /// after each task to measure how long the task executed. That measurement
 /// is what the watchdog compares against the task's `watchdog_us` and what
 /// the scheduler records as the task's execution time. It is not the PLC's
-/// uptime: the caller passes that to `run_round` separately as `uptime_us`,
+/// uptime: the caller passes that to `run_round` separately as `uptime`,
 /// and may simulate it.
 ///
 /// The embedder supplies the clock so that the VM needs no operating-system
@@ -19,8 +22,16 @@
 /// `ironplc_cli_support::clock::InstantClock`.
 ///
 /// Readings should not decrease. If one does, the measured time saturates
-/// at zero instead of wrapping.
+/// at zero instead of wrapping. The VM measures in whole microseconds, so a
+/// fraction of a microsecond in a measurement is dropped.
 pub trait Clock {
-    /// The current reading, in microseconds from an arbitrary fixed origin.
-    fn now_us(&mut self) -> u64;
+    /// The current reading, as the time since an arbitrary fixed origin.
+    fn now(&mut self) -> Duration;
+}
+
+/// `t` in the whole microseconds the scheduler and the container's task
+/// table count time in, truncating a fraction of a microsecond and
+/// saturating at `u64::MAX`.
+pub(crate) fn whole_micros(t: Duration) -> u64 {
+    u64::try_from(t.as_micros()).unwrap_or(u64::MAX)
 }

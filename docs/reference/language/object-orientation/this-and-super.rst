@@ -24,11 +24,14 @@ type cannot redeclare a variable it inherits
    * - **IEC 61131-3**
      - Edition 3 (object-oriented programming)
    * - **Support**
-     - Analyzed when followed by a member or a method call
-       (``THIS^.speed``, ``SUPER^.Stop()``), and in a call of the base
-       type's body (``SUPER^()``); not yet compiled, and not
-       yet supported as a value on its own
-       (:doc:`P9999 </reference/compiler/problems/P9999>`). Enable with
+     - A method call (``THIS^.Start()``, ``SUPER^.Stop()``) is compiled
+       and runs on the instance the calling body runs on. A member
+       (``THIS^.speed``) and a call of the base type's body (``SUPER^()``)
+       are analyzed but not yet compiled, and neither is supported as a
+       value on its own (:doc:`P9999 </reference/compiler/problems/P9999>`).
+       A ``THIS^`` call of a method that a type derived from the calling
+       one overrides also reports P9999: it needs dispatch at run time.
+       Enable with
        ``--allow-fb-inheritance``; see
        :doc:`/explanation/enabling-dialects-and-features`.
 

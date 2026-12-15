@@ -323,6 +323,11 @@ pub enum TokenType {
     #[token("END_STRUCT", ignore(case))]
     EndStruct,
 
+    #[token("UNION", ignore(case))]
+    Union,
+    #[token("END_UNION", ignore(case))]
+    EndUnion,
+
     #[token("TASK", ignore(case))]
     Task,
     #[token("END_TASK", ignore(case))]
@@ -452,6 +457,10 @@ pub enum TokenType {
     Lword,
     #[token("WSTRING", ignore(case))]
     WString,
+    /// The CODESYS/TwinCAT one-bit Boolean type. A keyword only under
+    /// `allow_bit_type`; otherwise demoted to an identifier.
+    #[token("BIT", ignore(case))]
+    Bit,
 
     // B.1.3.2 Generic data types
     #[token("ANY", ignore(case))]
@@ -651,6 +660,8 @@ impl TokenType {
             TokenType::Step => "'STEP'",
             TokenType::Struct => "'STRUCT'",
             TokenType::EndStruct => "'END_STRUCT'",
+            TokenType::Union => "'UNION'",
+            TokenType::EndUnion => "'END_UNION'",
             TokenType::Task => "'TASK'",
             TokenType::EndTask => "'END_TASK'",
             TokenType::Transition => "'TRANSITION'",
@@ -702,6 +713,7 @@ impl TokenType {
             TokenType::Dword => "'DWORD'",
             TokenType::Lword => "'LWORD'",
             TokenType::WString => "'WSTRING'",
+            TokenType::Bit => "'BIT'",
             TokenType::Any => "'ANY'",
             TokenType::AnyDerived => "'ANY_DERIVED'",
             TokenType::AnyElementary => "'ANY_ELEMENTARY'",
@@ -887,6 +899,8 @@ mod tests {
             (Step, "STEP"),
             (Struct, "STRUCT"),
             (EndStruct, "END_STRUCT"),
+            (Union, "UNION"),
+            (EndUnion, "END_UNION"),
             (Task, "TASK"),
             (EndTask, "END_TASK"),
             (Transition, "TRANSITION"),
@@ -933,6 +947,7 @@ mod tests {
             (Dword, "DWORD"),
             (Lword, "LWORD"),
             (WString, "WSTRING"),
+            (Bit, "BIT"),
             (Any, "ANY"),
             (AnyDerived, "ANY_DERIVED"),
             (AnyElementary, "ANY_ELEMENTARY"),

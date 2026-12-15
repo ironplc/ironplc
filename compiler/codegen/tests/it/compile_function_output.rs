@@ -4,12 +4,8 @@
 //! outputs is also checked to leave every variable with the same values on
 //! every backend after one scan.
 
-use ironplc_parser::options::CompilerOptions;
-use ironplc_vm::error::Trap;
-
 use rstest::rstest;
 
-use crate::common::{compile_analyzed, parse, run_one_scan};
 use crate::compile_body::{assert_compiles, compile_and_run, compile_and_run_agreeing};
 
 /// A function whose outputs are its input plus one, whether that is
@@ -89,12 +85,12 @@ fn run_when_function_with_outputs_called_in_loop_and_if_then_each_call() {
     assert_eq!(snapshot.read_as::<i32>("b"), 0);
 }
 
-/// A function that calls another and reads its outputs traps: inside a
-/// function's body the VM reaches no variable of another function, and this
-/// backend's layout keeps an output in the called function's own variable.
+/// REQ-LOW-codegen-228: a function that calls another reads its outputs
+/// through a reference to the called function's own variable, where this
+/// backend's layout keeps them.
 #[test]
-fn run_when_function_reads_outputs_of_function_it_calls_then_traps() {
-    let source = format!(
+fn run_when_function_reads_outputs_of_function_it_calls_then_outputs_stored() {
+    let snapshot = compile_and_run_agreeing(&format!(
         "{FUNCTION}
          FUNCTION G : DINT
            VAR_INPUT a : DINT; END_VAR
@@ -104,12 +100,9 @@ fn run_when_function_reads_outputs_of_function_it_calls_then_traps() {
          PROGRAM main VAR r : DINT; p : DINT; END_VAR
            r := G(a := 3, p => p);
          END_PROGRAM"
-    );
-    let options = CompilerOptions::default();
-    let (library, context) = parse(&source, &options);
-    let container = compile_analyzed(&library, &context, &options).unwrap();
-    let fault = run_one_scan(&container).expect_err("the scan traps");
-    assert!(matches!(fault.trap, Trap::InvalidVariableIndex(_)));
+    ));
+    assert_eq!(snapshot.read_as::<i32>("r"), 30);
+    assert_eq!(snapshot.read_as::<i32>("p"), 4);
 }
 
 /// An assignment of a call of a function with outputs lowers and compiles:

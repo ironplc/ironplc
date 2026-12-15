@@ -13,12 +13,12 @@ use crate::compile_array_struct::{ElementStringField, ElementStringHeader, Struc
 use crate::compile_struct::StructVarInfo;
 
 /// The entry of a structure of the type `ty`: in the slot `var_index`, with
-/// its run at `data_offset`, its scratch slot at `scratch_var_index`, and
+/// its run at `data_offset` when it is at one offset, its scratch slot at `scratch_var_index`, and
 /// reached through `slots`.
 pub(super) fn structure(
     ty: TypeId,
     var_index: VarIndex,
-    data_offset: u32,
+    data_offset: Option<u32>,
     scratch_var_index: Option<VarIndex>,
     slots: Slots,
 ) -> StructVarInfo {
@@ -41,7 +41,7 @@ pub(super) fn struct_array(
     types: &TypeTable,
     ty: TypeId,
     var_index: VarIndex,
-    data_offset: u32,
+    data_offset: Option<u32>,
     scratch_var_index: Option<VarIndex>,
     slots: Slots,
 ) -> Option<StructArrayVarInfo> {

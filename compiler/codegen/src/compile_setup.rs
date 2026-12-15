@@ -39,6 +39,7 @@ pub(crate) fn set_up_storage(
             array.desc_index,
             array.is_string_element,
         );
+        let data_offset = crate::compile_struct_init::fixed_offset(data_offset, span)?;
         let offset_const = ctx.add_i32_constant(data_offset as i32);
         emitter.emit_load_const_i32(offset_const);
         emitter.emit_store_var_i32(var_index);

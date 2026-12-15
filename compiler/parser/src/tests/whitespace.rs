@@ -223,6 +223,16 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+#[case::array_bound_expression(
+    "TYPE A : ARRAY[N - 1·..·N + 1·,·0·..·N·] OF INT; END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::subrange_bound_through_gvl(
+    "TYPE T : UINT(1·..·GVL·.·cLimit); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::string_length("TYPE S : STRING·[·10·]; END_TYPE", verbatim, CompilerOptions::default)]
 #[case::array_element_string_length(
     "TYPE A : ARRAY[0..3] OF STRING·[·10·]; END_TYPE",
@@ -234,15 +244,31 @@ END_CONFIGURATION"
     verbatim,
     opts_with_paren_string_length
 )]
+#[case::array_element_subrange(
+    "TYPE A : ARRAY[0..3] OF UINT·(·1·..·10·); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::enumeration_values(
     "TYPE E : (·RED·,·GREEN·); END_TYPE",
     verbatim,
     CompilerOptions::default
 )]
+#[case::edge_declaration(
+    "FUNCTION_BLOCK F VAR_INPUT r·,·s·:·BOOL R_EDGE; END_VAR END_FUNCTION_BLOCK",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::union_declaration(
+    "TYPE U :·UNION i : INT;·r : REAL;·END_UNION; END_TYPE",
+    verbatim,
+    opts_with_union
+)]
 #[case::subscript_interior("v := grid[·1·,·2·];", in_program, CompilerOptions::default)]
 #[case::function_arguments("v := ADD(·1·,·2·);", in_program, CompilerOptions::default)]
 #[case::assignment("v·:=·1;", in_program, CompilerOptions::default)]
 #[case::unary_operator("v := -·10;", in_program, CompilerOptions::default)]
+#[case::unary_plus("v := +·v;", in_program, CompilerOptions::default)]
 #[case::binary_operator("v := 1·+·2;", in_program, CompilerOptions::default)]
 #[case::statement_separator("v := 1·;·b := 2;", in_program, CompilerOptions::default)]
 #[case::if_statement(
@@ -403,6 +429,13 @@ END_CONFIGURATION"
     verbatim,
     opts_with_pou_header_semicolon
 )]
+// The return type is optional, so its `:` and both gaps around it sit in
+// an optional group of `function_declaration`.
+#[case::function_return_type(
+    "FUNCTION F·:·INT VAR_INPUT a : INT; END_VAR F := a; END_FUNCTION",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::function_block_header_semicolon(
     "FUNCTION_BLOCK FB_B END_FUNCTION_BLOCK FUNCTION_BLOCK FB EXTENDS FB_B·;·VAR_INPUT a : INT; END_VAR END_FUNCTION_BLOCK",
     verbatim,
@@ -428,7 +461,7 @@ END_CONFIGURATION"
     CompilerOptions::default
 )]
 // ---------------------------------------------------------------------
-// A library prefix on a type name (`--allow-qualified-type-names`), on each
+// A library prefix on a type name (`--allow-qualified-names`), on each
 // side of its `.`, in a variable type and before a `Type.value`.
 // ---------------------------------------------------------------------
 #[case::qualified_type_name(

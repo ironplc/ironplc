@@ -34,6 +34,7 @@ mod fb_call;
 mod fn_call;
 mod init;
 mod instance_copy;
+mod instance_path;
 mod method;
 mod place;
 mod policy;

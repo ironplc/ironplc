@@ -3,7 +3,8 @@
 //!
 //! A variable that does not fit in its slot takes a run of the data region,
 //! in the order the layout visits the declarations: a string, a structure,
-//! an array, or the fields of a function block instance, then those of each
+//! an array, or the fields of a function block instance, then the run of
+//! each string, structure or array field it has, then the fields of each
 //! instance its fields hold, to any depth ([`crate::held_instances`]).
 
 use std::collections::HashMap;
@@ -13,6 +14,7 @@ use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{Encoding, PouId, StringShape, TypeId, TypeKind, TypeTable};
 
+use super::members::field_slots;
 use super::pous::copy_slots;
 use super::shape::ArrayShape;
 use crate::compile::{string_region_size, FbFieldIndex, StringVarInfo};
@@ -23,11 +25,13 @@ use crate::held_instances::HeldInstance;
 pub(super) struct Run {
     /// Where it starts.
     pub(super) start: u32,
-    /// How many bytes it takes, with the runs of the instances the fields
-    /// of a function block instance hold, which follow its own.
+    /// How many bytes it takes, with the runs of the strings, structures,
+    /// arrays and instances the fields of a function block instance hold,
+    /// which follow its own.
     pub(super) bytes: u32,
-    /// The instances the fields of a function block instance hold, and
-    /// theirs, in the order they are reserved.
+    /// The strings, structures, arrays and instances the fields of a
+    /// function block instance hold, and theirs, in the order they are
+    /// reserved.
     pub(super) held: Vec<HeldInstance>,
 }
 
@@ -139,9 +143,12 @@ impl<'a> Region<'a> {
     }
 
     /// Reserves the fields of an instance of the function block type `ty`,
-    /// then those of each instance its fields hold, which it records in
-    /// `held`, and returns where its fields start. A block that is neither
-    /// reachable nor standard has no layout, and reserves nothing.
+    /// then the run of each of its string, structure or array fields that
+    /// has one ([`has_field_run`]), then the fields of each instance its
+    /// fields hold, which it records in `held`, with the header of each
+    /// string, and returns where its fields start.
+    /// A block that is neither reachable nor standard has no layout, and
+    /// reserves nothing.
     fn instance(&mut self, ty: TypeId, held: &mut Vec<HeldInstance>) -> Option<Option<u32>> {
         let TypeKind::FunctionBlock { body, .. } = self.types().kind(ty)? else {
             return Some(None);
@@ -153,6 +160,18 @@ impl<'a> Region<'a> {
                 .map(|(_, field)| field)
                 .collect();
             let start = self.reserve(u32::try_from(fields.len()).ok()?.checked_mul(8)?)?;
+            for (index, field) in fields.iter().enumerate() {
+                if has_field_run(self.types(), field.ty) {
+                    let run = self.variable(field.ty)??;
+                    let index = FbFieldIndex::try_from(index).ok()?;
+                    let mut held_run = HeldInstance::new(start, index, run.start);
+                    // A string's header is written where its run starts.
+                    if let TypeKind::String(shape) = self.types().kind(field.ty)? {
+                        held_run = held_run.with_header(string_at(run.start, *shape)?);
+                    }
+                    held.push(held_run);
+                }
+            }
             let holders: Vec<(FbFieldIndex, TypeId)> = fields
                 .iter()
                 .enumerate()
@@ -239,11 +258,14 @@ pub(crate) fn held_strings(
 ) -> Option<()> {
     match types.kind(ty)? {
         TypeKind::String(shape) => out.push((base, *shape)),
-        TypeKind::Structure { fields } => {
-            let mut at = base;
-            for field in fields {
-                held_strings(types, field.ty, at, out)?;
-                at = at.checked_add(slots(types, field.ty)?.checked_mul(8)?)?;
+        TypeKind::Structure { .. } => {
+            for (slot, field) in field_slots(types, ty)? {
+                held_strings(
+                    types,
+                    field.ty,
+                    base.checked_add(slot.checked_mul(8)?)?,
+                    out,
+                )?;
             }
         }
         TypeKind::Array { .. } => {
@@ -293,6 +315,37 @@ pub(crate) fn held_strings(
     Some(())
 }
 
+/// Whether a field of a function block instance of the type `ty` has a run
+/// of the data region of its own, reserved after the instance's fields,
+/// whose offset its slot holds (ADR-0068): a string, or a structure or an
+/// array that holds no string and no instance. A structure or array that
+/// holds a string has no run yet; a field of any other type is held in its
+/// slot.
+pub(crate) fn has_field_run(types: &TypeTable, ty: TypeId) -> bool {
+    match types.kind(ty) {
+        Some(TypeKind::String(shape)) => string_shape(*shape).is_some(),
+        Some(TypeKind::Structure { .. } | TypeKind::Array { .. }) => {
+            let mut strings = Vec::new();
+            slots(types, ty).is_some()
+                && held_strings(types, ty, 0, &mut strings).is_some()
+                && strings.is_empty()
+        }
+        Some(
+            TypeKind::Bool
+            | TypeKind::Integer { .. }
+            | TypeKind::BitString { .. }
+            | TypeKind::Real { .. }
+            | TypeKind::Temporal { .. }
+            | TypeKind::Enumeration { .. }
+            | TypeKind::Subrange { .. }
+            | TypeKind::FunctionBlock { .. }
+            | TypeKind::Program { .. }
+            | TypeKind::Reference { .. },
+        )
+        | None => false,
+    }
+}
+
 /// How many 8-byte slots a value of the type `ty` takes in the data region,
 /// as a structure's field or an array's element (`SemanticType::slot_count`):
 /// one for a scalar or a reference, the sum of its fields' for a structure,
@@ -320,5 +373,111 @@ pub(crate) fn slots(types: &TypeTable, ty: TypeId) -> Option<u32> {
             Some(string_region_size(max_length, char_width).div_ceil(8))
         }
         TypeKind::FunctionBlock { .. } | TypeKind::Program { .. } => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use ironplc_container::CharWidth;
+    use ironplc_ir::lowered::{PouId, TypeKind, TypeTable};
+    use rstest::rstest;
+
+    use super::{has_field_run, Region};
+    use crate::compile::{string_region_size, StringVarInfo};
+    use crate::held_instances::HeldInstance;
+    use crate::layout::shape::tests::field_type;
+
+    /// The user function blocks the instances of the type `ty`, and those its
+    /// fields hold, are of.
+    fn blocks_of(types: &TypeTable, ty: ironplc_ir::lowered::TypeId) -> Vec<PouId> {
+        let Some(TypeKind::FunctionBlock { body, .. }) = types.kind(ty) else {
+            return Vec::new();
+        };
+        let mut blocks = vec![*body];
+        for field in types.fields(ty).unwrap_or_default() {
+            blocks.extend(blocks_of(types, field.ty));
+        }
+        blocks
+    }
+
+    #[test]
+    fn variable_when_instance_has_string_field_then_run_after_fields_with_header() {
+        let (lowering, ty) = field_type(
+            "FUNCTION_BLOCK B VAR_OUTPUT n : DINT; t : STRING[4]; END_VAR END_FUNCTION_BLOCK
+             PROGRAM main VAR f : B; END_VAR END_PROGRAM",
+            "f",
+        );
+        let blocks = blocks_of(lowering.types(), ty);
+        let standard = HashMap::new();
+        let mut region = Region::new(&lowering, &blocks, &standard);
+
+        let run = region.variable(ty).unwrap().unwrap();
+
+        let string = StringVarInfo {
+            data_offset: 16,
+            max_length: 4,
+            char_width: CharWidth::Narrow,
+        };
+        assert_eq!(
+            run.held,
+            vec![HeldInstance::new(0, 1, 16).with_header(string)]
+        );
+        assert_eq!(run.bytes, 16 + string_region_size(4, CharWidth::Narrow));
+    }
+
+    #[test]
+    fn variable_when_held_instance_has_wide_string_field_then_header_in_its_run() {
+        let (lowering, ty) = field_type(
+            "FUNCTION_BLOCK INNER VAR_OUTPUT w : WSTRING[3]; END_VAR END_FUNCTION_BLOCK
+             FUNCTION_BLOCK OUTER VAR i : INNER; END_VAR END_FUNCTION_BLOCK
+             PROGRAM main VAR f : OUTER; END_VAR END_PROGRAM",
+            "f",
+        );
+        let blocks = blocks_of(lowering.types(), ty);
+        let standard = HashMap::new();
+        let mut region = Region::new(&lowering, &blocks, &standard);
+
+        let run = region.variable(ty).unwrap().unwrap();
+
+        let string = StringVarInfo {
+            data_offset: 16,
+            max_length: 3,
+            char_width: CharWidth::Wide,
+        };
+        assert_eq!(
+            run.held,
+            vec![
+                HeldInstance::new(0, 0, 8),
+                HeldInstance::new(8, 0, 16).with_header(string)
+            ]
+        );
+    }
+
+    #[rstest]
+    #[case::structure("p : P;", true)]
+    #[case::array("a : ARRAY[1..2] OF DINT;", true)]
+    #[case::array_of_structures("a : ARRAY[1..2] OF P;", true)]
+    #[case::scalar("n : DINT;", false)]
+    #[case::string("s : STRING[4];", true)]
+    #[case::wide_string("w : WSTRING[4];", true)]
+    #[case::structure_with_string("t : T;", false)]
+    #[case::array_of_strings("a : ARRAY[1..2] OF STRING[4];", false)]
+    #[case::instance("f : B;", false)]
+    fn has_field_run_when_field_of_type_then_whether_it_has_a_run(
+        #[case] declaration: &str,
+        #[case] expected: bool,
+    ) {
+        let source = format!(
+            "TYPE P : STRUCT a : DINT; END_STRUCT; END_TYPE
+             TYPE T : STRUCT s : STRING[4]; END_STRUCT; END_TYPE
+             FUNCTION_BLOCK B VAR_INPUT k : DINT; END_VAR END_FUNCTION_BLOCK
+             PROGRAM main VAR {declaration} END_VAR END_PROGRAM"
+        );
+        let name = declaration.split(' ').next().unwrap();
+        let (lowering, ty) = field_type(&source, name);
+
+        assert_eq!(has_field_run(lowering.types(), ty), expected);
     }
 }

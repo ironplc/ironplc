@@ -10,6 +10,7 @@ use ironplc_parser::options::CompilerOptions;
 use ironplc_parser::parse_program;
 use ironplc_vm::test_support::{load_and_start, TestVm};
 use ironplc_vm::{FaultContext, VmBuffers};
+use std::time::Duration;
 
 use super::backend::{compile_on_every_backend, run as run_program, Fault, Program, Reference};
 use super::session::Session;
@@ -150,7 +151,7 @@ pub fn run_one_scan(container: &Container) -> Result<VmBuffers, FaultContext> {
     {
         let mut vm = load_and_start(container, &mut bufs)?;
         assert_stack_balanced(&vm, "after init");
-        vm.run_round(0)?;
+        vm.run_round(Duration::ZERO)?;
         assert_stack_balanced(&vm, "after scan round");
     }
     Ok(bufs)

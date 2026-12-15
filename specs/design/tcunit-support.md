@@ -18,6 +18,15 @@ as "stable but resting". How it is used in TwinCAT:
 - A test suite is a function block that `EXTENDS TcUnit.FB_TestSuite`.
 - Each test is a method of the suite. It calls `TEST('name')`, asserts with the
   `Assert*` family, and calls `TEST_FINISHED()`. A test may span several cycles.
+  The `Assert*` methods are methods the suite inherits from `FB_TestSuite`,
+  which a test calls by their bare name (`AssertTrue(...)`): a call of the
+  suite's own method, compiled as a call through `THIS^`
+  (REQ-CB-analyzer-069). `TEST` and `TEST_FINISHED` are functions, which a
+  test calls as a statement that discards the result: a TwinCAT extension
+  that `--allow-function-call-statement` enables (REQ-CB-analyzer-071).
+  `TEST` is declared without a return type, so it has no result at all: a
+  TwinCAT extension that `--allow-function-without-return-type` enables
+  (REQ-CB-analyzer-073).
 - A test program declares the suites and calls `TcUnit.RUN()` every cycle.
 - Results go to the XAE Error List and, optionally, to an xUnit XML file.
 - TcUnit-Runner, a separate Windows tool, drove TwinCAT from CI. It was archived
@@ -181,7 +190,10 @@ below is built on them.
   - Interfaces, properties, and `REFERENCE TO` with `REF=`.
   - `FB_init` with extra inputs, `{attribute 'call_after_init'}`, `VAR_INST`, and
     access specifiers.
-  - Arrays and subranges sized by library parameters.
+  - Arrays and subranges sized by library parameters, an array whose
+    element type is a subrange written in place, a TwinCAT extension that
+    `--allow-array-subrange-element` enables, and a subrange written in place
+    as a method's return type, which `--allow-subrange-return-type` enables.
   - `{attribute 'qualified_only'}` and `{attribute 'pack_mode'}`.
   - Library prefixes that run through a library's own references, such as
     `SysFile.SysTypes.RTS_IEC_RESULT` and `SysDir.CmpErrors.Errors.ERR_OK`.
@@ -323,7 +335,7 @@ embedded targets, does not offer the test command or the host services it uses:
 simulated time, messages on standard output and, later, storage.
 
 The no-std VM itself does not change. Its caller already passes in each round's
-time (`run_round`'s `uptime_us`, which the VM's documentation says the caller
+time (`run_round`'s `uptime`, which the VM's documentation says the caller
 may simulate). The caller also supplies the clock that times tasks for the
 watchdog. Host services are supplied by the std host the same way, and the std
 host is where the test command's logic lives.
@@ -488,8 +500,8 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
 - **Library prefixes.**
   - `EXTENDS TcUnit.FB_TestSuite`: a prefix on a type name, already designed
     (REQ-CL-analyzer-008).
-  - `TcUnit.RUN()`: a prefix on a call, still deferred under *Future Goals* in
-    [Compatibility Libraries](compatibility-libraries.md).
+  - `TcUnit.RUN();`: a prefix on a function called as a statement, designed
+    (REQ-CL-analyzer-014).
   - `SysFile.SysTypes.RTS_IEC_RESULT`: a prefix through a library's own
     references. Issue
     [ironplc/ironplc#2590](https://github.com/ironplc/ironplc/issues/2590)

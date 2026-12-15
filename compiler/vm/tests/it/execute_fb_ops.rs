@@ -2,6 +2,7 @@ use crate::common::VmBuffers;
 use ironplc_container::opcode;
 use ironplc_container::{ContainerBuilder, FbTypeId, FunctionId, UserFbDescriptor, VarIndex};
 use ironplc_vm::error::Trap;
+use std::time::Duration;
 
 /// Helper: builds a container with a data region for FB testing.
 fn fb_container(
@@ -42,7 +43,7 @@ fn execute_when_fb_store_param_then_writes_data_region() {
     let c = fb_container(&bytecode, 1, &[42i64], 48); // 6 fields * 8 bytes
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     // Check data region: field 0 at offset 0 should contain 42
     let data = vm.data_region();
@@ -66,7 +67,7 @@ fn execute_when_fb_load_param_then_reads_data_region() {
     // Pre-fill field 1 (offset 8) with value 99
     b.data_region[8..16].copy_from_slice(&99i64.to_le_bytes());
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable_i64(VarIndex::new(1)).unwrap(), 99);
 }
@@ -106,7 +107,7 @@ fn execute_when_pop_then_discards_top() {
     let c = crate::common::single_function_container(&bytecode, 1, &[42, 99]);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 42);
 }
@@ -180,7 +181,7 @@ fn execute_when_user_fb_call_then_executes_body_and_persists_state() {
 
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     // y = x * 2 = 7 * 2 = 14
     assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 14);
@@ -254,11 +255,11 @@ fn execute_when_user_fb_call_then_internal_state_persists_across_rounds() {
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
     // Round 1: total = 0 + 10 = 10
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
     assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 10);
 
     // Round 2: total = 10 + 10 = 20 (state persists in data region)
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
     assert_eq!(vm.read_variable(VarIndex::new(1)).unwrap(), 20);
 }
 
@@ -344,7 +345,7 @@ fn execute_when_nested_user_fb_calls_then_both_copy_outs_run() {
 
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     // Outer's RET_VOID popped its frame and ran the copy-out, so its
     // field in the data region holds 77; FB_LOAD_PARAM 0 then loads it.

@@ -7,6 +7,7 @@
 
 use std::vec::Vec;
 
+use super::calendar;
 use super::value::{Value, ValueType, NANOS_PER_MILLISECOND};
 use crate::{CharWidth, Slot, StringRef};
 
@@ -49,6 +50,10 @@ pub enum EncodeError {
     /// A string value of `length` code units, more than the type's
     /// `capacity`.
     TooLong { capacity: u16, length: usize },
+    /// An enumeration's value, which only its members encode
+    /// (`EnumDefEntry::encode`): [`ValueType::Enumerated`] does not carry
+    /// them.
+    NeedsMembers,
 }
 
 impl ValueType {
@@ -56,11 +61,14 @@ impl ValueType {
     ///
     /// The kind of `value` must be the kind this type reads as, and the value
     /// one the type holds: an integer inside the type's range, bits that fit
-    /// its width, a duration of whole milliseconds inside its range, a string
-    /// whose characters its encoding holds and whose length is within its
-    /// capacity. A `REAL` is rounded to the nearest `REAL`, as
+    /// its width, a duration of whole milliseconds inside its range, a date
+    /// from 1970-01-01 inside its range, a time of day of whole milliseconds,
+    /// a date and time of whole seconds from 1970-01-01-00:00:00 inside its
+    /// range, a string whose characters its encoding holds and whose length
+    /// is within its capacity. A `REAL` is rounded to the nearest `REAL`, as
     /// `LREAL_TO_REAL` rounds it; a finite value beyond its range is out of
-    /// range.
+    /// range. An enumeration's value needs its members
+    /// ([`EncodeError::NeedsMembers`]).
     pub fn encode(self, value: &Value) -> Result<Encoded, EncodeError> {
         // Every value of 32 bits or fewer is held as the VM's 32-bit
         // operations push it: sign-extended from its `i32` form, so a `UDINT`
@@ -87,12 +95,31 @@ impl ValueType {
             (ValueType::Ltime, Value::Duration(nanos)) => {
                 Slot::from_i64(fit(whole_milliseconds(*nanos)?)?)
             }
+            (ValueType::Date, Value::Date(date)) => {
+                low_half(in_range(calendar::seconds_from_date(*date))?)?
+            }
+            (ValueType::Ldate, Value::Date(date)) => {
+                Slot::from_u64(in_range(calendar::seconds_from_date(*date))?)
+            }
+            (ValueType::TimeOfDay, Value::TimeOfDay(time)) => {
+                low_half(in_range(calendar::milliseconds_from_time_of_day(*time))?)?
+            }
+            (ValueType::LtimeOfDay, Value::TimeOfDay(time)) => {
+                Slot::from_u64(in_range(calendar::milliseconds_from_time_of_day(*time))?)
+            }
+            (ValueType::DateAndTime, Value::DateAndTime(stamp)) => {
+                low_half(in_range(calendar::seconds_from_date_and_time(*stamp))?)?
+            }
+            (ValueType::LdateAndTime, Value::DateAndTime(stamp)) => {
+                Slot::from_u64(in_range(calendar::seconds_from_date_and_time(*stamp))?)
+            }
             (ValueType::String { capacity }, Value::String(text)) => {
                 return encode_string(text, CharWidth::Narrow, capacity).map(Encoded::String)
             }
             (ValueType::WString { capacity }, Value::String(text)) => {
                 return encode_string(text, CharWidth::Wide, capacity).map(Encoded::String)
             }
+            (ValueType::Enumerated, _) => return Err(EncodeError::NeedsMembers),
             _ => return Err(EncodeError::TypeMismatch),
         };
         Ok(Encoded::Slot(slot))
@@ -102,6 +129,18 @@ impl ValueType {
 /// `value` as a `T`, or [`EncodeError::OutOfRange`] when `T` cannot hold it.
 fn fit<T: TryFrom<S>, S>(value: S) -> Result<T, EncodeError> {
     T::try_from(value).map_err(|_| EncodeError::OutOfRange)
+}
+
+/// `count`, or [`EncodeError::OutOfRange`] when it is `None`.
+fn in_range(count: Option<u64>) -> Result<u64, EncodeError> {
+    count.ok_or(EncodeError::OutOfRange)
+}
+
+/// The slot holding the unsigned 32-bit `count` of a `DATE`, `TIME_OF_DAY` or
+/// `DATE_AND_TIME`, as the VM's 32-bit operations push it: sign-extended from
+/// its `i32` form.
+fn low_half(count: u64) -> Result<Slot, EncodeError> {
+    Ok(Slot::from_i32(fit::<u32, _>(count)? as i32))
 }
 
 /// `value` rounded to the nearest `REAL`, as `LREAL_TO_REAL` rounds it. An
@@ -165,6 +204,7 @@ fn encode_string(
 mod tests {
     use super::*;
     use std::string::String;
+    use time::macros::{date, datetime, time};
 
     /// Encodes `value` as a variable of `value_type` holds it in its slot.
     fn slot(value_type: ValueType, value: Value) -> Result<u64, EncodeError> {
@@ -429,12 +469,104 @@ mod tests {
             (ValueType::Dword, Value::Bits(0xDEAD_BEEF)),
             (ValueType::Real, Value::Real(f64::from(0.1f32))),
             (ValueType::Time, Value::Duration(-2_000_000)),
+            (ValueType::Date, Value::Date(date!(2106 - 02 - 07))),
+            (ValueType::Ldate, Value::Date(date!(9999 - 12 - 31))),
+            (ValueType::TimeOfDay, Value::TimeOfDay(time!(23:59:59.999))),
+            (ValueType::LtimeOfDay, Value::TimeOfDay(time!(0:00:00.001))),
+            (
+                ValueType::DateAndTime,
+                Value::DateAndTime(datetime!(2106-02-07 06:28:15)),
+            ),
+            (
+                ValueType::LdateAndTime,
+                Value::DateAndTime(datetime!(9999-12-31 23:59:59)),
+            ),
         ];
         for (value_type, value) in cases {
             let Ok(Encoded::Slot(encoded)) = value_type.encode(&value) else {
                 panic!("{value_type:?} {value:?} encodes to a slot");
             };
-            assert_eq!(value_type.decode_slot(encoded), Some(value));
+            assert_eq!(value_type.decode_slot(encoded), Ok(value));
         }
+    }
+
+    #[test]
+    fn encode_when_calendar_value_then_count_since_epoch_or_midnight() {
+        assert_eq!(
+            slot(ValueType::Date, Value::Date(date!(2024 - 01 - 15))),
+            Ok(1_705_276_800)
+        );
+        assert_eq!(
+            slot(ValueType::TimeOfDay, Value::TimeOfDay(time!(14:30))),
+            Ok(52_200_000)
+        );
+        assert_eq!(
+            slot(
+                ValueType::LdateAndTime,
+                Value::DateAndTime(datetime!(2024-01-15 14:30))
+            ),
+            Ok(1_705_329_000)
+        );
+    }
+
+    #[test]
+    fn encode_when_32_bit_calendar_value_past_2038_then_sign_extended() {
+        assert_eq!(
+            slot(ValueType::Date, Value::Date(date!(2099 - 12 - 31))),
+            Ok(0xFFFF_FFFF_F485_0580)
+        );
+    }
+
+    #[test]
+    fn encode_when_calendar_value_outside_type_then_out_of_range() {
+        let cases = [
+            (ValueType::Date, Value::Date(date!(1969 - 12 - 31))),
+            (ValueType::Date, Value::Date(date!(2106 - 02 - 08))),
+            (ValueType::Ldate, Value::Date(date!(1969 - 12 - 31))),
+            (ValueType::TimeOfDay, Value::TimeOfDay(time!(0:00:00.000_1))),
+            (
+                ValueType::LtimeOfDay,
+                Value::TimeOfDay(time!(0:00:00.000_000_001)),
+            ),
+            (
+                ValueType::DateAndTime,
+                Value::DateAndTime(datetime!(2106-02-07 06:28:16)),
+            ),
+            (
+                ValueType::LdateAndTime,
+                Value::DateAndTime(datetime!(2024-01-15 14:30:00.001)),
+            ),
+            (
+                ValueType::LdateAndTime,
+                Value::DateAndTime(datetime!(1969-12-31 23:59:59)),
+            ),
+        ];
+        for (value_type, value) in cases {
+            assert_eq!(
+                value_type.encode(&value),
+                Err(EncodeError::OutOfRange),
+                "{value_type:?} {value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn encode_when_calendar_value_of_other_kind_then_type_mismatch() {
+        assert_eq!(
+            ValueType::TimeOfDay.encode(&Value::Date(date!(2024 - 01 - 15))),
+            Err(EncodeError::TypeMismatch)
+        );
+        assert_eq!(
+            ValueType::Date.encode(&Value::Int(0)),
+            Err(EncodeError::TypeMismatch)
+        );
+    }
+
+    #[test]
+    fn encode_when_enumerated_type_alone_then_needs_members() {
+        assert_eq!(
+            ValueType::Enumerated.encode(&Value::Enumerated(String::from("RED"))),
+            Err(EncodeError::NeedsMembers)
+        );
     }
 }

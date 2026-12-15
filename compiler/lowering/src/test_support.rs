@@ -9,7 +9,9 @@ use ironplc_dsl::core::FileId;
 use ironplc_dsl::textual::StmtKind;
 use ironplc_parser::options::CompilerOptions;
 
-use ironplc_ir::lowered::{NonNumeric, ParseFailure, ParsePolicy, TypeTable, Variable};
+use ironplc_ir::lowered::{
+    Declaration, NonNumeric, ParseFailure, ParsePolicy, PouId, TypeTable, Variable,
+};
 
 use crate::{Body, Lowering, PartialProgram, Unlowered};
 
@@ -34,7 +36,9 @@ pub(crate) fn lower(source: &str, pou: &str) -> Outcome {
 /// `Block.Method`. The source may use `AND_THEN`, `OR_ELSE`, `CONTINUE`,
 /// explicit enumeration values and base types, `REF_TO`, partial access
 /// (`x.%B1`), `SIZEOF`, methods, an integer literal where a bit string is
-/// expected, an expression in a member initializer and `PERSISTENT`.
+/// expected, an expression in a member initializer, `PERSISTENT`,
+/// comparisons of more than two inputs, `ATAN2`, a function called as a
+/// statement and a function without a return type.
 pub(crate) fn lower_bodies(source: &str, pous: &[&str]) -> Outcome {
     let options = options();
     let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options)
@@ -105,6 +109,10 @@ pub(crate) fn options() -> CompilerOptions {
         allow_struct_initializer_expressions: true,
         allow_persistent_var: true,
         allow_var_inst: true,
+        allow_extensible_compare: true,
+        allow_atan2: true,
+        allow_function_call_statement: true,
+        allow_function_without_return_type: true,
         ..CompilerOptions::default()
     }
 }
@@ -162,4 +170,38 @@ fn statements(body: &FunctionBlockBodyKind) -> &[StmtKind] {
         FunctionBlockBodyKind::Statements(statements) => &statements.body,
         FunctionBlockBodyKind::Sfc(_) | FunctionBlockBodyKind::Empty => &[],
     }
+}
+
+/// The POU named `name`.
+pub(crate) fn pou(program: &PartialProgram, name: &str) -> PouId {
+    let pous = program.pous();
+    pous.ids()
+        .find(|pou| pous.name(*pou).is_some_and(|n| n.to_string() == name))
+        .unwrap_or_else(|| panic!("no POU {name}"))
+}
+
+/// What each declaration of the body of the POU `name` declares, by kind
+/// and name.
+pub(crate) fn declared(program: &PartialProgram, name: &str) -> Vec<String> {
+    let pou = pou(program, name);
+    let variable = |var| program.variables().get(var).unwrap().name().to_string();
+    let instance = program.parts(pou).unwrap().instance;
+    let fields = instance.map(|this| {
+        let ty = program.variables().get(this).unwrap().ty();
+        let (instance_type, _) = program.types().reference(ty).unwrap();
+        program.types().fields(instance_type).unwrap().to_vec()
+    });
+    program
+        .declarations(pou)
+        .unwrap()
+        .iter()
+        .map(|declaration| match declaration {
+            Declaration::Field(field) => {
+                let fields = fields.as_ref().unwrap();
+                format!("field {}", fields[field.index() as usize].name)
+            }
+            Declaration::Variable(var) => format!("variable {}", variable(*var)),
+            Declaration::External(var) => format!("external {}", variable(*var)),
+        })
+        .collect()
 }

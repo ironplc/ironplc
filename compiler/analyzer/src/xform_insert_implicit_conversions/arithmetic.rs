@@ -125,10 +125,10 @@ impl ImplicitConversions<'_> {
             record(&mut accumulated, &mut input, index);
             // Each step is a call in normal form, as the binding pass writes
             // one: an arithmetic form's inputs are `IN1` and `IN2`.
-            let call = Function {
-                name: name.clone(),
-                param_assignment: vec![named("IN1", accumulated), named("IN2", input)],
-            };
+            let call = Function::new(
+                name.clone(),
+                vec![named("IN1", accumulated), named("IN2", input)],
+            );
             let step_result = if index == last {
                 result.clone()
             } else {

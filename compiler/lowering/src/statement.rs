@@ -36,6 +36,7 @@ impl Lowering<'_> {
             // The AST keeps no span for a `RETURN`.
             AstStmtKind::Return => Ok(vec![Stmt::return_(SourceSpan::default())]),
             AstStmtKind::FbCall(call) => self.fb_call(frame, call),
+            AstStmtKind::FunctionCall(stmt) => self.function_call_statement(frame, stmt),
             AstStmtKind::MethodCall(call) => self.method_call_statement(frame, call),
             // Like a method call through `SUPER^`, not lowered yet.
             AstStmtKind::BaseBodyCall(_) => Err(Unlowered::NotYet),

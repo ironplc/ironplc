@@ -424,16 +424,16 @@ fn analyzer_spec_req_cl_008_type_prefix_names_declaring_library() {
     let options = CompilerOptions::from_dialect(Dialect::TwinCat);
     let library_file = FileId::from_string("BROTLib/POUs.st");
     let library = parse_program(
-        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK",
+        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK TYPE T_Count : INT; END_TYPE",
         &library_file,
         &options,
     )
     .unwrap();
     let mut files = crate::LibraryFiles::new();
     files.insert(library_file, "BROTLib");
-    let codes_for = |prefix: &str| {
+    let codes_for = |prefix: &str, type_name: &str| {
         let user = parse_program(
-            &format!("PROGRAM main VAR b : {prefix}.FB_Blinker; END_VAR END_PROGRAM"),
+            &format!("PROGRAM main VAR b : {prefix}.{type_name}; END_VAR END_PROGRAM"),
             &FileId::from_string("main.st"),
             &options,
         )
@@ -447,12 +447,15 @@ fn analyzer_spec_req_cl_008_type_prefix_names_declaring_library() {
             .collect::<Vec<_>>()
     };
 
-    assert!(codes_for("BROTLib").is_empty());
-    assert!(codes_for("brotlib").is_empty());
-    assert_eq!(
-        codes_for("Tc2_System"),
-        [Problem::QualifiedTypeNameLibraryMismatch.code()]
-    );
+    // A function block, and an alias of an elementary type.
+    for type_name in ["FB_Blinker", "T_Count"] {
+        assert!(codes_for("BROTLib", type_name).is_empty());
+        assert!(codes_for("brotlib", type_name).is_empty());
+        assert_eq!(
+            codes_for("Tc2_System", type_name),
+            [Problem::QualifiedTypeNameLibraryMismatch.code()]
+        );
+    }
 }
 
 /// REQ-CL-analyzer-009: A library prefix that names the library the file
@@ -463,15 +466,15 @@ fn analyzer_spec_req_cl_009_type_prefix_naming_own_library_reported() {
     let options = CompilerOptions::from_dialect(Dialect::TwinCat);
     let library_file = FileId::from_string("BROTLib/POUs.st");
     let library = parse_program(
-        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK",
+        "FUNCTION_BLOCK FB_Blinker END_FUNCTION_BLOCK TYPE T_Count : INT; END_TYPE",
         &library_file,
         &options,
     )
     .unwrap();
     let user_file = FileId::from_string("App/main.st");
-    let codes_for = |user_library: &str| {
+    let codes_for = |user_library: &str, type_name: &str| {
         let user = parse_program(
-            "PROGRAM main VAR b : BROTLib.FB_Blinker; END_VAR END_PROGRAM",
+            &format!("PROGRAM main VAR b : BROTLib.{type_name}; END_VAR END_PROGRAM"),
             &user_file,
             &options,
         )
@@ -488,11 +491,115 @@ fn analyzer_spec_req_cl_009_type_prefix_naming_own_library_reported() {
             .collect::<Vec<_>>()
     };
 
-    // Written in another project, the prefix names the declaring library.
-    assert!(codes_for("App").is_empty());
-    // Written in a file of `BROTLib` itself, it names the file's own library.
+    // A function block, and an alias of an elementary type.
+    for type_name in ["FB_Blinker", "T_Count"] {
+        // Written in another project, the prefix names the declaring library.
+        assert!(codes_for("App", type_name).is_empty());
+        // Written in a file of `BROTLib` itself, it names the file's own library.
+        assert_eq!(
+            codes_for("BROTLib", type_name),
+            [Problem::QualifiedTypeNameOwnLibrary.code()]
+        );
+    }
+}
+
+/// The project `BROTLib` a prefixed call names: a function, and a function
+/// block whose method has the function's name.
+const BROT_FUNCTIONS: &str = "
+FUNCTION Blinks : LREAL
+VAR_INPUT a : LREAL; END_VAR
+Blinks := a;
+END_FUNCTION
+FUNCTION_BLOCK FB_Blinker
+METHOD Blinks : LREAL
+VAR_INPUT a : LREAL; END_VAR
+Blinks := a;
+END_METHOD
+END_FUNCTION_BLOCK";
+
+/// The codes analyzing `main` reports, with `BROT_FUNCTIONS` in the project
+/// `BROTLib` and `main` in the project `user_library`.
+fn prefixed_call_codes(user_library: &str, main: &str) -> Vec<String> {
+    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let library_file = FileId::from_string("BROTLib/POUs.st");
+    let library = parse_program(BROT_FUNCTIONS, &library_file, &options).unwrap();
+    let user_file = FileId::from_string("App/main.st");
+    let user = parse_program(main, &user_file, &options).unwrap();
+    let mut files = crate::LibraryFiles::new();
+    files.insert(library_file, "BROTLib");
+    files.insert(user_file, user_library);
+    let (_lib, ctx) =
+        crate::stages::analyze_with_library_files(&[&library, &user], &files, &options).unwrap();
+    ctx.diagnostics()
+        .iter()
+        .map(|d| d.code.clone())
+        .collect::<Vec<_>>()
+}
+
+/// REQ-CL-analyzer-010: `Lib.F(args)` is a call of the function `F` when
+/// nothing in scope declares `Lib`; a variable, instance, type, function block
+/// or program named `Lib` keeps the call a method call.
+#[spec_test(REQ_CL_analyzer_010)]
+fn analyzer_spec_req_cl_010_prefixed_call_is_function_call_when_prefix_not_in_scope() {
+    // Nothing in scope is named `BROTLib`: a call of the function `Blinks`.
+    assert!(prefixed_call_codes(
+        "App",
+        "PROGRAM main VAR x : LREAL; END_VAR x := BROTLib.Blinks(1.0); END_PROGRAM"
+    )
+    .is_empty());
+    // An instance named `BROTLib`: a call of its method `Blinks`, which is
+    // also accepted, so its prefix is never checked.
+    assert!(prefixed_call_codes(
+        "App",
+        "PROGRAM main VAR x : LREAL; BROTLib : FB_Blinker; END_VAR x := BROTLib.Blinks(1.0); END_PROGRAM"
+    )
+    .is_empty());
+    // A function block type named like the prefix: no instance, so the call
+    // is a method call that names no variable.
     assert_eq!(
-        codes_for("BROTLib"),
-        [Problem::QualifiedTypeNameOwnLibrary.code()]
+        prefixed_call_codes(
+            "App",
+            "PROGRAM main VAR x : LREAL; END_VAR x := FB_Blinker.Blinks(1.0); END_PROGRAM"
+        ),
+        [Problem::FunctionBlockNotInScope.code()]
+    );
+}
+
+/// REQ-CL-analyzer-011: A library prefix on a function call is accepted only
+/// when it names, ignoring case, the library that declares the function.
+#[spec_test(REQ_CL_analyzer_011)]
+fn analyzer_spec_req_cl_011_call_prefix_names_declaring_library() {
+    let codes_for = |prefix: &str, function: &str| {
+        prefixed_call_codes(
+            "App",
+            &format!(
+                "PROGRAM main VAR x : LREAL; END_VAR x := {prefix}.{function}(1.0); END_PROGRAM"
+            ),
+        )
+    };
+
+    assert!(codes_for("BROTLib", "Blinks").is_empty());
+    assert!(codes_for("brotlib", "Blinks").is_empty());
+    assert_eq!(
+        codes_for("Tc2_Math", "Blinks"),
+        [Problem::QualifiedFunctionNameLibraryMismatch.code()]
+    );
+    // IronPLC provides `ABS` itself; no library declares it.
+    assert_eq!(
+        codes_for("Tc2_Standard", "ABS"),
+        [Problem::QualifiedFunctionNameLibraryMismatch.code()]
+    );
+}
+
+/// REQ-CL-analyzer-012: A library prefix on a function call that names the
+/// library the file writing it belongs to is reported.
+#[spec_test(REQ_CL_analyzer_012)]
+fn analyzer_spec_req_cl_012_call_prefix_naming_own_library_reported() {
+    let main = "PROGRAM main VAR x : LREAL; END_VAR x := BROTLib.Blinks(1.0); END_PROGRAM";
+
+    assert!(prefixed_call_codes("App", main).is_empty());
+    assert_eq!(
+        prefixed_call_codes("BROTLib", main),
+        [Problem::QualifiedFunctionNameOwnLibrary.code()]
     );
 }

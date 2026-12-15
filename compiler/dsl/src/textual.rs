@@ -14,7 +14,9 @@ use crate::visitor::Visitor;
 use dsl_macro_derive::{Located, Recurse};
 
 mod compare_op;
+mod method_receiver;
 pub use compare_op::{CompareOp, CompareOpKind};
+pub use method_receiver::{MethodReceiver, ReceiverHead, ReceiverStep};
 
 /// A body of a function bock (one of the possible types).
 ///
@@ -381,31 +383,17 @@ pub struct FbCall {
     pub position: SourceSpan,
 }
 
-/// The instance a [`MethodCall`] is invoked on.
-#[derive(Debug, PartialEq, Clone, Recurse)]
-pub enum MethodReceiver {
-    /// A function block instance named by a variable: `instance.M()`.
-    Instance(Id),
-    /// The enclosing instance itself: `THIS^.M()` or `SUPER^.M()`.
-    SelfRef(SelfRefVariable),
-}
-
-impl fmt::Display for MethodReceiver {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            MethodReceiver::Instance(name) => f.write_fmt(format_args!("{name}")),
-            MethodReceiver::SelfRef(self_ref) => f.write_fmt(format_args!("{self_ref}")),
-        }
-    }
-}
-
-impl Located for MethodReceiver {
-    fn span(&self) -> SourceSpan {
-        match self {
-            MethodReceiver::Instance(name) => name.span(),
-            MethodReceiver::SelfRef(self_ref) => self_ref.span(),
-        }
-    }
+/// A call of a function as a statement, which discards the function's
+/// result: `F_T('x');`. Not in IEC 61131-3 Edition 2; gated by
+/// `--allow-function-call-statement`.
+///
+/// It is written as an [`FbCall`] is, so the parser reads it as one. The
+/// analyzer decides which it is once names resolve: a call whose name is not
+/// a variable in scope but is a function's becomes one of these.
+#[derive(Debug, PartialEq, Clone, Recurse, Located)]
+pub struct FunctionCallStatement {
+    pub call: Function,
+    pub position: SourceSpan,
 }
 
 /// Method invocation: `instance.MethodName(args)` (OOP extension, ADR-0041
@@ -518,13 +506,37 @@ pub enum ConversionKind {
     Checked,
 }
 
-#[derive(Debug, Clone, PartialEq, Recurse)]
+#[derive(Debug, Clone, Recurse)]
 pub struct Function {
+    /// The library prefix written before the name (`Tc2_Math` in
+    /// `Tc2_Math.LTRUNC(x)`), or `None` for a call written without one.
+    ///
+    /// As with [`crate::common::TypeName::qualifier`], the prefix is kept so the source text
+    /// is reproduced as written. It takes no part in equality or lookup: a
+    /// library's names are flat (`specs/design/compatibility-libraries.md`),
+    /// so a prefixed call calls the function its name names.
+    #[recurse(ignore)]
+    pub qualifier: Option<Id>,
     pub name: Id,
     pub param_assignment: Vec<ParamAssignmentKind>,
 }
 
+impl PartialEq for Function {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.param_assignment == other.param_assignment
+    }
+}
+
 impl Function {
+    /// A call of the function `name`, written without a library prefix.
+    pub fn new(name: Id, param_assignment: Vec<ParamAssignmentKind>) -> Self {
+        Self {
+            qualifier: None,
+            name,
+            param_assignment,
+        }
+    }
+
     /// The expression of each input argument, positional or named, in the
     /// order the call lists them. After analysis, a call whose arguments bind
     /// lists one named input for each input it supplies, in the order the
@@ -1013,6 +1025,10 @@ impl fmt::Display for Operator {
 #[derive(Debug, PartialEq, Clone)]
 pub enum UnaryOp {
     Neg,
+    /// Unary plus, `+x`: the operand unchanged. Not in IEC 61131-3
+    /// (Table 55 has negation and complement only); a dialect extension
+    /// gated by `allow_unary_plus`.
+    Pos,
     // Compliment operator (for Boolean values)
     Not,
 }
@@ -1021,6 +1037,7 @@ impl fmt::Display for UnaryOp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let symbol = match self {
             UnaryOp::Neg => "-",
+            UnaryOp::Pos => "+",
             UnaryOp::Not => "NOT",
         };
         write!(f, "{symbol}")
@@ -1036,6 +1053,7 @@ pub enum StmtKind {
     Assignment(Assignment),
     // Function and function block control
     FbCall(FbCall),
+    FunctionCall(FunctionCallStatement),
     MethodCall(MethodCall),
     BaseBodyCall(BaseBodyCall),
     // Selection statements
@@ -1060,6 +1078,7 @@ impl Located for StmtKind {
         match self {
             StmtKind::Assignment(a) => a.span(),
             StmtKind::FbCall(f) => f.span(),
+            StmtKind::FunctionCall(f) => f.span(),
             StmtKind::MethodCall(m) => m.span(),
             StmtKind::BaseBodyCall(b) => b.span(),
             StmtKind::If(i) => i.span(),
@@ -1107,10 +1126,7 @@ impl StmtKind {
 
         StmtKind::assignment(
             Variable::named(output),
-            ExprKind::Function(Function {
-                name: Id::from(fb_name),
-                param_assignment: assignments,
-            }),
+            ExprKind::Function(Function::new(Id::from(fb_name), assignments)),
         )
     }
     pub fn fb_call_mapped(fb_instance_name: &str, inputs: Vec<(&str, &str)>) -> StmtKind {
@@ -1526,11 +1542,18 @@ mod tests {
 
     #[test]
     fn display_when_function_then_name_with_parens() {
-        let func = Function {
-            name: Id::from("ABS"),
-            param_assignment: vec![],
-        };
+        let func = Function::new(Id::from("ABS"), vec![]);
         assert_eq!(format!("{func}"), "ABS(...)");
+    }
+
+    #[test]
+    fn eq_when_function_differs_only_in_library_prefix_then_equal() {
+        let plain = Function::new(Id::from("LTRUNC"), vec![]);
+        let prefixed = Function {
+            qualifier: Some(Id::from("Tc2_Math")),
+            ..plain.clone()
+        };
+        assert_eq!(plain, prefixed);
     }
 
     #[test]

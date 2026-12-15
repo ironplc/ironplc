@@ -1,0 +1,57 @@
+=====
+P4115
+=====
+
+.. problem-summary:: P4115
+
+This error occurs when a function declared without a return type is called
+in an expression, for example on the right side of an assignment or in an
+``IF`` condition. Such a function returns no value, so there is nothing for
+the expression to use.
+
+Example
+-------
+
+The following code will generate error P4115:
+
+.. code-block::
+
+   FUNCTION F_INCREMENT
+   VAR_IN_OUT
+       count : INT;
+   END_VAR
+       count := count + 1;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR
+       n : INT;
+       m : INT;
+   END_VAR
+       m := F_INCREMENT(count := n);
+   END_PROGRAM
+
+To fix this error, either call the function as a statement:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       n : INT;
+       m : INT;
+   END_VAR
+       F_INCREMENT(count := n);
+       m := n;
+   END_PROGRAM
+
+Or give the function a return type and assign it in the function body:
+
+.. code-block::
+
+   FUNCTION F_INCREMENT : INT
+   VAR_IN_OUT
+       count : INT;
+   END_VAR
+       count := count + 1;
+       F_INCREMENT := count;
+   END_FUNCTION

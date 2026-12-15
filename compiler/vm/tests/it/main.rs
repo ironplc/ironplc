@@ -77,5 +77,6 @@ mod load_system_uptime;
 mod profiling;
 mod proptest_robustness;
 mod run_round_scan_count;
+mod run_task;
 mod scenarios;
 mod steel_thread;

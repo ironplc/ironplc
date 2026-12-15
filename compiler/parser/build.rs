@@ -13,5 +13,11 @@ fn main() {
         // Counter widths (`REQ-CW-parser-*`): the dialect that names the `INT`
         // counters `CTU_INT`, `CTD_INT` and `CTUD_INT`.
         "counter-widths.md",
+        // ATAN2 (`REQ-AT-parser-*`): the dialect that makes `ATAN2` a standard function.
+        "atan2-edition-3.md",
+        // UNION (`REQ-UN-parser-*`): tokens, grammar, AST and gating.
+        "union-types.md",
+        // The BIT data type (`REQ-BIT-parser-*`): the flag and the keyword.
+        "bit-data-type.md",
     ]);
 }

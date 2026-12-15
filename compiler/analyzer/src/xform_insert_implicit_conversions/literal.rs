@@ -172,7 +172,7 @@ impl ImplicitConversions<'_> {
             .as_ref()
             .and_then(BuiltinFunction::inputs_of_one_type);
         let typed_pair = self.is_typed_pair(func);
-        let mut inputs: Vec<&mut Expr> = func.inputs_mut().collect();
+        let inputs: Vec<&mut Expr> = func.inputs_mut().collect();
         let dint = self.dint();
         // An operation on one value computes at its own numeric type, and any
         // other at the type of its context.
@@ -205,14 +205,17 @@ impl ImplicitConversions<'_> {
                         }
                     }
                 }
+                // A comparison compares at the type of its first input that
+                // has one; the comparison pass gave every input that type.
                 BuiltinFunction::Operator(FormOf::Compare(op)) if op.is_comparison() => {
-                    if let [left, right] = inputs.as_mut_slice() {
-                        let at = self
-                            .own_or_default(left)
-                            .or_else(|| self.own_or_default(right))
+                    if inputs.len() >= 2 {
+                        let at = inputs
+                            .iter()
+                            .find_map(|input| self.own_or_default(input))
                             .or(context);
-                        self.type_literals(left, at);
-                        self.type_literals(right, at);
+                        for input in inputs {
+                            self.type_literals(input, at);
+                        }
                     }
                 }
                 BuiltinFunction::Operator(FormOf::Compare(_) | FormOf::Not)
@@ -268,7 +271,9 @@ impl ImplicitConversions<'_> {
                         }
                     }
                 }),
-                BuiltinFunction::Conversion { source, .. } => {
+                BuiltinFunction::Conversion { source, .. }
+                | BuiltinFunction::BcdToUnsigned { source, .. }
+                | BuiltinFunction::UnsignedToBcd { source, .. } => {
                     let source: TypeName = source.into();
                     let at = self.context.types().id_of(&source);
                     inputs
@@ -553,7 +558,7 @@ impl ImplicitConversions<'_> {
             },
             ExprKind::UnaryOp(unary) => match unary.op {
                 UnaryOp::Not => self.condition_type(&unary.term),
-                UnaryOp::Neg => self.own_or_default(condition),
+                UnaryOp::Neg | UnaryOp::Pos => self.own_or_default(condition),
             },
             ExprKind::Expression(inner) => self.condition_type(inner),
             ExprKind::Const(_)

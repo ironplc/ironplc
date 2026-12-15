@@ -114,7 +114,8 @@ struct FileArgs {
     #[arg(long)]
     allow_top_level_var_global: bool,
 
-    /// Allow constant references in type parameters (e.g., STRING[MY_CONST]).
+    /// Allow constant references in type parameters (e.g., STRING[MY_CONST])
+    /// and constant expressions as array bounds (e.g., ARRAY[0..N - 1]).
     /// This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_constant_type_params: bool,
@@ -214,9 +215,10 @@ struct FileArgs {
     #[arg(long)]
     allow_cross_family_widening: bool,
 
-    /// Allow implicit conversion between UDINT and DWORD, in both directions,
-    /// at equal width. The two share a 32-bit slot, so this converts rather
-    /// than widens. This is an extension.
+    /// Allow implicit conversion between a bit string and the unsigned
+    /// integer of its width (WORD and UINT, DWORD and UDINT, ...), in both
+    /// directions. The two share a slot, so this converts rather than widens.
+    /// This is an extension.
     #[arg(long)]
     allow_cross_family_conversion: bool,
 
@@ -303,6 +305,12 @@ struct FileArgs {
     #[arg(long)]
     allow_trailing_call_comma: bool,
 
+    /// Allow a call that passes its first inputs by position and the rest by
+    /// name, as in `F(x, P := 2.0)`. This is an extension not part of the IEC
+    /// 61131-3 standard.
+    #[arg(long)]
+    allow_positional_prefix_call: bool,
+
     /// Allow `Type.value` as the spelling of a qualified enumerated value,
     /// besides the standard `Type#value`. This is an extension not part of the
     /// IEC 61131-3 standard.
@@ -316,11 +324,19 @@ struct FileArgs {
     #[arg(long)]
     allow_extensible_concat: bool,
 
-    /// Allow a library prefix on a type name (`TcUnit.FB_TestSuite`). The
-    /// prefix must name the library or project that declares the type. This
-    /// is an extension not part of the IEC 61131-3 standard.
+    /// Allow GT, GE, EQ, LE and LT of more than two inputs (e.g.
+    /// `GT(a, b, c)`, which is `a > b AND b > c`), as IEC 61131-3 declares
+    /// them extensible. Enabled by the IEC 61131-3 dialects and by
+    /// `--dialect=rusty`.
     #[arg(long)]
-    allow_qualified_type_names: bool,
+    allow_extensible_compare: bool,
+
+    /// Allow a library prefix on a type name (`TcUnit.FB_TestSuite`) or a
+    /// function call (`Tc2_Math.LTRUNC(x)`). The prefix must name the library
+    /// or project that declares the type or function. This is an extension
+    /// not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_qualified_names: bool,
 
     /// Allow a function block instance declared in VAR_TEMP, which starts
     /// again on every execution of the POU that declares it. This is an
@@ -334,12 +350,59 @@ struct FileArgs {
     #[arg(long)]
     allow_int_counter_names: bool,
 
+    /// Allow `ATAN2`, the two-input arc tangent IEC 61131-3:2013 adds to the
+    /// numerical functions. Not part of Edition 2, where `ATAN2` is an
+    /// ordinary name. Enabled by `--dialect=iec61131-3-ed3`.
+    #[arg(long)]
+    allow_atan2: bool,
+
     /// Allow METHOD and PROPERTY declarations in a PROGRAM, between its
     /// variable blocks and its body. Not part of IEC 61131-3. Needs
     /// `--allow-fb-inheritance` as well, which recognizes METHOD and
     /// PROPERTY at all.
     #[arg(long)]
     allow_program_methods: bool,
+
+    /// Allow the unary plus operator (`+x`), which yields its numeric
+    /// operand unchanged. This is a dialect extension not part of the IEC
+    /// 61131-3 standard.
+    #[arg(long)]
+    allow_unary_plus: bool,
+
+    /// Allow calling a function as a statement, which discards its result
+    /// (`F(x);`). This is a dialect extension not part of IEC 61131-3
+    /// Edition 2.
+    #[arg(long)]
+    allow_function_call_statement: bool,
+
+    /// Allow `UNION ... END_UNION` type declarations, whose members share
+    /// storage. This is a dialect extension not part of the IEC 61131-3
+    /// standard.
+    #[arg(long)]
+    allow_union: bool,
+
+    /// Allow a function declared without a return type, which returns no
+    /// value and is called only as a statement (`FUNCTION F` followed
+    /// directly by its variables). This is a dialect extension not part of
+    /// IEC 61131-3 Edition 2.
+    #[arg(long)]
+    allow_function_without_return_type: bool,
+
+    /// Allow a subrange spelled in place as the element type of an array
+    /// (e.g. `ARRAY[1..3] OF UINT(1..10)`). This is a dialect extension not
+    /// part of IEC 61131-3, which names the element type.
+    #[arg(long)]
+    allow_array_subrange_element: bool,
+    /// Allow the BIT data type, a one-bit Boolean for structure and function
+    /// block members. This is a dialect extension not part of IEC 61131-3.
+    #[arg(long)]
+    allow_bit_type: bool,
+
+    /// Allow a subrange spelled in place as the return type of a function,
+    /// method or property (`METHOD M : UINT(0..100)`). This is a dialect
+    /// extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_subrange_return_type: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -373,9 +436,11 @@ struct FileArgs {
     #[arg(long)]
     allow_continue: bool,
 
-    /// Allow the keywords ON, STEP, R_EDGE and F_EDGE as names of variables
-    /// and enumeration members (e.g. `(Off, On)`). IEC 61131-3 reserves its
-    /// keywords, so this is a dialect extension.
+    /// Allow the keywords ON, STEP, R_EDGE, F_EDGE, EN and ENO as names of
+    /// variables and enumeration members (e.g. `(Off, On)`). IEC 61131-3
+    /// reserves its keywords, so this is a dialect extension. Without it, EN
+    /// and ENO are names only as the enable input and output of a function
+    /// or function block.
     #[arg(long)]
     allow_keywords_as_names: bool,
 
@@ -466,12 +531,22 @@ impl FileArgs {
         options.allow_pou_header_semicolon |= self.allow_pou_header_semicolon;
         options.allow_omitted_call_argument |= self.allow_omitted_call_argument;
         options.allow_trailing_call_comma |= self.allow_trailing_call_comma;
+        options.allow_positional_prefix_call |= self.allow_positional_prefix_call;
         options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
         options.allow_extensible_concat |= self.allow_extensible_concat;
-        options.allow_qualified_type_names |= self.allow_qualified_type_names;
+        options.allow_extensible_compare |= self.allow_extensible_compare;
+        options.allow_qualified_names |= self.allow_qualified_names;
         options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;
         options.allow_int_counter_names |= self.allow_int_counter_names;
+        options.allow_atan2 |= self.allow_atan2;
         options.allow_program_methods |= self.allow_program_methods;
+        options.allow_unary_plus |= self.allow_unary_plus;
+        options.allow_function_call_statement |= self.allow_function_call_statement;
+        options.allow_union |= self.allow_union;
+        options.allow_function_without_return_type |= self.allow_function_without_return_type;
+        options.allow_array_subrange_element |= self.allow_array_subrange_element;
+        options.allow_subrange_return_type |= self.allow_subrange_return_type;
+        options.allow_bit_type |= self.allow_bit_type;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;
@@ -501,6 +576,13 @@ enum Action {
         /// automatically.
         #[arg(long = "library")]
         libraries: Vec<LibraryName>,
+
+        /// Ignore a library the project file references, by its exact name
+        /// (repeatable), e.g. `--ignore-library Tc3_Module`. The reference
+        /// activates nothing and reports no P6011. Use only for a library the
+        /// project uses nothing from. Does not affect `--library`.
+        #[arg(long = "ignore-library")]
+        ignored_libraries: Vec<LibraryName>,
     },
     /// Compiles source files into a bytecode container (.iplc) file.
     ///
@@ -518,6 +600,11 @@ enum Action {
         /// `--library Tc2_System`. See `check --library`.
         #[arg(long = "library")]
         libraries: Vec<LibraryName>,
+
+        /// Ignore a library the project file references, by its exact name
+        /// (repeatable). See `check --ignore-library`.
+        #[arg(long = "ignore-library")]
+        ignored_libraries: Vec<LibraryName>,
     },
     /// The echo action reads (parses) the libraries and writes the context to the
     /// standard output.
@@ -571,21 +658,25 @@ pub fn main() -> Result<(), String> {
         Action::Check {
             file_args,
             libraries,
+            ignored_libraries,
         } => cli::check(
             &file_args.files,
             file_args.compiler_options(),
             &libraries,
+            &ignored_libraries,
             false,
         ),
         Action::Compile {
             file_args,
             output,
             libraries,
+            ignored_libraries,
         } => cli::compile(
             &file_args.files,
             &output,
             file_args.compiler_options(),
             &libraries,
+            &ignored_libraries,
             false,
         ),
         Action::Echo {

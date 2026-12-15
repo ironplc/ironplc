@@ -89,7 +89,22 @@ impl<'a> TaskScheduler<'a> {
         &buf[..count]
     }
 
-    /// Records that a task executed, updating timing and overrun tracking.
+    /// Records one completed scan of a task that took `elapsed_us`: counts
+    /// it in `scan_count` (saturating at `u64::MAX`) and updates
+    /// `last_execute_us` and `max_execute_us`. The task's schedule is not
+    /// touched.
+    pub fn record_scan(&mut self, task_index: usize, elapsed_us: u64) {
+        let task = &mut self.task_states[task_index];
+        task.scan_count = task.scan_count.saturating_add(1);
+        task.last_execute_us = elapsed_us;
+        if elapsed_us > task.max_execute_us {
+            task.max_execute_us = elapsed_us;
+        }
+    }
+
+    /// Moves a cyclic task that the scheduler ran at `uptime_us` on to its
+    /// next due time, counting an overrun when that time has already passed.
+    /// Any other kind of task has no due time, so it is unchanged.
     ///
     /// All arithmetic saturates at `u64::MAX`, so no `interval_us` (which a
     /// container file controls) or `uptime_us` can panic or wrap:
@@ -98,21 +113,27 @@ impl<'a> TaskScheduler<'a> {
     ///   `u64::MAX`. The task is then not due again until uptime reaches
     ///   `u64::MAX` (over 584,000 years of uptime); from there it is due every
     ///   round and each execution counts as an overrun.
-    /// * `scan_count` and `overrun_count` stop at `u64::MAX`.
-    pub fn record_execution(&mut self, task_index: usize, elapsed_us: u64, uptime_us: u64) {
+    /// * `overrun_count` stops at `u64::MAX`.
+    pub fn advance_schedule(&mut self, task_index: usize, uptime_us: u64) {
         let task = &mut self.task_states[task_index];
-        task.scan_count = task.scan_count.saturating_add(1);
-        task.last_execute_us = elapsed_us;
-        if elapsed_us > task.max_execute_us {
-            task.max_execute_us = elapsed_us;
-        }
-
         if task.task_type == TaskType::Cyclic {
             task.next_due_us = task.next_due_us.saturating_add(task.interval_us);
             if task.next_due_us <= uptime_us {
                 task.overrun_count = task.overrun_count.saturating_add(1);
                 task.next_due_us = uptime_us.saturating_add(task.interval_us);
             }
+        }
+    }
+
+    /// Starts a new cycle for a cyclic task that the host ran at `uptime_us`:
+    /// its next due time becomes one interval later (saturating at
+    /// `u64::MAX`), wherever the old one was. No overrun is counted, because
+    /// the scheduler did not fall behind; the host chose when to run the
+    /// task. Any other kind of task has no due time, so it is unchanged.
+    pub fn restart_cycle(&mut self, task_index: usize, uptime_us: u64) {
+        let task = &mut self.task_states[task_index];
+        if task.task_type == TaskType::Cyclic {
+            task.next_due_us = uptime_us.saturating_add(task.interval_us);
         }
     }
 
@@ -131,6 +152,18 @@ impl<'a> TaskScheduler<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `run_round` does after a task it scheduled completes: records the
+    /// scan, then moves the task on to its next due time.
+    fn record_execution(
+        sched: &mut TaskScheduler,
+        task_index: usize,
+        elapsed_us: u64,
+        uptime_us: u64,
+    ) {
+        sched.record_scan(task_index, elapsed_us);
+        sched.advance_schedule(task_index, uptime_us);
+    }
     use ironplc_container::{
         FunctionId, InstanceId, ProgramInstanceEntry, TaskEntry, TaskId, TaskTable, VarIndex,
     };
@@ -279,8 +312,8 @@ mod tests {
         populate_task_states(&table, &mut task_states);
         let mut sched = TaskScheduler::new(&mut task_states);
 
-        sched.record_execution(0, 100, 0);
-        sched.record_execution(1, 100, 0);
+        record_execution(&mut sched, 0, 100, 0);
+        record_execution(&mut sched, 1, 100, 0);
 
         let mut buf = [0usize; 8];
         let ready = sched.collect_ready_tasks(5_000, &mut buf);
@@ -294,8 +327,8 @@ mod tests {
         populate_task_states(&table, &mut task_states);
         let mut sched = TaskScheduler::new(&mut task_states);
 
-        sched.record_execution(0, 100, 0);
-        sched.record_execution(1, 100, 0);
+        record_execution(&mut sched, 0, 100, 0);
+        record_execution(&mut sched, 1, 100, 0);
 
         let mut buf = [0usize; 8];
         let ready = sched.collect_ready_tasks(10_000, &mut buf);
@@ -322,9 +355,9 @@ mod tests {
         populate_task_states(&table, &mut task_states);
         let mut sched = TaskScheduler::new(&mut task_states);
 
-        sched.record_execution(1, 100, 0);
+        record_execution(&mut sched, 1, 100, 0);
         assert_eq!(sched.task_states[1].next_due_us, 10_000);
-        sched.record_execution(1, 100, 25_000);
+        record_execution(&mut sched, 1, 100, 25_000);
         assert_eq!(sched.task_states[1].next_due_us, 35_000);
         assert_eq!(sched.task_states[1].overrun_count, 1);
     }
@@ -344,7 +377,7 @@ mod tests {
         let mut task_states = [cyclic_task_state(1 << 63)];
         let mut sched = TaskScheduler::new(&mut task_states);
 
-        sched.record_execution(0, 0, 1 << 63);
+        record_execution(&mut sched, 0, 0, 1 << 63);
 
         assert_eq!(sched.task_states[0].next_due_us, u64::MAX);
         assert_eq!(sched.task_states[0].overrun_count, 1);
@@ -356,7 +389,7 @@ mod tests {
         task_states[0].next_due_us = 1;
         let mut sched = TaskScheduler::new(&mut task_states);
 
-        sched.record_execution(0, 0, 0);
+        record_execution(&mut sched, 0, 0, 0);
 
         assert_eq!(sched.task_states[0].next_due_us, u64::MAX);
         assert_eq!(sched.task_states[0].overrun_count, 0);
@@ -366,7 +399,7 @@ mod tests {
     fn record_execution_when_next_due_saturated_then_task_due_only_at_u64_max() {
         let mut task_states = [cyclic_task_state(1 << 63)];
         let mut sched = TaskScheduler::new(&mut task_states);
-        sched.record_execution(0, 0, 1 << 63);
+        record_execution(&mut sched, 0, 0, 1 << 63);
 
         let mut buf = [0usize; 1];
         assert!(sched.collect_ready_tasks(u64::MAX - 1, &mut buf).is_empty());
@@ -379,7 +412,7 @@ mod tests {
         task_states[0].scan_count = u64::MAX;
         let mut sched = TaskScheduler::new(&mut task_states);
 
-        sched.record_execution(0, 0, 0);
+        record_execution(&mut sched, 0, 0, 0);
 
         assert_eq!(sched.task_states[0].scan_count, u64::MAX);
     }
@@ -390,7 +423,7 @@ mod tests {
         task_states[0].overrun_count = u64::MAX;
         let mut sched = TaskScheduler::new(&mut task_states);
 
-        sched.record_execution(0, 0, 1_000);
+        record_execution(&mut sched, 0, 0, 1_000);
 
         assert_eq!(sched.task_states[0].overrun_count, u64::MAX);
         assert_eq!(sched.task_states[0].next_due_us, 1_010);
@@ -403,8 +436,8 @@ mod tests {
         populate_task_states(&table, &mut task_states);
         let mut sched = TaskScheduler::new(&mut task_states);
 
-        sched.record_execution(0, 100, 0);
-        sched.record_execution(1, 100, 0);
+        record_execution(&mut sched, 0, 100, 0);
+        record_execution(&mut sched, 1, 100, 0);
         assert_eq!(sched.next_due_us(), Some(10_000));
     }
 

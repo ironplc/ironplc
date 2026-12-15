@@ -19,6 +19,7 @@ When adding new syntax, ensure every applicable item is complete:
 - [ ] **End-to-end execution test**: Parse → compile → run → verify variable values
 - [ ] **Whitespace invariance**: Every `_` a new grammar rule introduces earns a row in `parser/src/tests/whitespace.rs`, so a rule that later loses its `_` fails there (see [Which leg asserts what](#which-leg-asserts-what-avoid-duplicate-tests))
 - [ ] **Non-standard gating**: If not standard IEC 61131-3, gate behind `--allow-x` flag
+- [ ] **Problem code**: If a new `--allow-x` flag, give its rejection a new problem code of its own that names the flag (see [A Problem Code for Each Flag](#a-problem-code-for-each-flag))
 - [ ] **LSP integration**: If a new `--allow-x` flag, add to LSP `extract_compiler_options`
 - [ ] **Documentation**: If a new `--allow-x` flag, add its entry to `docs/includes/allow-flags.rst` and add it to each dialect's `**Enables:**` list in `docs/explanation/enabling-dialects-and-features.rst` that turns it on
 
@@ -322,6 +323,20 @@ so "OOP function-block declaration syntax" ages better than "TwinCAT/CODESYS OOP
 extensions". Let the [Dialects](#dialects) table express which dialects turn the
 flag on; that is where the vendor mapping belongs.
 
+### A Problem Code for Each Flag
+
+**Rule**: When the compiler rejects syntax because an `--allow-x` flag is off, it reports a problem code that belongs to that flag alone. Add a new code for each new flag; do not reuse a code another flag owns, and do not settle for a generic one such as P0002 (syntax error) when the compiler can recognize the construct.
+
+This is decided, so it is not a question to ask again for each flag. The reason is the user: the diagnostic has to tell them which flag (or dialect) accepts their code, and a code shared by several flags, or a syntax error, cannot. One code per flag also gives each flag one documentation page that explains the extension and how to enable it.
+
+For the new code:
+
+- Add it to `compiler/problems/resources/problem-codes.csv` with the next free number, a `...NotAllowed` name, and a message of the form "*construct* requires choosing a dialect or --allow-x flag".
+- Document it in `docs/reference/compiler/problems/P####.rst`: what triggers it, why the standard does not allow it, the standard spelling as the fix, and, last, the `enabled-by-flag.rst` include with the flag's name.
+- Name it in the flag's entry in `docs/includes/allow-flags.rst` ("Without this flag ... produces P####").
+
+Prefer a gate that can recognize the construct, so that it can report the flag's code: a validation rule on tokens, or an analyzer rule on the parsed structure (ADR-0040). Token demotion is the exception: once a keyword is demoted to an identifier, the parser cannot tell the construct from a typo, so the result is P0002. Use demotion only where a keyword would otherwise take a name away from standard programs, and say in the flag's `allow-flags.rst` entry that the rejection is a syntax error.
+
 ### Adding a New Flag
 
 When no existing flag covers the extension, add a new one. Update these files in order:
@@ -377,6 +392,8 @@ If the extension should be enabled by default in the playground, set it there.
 #### 5. Implement the gating
 
 Use either the token demotion pattern, validation rule pattern, or analyzer-level check (see sections above). Always test both the allowed and disallowed cases.
+
+The rejection gets a new problem code of its own; see [A Problem Code for Each Flag](#a-problem-code-for-each-flag).
 
 #### 6. Documentation
 

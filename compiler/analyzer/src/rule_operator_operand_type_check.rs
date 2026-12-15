@@ -22,8 +22,8 @@
 //!   diagnostic. Issue #1567 fixed the functional spelling of the same
 //!   family by declaring it `ANY_BIT`; this holds the operator spelling to
 //!   that row.
-//! - Negation, `-x`, of a `BOOL`, a time of day, a date or a date and
-//!   time. See [`RuleOperatorOperandTypeCheck::check_negation`].
+//! - Negation, `-x`, and unary plus, `+x`, of a `BOOL`, a time of day, a
+//!   date or a date and time. See [`RuleOperatorOperandTypeCheck::check_sign`].
 //!
 //! The operands of `AND`, `OR` and `XOR`, in the operator and the function
 //! form, and of the short-circuit `AND_THEN` and `OR_ELSE`, must also have a
@@ -156,9 +156,9 @@ fn checked_compare_form(op: &CompareOp) -> Option<&'static OperatorFunctionForm>
 fn checked_unary_form(op: &UnaryOp) -> Option<&'static OperatorFunctionForm> {
     match op {
         UnaryOp::Not => form_of_operator(&FormOf::Not),
-        // Negation has no function form to hold it to; `check_negation`
-        // checks it.
-        UnaryOp::Neg => None,
+        // Negation and unary plus have no function form to hold them to;
+        // `check_sign` checks them.
+        UnaryOp::Neg | UnaryOp::Pos => None,
     }
 }
 
@@ -275,8 +275,8 @@ impl RuleOperatorOperandTypeCheck<'_> {
         }
     }
 
-    /// Reports P4049 when `operand`, negated, is a `BOOL`, a time of day, a
-    /// date or a date and time, in any dialect.
+    /// Reports P4049 when `operand`, negated or with a unary plus (`op`), is
+    /// a `BOOL`, a time of day, a date or a date and time, in any dialect.
     ///
     /// IEC 61131-3 defines negation over `ANY_NUM` (Table 24), and IronPLC
     /// negates a duration too, as the signed integer it is stored as
@@ -284,7 +284,10 @@ impl RuleOperatorOperandTypeCheck<'_> {
     /// of day, a date and a date and time count from an epoch, so none of
     /// them has a negative. A bit string is not checked here: it is negated
     /// as the integer of its width.
-    fn check_negation(&mut self, operand: &Expr) {
+    ///
+    /// Unary plus, a dialect extension (`allow_unary_plus`), takes the
+    /// operands negation does: it is the identity on the same values.
+    fn check_sign(&mut self, op: &UnaryOp, operand: &Expr) {
         let Some(ExprType::Concrete(id) | ExprType::Inferred(id)) = &operand.expr_type else {
             return;
         };
@@ -321,7 +324,7 @@ impl RuleOperatorOperandTypeCheck<'_> {
                 Problem::OperatorOperandTypeMismatch,
                 Label::span(operand.span(), "Operand"),
             )
-            .with_context("operator", &"-".to_string())
+            .with_context("operator", &op.to_string())
             .with_context("expected", &"ANY_NUM or ANY_DURATION".to_string())
             .with_context("actual", &actual.to_string()),
         );
@@ -385,7 +388,7 @@ impl Visitor<Infallible> for RuleOperatorOperandTypeCheck<'_> {
             }
             ExprKind::UnaryOp(unary) => match checked_unary_form(&unary.op) {
                 Some(form) => self.check_operands(form, form.name, &[&unary.term]),
-                None => self.check_negation(&unary.term),
+                None => self.check_sign(&unary.op, &unary.term),
             },
             _ => {}
         }

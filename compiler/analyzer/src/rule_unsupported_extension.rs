@@ -110,7 +110,7 @@ impl Visitor<Infallible> for RuleUnsupportedExtension {
         &mut self,
         node: &ironplc_dsl::textual::MethodReceiver,
     ) -> Result<Self::Value, Infallible> {
-        if let ironplc_dsl::textual::MethodReceiver::SelfRef(_) = node {
+        if node.as_self_ref().is_some() {
             return Ok(());
         }
         node.recurse_visit(self)

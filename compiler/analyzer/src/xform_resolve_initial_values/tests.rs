@@ -689,6 +689,30 @@ END_PROGRAM";
     );
 }
 
+#[spec_test(REQ_IV_analyzer_043)]
+fn apply_when_block_extends_then_inherited_fields_start_first_at_declared_values() {
+    let source = "
+FUNCTION_BLOCK root
+VAR x : INT := 1; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK middle EXTENDS root
+VAR_INPUT y : INT := 2; END_VAR
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK leaf EXTENDS middle
+VAR_OUTPUT z : INT := 3; END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR l : leaf; i : leaf := (x := 5); END_VAR
+END_PROGRAM";
+    let library = resolve_with(source, &fb_inheritance_options());
+
+    assert_eq!(
+        value(&library, "main", "l"),
+        "(~x := ~1, ~y := ~2, ~z := ~3)"
+    );
+    assert_eq!(value(&library, "main", "i"), "(x := 5, ~y := ~2, ~z := ~3)");
+}
+
 #[spec_test(REQ_IV_analyzer_042)]
 fn apply_when_reference_variables_then_null_or_target() {
     let source = "

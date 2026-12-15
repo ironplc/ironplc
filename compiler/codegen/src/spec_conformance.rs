@@ -19,6 +19,7 @@ use ironplc_parser::options::CompilerOptions;
 use ironplc_vm::test_support::load_and_start;
 use ironplc_vm::VmBuffers;
 use spec_test_macro::spec_test;
+use std::time::Duration;
 
 // ---------------------------------------------------------------------------
 // Meta-test: completeness check
@@ -50,7 +51,7 @@ pub(crate) fn compile_and_run(source: &str) -> (ironplc_container::Container, Vm
     let mut bufs = VmBuffers::from_container(&container);
     {
         let mut vm = load_and_start(&container, &mut bufs).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
     (container, bufs)
 }
@@ -695,7 +696,7 @@ fn enum_spec_req_en_080_ordinals_from_type_members() {
     let mut bufs = VmBuffers::from_container(&container);
     {
         let mut vm = load_and_start(&container, &mut bufs).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
     assert_eq!(bufs.vars[0].as_i32(), 5);
     assert_eq!(bufs.vars[1].as_i32(), 6);
@@ -828,7 +829,7 @@ fn compile_and_try_run_with(
     let mut bufs = VmBuffers::from_container(&container);
     {
         let mut vm = load_and_start(&container, &mut bufs)?;
-        vm.run_round(0)?;
+        vm.run_round(Duration::ZERO)?;
     }
     Ok((container, bufs))
 }

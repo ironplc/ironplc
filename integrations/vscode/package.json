@@ -3,7 +3,7 @@
   "displayName": "IronPLC",
   "publisher": "ironplc",
   "description": "IEC 61131-3 Structured Text language support with real-time error checking, syntax highlighting, and build tools for PLC programs.",
-  "version": "0.260.0",
+  "version": "0.261.0",
   "icon": "images/logo.png",
   "engines": {
     "vscode": "^1.75.0",
@@ -123,6 +123,14 @@
           "type": "string",
           "default": "",
           "editPresentation": "singlelineText"
+        },
+        "ironplc.ignoredLibraries": {
+          "markdownDescription": "Library references to ignore, by exact name, for example `Tc3_Module`. A project-file reference to a listed library activates nothing and reports no P6011. List only libraries your project uses nothing from. Reload the window after changing this setting.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         },
         "ironplc.dialect": {
           "markdownDescription": "Language dialect preset. Controls IEC edition and extensions.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)",

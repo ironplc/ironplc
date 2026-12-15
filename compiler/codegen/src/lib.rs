@@ -26,12 +26,14 @@
 
 mod access;
 mod body;
+mod body_order;
 mod call_graph;
 mod compile;
 mod compile_arith;
 mod compile_array;
 mod compile_array_struct;
 mod compile_call;
+mod compile_element_region;
 mod compile_enum;
 mod compile_expr;
 mod compile_fb_call;
@@ -52,6 +54,7 @@ mod emit;
 mod execution;
 mod held_instances;
 mod layout;
+mod method_calls;
 mod optimize;
 #[cfg(test)]
 mod read_only_vars_tests;
@@ -80,6 +83,8 @@ mod spec_conformance_behavior_policies;
 mod spec_conformance_container_format;
 #[cfg(test)]
 mod spec_conformance_enum_values;
+#[cfg(test)]
+mod spec_conformance_global_references;
 #[cfg(test)]
 mod spec_conformance_inline_enumeration;
 #[cfg(test)]

@@ -23,3 +23,34 @@ pub(crate) fn compile_analyzed(
     })?;
     crate::compile(&program, &crate::EmptyLookup)
 }
+
+/// The lowered program of `source`, analyzed with function block
+/// inheritance allowed.
+pub(crate) fn lowered(source: &str) -> ironplc_ir::lowered::Program {
+    let options = ironplc_parser::options::CompilerOptions {
+        allow_fb_inheritance: true,
+        ..Default::default()
+    };
+    let library =
+        ironplc_parser::parse_program(source, &ironplc_ir::FileId::default(), &options).unwrap();
+    let (library, context) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+    let analysis = CleanAnalysis::new(&library, &context).unwrap();
+    ironplc_lowering::lower(&analysis).unwrap()
+}
+
+/// The POU of `program` named `name`, ignoring case.
+pub(crate) fn pou_named(
+    program: &ironplc_ir::lowered::Program,
+    name: &str,
+) -> ironplc_ir::lowered::PouId {
+    program
+        .pous()
+        .ids()
+        .find(|pou| {
+            program
+                .pous()
+                .name(*pou)
+                .is_some_and(|found| found.to_string().eq_ignore_ascii_case(name))
+        })
+        .unwrap()
+}

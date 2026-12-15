@@ -53,14 +53,6 @@ pub struct MethodDeclaration {
     pub implicit_variables: Vec<VarDecl>,
     /// Variables declared in the source.
     pub variables: Vec<VarDecl>,
-    /// `R_EDGE`/`F_EDGE`-qualified `VAR` declarations (IEC 61131-3
-    /// §2.4.3). Not a TwinCAT-specific or OOP-specific capability: the
-    /// parser's `method_declaration()` rule reuses the exact same
-    /// standard variable-declaration grammar (`io_var_declarations()`/
-    /// `other_var_declarations()`) that `FunctionDeclaration` and
-    /// `FunctionBlockDeclaration` already use, so edge variables are
-    /// inherited for free, the same way a `VAR` block full stop is.
-    pub edge_variables: Vec<EdgeVarDecl>,
     pub body: Vec<StmtKind>,
     #[located(position)]
     pub span: SourceSpan,
@@ -134,7 +126,6 @@ impl PropertyDeclaration {
         name: &Id,
         property_type: &FunctionReturnType,
         variables: Vec<VarDecl>,
-        edge_variables: Vec<EdgeVarDecl>,
         body: Vec<StmtKind>,
         span: SourceSpan,
     ) -> MethodDeclaration {
@@ -145,7 +136,6 @@ impl PropertyDeclaration {
             return_type: Some(property_type.clone()),
             implicit_variables: vec![],
             variables,
-            edge_variables,
             body,
             span,
             result: Default::default(),
@@ -158,7 +148,6 @@ impl PropertyDeclaration {
         name: &Id,
         property_type: &FunctionReturnType,
         variables: Vec<VarDecl>,
-        edge_variables: Vec<EdgeVarDecl>,
         body: Vec<StmtKind>,
         span: SourceSpan,
     ) -> MethodDeclaration {
@@ -174,6 +163,9 @@ impl PropertyDeclaration {
                     keyword_span: spec.keyword_span.clone(),
                 })
             }
+            FunctionReturnType::Subrange(subrange) => InitialValueAssignmentKind::Subrange(
+                SubrangeInitialValueAssignment::bare(subrange.spec.clone()),
+            ),
         };
         let value = VarDecl {
             identifier: VariableIdentifier::Symbol(name.clone()),
@@ -183,6 +175,7 @@ impl PropertyDeclaration {
             block: next_block_id(),
             type_id: None,
             reset_on_call: false,
+            edge: None,
         };
         MethodDeclaration {
             qualifiers: MemberQualifiers::default(),
@@ -191,7 +184,6 @@ impl PropertyDeclaration {
             return_type: None,
             implicit_variables: vec![value],
             variables,
-            edge_variables,
             body,
             span,
             result: Default::default(),
@@ -262,9 +254,6 @@ pub struct MethodPrototype {
     pub name: Id,
     pub return_type: Option<FunctionReturnType>,
     pub variables: Vec<VarDecl>,
-    /// `R_EDGE`/`F_EDGE`-qualified inputs, kept apart as in
-    /// [`MethodDeclaration::edge_variables`].
-    pub edge_variables: Vec<EdgeVarDecl>,
     #[located(position)]
     pub span: SourceSpan,
 }

@@ -63,14 +63,14 @@ impl ArrayShape {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use ironplc_ir::lowered::{Program, TypeId, TypeKind};
 
     use super::ArrayShape;
 
     /// The lowered program of `source`, and the type of the field `name` of
     /// its program.
-    fn field_type(source: &str, name: &str) -> (Program, TypeId) {
+    pub(in crate::layout) fn field_type(source: &str, name: &str) -> (Program, TypeId) {
         let options = ironplc_parser::options::CompilerOptions::default();
         let library =
             ironplc_parser::parse_program(source, &ironplc_ir::FileId::default(), &options)

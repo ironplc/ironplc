@@ -14,6 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::declared_path::{ambiguous_reason, resolve_declared_path, DeclaredPath};
 use super::{DiscoveredProject, NamedProject, ProjectType};
 use crate::libraries::{LibraryName, LibraryReference};
 use ironplc_dsl::core::FileId;
@@ -126,7 +127,9 @@ pub(super) fn merge_plcproj_projects(
 ///
 /// TwinCAT provides implicit libraries to every project, so the discovered
 /// project file itself is the activation signal; `declared_in` anchors any
-/// downstream diagnostic on that project file.
+/// downstream diagnostic on that project file. A reference the project file
+/// makes to an implicit library is marked implicit as well, so ignoring
+/// references never deactivates one.
 fn append_implicit_references(
     references: &mut Vec<LibraryReference>,
     seen: &mut HashSet<LibraryName>,
@@ -134,12 +137,18 @@ fn append_implicit_references(
 ) {
     for name in TWINCAT_IMPLICIT_LIBRARIES {
         let name = LibraryName::from(*name);
+        // A project may also name an implicit library; that reference
+        // activates it whether or not it is there, so it is implicit too.
+        for existing in references.iter_mut().filter(|r| r.name == name) {
+            existing.implicit = true;
+        }
         if seen.insert(name.clone()) {
             references.push(LibraryReference {
                 name,
                 version: None,
                 namespace: None,
                 declared_in: FileId::from_path(declared_in),
+                implicit: true,
             });
         }
     }
@@ -173,34 +182,42 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
 
     // Find all <Compile Include="..."> elements anywhere in the document.
     // An entry that doesn't resolve to a real file (a stale reference, a
-    // case-sensitivity mismatch, a genuinely missing asset) is recorded
-    // as an error and skipped -- but does not abort the whole project:
-    // every other per-file problem in the codebase already works this
-    // way, and one bad reference shouldn't hide every other, perfectly
-    // valid file in the same project from ever being checked. The
-    // command as a whole must still fail, though (see `errors` field doc).
+    // genuinely missing asset, a name that matches more than one file
+    // ignoring case) is recorded as an error and skipped -- but does not
+    // abort the whole project: every other per-file problem in the
+    // codebase already works this way, and one bad reference shouldn't
+    // hide every other, perfectly valid file in the same project from
+    // ever being checked. The command as a whole must still fail, though
+    // (see `errors` field doc).
     for node in doc.descendants() {
         if node.is_element() && node.tag_name().name() == "Compile" {
             if let Some(include) = node.attribute("Include") {
-                // Resolve relative to the .plcproj directory, normalizing
-                // Windows-style backslash separators
-                let normalized = include.replace('\\', "/");
-                let resolved = root_dir.join(&normalized);
-
-                if !resolved.is_file() {
-                    errors.push(Diagnostic::problem(
-                        Problem::CannotReadFile,
-                        Label::file(
-                            FileId::from_path(plcproj_path),
+                // Resolve relative to the .plcproj directory, ignoring case
+                // the way TwinCAT's filesystem does (`REQ-TPD-sources-004`).
+                let resolved = match resolve_declared_path(root_dir, include) {
+                    DeclaredPath::Found(path) if path.is_file() => path,
+                    DeclaredPath::Found(path) | DeclaredPath::Missing(path) => {
+                        errors.push(unreadable_entry(
+                            plcproj_path,
                             format!(
                                 "Referenced file does not exist: {} (resolved to {})",
                                 include,
-                                resolved.display()
+                                path.display()
                             ),
-                        ),
-                    ));
-                    continue;
-                }
+                        ));
+                        continue;
+                    }
+                    DeclaredPath::Ambiguous(candidates) => {
+                        errors.push(unreadable_entry(
+                            plcproj_path,
+                            format!(
+                                "Referenced file is ambiguous: {}",
+                                ambiguous_reason(include, &candidates)
+                            ),
+                        ));
+                        continue;
+                    }
+                };
 
                 files.push(resolved);
             }
@@ -218,6 +235,15 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
         library_references,
         errors,
     })
+}
+
+/// A `<Compile Include>` entry that does not resolve to one readable
+/// file, reported against the `.plcproj` that declares it.
+fn unreadable_entry(plcproj_path: &Path, message: String) -> Diagnostic {
+    Diagnostic::problem(
+        Problem::CannotReadFile,
+        Label::file(FileId::from_path(plcproj_path), message),
+    )
 }
 
 /// The name a `.plcproj` goes by: its `<Name>` element, else the file stem.
@@ -315,6 +341,7 @@ fn parse_library_references(
             version,
             namespace,
             declared_in: declared_in.clone(),
+            implicit: false,
         });
     }
 
@@ -462,6 +489,18 @@ mod tests {
             .filter(|reference| reference.name.as_str() == "Tc2_BuiltIns")
             .count();
         assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn discover_when_plcproj_already_references_implicit_library_then_marked_implicit() {
+        let result = discover(&tree("plcproj_implicit_library_declared")).unwrap();
+
+        let reference = result
+            .library_references
+            .iter()
+            .find(|reference| reference.name.as_str() == "Tc2_BuiltIns")
+            .unwrap();
+        assert!(reference.implicit);
     }
 
     #[test]

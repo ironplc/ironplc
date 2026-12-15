@@ -1,6 +1,6 @@
 # Design: Value-Level Variable Access
 
-status: approved
+status: implemented
 date: 2026-12-04
 
 ## Overview
@@ -34,9 +34,9 @@ VM now reads differently. The [Variable Inspection Model](variable-inspection-mo
 already plans to retire `STRING_LAYOUT` and replace `iec_type_tag`. And a
 string cannot be written at all, because no call writes one.
 
-Reading has the same problem in four places. The renderer, MCP's
+Reading had the same problem in four places. The renderer, MCP's
 `value_from_raw`, IronPLC's end-to-end test harness and the suite's harness each
-decode slots their own way, and MCP's copy returns `null` for every string.
+decoded slots their own way, and MCP's copy returned `null` for every string.
 
 This design adds an API that works with values. A caller finds a variable by
 name, reads a `Value` and writes a `Value`. IronPLC encodes and decodes, so how
@@ -46,18 +46,18 @@ IronPLC: every surface that reads or writes a variable's value goes through it
 
 ### Scope
 
-In scope: program variables and globals of the types in §1.2, `STRING` and
-`WSTRING` among them, read in any VM state and written while the VM runs; and
-the rule that every surface uses this API (§2).
+In scope: program variables and globals of the types in §1.2, among them
+`STRING`, `WSTRING`, the date and time-of-day types and enumerations, read in
+any VM state and written while the VM runs; and the rule that every surface
+uses this API (§2).
 
 Not in scope:
 
 - Designing the surfaces themselves: MCP `run` stimuli and traces, FMI, the
   debugger's `setVariable` and forcing, the command line. §2 says what each
   takes from this API and what it keeps; each extends the API when it is built.
-- Enumerations, the date and time-of-day types, structures, arrays and function
-  block instances (§1.2). `Value` is `#[non_exhaustive]`, so adding them later
-  does not break a caller.
+- Structures, arrays, function block instances and references (§1.2). `Value`
+  is `#[non_exhaustive]`, so adding them later does not break a caller.
 - Variables of functions and function blocks, and names qualified by program
   instance: a configuration runs one program instance today
   ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)).
@@ -104,6 +104,7 @@ pub struct Variables { /* private */ }
 impl Variables {
     pub fn new(container: &Container) -> Result<Variables, AccessError>;
     pub fn find(&self, name: &str) -> Result<Variable, AccessError>;
+    pub fn iter(&self) -> impl Iterator<Item = &Variable>;
 }
 
 #[derive(Clone, Debug)]
@@ -114,6 +115,8 @@ impl Variable {
     pub fn type_name(&self) -> &str;
     pub fn value_type(&self) -> Option<ValueType>;
     pub fn is_writable(&self) -> bool;
+    pub fn read_only_reason(&self) -> Option<ReadOnlyReason>;
+    pub fn section(&self) -> Option<VarSection>;
     pub fn read(&self, vm: &impl VariableView) -> Result<Value, AccessError>;
     pub fn write(&self, vm: &mut VmRunning<'_>, value: &Value) -> Result<(), AccessError>;
 }
@@ -127,7 +130,12 @@ pub enum Value {
     Real(f64),
     /// Signed nanoseconds.
     Duration(i128),
+    Date(time::Date),
+    TimeOfDay(time::Time),
+    DateAndTime(time::PrimitiveDateTime),
     String(String),
+    /// The name of a member of an enumeration.
+    Enumerated(String),
 }
 
 #[non_exhaustive]
@@ -138,10 +146,22 @@ pub enum ValueType {
     Byte, Word, Dword, Lword,
     Real, Lreal,
     Time, Ltime,
+    Date, Ldate,
+    TimeOfDay, LtimeOfDay,
+    DateAndTime, LdateAndTime,
     String { capacity: u16 },
     WString { capacity: u16 },
+    Enumerated,
 }
+
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarSection { Var, Temp, Input, Output, InOut, External, Global }
 ```
+
+The calendar values are types of the [`time`](https://docs.rs/time) crate.
+`ironplc-vm-variables` re-exports `time`, so a caller builds them with the
+version the API uses.
 
 A `Variable` is an owned handle: it holds whatever IronPLC needs to reach the
 variable, and none of it is public. The same handle reads and writes, and works
@@ -173,6 +193,39 @@ under §1.5.
 reads and writes as: a subrange's base type, and for a string its capacity in
 code units. It returns `None` for a type §1.2 does not support.
 
+### 1.1.1 Listing the variables
+
+A host that shows or describes the program's variables, rather than finding
+one it already knows, lists them: OIP's manifest, FMI's model description,
+MCP's symbol listing, the debugger's variables view and the playground's
+variable table.
+
+**REQ-VA-vm-variables-006** `iter` yields every variable `find` can return,
+once each: a name `find` accepts is the name of exactly one listed variable,
+and `find` of a listed variable's name returns that variable.
+
+**REQ-VA-vm-variables-007** `iter` yields the variables in the order the
+container's debug section records them, so the same container always lists the
+same variables in the same order.
+
+**REQ-VA-vm-variables-008** `read_only_reason` returns the `ReadOnlyReason`
+that `write` refuses the variable with (§1.5), and `None` exactly when
+`is_writable` is `true`.
+
+**REQ-VA-vm-variables-009** `section` returns the section the variable is
+declared in, as the debug section records it, and `None` for a code this
+version does not know.
+
+A listed variable is the same handle `find` returns, so it reads and writes as
+one found by name. The section is reported, not acted on: it does not decide
+whether a variable can be written (§1.5). A host derives its own notion of
+direction from it, as OIP's manifest and FMI's causality do. Should a container
+record two variables whose names differ only in case, the list holds the first,
+the one `find` returns.
+
+The debug section does not record a variable's direct address (`AT %IX0.0`);
+see §2.1.
+
 ### 1.2 Values
 
 A variable's declared type decides which `Value` it reads as and accepts.
@@ -187,6 +240,10 @@ A variable's declared type decides which `Value` it reads as and accepts.
 | **REQ-VA-vm-variables-015** | `TIME`, `LTIME` | `Duration` | the value | a duration inside the type's range that the type holds exactly; both hold whole milliseconds today ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)) |
 | **REQ-VA-vm-variables-016** | `STRING`, `STRING[n]` | `String` | the characters | characters from U+0000 to U+00FF |
 | **REQ-VA-vm-variables-017** | `WSTRING`, `WSTRING[n]` | `String` | the characters | characters from U+0000 to U+FFFF |
+| **REQ-VA-vm-variables-021** | `DATE`, `LDATE` | `Date` | the day | a day inside the type's range; both start at 1970-01-01 today ([ADR-0025](../adrs/0025-datetime-unsigned-representation.md)) |
+| **REQ-VA-vm-variables-022** | `TIME_OF_DAY`, `LTIME_OF_DAY` | `TimeOfDay` | the time of day | a time of day the type holds exactly; both hold whole milliseconds today |
+| **REQ-VA-vm-variables-023** | `DATE_AND_TIME`, `LDATE_AND_TIME` | `DateAndTime` | the date and time | a date and time inside the type's range that the type holds exactly; both start at 1970-01-01-00:00:00 and hold whole seconds today |
+| **REQ-VA-vm-variables-024** | an enumeration | `Enumerated` | the name of the member that holds the value, in upper case | the name of one of its members, matched without regard to case |
 
 **REQ-VA-vm-variables-018** A subrange variable reads and writes as its base
 type. A write is not checked against the subrange's bounds, because no store
@@ -194,14 +251,30 @@ the program makes is checked either (REQ-SR-060 in
 [Subrange Code Generation](subrange-codegen.md)).
 
 **REQ-VA-vm-variables-019** A variable of any other type returns
-`AccessError::Unsupported` on read and on write. That includes an enumeration
-(recorded today as `DINT` with its type name, and recognized by that name in
-the `ENUM_DEF` sub-table), a date, time of day or date and time, a structure,
-an array, a function block instance and a reference.
+`AccessError::Unsupported` on read and on write: a structure, an array, a
+function block instance or a reference.
 
 **REQ-VA-vm-variables-020** A value of one kind does not stand in for another:
-`Int(1)` written to a `BOOL`, or `Int(255)` written to a `BYTE`, returns
-`AccessError::TypeMismatch`.
+`Int(1)` written to a `BOOL`, `Int(255)` written to a `BYTE`, or `Int(0)`
+written to an enumeration, returns `AccessError::TypeMismatch`.
+
+An enumeration reads and writes by the names of its members, not by the number
+its storage holds. That number is not even a member's position when the members
+have explicit values, as in `(A := 1, B := 5)`
+([Enumeration Code Generation](enumeration-codegen.md) §7).
+
+**REQ-VA-vm-variables-025** When two members of an enumeration hold the same
+value, a read returns the name of the one declared first. Of
+`(A := 1, B := 1)`, a variable holding 1 reads as `A`, whichever of the two
+was assigned.
+
+**REQ-VA-vm-variables-026** A read gives a time of day as a clock shows it
+and a date as a calendar shows it. A `TIME_OF_DAY` or `LTIME_OF_DAY` the
+program computed past midnight wraps within the day:
+`ADD_TOD_TIME(TOD#23:00:00, T#2h)` reads as 01:00:00. A `DATE` or `LDATE` that
+holds a part of a day reads as that day.
+[Variable Value Rendering](variable-value-rendering.md) shows these values the
+same way.
 
 The character rule for strings is the compiler's rule for string literals
 ([Character String Literals](string-literals.md), problem P4052): a write of a
@@ -219,6 +292,12 @@ difference is length: a text too long for the variable is refused, not cut
 **REQ-VA-vm-variables-032** A `WSTRING` whose content holds a surrogate code
 unit that is not part of a pair returns `AccessError::Unrepresentable`, because
 a Rust `String` cannot hold it.
+
+**REQ-VA-vm-variables-033** An `LDATE` or `LDATE_AND_TIME` after 9999-12-31,
+the last day a `time::Date` holds, returns `AccessError::Unrepresentable`, and
+so does an enumeration variable that holds a value none of its members holds.
+A program can compute such a date:
+`ADD_LDT_LTIME(LDT#9999-12-31-23:00:00, LTIME#2d)`.
 
 ### 1.4 Writing
 
@@ -306,8 +385,10 @@ matches the fields it needs and `..` for the rest.
 
 `OutOfRange` is a value of the right kind that the type cannot hold exactly: an
 integer outside the type's range, bits wider than its width, a finite value
-beyond the range of `REAL`, or a duration outside the type's range or finer
-than a millisecond. `CharacterNotRepresentable` counts `position` in characters
+beyond the range of `REAL`, a duration outside the type's range or finer than
+a millisecond, a date or date and time outside the type's range, a time of day
+or date and time finer than the type holds, or a name that is not a member of
+the enumeration. `CharacterNotRepresentable` counts `position` in characters
 of the value, from 0.
 
 **REQ-VA-vm-variables-060** The `Display` text of an error from `find`, `read`
@@ -361,9 +442,13 @@ is extracted when its second or third caller arrives
   elements, and the variables of functions and function blocks, once the
   [Variable Inspection Model](variable-inspection-model.md) records their
   layout.
-- **More types.** MCP's JSON and the debugger need enumerations, the date and
-  time-of-day types, structures and arrays. `Value` and `ValueType` are
-  `#[non_exhaustive]` for this.
+- **More types.** MCP's JSON and the debugger need structures and arrays.
+  `Value` and `ValueType` are `#[non_exhaustive]` for this.
+- **Direct addresses.** OIP's manifest and FMI's model description want a
+  located variable's `AT` address. The debug section does not record it, and
+  recording it changes the container's contents. The surface that first needs
+  it adds it, most likely through the I/O metadata FMI finds variables by
+  (above), and `Variable` gains an accessor for it.
 - **Names qualified by program instance**, once more than one program instance
   can run ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)). MCP's
   names are qualified.
@@ -481,6 +566,11 @@ renderer and this API:
   `VariableRenderer` decodes a slot through the codec and then formats the
   result, so the rendered text and the value read cannot disagree about what a
   slot holds. `ironplc-vm-variables` re-exports `Value` and `ValueType`.
+  An enumeration is decoded and encoded through the members and values its
+  type's `ENUM_DEF` and `ENUM_VALUE` entries record, which its `ValueType`
+  does not carry. The calendar types are decoded and encoded with the `time`
+  crate, which `ironplc-container` depends on under its `std` feature, the
+  feature the codec already needs.
 
 ## 4. Example: the conformance harness
 
@@ -557,6 +647,26 @@ business.
   checked against the declared type when writing.
 - **Durations in nanoseconds.** The unit is independent of how a duration is
   stored (milliseconds today), and an `i128` holds any `LTIME` in nanoseconds.
+- **Calendar values as `time` crate types.** The project maintainer decided on
+  2026-12-08 that the date and time-of-day types read and write as
+  `time::Date`, `time::Time` and `time::PrimitiveDateTime`. The alternative was
+  a count in a fixed unit, as a duration is, which would make every caller know
+  the epoch and the unit. A `time::Date` ends at 9999-12-31, so a later
+  `LDATE` is unrepresentable (REQ-VA-vm-variables-033). The project maintainer
+  decided on 2026-12-10 that the renderer then shows the count of seconds its
+  slot holds, as it shows the number of an enumeration value no member holds,
+  rather than keeping a calendar of its own for these values.
+- **Enumerations by member name.** The project maintainer decided on
+  2026-12-08 that an enumeration reads and writes the name of a member, not the
+  number its storage holds. With explicit member values that number is not the
+  member's position, so a caller would need the type's member table to use it.
+  A read gives the name in upper case, the form the debug section records; a
+  write matches the name without regard to case, as IEC identifiers are
+  matched.
+- **The first of two members with the same value names it.** The project
+  maintainer decided on 2026-12-10 that a value two members hold reads as the
+  first declared (REQ-VA-vm-variables-025), which the renderer shows too. It had
+  shown the last declared, by accident of how it built its lookup.
 - **Constants refused.** This follows the contract that
   [Constant Variable Inference](constant-variable-inference.md) sets for any
   build that lets a variable change while the program runs.
@@ -576,6 +686,11 @@ business.
   from MCP or any other surface. REQ-TOL-mcp-213 in [MCP Server](mcp-server.md)
   made such a global an input; it is amended (§6). A write to one could change
   a value the compiled program has already folded into its code.
+- **Listing reports the section, not the address.** The project maintainer
+  decided on 2026-12-12 that `Variable` reports the section a variable is
+  declared in, which the debug section already records, and that recording
+  direct addresses waits for the surface that needs them (§2.1), so the
+  listing (§1.1.1) changes nothing in the container.
 - **FMI writes through this API.** The project maintainer decided on
   2026-12-05 that FMI reads and writes values through this API. Phase 1 of the
   [FMI design](fmi-co-simulation-support.md) had proposed a typed setter on
@@ -586,7 +701,7 @@ business.
 | Document | Section | Change |
 |----------|---------|--------|
 | [Bytecode Container Format](bytecode-container-format.md) | Debug section tag registry | Tag 11 `READ_ONLY_VAR` (§3.1) |
-| [Variable Value Rendering](variable-value-rendering.md) | Ownership | The renderer decodes slots through the shared codec (§3.3) |
+| [Variable Value Rendering](variable-value-rendering.md) | Ownership; calendar types; enumerations | The renderer decodes slots, the calendar types and enumerations among them, through the shared codec (§3.3); an `LDATE` or `LDT` after 9999-12-31 shows the count of seconds its slot holds; a value two members of an enumeration hold shows the first declared |
 | [VM Runtime Error Codes](vm-error-codes.md) | V9xxx | `StringCapacityExceeded` |
 | [Variable Inspection Model](variable-inspection-model.md) | §1.2 | When `VarNameEntry` is revised, `Variables` resolves strings from it instead of `STRING_LAYOUT`; callers see no change |
 | [MCP Server](mcp-server.md) | `run` tool | Trace values come from this API; stimuli write through it when built; REQ-TOL-mcp-213: a global the compiler infers to be constant is not an input, and appears in `outputs` only |

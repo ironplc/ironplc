@@ -559,6 +559,9 @@ impl<'a> Lowering<'a> {
                 _ => continue,
             };
             declared.push(declaration);
+            if let Some(edge) = decl.edge {
+                declared.push(self.trigger_declaration(&frame, name, edge)?);
+            }
         }
         match body {
             Body::Function(_) | Body::Method { .. } => {
@@ -594,7 +597,7 @@ impl<'a> Lowering<'a> {
             prologue: Stores::default(),
             statements,
         };
-        let Some((frame, declarations)) = frame else {
+        let Some((frame, mut declarations)) = frame else {
             return Ok(unsupported(Statements::Undeclared));
         };
         let Some(source) = statements_of(body) else {
@@ -604,6 +607,24 @@ impl<'a> Lowering<'a> {
         let mut prologue = self.lower_prologue(body, &frame, values)?;
         let mut statements = Vec::with_capacity(source.len());
         self.omitted_inputs = Some(Vec::new());
+        self.kept = Some(Vec::new());
+        // The trigger of each edge input runs before the body's own
+        // statements, as one statement with the input's span: those a block
+        // inherits first (REQ-LOW-lowering-225), then those it declares.
+        let inherited = match body {
+            Body::FunctionBlock(block) => self.inherited_edge_inputs(&block.name),
+            Body::Program(_) | Body::Function(_) | Body::Method { .. } => Vec::new(),
+        };
+        let own = self::declarations(body)
+            .iter()
+            .filter_map(|decl| Some((decl.identifier.symbolic_id()?.clone(), decl.edge?)));
+        for (input, edge) in inherited.into_iter().chain(own) {
+            let lowered = match self.edge_trigger(&frame, &input, edge) {
+                Ok(lowered) => Ok(lowered),
+                Err(unlowered) => Err(unlowered.not_yet_at(input.span())?),
+            };
+            statements.push((input.span(), lowered));
+        }
         for stmt in source {
             let lowered = match self.statement(&frame, stmt) {
                 Ok(lowered) => Ok(lowered),
@@ -615,6 +636,10 @@ impl<'a> Lowering<'a> {
         // calls copy (REQ-LOW-lowering-211).
         let omitted = self.omitted_inputs.take().unwrap_or_default();
         prologue.statements.extend(omitted);
+        // Each temporary a `Store` keeps a value in is a `VAR_TEMP` of the
+        // body, after its own (REQ-LOW-lowering-219).
+        let kept = self.kept.take().unwrap_or_default();
+        declarations.extend(kept.into_iter().map(Declaration::Variable));
         Ok(LoweredBody {
             pou,
             kind,

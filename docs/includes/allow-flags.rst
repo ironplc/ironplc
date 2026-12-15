@@ -19,7 +19,8 @@
 ``--allow-constant-type-params``
    Allow constant references in type parameters such as array bounds and
    string lengths (e.g., ``ARRAY[1..MY_CONST] OF INT`` or
-   ``STRING[MY_CONST]``). See :doc:`/reference/language/data-types/derived/array-types`.
+   ``STRING[MY_CONST]``), and constant expressions as array bounds (e.g.,
+   ``ARRAY[0..MY_CONST - 1] OF INT``). See :doc:`/reference/language/data-types/derived/array-types`.
    This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-empty-var-blocks``
@@ -51,6 +52,12 @@
    behaves exactly as the counter it names. Without this flag those names
    remain available as ordinary identifiers, so Edition 2 code may declare a
    function block of its own with one of them.
+
+``--allow-atan2``
+   Allow :doc:`ATAN2 </reference/standard-library/functions/atan2>`, the
+   two-input arc tangent IEC 61131-3:2013 adds to the numerical functions.
+   Without this flag ``ATAN2`` remains available as an ordinary identifier, so
+   Edition 2 code may declare a function of its own with that name.
 
 ``--allow-ref-to``
    Allow ``REF_TO``, ``REF()``, and ``NULL`` syntax (standardized in
@@ -134,10 +141,11 @@
    TwinCAT, and RuSTy.
 
 ``--allow-cross-family-conversion``
-   Allow implicit conversion between ``UDINT`` and ``DWORD``, in both
-   directions. The two types share a 32-bit slot, so this converts rather
-   than widens, and it is the one case where an integer converts implicitly
-   to a bit-string. See :doc:`/explanation/type-conversions`. This is an
+   Allow implicit conversion between a bit-string type and the unsigned
+   integer type of its width (``BYTE`` and ``USINT``, ``WORD`` and ``UINT``,
+   ``DWORD`` and ``UDINT``, ``LWORD`` and ``ULINT``), in both directions. The
+   two types share a slot, so this converts rather than widens, and it is the
+   one case where an integer converts implicitly to a bit-string. See :doc:`/explanation/type-conversions`. This is an
    extension supported by CODESYS, TwinCAT, and RuSTy.
 
 ``--allow-untyped-int-to-bit-string``
@@ -306,6 +314,71 @@
    member in a program produces
    :doc:`P4108 </reference/compiler/problems/P4108>`.
 
+``--allow-unary-plus``
+   Allow the unary plus operator, ``+x``, which yields its numeric operand
+   unchanged: ``(+x)`` or ``( +    0.5 * x)``. IEC 61131-3 defines only
+   negation (``-``) and ``NOT`` as unary operators; a plus sign is part of a
+   literal only when written directly against its digits (``+0.5``), which
+   is always allowed. Without this flag a unary plus produces
+   :doc:`P4110 </reference/compiler/problems/P4110>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-function-call-statement``
+   Allow a statement that calls a function and discards its result, such as
+   ``F_LOG('started');``. The call's arguments are evaluated, its outputs are
+   stored and its effects happen as for any other call. IEC 61131-3 calls a
+   function only in an expression. A call of a standard function, such as
+   ``ABS(x);``, has no effect and does nothing. Without this flag the call
+   produces :doc:`P4113 </reference/compiler/problems/P4113>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-union``
+   Allow :doc:`UNION </reference/language/data-types/derived/union-types>`
+   type declarations, ``TYPE U : UNION i : INT; r : REAL; END_UNION;
+   END_TYPE``, whose members all share one storage. IEC 61131-3 has no union
+   type. IronPLC does not yet execute a union, so a program that holds one
+   produces :doc:`P9999 </reference/compiler/problems/P9999>`. Without this
+   flag ``UNION`` and ``END_UNION`` are ordinary names, so a union
+   declaration is a :doc:`syntax error </reference/compiler/problems/P0002>`.
+   Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-function-without-return-type``
+   Allow a function declared without a return type, such as
+   ``FUNCTION F_LOG`` followed directly by its ``VAR_INPUT``. The function
+   returns no value, so it is called only as a statement, and calling it in an
+   expression produces :doc:`P4115 </reference/compiler/problems/P4115>`.
+   IEC 61131-3 declares every function with a return type. Without this flag
+   the declaration produces :doc:`P4114 </reference/compiler/problems/P4114>`.
+   Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-array-subrange-element``
+   Allow the element type of an :doc:`array
+   </reference/language/data-types/derived/array-types>` to be a subrange
+   written in place, such as ``ARRAY[1..3] OF UINT(1..10)``. IEC 61131-3
+   gives an array's element type by name. Without this flag such an element
+   type produces :doc:`P4116 </reference/compiler/problems/P4116>`. A subrange
+   written in place as a variable's own type (``n : UINT(0..10)``) is
+   standard syntax and is always allowed.
+   Enabled by ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-subrange-return-type``
+   Allow a subrange spelled in place as the return type of a function, method
+   or property, such as ``METHOD GetOrder : UINT(0..100)``. The result is a
+   value of that subrange, as if the subrange had been declared as a named
+   type and returned by name, which is the only form IEC 61131-3 allows.
+   Without this flag the return type produces
+   :doc:`P4118 </reference/compiler/problems/P4118>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-bit-type``
+   Allow the :doc:`BIT </reference/language/data-types/elementary/bit>` data
+   type, a one-bit Boolean, as the type of a structure or union member or of a
+   function block's variable. With this flag ``BIT`` is a keyword; without it,
+   ``BIT`` is an ordinary name and a program may declare a type or a variable
+   with it. ``BIT`` used anywhere else produces
+   :doc:`P2050 </reference/compiler/problems/P2050>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to
@@ -341,13 +414,19 @@
    variable may be named ``continue``.
 
 ``--allow-keywords-as-names``
-   Allow the keywords ``ON``, ``STEP``, ``R_EDGE`` and ``F_EDGE`` as names of
-   variables and enumeration members, as in ``TYPE M : (Off, On); END_TYPE``
-   or ``VAR_INPUT step : DINT; END_VAR``. IEC 61131-3 reserves its keywords
-   for their own use, while other toolchains do not reserve these four.
+   Allow the keywords ``ON``, ``STEP``, ``R_EDGE``, ``F_EDGE``, ``EN`` and
+   ``ENO`` as names of variables and enumeration members, as in
+   ``TYPE M : (Off, On); END_TYPE`` or ``VAR_INPUT step : DINT; END_VAR``.
+   IEC 61131-3 reserves its keywords for their own use, while other
+   toolchains do not reserve these six.
    Each keyword keeps its keyword role in the same program
-   (``RESOURCE r ON PLC``, an ``R_EDGE`` input). Without this flag such a
-   name produces :doc:`P4095 </reference/compiler/problems/P4095>`.
+   (``RESOURCE r ON PLC``, an ``R_EDGE`` input). Without this flag, a name
+   from the first four produces
+   :doc:`P4095 </reference/compiler/problems/P4095>`. ``EN`` and ``ENO``
+   are then names only where the standard uses them: as the enable input and
+   output that a function or function block declares, in its body, as a
+   call's ``EN :=`` and ``ENO =>`` arguments, and as ``instance.ENO``.
+   Anywhere else they are a syntax error.
 
 ``--allow-conditional-return``
    Allow :doc:`RETURN(condition) </reference/language/structured-text/return>`,
@@ -378,6 +457,15 @@
    IEC 61131-3 standard grammar has no comma after the last argument. Without
    this flag it produces :doc:`P4103 </reference/compiler/problems/P4103>`.
 
+``--allow-positional-prefix-call``
+   Allow a call that passes its first inputs by position and the rest by name,
+   as in ``F(x, P := 2.0)``. The positional inputs supply the function's,
+   function block's or method's first inputs in declaration order, and an
+   input neither supplies is left out as from a call that names its inputs.
+   The IEC 61131-3 standard has only calls that name every input and calls
+   that give every input by position. Without this flag it produces
+   :doc:`P4001 </reference/compiler/problems/P4001>`.
+
 ``--allow-dotted-enum-value``
    Allow ``Type.value`` as the spelling of a qualified enumerated value,
    besides the standard ``Type#value``. Without this flag it produces
@@ -392,14 +480,34 @@
    leave it off. Without this flag a third input produces
    :doc:`P4018 </reference/compiler/problems/P4018>`.
 
-``--allow-qualified-type-names``
+``--allow-extensible-compare``
+   Allow :doc:`GT </reference/standard-library/functions/gt>`,
+   :doc:`GE </reference/standard-library/functions/ge>`,
+   :doc:`EQ </reference/standard-library/functions/eq>`,
+   :doc:`LE </reference/standard-library/functions/le>` and
+   :doc:`LT </reference/standard-library/functions/lt>` of more than two
+   inputs. Each input is compared with the next, so ``GT(a, b, c)`` is
+   ``(a > b) AND (b > c)``. IEC 61131-3 declares these functions extensible,
+   so the ``iec61131-3-ed2``, ``iec61131-3-ed3`` and ``rusty`` dialects turn
+   this flag on, and the ``codesys`` and ``twincat`` dialects leave it off.
+   ``NE`` takes two inputs in every dialect. Without this flag a third input
+   produces :doc:`P4018 </reference/compiler/problems/P4018>`.
+
+``--allow-qualified-names``
    Allow a library prefix on a type name, as in ``TcUnit.FB_TestSuite`` or
-   ``BROTLib.E_Blink.slow``. IEC 61131-3 Edition 2 names a type by its bare
-   identifier. The prefix must name the library or project that declares the
-   type (:doc:`P2046 </reference/compiler/problems/P2046>`), and not the one
-   the name is written in (:doc:`P2047 </reference/compiler/problems/P2047>`).
-   Without this flag it produces
-   :doc:`P4105 </reference/compiler/problems/P4105>`.
+   ``BROTLib.E_Blink.slow``, and on a function call, as in
+   ``Tc2_Math.LTRUNC(x)``, or ``TcUnit.RUN();`` with
+   ``--allow-function-call-statement``. IEC 61131-3 Edition 2 names a type or
+   a function by its bare identifier. The prefix must name the library or project that
+   declares the type (:doc:`P2046 </reference/compiler/problems/P2046>`) or
+   the function (:doc:`P2048 </reference/compiler/problems/P2048>`), and not
+   the one the name is written in
+   (:doc:`P2047 </reference/compiler/problems/P2047>`,
+   :doc:`P2049 </reference/compiler/problems/P2049>`). A variable, instance,
+   type or program in scope with the prefix's name keeps its meaning:
+   ``Lib.F(x)`` is then a method call. Without this flag a prefix on a type
+   name produces :doc:`P4105 </reference/compiler/problems/P4105>`, and on a
+   function call :doc:`P4111 </reference/compiler/problems/P4111>`.
 
 ``--allow-var-temp-fb-instances``
    Allow a function block instance declared in ``VAR_TEMP``. IEC 61131-3

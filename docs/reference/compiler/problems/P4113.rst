@@ -1,0 +1,54 @@
+=====
+P4113
+=====
+
+.. problem-summary:: P4113
+
+This error occurs when a statement calls a function, discarding its result,
+without the ``--allow-function-call-statement`` compiler flag.
+
+IEC 61131-3 calls a function only in an expression, whose value is used. A
+statement may invoke a function block instance, but not a function. Some
+toolchains also let a statement call a function for what it does, such as
+writing its outputs or changing global variables, and discard the value it
+returns.
+
+A statement that calls a function with a library prefix, such as
+``TcUnit.RUN();``, is a function call statement too. It also needs the
+``--allow-qualified-names`` compiler flag
+(:doc:`P4111 </reference/compiler/problems/P4111>`).
+
+Example
+-------
+
+The following code will generate error P4113:
+
+.. code-block::
+
+   FUNCTION F_LOG : BOOL
+   VAR_INPUT
+       message : STRING;
+   END_VAR
+       F_LOG := TRUE;
+   END_FUNCTION
+
+   PROGRAM main
+       F_LOG('started');
+   END_PROGRAM
+
+To fix this error, either use the result, for example by assigning it to a
+variable:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       logged : BOOL;
+   END_VAR
+       logged := F_LOG('started');
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-function-call-statement``
+.. include:: /includes/enabled-by-flag.rst

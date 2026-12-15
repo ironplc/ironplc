@@ -272,7 +272,7 @@ Two rules govern qualifiers:
 
 A type name may carry the library it comes from, as TwinCAT and CODESYS let it
 (`BROTLib.E_Blink`, `TcUnit.FB_TestSuite`, and before an enumerated value,
-`BROTLib.E_Blink.slow`), behind `--allow-qualified-type-names`. Names stay flat:
+`BROTLib.E_Blink.slow`), behind `--allow-qualified-names`. Names stay flat:
 the prefix takes no part in finding the type. It is checked instead.
 
 - **REQ-CL-analyzer-008** A library prefix on a type name is accepted only when
@@ -304,6 +304,72 @@ Decided by Garret Fick:
 
 A declaration names the type it declares without a prefix, and a prefix is one
 name: `A.B.T` is not a library prefix.
+
+#### A prefix on a function call
+
+A function call may carry the library it comes from as well
+(`Tc2_Math.LTRUNC(x)`, `AstroBROT.JD2LST(jd := t, lon := l)`), behind the same
+flag, `--allow-qualified-names`. The parser reads `Lib.F(args)` as a method
+call, as it reads `instance.Method(args)`; the analyzer decides which it is
+once it knows the names in scope. TwinCAT looks for the first name of a dotted
+name among local variables, then global variables, then the names of function
+blocks, types, global variable lists and programs, and among the namespaces of
+libraries last, so a name in scope keeps its meaning.
+
+- **REQ-CL-analyzer-010** `Lib.F(args)` in an expression is a call of the
+  function `F` when nothing in scope declares the name `Lib` and `F` names a
+  function. When a variable, a function block instance, a type, a function
+  block or a program is named `Lib`, the call keeps its meaning as a method
+  call.
+- **REQ-CL-analyzer-011** A library prefix on a function call is accepted only
+  when it names, ignoring case, the library whose source files declare the
+  function, as for a type name (`REQ-CL-analyzer-008`). Any other prefix is
+  reported, including one before a function IronPLC provides itself.
+- **REQ-CL-analyzer-012** A library prefix on a function call that names the
+  library the file writing it belongs to is reported, as for a type name
+  (`REQ-CL-analyzer-009`).
+- **REQ-CL-analyzer-013** A call written with a library prefix calls the
+  function the unprefixed call calls: it makes the function reachable, and
+  closes a recursive cycle, as the unprefixed call does.
+
+The rules for type names apply unchanged: the prefix takes no part in finding
+the function, and the problems a prefix on a call reports are its own
+(`P2048`, `P2049`, `P4111`), not those of a prefix on a type name. A prefix on
+anything other than a type name or a function call is not covered.
+
+A function called as a statement may carry the prefix too (`TcUnit.RUN();`),
+as every TcUnit test program does. It is written as a method call statement
+is, `instance.Method(args);`, so the parser reads it as one, and the analyzer
+decides which it is by the rule for an expression.
+
+- **REQ-CL-analyzer-014** `Lib.F(args);` as a statement is a call of the
+  function `F` that discards its result (REQ-CB-analyzer-071) under the
+  conditions of `REQ-CL-analyzer-010`, and otherwise a method call statement.
+  Its prefix is checked, and makes the function reachable, as in an expression
+  (`REQ-CL-analyzer-011` to `REQ-CL-analyzer-013`).
+- **REQ-CL-analyzer-015** Such a statement is both a function call statement
+  and a prefix on a call: without `--allow-function-call-statement` it is
+  reported as the one (`P4113`), and without `--allow-qualified-names` as the
+  other (`P4111`), both when neither flag is set.
+
+Decided by Garret Fick:
+
+- A program that writes `Lib.F(args);`, where `Lib` is not in scope and `F` is
+  a function, reports the prefix and the statement (`P2048`, `P2049`, `P4111`,
+  `P4113`) instead of `P4012`, as the expression form does.
+- With neither flag set, both `P4111` and `P4113` are reported, so that each
+  problem names the flag the program needs.
+
+Decided by Garret Fick:
+
+- Type names and function calls share one flag, `--allow-qualified-names`,
+  which replaces `--allow-qualified-type-names`: they are one vendor feature,
+  the library namespace operator.
+- Each problem a prefix on a call has gets a problem code of its own, rather
+  than widening the codes for type names.
+- A program that writes `Lib.F(args)`, where `Lib` is not in scope and `F` is a
+  function, reports the prefix (`P4111` without the flag) instead of
+  `P4012`.
 
 ### What a library is on disk
 
@@ -465,7 +531,7 @@ distribution mechanism, out of scope here.
   source-written qualifiers pinning, and a diagnostic on genuine ambiguity),
   faithfully reproducing the host's behavior. A library and the standard
   surface are not part of this:
-  [ADR-0070](../adrs/0070-a-compilation-selects-its-standard-library-explicitly.md)
+  [ADR-0074](../adrs/0074-a-compilation-selects-its-standard-library-explicitly.md)
   proposes that a library never replaces a standard name, and that a vendor's
   declarations of standard names come from selecting its standard library.
 - **Cross-library / cross-vendor mixing** as a supported configuration.
@@ -474,14 +540,15 @@ distribution mechanism, out of scope here.
   a POU to a **VM intrinsic** or **declare-only**, plus the fail-if-unimplemented
   rule (a call to a declare-only POU is a compile error). Omitted from the first
   increment, which ships only fully-defined ST.
-- **Accept source-written namespace qualifiers beyond type names.** A prefix on a
-  type name is accepted (*A prefix on a type name*). Still deferred: a prefix on
-  a function call or a global (`Tc2_Math.FRAC(x)`, `Tc2_System.PI`), where
-  `a.b` already reads as a method call or a structured variable; and a
-  project's `<Namespace>` when it differs from the library's name. The
-  `Tc2_Standard` name for the POUs IronPLC provides itself is proposed in
-  [Standard Library Selection](standard-library-selection.md): with
-  `Tc2_Standard` selected, `Tc2_Standard.TON` names `TON`.
+- **Accept source-written namespace qualifiers beyond type names and function
+  calls.** A prefix on a type name and on a function call is accepted (*A
+  prefix on a type name*, *A prefix on a function call*). Still deferred: a
+  prefix on a global (`Tc2_System.PI`), where `a.b` already reads as a
+  structured variable; and a project's `<Namespace>` when it differs from the
+  library's name. The `Tc2_Standard` name for the POUs IronPLC provides itself
+  is proposed in [Standard Library Selection](standard-library-selection.md):
+  with `Tc2_Standard` selected, `Tc2_Standard.TON` names `TON` and
+  `Tc2_Standard.LEN(STR := s)` calls `LEN`.
 - **In-source pragmas** to express flag/library intent, if ever needed.
 
 ## Alternatives Considered
@@ -517,9 +584,9 @@ Prior open questions are now decided:
 - **Dialects never auto-activate libraries** — dialect and vendor are independent
   axes (**REQ-CL-analyzer-006**).
 - **Qualified access** — names inject **flat**. A prefix the source writes on a
-  type name is accepted when it names the library that declares the type
-  (*A prefix on a type name*); prefixes elsewhere are deferred (see *Future
-  Goals*).
+  type name or a function call is accepted when it names the library that
+  declares the type or function (*A prefix on a type name*, *A prefix on a
+  function call*); prefixes elsewhere are deferred (see *Future Goals*).
 - **Version matching** and the **`.plcproj` shape** — *Reference matching* and the
   *Appendix*.
 

@@ -32,12 +32,15 @@ fn assert_enabled_flags(dialect: Dialect, expected: &[&str]) {
     );
 }
 
-/// IEC 61131-3 Ed. 2 (the default) enables no extensions at all. Its one
-/// flag names a standard feature that vendor dialects leave off: the
-/// extensible `CONCAT`.
+/// IEC 61131-3 Ed. 2 (the default) enables no extensions at all. Its flags
+/// name standard features that vendor dialects leave off: the extensible
+/// `CONCAT` and the extensible comparisons.
 #[test]
 fn ed2_dialect_enables_only_standard_feature_flags() {
-    assert_enabled_flags(Dialect::Iec61131_3Ed2, &["allow_extensible_concat"]);
+    assert_enabled_flags(
+        Dialect::Iec61131_3Ed2,
+        &["allow_extensible_concat", "allow_extensible_compare"],
+    );
 }
 
 /// The default options are the default dialect's preset, so code that builds
@@ -62,8 +65,8 @@ fn default_when_called_then_ed2_preset() {
 /// reference keywords, partial-access syntax, explicit enumeration member
 /// values, the `CONTINUE` statement, and the object-oriented syntax
 /// (`allow_fb_inheritance`) that is the headline addition of the 2013
-/// edition, the `_INT` names of the `INT` counters; and, as in Edition 2,
-/// the extensible `CONCAT`.
+/// edition, the `_INT` names of the `INT` counters, `ATAN2`; and, as in Edition 2,
+/// the extensible `CONCAT` and comparisons.
 #[test]
 fn ed3_dialect_enables_edition3_descriptors() {
     assert_enabled_flags(
@@ -76,7 +79,9 @@ fn ed3_dialect_enables_edition3_descriptors() {
             "allow_enum_explicit_values",
             "allow_continue",
             "allow_extensible_concat",
+            "allow_extensible_compare",
             "allow_int_counter_names",
+            "allow_atan2",
         ],
     );
 }
@@ -121,6 +126,7 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_keywords_as_names",
             "allow_radix_subrange_bounds",
             "allow_extensible_concat",
+            "allow_extensible_compare",
             "allow_var_temp_fb_instances",
             "allow_program_methods",
         ],
@@ -178,10 +184,18 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_conditional_return",
             "allow_omitted_call_argument",
             "allow_trailing_call_comma",
+            "allow_positional_prefix_call",
             "allow_dotted_enum_value",
-            "allow_qualified_type_names",
+            "allow_qualified_names",
             "allow_var_temp_fb_instances",
             "allow_program_methods",
+            "allow_unary_plus",
+            "allow_function_call_statement",
+            "allow_union",
+            "allow_function_without_return_type",
+            "allow_array_subrange_element",
+            "allow_subrange_return_type",
+            "allow_bit_type",
         ],
     );
 }
@@ -238,10 +252,18 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_pou_header_semicolon",
             "allow_omitted_call_argument",
             "allow_trailing_call_comma",
+            "allow_positional_prefix_call",
             "allow_dotted_enum_value",
-            "allow_qualified_type_names",
+            "allow_qualified_names",
             "allow_var_temp_fb_instances",
             "allow_program_methods",
+            "allow_unary_plus",
+            "allow_function_call_statement",
+            "allow_union",
+            "allow_function_without_return_type",
+            "allow_array_subrange_element",
+            "allow_subrange_return_type",
+            "allow_bit_type",
         ],
     );
 }
@@ -545,5 +567,36 @@ fn from_dialect_when_dialect_then_int_counter_names_only_in_ed3(
     assert_eq!(
         expected,
         CompilerOptions::from_dialect(dialect).allow_int_counter_names
+    );
+}
+
+#[spec_test(REQ_AT_parser_001)]
+#[rstest]
+#[case::ed2(Dialect::Iec61131_3Ed2, false)]
+#[case::ed3(Dialect::Iec61131_3Ed3, true)]
+#[case::rusty(Dialect::Rusty, false)]
+#[case::codesys(Dialect::Codesys, false)]
+#[case::twincat(Dialect::TwinCat, false)]
+fn from_dialect_when_dialect_then_atan2_only_in_ed3(
+    #[case] dialect: Dialect,
+    #[case] expected: bool,
+) {
+    assert_eq!(expected, CompilerOptions::from_dialect(dialect).allow_atan2);
+}
+
+#[spec_test(REQ_BIT_parser_001)]
+#[rstest]
+#[case::ed2(Dialect::Iec61131_3Ed2, false)]
+#[case::ed3(Dialect::Iec61131_3Ed3, false)]
+#[case::rusty(Dialect::Rusty, false)]
+#[case::codesys(Dialect::Codesys, true)]
+#[case::twincat(Dialect::TwinCat, true)]
+fn from_dialect_when_dialect_then_bit_type_only_in_codesys_and_twincat(
+    #[case] dialect: Dialect,
+    #[case] expected: bool,
+) {
+    assert_eq!(
+        expected,
+        CompilerOptions::from_dialect(dialect).allow_bit_type
     );
 }

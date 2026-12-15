@@ -22,6 +22,7 @@ use super::compile_expr::{emit_load_in_out, emit_load_var, emit_store_var, emit_
 use super::compile_struct::resolve_struct_field_access;
 use super::compile_subscript::Subscript;
 use crate::access::{Access, Field, Named};
+use crate::compile_element_region::IndexedArray;
 use crate::emit::Emitter;
 
 /// A place that holds one value in a single slot, with subscripts of type `S`.
@@ -62,13 +63,20 @@ enum Address<S> {
 enum ElementIndex<S> {
     /// A field of a structure, at a fixed slot.
     Slot(SlotIndex),
-    /// An array element, at the flat index of `subscripts`. `offset` is the
-    /// slot the array starts at when it is part of a structure (`s.arr[i]`)
-    /// or is an array of structures (`a[i].field`).
+    /// An element of the array that the slot array is, at the flat index of
+    /// `subscripts`, which the load or store checks.
     Subscripts {
         dimensions: Vec<DimensionInfo>,
         subscripts: Vec<S>,
-        offset: Option<SlotIndex>,
+    },
+    /// An element of arrays that the slot array holds: an array field of a
+    /// structure (`s.arr[i]`), an element of an array of structures
+    /// (`a[i].field`), or an array field of one (`a[i].values[j]`). The slot
+    /// is the sum of the flat index in each array, each checked against the
+    /// array's own descriptor, plus `offset`.
+    Held {
+        arrays: Vec<IndexedArray<S>>,
+        offset: SlotIndex,
     },
 }
 
@@ -119,7 +127,7 @@ impl<S: Clone> Place<S> {
             return Ok(None);
         };
         let field = &structured.field;
-        let Some(instance) = ctx.fb_instance(name) else {
+        let Some(instance) = crate::held_instances::reached(ctx, name) else {
             return Ok(None);
         };
         let index = instance
@@ -178,18 +186,16 @@ impl<S: Clone> Place<S> {
                 var_index,
                 desc_index,
                 field_slot_offset,
-                dimensions,
-                subscripts,
+                arrays,
                 type_info,
             } => (
                 Address::Element {
                     var_index,
                     desc_index,
                     through_ref: false,
-                    index: ElementIndex::Subscripts {
-                        dimensions,
-                        subscripts,
-                        offset: Some(field_slot_offset),
+                    index: ElementIndex::Held {
+                        arrays,
+                        offset: field_slot_offset,
                     },
                 },
                 Some(type_info),
@@ -271,7 +277,7 @@ impl<S: Subscript> Place<S> {
                 through_ref,
                 index,
             } => {
-                index.emit(emitter, ctx, &self.span)?;
+                index.emit(emitter, ctx, *var_index, &self.span)?;
                 if *through_ref {
                     emitter.emit_load_array_deref(*var_index, *desc_index);
                 } else {
@@ -359,7 +365,7 @@ impl<S: Subscript> Place<S> {
                 through_ref,
                 index,
             } => {
-                index.emit(emitter, ctx, &self.span)?;
+                index.emit(emitter, ctx, *var_index, &self.span)?;
                 emitter.emit_dup();
                 if *through_ref {
                     emitter.emit_load_array_deref(*var_index, *desc_index);
@@ -405,7 +411,7 @@ impl<S: Subscript> Place<S> {
                 through_ref,
                 index,
             } => {
-                index.emit(emitter, ctx, &self.span)?;
+                index.emit(emitter, ctx, *var_index, &self.span)?;
                 if *through_ref {
                     emitter.emit_store_array_deref(*var_index, *desc_index);
                 } else {
@@ -418,11 +424,13 @@ impl<S: Subscript> Place<S> {
 }
 
 impl<S: Subscript> ElementIndex<S> {
-    /// Pushes the index.
+    /// Pushes the index in the slot array that the variable `var_index`
+    /// holds.
     fn emit(
         &self,
         emitter: &mut Emitter,
         ctx: &mut CompileContext,
+        var_index: VarIndex,
         span: &SourceSpan,
     ) -> Result<(), Diagnostic> {
         match self {
@@ -433,14 +441,17 @@ impl<S: Subscript> ElementIndex<S> {
             ElementIndex::Subscripts {
                 dimensions,
                 subscripts,
-                offset,
-            } => {
-                emit_flat_index(emitter, ctx, subscripts, dimensions, span)?;
-                if let Some(offset) = offset {
-                    let offset_const = ctx.add_i64_constant(offset.raw() as i64);
-                    emitter.emit_load_const_i64(offset_const);
-                    emitter.emit_add_i64();
+            } => emit_flat_index(emitter, ctx, subscripts, dimensions, span)?,
+            ElementIndex::Held { arrays, offset } => {
+                for (k, array) in arrays.iter().enumerate() {
+                    array.emit_checked_position(emitter, ctx, var_index)?;
+                    if k > 0 {
+                        emitter.emit_add_i64();
+                    }
                 }
+                let offset_const = ctx.add_i64_constant(offset.raw() as i64);
+                emitter.emit_load_const_i64(offset_const);
+                emitter.emit_add_i64();
             }
         }
         Ok(())
@@ -465,7 +476,6 @@ fn array_element<S>(
         index: ElementIndex::Subscripts {
             dimensions: info.dimensions.clone(),
             subscripts,
-            offset: None,
         },
     };
     Ok((address, Some(info.element_var_type_info)))
@@ -476,9 +486,13 @@ fn variable_type_info(ctx: &CompileContext, name: Option<&Named>) -> Option<VarT
     name.and_then(|name| ctx.var_type_info(name))
 }
 
-/// Returns `true` if `name` is a STRING variable.
+/// Returns `true` if `name` is a STRING variable, or a string field of the
+/// function block whose body is compiled, whose slot holds the offset of
+/// the string.
 fn is_string_variable(ctx: &CompileContext, name: Option<&Named>) -> bool {
-    name.is_some_and(|name| ctx.string_var(name).is_some())
+    name.is_some_and(|name| {
+        ctx.string_var(name).is_some() || ctx.string_fields.get(&name.stored).is_some()
+    })
 }
 
 /// A STRING lives in the data region rather than in one slot, so it is not a
