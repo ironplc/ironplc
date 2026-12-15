@@ -221,6 +221,8 @@ minus and parentheses. Any other expression, including one that uses ``/``,
      END_VAR
    END_PROGRAM
 
+.. include:: ../../../../includes/gvl-constant-bounds.rst
+
 Radix Bounds (Language Extension)
 ---------------------------------
 

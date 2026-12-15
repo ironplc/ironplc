@@ -124,7 +124,7 @@ fn apply_when_local_constant_of_other_pou_then_undefined_constant() {
 #[case::variable("0..x - 1", Problem::UndefinedConstantReference)]
 #[case::function_call("0..SQRT(16)", Problem::ArrayBoundNotConstantExpression)]
 #[case::real_literal("0..2.5 * N", Problem::ArrayBoundNotConstantExpression)]
-#[case::qualified_name("1..GVL_P.M", Problem::ArrayBoundNotConstantExpression)]
+#[case::qualified_name_of_undeclared_gvl("1..GVL_P.M", Problem::UndefinedConstantReference)]
 #[case::division("0..N / 2", Problem::ArrayBoundNotConstantExpression)]
 #[case::division_by_zero("0..N / 0", Problem::ArrayBoundNotConstantExpression)]
 #[case::modulo("0..N MOD 3", Problem::ArrayBoundNotConstantExpression)]
