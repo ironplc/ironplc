@@ -20,6 +20,7 @@ use ironplc_ir::{Diagnostic, Label};
 use ironplc_ir::{Id, SourceSpan};
 
 use super::expr::emit_expr;
+use super::instance_path::through_instances;
 use super::{constant, instance_field, op_type, stored_field, stored_variable};
 use crate::access::{Access, Field, Index, Named};
 use crate::compile::{CompileContext, OpWidth, Signedness, VarTypeInfo};
@@ -358,6 +359,14 @@ fn access<'l>(
     let types = lowering.types();
     let root = lowering.variables().get(place.root())?;
     let (mut access, mut ty, path) = match instance_field(lowering, root.ty(), place.path()) {
+        // A field of the program instance, as `init` reaches it: through the
+        // copy slots of the instances it holds (`instance_path.rs`).
+        Some((instance, field, rest))
+            if matches!(types.kind(root.ty()), Some(TypeKind::Program { .. })) =>
+        {
+            let path = through_instances(lowering, ctx, instance, field, rest)?;
+            (Access::Named(path.name), path.ty, path.rest)
+        }
         // A field of the current instance, which codegen copies into a slot
         // of the field's name.
         Some((instance, field, rest)) => {

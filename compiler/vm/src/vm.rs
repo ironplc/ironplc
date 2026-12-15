@@ -28,9 +28,11 @@ use ironplc_container::opcode;
 use ironplc_container::Slot;
 
 mod advance;
+mod run_task;
 mod write_string;
 
 pub use advance::{AdvanceError, AdvanceOutcome};
+pub use run_task::{RunTaskError, TaskInfo, TaskStatus};
 
 /// Context for a fault that occurred during task execution.
 #[derive(Debug)]

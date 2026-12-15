@@ -1506,7 +1506,19 @@ instance copies the run each such field of the source holds into the run the
 destination's field holds, sized by the descriptor of the field's type, so
 `g := f` leaves `g` no alias of `f`. A field or element inside such a field
 of another instance, `f.p.a` or `f.d[i]`, is not reached from outside the
-block yet (P9999), and neither is a starting value of such a field.
+block yet (P9999), except by `init` (REQ-LOW-codegen-227).
+
+**REQ-LOW-codegen-227** The bytecode backend's `init` stores a starting
+value inside an instance that a field of the program instance holds, through
+any number of instances that fields hold (`f.i.x`), and into an element or
+field of a structure or array field of such an instance (`f.a[k]`,
+`f.i.s.x`), as the block's body reaches it: it first stores, in the block's
+copy slot for each field the place goes through, the data offset the layout
+gives the instance, structure or array that field holds, which it knows when
+it compiles. A copy slot holds what a call gave it only while the block's
+body runs, and `init` runs before any body, so this changes nothing a call
+sees. A run of stores through the same copy slots stores the offsets once,
+unless a store computes its value.
 
 **REQ-LOW-lowering-062** Every `Exit` and `Continue` names a `Loop` or `For`
 that encloses it.

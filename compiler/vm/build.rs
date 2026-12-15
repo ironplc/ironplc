@@ -138,5 +138,8 @@ fn main() {
         "vm-variable-access.md",
         // Advancing to a host-given time (`REQ-AT-vm-*`).
         "vm-advance-to.md",
+        // Running one task at a host-given time (`REQ-RTK-vm-*`): the task
+        // listing and `VmRunning::run_task`.
+        "vm-run-task.md",
     ]);
 }
