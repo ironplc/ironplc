@@ -96,10 +96,7 @@ fn reported(kind: WriteKind) -> Option<(Problem, &'static str)> {
         | WriteKind::MemberInitializer => {
             Some((Problem::ConstantVariableWritten, "Write to a constant"))
         }
-        WriteKind::AddressTaken => Some((
-            Problem::ConstantAddressTaken,
-            "Address of a constant",
-        )),
+        WriteKind::AddressTaken => Some((Problem::ConstantAddressTaken, "Address of a constant")),
         WriteKind::UnboundArgument | WriteKind::Invocation | WriteKind::Other => None,
     }
 }
