@@ -183,7 +183,10 @@ END_PROGRAM
     let constant = &scan[call + 1].1;
     let reference = container
         .constant_pool
-        .get_i64(ConstantIndex::new(u16::from_le_bytes([constant[0], constant[1]])))
+        .get_i64(ConstantIndex::new(u16::from_le_bytes([
+            constant[0],
+            constant[1],
+        ])))
         .expect("the reference is in the constant pool");
     let output = container
         .debug_section
