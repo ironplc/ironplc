@@ -29,8 +29,9 @@ Some hosts schedule tasks themselves:
 
 This design adds the API these hosts need: list the tasks a loaded program
 has, and run one chosen task exactly once at an uptime the host supplies. It
-is one of four parts of a shared VM control core. Advancing to a time,
-instruction budgets and listing variables are designed separately.
+is one of four parts of a shared VM control core. Advancing to a time
+([Advancing to a Host-Given Time](vm-advance-to.md)), instruction budgets and
+listing variables are designed separately.
 
 Hosts are not moved onto this API by this design.
 
