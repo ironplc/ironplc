@@ -85,8 +85,9 @@ impl<'a> LibraryRenderer<'a> {
         }
     }
 
-    /// Writes a string type with its length (`STRING[20]`), as a variable
-    /// or a structure element declares it.
+    /// Writes a string type with its length (`STRING[20]`, or a constant's
+    /// name in the brackets), as a variable, a structure element, an array
+    /// element or a function's return type declares it.
     fn write_string_spec(
         &mut self,
         width: &StringType,
@@ -183,12 +184,7 @@ impl<'a> LibraryRenderer<'a> {
         match node {
             FunctionReturnType::Named(tn) => self.visit_type_name(tn)?,
             FunctionReturnType::String(spec) | FunctionReturnType::WString(spec) => {
-                self.write_ws(spec.width.keyword());
-                if let Some(len) = &spec.length {
-                    self.write_ws("[");
-                    self.visit_integer(len.as_integer().unwrap())?;
-                    self.write_ws("]");
-                }
+                self.write_string_spec(&spec.width, spec.length.as_ref())?
             }
         }
         Ok(())
@@ -761,7 +757,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.write_ws(node.width.keyword());
 
         self.write_ws("[");
-        self.visit_integer(node.length.as_integer().unwrap())?;
+        self.visit_integer_ref(&node.length)?;
         self.write_ws("]");
 
         if let Some(init) = &node.init {
@@ -801,12 +797,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         match &node.type_name {
             ArrayElementType::Named(tn) => self.visit_type_name(tn)?,
             ArrayElementType::String(spec) | ArrayElementType::WString(spec) => {
-                self.write_ws(spec.width.keyword());
-                if let Some(len) = &spec.length {
-                    self.write_ws("[");
-                    self.visit_integer(len.as_integer().unwrap())?;
-                    self.write_ws("]");
-                }
+                self.write_string_spec(&spec.width, spec.length.as_ref())?
             }
             ArrayElementType::Subrange(spec) => self.visit_subrange_specification(spec)?,
         }
