@@ -184,8 +184,8 @@ pub fn build_response(
     };
 
     // Build the fully-qualified variable symbol map (REQ-ARC-mcp-070) the
-    // `run` tool will use to resolve names like `Main.Counter` to
-    // VarIndex values.
+    // `run` tool will use to resolve names like `Main.Counter` to the
+    // container's variables.
     let symbols = crate::runner::build_symbol_map(context, &container);
 
     // Cache the container

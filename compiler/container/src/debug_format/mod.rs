@@ -39,8 +39,8 @@ use crate::debug_section::{iec_type_tag, DebugSection, EnumDefEntry};
 use crate::{Container, Slot};
 
 use string_value::read_string_value;
-use value::NANOS_PER_MILLISECOND;
 
+pub use datetime::temporal_literal;
 pub use encode::{EncodeError, Encoded, EncodedString};
 pub use value::{DecodeError, Value, ValueType};
 
@@ -277,30 +277,17 @@ fn format_value(value_type: ValueType, value: Value, raw: u64) -> String {
         // text that reads back as the same REAL.
         (ValueType::Real, Value::Real(value)) => format!("{}", value as f32),
         (_, Value::Real(value)) => format!("{value}"),
-        (ValueType::Time, Value::Duration(nanos)) => {
-            datetime::format_duration("T", whole_milliseconds(nanos))
-        }
-        (_, Value::Duration(nanos)) => {
-            datetime::format_duration("LTIME", whole_milliseconds(nanos))
-        }
-        (ValueType::Date, Value::Date(date)) => datetime::format_date("D", date),
-        (_, Value::Date(date)) => datetime::format_date("LDATE", date),
-        (ValueType::TimeOfDay, Value::TimeOfDay(time)) => datetime::format_time_of_day("TOD", time),
-        (_, Value::TimeOfDay(time)) => datetime::format_time_of_day("LTOD", time),
-        (ValueType::DateAndTime, Value::DateAndTime(stamp)) => {
-            datetime::format_date_and_time("DT", stamp)
-        }
-        (_, Value::DateAndTime(stamp)) => datetime::format_date_and_time("LDT", stamp),
+        (
+            _,
+            value @ (Value::Duration(_)
+            | Value::Date(_)
+            | Value::TimeOfDay(_)
+            | Value::DateAndTime(_)),
+        ) => temporal_literal(value_type, &value).unwrap_or_else(|| format!("{}", raw as i32)),
         // No slot decodes to a string or to an enumeration's member, whose
         // names `VariableRenderer::render` looks up before reaching here.
         (_, Value::String(_) | Value::Enumerated(_)) => format!("{}", raw as i32),
     }
-}
-
-/// A decoded duration in milliseconds, the unit durations render in. Exact for
-/// a duration decoded from a slot, which holds milliseconds.
-fn whole_milliseconds(nanos: i128) -> i64 {
-    (nanos / NANOS_PER_MILLISECOND) as i64
 }
 
 #[cfg(test)]

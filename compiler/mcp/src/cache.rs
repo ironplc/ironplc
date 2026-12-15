@@ -10,7 +10,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 
-use ironplc_container::VarIndex;
 use serde::Serialize;
 
 /// Default maximum number of cached containers.
@@ -59,13 +58,9 @@ impl CachedContainer {
     }
 }
 
-/// A variable that has been resolved to a concrete `VarIndex`.
+/// A variable of the container that a fully-qualified name resolves to.
 #[derive(Clone, Debug)]
 pub struct ResolvedVar {
-    /// Index into the VM's variable table.
-    pub var_index: VarIndex,
-    /// IEC type tag (from `ironplc_container::debug_section::iec_type_tag`).
-    pub iec_type_tag: u8,
     /// Variable section encoding (from `debug_section::var_section`),
     /// used to enforce REQ-TOL-mcp-042 stimulus eligibility in a follow-up.
     pub var_section: u8,
@@ -78,8 +73,16 @@ pub struct ResolvedVar {
     pub canonical_name: String,
 }
 
+impl ResolvedVar {
+    /// The variable's name as its program or the configuration declares it:
+    /// the last component of the canonical name.
+    pub fn declared_name(&self) -> &str {
+        bare_component(&self.canonical_name)
+    }
+}
+
 /// Symbol table used by the `run` tool to map fully-qualified names to
-/// VM variable indices. Built by `compile` and stored alongside the
+/// the container's variables. Built by `compile` and stored alongside the
 /// container bytes per REQ-ARC-mcp-070.
 #[derive(Clone, Debug, Default)]
 pub struct VariableSymbolMap {

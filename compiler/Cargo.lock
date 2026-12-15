@@ -1073,6 +1073,7 @@ dependencies = [
  "ironplc-spec-requirements-gen",
  "ironplc-test",
  "ironplc-vm",
+ "ironplc-vm-variables",
  "log",
  "predicates",
  "rmcp",
