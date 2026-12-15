@@ -6,6 +6,7 @@ use ironplc_vm::test_support::ManualClock;
 use ironplc_vm::{VmBuffers, VmRunning};
 use ironplc_vm_variables::{AccessError, Value, ValueType};
 use spec_test_macro::spec_test;
+use std::time::Duration;
 use time::macros::{date, datetime, time};
 
 use crate::common::{
@@ -152,8 +153,8 @@ END_PROGRAM
     assert_eq!(setpoint.read(&*vm), Ok(Value::Int(5)));
 
     setpoint.write(&mut vm, &Value::Int(9)).unwrap();
-    vm.run_round(0).unwrap();
-    vm.run_round(100_000).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
+    vm.run_round(Duration::from_micros(100_000)).unwrap();
 
     assert_eq!(setpoint.read(&*vm), Ok(Value::Int(9)));
     assert_eq!(variable(&container, "seen").read(&*vm), Ok(Value::Int(9)));
@@ -179,7 +180,8 @@ PROGRAM main
 END_PROGRAM
 ";
     with_running(source, CompilerOptions::default(), |container, vm| {
-        vm.run_round(0, &mut ManualClock::default()).unwrap();
+        vm.run_round(Duration::ZERO, &mut ManualClock::default())
+            .unwrap();
         let before = storage(vm);
 
         for (name, value) in [
@@ -204,7 +206,8 @@ fn write_when_value_written_then_storage_same_as_program_assignment() {
         TWINS,
         CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3),
         |container, vm| {
-            vm.run_round(0, &mut ManualClock::default()).unwrap();
+            vm.run_round(Duration::ZERO, &mut ManualClock::default())
+                .unwrap();
 
             for (name, value) in twin_values() {
                 let assigned = format!("{name}_p");

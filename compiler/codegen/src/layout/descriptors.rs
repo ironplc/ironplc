@@ -18,9 +18,10 @@
 use std::collections::HashMap;
 
 use ironplc_container::{ArrayDescriptor, CharWidth, FieldType, VarIndex};
-use ironplc_ir::lowered::{Field, FieldIdx, StringShape, TypeId, TypeKind, TypeTable};
+use ironplc_ir::lowered::{FieldIdx, StringShape, TypeId, TypeKind, TypeTable};
 use ironplc_ir::SourceSpan;
 
+use super::members::field_slots;
 use super::region::{elements, held_strings, slots, string_shape};
 use super::shape::ArrayShape;
 use crate::compile::{OpWidth, Signedness, VarTypeInfo};
@@ -179,7 +180,7 @@ impl<'a> Descriptors<'a> {
             }
         }
         let mut element_strings = ElementStrings::default();
-        self.held_element_strings(fields, 0, &mut element_strings)?;
+        self.held_element_strings(ty, 0, &mut element_strings)?;
         let mut regions = Vec::new();
         self.regions(ty, &mut regions)?;
         Some(Slots {
@@ -428,20 +429,20 @@ impl<'a> Descriptors<'a> {
     }
 
     /// Adds the strided descriptors of the strings of the elements of each
-    /// array of structures that the structure fields `fields`, from the slot
-    /// `base`, hold, to any depth of structures, as [`Self::element_strings`]
-    /// does one array's, and records each in `out`.
+    /// array of structures that the fields of the structure of the type
+    /// `ty`, from the slot `base`, hold, to any depth of structures, as
+    /// [`Self::element_strings`] does one array's, and records each in `out`.
     fn held_element_strings(
         &mut self,
-        fields: &[Field],
+        ty: TypeId,
         base: u32,
         out: &mut ElementStrings,
     ) -> Option<()> {
         let types = self.types;
-        let mut slot = base;
-        for field in fields {
+        for (offset, field) in field_slots(types, ty)? {
+            let slot = base.checked_add(offset)?;
             match types.kind(field.ty)? {
-                TypeKind::Structure { fields } => self.held_element_strings(fields, slot, out)?,
+                TypeKind::Structure { .. } => self.held_element_strings(field.ty, slot, out)?,
                 TypeKind::Array { .. } => self.element_strings(field.ty, slot, out)?,
                 TypeKind::Bool
                 | TypeKind::Integer { .. }
@@ -455,7 +456,6 @@ impl<'a> Descriptors<'a> {
                 | TypeKind::Program { .. }
                 | TypeKind::Reference { .. } => {}
             }
-            slot = slot.checked_add(slots(types, field.ty)?)?;
         }
         Some(())
     }
@@ -471,18 +471,18 @@ impl<'a> Descriptors<'a> {
     fn element_strings(&mut self, ty: TypeId, base: u32, out: &mut ElementStrings) -> Option<()> {
         let types = self.types;
         let shape = ArrayShape::of(types, ty)?;
-        let TypeKind::Structure { fields } = types.kind(shape.element)? else {
+        if !matches!(types.kind(shape.element)?, TypeKind::Structure { .. }) {
             return Some(());
-        };
+        }
         let stride = slots(types, shape.element)?.checked_mul(8)?;
         let total = shape.elements()?;
-        let mut slot = base;
-        for field in fields {
+        for (offset, field) in field_slots(types, shape.element)? {
             if let TypeKind::String(string) = types.kind(field.ty)? {
-                out.fields
-                    .push((slot, self.element_string(*string, total, stride)?));
+                out.fields.push((
+                    base.checked_add(offset)?,
+                    self.element_string(*string, total, stride)?,
+                ));
             }
-            slot = slot.checked_add(slots(types, field.ty)?)?;
         }
         let mut held = Vec::new();
         held_strings(types, shape.element, base.checked_mul(8)?, &mut held)?;

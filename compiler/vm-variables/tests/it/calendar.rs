@@ -7,6 +7,7 @@ use ironplc_vm::test_support::ManualClock;
 use ironplc_vm::VmRunning;
 use ironplc_vm_variables::{AccessError, Value};
 use spec_test_macro::spec_test;
+use std::time::Duration;
 use time::macros::{date, datetime, time};
 
 use crate::common::{var_index, variable, with_running};
@@ -36,7 +37,8 @@ fn with_program(test: impl FnOnce(&Container, &mut VmRunning<'_>)) {
         PROGRAM,
         CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3),
         |container, vm| {
-            vm.run_round(0, &mut ManualClock::default()).unwrap();
+            vm.run_round(Duration::ZERO, &mut ManualClock::default())
+                .unwrap();
             test(container, vm);
         },
     );

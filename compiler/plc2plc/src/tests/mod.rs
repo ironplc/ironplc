@@ -6,6 +6,7 @@
 mod common;
 
 mod adr;
+mod array_bound_expressions;
 mod array_of_array_initializers;
 mod array_of_structure_initializers;
 mod array_subrange_element;
@@ -21,6 +22,7 @@ mod declarations;
 mod direct_address;
 mod dotted_enum_value;
 mod edge_inputs;
+mod enable_names;
 mod enum_value_expressions;
 mod enums;
 mod exit_return;

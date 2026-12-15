@@ -66,24 +66,19 @@ pub(crate) fn field_in<S>(
             format!("Cannot select field '{field}' -- it is not a field of a structure"),
         ))
     };
-    let Some(TypeKind::Structure { fields }) = types.kind(record) else {
+    if !matches!(types.kind(record), Some(TypeKind::Structure { .. })) {
         return Err(not_a_structure());
-    };
-    let mut slot = 0_u32;
-    for (position, candidate) in fields.iter().enumerate() {
-        if position == selected.idx.index() as usize {
-            return Ok((SlotIndex::new(slot), candidate.ty));
-        }
-        slot = crate::layout::slots(types, candidate.ty)
-            .and_then(|slots| slot.checked_add(slots))
-            .ok_or_else(|| {
-                Diagnostic::not_supported(Label::span(field.span(), "Structure too large"))
-            })?;
     }
-    Err(Diagnostic::not_implemented(Label::span(
-        field.span(),
-        format!("Unknown field '{field}'"),
-    )))
+    let fields = crate::layout::field_slots(types, record).ok_or_else(|| {
+        Diagnostic::not_supported(Label::span(field.span(), "Structure too large"))
+    })?;
+    let (slot, candidate) = fields.get(selected.idx.index() as usize).ok_or_else(|| {
+        Diagnostic::not_implemented(Label::span(
+            field.span(),
+            format!("Unknown field '{field}'"),
+        ))
+    })?;
+    Ok((SlotIndex::new(*slot), candidate.ty))
 }
 
 /// Maximum nesting depth for `walk_struct_chain`. Matches the depth guard

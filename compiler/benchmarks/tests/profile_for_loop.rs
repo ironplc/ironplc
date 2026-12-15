@@ -45,7 +45,7 @@ fn run_one_scan(source: &str) -> InstructionProfile {
     let container = compile_st(source);
     let mut bufs = VmBuffers::from_container(&container);
     let mut vm = load_and_start(&container, &mut bufs).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
     vm.stop().profile().clone()
 }
 

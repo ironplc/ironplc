@@ -114,7 +114,8 @@ struct FileArgs {
     #[arg(long)]
     allow_top_level_var_global: bool,
 
-    /// Allow constant references in type parameters (e.g., STRING[MY_CONST]).
+    /// Allow constant references in type parameters (e.g., STRING[MY_CONST])
+    /// and constant expressions as array bounds (e.g., ARRAY[0..N - 1]).
     /// This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_constant_type_params: bool,
@@ -425,9 +426,11 @@ struct FileArgs {
     #[arg(long)]
     allow_continue: bool,
 
-    /// Allow the keywords ON, STEP, R_EDGE and F_EDGE as names of variables
-    /// and enumeration members (e.g. `(Off, On)`). IEC 61131-3 reserves its
-    /// keywords, so this is a dialect extension.
+    /// Allow the keywords ON, STEP, R_EDGE, F_EDGE, EN and ENO as names of
+    /// variables and enumeration members (e.g. `(Off, On)`). IEC 61131-3
+    /// reserves its keywords, so this is a dialect extension. Without it, EN
+    /// and ENO are names only as the enable input and output of a function
+    /// or function block.
     #[arg(long)]
     allow_keywords_as_names: bool,
 

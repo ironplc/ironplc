@@ -265,7 +265,10 @@ fn launched_session<R: BufRead, W: Write>(
     // The session opens in `Configuring`: the client sets breakpoints and then
     // sends `configurationDone` to begin the run.
     let mut phase = Phase::Configuring;
-    let mut uptime_us: u64 = 0;
+    // The step the clock takes per completed scan, in the whole microseconds
+    // the VM counts.
+    let scan_step = Duration::from_micros(interval_us(scan_advance));
+    let mut uptime = Duration::ZERO;
     if freewheeling {
         // Report the rate actually used, not the one requested: an out-of-range
         // or vanishingly small request lands on the fallback above.
@@ -319,7 +322,7 @@ fn launched_session<R: BufRead, W: Write>(
                         StepMode::None => {}
                     }
                 }
-                running.run_round_debug(uptime_us, &mut hook)
+                running.run_round_debug(uptime, &mut hook)
             };
             // Program time moves one cycle per *completed* scan. A round that
             // paused mid-scan ran no cycle, so advancing there would make a
@@ -331,7 +334,7 @@ fn launched_session<R: BufRead, W: Write>(
                 outcome,
                 Ok(RoundOutcome::Completed | RoundOutcome::PausedAfterScan)
             ) {
-                uptime_us = uptime_us.saturating_add(interval_us(scan_advance));
+                uptime = uptime.saturating_add(scan_step);
             }
 
             match outcome {

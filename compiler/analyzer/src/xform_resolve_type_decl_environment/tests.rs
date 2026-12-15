@@ -664,16 +664,16 @@ fn apply_when_type_does_not_resolve_then_later_declarations_registered(#[case] b
     assert!(env.get(&TypeName::from("FB_After")).is_some());
 }
 
-#[test]
-fn apply_when_structure_array_bound_unresolved_then_p2024_labels_bound() {
-    let program = "TYPE Bad : STRUCT a : ARRAY[0..NOPE] OF INT; END_STRUCT; END_TYPE";
+#[rstest]
+#[case::constant("NOPE")]
+#[case::expression("NOPE - 1")]
+fn apply_when_structure_array_bound_unresolved_then_p2024_labels_bound(#[case] bound: &str) {
+    let program = format!("TYPE Bad : STRUCT a : ARRAY[0..{bound}] OF INT; END_STRUCT; END_TYPE");
 
-    let (result, _env) = parse_and_apply_with_elementary_types(program);
+    let (result, _env) = parse_and_apply_with_elementary_types(&program);
     let (_, diagnostics) = result.unwrap();
 
     assert_eq!(diagnostics[0].code, Problem::ArrayDimensionInvalid.code());
-    assert_eq!(
-        diagnostics[0].primary.location.start,
-        program.find("NOPE").unwrap()
-    );
+    let location = &diagnostics[0].primary.location;
+    assert_eq!(&program[location.start..location.end], bound);
 }

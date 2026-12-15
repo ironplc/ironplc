@@ -174,8 +174,31 @@ Constant Bounds (Language Extension)
 
 Many PLC vendors allow global constants in place of literal values for
 array bounds. IronPLC supports this with the ``--allow-constant-type-params``
-flag. The constant must be declared in a
-``VAR_GLOBAL CONSTANT`` block.
+flag. The constant must be an integer constant with a literal value,
+declared in a ``VAR_GLOBAL CONSTANT`` block or in a ``VAR CONSTANT`` block
+of the POU that declares the array.
+
+With the same flag, a bound may also be a constant expression, such as
+``ARRAY[0..ARRAY_SIZE - 1] OF INT``. The expression may use integer
+literals, integer constants, the operators ``+``, ``-`` and ``*``, unary
+minus and parentheses. Any other expression, including one that uses ``/``,
+``MOD`` or ``**``, is error
+:doc:`P4117 </reference/compiler/problems/P4117>`.
+
+.. playground::
+   :allows: constant-type-params
+
+   PROGRAM main
+     VAR CONSTANT
+       SIZE : INT := 4;
+     END_VAR
+     VAR
+       data : ARRAY[0..SIZE - 1] OF INT;
+       last : INT;
+     END_VAR
+     data[SIZE - 1] := 42;
+     last := data[3];
+   END_PROGRAM
 
 .. playground::
 

@@ -21,6 +21,7 @@
 
 use ironplc_parser::options::CompilerOptions;
 use ironplc_vm::test_support::load_and_start;
+use std::time::Duration;
 
 use crate::common::{parse_and_compile, parse_and_run_rounds, vm_var_index, VmBuffers};
 
@@ -48,7 +49,7 @@ fn vm_api_when_lint_input_written_raw_then_program_sees_full_64_bits() {
             let scaled = vm_var_index(container, "scaled");
             vm.write_variable_raw(fieldbus_in, LINT_INPUT as u64)
                 .unwrap();
-            vm.run_round(0).unwrap();
+            vm.run_round(Duration::ZERO).unwrap();
 
             assert_eq!(vm.read_variable_i64(fieldbus_in).unwrap(), LINT_INPUT);
             assert_eq!(vm.read_variable_i64(scaled).unwrap(), LINT_INPUT * 2);
@@ -68,7 +69,7 @@ fn vm_api_when_lint_input_written_as_i32_then_program_sees_truncated_value() {
             let fieldbus_in = vm_var_index(container, "fieldbus_in");
             let scaled = vm_var_index(container, "scaled");
             vm.write_variable(fieldbus_in, LINT_INPUT as i32).unwrap();
-            vm.run_round(0).unwrap();
+            vm.run_round(Duration::ZERO).unwrap();
 
             let truncated = LINT_INPUT as i32 as i64;
             assert_ne!(truncated, LINT_INPUT);
@@ -94,7 +95,7 @@ END_PROGRAM
     parse_and_run_rounds(source, &CompilerOptions::default(), |container, vm| {
         vm.write_variable_raw(vm_var_index(container, "sensor"), sensor.to_bits())
             .unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
 
         let doubled = vm.read_variable_raw(vm_var_index(container, "doubled"));
         assert_eq!(f64::from_bits(doubled.unwrap()), sensor * 2.0);
@@ -118,7 +119,7 @@ END_PROGRAM
         let status_index = vm_var_index(container, "status");
         let high_bits = vm_var_index(container, "high_bits");
         vm.write_variable_raw(status_index, status).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
 
         assert_eq!(vm.read_variable_raw(status_index).unwrap(), status);
         assert_eq!(
@@ -151,7 +152,7 @@ END_PROGRAM
     let snapshot = {
         let mut vm = load_and_start(&container, &mut bufs).unwrap();
         for round in 0..5 {
-            vm.run_round(round).unwrap();
+            vm.run_round(Duration::from_micros(round)).unwrap();
         }
         assert_eq!(vm.read_variable_i64(total).unwrap(), 5_000_000_000);
         vm.read_variable_raw(total).unwrap()
@@ -165,7 +166,7 @@ END_PROGRAM
 
     vm.write_variable_raw(total, snapshot).unwrap();
     for round in 0..2 {
-        vm.run_round(round).unwrap();
+        vm.run_round(Duration::from_micros(round)).unwrap();
     }
 
     assert_eq!(vm.read_variable_i64(total).unwrap(), 7_000_000_000);

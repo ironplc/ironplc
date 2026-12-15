@@ -7,6 +7,7 @@ use ironplc_vm::test_support::ManualClock;
 use ironplc_vm::VmRunning;
 use ironplc_vm_variables::{AccessError, Value};
 use spec_test_macro::spec_test;
+use std::time::Duration;
 
 use crate::common::{var_index, variable, with_running};
 
@@ -62,7 +63,8 @@ fn enumeration_when_member_name_written_in_any_case_then_program_sees_member() {
         variable(container, "level")
             .write(vm, &name("High"))
             .unwrap();
-        vm.run_round(0, &mut ManualClock::default()).unwrap();
+        vm.run_round(Duration::ZERO, &mut ManualClock::default())
+            .unwrap();
 
         assert_eq!(variable(container, "colour").read(vm), Ok(name("BLUE")));
         assert_eq!(variable(container, "level").read(vm), Ok(name("HIGH")));

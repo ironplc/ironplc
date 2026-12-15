@@ -14,6 +14,7 @@ use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{Encoding, PouId, StringShape, TypeId, TypeKind, TypeTable};
 
+use super::members::field_slots;
 use super::pous::copy_slots;
 use super::shape::ArrayShape;
 use crate::compile::{string_region_size, FbFieldIndex, StringVarInfo};
@@ -250,11 +251,14 @@ pub(crate) fn held_strings(
 ) -> Option<()> {
     match types.kind(ty)? {
         TypeKind::String(shape) => out.push((base, *shape)),
-        TypeKind::Structure { fields } => {
-            let mut at = base;
-            for field in fields {
-                held_strings(types, field.ty, at, out)?;
-                at = at.checked_add(slots(types, field.ty)?.checked_mul(8)?)?;
+        TypeKind::Structure { .. } => {
+            for (slot, field) in field_slots(types, ty)? {
+                held_strings(
+                    types,
+                    field.ty,
+                    base.checked_add(slot.checked_mul(8)?)?,
+                    out,
+                )?;
             }
         }
         TypeKind::Array { .. } => {

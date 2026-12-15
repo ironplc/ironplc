@@ -14,6 +14,7 @@ use ironplc_container::{
 use ironplc_vm::error::Trap;
 use ironplc_vm::{Clock, Vm};
 use rstest::rstest;
+use std::time::Duration;
 
 /// Builds a container for a program that increments var[0] by 1 each scan.
 ///
@@ -52,7 +53,7 @@ fn scenario_when_counter_increments_each_scan_then_accumulates() {
     let mut vm = load_and_start(&c, &mut b).unwrap();
 
     for _ in 0..10 {
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10);
@@ -65,7 +66,7 @@ fn scenario_when_stop_then_scan_count_reflects_completed_rounds() {
     let mut vm = load_and_start(&c, &mut b).unwrap();
 
     for _ in 0..5 {
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     let stopped = vm.stop();
@@ -126,7 +127,7 @@ fn scenario_when_fault_during_scan_then_prior_writes_visible() {
 
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
-    let result = vm.run_round(0);
+    let result = vm.run_round(Duration::ZERO);
 
     // The counter ran successfully before the fault program trapped
     assert!(result.is_err());
@@ -161,7 +162,7 @@ fn scenario_when_variables_read_after_fault_then_accessible() {
 
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
-    let result = vm.run_round(0);
+    let result = vm.run_round(Duration::ZERO);
 
     assert!(result.is_err());
     let ctx = result.unwrap_err();
@@ -224,7 +225,7 @@ fn scenario_when_two_freewheeling_tasks_then_both_execute() {
 
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 10); // set by task 0
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 20); // set by task 1
@@ -283,7 +284,7 @@ fn scenario_when_tasks_share_global_then_communication_works() {
 
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 99); // global, written by task 0
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 99); // task 1 read the global
@@ -319,7 +320,7 @@ fn scenario_when_clock_measures_task_against_watchdog_then_traps_only_past_limit
     let mut vm = load_and_start(&c, &mut b).unwrap();
     vm.clock = ManualClock::stepping(step_us);
 
-    let result = vm.run_round(0);
+    let result = vm.run_round(Duration::ZERO);
 
     assert_eq!(result.err().map(|ctx| ctx.trap), expected);
 }
@@ -332,7 +333,7 @@ fn scenario_when_clock_measures_task_then_records_execution_time() {
     {
         let mut vm = load_and_start(&c, &mut b).unwrap();
         vm.clock = ManualClock::stepping(250);
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     assert_eq!(b.tasks[0].last_execute_us, 250);
@@ -345,10 +346,10 @@ struct BackwardsClock {
 }
 
 impl Clock for BackwardsClock {
-    fn now_us(&mut self) -> u64 {
+    fn now(&mut self) -> Duration {
         let now = self.now_us;
         self.now_us = self.now_us.saturating_sub(1_000);
-        now
+        Duration::from_micros(now)
     }
 }
 
@@ -360,7 +361,7 @@ fn scenario_when_clock_goes_backwards_then_measures_zero_without_watchdog_timeou
     let mut b = VmBuffers::from_container(&c);
     let result = {
         let mut vm = Vm::new().load(&c, &mut b).unwrap().start().unwrap();
-        vm.run_round(0, &mut BackwardsClock { now_us: 1_000_000 })
+        vm.run_round(Duration::ZERO, &mut BackwardsClock { now_us: 1_000_000 })
     };
 
     assert!(result.is_ok());
@@ -391,7 +392,7 @@ fn scenario_when_watchdog_disabled_then_no_trap() {
     let mut vm = load_and_start(&c, &mut b).unwrap();
     // However long the task measures, a disabled watchdog never trips.
     vm.clock = ManualClock::stepping(1_000_000);
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 42);
 }
@@ -420,7 +421,7 @@ fn scenario_when_scope_violation_then_trap() {
 
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
-    let result = vm.run_round(0);
+    let result = vm.run_round(Duration::ZERO);
 
     assert!(result.is_err());
     assert_eq!(
@@ -466,13 +467,13 @@ fn scenario_when_cyclic_due_time_exceeds_u64_then_saturates_without_panic() {
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
 
-    vm.run_round(1 << 63).unwrap();
+    vm.run_round(Duration::from_micros(1 << 63)).unwrap();
     assert_eq!(vm.scan_count(), 1);
 
-    vm.run_round(u64::MAX - 1).unwrap();
+    vm.run_round(Duration::from_micros(u64::MAX - 1)).unwrap();
     assert_eq!(vm.scan_count(), 1);
 
-    vm.run_round(u64::MAX).unwrap();
+    vm.run_round(Duration::from_micros(u64::MAX)).unwrap();
     assert_eq!(vm.scan_count(), 2);
 }
 
@@ -492,7 +493,7 @@ fn scenario_when_instance_range_ends_at_last_index_then_traps_without_overflow()
 
     let mut b = VmBuffers::from_container(&c);
     let mut vm = load_and_start(&c, &mut b).unwrap();
-    let result = vm.run_round(0);
+    let result = vm.run_round(Duration::ZERO);
 
     assert_eq!(
         result.err().map(|ctx| ctx.trap),
