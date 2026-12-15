@@ -20,7 +20,9 @@
    Allow constant references in type parameters such as array bounds and
    string lengths (e.g., ``ARRAY[1..MY_CONST] OF INT`` or
    ``STRING[MY_CONST]``), and constant expressions as array bounds (e.g.,
-   ``ARRAY[0..MY_CONST - 1] OF INT``). See :doc:`/reference/language/data-types/derived/array-types`.
+   ``ARRAY[0..MY_CONST - 1] OF INT``). An array or subrange bound may also
+   name a constant of a TwinCAT global variable list (e.g.,
+   ``ARRAY[1..GVL.MY_CONST] OF INT``). See :doc:`/reference/language/data-types/derived/array-types`.
    This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-empty-var-blocks``

@@ -228,6 +228,11 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+#[case::subrange_list_bound(
+    "TYPE R : INT(GVL·.·A·..·GVL·.·B); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::string_length("TYPE S : STRING·[·10·]; END_TYPE", verbatim, CompilerOptions::default)]
 #[case::array_element_string_length(
     "TYPE A : ARRAY[0..3] OF STRING·[·10·]; END_TYPE",

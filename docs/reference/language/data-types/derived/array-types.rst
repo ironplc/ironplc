@@ -176,7 +176,9 @@ Many PLC vendors allow global constants in place of literal values for
 array bounds. IronPLC supports this with the ``--allow-constant-type-params``
 flag. The constant must be an integer constant with a literal value,
 declared in a ``VAR_GLOBAL CONSTANT`` block or in a ``VAR CONSTANT`` block
-of the POU that declares the array.
+of the POU that declares the array. A constant of a TwinCAT global variable
+list is reached through the list's name, such as
+``ARRAY[1..GVL.cMax] OF INT``.
 
 With the same flag, a bound may also be a constant expression, such as
 ``ARRAY[0..ARRAY_SIZE - 1] OF INT``. The expression may use integer

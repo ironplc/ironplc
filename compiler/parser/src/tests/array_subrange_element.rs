@@ -12,13 +12,14 @@ fn inline_array(init: &InitialValueAssignmentKind) -> &ArraySubranges {
 }
 
 /// The base type and the bounds of a subrange element type, each bound as
-/// the source spells it: a literal's value, or a constant's name.
+/// the source spells it: a literal's value, a constant's name, or a
+/// constant reached through a global variable list (`GVL.N`).
 fn subrange_element(subranges: &ArraySubranges) -> (ElementaryTypeName, String, String) {
     let spec = cast!(&subranges.type_name, ArrayElementType::Subrange);
     let bound = |bound: &SignedIntegerRef| match bound {
         SignedIntegerRef::Literal(value) => value.to_string(),
         SignedIntegerRef::Constant(name) => name.to_string(),
-        SignedIntegerRef::Expression(_) => panic!("an element type's bound is never an expression"),
+        SignedIntegerRef::Expression(expr) => expr.to_string(),
     };
     (
         spec.type_name.clone(),

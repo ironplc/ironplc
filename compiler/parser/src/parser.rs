@@ -873,7 +873,7 @@ parser! {
     rule subrange_specification__with_range() -> SubrangeSpecificationKind
       = spec:subrange_specification__inline() { SpecificationKind::Inline(spec) }
     rule subrange_specification__inline() -> SubrangeSpecification
-      = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
+      = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:type_subrange() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
     rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(id) }
     rule signed_integer_ref() -> SignedIntegerRef = si:signed_integer() { SignedIntegerRef::Literal(si) } / id:identifier() { SignedIntegerRef::Constant(id) }
     // A bound may also be a radix integer (`16#0F`), an extension that
@@ -881,6 +881,22 @@ parser! {
     // negative.
     rule subrange_bound() -> SignedIntegerRef = signed_integer_ref() / value:radix_integer() { SignedIntegerRef::Literal(SignedInteger { value, is_neg: false }) }
     rule subrange() -> Subrange = start:subrange_bound() _ tok(TokenType::Range) _ end:subrange_bound() { Subrange{start, end} }
+    // A subrange type's bound may also be a constant reached through a named
+    // global variable list (`UINT(0..GVL.N)`), an extension that
+    // xform_resolve_constant_expressions resolves and gates under
+    // allow_constant_type_params. Only the qualified name is accepted here,
+    // not an expression: TwinCAT rejects `UINT(0..GVL.N - 1)`. CASE labels
+    // keep subrange().
+    rule type_subrange() -> Subrange = start:type_subrange_bound() _ tok(TokenType::Range) _ end:type_subrange_bound() { Subrange{start, end} }
+    rule type_subrange_bound() -> SignedIntegerRef
+      = e:list_qualified_constant() { SignedIntegerRef::Expression(Box::new(e)) }
+      / subrange_bound()
+    rule list_qualified_constant() -> Expr = list:identifier() _ tok(TokenType::Period) _ name:identifier() {
+      Expr::new(ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Structured(StructuredVariable {
+        record: Box::new(SymbolicVariableKind::Named(NamedVariable { name: list })),
+        field: name,
+      }))))
+    }
     // An array bound may also be a constant expression (`N - 1`, `(N - 1)`),
     // an extension that xform_resolve_constant_expressions evaluates and gates
     // under allow_constant_type_params. A bound that is a whole literal or

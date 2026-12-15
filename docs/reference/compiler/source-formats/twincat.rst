@@ -56,6 +56,19 @@ name, alone or in a constant expression:
        nNext : INT := GVL.cLimit + 1;
    END_VAR
 
+A constant of a list can also size a type: an array bound, alone or in a
+constant expression, and a subrange bound. This needs
+``--allow-constant-type-params``, which ``--dialect twincat`` turns on:
+
+.. code-block:: text
+
+   PROGRAM MAIN
+   VAR
+       aValues : ARRAY[1..GVL.cLimit] OF INT;
+       aBuffer : ARRAY[0..GVL.cLimit - 1] OF BYTE;
+       nIndex : UINT(0..GVL.cLimit);
+   END_VAR
+
 The declaration of a GVL holds only ``VAR_GLOBAL`` blocks. A GVL with no
 ``Name`` attribute, or whose declaration holds anything else, reports
 :doc:`P0009 </reference/compiler/problems/P0009>`.
@@ -67,8 +80,8 @@ Not yet supported:
   which TwinCAT accepts for a list without
   ``{attribute 'qualified_only'}``.
 - A variable of a list that is not a constant, used as an initializer.
-- A constant of a list used in a type, such as
-  ``ARRAY[0..GVL.cLimit] OF INT``.
+- A constant of a list used as a string length, such as
+  ``STRING[GVL.cLimit]``.
 
 -----------------
 Project Discovery

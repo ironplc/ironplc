@@ -6,6 +6,12 @@ P4030
 
 This error occurs when a constant name is used in a type parameter (such as a ``STRING`` length or array bound) but no matching ``VAR_GLOBAL CONSTANT`` declaration can be found.
 
+A bound that names a constant through a TwinCAT global variable list, such
+as ``ARRAY[1..GVL.cMax] OF INT``, reports this error when no list has that
+name, when the list declares no integer constant with that name (a variable
+that is not ``CONSTANT``, or a constant that is not an integer), or when the
+POU declares a variable with the list's name, which hides the list there.
+
 Example
 -------
 

@@ -113,6 +113,11 @@ use global constants for the subrange bounds:
        Percent : INT (MIN_PERCENT .. MAX_PERCENT);
    END_TYPE
 
+A bound may also be a constant of a TwinCAT global variable list, reached
+through the list's name, such as ``UINT(0..GVL.cMax)``. A subrange bound is
+a literal or a constant's name, not an expression: ``UINT(0..GVL.cMax - 1)``
+is a syntax error.
+
 Radix Bounds (Language Extension)
 ---------------------------------
 

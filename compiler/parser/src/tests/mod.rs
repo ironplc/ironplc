@@ -38,6 +38,7 @@ mod inline_subrange;
 mod interfaces;
 mod keyword_identifiers;
 mod late_resolved_initializers;
+mod list_qualified_bounds;
 mod literals;
 mod located_globals;
 mod member_qualifiers;

@@ -36,6 +36,7 @@ mod global_variable_list;
 mod inline_subrange;
 mod interfaces;
 mod keyword_names;
+mod list_qualified_bounds;
 mod method_call_expression;
 mod methods;
 mod mixed_vars;

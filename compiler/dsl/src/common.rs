@@ -390,9 +390,11 @@ impl IntegerRef {
 pub enum SignedIntegerRef {
     Literal(SignedInteger),
     Constant(Id),
-    /// A constant expression such as `N - 1`, accepted only as an array
-    /// bound. An extension under the same flag as `Constant`, evaluated to a
-    /// `Literal` before the type environment is built.
+    /// A constant expression such as `N - 1`, accepted as an array bound,
+    /// or a constant reached through a named global variable list
+    /// (`GVL.N`), accepted as an array or a subrange bound. An extension
+    /// under the same flag as `Constant`, evaluated to a `Literal` before
+    /// the type environment is built.
     Expression(Box<Expr>),
 }
 

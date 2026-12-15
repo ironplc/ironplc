@@ -14,7 +14,7 @@ use ironplc_sources::{parse_source, FileType};
 use crate::common::Snapshot;
 
 /// A `.TcGVL` object, the list `name` declared by `declaration`.
-fn gvl(name: &str, declaration: &str) -> (String, String) {
+pub(crate) fn gvl(name: &str, declaration: &str) -> (String, String) {
     let content = format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
@@ -42,7 +42,7 @@ fn dut(name: &str, declaration: &str) -> (String, String) {
 }
 
 /// A `.TcPOU` object, the program `MAIN` with `variables` and `body`.
-fn main_program(variables: &str, body: &str) -> (String, String) {
+pub(crate) fn main_program(variables: &str, body: &str) -> (String, String) {
     let content = format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
@@ -63,7 +63,7 @@ END_VAR
 
 /// Reads each object as a TwinCAT file, analyzes them together, compiles,
 /// and runs one scan.
-fn run(objects: &[(String, String)]) -> Snapshot {
+pub(crate) fn run(objects: &[(String, String)]) -> Snapshot {
     let options = CompilerOptions::from_dialect(Dialect::TwinCat);
     let libraries: Vec<Library> = objects
         .iter()
