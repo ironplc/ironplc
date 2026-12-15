@@ -331,9 +331,31 @@ libraries last, so a name in scope keeps its meaning.
 
 The rules for type names apply unchanged: the prefix takes no part in finding
 the function, and the problems a prefix on a call reports are its own
-(`P2048`, `P2049`, `P4111`), not those of a prefix on a type name. A call used
-as a statement (`TcUnit.RUN();`) and a prefix on anything other than a type
-name or a function call are not covered.
+(`P2048`, `P2049`, `P4111`), not those of a prefix on a type name. A prefix on
+anything other than a type name or a function call is not covered.
+
+A function called as a statement may carry the prefix too (`TcUnit.RUN();`),
+as every TcUnit test program does. It is written as a method call statement
+is, `instance.Method(args);`, so the parser reads it as one, and the analyzer
+decides which it is by the rule for an expression.
+
+- **REQ-CL-analyzer-014** `Lib.F(args);` as a statement is a call of the
+  function `F` that discards its result (REQ-CB-analyzer-071) under the
+  conditions of `REQ-CL-analyzer-010`, and otherwise a method call statement.
+  Its prefix is checked, and makes the function reachable, as in an expression
+  (`REQ-CL-analyzer-011` to `REQ-CL-analyzer-013`).
+- **REQ-CL-analyzer-015** Such a statement is both a function call statement
+  and a prefix on a call: without `--allow-function-call-statement` it is
+  reported as the one (`P4113`), and without `--allow-qualified-names` as the
+  other (`P4111`), both when neither flag is set.
+
+Decided by Garret Fick:
+
+- A program that writes `Lib.F(args);`, where `Lib` is not in scope and `F` is
+  a function, reports the prefix and the statement (`P2048`, `P2049`, `P4111`,
+  `P4113`) instead of `P4012`, as the expression form does.
+- With neither flag set, both `P4111` and `P4113` are reported, so that each
+  problem names the flag the program needs.
 
 Decided by Garret Fick:
 
@@ -511,10 +533,11 @@ distribution mechanism, out of scope here.
   a POU to a **VM intrinsic** or **declare-only**, plus the fail-if-unimplemented
   rule (a call to a declare-only POU is a compile error). Omitted from the first
   increment, which ships only fully-defined ST.
-- **Accept source-written namespace qualifiers beyond type names.** A prefix on a
-  type name is accepted (*A prefix on a type name*). Still deferred: a prefix on
-  a function call or a global (`Tc2_Math.FRAC(x)`, `Tc2_System.PI`), where
-  `a.b` already reads as a method call or a structured variable; the
+- **Accept source-written namespace qualifiers beyond type names and function
+  calls.** A prefix on a type name and on a function call is accepted (*A
+  prefix on a type name*, *A prefix on a function call*). Still deferred: a
+  prefix on a global (`Tc2_System.PI`), where `a.b` already reads as a
+  structured variable; the
   `Tc2_Standard` name for the POUs IronPLC provides itself; and a project's
   `<Namespace>` when it differs from the library's name.
 - **In-source pragmas** to express flag/library intent, if ever needed.
@@ -552,9 +575,9 @@ Prior open questions are now decided:
 - **Dialects never auto-activate libraries** — dialect and vendor are independent
   axes (**REQ-CL-analyzer-006**).
 - **Qualified access** — names inject **flat**. A prefix the source writes on a
-  type name is accepted when it names the library that declares the type
-  (*A prefix on a type name*); prefixes elsewhere are deferred (see *Future
-  Goals*).
+  type name or a function call is accepted when it names the library that
+  declares the type or function (*A prefix on a type name*, *A prefix on a
+  function call*); prefixes elsewhere are deferred (see *Future Goals*).
 - **Version matching** and the **`.plcproj` shape** — *Reference matching* and the
   *Appendix*.
 

@@ -500,8 +500,8 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
 - **Library prefixes.**
   - `EXTENDS TcUnit.FB_TestSuite`: a prefix on a type name, already designed
     (REQ-CL-analyzer-008).
-  - `TcUnit.RUN()`: a prefix on a call, still deferred under *Future Goals* in
-    [Compatibility Libraries](compatibility-libraries.md).
+  - `TcUnit.RUN();`: a prefix on a function called as a statement, designed
+    (REQ-CL-analyzer-014).
   - `SysFile.SysTypes.RTS_IEC_RESULT`: a prefix through a library's own
     references. Issue
     [ironplc/ironplc#2590](https://github.com/ironplc/ironplc/issues/2590)

@@ -1,6 +1,7 @@
 //! Rendering of function calls written with a library prefix.
 //!
-//! The parser reads `Lib.F(x)` as a method call; the analyzer decides when
+//! The parser reads `Lib.F(x)` as a method call, and the statement
+//! `Lib.F(x);` as a method call statement; the analyzer decides when
 //! it is a call of the function `F` and records the prefix on the
 //! [`Function`]. Both are rendered as the source wrote them. A prefix takes
 //! no part in AST equality (a library's names are flat), so the tests check
@@ -120,5 +121,35 @@ fn write_to_string_with_types_when_analyzed_call_has_library_prefix_then_prefix_
     let (library, annotated) = analyze_and_render_with_types(&source, &twincat());
 
     assert!(annotated.contains("Lib.F2 ("), "{annotated}");
+    assert_annotated_reparses_as_plain(&library, &annotated, &twincat());
+}
+
+#[test]
+fn write_to_string_when_parsed_call_statement_has_library_prefix_then_round_trips_with_prefix() {
+    let source = calls_program(
+        "Tc2_Math.LTRUNC(2.5);
+Lib.F2(a := Tc2_Math.LTRUNC(2.5), b := 1.0);",
+    );
+    let rendered = assert_round_trips(&source, &twincat());
+
+    // Before analysis the statement is a method call statement.
+    assert_eq!(rendered.matches("Tc2_Math.").count(), 2, "{rendered}");
+    assert_eq!(rendered.matches("Lib.").count(), 1, "{rendered}");
+}
+
+#[test]
+fn write_to_string_when_analyzed_call_statement_has_library_prefix_then_renders_prefixed_statement()
+{
+    let source = calls_program("Lib.F2(a := 1.0, b := Lib.F2(1.0, 2.0));");
+    let (library, annotated) = analyze_and_render_with_types(&source, &twincat());
+
+    let rendered = write_to_string(&library).unwrap();
+
+    // After analysis the statement calls the function, which the renderer
+    // writes with the prefix the source wrote, as text the parser accepts.
+    assert!(
+        rendered.contains("Lib.F2 ( a := 1.0 , b := Lib.F2 ( a := 1.0 , b := 2.0 ) ) ;"),
+        "{rendered}"
+    );
     assert_annotated_reparses_as_plain(&library, &annotated, &twincat());
 }

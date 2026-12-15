@@ -13,6 +13,11 @@ toolchains also let a statement call a function for what it does, such as
 writing its outputs or changing global variables, and discard the value it
 returns.
 
+A statement that calls a function with a library prefix, such as
+``TcUnit.RUN();``, is a function call statement too. It also needs the
+``--allow-qualified-names`` compiler flag
+(:doc:`P4111 </reference/compiler/problems/P4111>`).
+
 Example
 -------
 

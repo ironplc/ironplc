@@ -53,6 +53,15 @@
 //! (`StmtKind::FunctionCall`), which `rule_function_call_statement_allowed`
 //! reports without `--allow-function-call-statement`. Otherwise it stays an
 //! `FbCall`, which the function block invocation rule reports.
+//!
+//! A call statement written with a library prefix, `Lib.F(args);`, is
+//! written as a method call statement is, so the parser reads it as a
+//! `StmtKind::MethodCall`. It is decided as `Lib.F(args)` in an expression
+//! is: when nothing in scope declares the name `Lib` and `F` is a function,
+//! the statement calls the function and discards its result
+//! (`StmtKind::FunctionCall`), recording the prefix. Both rules above then
+//! report it: the prefix without `--allow-qualified-names`, the statement
+//! without `--allow-function-call-statement`.
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
@@ -305,6 +314,16 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
                 })
                 .recurse_fold(self)
             }
+            // The arguments may hold calls of their own, so they are
+            // resolved first.
+            StmtKind::MethodCall(call) => {
+                let call = self.fold_method_call(call)?;
+                let position = call.position.clone();
+                Ok(match self.library_function_call(call) {
+                    Ok(call) => StmtKind::FunctionCall(FunctionCallStatement { call, position }),
+                    Err(call) => StmtKind::MethodCall(call),
+                })
+            }
             other => other.recurse_fold(self),
         }
     }
@@ -331,6 +350,9 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
 
 #[cfg(test)]
 mod call_statement_tests;
+
+#[cfg(test)]
+mod qualified_call_statement_tests;
 
 #[cfg(test)]
 mod tests {
