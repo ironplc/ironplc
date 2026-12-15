@@ -283,11 +283,8 @@ END_PROGRAM
     &[("n", 4)],
 );
 
-// The field's length is its initial value's. This backend does not store a
-// function block's string fields yet
-// (github.com/ironplc/ironplc/issues/1753), so a read that reaches the
-// field itself, such as `copy := s`, still traps V9015; the folded LEN does
-// not read it.
+// The field's length is its initial value's, which lowering folds into a
+// constant; `end_to_end_block_string_field.rs` reads the field itself.
 e2e_i32!(
     end_to_end_when_len_of_constant_string_in_function_block_then_returns_length,
     "

@@ -486,9 +486,13 @@ fn variable_type_info(ctx: &CompileContext, name: Option<&Named>) -> Option<VarT
     name.and_then(|name| ctx.var_type_info(name))
 }
 
-/// Returns `true` if `name` is a STRING variable.
+/// Returns `true` if `name` is a STRING variable, or a string field of the
+/// function block whose body is compiled, whose slot holds the offset of
+/// the string.
 fn is_string_variable(ctx: &CompileContext, name: Option<&Named>) -> bool {
-    name.is_some_and(|name| ctx.string_var(name).is_some())
+    name.is_some_and(|name| {
+        ctx.string_var(name).is_some() || ctx.string_fields.get(&name.stored).is_some()
+    })
 }
 
 /// A STRING lives in the data region rather than in one slot, so it is not a

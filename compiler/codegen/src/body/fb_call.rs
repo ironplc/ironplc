@@ -11,11 +11,12 @@
 //!
 //! An input is a value, a string or a structure or array, stored by an
 //! `Assign`, an `AssignStr` or a `Copy`. `FB_STORE_PARAM` stores in the
-//! field's slot the value, the index of the temporary buffer that holds the
-//! string, or the region offset of a structure or array that has no run of
-//! its own (`place::instance_slot`). A structure or array input whose field
-//! has a run of its own is copied into that run (`aggregate.rs`), and an
-//! instance input into the instance its field holds (`instance_copy.rs`).
+//! field's slot the value, or the region offset of a structure or array that
+//! has no run of its own (`place::instance_slot`). A string input is stored
+//! into the run its field holds (`string.rs`, REQ-LOW-codegen-229), a
+//! structure or array input whose field has a run of its own is copied into
+//! that run (`aggregate.rs`), and an instance input into the instance its
+//! field holds (`instance_copy.rs`).
 
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
@@ -29,7 +30,7 @@ use super::expr::emit_expr;
 use super::instance_copy::{emit_instance_copy, instance_copy};
 use super::place::variable_name;
 use super::same_span;
-use super::string::emit_str_expr;
+use super::string::emit_assign_str;
 use crate::access::Named;
 use crate::compile::CompileContext;
 use crate::compile_fb_call::FbCallSite;
@@ -50,8 +51,11 @@ pub(super) struct CallSite<'s> {
 enum Input<'s> {
     /// A value, by an `Assign`.
     Value(&'s Expr),
-    /// A string, by an `AssignStr`.
-    Str(&'s StrExpr),
+    /// A string, by an `AssignStr` to the field, `place`.
+    Str {
+        place: &'s LoweredPlace,
+        value: &'s StrExpr,
+    },
     /// The structure, array or instance at a place, `src`, by a `Copy` to
     /// the field, `dst`.
     Copy {
@@ -136,7 +140,12 @@ pub(super) fn emit_call_site(
                 };
                 emit_expr(emitter, ctx, lowering, value)?;
             }
-            Input::Str(value) => emit_str_expr(emitter, ctx, lowering, value)?,
+            // A string into the run the field holds, which the store reaches
+            // through the instance itself.
+            Input::Str { place, value } => {
+                emit_assign_str(emitter, ctx, lowering, place, value, span)?;
+                continue;
+            }
             Input::Copy { dst, src } => {
                 // An instance is copied into the instance the field holds.
                 if let Some(copy) = instance_copy(lowering, ctx, dst, src) {
@@ -192,7 +201,7 @@ pub(super) fn no_instance(span: &SourceSpan) -> Diagnostic {
 fn input<'s>(instance: &LoweredPlace, stmt: &'s Stmt) -> Option<(FieldIdx, Input<'s>)> {
     let (place, input) = match stmt.kind() {
         StmtKind::Assign { place, value } => (place, Input::Value(value)),
-        StmtKind::AssignStr { place, value } => (place, Input::Str(value)),
+        StmtKind::AssignStr { place, value } => (place, Input::Str { place, value }),
         StmtKind::Copy { dst, src } => (dst, Input::Copy { dst, src }),
         StmtKind::AssignBits { .. }
         | StmtKind::Call { .. }

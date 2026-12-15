@@ -2,6 +2,7 @@
 
 status: accepted
 date: 2026-12-03
+amended: 2026-12-15 (postscript extends the storage of a block's fields to its string fields)
 
 ## Context and Problem Statement
 
@@ -119,3 +120,22 @@ their data offset relative to the frame.
 Revisit this decision if tasks become preemptive, or if the data region of
 programs for small targets outgrows them; a data stack is the option to
 take then.
+
+### Postscript (2026-12-15): string fields of a function block
+
+A `STRING` or `WSTRING` field of a function block instance had the same gap a
+structure or array field had: the layout reserved one run for the field per
+block, shared by every instance, wrote no header into it, and a caller kept
+the index of a temporary buffer in the field's slot, so the block's body
+trapped on the field and a value passed in never reached it
+([issue 1753](https://github.com/ironplc/ironplc/issues/1753)).
+
+The decision above holds for them unchanged, and now covers them: each string
+field of each instance has a run of the data region of its own, laid out
+after the instance's fields as a structure or array field's is, sized by the
+field's capacity, and the setup block stores its offset in the field's slot
+and writes its header. The body reaches the string through its copy slot, as
+the one element of a one-element array of strings, so no VM or container
+change was needed (REQ-LOW-codegen-228, REQ-LOW-codegen-229 in
+[Lowered Program](../design/lowered-program.md)). A structure or array field
+that holds a string still has no run of its own.

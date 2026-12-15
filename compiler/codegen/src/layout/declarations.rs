@@ -77,7 +77,7 @@ use crate::compile_array::ArrayVarInfo;
 use crate::compile_array_struct::StructArrayVarInfo;
 use crate::compile_reference::StringRefInfo;
 use crate::compile_struct::StructVarInfo;
-use crate::held_instances::HeldSlot;
+use crate::held_instances::{HeldSlot, StringField};
 
 /// What the layout built from the lowered declarations knows of each name:
 /// its slot, the type the slot is operated at, a string's run of the data
@@ -98,6 +98,7 @@ pub(crate) struct Layout {
     pub(super) region_refs: Scoped<u16>,
     pub(super) fb_instances: Scoped<FbInstanceInfo>,
     pub(super) held_slots: Scoped<HeldSlot>,
+    pub(super) string_fields: Scoped<StringField>,
     pub(super) in_out_params: Scoped<()>,
     /// The slot of each scope that a copy into the structure or array a
     /// field of an instance holds takes the field's data offset in.
@@ -382,7 +383,11 @@ impl Layout {
                 layout
                     .debug
                     .local(types, next, function_id, section, &name.name, ty);
-                layout.insert_string(&mut storage, scope, name.stored, ty)?;
+                // A string field has a run in each instance instead, which
+                // its copy slot holds the offset of.
+                if section == Some(Section::Temporary) || !has_field_run(types, ty) {
+                    layout.insert_string(&mut storage, scope, name.stored, ty)?;
+                }
                 layout.insert_reference(&mut storage, scope, name.stored, ty, next)?;
                 layout.insert(scope, name.stored, next, slot_type(types, ty));
                 // A field that holds an instance is reached through its copy
@@ -531,6 +536,7 @@ impl Layout {
         ctx.region_refs = self.region_refs;
         ctx.fb_instances = self.fb_instances;
         ctx.held_slots = self.held_slots;
+        ctx.string_fields = self.string_fields;
         ctx.in_out_params = self.in_out_params;
         ctx.region_scratch = self.region_scratch;
         ctx.scope = self.program;
@@ -550,7 +556,8 @@ impl Layout {
 
     /// What the temporary buffers are sized for: the largest capacity of a
     /// string the layout holds, and whether a string of a global or the
-    /// program, or an array of strings, is wide. A wide string of a function,
+    /// program, an array of strings or a string field of a function block,
+    /// which is loaded as an element of one, is wide. A wide string of a function,
     /// a function block or a method does not size them (`compile_fn.rs`).
     /// Its structures' fields are those of their types in `types`.
     pub(super) fn temporary_buffers(&self, types: &TypeTable) -> (u16, bool) {
@@ -565,6 +572,11 @@ impl Layout {
                 .iter()
                 .map(|(_, string)| string.max_length)
                 .chain(arrays.iter().map(|(_, array)| array.string_max_len))
+                .chain(
+                    self.string_fields
+                        .entries()
+                        .map(|(_, field)| field.max_length),
+                )
                 .chain(self.struct_vars.entries().flat_map(|(_, entry)| {
                     entries::struct_capacities(types, entry, &self.descriptors)
                 }))
@@ -579,7 +591,11 @@ impl Layout {
             .any(|(_, string)| string.char_width.is_wide())
             || arrays
                 .iter()
-                .any(|(_, array)| array.string_char_width.is_wide());
+                .any(|(_, array)| array.string_char_width.is_wide())
+            || self
+                .string_fields
+                .entries()
+                .any(|(_, field)| field.char_width.is_wide());
         (capacity, wide)
     }
 

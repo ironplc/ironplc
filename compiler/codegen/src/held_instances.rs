@@ -1,5 +1,5 @@
-//! The storage of the instances, structures and arrays that the fields of a
-//! function block hold.
+//! The storage of the instances, strings, structures and arrays that the
+//! fields of a function block hold.
 //!
 //! An instance's slot holds the data region offset of its fields, one slot
 //! each. A field of a function block type holds an
@@ -19,6 +19,14 @@
 //! and back, so the body reaches the structure or array through its copy
 //! slot as it reaches its own variable's.
 //!
+//! A string field, `t` in `VAR_OUTPUT t : STRING; END_VAR`, has a run of
+//! its own the same way (ADR-0068, REQ-LOW-codegen-228), whose header the
+//! setup block writes. The block's body and its methods reach the string at
+//! the offset the field's copy slot holds ([`StringField`]); a caller at the
+//! offset the field's slot holds, which it first takes in the scope's region
+//! scratch slot, since the string instructions name the slot they read the
+//! offset from.
+//!
 //! The block's body and its methods reach a held instance through the
 //! field's copy slot, which the call copies the field into: a call of it,
 //! and a read or write of one of its fields, push the slot's offset as they
@@ -27,11 +35,11 @@
 
 use std::collections::HashMap;
 
-use ironplc_container::{FbTypeId, VarIndex};
+use ironplc_container::{CharWidth, FbTypeId, VarIndex};
 use ironplc_ir::lowered::{FieldIdx, PouId};
 
 use crate::access::Named;
-use crate::compile::{CompileContext, FbFieldIndex, VarTypeInfo};
+use crate::compile::{CompileContext, FbFieldIndex, StringVarInfo, VarTypeInfo};
 use crate::compile_call::standard_fb_layout;
 use crate::emit::Emitter;
 
@@ -48,17 +56,34 @@ pub(crate) struct HeldField {
     pub(crate) block: PouId,
 }
 
-/// A field of a user-defined function block that holds a structure or an
-/// array in a run of the data region of its own.
+/// A field of a user-defined function block that holds a string, a
+/// structure or an array in a run of the data region of its own.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RegionField {
     /// The field, of the block's lowered type.
     pub(crate) field: FieldIdx,
     /// The field's index.
     pub(crate) index: FbFieldIndex,
-    /// The descriptor that sizes the whole of the structure or array, which
-    /// a copy into or out of it is sized by.
+    /// The descriptor that sizes the whole of the string, structure or
+    /// array, which a copy into or out of it is sized by. A string's is the
+    /// one-element array of strings it is reached as.
     pub(crate) desc_index: u16,
+    /// Whether the field holds a string.
+    pub(crate) string: bool,
+}
+
+/// A string field of a user-defined function block, which the block's body
+/// and its methods reach at the offset its copy slot holds: the string, as
+/// the one element of a one-element array of strings, through
+/// `STR_LOAD_ARRAY_ELEM` and `STR_STORE_ARRAY_ELEM` (REQ-LOW-codegen-228).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StringField {
+    /// The descriptor of the one-element array of strings the field is.
+    pub(crate) desc_index: u16,
+    /// How many code units the string holds.
+    pub(crate) max_length: u16,
+    /// The width of each code unit.
+    pub(crate) char_width: CharWidth,
 }
 
 /// The copy slot of a field of a user-defined function block that holds an
@@ -123,8 +148,8 @@ pub(crate) struct BlockLayout<'c> {
     pub(crate) fields: usize,
     /// The fields that hold an instance. A standard block's hold none.
     pub(crate) held: &'c [HeldField],
-    /// The fields that hold a structure or an array in a run of their own.
-    /// A standard block's hold none.
+    /// The fields that hold a string, a structure or an array in a run of
+    /// their own. A standard block's hold none.
     pub(crate) regions: &'c [RegionField],
 }
 
@@ -132,8 +157,8 @@ pub(crate) struct BlockLayout<'c> {
 /// start.
 pub(crate) type DataOffset = u32;
 
-/// An instance, a structure or an array that a field holds in a run of the
-/// data region of its own.
+/// An instance, a string, a structure or an array that a field holds in a
+/// run of the data region of its own.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HeldInstance {
     /// The data region offset of the fields of the instance whose field
@@ -141,9 +166,11 @@ pub(crate) struct HeldInstance {
     holder: DataOffset,
     /// The index of the field that holds it.
     index: FbFieldIndex,
-    /// The data region offset of its own fields, or of the structure or
-    /// array.
+    /// The data region offset of its own fields, or of the string, structure
+    /// or array.
     data_offset: DataOffset,
+    /// The header the setup writes at `data_offset`, when it is a string.
+    header: Option<StringVarInfo>,
 }
 
 impl HeldInstance {
@@ -154,6 +181,16 @@ impl HeldInstance {
             holder,
             index,
             data_offset,
+            header: None,
+        }
+    }
+
+    /// The same run, when it holds the string `string`, whose header the
+    /// setup writes.
+    pub(crate) fn with_header(self, string: StringVarInfo) -> Self {
+        Self {
+            header: Some(string),
+            ..self
         }
     }
 }
@@ -221,9 +258,10 @@ pub(crate) fn layout_of_type<'c>(
 }
 
 /// Emits the stores that give each field that holds one of `instances` the
-/// offset of that instance's fields, or of that structure or array: the
-/// holder's offset pushed as the instance `FB_STORE_PARAM` stores in, the
-/// held offset stored in the field, and the holder's offset popped.
+/// offset of that instance's fields, or of that string, structure or array:
+/// the holder's offset pushed as the instance `FB_STORE_PARAM` stores in,
+/// the held offset stored in the field, and the holder's offset popped; and
+/// the header of each string, which leaves it empty (REQ-LOW-codegen-228).
 pub(crate) fn emit_offsets(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
@@ -236,12 +274,36 @@ pub(crate) fn emit_offsets(
         emitter.emit_load_const_i32(data_offset);
         emitter.emit_fb_store_param(instance.index);
         emitter.emit_pop();
+        if let Some(string) = &instance.header {
+            emitter.emit_str_init(string.data_offset, string.max_length, string.char_width);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emit_offsets_when_run_holds_string_then_writes_its_header_after_its_offset() {
+        let string = StringVarInfo {
+            data_offset: 40,
+            max_length: 4,
+            char_width: CharWidth::Narrow,
+        };
+        let held = [HeldInstance::new(0, 2, 40).with_header(string)];
+        let mut ctx = CompileContext::new();
+        let mut emitter = Emitter::new();
+        let mut header = Emitter::new();
+        header.emit_str_init(40, 4, CharWidth::Narrow);
+
+        emit_offsets(&mut emitter, &mut ctx, &held);
+
+        let header = header.bytecode().unwrap().to_vec();
+        let emitted = emitter.bytecode().unwrap();
+        assert!(emitted.ends_with(&header));
+        assert!(emitted.len() > header.len());
+    }
 
     #[test]
     fn held_at_when_holder_and_field_match_then_offset_of_what_it_holds() {

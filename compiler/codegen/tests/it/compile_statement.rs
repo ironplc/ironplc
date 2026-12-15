@@ -7,7 +7,7 @@ use crate::common::{bc, compile_analyzed, parse, Snapshot};
 
 /// A statement the bytecode backend does not emit yet, a structure output of
 /// a function block that holds a string, which has no run of its own
-/// (issue 1753), copied to a structure, is a P9999.
+/// yet, copied to a structure, is a P9999.
 #[test]
 fn compile_when_statement_unsupported_then_not_implemented() {
     let source = "

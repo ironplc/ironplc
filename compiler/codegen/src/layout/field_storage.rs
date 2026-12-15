@@ -4,7 +4,7 @@
 //! into one (`declarations.rs`).
 
 use ironplc_container::VarIndex;
-use ironplc_ir::lowered::TypeId;
+use ironplc_ir::lowered::{TypeId, TypeKind};
 
 use super::declarations::{needs_scratch, Layout, Placed, Storage};
 use super::names::ScopeId;
@@ -13,12 +13,13 @@ use crate::compile::FbFieldIndex;
 use crate::held_instances::RegionField;
 
 impl Layout {
-    /// Records how each of `fields`, a structure or array field of the block
-    /// whose body is compiled in `scope`, with its type and copy slot, is
-    /// reached: in the run of the data region each instance keeps for it,
-    /// at no one offset, whose offset the copy slot holds
+    /// Records how each of `fields`, a string, structure or array field of
+    /// the block whose body is compiled in `scope`, with its type and copy
+    /// slot, is reached: in the run of the data region each instance keeps
+    /// for it, at no one offset, whose offset the copy slot holds
     /// (`held_instances.rs`), with its array descriptors and, when it takes
-    /// one, a scratch slot from `next` on, after the frame's other slots.
+    /// one, a scratch slot from `next` on, after the frame's other slots. A
+    /// string is reached as the one element of an array of strings.
     /// The block's copy slots start at `field_var_off`. Returns each field's
     /// [`RegionField`] and the slot after the last scratch slot.
     pub(super) fn insert_field_storage(
@@ -32,6 +33,22 @@ impl Layout {
         let types = storage.region.lowering().types();
         let mut regions = Vec::with_capacity(fields.len());
         for (stored, ty, index) in fields {
+            let Stored::Field(_, field) = stored else {
+                return None;
+            };
+            let index_in_block =
+                FbFieldIndex::try_from(index.raw().checked_sub(field_var_off.raw())?).ok()?;
+            if let Some(TypeKind::String(shape)) = types.kind(ty) {
+                let string = storage.descriptors.string_field(*shape)?;
+                regions.push(RegionField {
+                    field,
+                    index: index_in_block,
+                    desc_index: string.desc_index,
+                    string: true,
+                });
+                self.string_fields.insert(scope, stored, string);
+                continue;
+            }
             let scratch = if needs_scratch(types, ty) {
                 let scratch = self.counter.slot(usize::from(next.raw()));
                 next = self.counter.after(next);
@@ -45,9 +62,6 @@ impl Layout {
                 scratch,
             };
             self.insert_storage(storage, scope, stored, ty, placed)?;
-            let Stored::Field(_, field) = stored else {
-                return None;
-            };
             let desc_index = match (
                 self.struct_vars.get(&stored),
                 self.struct_array_vars.get(&stored),
@@ -60,9 +74,9 @@ impl Layout {
             };
             regions.push(RegionField {
                 field,
-                index: FbFieldIndex::try_from(index.raw().checked_sub(field_var_off.raw())?)
-                    .ok()?,
+                index: index_in_block,
                 desc_index,
+                string: false,
             });
         }
         Some((regions, next))

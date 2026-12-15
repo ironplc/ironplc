@@ -56,7 +56,7 @@ use ironplc_ir::{Diagnostic, Label};
 
 use crate::access::{Named, Stored};
 use crate::emit::Emitter;
-use crate::held_instances::{HeldField, HeldInstance, HeldSlot, RegionField};
+use crate::held_instances::{HeldField, HeldInstance, HeldSlot, RegionField, StringField};
 use crate::layout::names::{ScopeId, Scoped};
 
 use super::compile_fn::compile_user_function;
@@ -805,6 +805,10 @@ pub(crate) struct CompileContext<'p> {
     /// The copy slot of each field of a user-defined function block that
     /// holds an instance (`held_instances.rs`).
     pub(crate) held_slots: Scoped<HeldSlot>,
+    /// The copy slot of each string field of a user-defined function block,
+    /// which holds the offset of the instance's run for it
+    /// (`held_instances.rs`).
+    pub(crate) string_fields: Scoped<StringField>,
     /// The layout of each array variable.
     pub(crate) array_vars: Scoped<crate::compile_array::ArrayVarInfo>,
     /// The layout of each structure variable.
@@ -905,6 +909,7 @@ impl<'p> CompileContext<'p> {
             string_vars: Scoped::default(),
             fb_instances: Scoped::default(),
             held_slots: Scoped::default(),
+            string_fields: Scoped::default(),
             array_vars: Scoped::default(),
             struct_vars: Scoped::default(),
             struct_array_vars: Scoped::default(),
