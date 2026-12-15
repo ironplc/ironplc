@@ -208,32 +208,20 @@ impl LateBoundResolver<'_> {
     /// written `Lib.F(args)`, nothing in scope declares the name `Lib`, and
     /// `F` is a function. Otherwise `call` stays a method call.
     fn library_function_call(&self, call: MethodCall) -> ExprKind {
-        let MethodCall {
-            receiver: MethodReceiver::Instance(prefix),
-            method,
-            params,
-            position,
-        } = call
-        else {
+        let Some(prefix) = call.receiver.as_named() else {
             return ExprKind::MethodCall(call);
         };
         let undeclared = matches!(
-            self.symbols
-                .resolve_variable(&prefix, &self.scope.current()),
+            self.symbols.resolve_variable(prefix, &self.scope.current()),
             Resolution::Undeclared
         );
-        if !undeclared || !self.functions.contains(&method) {
-            return ExprKind::MethodCall(MethodCall {
-                receiver: MethodReceiver::Instance(prefix),
-                method,
-                params,
-                position,
-            });
+        if !undeclared || !self.functions.contains(&call.method) {
+            return ExprKind::MethodCall(call);
         }
         ExprKind::Function(Function {
-            qualifier: Some(prefix),
-            name: method,
-            param_assignment: params,
+            qualifier: Some(prefix.clone()),
+            name: call.method,
+            param_assignment: call.params,
         })
     }
 }

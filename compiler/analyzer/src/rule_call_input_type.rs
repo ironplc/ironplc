@@ -56,7 +56,7 @@ use ironplc_dsl::{
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
-    textual::{Expr, FbCall, MethodCall, MethodReceiver, ParamAssignmentKind},
+    textual::{Expr, FbCall, MethodCall, ParamAssignmentKind},
     type_id::TypeId,
     visitor::Visitor,
 };
@@ -220,12 +220,12 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
     }
 
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<Self::Value, Infallible> {
-        let block = match &node.receiver {
-            MethodReceiver::Instance(instance) => self.block_of(instance),
-            // `THIS^.M()` and `SUPER^.M()` are not checked here: the
-            // receiver names no variable to look the block up by.
-            MethodReceiver::SelfRef(_) => None,
-        };
+        // `THIS^.M()` and `SUPER^.M()` are not checked here: the receiver
+        // names no variable to look the block up by.
+        let block = node
+            .receiver
+            .as_named()
+            .and_then(|instance| self.block_of(instance));
         let signature = block.and_then(|block| self.context.types().method(block, &node.method));
         if let Some((_, signature)) = signature {
             let callee = Callee {

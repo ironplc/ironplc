@@ -51,7 +51,7 @@ use ironplc_dsl::{
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
-    textual::{FbCall, MethodCall, MethodReceiver},
+    textual::{FbCall, MethodCall},
     visitor::Visitor,
 };
 use ironplc_problems::Problem;
@@ -190,7 +190,7 @@ impl Visitor<Infallible> for RulePouHierarchy<'_> {
     }
 
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<Self::Value, Infallible> {
-        if let MethodReceiver::Instance(instance) = &node.receiver {
+        if let Some(instance) = node.receiver.as_named() {
             self.check_invocation(instance, node, "Function block method called in a function");
         }
         Ok(())

@@ -449,7 +449,7 @@ impl Visitor<Infallible> for WriteCollector<'_> {
     }
 
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<(), Infallible> {
-        if let MethodReceiver::Instance(instance) = &node.receiver {
+        if let Some(instance) = node.receiver.as_named() {
             self.marking_as(WriteKind::Invocation, |c| c.mark(instance));
         }
         let method = receiver_block(

@@ -410,6 +410,8 @@ pub trait Visitor<E> {
     dispatch!(BaseBodyCall);
 
     dispatch!(MethodReceiver);
+    dispatch!(ReceiverHead);
+    dispatch!(ReceiverStep);
 
     // 3.2.3
     dispatch!(PositionalInput);

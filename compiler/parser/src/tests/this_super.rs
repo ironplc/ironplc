@@ -129,7 +129,7 @@ fn parse_when_self_ref_method_call_then_self_ref_receiver(
     let library = parse_in_method(body);
     let call = cast!(&first_method_body(&library)[0], StmtKind::MethodCall);
     assert_eq!(call.method, Id::from("Start"));
-    let self_ref = cast!(&call.receiver, MethodReceiver::SelfRef);
+    let self_ref = call.receiver.as_self_ref().unwrap();
     assert_eq!(self_ref.kind, expected);
 }
 
@@ -146,7 +146,7 @@ fn parse_when_self_ref_method_call_has_args_then_params_captured() {
 fn parse_when_instance_method_call_then_instance_receiver() {
     let library = parse_in_method("    motor.Start();");
     let call = cast!(&first_method_body(&library)[0], StmtKind::MethodCall);
-    let instance = cast!(&call.receiver, MethodReceiver::Instance);
+    let instance = call.receiver.as_named().unwrap();
     assert_eq!(instance, &Id::from("motor"));
 }
 

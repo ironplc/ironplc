@@ -225,9 +225,11 @@ impl RuleMethodCallDeclared<'_> {
         // `SUPER^.M()` against its base, so a `SUPER^` call starts the
         // `EXTENDS` walk one block up. Where there is nothing to name,
         // `rule_self_reference_context` reports the receiver.
-        let instance = match &call.receiver {
-            MethodReceiver::Instance(id) => id,
-            MethodReceiver::SelfRef(self_ref) => {
+        let instance = match (&call.receiver.head, call.receiver.steps.as_slice()) {
+            (ReceiverHead::Named(id), []) => id,
+            // The parser writes no step yet (#1422).
+            (_, [_, ..]) => return,
+            (ReceiverHead::SelfRef(self_ref), []) => {
                 let scope = self.scope.current();
                 if let Some(fb_type) = self.context.symbols().self_type(&scope, self_ref.kind) {
                     if self.is_member_instance(call, &fb_type) {

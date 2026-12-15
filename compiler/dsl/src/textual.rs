@@ -14,7 +14,9 @@ use crate::visitor::Visitor;
 use dsl_macro_derive::{Located, Recurse};
 
 mod compare_op;
+mod method_receiver;
 pub use compare_op::{CompareOp, CompareOpKind};
+pub use method_receiver::{MethodReceiver, ReceiverHead, ReceiverStep};
 
 /// A body of a function bock (one of the possible types).
 ///
@@ -392,33 +394,6 @@ pub struct FbCall {
 pub struct FunctionCallStatement {
     pub call: Function,
     pub position: SourceSpan,
-}
-
-/// The instance a [`MethodCall`] is invoked on.
-#[derive(Debug, PartialEq, Clone, Recurse)]
-pub enum MethodReceiver {
-    /// A function block instance named by a variable: `instance.M()`.
-    Instance(Id),
-    /// The enclosing instance itself: `THIS^.M()` or `SUPER^.M()`.
-    SelfRef(SelfRefVariable),
-}
-
-impl fmt::Display for MethodReceiver {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            MethodReceiver::Instance(name) => f.write_fmt(format_args!("{name}")),
-            MethodReceiver::SelfRef(self_ref) => f.write_fmt(format_args!("{self_ref}")),
-        }
-    }
-}
-
-impl Located for MethodReceiver {
-    fn span(&self) -> SourceSpan {
-        match self {
-            MethodReceiver::Instance(name) => name.span(),
-            MethodReceiver::SelfRef(self_ref) => self_ref.span(),
-        }
-    }
 }
 
 /// Method invocation: `instance.MethodName(args)` (OOP extension, ADR-0041

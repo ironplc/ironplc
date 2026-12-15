@@ -2510,8 +2510,8 @@ parser! {
     // METHOD declarations that would make such a call resolve are
     // already gated by `allow_fb_inheritance` at the token level.
     rule method_receiver() -> MethodReceiver =
-      s:self_ref() { MethodReceiver::SelfRef(s) }
-      / id:identifier() { MethodReceiver::Instance(id) }
+      s:self_ref() { MethodReceiver::self_ref(s) }
+      / id:identifier() { MethodReceiver::named(id) }
     // `receiver.Method(args)`, shared by the statement form below and the
     // expression form in `primary_expression`, so the receiver grammar is
     // in one place.

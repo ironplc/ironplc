@@ -7,7 +7,7 @@
 //! call of IEC 61131-3 Edition 3, which CODESYS and TwinCAT accept too. The
 //! call runs the method on the instance the calling body runs on, as
 //! `THIS^.Check(a, b)` does, so this pass writes it that way
-//! (`MethodReceiver::SelfRef`), and every later pass treats it as the call
+//! (a [`MethodReceiver`] that is `THIS^`), and every later pass treats it as the call
 //! through `THIS^` it is (REQ-CB-analyzer-069, REQ-CB-analyzer-070).
 //!
 //! The parser reads `Check(a, b);` as the invocation of a function block
@@ -83,7 +83,7 @@ impl SelfMethodCalls<'_> {
         position: SourceSpan,
     ) -> MethodCall {
         MethodCall {
-            receiver: MethodReceiver::SelfRef(SelfRefVariable {
+            receiver: MethodReceiver::self_ref(SelfRefVariable {
                 kind: SelfRefKind::This,
                 position: method.span(),
             }),
@@ -181,15 +181,20 @@ mod tests {
         &statements.body
     }
 
+    /// Whether `call` calls `method` through `THIS^`.
+    fn is_call_through_this(call: &MethodCall, method: &str) -> bool {
+        call.method == Id::from(method)
+            && call
+                .receiver
+                .as_self_ref()
+                .is_some_and(|self_ref| self_ref.kind == SelfRefKind::This)
+    }
+
     /// Whether `stmt` calls `method` through `THIS^`.
     fn calls_through_this(stmt: &StmtKind, method: &str) -> bool {
         matches!(
             stmt,
-            StmtKind::MethodCall(MethodCall {
-                receiver: MethodReceiver::SelfRef(SelfRefVariable { kind: SelfRefKind::This, .. }),
-                method: name,
-                ..
-            }) if *name == Id::from(method)
+            StmtKind::MethodCall(call) if is_call_through_this(call, method)
         )
     }
 
@@ -199,18 +204,11 @@ mod tests {
             stmt,
             StmtKind::Assignment(Assignment {
                 value: Expr {
-                    kind: ExprKind::MethodCall(MethodCall {
-                        receiver: MethodReceiver::SelfRef(SelfRefVariable {
-                            kind: SelfRefKind::This,
-                            ..
-                        }),
-                        method: name,
-                        ..
-                    }),
+                    kind: ExprKind::MethodCall(call),
                     ..
                 },
                 ..
-            }) if *name == Id::from(method)
+            }) if is_call_through_this(call, method)
         )
     }
 
