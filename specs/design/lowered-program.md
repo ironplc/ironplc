@@ -3049,6 +3049,12 @@ emission.
 **REQ-LOW-codegen-124** The bytecode backend evaluates the selector of a `Case`
 once.
 
+**REQ-LOW-codegen-228** The bytecode backend reserves an operand stack as deep
+as the heaviest path of calls from the program's body: the program body's own
+depth, then each function block body on the path its own. A function or method
+adds nothing to the path, since `CALL` and `METHOD_CALL` already add its depth
+to the caller's at the call site, and `FB_CALL` adds nothing there.
+
 The lowered program meets REQ-LOW-codegen-121 and REQ-LOW-codegen-124 by
 construction: a `Case` names its selector once, and an `AssignBits` names its
 place once. Either is visible only when the expression has a side effect,
