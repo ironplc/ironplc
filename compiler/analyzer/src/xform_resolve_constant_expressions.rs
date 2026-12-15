@@ -271,7 +271,8 @@ impl<E> Fold<E> for ConstantResolver {
     fn fold_signed_integer_ref(&mut self, node: SignedIntegerRef) -> Result<SignedIntegerRef, E> {
         match node {
             SignedIntegerRef::Literal(_) => Ok(node),
-            SignedIntegerRef::Constant(ref id) => {
+            SignedIntegerRef::Constant(ref constant) => {
+                let id = &constant.name;
                 if self.reject_if_not_allowed(id) {
                     return Ok(node);
                 }

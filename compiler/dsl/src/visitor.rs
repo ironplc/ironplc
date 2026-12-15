@@ -138,6 +138,7 @@ pub trait Visitor<E> {
 
     dispatch!(SignedInteger);
     dispatch!(SignedIntegerRef);
+    dispatch!(ConstantRef);
 
     // 2.2.1
     dispatch!(IntegerLiteral);
