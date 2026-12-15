@@ -20,6 +20,7 @@ ironplc-parser = { path = "../parser", version = "0.260.0" }
 ironplc-problems = { path = "../problems", version = "0.260.0" }
 ironplc-project = { path = "../project", version = "0.260.0" }
 ironplc-vm = { path = "../vm", version = "0.260.0", features = ["profiling"] }
+ironplc-vm-variables = { path = "../vm-variables", version = "0.260.0" }
 
 base64 = "0.23"
 schemars = "1"

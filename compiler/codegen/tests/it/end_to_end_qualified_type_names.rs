@@ -9,7 +9,7 @@ use ironplc_dsl::core::FileId;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_parser::parse_program;
 
-use crate::common::Snapshot;
+use crate::common::{member, Snapshot};
 
 /// What the project `BROTLib`, loaded alongside the program, declares.
 const BROT_LIB: &str = "
@@ -67,7 +67,7 @@ END_PROGRAM",
     );
 
     let snapshot = Snapshot::run_analyzed(&analyzed, &context, &options);
-    assert_eq!(snapshot.read_as::<i32>("mode"), 1);
+    assert_eq!(snapshot.read("mode"), member("SLOW"));
     assert_eq!(snapshot.read_as::<i32>("period"), 1000);
-    assert_eq!(snapshot.read_as::<i32>("fast"), 2);
+    assert_eq!(snapshot.read("fast"), member("FAST"));
 }

@@ -3,7 +3,8 @@
 //! A duration or calendar value reaches this module decoded by
 //! [`ValueType::decode_slot`](super::ValueType::decode_slot), which owns how
 //! each is stored (see `calendar`), so this module owns only the literal
-//! syntax each displays as.
+//! syntax each displays as. Every surface that shows such a value as text
+//! shows it through [`temporal_literal`]: the renderer, and MCP's JSON.
 //!
 //! Durations render in milliseconds rather than in the largest unit that fits
 //! (`T#1500ms`, not `T#1.5s`): the value is then exact, unit-stable across the
@@ -15,24 +16,54 @@ use std::string::String;
 
 use time::{Date, PrimitiveDateTime, Time};
 
+use super::value::NANOS_PER_MILLISECOND;
+use super::{Value, ValueType};
+
+/// The IEC 61131-3 literal that `value`, read from a variable of
+/// `value_type`, is written as: `T#-250ms`, `D#2024-01-15`, `TOD#14:30:00`,
+/// `DT#2024-01-15-14:30:00`, and with the prefixes `LTIME`, `LDATE`, `LTOD`
+/// and `LDT` for the long types. `None` for a value that is not a duration, a
+/// date or a time of day.
+pub fn temporal_literal(value_type: ValueType, value: &Value) -> Option<String> {
+    Some(match (value_type, value) {
+        (ValueType::Time, Value::Duration(nanos)) => {
+            format_duration("T", whole_milliseconds(*nanos))
+        }
+        (_, Value::Duration(nanos)) => format_duration("LTIME", whole_milliseconds(*nanos)),
+        (ValueType::Date, Value::Date(date)) => format_date("D", *date),
+        (_, Value::Date(date)) => format_date("LDATE", *date),
+        (ValueType::TimeOfDay, Value::TimeOfDay(time)) => format_time_of_day("TOD", *time),
+        (_, Value::TimeOfDay(time)) => format_time_of_day("LTOD", *time),
+        (ValueType::DateAndTime, Value::DateAndTime(stamp)) => format_date_and_time("DT", *stamp),
+        (_, Value::DateAndTime(stamp)) => format_date_and_time("LDT", *stamp),
+        _ => return None,
+    })
+}
+
+/// A decoded duration in milliseconds, the unit durations render in. Exact for
+/// a duration decoded from a slot, which holds milliseconds.
+fn whole_milliseconds(nanos: i128) -> i64 {
+    (nanos / NANOS_PER_MILLISECOND) as i64
+}
+
 /// Renders a duration held as milliseconds: `T#-250ms`, `LTIME#10000ms`.
-pub(super) fn format_duration(prefix: &str, ms: i64) -> String {
+fn format_duration(prefix: &str, ms: i64) -> String {
     format!("{prefix}#{ms}ms")
 }
 
 /// Renders a date: `D#2024-01-15`.
-pub(super) fn format_date(prefix: &str, date: Date) -> String {
+fn format_date(prefix: &str, date: Date) -> String {
     format!("{prefix}#{}", calendar_date(date))
 }
 
 /// Renders a time of day: `TOD#14:30:00`, or `TOD#23:59:59.999` when there is
 /// a millisecond part.
-pub(super) fn format_time_of_day(prefix: &str, time: Time) -> String {
+fn format_time_of_day(prefix: &str, time: Time) -> String {
     format!("{prefix}#{}", clock_time(time))
 }
 
 /// Renders a date and time: `DT#2024-01-15-14:30:00`.
-pub(super) fn format_date_and_time(prefix: &str, stamp: PrimitiveDateTime) -> String {
+fn format_date_and_time(prefix: &str, stamp: PrimitiveDateTime) -> String {
     format!(
         "{prefix}#{}-{}",
         calendar_date(stamp.date()),
@@ -65,6 +96,26 @@ mod tests {
     use super::*;
     use rstest::rstest;
     use time::macros::{date, datetime, time};
+
+    #[test]
+    fn temporal_literal_when_long_types_then_long_prefixes() {
+        assert_eq!(
+            temporal_literal(ValueType::Ltime, &Value::Duration(-2_000_000_000)),
+            Some(String::from("LTIME#-2000ms"))
+        );
+        assert_eq!(
+            temporal_literal(
+                ValueType::LdateAndTime,
+                &Value::DateAndTime(datetime!(2024-01-15 14:30))
+            ),
+            Some(String::from("LDT#2024-01-15-14:30:00"))
+        );
+    }
+
+    #[test]
+    fn temporal_literal_when_not_duration_or_calendar_then_none() {
+        assert_eq!(temporal_literal(ValueType::Int, &Value::Int(5)), None);
+    }
 
     #[rstest]
     #[case(0, "T#0ms")]

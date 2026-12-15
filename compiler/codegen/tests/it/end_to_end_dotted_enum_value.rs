@@ -2,9 +2,10 @@
 //! (`--allow-dotted-enum-value`): `Type.value` is the value `Type#value` is,
 //! in an initial value, in a CASE label and in an expression.
 
+use crate::common::{member, Value};
 use ironplc_parser::options::CompilerOptions;
 
-e2e_i32_with!(
+e2e_with!(
     end_to_end_when_dotted_enumerated_values_then_runs_as_hash_spelling,
     CompilerOptions {
         allow_dotted_enum_value: true,
@@ -40,14 +41,19 @@ a := fb.code;
 fb(mode := n);
 b := fb.code;
 END_PROGRAM",
-    &[("m", 1), ("n", 2), ("a", 20), ("b", 30)],
+    &[
+        ("m", Value::from(member("RUN"))),
+        ("n", Value::from(member("STOP"))),
+        ("a", Value::from(20)),
+        ("b", Value::from(30))
+    ],
 );
 
 // In an expression `Type.value` is read as a variable first; it is the
 // enumerated value because `Type` is an enumeration and no variable of that
 // name is in scope.
-e2e_i32_with!(
-    end_to_end_when_dotted_enumerated_values_in_expressions_then_uses_ordinals,
+e2e_with!(
+    end_to_end_when_dotted_enumerated_values_in_expressions_then_uses_members,
     CompilerOptions {
         allow_dotted_enum_value: true,
         ..CompilerOptions::default()
@@ -84,10 +90,10 @@ named := CODE_OF(c := E_Color.blue);
 positional := CODE_OF(E_Color.red);
 END_PROGRAM",
     &[
-        ("c", 1),
-        ("lit", 2),
-        ("same", 1),
-        ("named", 30),
-        ("positional", 10)
+        ("c", Value::from(member("GREEN"))),
+        ("lit", Value::from(member("BLUE"))),
+        ("same", Value::from(1)),
+        ("named", Value::from(30)),
+        ("positional", Value::from(10))
     ],
 );

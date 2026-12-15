@@ -49,10 +49,12 @@ END_PROGRAM
 
 const TP_PRESET: &str = "
 PROGRAM main
+  VAR_INPUT
+    preset : TIME := T#5s;
+  END_VAR
   VAR
     timer : TP;
     enable : BOOL;
-    preset : TIME := T#5s;
     result : BOOL;
     elapsed : TIME;
   END_VAR

@@ -2,8 +2,10 @@
 //! expression: an assignment, a comparison, a condition and a call argument
 //! each use the ordinal the value has in the enumeration written before it.
 
-e2e_i32!(
-    end_to_end_when_qualified_enumerated_values_in_expressions_then_uses_ordinals,
+use crate::common::{member, Value};
+
+e2e!(
+    end_to_end_when_qualified_enumerated_values_in_expressions_then_uses_members,
     "TYPE COLOR : (RED, GREEN, BLUE); END_TYPE
 TYPE LIGHT : (OFF, AMBER, GREEN); END_TYPE
 
@@ -35,10 +37,10 @@ named := CODE_OF(c := COLOR#BLUE);
 positional := CODE_OF(COLOR#RED);
 END_PROGRAM",
     &[
-        ("c", 1),
-        ("l", 2),
-        ("same", 1),
-        ("named", 30),
-        ("positional", 10)
+        ("c", Value::from(member("GREEN"))),
+        ("l", Value::from(member("GREEN"))),
+        ("same", Value::from(1)),
+        ("named", Value::from(30)),
+        ("positional", Value::from(10))
     ],
 );

@@ -217,6 +217,33 @@ flag, a ``terminated_reason``, a ``summary`` (final values, completed
 cycles per task, and ``interval_ms`` --- the cycle time the run
 executed at), and ``diagnostics``.
 
+.. _mcp-run-values:
+
+Values in the trace
+~~~~~~~~~~~~~~~~~~~
+
+Each value in ``trace`` and ``summary.final_values`` is JSON of the
+variable's declared type:
+
+* ``BOOL`` --- a boolean.
+* The integer types up to 32 bits, ``BYTE``, ``WORD`` and ``DWORD``
+  --- a number.
+* ``LINT``, ``ULINT`` and ``LWORD`` --- a string in decimal, such as
+  ``"9007199254740993"``, because a JSON number cannot hold every
+  64-bit value exactly.
+* ``REAL`` and ``LREAL`` --- a number, or ``"NaN"``, ``"Infinity"`` or
+  ``"-Infinity"``.
+* ``STRING`` and ``WSTRING`` --- a string.
+* Durations, dates and times of day --- a string in IEC 61131-3 literal
+  syntax, such as ``"T#500ms"``, ``"D#2025-01-01"``,
+  ``"TOD#12:30:15.500"`` or ``"DT#2025-01-01-12:30:00"``.
+* An enumeration --- a string naming the type and the value, in upper
+  case, such as ``"MOTORSTATE.RUNNING"``. An enumeration declared in
+  the variable's own declaration, such as ``phase : (Idle, Busy);``,
+  has no type name, so its value is the value name alone: ``"BUSY"``.
+* A structure, an array, a function block instance or a reference ---
+  ``null``.
+
 .. _mcp-freewheeling-cycle-time:
 
 Programs with no task interval

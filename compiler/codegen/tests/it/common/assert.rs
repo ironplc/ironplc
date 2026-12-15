@@ -18,8 +18,8 @@ fn check_each<T: FromValue>(
     check: impl Fn(&str, T, T),
 ) {
     let snapshot = Snapshot::run(source, options);
-    for &(name, expected) in asserts {
-        check(name, snapshot.read_as(name), expected);
+    for &(name, ref expected) in asserts {
+        check(name, snapshot.read_as(name), expected.clone());
     }
 }
 
