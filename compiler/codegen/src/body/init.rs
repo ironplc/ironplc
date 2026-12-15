@@ -25,6 +25,8 @@ use ironplc_ir::{Diagnostic, Label};
 use crate::access::{Named, Stored};
 use crate::compile::CompileContext;
 use crate::emit::Emitter;
+
+use super::instance_path;
 use crate::layout::pous::{globals, instance_type, named, named_field};
 
 /// Emits `init`, the declared globals and then the program's own
@@ -82,10 +84,65 @@ fn emit(
         let Some(declared) = stores else {
             continue;
         };
-        let stores: Vec<Stmt> = declared.stores.iter().map(|stmt| (*stmt).clone()).collect();
-        super::stmt::emit_stmts(emitter, ctx, lowering, &stores)?;
+        emit_stores(emitter, ctx, lowering, &declared.stores)?;
     }
     Ok(())
+}
+
+/// Emits the stores of one declaration, each after the copy slots it is
+/// reached through are filled in (`instance_path.rs`). A run of stores
+/// through the same copy slots fills them in once, unless a store computes
+/// its value: a call in it may run a body that leaves a copy slot changed.
+fn emit_stores(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    lowering: &Program,
+    stores: &[&Stmt],
+) -> Result<(), Diagnostic> {
+    let mut filled = Vec::new();
+    for stmt in stores {
+        let steps = match stmt.kind() {
+            StmtKind::Assign { place, .. } | StmtKind::AssignStr { place, .. } => {
+                instance_path::steps(lowering, ctx, place)
+            }
+            StmtKind::AssignBits { .. }
+            | StmtKind::Copy { .. }
+            | StmtKind::FbCall { .. }
+            | StmtKind::Call { .. }
+            | StmtKind::If { .. }
+            | StmtKind::Case { .. }
+            | StmtKind::For { .. }
+            | StmtKind::Loop { .. }
+            | StmtKind::Exit(_)
+            | StmtKind::Continue(_)
+            | StmtKind::Return => Vec::new(),
+        };
+        if steps != filled {
+            instance_path::emit_steps(emitter, ctx, &steps);
+        }
+        filled = if computes(stmt) { Vec::new() } else { steps };
+        super::stmt::emit_stmts(emitter, ctx, lowering, std::slice::from_ref(*stmt))?;
+    }
+    Ok(())
+}
+
+/// Whether `stmt` stores a value it computes, not a constant.
+fn computes(stmt: &Stmt) -> bool {
+    match stmt.kind() {
+        StmtKind::Assign { value, .. } => super::constant(value).is_none(),
+        StmtKind::AssignStr { value, .. } => !matches!(value.kind(), StrExprKind::Literal(_)),
+        StmtKind::AssignBits { .. }
+        | StmtKind::Copy { .. }
+        | StmtKind::FbCall { .. }
+        | StmtKind::Call { .. }
+        | StmtKind::If { .. }
+        | StmtKind::Case { .. }
+        | StmtKind::For { .. }
+        | StmtKind::Loop { .. }
+        | StmtKind::Exit(_)
+        | StmtKind::Continue(_)
+        | StmtKind::Return => true,
+    }
 }
 
 /// The declarations `init` visits, in order: each declared global, then

@@ -158,6 +158,20 @@ impl HeldInstance {
     }
 }
 
+/// Where the instance, structure or array is that the field `index` of the
+/// instance whose fields are at `holder` holds, among `held`: the offset of
+/// its fields, or of the structure or array. `None` when that field holds
+/// none of them.
+pub(crate) fn held_at(
+    held: &[HeldInstance],
+    holder: DataOffset,
+    index: FbFieldIndex,
+) -> Option<DataOffset> {
+    held.iter()
+        .find(|held| held.holder == holder && held.index == index)
+        .map(|held| held.data_offset)
+}
+
 /// The layout of the instances of the block whose lowered POU is `block`.
 pub(crate) fn layout<'c>(ctx: &'c CompileContext, block: PouId) -> Option<BlockLayout<'c>> {
     if let Some(user_fb) = ctx.user_fb_type(block) {
@@ -222,5 +236,24 @@ pub(crate) fn emit_offsets(
         emitter.emit_load_const_i32(data_offset);
         emitter.emit_fb_store_param(instance.index);
         emitter.emit_pop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn held_at_when_holder_and_field_match_then_offset_of_what_it_holds() {
+        let held = [HeldInstance::new(0, 2, 40), HeldInstance::new(40, 2, 96)];
+
+        assert_eq!(held_at(&held, 40, 2), Some(96));
+    }
+
+    #[test]
+    fn held_at_when_field_of_other_holder_then_none() {
+        let held = [HeldInstance::new(0, 2, 40)];
+
+        assert_eq!(held_at(&held, 40, 2), None);
     }
 }
