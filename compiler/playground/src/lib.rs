@@ -10,6 +10,7 @@
 
 use std::cell::RefCell;
 use std::io::Cursor;
+use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -34,8 +35,8 @@ use wasm_bindgen::prelude::*;
 struct ZeroClock;
 
 impl Clock for ZeroClock {
-    fn now_us(&mut self) -> u64 {
-        0
+    fn now(&mut self) -> Duration {
+        Duration::ZERO
     }
 }
 
@@ -591,8 +592,8 @@ fn run_bytes(bytes: &[u8], scans: u32) -> RunResult {
     let renderer = VariableRenderer::new(&container);
 
     for round in 0..scans {
-        let uptime_us = (round as u64) * 1000;
-        if let Err(ctx) = running.run_round(uptime_us, &mut ZeroClock) {
+        let uptime = Duration::from_micros((round as u64) * 1000);
+        if let Err(ctx) = running.run_round(uptime, &mut ZeroClock) {
             let faulted = running.fault(ctx);
             let variables = read_all_variables(&faulted, &renderer);
             return RunResult {
@@ -931,8 +932,8 @@ fn run_vm_scans(
     };
 
     for _ in 0..scans {
-        let uptime_us = running.scan_count() * cycle_time_us;
-        if let Err(ctx) = running.run_round(uptime_us, &mut ZeroClock) {
+        let uptime = Duration::from_micros(running.scan_count() * cycle_time_us);
+        if let Err(ctx) = running.run_round(uptime, &mut ZeroClock) {
             let total_scans = running.scan_count();
             let faulted = running.fault(ctx);
             let variables = read_all_variables(&faulted, &VariableRenderer::new(container));

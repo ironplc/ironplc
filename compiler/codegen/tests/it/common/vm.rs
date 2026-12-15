@@ -7,6 +7,7 @@ use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_vm::test_support::{load_and_start, TestVm};
 use ironplc_vm::{FaultContext, Slot, VmBuffers};
+use std::time::Duration;
 
 use super::backend::{Backend, Declared, Running};
 use super::run::{assert_stack_balanced, compile_on_vm};
@@ -90,7 +91,7 @@ impl Running for VmRunning<'_, '_> {
     /// found it.
     fn scan(&mut self, time_us: u64) -> Result<(), FaultContext> {
         let vm = self.started();
-        vm.run_round(time_us)?;
+        vm.run_round(Duration::from_micros(time_us))?;
         assert_stack_balanced(vm, "after scan round");
         Ok(())
     }

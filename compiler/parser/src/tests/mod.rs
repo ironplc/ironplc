@@ -24,6 +24,8 @@ mod direct_address;
 mod dotted_enum_value;
 mod duration;
 mod edge_inputs;
+mod elementary_type_spans;
+mod enable_names;
 mod enum_value_expressions;
 mod enums;
 mod expression_spans;

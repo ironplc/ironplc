@@ -335,7 +335,7 @@ embedded targets, does not offer the test command or the host services it uses:
 simulated time, messages on standard output and, later, storage.
 
 The no-std VM itself does not change. Its caller already passes in each round's
-time (`run_round`'s `uptime_us`, which the VM's documentation says the caller
+time (`run_round`'s `uptime`, which the VM's documentation says the caller
 may simulate). The caller also supplies the clock that times tasks for the
 watchdog. Host services are supplied by the std host the same way, and the std
 host is where the test command's logic lives.

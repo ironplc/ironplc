@@ -55,7 +55,7 @@ This replaces the separate `DataTypeDeclarationKind::Union` variant the [TwinCAT
 
 ## Code generation
 
-Not implemented. The data region lays a structure out as one slot per member, and a union needs its members to overlap byte for byte, as TwinCAT's `MEMCPY` into a union relies on.
+Not implemented. [ADR-0073](../adrs/0073-a-union-is-a-type-of-the-lowered-program.md) (proposed) records how a union is lowered and what reading a member means. It lowers a union whose members are all scalars first: each fits in the union's one slot, so its members overlap byte for byte. Members that are strings, arrays or structures need more than one slot, and overlapping them as TwinCAT's `MEMCPY` into a union relies on is a later decision.
 
 **REQ-UN-lowering-001** A declaration whose type is a union, or holds one, is P9999 (not implemented) where it is declared. `check` lowers what a program reaches (ADR-0058), so it reports the same P9999 for a union that a program reaches.
 

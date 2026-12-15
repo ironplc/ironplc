@@ -6,6 +6,7 @@
 //! stepping model.
 
 use std::io::Cursor;
+use std::time::Duration;
 
 use ironplc_analyzer::stages::analyze;
 use ironplc_analyzer::CleanAnalysis;
@@ -188,8 +189,8 @@ fn run_step_scans(
 
     let mut execution_clock = InstantClock::new();
     for _ in 0..scans {
-        let uptime_us = running.scan_count() * cycle_time_us;
-        if let Err(ctx) = running.run_round(uptime_us, &mut execution_clock) {
+        let uptime = Duration::from_micros(running.scan_count() * cycle_time_us);
+        if let Err(ctx) = running.run_round(uptime, &mut execution_clock) {
             let total_scans = running.scan_count();
             let faulted = running.fault(ctx);
             let renderer = VariableRenderer::new(container);

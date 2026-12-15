@@ -2,6 +2,7 @@
 
 use ironplc_container::opcode;
 use ironplc_vm::error::Trap;
+use std::time::Duration;
 
 #[test]
 fn execute_when_load_indirect_valid_ref_then_loads_value() {
@@ -49,7 +50,7 @@ fn execute_when_load_indirect_valid_ref_then_loads_value() {
     let mut b = crate::common::VmBuffers::from_container(&c);
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
     assert_eq!(b.vars[2].as_i32(), 42);
 }
@@ -97,7 +98,7 @@ fn execute_when_store_indirect_valid_ref_then_stores_value() {
     let mut b = crate::common::VmBuffers::from_container(&c);
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
     assert_eq!(b.vars[0].as_i32(), 99);
 }
@@ -115,7 +116,7 @@ fn execute_when_load_indirect_null_ref_then_null_dereference_trap() {
     let c = crate::common::single_function_container_i64(&bytecode, 1, &[u64::MAX as i64]);
     let mut b = crate::common::VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err();
+    let err = vm.run_round(Duration::ZERO).unwrap_err();
     assert_eq!(err.trap, Trap::NullDereference);
 }
 
@@ -133,7 +134,7 @@ fn execute_when_store_indirect_null_ref_then_null_dereference_trap() {
     let c = crate::common::single_function_container_i64(&bytecode, 1, &[u64::MAX as i64, 42]);
     let mut b = crate::common::VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    let err = vm.run_round(0).unwrap_err();
+    let err = vm.run_round(Duration::ZERO).unwrap_err();
     assert_eq!(err.trap, Trap::NullDereference);
 }
 
@@ -185,7 +186,7 @@ fn execute_when_store_then_load_indirect_then_roundtrips() {
     let mut b = crate::common::VmBuffers::from_container(&c);
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
     assert_eq!(b.vars[0].as_i32(), 77);
     assert_eq!(b.vars[2].as_i32(), 77);

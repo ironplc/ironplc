@@ -712,10 +712,11 @@ parser! {
     // This should match generic_type_name, but that's unnecessary because
     // these are all just identifiers
     rule data_type_name() -> TypeName = non_generic_type_name()
-    rule non_generic_type_name() -> TypeName = et:elementary_type_name() { et.into() } / derived_type_name()
+    rule non_generic_type_name() -> TypeName = et:elementary_type_name() { et } / derived_type_name()
 
     // B.1.3.1 Elementary data types
-    rule elementary_type_name() -> ElementaryTypeName =
+    // The type name keeps the span of the keyword it was written as.
+    rule elementary_type_name() -> TypeName = start:position!() et:(
       numeric_type_name()
       / date_type_name()
       / bit_string_type_name()
@@ -723,6 +724,11 @@ parser! {
       / tok(TokenType::WString) { ElementaryTypeName::WSTRING }
       / tok(TokenType::Time) { ElementaryTypeName::TIME }
       / tok(TokenType::Ltime) { ElementaryTypeName::LTIME }
+    ) end:position!() {
+      let mut type_name: TypeName = et.into();
+      type_name.id = type_name.id.with_position(span_of_tokens(tokens, start, end));
+      type_name
+    }
     rule numeric_type_name() -> ElementaryTypeName = integer_type_name() / real_type_name()
     rule integer_type_name() -> ElementaryTypeName = signed_integer_type_name() / unsigned_integer_type_name()
     rule signed_integer_type_name() -> ElementaryTypeName = tok(TokenType::Sint) { ElementaryTypeName::SINT }  / tok(TokenType::Int) { ElementaryTypeName::INT } / tok(TokenType::Dint) { ElementaryTypeName::DINT } / tok(TokenType::Lint) { ElementaryTypeName::LINT }
@@ -794,7 +800,7 @@ parser! {
       SimpleDeclaration {
         type_name,
         spec_and_init: InitialValueAssignmentKind::Simple(SimpleInitializer {
-          type_name: base.into(),
+          type_name: base,
           initial_value: None,
         }),
       }
@@ -838,7 +844,7 @@ parser! {
     // constant, and is kept as a constant expression for the fold to
     // substitute, or to diagnose when the name is not a constant (P4038).
     rule simple_spec_init__elementary_with_expression() -> InitialValueAssignmentKind = et:elementary_type_name() _ tok(TokenType::Assignment) _ e:expression() {
-      resolve_initializer_expr(et.into(), e)
+      resolve_initializer_expr(et, e)
     }
     // For simple types, they are inherently unambiguous because simple types are keywords (e.g. INT)
     rule simple_spec_init__with_constant() -> InitialValueAssignmentKind = type_name:simple_specification() _ tok(TokenType::Assignment) _ constant:constant() {
@@ -847,7 +853,7 @@ parser! {
         initial_value: Some(constant),
       })
     }
-    rule simple_specification() -> TypeName = et:elementary_type_name() { et.into() } / simple_type_name()
+    rule simple_specification() -> TypeName = et:elementary_type_name() { et } / simple_type_name()
     rule subrange_type_declaration__with_range() -> SubrangeDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ spec:subrange_spec_init__with_range() {
       SubrangeDeclaration {
         type_name,
@@ -1173,7 +1179,7 @@ parser! {
       // An identifier that is an elementary_type_name s unambiguous because these are
       // reserved keywords
       InitialValueAssignmentKind::Simple(SimpleInitializer {
-        type_name: et.into(),
+        type_name: et,
         initial_value: None,
       })
     }/ i:type_name() {
@@ -1339,7 +1345,7 @@ parser! {
       }).collect()
     }
     rule edge_input_type() -> InitialValueAssignmentKind =
-      et:elementary_type_name() { InitialValueAssignmentKind::simple_uninitialized(et.into()) }
+      et:elementary_type_name() { InitialValueAssignmentKind::simple_uninitialized(et) }
       / i:type_name() { InitialValueAssignmentKind::LateResolvedType(LateResolvedInitializer::bare(i)) }
     // We have to first handle the special case of enumeration or fb_name without an initializer
     // because these share the same syntax. We only know the type after trying to resolve the
@@ -1772,7 +1778,7 @@ parser! {
       / a:array_specification() { VariableSpecificationKind::Array(a) }
       / tok:tok(TokenType::String) length:(_ l:string_length_spec() { l })? { VariableSpecificationKind::String(StringSpecification{ width: StringType::String, length, keyword_span: tok.span.clone(), }) }
       / tok:tok(TokenType::WString) length:(_ l:string_length_spec() { l })? { VariableSpecificationKind::String(StringSpecification{ width: StringType::WString, length, keyword_span: tok.span.clone(), }) }
-      / et:elementary_type_name() { VariableSpecificationKind::Simple(et.into()) }
+      / et:elementary_type_name() { VariableSpecificationKind::Simple(et) }
       / id:type_name() { VariableSpecificationKind::Ambiguous(id) }
 
     // B.1.5.1 Functions
@@ -1788,7 +1794,7 @@ parser! {
       // is tried ahead of the elementary type name because an integer type
       // keyword followed by `(` can only start a subrange.
       / start:position!() sr:subrange_specification__with_range() end:position!() { FunctionReturnType::Subrange(SubrangeReturnType::new(sr, span_of_tokens(tokens, start, end))) }
-      / et:elementary_type_name() { FunctionReturnType::Named(et.into()) }
+      / et:elementary_type_name() { FunctionReturnType::Named(et) }
       / dt:derived_type_name() { FunctionReturnType::Named(dt) }
     rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() rt:(_ tok(TokenType::Colon) _ rt:function_return_type() {rt})? _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {
       let var_decls = VarDeclarations::flatten(var_decls);
