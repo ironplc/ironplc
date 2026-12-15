@@ -125,6 +125,18 @@ impl<'a> TaskScheduler<'a> {
         }
     }
 
+    /// Starts a new cycle for a cyclic task that the host ran at `uptime_us`:
+    /// its next due time becomes one interval later (saturating at
+    /// `u64::MAX`), wherever the old one was. No overrun is counted, because
+    /// the scheduler did not fall behind; the host chose when to run the
+    /// task. Any other kind of task has no due time, so it is unchanged.
+    pub fn restart_cycle(&mut self, task_index: usize, uptime_us: u64) {
+        let task = &mut self.task_states[task_index];
+        if task.task_type == TaskType::Cyclic {
+            task.next_due_us = uptime_us.saturating_add(task.interval_us);
+        }
+    }
+
     /// Returns the earliest `next_due_us` across all enabled cyclic tasks,
     /// or `None` if no cyclic tasks exist.
     #[cfg(test)]
