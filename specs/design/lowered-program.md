@@ -1954,7 +1954,8 @@ evaluated (`compile_user_call.rs`, `compile_method.rs`):
 4. `CALL` or `METHOD_CALL`, which leaves the result on the stack: a value, or
    a string in a temporary buffer
    ([ADR-0052](../adrs/0052-temp-string-buffers-released-on-consume.md));
-5. each store, the output read from the callee's own variable;
+5. each store, the output read from the callee's own variable through a
+   reference to it;
 6. for a method, the instance beneath the result dropped.
 
 No temporary has storage. The result stays on the stack while the outputs
@@ -1967,14 +1968,25 @@ argument into its parameter. Inside a function's body, the result parameter
 reaches the string the backend keeps the result in
 (`UserFunctionInfo::return_string_info`), and an output is the function's
 own variable. The layout records where in the data region each `STRING` or
-`WSTRING` output is (`UserFunctionInfo::string_outputs`). Inside a function's
-body the VM reaches no variable of another function, so a function that
-reads the outputs of a function it calls traps (`InvalidVariableIndex`).
+`WSTRING` output is (`UserFunctionInfo::string_outputs`).
+
+The VM checks a `LOAD_VAR` against the scope of the body that runs it, and the
+scope of a function block, method or function covers only its own variables,
+not the callee's. A `LOAD_INDIRECT` is checked against the program instance's
+scope, which covers them, as it is for a `VAR_IN_OUT` argument. So a store
+reads a scalar output through a reference to the callee's variable, in every
+body, the program's included. A string output is in the data region, which
+has no scope, and is read directly.
 
 **REQ-LOW-codegen-175** The bytecode backend emits an in-place call where
 its expression is evaluated: its inputs, `STR_INIT` of a string result, `CALL` or
 `METHOD_CALL`, then each store, with the result on the stack throughout. It
 gives no result or output temporary storage of its own.
+
+**REQ-LOW-codegen-228** The bytecode backend reads a scalar output of a
+function or method, to store it, as `LOAD_CONST_I64` of the index of the
+callee's variable that holds it, then `LOAD_INDIRECT`, in the body of a
+program, function block, method or function alike.
 
 A method is called like a function whose first parameter is its instance, and
 the first argument of the call is a `Ref` to the receiver. `inst.m(a)` passes

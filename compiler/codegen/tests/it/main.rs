@@ -233,6 +233,7 @@ mod end_to_end_numeric_builtin_edges;
 mod end_to_end_operand_kinds;
 mod end_to_end_operation_width;
 mod end_to_end_operator_matrix;
+mod end_to_end_output_read_scope;
 mod end_to_end_partial_access;
 mod end_to_end_partial_access_bases;
 mod end_to_end_plcopen_members;
