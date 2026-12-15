@@ -1,6 +1,6 @@
 # Design: Value-Level Variable Access
 
-status: approved
+status: implemented
 date: 2026-12-04
 
 ## Overview
@@ -34,9 +34,9 @@ VM now reads differently. The [Variable Inspection Model](variable-inspection-mo
 already plans to retire `STRING_LAYOUT` and replace `iec_type_tag`. And a
 string cannot be written at all, because no call writes one.
 
-Reading has the same problem in four places. The renderer, MCP's
+Reading had the same problem in four places. The renderer, MCP's
 `value_from_raw`, IronPLC's end-to-end test harness and the suite's harness each
-decode slots their own way, and MCP's copy returns `null` for every string.
+decoded slots their own way, and MCP's copy returned `null` for every string.
 
 This design adds an API that works with values. A caller finds a variable by
 name, reads a `Value` and writes a `Value`. IronPLC encodes and decodes, so how
