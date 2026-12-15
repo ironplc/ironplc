@@ -10,7 +10,12 @@
 //! invalid. This rule reports `BIT` anywhere else a type is named: the
 //! variables of a program, a function or a method, a global, a function's
 //! return type, a type alias, an array's element type, and the target of a
-//! `POINTER TO` or `REFERENCE TO`.
+//! `POINTER TO`, `REFERENCE TO` or `REF_TO`.
+//!
+//! A `BIT` written once is reported once. Each variable declared with a named
+//! reference type (`TYPE RB : REFERENCE TO BIT`) holds a copy of the type's
+//! target, span and all, so the visitor can meet the one `BIT` once per such
+//! variable as well as in the type declaration.
 //!
 //! `ADR` and `SIZEOF` of a `BIT` member name no type, and are accepted:
 //! TcUnit takes `ADR` of one (TwinCAT warns, C0355).
@@ -62,6 +67,7 @@ pub fn apply(
     run_rule(
         RuleBitTypePlacement {
             allowed: Vec::new(),
+            reported: Vec::new(),
             diagnostics: Vec::new(),
         },
         lib,
@@ -72,6 +78,9 @@ struct RuleBitTypePlacement {
     /// The spans of the `BIT` names that are the whole type of a structure
     /// member or of a function block's variable.
     allowed: Vec<SourceSpan>,
+    /// The spans of the `BIT` names already reported, so that a copy of one
+    /// is not reported again.
+    reported: Vec<SourceSpan>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -122,10 +131,12 @@ impl Visitor<Infallible> for RuleBitTypePlacement {
     }
 
     fn visit_type_name(&mut self, node: &TypeName) -> Result<Self::Value, Infallible> {
-        if is_bit(node) && !self.allowed.contains(&node.span()) {
+        let span = node.span();
+        if is_bit(node) && !self.allowed.contains(&span) && !self.reported.contains(&span) {
+            self.reported.push(span.clone());
             self.diagnostics.push(Diagnostic::problem(
                 Problem::BitTypeNotAllowedHere,
-                Label::span(node.span(), "BIT type"),
+                Label::span(span, "BIT type"),
             ));
         }
         Ok(())
@@ -266,5 +277,43 @@ END_FUNCTION_BLOCK",
         Problem::BitTypeNotAllowedHere,
         "BIT",
         options()
+    );
+
+    /// The CODESYS dialect enables `REF_TO` as well as `BIT`.
+    fn codesys_options() -> CompilerOptions {
+        CompilerOptions::from_dialect(Dialect::Codesys)
+    }
+
+    rule_err_at!(
+        #[spec_test(REQ_BIT_analyzer_011)]
+        apply_when_ref_to_bit_variable_then_p2050,
+        "FUNCTION_BLOCK FB VAR r : REF_TO BIT; END_VAR END_FUNCTION_BLOCK",
+        Problem::BitTypeNotAllowedHere,
+        "BIT",
+        codesys_options()
+    );
+
+    // Each variable declared with a named reference type holds a copy of
+    // the type's target, so these programs visit the one `BIT` three times.
+    rule_err_at!(
+        #[spec_test(REQ_BIT_analyzer_011)]
+        #[spec_test(REQ_BIT_analyzer_013)]
+        apply_when_named_reference_to_bit_used_twice_then_p2050_once,
+        "TYPE RB : REFERENCE TO BIT; END_TYPE
+FUNCTION_BLOCK FB VAR r : RB; q : RB; END_VAR END_FUNCTION_BLOCK",
+        Problem::BitTypeNotAllowedHere,
+        "BIT",
+        options()
+    );
+
+    rule_err_at!(
+        #[spec_test(REQ_BIT_analyzer_011)]
+        #[spec_test(REQ_BIT_analyzer_013)]
+        apply_when_named_ref_to_bit_used_twice_then_p2050_once,
+        "TYPE RB : REF_TO BIT; END_TYPE
+FUNCTION_BLOCK FB VAR r : RB; q : RB; END_VAR END_FUNCTION_BLOCK",
+        Problem::BitTypeNotAllowedHere,
+        "BIT",
+        codesys_options()
     );
 }
