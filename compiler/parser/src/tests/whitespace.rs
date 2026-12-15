@@ -228,6 +228,11 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+#[case::subrange_bound_through_gvl(
+    "TYPE T : UINT(1·..·GVL·.·cLimit); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::string_length("TYPE S : STRING·[·10·]; END_TYPE", verbatim, CompilerOptions::default)]
 #[case::array_element_string_length(
     "TYPE A : ARRAY[0..3] OF STRING·[·10·]; END_TYPE",
