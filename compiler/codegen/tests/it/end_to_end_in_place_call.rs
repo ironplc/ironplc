@@ -6,10 +6,9 @@
 //! Each program compiles (REQ-LOW-codegen-175) and leaves every variable
 //! with the same value on every backend after one scan.
 
-use ironplc_vm::error::Trap;
 use rstest::rstest;
 
-use crate::common::{compile_analyzed, parse, parse_and_compile_to_run, run_one_scan, Snapshot};
+use crate::common::{compile_analyzed, parse, Snapshot};
 use crate::compile_body::{assert_compiles, compile_and_run_agreeing, options};
 
 /// The functions, blocks and variables the programs share.
@@ -203,20 +202,13 @@ fn run_when_call_in_place_then_backends_agree(
     assert_eq!(actual, expected);
 }
 
-/// A call with outputs in a function's body lowers. Inside a function's
-/// body the VM reaches no variable of another function, so reading the
-/// output traps (`InvalidVariableIndex`).
+/// REQ-LOW-codegen-228: a call with outputs in a function's body reads the
+/// output through a reference to the called function's variable, so the
+/// call runs as it does in a program.
 #[test]
-fn run_when_call_with_outputs_in_function_body_then_traps() {
-    let source = program("r := W(d := 3);");
-    let options = options();
-    parse_and_compile_to_run(&source, &options);
-    let (library, context) = parse(&source, &options);
-    let container = compile_analyzed(&library, &context, &options).expect("every statement lowers");
-    let Err(fault) = run_one_scan(&container) else {
-        panic!("reading another function's output traps");
-    };
-    assert!(matches!(fault.trap, Trap::InvalidVariableIndex(_)));
+fn run_when_call_with_outputs_in_function_body_then_result_stored() {
+    let snapshot = compile_and_run_agreeing(&program("r := W(d := 3);"));
+    assert_eq!(snapshot.read_as::<i64>("r"), 31);
 }
 
 /// REQ-LOW-codegen-124: a call with outputs in a `CASE` selector runs once,

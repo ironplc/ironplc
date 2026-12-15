@@ -22,7 +22,8 @@
 //! call leaves on the stack. An output is the callee's own variable, which
 //! this backend's layout keeps the output in and which keeps its value until
 //! the callee is called again (ADR-0046), so a call passes no reference for
-//! it.
+//! it. The caller reads a scalar output through a reference to that variable
+//! (REQ-LOW-codegen-228).
 
 use std::collections::HashMap;
 
@@ -45,7 +46,6 @@ use super::{
     args_can_emit, callee_function, op_type, operand, operation_can_emit, reaches, same_span,
 };
 use crate::compile::{CompileContext, StringVarInfo, UserFunctionInfo};
-use crate::compile_expr::emit_load_var;
 use crate::compile_partial_access::Bits;
 use crate::emit::Emitter;
 
@@ -453,13 +453,13 @@ fn emit_output(
                 Some(Output::Scalar(slot)) => *slot,
                 Some(Output::String(_)) | None => return Err(no_output(span)),
             };
-            let at = op_type(read.ty()).ok_or_else(|| no_output(span))?;
+            op_type(read.ty()).ok_or_else(|| no_output(span))?;
             resolve(lowering, ctx, place, span)?.emit_assign_fitting(
                 emitter,
                 ctx,
                 |emitter, ctx| {
-                    emit_around(emitter, ctx, value, |emitter, _| {
-                        emit_load_var(emitter, slot, at);
+                    emit_around(emitter, ctx, value, |emitter, ctx| {
+                        emit_load_output(emitter, ctx, slot);
                         Ok(())
                     })
                 },
@@ -488,14 +488,14 @@ fn emit_output(
                 Some(Output::Scalar(slot)) => *slot,
                 Some(Output::String(_)) | None => return Err(no_output(span)),
             };
-            let at = op_type(innermost(value).ty()).ok_or_else(|| no_output(span))?;
+            op_type(innermost(value).ty()).ok_or_else(|| no_output(span))?;
             let storage = resolve(lowering, ctx, place, span)?;
             let width = storage.op_type().0;
             let selection = Bits::new(u32::from(*shift), u32::from(*bits));
             storage.emit_update(emitter, ctx, |emitter, ctx| {
                 selection.emit_insert(emitter, ctx, width, |emitter, ctx| {
-                    emit_around(emitter, ctx, value, |emitter, _| {
-                        emit_load_var(emitter, slot, at);
+                    emit_around(emitter, ctx, value, |emitter, ctx| {
+                        emit_load_output(emitter, ctx, slot);
                         Ok(())
                     })
                 })
@@ -512,6 +512,24 @@ fn emit_output(
         | StmtKind::Continue(_)
         | StmtKind::Return => Err(no_output(span)),
     }
+}
+
+/// Pushes the scalar output the callee left in its variable `slot`, read
+/// through a reference to it: the slot's index as a constant, then
+/// `LOAD_INDIRECT` (REQ-LOW-codegen-228).
+///
+/// `LOAD_VAR` would read the slot directly, but the VM checks it against the
+/// scope of the body that runs it, and the scope of a function block, method
+/// or function covers only its own variables, so a call in one of those
+/// bodies would trap (`InvalidVariableIndex`). `LOAD_INDIRECT` is checked
+/// against the program instance's scope instead, which covers the callee's
+/// variables, as it does for a `VAR_IN_OUT` argument. Every body, the
+/// program's included, reads an output this one way. A slot holds its value
+/// whatever its type, so the read loads the same value `LOAD_VAR` would.
+fn emit_load_output(emitter: &mut Emitter, ctx: &mut CompileContext, slot: VarIndex) {
+    let reference = ctx.add_i64_constant(i64::from(slot.raw()));
+    emitter.emit_load_const_i64(reference);
+    emitter.emit_load_indirect();
 }
 
 /// Emits `expr`, operations of one operand applied in turn to its innermost
