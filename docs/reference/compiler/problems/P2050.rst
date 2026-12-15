@@ -5,11 +5,11 @@ P2050
 .. problem-summary:: P2050
 
 This error occurs when the ``BIT`` data type is used anywhere but as the type
-of a structure member or of a function block's variable.
+of a structure or union member or of a function block's variable.
 
 A ``BIT`` takes one bit of the byte it shares with the ``BIT`` members declared
-next to it, so it is only allowed where it can share one: in a structure or a
-function block. It cannot be the type of a program's, a function's or a
+next to it, so it is only allowed where it can share one: in a structure, a
+union or a function block. It cannot be the type of a program's, a function's or a
 method's variable, a global variable, a function's return value or a type
 alias, and an array of ``BIT``, a ``POINTER TO BIT`` and a ``REFERENCE TO BIT``
 are not allowed.

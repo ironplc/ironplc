@@ -30,7 +30,7 @@ recorded as decided (see *Decisions*).
 
 | Question | Answer |
 |---|---|
-| Where `BIT` is allowed | The type of a structure member, of a function block's variable, and of a union member once unions are supported. Anywhere else is P2050. |
+| Where `BIT` is allowed | The type of a structure member, of a union member, and of a function block's variable. Anywhere else is P2050. |
 | How `BIT` combines with `BOOL` | `BIT` is a type of its own. A `BOOL` value is not a `BIT` value nor the reverse; `TRUE` and `FALSE` are both. |
 | Integer initializers | As for `BOOL`: `0` and `1` initialize a `BIT` under `--allow-int-to-bool-initializer`. |
 | `ADR` and `SIZEOF` of a `BIT` | Accepted. |
@@ -69,7 +69,7 @@ keyword only under `--allow-long-time-types`.
 
 ### Placement
 
-**REQ-BIT-analyzer-010** With `allow_bit_type`, `BIT` as the whole type of a structure member or of a variable a function block declares has no problem.
+**REQ-BIT-analyzer-010** With `allow_bit_type`, `BIT` as the whole type of a structure member, a union member or a variable a function block declares has no problem.
 
 **REQ-BIT-analyzer-011** With `allow_bit_type`, `BIT` named anywhere else is P2050: the variables of a program, a function or a method, a global variable, a function's return type, a type alias, the element type of an array, and the target type of `POINTER TO` or `REFERENCE TO`.
 
@@ -93,4 +93,3 @@ type is a `BIT`. Debug tag 28 is reserved and decoded for when it does.
 - Packing consecutive `BIT` members into bytes, and the debug section tagging a
   `BIT` variable 28. Tracked by
   [#2832](https://github.com/ironplc/ironplc/issues/2832).
-- `BIT` as a union member, which needs `UNION`.

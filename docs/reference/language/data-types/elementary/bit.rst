@@ -3,7 +3,7 @@ BIT
 ===
 
 One-bit Boolean value: ``TRUE`` or ``FALSE``, for the members of a structure
-and the variables of a function block.
+or union and the variables of a function block.
 
 .. include:: ../../../../includes/requires-dialect-extension.rst
 
@@ -48,8 +48,8 @@ Example
 Where BIT is allowed
 --------------------
 
-A ``BIT`` can be the type of a structure member or of a variable a function
-block declares. Anywhere else, including an array of ``BIT``, a
+A ``BIT`` can be the type of a structure member, a union member, or a variable
+a function block declares. Anywhere else, including an array of ``BIT``, a
 ``POINTER TO BIT`` and a ``REFERENCE TO BIT``, is
 :doc:`P2050 </reference/compiler/problems/P2050>`.
 

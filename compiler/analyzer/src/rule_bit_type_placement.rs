@@ -1,6 +1,7 @@
 //! Semantic rule that the CODESYS/TwinCAT `BIT` type (`--allow-bit-type`) is
-//! the type of a structure member or of a function block's variable, and of
-//! nothing else.
+//! the type of a structure or union member or of a function block's
+//! variable, and of nothing else. A union is a structure declaration whose
+//! members overlap, so its members are allowed with a structure's.
 //!
 //! A `BIT` takes one bit of the byte it shares with the `BIT` members declared
 //! next to it. CODESYS and Beckhoff document it as valid only for the members
@@ -145,6 +146,13 @@ mod tests {
         #[spec_test(REQ_BIT_analyzer_010)]
         apply_when_structure_member_then_ok,
         "TYPE S1 : STRUCT b : BIT; c : BIT; x : INT; END_STRUCT END_TYPE",
+        options()
+    );
+
+    rule_ok!(
+        #[spec_test(REQ_BIT_analyzer_010)]
+        apply_when_union_member_then_ok,
+        "TYPE U : UNION i : BOOL; b : BIT; w : BYTE; END_UNION END_TYPE",
         options()
     );
 

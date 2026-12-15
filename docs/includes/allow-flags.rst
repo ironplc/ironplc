@@ -372,7 +372,7 @@
 
 ``--allow-bit-type``
    Allow the :doc:`BIT </reference/language/data-types/elementary/bit>` data
-   type, a one-bit Boolean, as the type of a structure member or of a
+   type, a one-bit Boolean, as the type of a structure or union member or of a
    function block's variable. With this flag ``BIT`` is a keyword; without it,
    ``BIT`` is an ordinary name and a program may declare a type or a variable
    with it. ``BIT`` used anywhere else produces
