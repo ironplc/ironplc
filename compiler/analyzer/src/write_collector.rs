@@ -93,6 +93,9 @@ pub(crate) enum WriteKind {
     UnboundArgument,
     /// The operand of `REF` or `ADR`, whose address is taken.
     AddressTaken,
+    /// A member a function-block instance initializer sets:
+    /// `inst : FB := (count := 5)` sets the block's `count`.
+    MemberInitializer,
     /// A function-block instance being invoked, or the receiver of a method.
     Invocation,
     /// Anything else: an initializer, an access path, an action association.
@@ -471,7 +474,9 @@ impl Visitor<Infallible> for WriteCollector<'_> {
         &mut self,
         node: &FunctionBlockInitialValueAssignment,
     ) -> Result<(), Infallible> {
-        self.mark_member_inits(&node.type_name, &node.init);
+        self.marking_as(WriteKind::MemberInitializer, |c| {
+            c.mark_member_inits(&node.type_name, &node.init);
+        });
         node.recurse_visit(self)
     }
 
