@@ -1,12 +1,12 @@
 //! The value a test observes, whatever the backend that computed it.
 //!
 //! A test names a variable and compares what it reads against an IEC value: a
-//! number, a string, a duration or a date. Nothing here knows how a backend
-//! stores a value; `slot_value` decodes the VM's storage into a [`Value`].
+//! number, a string, a duration, a date or an enumeration's member. Nothing
+//! here knows how a backend stores a value.
 
 use std::fmt::{Debug, Display};
 
-use ironplc_container::debug_section::iec_type_tag;
+use ironplc_vm_variables::ValueType;
 use time::{Date, Duration, PrimitiveDateTime, Time};
 
 /// An IEC 61131-3 value as a test observes it.
@@ -27,6 +27,30 @@ pub enum Value {
     TimeOfDay(Time),
     /// `DATE_AND_TIME` or `LDATE_AND_TIME`.
     DateAndTime(PrimitiveDateTime),
+    /// An enumeration, holding the name of its member in upper case.
+    Enumerated(String),
+}
+
+/// A member of an enumeration, as a test expects a variable to hold it:
+/// `member("GREEN")`. A variable reads its member's name in upper case.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Member(String);
+
+/// The member of an enumeration called `name`.
+pub fn member(name: &str) -> Member {
+    Member(name.to_string())
+}
+
+impl From<Member> for Value {
+    fn from(member: Member) -> Self {
+        Value::Enumerated(member.0)
+    }
+}
+
+impl PartialEq<Member> for Value {
+    fn eq(&self, other: &Member) -> bool {
+        matches!(self, Value::Enumerated(name) if *name == other.0)
+    }
 }
 
 impl Value {
@@ -95,14 +119,14 @@ impl PartialEq<String> for Value {
 ///
 /// The conversion is checked: a value that the type cannot hold without loss,
 /// or a value of another family, fails the test rather than being coerced.
-pub trait FromValue: Copy + PartialEq + Debug {
-    /// Converts `value`, read from a variable whose declared type is `tag`,
-    /// or says why it cannot be converted without loss.
-    fn from_value(value: &Value, tag: u8) -> Result<Self, String>;
+pub trait FromValue: Clone + PartialEq + Debug {
+    /// Converts `value`, read from a variable whose declared type is
+    /// `value_type`, or says why it cannot be converted without loss.
+    fn from_value(value: &Value, value_type: Option<ValueType>) -> Result<Self, String>;
 }
 
 /// A [`FromValue`] that `assert_run_near` can compare within a tolerance.
-pub trait NearValue: FromValue + PartialOrd + Display {
+pub trait NearValue: FromValue + Copy + PartialOrd + Display {
     /// The absolute difference between `self` and `other`.
     fn distance(self, other: Self) -> Self;
 }
@@ -110,7 +134,7 @@ pub trait NearValue: FromValue + PartialOrd + Display {
 macro_rules! from_int {
     ($($t:ty),*) => {$(
         impl FromValue for $t {
-            fn from_value(value: &Value, _tag: u8) -> Result<Self, String> {
+            fn from_value(value: &Value, _: Option<ValueType>) -> Result<Self, String> {
                 match value {
                     // A BOOL compares as 1 or 0, as BOOL_TO_INT converts it.
                     Value::Bool(b) => Ok(<$t>::from(*b)),
@@ -126,10 +150,10 @@ macro_rules! from_int {
 from_int!(i32, i64, i128, u8, u32, u64);
 
 impl FromValue for f32 {
-    fn from_value(value: &Value, tag: u8) -> Result<Self, String> {
+    fn from_value(value: &Value, value_type: Option<ValueType>) -> Result<Self, String> {
         match value {
             // Only a REAL holds an f32 exactly; an LREAL would be narrowed.
-            Value::Real(r) if tag == iec_type_tag::REAL => Ok(*r as f32),
+            Value::Real(r) if value_type == Some(ValueType::Real) => Ok(*r as f32),
             Value::Real(_) => Err("an f32 is compared against a REAL, not an LREAL".into()),
             other => Err(format!("{other:?} is not a real")),
         }
@@ -137,7 +161,7 @@ impl FromValue for f32 {
 }
 
 impl FromValue for f64 {
-    fn from_value(value: &Value, _tag: u8) -> Result<Self, String> {
+    fn from_value(value: &Value, _: Option<ValueType>) -> Result<Self, String> {
         match value {
             Value::Real(r) => Ok(*r),
             other => Err(format!("{other:?} is not a real")),
@@ -148,7 +172,7 @@ impl FromValue for f64 {
 macro_rules! from_variant {
     ($($t:ty => $variant:ident),*) => {$(
         impl FromValue for $t {
-            fn from_value(value: &Value, _tag: u8) -> Result<Self, String> {
+            fn from_value(value: &Value, _: Option<ValueType>) -> Result<Self, String> {
                 match value {
                     Value::$variant(v) => Ok(*v),
                     other => Err(format!("{other:?} is not a {}", stringify!($variant))),
@@ -164,6 +188,24 @@ from_variant!(
     Time => TimeOfDay,
     PrimitiveDateTime => DateAndTime
 );
+
+impl FromValue for Member {
+    fn from_value(value: &Value, _: Option<ValueType>) -> Result<Self, String> {
+        match value {
+            Value::Enumerated(name) => Ok(Member(name.clone())),
+            other => Err(format!("{other:?} is not an enumeration's member")),
+        }
+    }
+}
+
+/// A [`Value`] expectation compares the value read as it is, so one list can
+/// expect variables of different types, such as an enumeration's member
+/// beside a number.
+impl FromValue for Value {
+    fn from_value(value: &Value, _: Option<ValueType>) -> Result<Self, String> {
+        Ok(value.clone())
+    }
+}
 
 impl NearValue for f32 {
     fn distance(self, other: Self) -> Self {
@@ -185,6 +227,6 @@ pub(super) fn convert<T: FromValue>(
     declared: &super::backend::Declared,
     value: &Value,
 ) -> T {
-    T::from_value(value, declared.tag)
+    T::from_value(value, declared.value_type)
         .unwrap_or_else(|reason| panic!("`{name}` {}: {reason}", declared.described))
 }

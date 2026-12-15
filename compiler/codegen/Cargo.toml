@@ -24,6 +24,7 @@ ironplc-lowering = { path = "../lowering", version = "0.260.0" }
 ironplc-parser = { path = "../parser", version = "0.260.0" }
 ironplc-sources = { path = "../sources", version = "0.260.0" }
 ironplc-vm = { path = "../vm", version = "0.260.0", features = ["test-support"] }
+ironplc-vm-variables = { path = "../vm-variables", version = "0.260.0" }
 spec_test_macro = { path = "../spec_test_macro" }
 proptest = "1"
 rstest = "0.29"

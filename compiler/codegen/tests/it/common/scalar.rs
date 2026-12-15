@@ -268,7 +268,7 @@ impl Scalar {
                 date_text(both.date()),
                 time_text(both.time())
             ))),
-            Value::Str(_) => None,
+            Value::Str(_) | Value::Enumerated(_) => None,
         }
     }
 

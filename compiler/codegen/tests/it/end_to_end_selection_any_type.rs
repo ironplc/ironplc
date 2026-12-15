@@ -13,7 +13,7 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::common::{
-    assert_run_with, date, datetime, parse_and_try_run, time, Date, Duration, FromValue,
+    assert_run_with, date, datetime, member, parse_and_try_run, time, Date, Duration, FromValue,
     PrimitiveDateTime, Snapshot, Time,
 };
 
@@ -71,19 +71,28 @@ fn end_to_end_when_bool_selected_or_moved_then_stores_input(
 #[case::mux_word("WORD", "MUX(k, w0, w1)", 0xFF00)]
 #[case::move_word("WORD", "MOVE(w0)", 0x00FF)]
 #[case::sel_word_beside_lword("LWORD", "SEL(g, lw0, w1)", 0xFF00)]
-#[case::sel_enumeration("Color", "SEL(g, c0, c1)", 2)]
-#[case::sel_enumeration_values("Color", "SEL(g, Red, Green)", 1)]
-#[case::mux_enumeration("Color", "MUX(k, c0, c1)", 2)]
-#[case::move_enumeration("Color", "MOVE(c1)", 2)]
 #[case::sel_subrange("Digit", "SEL(g, n0, n1)", 7)]
 #[case::mux_subrange("Digit", "MUX(0, n0, n1)", 3)]
 #[case::move_subrange("Digit", "MOVE(n1)", 7)]
-fn end_to_end_when_bit_string_enumeration_or_subrange_selected_then_stores_input(
+fn end_to_end_when_bit_string_or_subrange_selected_then_stores_input(
     #[case] result_type: &str,
     #[case] value: &str,
     #[case] expected: i64,
 ) {
     assert_selected(result_type, value, expected);
+}
+
+#[spec_test(REQ_IC_codegen_024)]
+#[rstest]
+#[case::sel("SEL(g, c0, c1)", "BLUE")]
+#[case::sel_values("SEL(g, Red, Green)", "GREEN")]
+#[case::mux("MUX(k, c0, c1)", "BLUE")]
+#[case::move_value("MOVE(c1)", "BLUE")]
+fn end_to_end_when_enumeration_selected_or_moved_then_stores_input(
+    #[case] value: &str,
+    #[case] expected: &str,
+) {
+    assert_selected("Color", value, member(expected));
 }
 
 #[spec_test(REQ_IC_codegen_024)]

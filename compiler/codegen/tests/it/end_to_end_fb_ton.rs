@@ -65,13 +65,17 @@ PROGRAM main
 END_PROGRAM
 ";
 
-// PT wired to a variable, so a test can set and change the preset.
+// PT wired to an input, so a test can set and change the preset. A `VAR`
+// with an initial value that the program never writes is constant, and a
+// write to it is refused.
 const TON_PRESET: &str = "
 PROGRAM main
+  VAR_INPUT
+    preset : TIME := T#5s;
+  END_VAR
   VAR
     timer : TON;
     enable : BOOL;
-    preset : TIME := T#5s;
     result : BOOL;
     elapsed : TIME;
   END_VAR
