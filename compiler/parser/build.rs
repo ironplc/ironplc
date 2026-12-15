@@ -17,5 +17,7 @@ fn main() {
         "atan2-edition-3.md",
         // UNION (`REQ-UN-parser-*`): tokens, grammar, AST and gating.
         "union-types.md",
+        // The BIT data type (`REQ-BIT-parser-*`): the flag and the keyword.
+        "bit-data-type.md",
     ]);
 }

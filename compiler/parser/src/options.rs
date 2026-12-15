@@ -623,6 +623,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_subrange_return_type,
 
+    "Allow the BIT data type for structure and function block members (one-bit Boolean)",
+    "--allow-bit-type",
+    [Codesys, TwinCat],
+    allow_bit_type,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

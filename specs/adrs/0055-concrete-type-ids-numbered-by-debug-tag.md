@@ -139,3 +139,11 @@ its value's type in `Expr::expr_type` (see the amendment to ADR-0013).
 
 * ADR-0013: Expression Type Annotation via Wrapper Struct
 * ADR-0019: Type Encoding in Debug Variable Names
+
+### Postscript (2026-12-14)
+
+[ADR-0072](0072-bit-is-an-elementary-type-with-debug-tag-28.md) adds the
+CODESYS/TwinCAT `BIT` type as an elementary type with debug tag 28, which is
+also its id. Ids 29 to 255 stay unallocated. The rest of this decision holds:
+an elementary type's id is its debug tag, so an id is elementary when it is a
+tag from 0 to 24 or 28.

@@ -11,6 +11,7 @@ mod array_of_structure_initializers;
 mod array_subrange_element;
 mod arrays;
 mod base_body_call;
+mod bit_type;
 mod case;
 mod comments_and_errors;
 mod conditional_return;

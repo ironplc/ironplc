@@ -43,6 +43,7 @@ pub(crate) fn elementary(elementary: &ElementaryTypeName) -> TypeId {
         ElementaryTypeName::LTimeOfDay => iec_type_tag::LTOD,
         ElementaryTypeName::DateAndTime => iec_type_tag::DATE_AND_TIME,
         ElementaryTypeName::LDateAndTime => iec_type_tag::LDT,
+        ElementaryTypeName::BIT => iec_type_tag::BIT,
     };
     TypeId::from_raw(tag.into())
 }
@@ -53,7 +54,7 @@ pub(crate) fn elementary(elementary: &ElementaryTypeName) -> TypeId {
 pub fn elementary_debug_tag(id: TypeId) -> Option<u8> {
     u8::try_from(id.raw())
         .ok()
-        .filter(|tag| *tag <= iec_type_tag::LDT)
+        .filter(|tag| *tag <= iec_type_tag::LDT || *tag == iec_type_tag::BIT)
 }
 
 #[cfg(test)]
@@ -73,7 +74,7 @@ mod tests {
             .unwrap()
     }
 
-    const ALL_ELEMENTARY: [ElementaryTypeName; 25] = [
+    const ALL_ELEMENTARY: [ElementaryTypeName; 26] = [
         ElementaryTypeName::BOOL,
         ElementaryTypeName::SINT,
         ElementaryTypeName::INT,
@@ -99,6 +100,7 @@ mod tests {
         ElementaryTypeName::DWORD,
         ElementaryTypeName::LWORD,
         ElementaryTypeName::WSTRING,
+        ElementaryTypeName::BIT,
     ];
 
     #[test]

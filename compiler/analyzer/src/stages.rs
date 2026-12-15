@@ -20,8 +20,8 @@ use crate::{
     rule_abstract_not_instantiated, rule_array_index_range, rule_array_initializer_length,
     rule_array_initializer_type, rule_array_subrange_element_allowed, rule_array_subscript_count,
     rule_array_subscript_operand, rule_array_subscript_type, rule_assignment_aggregate_type_compat,
-    rule_bit_and_partial_access_range, rule_bit_shift_input_type, rule_call_input_type,
-    rule_case_label_type, rule_case_radix_label, rule_case_selector_type,
+    rule_bit_and_partial_access_range, rule_bit_shift_input_type, rule_bit_type_placement,
+    rule_call_input_type, rule_case_label_type, rule_case_radix_label, rule_case_selector_type,
     rule_comparison_operand_type, rule_condition_type, rule_constant_not_written,
     rule_constant_range, rule_decl_struct_element_unique_names, rule_dotted_enum_value_allowed,
     rule_edge_input_owner, rule_edge_input_type, rule_enable_variable_unsupported,
@@ -198,6 +198,7 @@ pub fn resolve_types(
     // Hard failures: these are foundational and all subsequent steps depend on them.
     let mut type_environment = TypeEnvironmentBuilder::new()
         .with_elementary_types()
+        .with_bit_type(options.allow_bit_type)
         .with_stdlib_function_blocks()
         .build()
         .map_err(|err| vec![err])?;
@@ -544,6 +545,7 @@ pub(crate) fn semantic(
         rule_array_subscript_operand::apply,
         rule_array_subscript_type::apply,
         rule_bit_shift_input_type::apply,
+        rule_bit_type_placement::apply,
         rule_case_radix_label::apply,
         rule_call_input_type::apply,
         rule_case_selector_type::apply,
@@ -582,6 +584,9 @@ mod tests;
 
 #[cfg(test)]
 mod atan2_tests;
+
+#[cfg(test)]
+mod bit_type_tests;
 
 #[cfg(test)]
 mod const_undeclared_type_tests;

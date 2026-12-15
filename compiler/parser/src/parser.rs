@@ -724,6 +724,7 @@ parser! {
       / tok(TokenType::WString) { ElementaryTypeName::WSTRING }
       / tok(TokenType::Time) { ElementaryTypeName::TIME }
       / tok(TokenType::Ltime) { ElementaryTypeName::LTIME }
+      / tok(TokenType::Bit) { ElementaryTypeName::BIT }
     ) end:position!() {
       let mut type_name: TypeName = et.into();
       type_name.id = type_name.id.with_position(span_of_tokens(tokens, start, end));

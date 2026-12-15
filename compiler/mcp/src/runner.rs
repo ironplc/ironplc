@@ -131,7 +131,7 @@ fn index_debug_entries_by_name(debug: &DebugSection) -> HashMap<&str, Vec<&VarNa
 /// the Phase 11 follow-up.
 pub fn value_from_raw(raw: u64, tag: u8) -> Value {
     match tag {
-        iec_type_tag::BOOL => Value::Bool((raw as i32) != 0),
+        iec_type_tag::BOOL | iec_type_tag::BIT => Value::Bool((raw as i32) != 0),
         iec_type_tag::SINT => Value::from(raw as i32 as i8 as i64),
         iec_type_tag::INT => Value::from(raw as i32 as i16 as i64),
         iec_type_tag::DINT => Value::from(raw as i32 as i64),
@@ -466,6 +466,11 @@ mod tests {
     #[test]
     fn value_from_raw_when_bool_true_then_json_true() {
         assert_eq!(value_from_raw(1, iec_type_tag::BOOL), Value::Bool(true));
+    }
+
+    #[test]
+    fn value_from_raw_when_bit_one_then_json_true() {
+        assert_eq!(value_from_raw(1, iec_type_tag::BIT), Value::Bool(true));
     }
 
     #[test]
