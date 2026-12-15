@@ -191,3 +191,4 @@ P4114,FunctionWithoutReturnTypeNotAllowed,Function without a return type require
 P4115,FunctionCallWithoutReturnValue,Function has no return value and cannot be used in an expression
 P4116,ArraySubrangeElementNotAllowed,Subrange spelled in place as an array element type requires choosing a dialect or --allow-array-subrange-element flag
 P4117,ArrayBoundNotConstantExpression,Array bound expression is not an integer constant expression a bound accepts
+P4118,SubrangeReturnTypeNotAllowed,Subrange spelled in place as a return type requires choosing a dialect or --allow-subrange-return-type flag

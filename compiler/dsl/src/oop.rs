@@ -163,6 +163,9 @@ impl PropertyDeclaration {
                     keyword_span: spec.keyword_span.clone(),
                 })
             }
+            FunctionReturnType::Subrange(subrange) => InitialValueAssignmentKind::Subrange(
+                SubrangeInitialValueAssignment::bare(subrange.spec.clone()),
+            ),
         };
         let value = VarDecl {
             identifier: VariableIdentifier::Symbol(name.clone()),

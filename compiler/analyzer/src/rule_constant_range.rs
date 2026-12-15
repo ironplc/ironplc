@@ -922,4 +922,7 @@ mod method_argument_tests;
 mod named_array_tests;
 
 #[cfg(test)]
+mod subrange_return_type_tests;
+
+#[cfg(test)]
 mod tests;

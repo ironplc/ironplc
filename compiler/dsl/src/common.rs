@@ -3161,6 +3161,49 @@ pub enum FunctionReturnType {
     String(StringSpecification),
     /// `WSTRING` with optional length, e.g. `WSTRING[100]`.
     WString(StringSpecification),
+    /// A subrange spelled in place, e.g. `UINT(0..100)` (extension, gated
+    /// by `--allow-subrange-return-type`). A named subrange is a `Named`
+    /// return type.
+    Subrange(SubrangeReturnType),
+}
+
+/// A subrange spelled in place as the return type of a function, method or
+/// property, e.g. the `UINT(0..100)` of `METHOD M : UINT(0..100)`.
+///
+/// The type has no name, so like a variable declared `x : UINT(0..100)` it
+/// is a type of its own, entered in the type environment by the analyzer,
+/// which records its id here.
+#[derive(Clone, Debug, Recurse, Located)]
+pub struct SubrangeReturnType {
+    pub spec: SubrangeSpecificationKind,
+    /// The id of the anonymous subrange type, set by the analyzer. `None`
+    /// before then or when the type could not be resolved. Left out of
+    /// `PartialEq`: it is derived from `spec`, as `VarDecl::type_id` is.
+    #[recurse(ignore)]
+    pub type_id: Option<TypeId>,
+    /// Where the type is written, from its type name to its `)`. Left out of
+    /// `PartialEq`, so a test can build the node without knowing where it is
+    /// written.
+    #[located(position)]
+    pub span: SourceSpan,
+}
+
+impl SubrangeReturnType {
+    /// A subrange return type, written at `span`, that the analyzer has not
+    /// resolved yet.
+    pub fn new(spec: SubrangeSpecificationKind, span: SourceSpan) -> Self {
+        Self {
+            spec,
+            type_id: None,
+            span,
+        }
+    }
+}
+
+impl PartialEq for SubrangeReturnType {
+    fn eq(&self, other: &Self) -> bool {
+        self.spec == other.spec
+    }
 }
 
 impl FunctionReturnType {
@@ -3168,11 +3211,17 @@ impl FunctionReturnType {
     ///
     /// For `Named`, returns the inner `TypeName`.
     /// For `String`/`WString`, returns `TypeName::from("STRING")` or `TypeName::from("WSTRING")`.
+    /// For an inline `Subrange`, returns the base type it restricts, the
+    /// type a subrange value is operated at.
     pub fn to_type_name(&self) -> TypeName {
         match self {
             FunctionReturnType::Named(tn) => tn.clone(),
             FunctionReturnType::String(_) => TypeName::from("STRING"),
             FunctionReturnType::WString(_) => TypeName::from("WSTRING"),
+            FunctionReturnType::Subrange(subrange) => match &subrange.spec {
+                SpecificationKind::Named(tn) => tn.clone(),
+                SpecificationKind::Inline(spec) => spec.type_name.clone().into(),
+            },
         }
     }
 }

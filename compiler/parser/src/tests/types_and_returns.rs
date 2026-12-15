@@ -474,3 +474,27 @@ fn parse_when_struct_member_with_string_length_then_parses() {
             END_FUNCTION",
     );
 }
+
+#[test]
+fn parse_when_function_returns_subrange_with_constant_bound_then_bound_is_constant() {
+    let source = "FUNCTION F : UINT(0..MaxN)
+            F := 1;
+            END_FUNCTION";
+    let lib = parse_text(source);
+
+    let func = cast!(&lib.elements[0], LibraryElementKind::FunctionDeclaration);
+    let subrange = cast!(
+        func.return_type.as_ref().unwrap(),
+        FunctionReturnType::Subrange
+    );
+    let spec = cast!(&subrange.spec, SpecificationKind::Inline);
+    assert_eq!(spec.type_name, dsl::common::ElementaryTypeName::UINT);
+    assert_eq!(
+        spec.subrange.end,
+        dsl::common::SignedIntegerRef::Constant(Id::from("MaxN"))
+    );
+    // The span covers the whole type, from its name to its `)`, which is
+    // what the flag's diagnostic points at.
+    let span = &subrange.span;
+    assert_eq!(&source[span.start..span.end], "UINT(0..MaxN)");
+}

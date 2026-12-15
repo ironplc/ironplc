@@ -194,6 +194,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_union",
             "allow_function_without_return_type",
             "allow_array_subrange_element",
+            "allow_subrange_return_type",
         ],
     );
 }
@@ -260,6 +261,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_union",
             "allow_function_without_return_type",
             "allow_array_subrange_element",
+            "allow_subrange_return_type",
         ],
     );
 }

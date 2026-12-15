@@ -1788,6 +1788,12 @@ parser! {
     rule function_return_type() -> FunctionReturnType =
       tok:tok(TokenType::String) length:(_ l:string_length_spec() { l })? { FunctionReturnType::String(StringSpecification{ width: StringType::String, length, keyword_span: tok.span.clone(), }) }
       / tok:tok(TokenType::WString) length:(_ l:string_length_spec() { l })? { FunctionReturnType::WString(StringSpecification{ width: StringType::WString, length, keyword_span: tok.span.clone(), }) }
+      // A subrange spelled in place (`UINT(0..100)`), an extension that
+      // rule_subrange_return_type_allowed gates. It is the rule a variable
+      // declaration's subrange uses, so a bound means the same in both. It
+      // is tried ahead of the elementary type name because an integer type
+      // keyword followed by `(` can only start a subrange.
+      / start:position!() sr:subrange_specification__with_range() end:position!() { FunctionReturnType::Subrange(SubrangeReturnType::new(sr, span_of_tokens(tokens, start, end))) }
       / et:elementary_type_name() { FunctionReturnType::Named(et) }
       / dt:derived_type_name() { FunctionReturnType::Named(dt) }
     rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() rt:(_ tok(TokenType::Colon) _ rt:function_return_type() {rt})? _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {

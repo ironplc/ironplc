@@ -618,6 +618,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_array_subrange_element,
 
+    "Allow a subrange spelled in place as the return type of a FUNCTION, METHOD or PROPERTY, e.g. METHOD M : UINT(0..100)",
+    "--allow-subrange-return-type",
+    [Codesys, TwinCat],
+    allow_subrange_return_type,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

@@ -394,6 +394,12 @@ struct FileArgs {
     #[arg(long)]
     allow_array_subrange_element: bool,
 
+    /// Allow a subrange spelled in place as the return type of a function,
+    /// method or property (`METHOD M : UINT(0..100)`). This is a dialect
+    /// extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_subrange_return_type: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -535,6 +541,7 @@ impl FileArgs {
         options.allow_union |= self.allow_union;
         options.allow_function_without_return_type |= self.allow_function_without_return_type;
         options.allow_array_subrange_element |= self.allow_array_subrange_element;
+        options.allow_subrange_return_type |= self.allow_subrange_return_type;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;
