@@ -59,10 +59,10 @@ room for, as the store of any longer value keeps them, so a reader of a
 string's value caps the literal at the capacity of the string's type.
 
 The rules accept a declared constant that some constructs write
-(REQ-CVI-analyzer-052): an instance initializer that sets it gives that
-instance's constant another value, and a write through a reference to it
-changes it. Such a constant does not hold its initial value for the whole
-run.
+(REQ-CVI-analyzer-052): a configuration's `VAR_CONFIG` that sets it gives it
+another value. Such a constant does not hold its
+initial value for the whole run. An instance initializer that sets it, and
+taking its address, are rejected (REQ-CVI-analyzer-050, REQ-CVI-analyzer-054).
 
 **REQ-CVI-analyzer-061** A `CONSTANT` variable that a write of
 REQ-CVI-analyzer-010 to 019 reaches has no value in the symbol environment.
@@ -190,13 +190,16 @@ that had none.
 
 The same resolution rejects a program that writes a variable declared
 `CONSTANT`: `rule_constant_not_written` reports P4064 at the write, with the
-declaration as a secondary label. Only statements that change the variable
-count; a construct that only might (its address taken, an argument the
-collector cannot bind) is not reported, so the rule never rejects a program
-that leaves its constants alone.
+declaration as a secondary label. Statements that change the variable count,
+and so does an instance initializer that sets it: every instance of a block
+holds the value the block declares for its constant, which lets a backend
+keep one copy of it for them all. Taking a constant's address is reported as
+P4119, because a write through the address cannot be ruled out. An argument
+the collector cannot bind is not reported.
 
-**REQ-CVI-analyzer-050** An assignment, `FOR` control variable, output binding
-or `VAR_IN_OUT` argument (REQ-CVI-analyzer-010 to 013) that resolves to a
+**REQ-CVI-analyzer-050** An assignment, `FOR` control variable, output
+binding, `VAR_IN_OUT` argument or instance initializer member
+(REQ-CVI-analyzer-010 to 013, REQ-CVI-analyzer-016) that resolves to a
 declaration qualified `CONSTANT` is P4064.
 
 **REQ-CVI-analyzer-051** A write through a `VAR_EXTERNAL` declaration is
@@ -205,12 +208,16 @@ a `VAR_EXTERNAL CONSTANT` it is P4064, and through a plain `VAR_EXTERNAL` it is
 not, whatever other units declare for the same global. For
 REQ-CVI-analyzer-021 the write still reaches the global.
 
-**REQ-CVI-analyzer-052** Taking the address of a constant (REQ-CVI-analyzer-014),
-passing it where the parameter cannot be determined (REQ-CVI-analyzer-015), and
-the writes of REQ-CVI-analyzer-016 to 019 are not P4064.
+**REQ-CVI-analyzer-052** Passing a constant where the parameter cannot be
+determined (REQ-CVI-analyzer-015), a `VAR_CONFIG` member value (the
+configuration part of REQ-CVI-analyzer-016), and the writes of
+REQ-CVI-analyzer-017 to 019, are not P4064.
 
 **REQ-CVI-analyzer-053** A write that does not resolve to one declaration
 (REQ-CVI-analyzer-021) is not P4064.
+
+**REQ-CVI-analyzer-054** Taking the address of a variable (REQ-CVI-analyzer-014)
+that resolves to a declaration qualified `CONSTANT` is P4119.
 
 ## Pipeline position
 
