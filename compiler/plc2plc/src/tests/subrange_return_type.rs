@@ -46,3 +46,16 @@ END_FUNCTION_BLOCK
         "{rendered}"
     );
 }
+
+#[test]
+fn write_to_string_when_subrange_return_type_has_constant_bound_then_round_trips() {
+    let source = "
+FUNCTION F : UINT(0..MaxN)
+    F := 1;
+END_FUNCTION
+";
+
+    let rendered = assert_round_trips(source, &CompilerOptions::default());
+
+    assert!(rendered.contains("MaxN"), "{rendered}");
+}
