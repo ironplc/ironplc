@@ -409,17 +409,6 @@ fn compile_program(
         builder = builder.data_region_bytes(ctx.data_region_offset);
     }
 
-    // Compute the max stack depth needed by any user-defined FB body or
-    // METHOD. The scan function's reported max_stack_depth must include
-    // it because FB_CALL / METHOD_CALL recursively enter execute() on
-    // the shared stack.
-    let max_fb_body_stack: u16 = compiled_fb_bodies
-        .iter()
-        .chain(compiled_methods.iter())
-        .map(|c| c.max_stack_depth)
-        .max()
-        .unwrap_or(0);
-
     // Function 0: init, Function 1: scan
     let init = finalize_function(&mut init_emitter, &mut ctx)?;
     builder = builder.add_function(
@@ -450,6 +439,23 @@ fn compile_program(
     })?
     .max(init.max_temp_depth);
 
+    // Size the operand stack (REQ-LOW-codegen-228). The VM runs every body
+    // on one shared stack, so a callee's slots sit on top of its caller's.
+    // `CALL` and `METHOD_CALL` already fold the callee's depth into the
+    // caller's at the call site, so a function or method weighs nothing
+    // here; `FB_CALL` folds nothing in, so each block body weighs its own
+    // depth. The bound is the heaviest path through the call graph, which
+    // covers block calls nested to any level, including through a method.
+    let block_stack_depths: HashMap<FunctionId, u16> = compiled_fb_bodies
+        .iter()
+        .map(|c| (c.function_id, c.max_stack_depth))
+        .chain(core::iter::once((FunctionId::SCAN, scan.max_stack_depth)))
+        .collect();
+    let scan_stack_depth =
+        crate::call_graph::longest_path(&ctx.call_graph, FunctionId::SCAN, |f| {
+            block_stack_depths.get(&f).copied().unwrap_or(0)
+        })?;
+
     if ctx.data_region_offset > 0 && num_temp_bufs > 0 {
         // Temp-buffer slots are uniform. When any wide string exists, size
         // each slot in wide bytes so an intermediate WSTRING value of up to
@@ -469,10 +475,7 @@ fn compile_program(
     builder = builder.add_function(
         FunctionId::SCAN,
         &scan.bytecode,
-        // FB_CALL recursively enters execute() on the shared stack, so the
-        // scan function's reported stack depth must include the deepest FB
-        // body's depth.
-        scan.max_stack_depth + max_fb_body_stack,
+        scan_stack_depth,
         program_var_count,
         0,
     );

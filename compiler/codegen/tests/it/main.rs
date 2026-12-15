@@ -20,6 +20,7 @@ mod spec_requirements {
 
 mod backend_agreement;
 mod codegen_max_call_depth;
+mod codegen_max_stack_depth;
 mod compile_aggregate;
 mod compile_aggregate_ref;
 mod compile_arith_identity;
@@ -228,6 +229,7 @@ mod end_to_end_named_array_initializer;
 mod end_to_end_named_return_type;
 mod end_to_end_neg;
 mod end_to_end_nested;
+mod end_to_end_nested_block_stack;
 mod end_to_end_nested_element_copy;
 mod end_to_end_numeric_builtin_edges;
 mod end_to_end_operand_kinds;
