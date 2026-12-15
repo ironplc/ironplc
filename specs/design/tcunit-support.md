@@ -513,11 +513,6 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
   public documentation, which also says which library declares each member.
   - New: `SysFile` and `SysDir`. They are CODESYS libraries. In the first
     pass, their file operations fail as on a controller with no storage.
-- **Standard library.** `Tc2_Standard` declares standard names, such as `LEN`
-  with the input `STR`, so it is not a compatibility library. TcUnit is
-  compiled with `--standard-library Tc2_Standard`, which gives those names
-  `Tc2_Standard`'s declarations
-  ([Standard Library Selection](standard-library-selection.md), proposed).
   - Growth in what TcUnit calls, including:
     - `ADSLOGSTR` and its message types;
     - `GETCPUCOUNTER`, `GETCURTASKINDEX` and `MEMCPY`;
@@ -525,6 +520,12 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
     - `F_LTrim`, `F_RTrim` and `F_ToLCase`;
     - `FB_FormatString` and `FB_MemRingBuffer`;
     - the `*_TO_HEXSTR` functions.
+- **Standard library.** `Tc2_Standard` declares standard names, such as `LEN`
+  with the input `STR`, so it is not a compatibility library. TcUnit is
+  compiled with `--standard-library Tc2_Standard`, which selects the
+  `Tc2_Standard` standard library: a bundled definition of every standard
+  function and function block a TwinCAT program has
+  ([Standard Library Selection](standard-library-selection.md), proposed).
 - **TwinCAT system information.** `TwinCAT_SystemInfoVarList` (`_TaskInfo`,
   `_AppInfo`) and instance paths that match TwinCAT's.
 - **Task configuration.** The test project's tasks and cycle times, read from the
