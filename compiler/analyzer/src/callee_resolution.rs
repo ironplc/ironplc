@@ -23,11 +23,13 @@ use ironplc_dsl::common::{
 };
 use ironplc_dsl::core::Id;
 use ironplc_dsl::textual::{MethodReceiver, ReceiverHead};
+use ironplc_dsl::type_id::TypeId;
 
 use crate::function_environment::FunctionSignature;
 use crate::semantic_type::FunctionBlockVarType;
 use crate::symbol_environment::{Resolution, ScopeKind, SymbolEnvironment};
 use crate::type_environment::{BlockField, TypeEnvironment};
+use crate::variable_type;
 
 /// The function blocks a library declares, by name, and the blocks they
 /// `EXTENDS` as the type environment records them.
@@ -160,16 +162,14 @@ pub(crate) fn instance_type(
     let Resolution::Variable { info, .. } = symbols.resolve_variable(instance, scope) else {
         return None;
     };
-    let type_id = info.type_id?;
-    if !types.get_by_id(type_id)?.representation.is_function_block() {
-        return None;
-    }
-    types.name_of(type_id).cloned()
+    function_block_name(info.type_id?, types)
 }
 
 /// The block a method call on `receiver` starts its search from, as a body in
 /// `scope` names it: the declared block of an instance, the enclosing block
-/// for `THIS^`, and the block that one `EXTENDS` for `SUPER^`.
+/// for `THIS^`, the block that one `EXTENDS` for `SUPER^`, and the declared
+/// type of the variable a receiver that follows steps is (`axis.drive`,
+/// `p^`, `ps[i]^`).
 ///
 /// `None` when the instance is not a function block instance the scope can
 /// use, for `THIS^` outside a function block, and for `SUPER^` in a block
@@ -183,9 +183,19 @@ pub(crate) fn receiver_block(
     match (&receiver.head, receiver.steps.as_slice()) {
         (ReceiverHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
         (ReceiverHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
-        // The parser writes no step yet (#1422).
-        (_, [_, ..]) => None,
+        (_, [_, ..]) => {
+            let type_id = variable_type::type_id(&receiver.to_variable(), symbols, types, scope)?;
+            function_block_name(type_id, types)
+        }
     }
+}
+
+/// The name of the function block type `type_id`; `None` for any other type.
+pub(crate) fn function_block_name(type_id: TypeId, types: &TypeEnvironment) -> Option<TypeName> {
+    if !types.get_by_id(type_id)?.representation.is_function_block() {
+        return None;
+    }
+    types.name_of(type_id).cloned()
 }
 
 /// Which block declares each method that can be called on each function

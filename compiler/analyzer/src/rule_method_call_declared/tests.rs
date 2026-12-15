@@ -572,3 +572,215 @@ rule_err!(
     [Problem::FunctionInvocationRequiresFormal],
     positional_prefix()
 );
+
+// --- Receivers that follow fields, subscripts and dereferences ---
+
+/// TwinCAT, which has `POINTER TO`, `REFERENCE TO` and methods.
+fn twincat() -> CompilerOptions {
+    CompilerOptions::from_dialect(ironplc_parser::options::Dialect::TwinCat)
+}
+
+/// `FB_Motor` with a method with a result and one without, `FB_Axis` holding
+/// a motor, and `FB_Fast`, which extends `FB_Motor` and overrides `Start`.
+const MOTORS: &str = "
+FUNCTION_BLOCK FB_Motor
+VAR
+    n : INT;
+END_VAR
+METHOD Start
+VAR_INPUT
+    speed : INT;
+END_VAR
+    n := speed;
+END_METHOD
+METHOD Rate : INT
+    Rate := n;
+END_METHOD
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Fast EXTENDS FB_Motor
+METHOD Start
+VAR_INPUT
+    speed : INT;
+END_VAR
+    n := speed * 2;
+END_METHOD
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Axis
+VAR
+    drive : FB_Motor;
+    pDrive : POINTER TO FB_Motor;
+    r : INT;
+END_VAR
+METHOD Run
+    THIS^.drive.Start(speed := 1);
+    r := THIS^.pDrive^.Rate();
+END_METHOD
+END_FUNCTION_BLOCK
+";
+
+/// `MOTORS` with a program that declares the receivers and runs `body`.
+fn with_main(body: &str) -> String {
+    format!(
+        "{MOTORS}
+PROGRAM main
+VAR
+    m : FB_Motor;
+    axis : FB_Axis;
+    motors : ARRAY[1..2] OF FB_Motor;
+    p : POINTER TO FB_Motor;
+    ps : ARRAY[1..2] OF POINTER TO FB_Motor;
+    rf : REFERENCE TO FB_Motor;
+    pi : POINTER TO INT;
+    i : INT := 1;
+    r : INT;
+END_VAR
+{body}
+END_PROGRAM"
+    )
+}
+
+fn receiver_codes(body: &str) -> Vec<String> {
+    rule_diagnostics(apply, &with_main(body), &twincat())
+        .iter()
+        .map(|diagnostic| diagnostic.code.clone())
+        .collect()
+}
+
+#[test]
+fn apply_when_nested_field_receiver_then_ok() {
+    assert!(receiver_codes("axis.drive.Start(speed := 1); r := axis.drive.Rate();").is_empty());
+}
+
+#[test]
+fn apply_when_array_element_receiver_then_ok() {
+    assert!(receiver_codes("motors[i].Start(speed := 1); r := motors[2].Rate();").is_empty());
+}
+
+#[test]
+fn apply_when_rate_through_pointer_not_overridden_then_ok() {
+    assert!(receiver_codes("p := ADR(m); r := p^.Rate();").is_empty());
+}
+
+#[test]
+fn apply_when_rate_through_element_of_array_of_pointers_then_ok() {
+    assert!(receiver_codes("r := ps[i]^.Rate() + 1;").is_empty());
+}
+
+#[test]
+fn apply_when_self_ref_then_field_receiver_in_method_then_ok() {
+    // `FB_Axis.Run` calls through `THIS^.drive` and `THIS^.pDrive^`.
+    assert!(receiver_codes("axis.Run();").is_empty());
+}
+
+#[test]
+fn apply_when_rate_through_reference_to_then_ok() {
+    assert!(receiver_codes("rf REF= m; r := rf.Rate();").is_empty());
+}
+
+#[test]
+fn apply_when_method_through_pointer_overridden_by_derived_block_then_p9999() {
+    let errors = rule_diagnostics(apply, &with_main("p^.Start(speed := 1);"), &twincat());
+
+    assert_eq!(diagnostic_codes(&errors), [NOT_IMPLEMENTED_CODE]);
+    assert!(errors[0]
+        .primary
+        .message
+        .contains("through p^, which may refer to an instance of FB_Fast, which overrides it"));
+}
+
+#[test]
+fn apply_when_method_through_reference_to_overridden_by_derived_block_then_p9999() {
+    assert_eq!(
+        receiver_codes("rf.Start(speed := 1);"),
+        [NOT_IMPLEMENTED_CODE]
+    );
+}
+
+#[test]
+fn apply_when_overridden_method_through_field_not_deref_then_ok() {
+    // A field holds an instance of its declared type, so the call is static.
+    assert!(receiver_codes("axis.drive.Start(speed := 1);").is_empty());
+}
+
+#[test]
+fn apply_when_receiver_is_pointer_to_non_block_then_p4012_at_receiver() {
+    let errors = rule_diagnostics(apply, &with_main("pi^.Start(speed := 1);"), &twincat());
+
+    assert_eq!(
+        diagnostic_codes(&errors),
+        [Problem::FunctionBlockNotInScope.code()]
+    );
+    assert_eq!("Method receiver", errors[0].primary.message);
+}
+
+#[test]
+fn apply_when_receiver_field_not_declared_then_p4012() {
+    assert_eq!(
+        receiver_codes("axis.missing.Start(speed := 1);"),
+        [Problem::FunctionBlockNotInScope.code()]
+    );
+}
+
+#[test]
+fn apply_when_method_not_declared_on_receiver_block_then_p4046() {
+    assert_eq!(
+        receiver_codes("ps[i]^.Stop();"),
+        [Problem::MethodNotFound.code()]
+    );
+}
+
+#[test]
+fn apply_when_method_without_result_in_expression_then_p4057() {
+    assert_eq!(
+        receiver_codes("r := axis.drive.Start(speed := 1);"),
+        [Problem::MethodCallWithoutReturnValue.code()]
+    );
+}
+
+#[test]
+fn apply_when_receiver_field_is_interface_then_p9999() {
+    let program = "
+INTERFACE I_Comm
+METHOD Send : BOOL
+END_METHOD
+END_INTERFACE
+
+FUNCTION_BLOCK FB_Device
+VAR
+    comm : I_Comm;
+END_VAR
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    d : FB_Device;
+    ok : BOOL;
+END_VAR
+    ok := d.comm.Send();
+END_PROGRAM";
+
+    let errors = rule_diagnostics(apply, program, &twincat());
+
+    assert_eq!(diagnostic_codes(&errors), [NOT_IMPLEMENTED_CODE]);
+}
+
+#[test]
+fn apply_when_inherited_method_through_pointer_then_ok() {
+    let program = format!(
+        "{MOTORS}
+FUNCTION_BLOCK FB_Slow EXTENDS FB_Motor
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    p : POINTER TO FB_Slow;
+    r : INT;
+END_VAR
+    r := p^.Rate();
+END_PROGRAM"
+    );
+
+    assert!(rule_diagnostics(apply, &program, &twincat()).is_empty());
+}

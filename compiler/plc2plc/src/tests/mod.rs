@@ -39,6 +39,7 @@ mod inline_subrange;
 mod interfaces;
 mod keyword_names;
 mod method_call_expression;
+mod method_call_receiver;
 mod methods;
 mod mixed_vars;
 mod named_array_initializers;

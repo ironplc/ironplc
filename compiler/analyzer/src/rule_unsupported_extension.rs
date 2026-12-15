@@ -105,7 +105,8 @@ impl Visitor<Infallible> for RuleUnsupportedExtension {
     }
 
     /// `THIS^.M()` and `SUPER^.M()` are analyzed, so the receiver is not
-    /// flagged.
+    /// flagged. `THIS^.axis.M()` is a variable reference, which
+    /// `visit_structured_variable` does not flag either.
     fn visit_method_receiver(
         &mut self,
         node: &ironplc_dsl::textual::MethodReceiver,
@@ -113,7 +114,7 @@ impl Visitor<Infallible> for RuleUnsupportedExtension {
         if node.as_self_ref().is_some() {
             return Ok(());
         }
-        node.recurse_visit(self)
+        node.recurse_visit_as_reference(self)
     }
 
     /// `SUPER^()` is analyzed, so its `SUPER^` is not flagged.
@@ -193,6 +194,7 @@ END_FUNCTION_BLOCK",
     #[case::this("    THIS^.count := 1;")]
     #[case::super_("    count := SUPER^.count;")]
     #[case::this_method_call("    THIS^.Start();")]
+    #[case::this_member_method_call("    THIS^.inner.Start();")]
     #[case::base_body_call("    SUPER^();")]
     fn apply_when_self_ref_member_then_ok(#[case] body: &str) {
         let errors = rule_diagnostics(apply, &motor_with(body), &fb_inheritance_options());
@@ -215,9 +217,15 @@ END_FUNCTION_BLOCK",
     fn motor_with(body: &str) -> String {
         format!(
             "
+FUNCTION_BLOCK FB_Inner
+METHOD Start
+END_METHOD
+END_FUNCTION_BLOCK
+
 FUNCTION_BLOCK FB_Motor
 VAR
     count : INT;
+    inner : FB_Inner;
 END_VAR
 METHOD Start
 END_METHOD

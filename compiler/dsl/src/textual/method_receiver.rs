@@ -85,6 +85,59 @@ impl MethodReceiver {
         }
     }
 
+    /// The receiver `variable` is, when it can be one: `None` for a bit or
+    /// partial access anywhere in it.
+    pub fn from_variable(variable: SymbolicVariableKind) -> Option<Self> {
+        let mut steps = vec![];
+        let mut current = variable;
+        let head = loop {
+            match current {
+                SymbolicVariableKind::Named(named) => break ReceiverHead::Named(named.name),
+                SymbolicVariableKind::SelfRef(self_ref) => break ReceiverHead::SelfRef(self_ref),
+                SymbolicVariableKind::Structured(structured) => {
+                    steps.push(ReceiverStep::Field(structured.field));
+                    current = *structured.record;
+                }
+                SymbolicVariableKind::Array(array) => {
+                    steps.push(ReceiverStep::Subscript(array.subscripts));
+                    current = *array.subscripted_variable;
+                }
+                SymbolicVariableKind::Deref(deref) => {
+                    steps.push(ReceiverStep::Deref);
+                    current = *deref.variable;
+                }
+                SymbolicVariableKind::BitAccess(_) | SymbolicVariableKind::PartialAccess(_) => {
+                    return None
+                }
+            }
+        };
+        steps.reverse();
+        Some(Self { head, steps })
+    }
+
+    /// Whether the receiver reaches its instance through a dereference, so
+    /// that the instance may be of a block that extends the receiver's type.
+    pub fn is_through_deref(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|step| matches!(step, ReceiverStep::Deref))
+    }
+
+    /// Visits the receiver. A name or self reference alone is visited by its
+    /// parts, as an identifier or a self reference. A receiver that follows
+    /// steps is visited as the variable reference it is, so that what checks
+    /// a variable reference (its subscripts, fields and declaration) checks
+    /// it too.
+    pub fn recurse_visit_as_reference<V: Visitor<E> + ?Sized, E>(
+        &self,
+        v: &mut V,
+    ) -> Result<V::Value, E> {
+        if self.steps.is_empty() {
+            return self.recurse_visit(v);
+        }
+        v.visit_symbolic_variable_kind(&self.to_variable())
+    }
+
     /// The variable reference this receiver is: `axis.drive` is the
     /// structured variable `axis.drive`, and `ps[i]^` the dereference of the
     /// element `ps[i]`.
@@ -252,5 +305,102 @@ mod tests {
     #[test]
     fn span_when_steps_then_head_through_last_field() {
         assert_eq!(SourceSpan::range(0, 12), chain().span());
+    }
+
+    #[test]
+    fn from_variable_when_chain_then_inverse_of_to_variable() {
+        let variable = chain().to_variable();
+
+        assert_eq!(Some(chain()), MethodReceiver::from_variable(variable));
+    }
+
+    #[test]
+    fn from_variable_when_name_then_named_receiver() {
+        let variable = SymbolicVariableKind::Named(NamedVariable {
+            name: Id::from("m"),
+        });
+
+        assert_eq!(
+            Some(MethodReceiver::named(Id::from("m"))),
+            MethodReceiver::from_variable(variable)
+        );
+    }
+
+    #[test]
+    fn from_variable_when_bit_access_inside_then_none() {
+        let bit = SymbolicVariableKind::BitAccess(crate::textual::BitAccessVariable {
+            variable: Box::new(SymbolicVariableKind::Named(NamedVariable {
+                name: Id::from("x"),
+            })),
+            index: crate::common::Integer::new("3", SourceSpan::default()).unwrap(),
+        });
+        let variable = SymbolicVariableKind::Structured(StructuredVariable {
+            record: Box::new(bit),
+            field: Id::from("f"),
+        });
+
+        assert_eq!(None, MethodReceiver::from_variable(variable));
+    }
+
+    #[test]
+    fn is_through_deref_when_deref_step_then_true() {
+        assert!(chain().is_through_deref());
+    }
+
+    #[test]
+    fn is_through_deref_when_fields_only_then_false() {
+        let receiver = MethodReceiver {
+            head: ReceiverHead::Named(Id::from("axis")),
+            steps: vec![ReceiverStep::Field(Id::from("drive"))],
+        };
+
+        assert!(!receiver.is_through_deref());
+    }
+
+    /// Records what a visit of a receiver reaches: each identifier, and each
+    /// variable reference visited as one.
+    #[derive(Default)]
+    struct Reached {
+        ids: Vec<String>,
+        variables: usize,
+    }
+
+    impl Visitor<()> for Reached {
+        type Value = ();
+
+        fn visit_id(&mut self, node: &Id) -> Result<(), ()> {
+            self.ids.push(node.to_string());
+            Ok(())
+        }
+
+        fn visit_symbolic_variable_kind(&mut self, node: &SymbolicVariableKind) -> Result<(), ()> {
+            self.variables += 1;
+            node.recurse_visit(self)
+        }
+    }
+
+    #[test]
+    fn visit_method_receiver_when_name_alone_then_visits_identifier() {
+        let mut reached = Reached::default();
+
+        reached
+            .visit_method_receiver(&MethodReceiver::named(Id::from("m")))
+            .unwrap();
+
+        assert_eq!(vec!["m".to_string()], reached.ids);
+        assert_eq!(0, reached.variables);
+    }
+
+    #[test]
+    fn visit_method_receiver_when_steps_then_visits_variable_reference() {
+        let mut reached = Reached::default();
+
+        reached.visit_method_receiver(&chain()).unwrap();
+
+        assert_eq!(
+            vec!["ps".to_string(), "i".to_string(), "drive".to_string()],
+            reached.ids
+        );
+        assert!(reached.variables > 0);
     }
 }

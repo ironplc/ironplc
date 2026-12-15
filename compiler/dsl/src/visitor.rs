@@ -411,7 +411,10 @@ pub trait Visitor<E> {
     dispatch!(MethodCall);
     dispatch!(BaseBodyCall);
 
-    dispatch!(MethodReceiver);
+    /// See [`MethodReceiver::recurse_visit_as_reference`].
+    fn visit_method_receiver(&mut self, node: &MethodReceiver) -> Result<Self::Value, E> {
+        node.recurse_visit_as_reference(self)
+    }
     dispatch!(ReceiverHead);
     dispatch!(ReceiverStep);
 

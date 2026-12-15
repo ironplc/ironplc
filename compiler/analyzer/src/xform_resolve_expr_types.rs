@@ -129,7 +129,7 @@ enum CallFrame {
     /// signature declares.
     Function(Id),
     /// A call of a method on a receiver: an output has the type the method
-    /// declares it with. A receiver other than an instance has none.
+    /// declares it with. A `THIS^` or `SUPER^` receiver gives it none.
     Method {
         receiver: MethodReceiver,
         method: Id,
@@ -258,8 +258,7 @@ impl ExprTypeResolver<'_> {
             ExprKind::MethodCall(call) => {
                 let block = match (&call.receiver.head, call.receiver.steps.as_slice()) {
                     (ReceiverHead::Named(instance), []) => self.declared_type_id(instance)?,
-                    // The parser writes no step yet (#1422).
-                    (_, [_, ..]) => return None,
+                    (_, [_, ..]) => self.symbolic_type_id(&call.receiver.to_variable())?,
                     (ReceiverHead::SelfRef(self_ref), []) => {
                         let block = self
                             .symbols
@@ -333,9 +332,14 @@ impl ExprTypeResolver<'_> {
                     ParameterType::Generic(_) | ParameterType::Unresolved(_) => None,
                 }
             }
-            // Only a receiver named by a variable gives its outputs a type.
+            // A receiver that is a variable gives its outputs a type;
+            // `THIS^` and `SUPER^` do not.
             CallFrame::Method { receiver, method } => {
-                let block = self.declared_type_id(receiver.as_named()?)?;
+                let block = match receiver.as_named() {
+                    Some(instance) => self.declared_type_id(instance)?,
+                    None if receiver.steps.is_empty() => return None,
+                    None => self.symbolic_type_id(&receiver.to_variable())?,
+                };
                 self.method_of(block, method)?.output_type(output)
             }
         }
