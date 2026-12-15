@@ -118,10 +118,9 @@ fn compile_when_block_string_through_alias_then_compiles() {
 }
 
 /// A block with string, wide-string, structure and array fields, whose body
-/// reads none of them: this backend does not reach what such a field of
-/// another instance holds. The string fields of a block hold no string yet
-/// (issue 1753), and a structure or array field holds the offset of the
-/// region stored in it.
+/// reads none of them. Each keeps a run of the data region of its own, whose
+/// offset its slot holds (REQ-LOW-codegen-219, REQ-LOW-codegen-228);
+/// `end_to_end_block_string_field.rs` runs the strings.
 const AGGREGATES: &str = "
     TYPE P : STRUCT x : DINT; END_STRUCT; END_TYPE
     FUNCTION_BLOCK S

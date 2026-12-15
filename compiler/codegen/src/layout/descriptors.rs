@@ -12,8 +12,10 @@
 //! element of an array of structures, which a copy into or out of it is sized
 //! by; an array of structures', as a flat array of slots, then the strided
 //! ones of its elements' strings the same way, then one that sizes each
-//! structure or array it holds the same way; and the ones a reference reaches
-//! its target through (`compile_reference.rs`).
+//! structure or array it holds the same way; the ones a reference reaches
+//! its target through (`compile_reference.rs`); and the one-element array of
+//! strings each string field of a function block is reached as
+//! (`held_instances.rs`).
 
 use std::collections::HashMap;
 
@@ -27,6 +29,7 @@ use super::shape::ArrayShape;
 use crate::compile::{OpWidth, Signedness, VarTypeInfo};
 use crate::compile_array::{compute_dimensions, var_type_info_to_type_byte, ArrayVarInfo};
 use crate::compile_reference::StringRefInfo;
+use crate::held_instances::StringField;
 
 /// A reference's 64-bit slot, and an element of an array of references.
 const REFERENCE_TYPE: VarTypeInfo = VarTypeInfo {
@@ -354,6 +357,18 @@ impl<'a> Descriptors<'a> {
             | TypeKind::Program { .. }
             | TypeKind::Reference { .. } => Some(Reached::default()),
         }
+    }
+
+    /// Adds the descriptor of the one-element array of strings that a string
+    /// field of the shape `shape` of a function block is reached as, and
+    /// returns how the field is reached.
+    pub(super) fn string_field(&mut self, shape: StringShape) -> Option<StringField> {
+        let (max_length, char_width) = string_shape(shape)?;
+        Some(StringField {
+            desc_index: self.add(string_array(char_width, 1, max_length)),
+            max_length,
+            char_width,
+        })
     }
 
     /// Adds the descriptor of the `total` strings of the shape `shape` a
