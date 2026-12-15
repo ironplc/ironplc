@@ -8,6 +8,7 @@ use crate::common::ManualClock;
 use ironplc_container::opcode;
 use ironplc_vm::{Slot, Vm, VmBuffers};
 use proptest::prelude::*;
+use std::time::Duration;
 
 /// A `u16` drawn mostly from the boundaries where index arithmetic goes
 /// wrong (0, 1 and the top of the range), and otherwise from anywhere.
@@ -41,7 +42,7 @@ proptest! {
             if let Ok(mut vm) = ready.start() {
                 // We don't care whether it succeeds or traps --
                 // only that it doesn't panic.
-                let _ = vm.run_round(0, &mut ManualClock::default());
+                let _ = vm.run_round(Duration::ZERO, &mut ManualClock::default());
             }
         }
     }
@@ -69,7 +70,7 @@ proptest! {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
         for uptime_us in uptimes_us {
-            prop_assert!(vm.run_round(uptime_us).is_ok());
+            prop_assert!(vm.run_round(Duration::from_micros(uptime_us)).is_ok());
         }
     }
 }
@@ -111,7 +112,7 @@ proptest! {
         if let Ok(ready) = Vm::new().load(&c, &mut b) {
             if let Ok(mut vm) = ready.start() {
                 // Succeeding and trapping are both fine; panicking is not.
-                let _ = vm.run_round(0, &mut ManualClock::default());
+                let _ = vm.run_round(Duration::ZERO, &mut ManualClock::default());
             }
         }
     }
@@ -140,8 +141,8 @@ proptest! {
         if let Ok(ready) = Vm::new().load(&c, &mut b) {
             let mut vm = ready.resume(initial_scan_count);
             let mut clock = ManualClock::default();
-            let _ = vm.run_round(uptime_us, &mut clock);
-            let _ = vm.run_round(uptime_us, &mut clock);
+            let _ = vm.run_round(Duration::from_micros(uptime_us), &mut clock);
+            let _ = vm.run_round(Duration::from_micros(uptime_us), &mut clock);
         }
     }
 }

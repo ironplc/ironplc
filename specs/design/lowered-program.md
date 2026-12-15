@@ -1206,8 +1206,8 @@ type of a `Store`'s temporary is one a `Store` does not narrow to: `DINT`,
 type.
 
 `RoundTime` is the time the host gave the current round: an unsigned 64-bit
-count of microseconds, the `uptime_us` that the bytecode VM's `run_round`
-receives. No source program names it. Lowering reads it where what a construct
+count of microseconds, the `uptime` that the bytecode VM's `run_round`
+receives as a `Duration` and counts in whole microseconds. No source program names it. Lowering reads it where what a construct
 means depends on time: the timers among the standard function blocks, which
 lowering generates (see [Standard function blocks](#standard-function-blocks)),
 and the step times and timed action qualifiers of a sequential function chart.
@@ -3062,7 +3062,7 @@ How the three targets are expected to realise the same node:
 | `Callee::User` | `CALL` of the function, which stores the arguments in its parameters' slots | `call` | `call` |
 | `Intrinsic` | `BUILTIN func_id` (ADR-0008) | A call to a runtime function, or inline instructions | An LLVM intrinsic such as `llvm.sqrt`, or a call to a runtime function |
 | `Callee::Interface` | As pull request 1870 decides; it proposes a table of instances read by `LOAD_INSTANCE`, then a branch to a `METHOD_CALL` per implementer | `br_table` or a branch over the implementers | A `switch` over the implementers, or a call through a table of functions |
-| `RoundTime` | The `uptime_us` of `run_round` | A value the host passes in | A global the runtime writes before each round |
+| `RoundTime` | The `uptime` of `run_round` | A value the host passes in | A global the runtime writes before each round |
 
 ## 8. Existing Structures
 

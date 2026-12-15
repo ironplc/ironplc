@@ -10,7 +10,7 @@ tool, the debugger, the playground, the VS Code runner, the IEC conformance
 suite, and the planned FMI co-simulation shim
 ([fmi-co-simulation-support.md](fmi-co-simulation-support.md)) — decides when
 the program's tasks run. Each does it with its own loop over
-`VmRunning::run_round` and `VmRunning::next_due_us`. The loops differ in small
+`VmRunning::run_round` and `VmRunning::next_due`. The loops differ in small
 ways: whether a round due exactly at the end of the run executes, what time a
 round runs at, and what happens when nothing is due.
 

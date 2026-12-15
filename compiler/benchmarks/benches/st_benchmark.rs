@@ -16,6 +16,7 @@ use ironplc_benchmarks::programs;
 use ironplc_vm::test_support::load_and_start;
 use ironplc_vm::{NoopDebugHook, Slot, VmBuffers};
 use std::hint::black_box;
+use std::time::Duration;
 
 /// Runs one benchmark iteration: creates `VmBuffers`, applies `$setup`,
 /// then executes one VM scan cycle.
@@ -30,7 +31,7 @@ macro_rules! bench_run {
                 },
                 |mut bufs| {
                     let mut vm = load_and_start($container, &mut bufs).unwrap();
-                    black_box(vm.run_round(0).unwrap());
+                    black_box(vm.run_round(Duration::ZERO).unwrap());
                 },
                 BatchSize::SmallInput,
             );
@@ -286,7 +287,7 @@ fn bench_debug_scan_cost(c: &mut Criterion) {
                 |mut bufs| {
                     let mut vm = load_and_start(&container, &mut bufs).unwrap();
                     let mut hook = NoopDebugHook;
-                    black_box(vm.run_round_debug(0, &mut hook).unwrap());
+                    black_box(vm.run_round_debug(Duration::ZERO, &mut hook).unwrap());
                 },
                 BatchSize::SmallInput,
             );

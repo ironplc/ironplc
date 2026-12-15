@@ -7,7 +7,7 @@
 //! runs the VM uses [`InstantClock`], so its watchdog sees real time.
 
 use ironplc_vm::Clock;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// A [`Clock`] that reads the operating system's monotonic clock, in
 /// microseconds since the clock was created.
@@ -32,32 +32,29 @@ impl Default for InstantClock {
 }
 
 impl Clock for InstantClock {
-    fn now_us(&mut self) -> u64 {
-        // A u64 holds about 584 000 years of microseconds; saturate rather
-        // than truncate if that is ever exceeded.
-        u64::try_from(self.origin.elapsed().as_micros()).unwrap_or(u64::MAX)
+    fn now(&mut self) -> Duration {
+        self.origin.elapsed()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
-    fn now_us_when_read_twice_then_second_reading_not_earlier() {
+    fn now_when_read_twice_then_second_reading_not_earlier() {
         let mut clock = InstantClock::default();
-        let first = clock.now_us();
-        let second = clock.now_us();
+        let first = clock.now();
+        let second = clock.now();
         assert!(second >= first);
     }
 
     #[test]
-    fn now_us_when_time_passes_then_advances_by_at_least_that_time() {
+    fn now_when_time_passes_then_advances_by_at_least_that_time() {
         let mut clock = InstantClock::new();
-        let before = clock.now_us();
+        let before = clock.now();
         std::thread::sleep(Duration::from_millis(2));
-        let after = clock.now_us();
-        assert!(after - before >= 2_000);
+        let after = clock.now();
+        assert!(after - before >= Duration::from_millis(2));
     }
 }

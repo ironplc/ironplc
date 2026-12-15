@@ -257,7 +257,7 @@ pub fn execute(
         Container::read_from(&mut bytes).map_err(|e| format!("container read error: {e}"))?;
 
     // Applying the caller's assumed rate to the task table means every
-    // downstream step — `next_due_us()`, the round loop, `time_ms` stamping —
+    // downstream step — `next_due()`, the round loop, `time_ms` stamping —
     // works off it as usual, with no freewheeling special case. `None` means
     // nothing named a rate, which this tool treats as an error rather than
     // invent one the agent never chose.
@@ -290,7 +290,7 @@ pub fn execute(
 
     let wall_start = std::time::Instant::now();
     let mut execution_clock = InstantClock::new();
-    let mut simulated_us: u64 = 0;
+    let mut simulated = Duration::ZERO;
     let mut trace: Vec<TraceSample> = Vec::new();
     let mut prev_scan_counts: Vec<u64> = vec![0; task_names.len()];
     let mut truncated = false;
@@ -308,7 +308,7 @@ pub fn execute(
 
     let terminated_reason = loop {
         // Between-rounds limit gates (REQ-ARC-mcp-032/035).
-        if simulated_us / 1_000 >= run_duration_ms {
+        if whole_millis(simulated) >= run_duration_ms {
             break duration_stop;
         }
         if wall_start.elapsed().as_millis() as u64 >= limits.max_wall_clock_ms {
@@ -323,12 +323,12 @@ pub fn execute(
         }
 
         // Advance simulated time to the next cycle that's due.
-        let next_due = running.next_due_us().unwrap_or(simulated_us);
-        let uptime_us = simulated_us.max(next_due);
+        let next_due = running.next_due().unwrap_or(simulated);
+        let uptime = simulated.max(next_due);
 
-        // Re-check the duration gate against `uptime_us` so a cyclic task
+        // Re-check the duration gate against `uptime` so a cyclic task
         // due after the deadline doesn't execute.
-        if uptime_us / 1_000 >= run_duration_ms {
+        if whole_millis(uptime) >= run_duration_ms {
             break duration_stop;
         }
 
@@ -341,15 +341,15 @@ pub fn execute(
         // path here is to rely on `scan_count()` (which currently returns
         // an aggregate) — the VM does not expose per-task scan_count while
         // running. We work around it with a pre/post diff on a reference
-        // we hold via `running.next_due_us()` changes.
+        // we hold via `running.next_due()` changes.
         //
         // Simpler: just read from `running.scan_count()` (total) and
         // attribute the delta to the task the scheduler ran. The scheduler
-        // runs at most one task per round at the chosen `uptime_us`, so
+        // runs at most one task per round at the chosen `uptime`, so
         // this attribution is accurate.
         let before_total = running.scan_count();
 
-        if let Err(ctx) = running.run_round(uptime_us, &mut execution_clock) {
+        if let Err(ctx) = running.run_round(uptime, &mut execution_clock) {
             let trap_msg = ctx.trap.to_string();
             let faulted = running.fault(ctx);
             let final_values =
@@ -402,7 +402,7 @@ pub fn execute(
                 .collect();
 
             trace.push(TraceSample {
-                time_ms: uptime_us / 1_000,
+                time_ms: whole_millis(uptime),
                 task: task_name,
                 variables,
             });
@@ -411,9 +411,9 @@ pub fn execute(
         // Advance simulated time past this cycle. Every task has a cycle time
         // by now — declared or supplied — so `None` means the container has
         // nothing that can ever be scheduled; break rather than spin.
-        match running.next_due_us() {
-            Some(next) if next > uptime_us => simulated_us = next,
-            Some(_) => simulated_us = uptime_us.saturating_add(1),
+        match running.next_due() {
+            Some(next) if next > uptime => simulated = next,
+            Some(_) => simulated = uptime.saturating_add(Duration::from_micros(1)),
             None => break TerminatedReason::Completed,
         }
     };
@@ -435,6 +435,12 @@ pub fn execute(
         error_message: None,
         interval,
     })
+}
+
+/// `t` in whole milliseconds, the unit the trace and the duration limit use,
+/// saturating at `u64::MAX`.
+fn whole_millis(t: Duration) -> u64 {
+    u64::try_from(t.as_millis()).unwrap_or(u64::MAX)
 }
 
 fn read_final_values<F>(trace_set: &[ResolvedVar], mut read: F) -> Vec<(String, Value)>

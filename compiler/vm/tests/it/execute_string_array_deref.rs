@@ -8,6 +8,7 @@ use ironplc_container::reference::data_region_reference;
 use ironplc_container::{Container, ContainerBuilder, FieldType, FunctionId, VarIndex};
 use ironplc_vm::error::Trap;
 use rstest::rstest;
+use std::time::Duration;
 
 /// The capacity of each element of the array the tests reach.
 const MAX_LEN: u16 = 5;
@@ -91,7 +92,7 @@ fn execute_when_str_load_array_deref_then_loads_referenced_element(#[case] refer
     write_element(&mut b.data_region, STRIDE, b"ABC");
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     assert_eq!(&b.data_region[2..4], &[3, 0]);
@@ -115,7 +116,7 @@ fn execute_when_str_store_array_deref_then_writes_referenced_element_truncated()
     write_element(&mut b.data_region, STRIDE, b"");
     {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-        vm.run_round(0).unwrap();
+        vm.run_round(Duration::ZERO).unwrap();
     }
 
     assert_eq!(&b.data_region[STRIDE + 2..STRIDE + 4], &[5, 0]);
@@ -136,7 +137,10 @@ fn execute_when_str_load_array_deref_of_null_then_null_dereference() {
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
-    assert_eq!(vm.run_round(0).unwrap_err().trap, Trap::NullDereference);
+    assert_eq!(
+        vm.run_round(Duration::ZERO).unwrap_err().trap,
+        Trap::NullDereference
+    );
 }
 
 /// An index outside the array traps, naming the reference variable, as
@@ -155,7 +159,7 @@ fn execute_when_str_store_array_deref_index_past_end_then_out_of_bounds() {
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
 
     assert_eq!(
-        vm.run_round(0).unwrap_err().trap,
+        vm.run_round(Duration::ZERO).unwrap_err().trap,
         Trap::ArrayIndexOutOfBounds {
             var_index: VarIndex::new(1),
             index: 2,

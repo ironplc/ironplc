@@ -4,6 +4,7 @@ use crate::common::VmBuffers;
 use ironplc_container::opcode;
 use ironplc_container::{ContainerBuilder, FunctionId};
 use ironplc_vm::error::Trap;
+use std::time::Duration;
 
 /// Helper: builds a container with a specific data_region_bytes size.
 fn data_region_container(
@@ -103,7 +104,7 @@ fn execute_when_data_region_access_within_bounds_then_succeeds() {
     let c = data_region_container(&bytecode, 2, &[], &[77i64], 16);
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
-    vm.run_round(0).unwrap();
+    vm.run_round(Duration::ZERO).unwrap();
 
     assert_eq!(
         vm.read_variable(ironplc_container::VarIndex::new(1))

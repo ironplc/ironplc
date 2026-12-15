@@ -11,7 +11,7 @@ use core::time::Duration;
 use ironplc_container::{TaskId, TaskType};
 
 use super::{FaultContext, VmRunning};
-use crate::clock::Clock;
+use crate::clock::{whole_micros, Clock};
 
 /// How an [`advance_to`](VmRunning::advance_to) call that did not fail ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,14 +78,15 @@ impl<'a> VmRunning<'a> {
         }
 
         let mut rounds = 0u64;
-        while let Some(due_us) = self.next_due_us() {
+        while let Some(due) = self.next_due() {
+            let due_us = whole_micros(due);
             if due_us >= t_us {
                 break;
             }
             // A task that fell due before the time reached (the debug driver
             // moves time without scheduling) runs now, not in the past.
             let at_us = due_us.max(self.time_us);
-            self.run_round(at_us, clock)
+            self.run_round(Duration::from_micros(at_us), clock)
                 .map_err(|context| AdvanceError::Fault {
                     context,
                     at: Duration::from_micros(at_us),
@@ -117,12 +118,6 @@ impl<'a> VmRunning<'a> {
             })
             .map(|t| t.task_id)
     }
-}
-
-/// `t` in the whole microseconds the scheduler counts, truncating a fraction
-/// and saturating at `u64::MAX`.
-fn whole_micros(t: Duration) -> u64 {
-    u64::try_from(t.as_micros()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
@@ -240,9 +235,9 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round(100).unwrap();
+        vm.run_round(us(100)).unwrap();
         assert_eq!(vm.time(), us(100));
-        vm.run_round(50).unwrap();
+        vm.run_round(us(50)).unwrap();
         assert_eq!(vm.time(), us(100));
     }
 
@@ -252,9 +247,9 @@ mod tests {
         let mut b = VmBuffers::from_container(&c);
         let mut vm = load_and_start(&c, &mut b).unwrap();
 
-        vm.run_round_debug(200, &mut NoopDebugHook).unwrap();
+        vm.run_round_debug(us(200), &mut NoopDebugHook).unwrap();
         assert_eq!(vm.time(), us(200));
-        vm.run_round_debug(150, &mut NoopDebugHook).unwrap();
+        vm.run_round_debug(us(150), &mut NoopDebugHook).unwrap();
         assert_eq!(vm.time(), us(200));
     }
 
@@ -319,12 +314,12 @@ mod tests {
         let mut vm = load_and_start(&c, &mut b).unwrap();
         // The debug driver runs a scan at 50 without scheduling the task,
         // which stays due at 0.
-        vm.run_round_debug(50, &mut NoopDebugHook).unwrap();
+        vm.run_round_debug(us(50), &mut NoopDebugHook).unwrap();
 
         assert_eq!(vm.advance_to(us(51)).unwrap(), reached(1));
 
         assert_eq!(vm.uptime(), Duration::from_micros(50));
-        assert_eq!(vm.next_due_us(), Some(70));
+        assert_eq!(vm.next_due(), Some(us(70)));
     }
 
     #[spec_test(REQ_AT_vm_014)]

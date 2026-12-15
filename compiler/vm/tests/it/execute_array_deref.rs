@@ -10,6 +10,7 @@ use ironplc_container::reference::data_region_reference;
 use ironplc_container::{Container, ContainerBuilder, FunctionId, ProgramInstanceEntry, VarIndex};
 use ironplc_vm::error::Trap;
 use rstest::rstest;
+use std::time::Duration;
 
 /// Variable layout. The program instance under test owns `[0, 4)`: var[0]
 /// holds the array's data offset, var[1] the reference the scan follows,
@@ -152,7 +153,7 @@ fn deref_container(scan: &[u8], reference: u64) -> Container {
 fn run(container: &Container) -> Result<i32, Trap> {
     let mut bufs = VmBuffers::from_container(container);
     let mut vm = load_and_start(container, &mut bufs).unwrap();
-    match vm.run_round(0) {
+    match vm.run_round(Duration::ZERO) {
         Ok(_) => Ok(vm.read_variable(VarIndex::new(READ_VAR)).unwrap()),
         Err(fault) => Err(fault.trap),
     }
