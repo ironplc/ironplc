@@ -206,19 +206,20 @@ impl LateBoundResolver<'_> {
 
     /// `call` as the call of a function with a library prefix, when it is
     /// written `Lib.F(args)`, nothing in scope declares the name `Lib`, and
-    /// `F` is a function. Otherwise `call` stays a method call.
-    fn library_function_call(&self, call: MethodCall) -> ExprKind {
+    /// `F` is a function. Otherwise `call` is given back: it stays a method
+    /// call.
+    fn library_function_call(&self, call: MethodCall) -> Result<Function, MethodCall> {
         let Some(prefix) = call.receiver.as_named() else {
-            return ExprKind::MethodCall(call);
+            return Err(call);
         };
         let undeclared = matches!(
             self.symbols.resolve_variable(prefix, &self.scope.current()),
             Resolution::Undeclared
         );
         if !undeclared || !self.functions.contains(&call.method) {
-            return ExprKind::MethodCall(call);
+            return Err(call);
         }
-        ExprKind::Function(Function {
+        Ok(Function {
             qualifier: Some(prefix.clone()),
             name: call.method,
             param_assignment: call.params,
@@ -319,7 +320,9 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
             // resolved first.
             ExprKind::MethodCall(call) => {
                 let call = self.fold_method_call(call)?;
-                Ok(self.library_function_call(call))
+                Ok(self
+                    .library_function_call(call)
+                    .map_or_else(ExprKind::MethodCall, ExprKind::Function))
             }
             other => other.recurse_fold(self),
         }
