@@ -35,6 +35,7 @@ mod fb_member_order;
 mod function_calls;
 mod function_without_return_type;
 mod global_initializers;
+mod gvl_constant_bounds;
 mod inline_subrange;
 mod interfaces;
 mod keyword_identifiers;

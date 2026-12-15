@@ -451,51 +451,8 @@ impl<'a> VmRunning<'a> {
 
         for ri in 0..ready_count {
             let task_idx = self.ready_buf[ri];
-            let task_id = self.task_states[task_idx].task_id;
-
-            let start = clock.now();
-            let mut last_instance_id = InstanceId::DEFAULT;
-
-            // Iterate over program instances for this task.
-            for pi in 0..self.program_instances.len() {
-                if self.program_instances[pi].task_id != task_id {
-                    continue;
-                }
-                let instance_id = self.program_instances[pi].instance_id;
-                last_instance_id = instance_id;
-
-                // Production scan: run the instance to completion with the
-                // zero-cost hook and fresh (non-resumable) frame state.
-                let (outcome, _, _) = self
-                    .run_instance(pi, uptime_us, 0, 0, &mut NoopDebugHook)
-                    .map_err(|trap| FaultContext {
-                        trap,
-                        task_id,
-                        instance_id,
-                    })?;
-                // `NoopDebugHook` cannot pause: its pause type is uninhabited.
-                match outcome {
-                    ExecuteOutcome::Completed => {}
-                    ExecuteOutcome::Paused(never) => match never {},
-                }
-            }
-
-            // A clock that went backwards measures zero rather than wrapping.
-            let elapsed_us = whole_micros(clock.now().saturating_sub(start));
-
-            // Watchdog check: if the task has a watchdog configured and
-            // execution exceeded the timeout, trap.
-            let watchdog_us = self.task_states[task_idx].watchdog_us;
-            if watchdog_us > 0 && elapsed_us > watchdog_us {
-                return Err(FaultContext {
-                    trap: Trap::WatchdogTimeout(task_id),
-                    task_id,
-                    instance_id: last_instance_id,
-                });
-            }
-
-            let mut scheduler = TaskScheduler::new(self.task_states);
-            scheduler.record_execution(task_idx, elapsed_us, uptime_us);
+            self.execute_task(task_idx, uptime_us, clock)?;
+            TaskScheduler::new(self.task_states).advance_schedule(task_idx, uptime_us);
         }
 
         // Stub: OUTPUT_FLUSH (no-op)
@@ -619,6 +576,67 @@ impl<'a> VmRunning<'a> {
                 }
             }
         }
+    }
+
+    /// Runs every program instance of the task at `task_idx` in the task
+    /// table once, in declaration order, against `uptime_us`. Times the
+    /// instances with `clock`, traps on a watchdog overrun, and records the
+    /// scan in the task's statistics.
+    ///
+    /// This is the EXECUTE phase for one task. The caller owns the rest of
+    /// the round: recording the uptime, the INPUT_FREEZE and OUTPUT_FLUSH
+    /// phases, the round counter and the task's schedule.
+    fn execute_task<C: Clock>(
+        &mut self,
+        task_idx: usize,
+        uptime_us: u64,
+        clock: &mut C,
+    ) -> Result<(), FaultContext> {
+        let task_id = self.task_states[task_idx].task_id;
+
+        let start = clock.now();
+        let mut last_instance_id = InstanceId::DEFAULT;
+
+        // Iterate over program instances for this task.
+        for pi in 0..self.program_instances.len() {
+            if self.program_instances[pi].task_id != task_id {
+                continue;
+            }
+            let instance_id = self.program_instances[pi].instance_id;
+            last_instance_id = instance_id;
+
+            // Production scan: run the instance to completion with the
+            // zero-cost hook and fresh (non-resumable) frame state.
+            let (outcome, _, _) = self
+                .run_instance(pi, uptime_us, 0, 0, &mut NoopDebugHook)
+                .map_err(|trap| FaultContext {
+                    trap,
+                    task_id,
+                    instance_id,
+                })?;
+            // `NoopDebugHook` cannot pause: its pause type is uninhabited.
+            match outcome {
+                ExecuteOutcome::Completed => {}
+                ExecuteOutcome::Paused(never) => match never {},
+            }
+        }
+
+        // A clock that went backwards measures zero rather than wrapping.
+        let elapsed_us = whole_micros(clock.now().saturating_sub(start));
+
+        // Watchdog check: if the task has a watchdog configured and
+        // execution exceeded the timeout, trap.
+        let watchdog_us = self.task_states[task_idx].watchdog_us;
+        if watchdog_us > 0 && elapsed_us > watchdog_us {
+            return Err(FaultContext {
+                trap: Trap::WatchdogTimeout(task_id),
+                task_id,
+                instance_id: last_instance_id,
+            });
+        }
+
+        TaskScheduler::new(self.task_states).record_scan(task_idx, elapsed_us);
+        Ok(())
     }
 
     /// Records the uptime this scan cycle runs against and, if the loaded
