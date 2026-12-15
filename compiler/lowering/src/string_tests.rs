@@ -207,26 +207,6 @@ fn lower_statement_when_len_of_constant_in_function_or_block_then_constant_lengt
     assert_eq!(block.statements, ["assign v0^.f0 (const i32s 5)"]);
 }
 
-/// REQ-LOW-lowering-205: a constant member of a function block that an
-/// instance initializer sets holds another value in that instance, so `LEN`
-/// of it reads its length when it runs.
-#[test]
-fn lower_statement_when_len_of_constant_an_initializer_sets_then_call() {
-    let outcome = lower(
-        "FUNCTION_BLOCK fb VAR_OUTPUT n : INT; END_VAR VAR CONSTANT s : STRING := 'abcde'; END_VAR
-            n := LEN(s);
-         END_FUNCTION_BLOCK
-         PROGRAM main VAR i : fb := (s := 'xy'); END_VAR
-            i();
-         END_PROGRAM",
-        "fb",
-    );
-    assert_eq!(
-        outcome.statements,
-        ["assign v0^.f0 (truncate 16 (call len_string i32s (read string[254] v0^.f1)))"]
-    );
-}
-
 /// REQ-LOW-lowering-167: a string function that yields a string is a call of
 /// the intrinsic for its encoding, with room for every code unit of its
 /// strings, and is itself a string argument of another call.

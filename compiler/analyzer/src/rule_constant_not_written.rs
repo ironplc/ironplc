@@ -1,13 +1,15 @@
-//! Semantic rule that a variable declared `CONSTANT` is not written.
+//! Semantic rule that a variable declared `CONSTANT` is not written, and
+//! that nothing could write it.
 //!
 //! A write is found and resolved to its declaration by the same collector
 //! that decides which variables are never written (see
 //! `specs/design/constant-variable-inference.md`). The rule reports the
-//! statements that write: an assignment, a `FOR` control variable, an output
-//! binding, and an argument bound to a `VAR_IN_OUT` parameter. Taking the
-//! address with `REF` or `ADR` is not a write by itself, and a write the
-//! collector cannot resolve to one declaration is not reported, so the rule
-//! never rejects a program that leaves its constants alone.
+//! statements that write (P4064): an assignment, a `FOR` control variable, an
+//! output binding, an argument bound to a `VAR_IN_OUT` parameter, and a
+//! member a function-block instance initializer sets. It also reports taking
+//! the address with `REF` or `ADR` (P4119), since a write through the
+//! address cannot be ruled out. A write the collector cannot resolve to one
+//! declaration is not reported.
 //!
 //! ## Passes
 //!
@@ -60,19 +62,16 @@ pub fn apply(
     let diagnostics: Vec<Diagnostic> = writes
         .sites
         .iter()
-        .filter(|site| is_statement_write(site.kind))
         .filter_map(|site| {
+            let (problem, label) = reported(site.kind)?;
             let declared = context
                 .symbols
                 .resolve_variable(&site.name, &site.declaration)
                 .declared()?;
             declared.is_constant().then(|| {
-                Diagnostic::problem(
-                    Problem::ConstantVariableWritten,
-                    Label::span(site.name.span(), "Write to a constant"),
-                )
-                .with_context_id("variable", &site.name)
-                .with_secondary(Label::span(declared.span.clone(), "Declared CONSTANT"))
+                Diagnostic::problem(problem, Label::span(site.name.span(), label))
+                    .with_context_id("variable", &site.name)
+                    .with_secondary(Label::span(declared.span.clone(), "Declared CONSTANT"))
             })
         })
         .collect();
@@ -84,17 +83,21 @@ pub fn apply(
     }
 }
 
-/// Whether a write of this kind is a statement that changes the variable.
-fn is_statement_write(kind: WriteKind) -> bool {
+/// The problem a write of this kind to a constant is, and what its label
+/// says: a statement or an instance initializer that changes the variable,
+/// or an address through which it may be changed. `None` for a kind that
+/// does not change the variable.
+fn reported(kind: WriteKind) -> Option<(Problem, &'static str)> {
     match kind {
         WriteKind::Assignment
         | WriteKind::ForControl
         | WriteKind::OutputBinding
-        | WriteKind::InOutArgument => true,
-        WriteKind::UnboundArgument
-        | WriteKind::AddressTaken
-        | WriteKind::Invocation
-        | WriteKind::Other => false,
+        | WriteKind::InOutArgument
+        | WriteKind::MemberInitializer => {
+            Some((Problem::ConstantVariableWritten, "Write to a constant"))
+        }
+        WriteKind::AddressTaken => Some((Problem::ConstantAddressTaken, "Address of a constant")),
+        WriteKind::UnboundArgument | WriteKind::Invocation | WriteKind::Other => None,
     }
 }
 
@@ -258,6 +261,115 @@ CONFIGURATION config
         PROGRAM w WITH t : writer;
     END_RESOURCE
 END_CONFIGURATION"
+    );
+
+    rule_err!(
+        apply_when_instance_initializer_sets_constant_member_then_error,
+        "
+FUNCTION_BLOCK table
+VAR CONSTANT
+    k : INT := 1;
+END_VAR
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    t : table := (k := 2);
+END_VAR
+END_PROGRAM",
+        [Problem::ConstantVariableWritten]
+    );
+
+    rule_err!(
+        apply_when_instance_initializer_sets_inherited_constant_member_then_error,
+        "
+FUNCTION_BLOCK base
+VAR CONSTANT
+    k : ARRAY[1..2] OF INT := [1, 2];
+END_VAR
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK derived EXTENDS base
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    d : derived := (k := [3, 4]);
+END_VAR
+END_PROGRAM",
+        [Problem::ConstantVariableWritten],
+        crate::test_helpers::fb_inheritance_options()
+    );
+
+    rule_err!(
+        apply_when_address_of_constant_taken_with_adr_then_error,
+        "
+PROGRAM main
+VAR CONSTANT
+    k : INT := 1;
+END_VAR
+VAR
+    p : POINTER TO INT;
+END_VAR
+    p := ADR(k);
+END_PROGRAM",
+        [Problem::ConstantAddressTaken],
+        ironplc_parser::options::CompilerOptions {
+            allow_pointer_to: true,
+            allow_adr: true,
+            ..ironplc_parser::options::CompilerOptions::default()
+        }
+    );
+
+    rule_err!(
+        apply_when_address_of_constant_taken_with_ref_then_error,
+        "
+PROGRAM main
+VAR CONSTANT
+    k : ARRAY[1..2] OF INT := [1, 2];
+END_VAR
+VAR
+    p : REF_TO ARRAY[1..2] OF INT;
+END_VAR
+    p := REF(k);
+END_PROGRAM",
+        [Problem::ConstantAddressTaken],
+        ironplc_parser::options::CompilerOptions {
+            allow_ref_to: true,
+            ..ironplc_parser::options::CompilerOptions::default()
+        }
+    );
+
+    rule_ok!(
+        apply_when_address_of_variable_that_is_not_constant_taken_then_ok,
+        "
+PROGRAM main
+VAR
+    k : INT := 1;
+    p : REF_TO INT;
+END_VAR
+    p := REF(k);
+END_PROGRAM",
+        ironplc_parser::options::CompilerOptions {
+            allow_ref_to: true,
+            ..ironplc_parser::options::CompilerOptions::default()
+        }
+    );
+
+    rule_ok!(
+        apply_when_instance_initializer_sets_member_that_is_not_constant_then_ok,
+        "
+FUNCTION_BLOCK table
+VAR
+    k : INT := 1;
+END_VAR
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    t : table := (k := 2);
+END_VAR
+END_PROGRAM"
     );
 
     rule_ok!(
