@@ -519,7 +519,7 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_enum_base_type,
 
-    "Allow the keywords ON, STEP, R_EDGE and F_EDGE as names of variables and enumeration members",
+    "Allow the keywords ON, STEP, R_EDGE, F_EDGE, EN and ENO as names of variables and enumeration members",
     "--allow-keywords-as-names",
     [Rusty, Codesys, TwinCat],
     allow_keywords_as_names,

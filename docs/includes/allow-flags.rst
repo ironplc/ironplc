@@ -396,13 +396,19 @@
    variable may be named ``continue``.
 
 ``--allow-keywords-as-names``
-   Allow the keywords ``ON``, ``STEP``, ``R_EDGE`` and ``F_EDGE`` as names of
-   variables and enumeration members, as in ``TYPE M : (Off, On); END_TYPE``
-   or ``VAR_INPUT step : DINT; END_VAR``. IEC 61131-3 reserves its keywords
-   for their own use, while other toolchains do not reserve these four.
+   Allow the keywords ``ON``, ``STEP``, ``R_EDGE``, ``F_EDGE``, ``EN`` and
+   ``ENO`` as names of variables and enumeration members, as in
+   ``TYPE M : (Off, On); END_TYPE`` or ``VAR_INPUT step : DINT; END_VAR``.
+   IEC 61131-3 reserves its keywords for their own use, while other
+   toolchains do not reserve these six.
    Each keyword keeps its keyword role in the same program
-   (``RESOURCE r ON PLC``, an ``R_EDGE`` input). Without this flag such a
-   name produces :doc:`P4095 </reference/compiler/problems/P4095>`.
+   (``RESOURCE r ON PLC``, an ``R_EDGE`` input). Without this flag, a name
+   from the first four produces
+   :doc:`P4095 </reference/compiler/problems/P4095>`. ``EN`` and ``ENO``
+   are then names only where the standard uses them: as the enable input and
+   output that a function or function block declares, in its body, as a
+   call's ``EN :=`` and ``ENO =>`` arguments, and as ``instance.ENO``.
+   Anywhere else they are a syntax error.
 
 ``--allow-conditional-return``
    Allow :doc:`RETURN(condition) </reference/language/structured-text/return>`,
