@@ -367,8 +367,15 @@ bundled names.
 - A reference page for the standard libraries: what each declares, which
   profile selects it, and that `--standard-library` overrides it.
 - On each standard function's and function block's page under
-  `docs/reference/standard-library/`, the definitions that declare it, with
-  `Tc2_Standard`'s declaration beside the IEC one.
+  `docs/reference/standard-library/`, the definitions that declare it, and
+  each one's declaration, with `Tc2_Standard`'s beside the IEC one. The pages
+  are written by hand, not generated from the definition files, so that a page
+  can show a special case of one definition, such as `Tc2_Standard`'s `CONCAT`
+  taking exactly two inputs, or `LEN` being undeclared under `twincat` without
+  the reference (the maintainer, 2026-12-16).
+- Each playground example on those pages names the profile it runs under, and
+  activates `Tc2_Standard` where that profile needs it. The playground
+  directives, which take `:dialect:` today, take both.
 - `P9004.rst`, and on `P4017.rst`, that under the `twincat` profile a
   `Tc2_Standard` member needs the reference.
 - The compatibility-libraries reference page, which says that a library may be

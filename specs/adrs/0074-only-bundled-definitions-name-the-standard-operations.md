@@ -232,7 +232,9 @@ code.
   which definitions declare the name, show each declaration, and run its
   example under a profile, with `Tc2_Standard` where the profile needs it. A
   reader also has to learn profiles, standard libraries and two kinds of
-  library before they can tell why `LEN` is undeclared.
+  library before they can tell why `LEN` is undeclared. The pages are written
+  by hand rather than generated from the definitions, so that a page can show
+  a special case, and a page can then fall out of step with its definition.
 
 ### Confirmation
 
