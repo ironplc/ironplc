@@ -46,7 +46,7 @@
 
 use ironplc_dsl::common::ConstantKind;
 use ironplc_dsl::textual::{
-    ArrayVariable, Assignment, ConversionKind, Expr, ExprKind, For, Function, ParamAssignmentKind,
+    Assignment, ConversionKind, Expr, ExprKind, For, Function, ParamAssignmentKind,
     PartialAccessSize, SymbolicVariableKind, Variable,
 };
 use ironplc_dsl::type_id::TypeId;
@@ -157,18 +157,18 @@ impl ImplicitConversions<'_> {
         }
     }
 
-    /// Records the conversion of each subscript of `array` to `DINT`, the
+    /// Records the conversion of each of `subscripts` to `DINT`, the
     /// type a subscript is compiled at. An unsigned subscript is converted to
     /// it whatever its width, and a 64-bit subscript is narrowed to it: no
     /// backend indexes at 64 bits. The conversion of a subscript whose type
     /// holds values a `DINT` does not, such as a `UDINT` or an `LINT`, is
     /// checked (REQ-LOW-analyzer-162), so that a subscript of 4294967297
     /// selects no element rather than the element at 1.
-    pub(super) fn record_subscript_conversions(&self, array: &mut ArrayVariable) {
+    pub(super) fn record_subscript_conversions(&self, subscripts: &mut [Expr]) {
         let Some(dint) = self.dint() else {
             return;
         };
-        for subscript in &mut array.subscripts {
+        for subscript in subscripts {
             self.record_conversion_to(subscript, dint);
             if let ExprKind::ImplicitConversion(conversion) = &mut subscript.kind {
                 if !self.holds_only_dint_values(&conversion.value) {

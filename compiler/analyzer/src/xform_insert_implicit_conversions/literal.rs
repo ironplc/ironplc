@@ -20,7 +20,8 @@ use ironplc_dsl::common::{ConstantKind, ElementaryTypeName, GenericTypeName, Typ
 use ironplc_dsl::core::Id;
 use ironplc_dsl::textual::{
     Case, CompareExpr, CompareOpKind, Expr, ExprKind, ExprType, FbCall, For, Function, If,
-    MethodCall, ParamAssignmentKind, Repeat, SymbolicVariableKind, UnaryOp, Variable, While,
+    MethodCall, ParamAssignmentKind, ReceiverStep, Repeat, SymbolicVariableKind, UnaryOp, Variable,
+    While,
 };
 use ironplc_dsl::type_id::TypeId;
 
@@ -311,8 +312,16 @@ impl ImplicitConversions<'_> {
     }
 
     /// Types the literals of the arguments of a method call by the method's
-    /// parameters.
+    /// parameters, and those of its receiver's subscripts (`ps[1]^.M()`),
+    /// which compile at `DINT`, as a variable's do.
     fn type_method_call_literals(&self, call: &mut MethodCall) {
+        for step in &mut call.receiver.steps {
+            if let ReceiverStep::Subscript(subscripts) = step {
+                for subscript in subscripts {
+                    self.type_literals(subscript, self.dint());
+                }
+            }
+        }
         for (arg, at) in self.method_arguments(call) {
             match at {
                 Some(at) => self.type_literals(arg, Some(at)),

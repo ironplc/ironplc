@@ -174,7 +174,7 @@ pub(crate) fn instance_type(
 /// `None` when the instance is not a function block instance the scope can
 /// use, for `THIS^` outside a function block, and for `SUPER^` in a block
 /// that extends nothing.
-pub(crate) fn receiver_block(
+pub fn receiver_block(
     receiver: &MethodReceiver,
     scope: &ScopeKind,
     symbols: &SymbolEnvironment,
