@@ -453,7 +453,9 @@
    the declaration is the same as without it. Without this flag it produces
    :doc:`P4100 </reference/compiler/problems/P4100>`. A semicolon that a
    variable block does not follow is the standard empty statement at the start
-   of the body and is always allowed.
+   of the body and is always allowed. A method of an ``INTERFACE`` has no body,
+   so the semicolon after its header (``METHOD GetCount : INT;``) needs this
+   flag whatever follows it.
 
 ``--allow-omitted-call-argument``
    Allow a call argument with no value (``b :=,`` for an input, ``Error=> ,``

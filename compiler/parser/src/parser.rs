@@ -1994,7 +1994,12 @@ parser! {
     // OOP extension: a method signature inside an INTERFACE (Ed. 3 calls it
     // a method prototype). Only input, output and in-out blocks are
     // allowed, and there is no body.
-    rule method_prototype() -> MethodPrototype = header:method_header() decls:(_ io:io_var_declarations() { io }) ** _ _ end:tok(TokenType::EndMethod) {
+    // A prototype has no body, so a `;` after its header cannot be the empty
+    // statement that starts one: it is always the header's `;`, whatever
+    // follows (`METHOD M : INT;` then `END_METHOD`, as TwinCAT writes an
+    // interface's methods). `rule_token_no_pou_header_semicolon` enforces
+    // `--allow-pou-header-semicolon` for it, as for a POU's header.
+    rule method_prototype() -> MethodPrototype = header:method_header() (_ semicolon())? decls:(_ io:io_var_declarations() { io }) ** _ _ end:tok(TokenType::EndMethod) {
       let decls = VarDeclarations::flatten(decls);
       let (variables, _) = VarDeclarations::drain_var_decl(decls);
       let (start, qualifiers, name, return_type) = header;
