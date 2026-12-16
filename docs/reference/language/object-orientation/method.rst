@@ -76,9 +76,36 @@ value:
 A method without a return type has no value to use, so calling it in an
 expression reports :doc:`P4057 </reference/compiler/problems/P4057>`.
 
+The instance can be any variable that holds a function block instance: a
+field, an element of an array, or what a pointer or reference refers to.
+A ``REFERENCE TO`` variable is called on directly, and a ``POINTER TO``
+variable through ``^``:
+
+.. code-block::
+
+   axis.drive.Start();
+   motors[i].Start();
+   pMotor^.Start();
+   pMotors[i]^.Start();
+   rMotor.Start();             (* rMotor : REFERENCE TO FB_Motor *)
+   THIS^.axis.Start();
+   speed := pMotor^.GetSpeed();
+
+A variable that does not hold a function block instance, such as a
+``POINTER TO INT`` dereferenced, reports
+:doc:`P4012 </reference/compiler/problems/P4012>`.
+
 The method to call is chosen from the *declared* type of the instance: the
 type's own methods first, then those of its ``EXTENDS`` base, and so on up
 the chain.
+
+A pointer or a reference can refer to an instance of a type derived from
+the one it is declared with. A call through one, of a method that a type
+derived from the declared type overrides, reports
+:doc:`P9999 </reference/compiler/problems/P9999>`: it would have to run the
+override, which needs dispatch at run time. A call of a method that no
+derived type overrides runs the same method whatever the instance is, and is
+accepted.
 
 Arguments bind as they do in a function block call (see
 :ref:`function block arguments <function-block-arguments>`), and are
@@ -163,6 +190,11 @@ Current limitations
 
 A method with a ``STRING`` or ``WSTRING`` return type reports
 :doc:`P9999 </reference/compiler/problems/P9999>` when compiled.
+
+A call whose instance is not a variable named alone or ``THIS^``/``SUPER^``
+— a field, an array element, or what a pointer or reference refers to — is
+checked, but reports :doc:`P9999 </reference/compiler/problems/P9999>` when
+compiled.
 
 A program's methods are checked, but cannot be called yet: a call of one by
 its bare name from inside the program reports

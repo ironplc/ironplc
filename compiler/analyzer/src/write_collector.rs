@@ -452,8 +452,13 @@ impl Visitor<Infallible> for WriteCollector<'_> {
     }
 
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<(), Infallible> {
-        if let Some(instance) = node.receiver.as_named() {
-            self.marking_as(WriteKind::Invocation, |c| c.mark(instance));
+        // The call may change the instance the receiver is, which is part of
+        // the variable it starts at, as `a.b := x` changes `a`. Through a
+        // dereference it changes an instance elsewhere, not the reference.
+        if let (ReceiverHead::Named(root), false) =
+            (&node.receiver.head, node.receiver.is_through_deref())
+        {
+            self.marking_as(WriteKind::Invocation, |c| c.mark(root));
         }
         let method = receiver_block(
             &node.receiver,

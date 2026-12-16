@@ -2572,26 +2572,32 @@ parser! {
         position: span,
       })
     }
-    // OOP extension: `instance.MethodName(args);` (ADR-0041 Phase 1).
-    // Statement position only; a previously-syntax-error shape
-    // (identifier-dot-identifier followed directly by a call), so this
-    // is purely additive and needs no dialect gating of its own -- the
-    // METHOD declarations that would make such a call resolve are
-    // already gated by `allow_fb_inheritance` at the token level.
-    rule method_receiver() -> MethodReceiver =
-      s:self_ref() { MethodReceiver::self_ref(s) }
-      / id:identifier() { MethodReceiver::named(id) }
-    // `receiver.Method(args)`, shared by the statement form below and the
-    // expression form in `primary_expression`, so the receiver grammar is
-    // in one place.
-    rule method_call() -> MethodCall = receiver:method_receiver() _ period() _ method:identifier() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
+    // OOP extension: `receiver.MethodName(args)` (ADR-0041 Phase 1),
+    // shared by the statement form below and the expression form in
+    // `primary_expression`, so the receiver grammar is in one place.
+    //
+    // The receiver is any variable reference that ends where the method
+    // name begins: `m`, `THIS^`, `axis.drive`, `motors[i]`, `p^`, `ps[i]^`.
+    // The whole chain is parsed as a variable, and its last field is the
+    // method. A chain that does not end in a field (`a[i](...)`, `a.3(...)`)
+    // is not a method call, so the action fails and the alternatives after
+    // this one are tried. The shape was a syntax error before, so this is
+    // purely additive and needs no dialect gating of its own: the METHOD
+    // declarations a call resolves to are gated by `allow_fb_inheritance`,
+    // and a receiver through `^` needs a pointer or reference type, which
+    // their own flags gate.
+    rule method_call() -> MethodCall = v:symbolic_variable() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {?
+      let SymbolicVariableKind::Structured(StructuredVariable { record, field: method }) = v else {
+        return Err("method call");
+      };
+      let receiver = MethodReceiver::from_variable(*record).ok_or("method call receiver")?;
       let span = SourceSpan::join(&receiver.span(), &end.span);
-      MethodCall {
+      Ok(MethodCall {
         receiver,
         method,
         params,
         position: span,
-      }
+      })
     }
     rule method_invocation() -> StmtKind = call:method_call() { StmtKind::MethodCall(call) }
     // OOP extension: `SUPER^();` calls the body of the block the enclosing

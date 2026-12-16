@@ -711,3 +711,59 @@ END_PROGRAM";
         Some("int".into())
     );
 }
+
+/// A receiver that follows steps types the call from the block the variable
+/// it is has: here an element of an array of pointers, dereferenced.
+#[test]
+fn apply_when_method_call_through_pointer_element_then_resolves_return_type() {
+    let program = "
+FUNCTION_BLOCK FB_Motor
+METHOD GetSpeed : REAL
+    GetSpeed := 1.0;
+END_METHOD
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    ps : ARRAY[1..2] OF POINTER TO FB_Motor;
+    v : REAL;
+END_VAR
+v := ps[1]^.GetSpeed();
+END_PROGRAM";
+    let options = CompilerOptions {
+        allow_fb_inheritance: true,
+        allow_pointer_to: true,
+        ..CompilerOptions::default()
+    };
+
+    let result = run_pass_with_options(program, &options);
+    let types = collect_assignment_types(&result);
+
+    assert_eq!(
+        types.last().unwrap().as_ref().map(|t| t.to_string()),
+        Some("real".into())
+    );
+}
+
+/// A receiver whose variable is not a function block gives the call no type.
+#[test]
+fn apply_when_method_call_through_pointer_to_non_block_then_unresolved() {
+    let program = "
+PROGRAM main
+VAR
+    p : POINTER TO INT;
+    v : REAL;
+END_VAR
+v := p^.GetSpeed();
+END_PROGRAM";
+    let options = CompilerOptions {
+        allow_fb_inheritance: true,
+        allow_pointer_to: true,
+        ..CompilerOptions::default()
+    };
+
+    let result = run_pass_with_options(program, &options);
+    let types = collect_assignment_types(&result);
+
+    assert_eq!(types.last().unwrap(), &None);
+}

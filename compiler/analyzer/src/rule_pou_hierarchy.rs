@@ -51,7 +51,7 @@ use ironplc_dsl::{
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
-    textual::{FbCall, MethodCall},
+    textual::{FbCall, MethodCall, ReceiverHead},
     visitor::Visitor,
 };
 use ironplc_problems::Problem;
@@ -190,8 +190,13 @@ impl Visitor<Infallible> for RulePouHierarchy<'_> {
     }
 
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<Self::Value, Infallible> {
-        if let Some(instance) = node.receiver.as_named() {
-            self.check_invocation(instance, node, "Function block method called in a function");
+        // The instance is part of the variable the receiver starts at. One
+        // reached through a dereference is the caller's, which a function
+        // may call, as TwinCAT accepts.
+        if let (ReceiverHead::Named(root), false) =
+            (&node.receiver.head, node.receiver.is_through_deref())
+        {
+            self.check_invocation(root, node, "Function block method called in a function");
         }
         Ok(())
     }
@@ -355,6 +360,53 @@ FUNCTION Spin : BOOL
 END_FUNCTION",
         [Problem::FunctionBlockInFunction; 2],
         fb_inheritance_options()
+    );
+
+    rule_err!(
+        apply_when_function_calls_method_on_field_of_own_instance_then_reports_declaration_and_call,
+        "
+FUNCTION_BLOCK FB_Motor
+  METHOD Start
+  END_METHOD
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_Axis
+  VAR
+    drive : FB_Motor;
+  END_VAR
+END_FUNCTION_BLOCK
+
+FUNCTION Spin : BOOL
+  VAR
+    axis : FB_Axis;
+  END_VAR
+  axis.drive.Start();
+  Spin := TRUE;
+END_FUNCTION",
+        [Problem::FunctionBlockInFunction; 2],
+        fb_inheritance_options()
+    );
+
+    // The instance a pointer refers to is the caller's, and TwinCAT accepts
+    // the call.
+    rule_ok!(
+        apply_when_function_calls_method_through_pointer_then_ok,
+        "
+FUNCTION_BLOCK FB_Motor
+  METHOD Rate : INT
+    Rate := 1;
+  END_METHOD
+END_FUNCTION_BLOCK
+
+FUNCTION Spin : INT
+  VAR_INPUT
+    p : POINTER TO FB_Motor;
+  END_VAR
+  Spin := p^.Rate();
+END_FUNCTION",
+        ironplc_parser::options::CompilerOptions::from_dialect(
+            ironplc_parser::options::Dialect::TwinCat
+        )
     );
 
     // An instance the function never declared is P4012's to report.
