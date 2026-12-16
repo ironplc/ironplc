@@ -263,10 +263,11 @@ Two rules govern qualifiers:
 - Resolving genuine collisions between two simultaneously-active libraries is
   **deferred** — see *Future Goals*. The initial increment assumes an activated
   library provides names that do not collide with each other. A library that
-  declares a standard name is a duplicate (`REQ-CL-analyzer-007`); a vendor's
-  own declarations of standard names, such as `Tc2_Standard`'s, come from
-  selecting a standard library instead (proposed in
-  [Standard Library Selection](standard-library-selection.md)).
+  declares a standard name is a duplicate (`REQ-CL-analyzer-007`). A vendor
+  library whose members are the compiler's standard operations, such as
+  `Tc2_Standard`, is a bundled definition rather than ST, and the profile's
+  standard library does not declare its names (proposed in
+  [Standard Library Definitions](standard-library-definitions.md)).
 
 #### A prefix on a type name
 
@@ -511,7 +512,7 @@ signature under its exact name is the goal. IronPLC declares no `FLOOR` of its
 own, so a `FLOOR` in `Tc2_Math` collides with nothing: it is an ordinary
 library function. The case that does collide with the standard surface is
 `Tc2_Standard`, which declares standard names such as `LEN` with its own input
-names; [Standard Library Selection](standard-library-selection.md) proposes
+names; [Standard Library Definitions](standard-library-definitions.md) proposes
 how a compilation gets those declarations.
 
 ### OSCAT (Tier C — via a separate mechanism)
@@ -531,9 +532,10 @@ distribution mechanism, out of scope here.
   source-written qualifiers pinning, and a diagnostic on genuine ambiguity),
   faithfully reproducing the host's behavior. A library and the standard
   surface are not part of this:
-  [ADR-0074](../adrs/0074-a-compilation-selects-its-standard-library-explicitly.md)
-  proposes that a library never replaces a standard name, and that a vendor's
-  declarations of standard names come from selecting its standard library.
+  [ADR-0074](../adrs/0074-only-bundled-definitions-name-the-standard-operations.md)
+  proposes that a library never replaces a standard name, and that a vendor
+  library of standard operations, such as `Tc2_Standard`, is a bundled
+  definition whose names the profile's standard library does not declare.
 - **Cross-library / cross-vendor mixing** as a supported configuration.
 - **Bindings** — a per-version manifest table (see
   [Compatibility Library Format §Future](compatibility-library-format.md)) mapping
@@ -545,10 +547,10 @@ distribution mechanism, out of scope here.
   prefix on a type name*, *A prefix on a function call*). Still deferred: a
   prefix on a global (`Tc2_System.PI`), where `a.b` already reads as a
   structured variable; and a project's `<Namespace>` when it differs from the
-  library's name. The `Tc2_Standard` name for the POUs IronPLC provides itself
-  is proposed in [Standard Library Selection](standard-library-selection.md):
-  with `Tc2_Standard` selected, `Tc2_Standard.TON` names `TON` and
-  `Tc2_Standard.LEN(STR := s)` calls `LEN`.
+  library's name. A `Tc2_Standard` prefix is proposed in
+  [Standard Library Definitions](standard-library-definitions.md): with
+  `Tc2_Standard` activated, `Tc2_Standard.TON` names its `TON` and
+  `Tc2_Standard.LEN(STR := s)` calls its `LEN`.
 - **In-source pragmas** to express flag/library intent, if ever needed.
 
 ## Alternatives Considered

@@ -56,8 +56,11 @@ dialect (see [ADR-0012](../adrs/0012-accept-vendor-dialect-files-as-is.md)).
 *Canonical uses:* "the CODESYS dialect", "select a dialect", "per-file dialect
 selection", "the `--dialect` flag".
 
-*Do not say:* "vendor dialect" (redundant — a dialect is already the syntax a
-target accepts; just say "dialect", or name the dialect).
+*Do not say:* "vendor dialect" (redundant — a dialect is already the language
+a target accepts; just say "dialect", or name the dialect); "grammar" for a
+dialect (a grammar is only syntax, a dialect also holds type rules such as
+`--allow-cross-family-widening`, and in IronPLC "grammar" means the parser's
+grammar or an editor's syntax-highlighting grammar).
 
 ### Edition
 
@@ -123,7 +126,11 @@ parser accepts, the word is [dialect](#dialect) or [extension](#extension).
 A library of IEC 61131-3 POUs (functions, function blocks) that **emulates a
 vendor's runtime library** so that code written for that vendor compiles and
 behaves correctly under IronPLC — for example, a `TIME()` function that returns
-system uptime the way CODESYS's does.
+system uptime the way CODESYS's does. Most are ST source. One whose members are
+the compiler's standard operations under the vendor's names, such as
+`Tc2_Standard`, is a bundled *definition* instead
+([ADR-0074](../adrs/0074-only-bundled-definitions-name-the-standard-operations.md)
+proposes this); it is activated in the same way.
 
 This is a **vendor** concept, not a dialect one: it is about *runtime behavior
 and libraries*, not syntax. There is deliberately no such thing as a "dialect
@@ -191,9 +198,11 @@ reference. A vendor may put names IEC 61131-3 has in an ordinary library
 instead: in TwinCAT, `LEN` (with the input `STR`, where IEC 61131-3 has `IN`)
 and `TON` come from Beckhoff's `Tc2_Standard` library, so they are that
 library's, not part of TwinCAT's standard library.
-[ADR-0074](../adrs/0074-a-compilation-selects-its-standard-library-explicitly.md)
-proposes that each standard library is a *definition* bundled with the
-compiler: a file that specifies every one of its functions and function blocks.
+[ADR-0074](../adrs/0074-only-bundled-definitions-name-the-standard-operations.md)
+proposes that only bundled *definitions* name the compiler's standard
+operations: each standard library is a definition, a file that specifies every
+one of its functions and function blocks, and so is a vendor library of
+standard operations such as `Tc2_Standard`.
 
 A standard library is a **vendor** concept: it is the declarations of a
 runtime's library, not syntax. It is not a

@@ -29,7 +29,7 @@ nothing about runtime behavior or libraries", and ADR-0042 rule 1 says that
 `--allow-*` flags "gate *syntax*, not callable names". The preset does both of
 the things these say a dialect does not.
 
-[ADR-0074](0074-a-compilation-selects-its-standard-library-explicitly.md)
+[ADR-0074](0074-only-bundled-definitions-name-the-standard-operations.md)
 proposes a third selection, the standard library: a definition, bundled as
 data, of every function and function block a compilation has with no library
 reference. Its draft let an entry depend on a dialect flag (`CTU_INT` only with
@@ -105,9 +105,10 @@ the standard library**.
   ([tc2-builtins.md](../design/library-interfaces/tc2-builtins.md)). The
   profile does not select `Tc2_Standard`. A TwinCAT project gets
   `Tc2_Standard`'s functions and function blocks by referencing it, as it does
-  in TwinCAT. How IronPLC provides `Tc2_Standard` is ADR-0074's question. The
-  same holds for `codesys` and CODESYS's `Standard` library if fact 2 shows
-  that CODESYS works the same way.
+  in TwinCAT. IronPLC bundles `Tc2_Standard` as a library definition, which
+  is then the only route to those operations (ADR-0074). The same holds for
+  `codesys` and CODESYS's `Standard` library if fact 2 shows that CODESYS
+  works the same way.
 * **A profile activates no library.** A compatibility library is activated as
   today: by a project's reference, by `--library`, or as an implicit library of
   a discovered project file (REQ-CL-sources-005).
@@ -227,9 +228,9 @@ Answered by the maintainer on 2026-12-16, in review of ADR-0074:
    Beckhoff's TwinCAT 3 PLC introduction, which
    [tc2-builtins.md](../design/library-interfaces/tc2-builtins.md) already
    cites; a TwinCAT XAE project with the reference removed. This is ADR-0074's
-   fact 5.
+   fact 3.
 2. **What CODESYS has with no library reference**, and what its `Standard`
-   library declares. This is ADR-0074's fact 3.
+   library declares. This is ADR-0074's fact 4.
 3. **RuSTy's standard functions.** Whether they are IEC 61131-3's, with
    extensible `CONCAT` and comparisons, as the `rusty` preset assumes today.
 
@@ -238,10 +239,12 @@ Answered by the maintainer on 2026-12-16, in review of ADR-0074:
 1. This ADR, ADR-0074 and the glossary.
 2. A prefactor: `--profile` on every surface, each profile selecting exactly
    what its dialect preset selects today, flags and policies. Behavior-preserving.
-3. The core change: dialect presets stop selecting policies, and the four
-   library flags give way to the standard libraries of ADR-0074.
-4. The `twincat` profile's small standard library, with or after IronPLC's
-   `Tc2_Standard`.
+3. The core change: dialect presets stop selecting policies.
+4. The `twincat` profile's standard library, with IronPLC's `Tc2_Standard`
+   (ADR-0074), and the `codesys` profile's once fact 2 is established. Each
+   of the four library flags is removed once no profile's standard library
+   depends on it; until then the analyzer applies it to the loaded
+   definition.
 
 ### Relationship to other records
 

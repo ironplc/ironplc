@@ -526,7 +526,7 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
   reference to `Tc2_Standard` supplies them
   ([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md),
   proposed). How IronPLC provides `Tc2_Standard` is
-  [ADR-0074](../adrs/0074-a-compilation-selects-its-standard-library-explicitly.md)'s
+  [ADR-0074](../adrs/0074-only-bundled-definitions-name-the-standard-operations.md)'s
   question.
 - **TwinCAT system information.** `TwinCAT_SystemInfoVarList` (`_TaskInfo`,
   `_AppInfo`) and instance paths that match TwinCAT's.
