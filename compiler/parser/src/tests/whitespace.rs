@@ -261,6 +261,13 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+// A keyword cannot touch the next word, so each gap follows the space
+// that separates them and adds a newline or a comment to it.
+#[case::in_out_constant_declaration(
+    "FUNCTION F : INT VAR_IN_OUT ·CONSTANT ·x : INT; END_VAR F := x; END_FUNCTION",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::edge_declaration(
     "FUNCTION_BLOCK F VAR_INPUT r·,·s·:·BOOL R_EDGE; END_VAR END_FUNCTION_BLOCK",
     verbatim,

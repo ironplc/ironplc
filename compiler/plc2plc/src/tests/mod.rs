@@ -35,6 +35,7 @@ mod function_call_statement;
 mod function_without_return_type;
 mod global_references;
 mod global_variable_list;
+mod in_out_constant;
 mod inline_subrange;
 mod interfaces;
 mod keyword_names;

@@ -411,6 +411,12 @@ struct FileArgs {
     #[arg(long)]
     allow_subrange_return_type: bool,
 
+    /// Allow a `VAR_IN_OUT CONSTANT` block, whose parameters are passed like
+    /// `VAR_IN_OUT` parameters but may only be read. This is a dialect
+    /// extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_in_out_constant: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -553,6 +559,7 @@ impl FileArgs {
         options.allow_function_without_return_type |= self.allow_function_without_return_type;
         options.allow_array_subrange_element |= self.allow_array_subrange_element;
         options.allow_subrange_return_type |= self.allow_subrange_return_type;
+        options.allow_in_out_constant |= self.allow_in_out_constant;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;

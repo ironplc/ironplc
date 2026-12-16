@@ -269,6 +269,7 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
                 is_output: var_decl.var_type == VariableType::Output,
                 is_inout: var_decl.var_type == VariableType::InOut,
                 is_reference,
+                is_read_only: var_decl.is_in_out_constant(),
             });
         }
 

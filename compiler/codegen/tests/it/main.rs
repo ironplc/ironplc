@@ -181,6 +181,7 @@ mod end_to_end_held_array_bounds;
 mod end_to_end_held_instance_call;
 mod end_to_end_if;
 mod end_to_end_implicit_widening;
+mod end_to_end_in_out_constant;
 mod end_to_end_in_place_call;
 mod end_to_end_inherited_methods;
 mod end_to_end_initial_value_matrix;

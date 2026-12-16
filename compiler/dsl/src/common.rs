@@ -2332,6 +2332,12 @@ impl VarDecl {
         self.qualifier == DeclarationQualifier::Constant && self.var_type != VariableType::InOut
     }
 
+    /// Whether the declaration is a `VAR_IN_OUT CONSTANT` parameter: passed
+    /// like a `VAR_IN_OUT`, but read-only in the POU that declares it.
+    pub fn is_in_out_constant(&self) -> bool {
+        self.qualifier == DeclarationQualifier::Constant && self.var_type == VariableType::InOut
+    }
+
     /// Creates a variable declaration for simple type and no initialization.
     /// The declaration has type `VAR` and no qualifier.
     pub fn simple(name: &str, type_name: &str) -> Self {

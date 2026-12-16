@@ -18,8 +18,8 @@
 use std::collections::{HashMap, HashSet};
 
 use ironplc_dsl::common::{
-    FunctionBlockDeclaration, HasVariables, Library, LibraryElementKind, MethodDeclaration,
-    TypeName, VariableType,
+    DeclarationQualifier, FunctionBlockDeclaration, HasVariables, Library, LibraryElementKind,
+    MethodDeclaration, TypeName, VariableType,
 };
 use ironplc_dsl::core::Id;
 use ironplc_dsl::textual::{MethodReceiver, ReceiverHead};
@@ -303,6 +303,9 @@ pub(crate) struct CallParameter {
     /// The name, as the callee declares it.
     pub(crate) name: Id,
     pub(crate) section: ParameterSection,
+    /// Whether the parameter is a `VAR_IN_OUT CONSTANT`, which the callee
+    /// only reads, so the call does not write its argument.
+    pub(crate) read_only: bool,
 }
 
 /// The parameters of a function, function block or method, in declaration
@@ -337,6 +340,7 @@ impl CallParameters {
                 Some(CallParameter {
                     name: decl.identifier.symbolic_id()?.clone(),
                     section,
+                    read_only: decl.is_in_out_constant(),
                 })
             })
             .collect();
@@ -371,6 +375,8 @@ impl CallParameters {
                 Some(CallParameter {
                     name: field.name.clone(),
                     section,
+                    read_only: section == ParameterSection::InOut
+                        && field.qualifier == DeclarationQualifier::Constant,
                 })
             })
             .collect();
@@ -402,6 +408,7 @@ impl CallParameters {
                 } else {
                     ParameterSection::Input
                 },
+                read_only: parameter.is_read_only,
                 name: parameter.name,
             });
         let outputs = signature
@@ -411,6 +418,7 @@ impl CallParameters {
             .map(|parameter| CallParameter {
                 name: parameter.name.clone(),
                 section: ParameterSection::Output,
+                read_only: false,
             });
         CallParameters {
             parameters: inputs.chain(outputs).collect(),

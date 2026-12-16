@@ -297,6 +297,23 @@ mod test {
 
     use super::*;
 
+    // A VAR_IN_OUT CONSTANT parameter takes its value from each call, so it
+    // has no initializer.
+    rule_ok!(
+        apply_when_in_out_constant_has_no_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR_IN_OUT CONSTANT
+x : INT;
+END_VAR
+F := x;
+END_FUNCTION",
+        CompilerOptions {
+            allow_in_out_constant: true,
+            ..CompilerOptions::default()
+        }
+    );
+
     rule_err!(
         apply_when_const_simple_type_missing_initializer_then_error,
         "
