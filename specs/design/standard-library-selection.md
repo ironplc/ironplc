@@ -312,8 +312,10 @@ selects a standard library, and a standard library may be selected with no
 reference to it. With `Tc2_Standard` selected, a reference to `Tc2_Standard`
 names what the compilation already has, so it activates nothing. Without the
 selection, the reference is what it is today: a library IronPLC does not
-bundle, which is P6011, and which `--ignore-library Tc2_Standard` ignores
-([ignored-library-references.md](ignored-library-references.md)).
+bundle, which is P6011.
+[ignored-library-references.md](ignored-library-references.md) is for
+references a project does not need, and a project that uses `Tc2_Standard`'s
+names needs it.
 
 - **REQ-SLS-sources-001** With `Tc2_Standard` selected, a reference to
   `Tc2_Standard`, from a project file or from `--library`, activates no library
@@ -387,11 +389,12 @@ TcUnit 1.3.1 references `Tc2_Standard`, `Tc2_System`, `Tc2_Utilities`,
 
 ### AstroBROT
 
-AstroBROT references `Tc2_Standard` for its function blocks, such as `TON`
+AstroBROT references `Tc3_Module`, which it does not use, and
+`Tc2_Standard`, whose function blocks, such as `TON`, it does
 ([ignored-library-references.md](ignored-library-references.md)). With
-`--ignore-library Tc2_Standard`, it compiles against IEC 61131-3's `TON`, as
-today. With `--standard-library Tc2_Standard`, it compiles against TwinCAT's,
-and needs no `--ignore-library` for `Tc2_Standard`.
+`--standard-library Tc2_Standard`, the reference to `Tc2_Standard` is
+satisfied and `TON` is TwinCAT's. `--ignore-library` is then needed only for
+`Tc3_Module`.
 
 ## Non-goals
 

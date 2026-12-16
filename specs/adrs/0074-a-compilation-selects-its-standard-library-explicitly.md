@@ -27,11 +27,12 @@ TcUnit's `.plcproj` references `Tc2_Standard`
 ([tcunit-support.md](../design/tcunit-support.md)). IronPLC bundles no library
 of that name, so the reference is P6011 (REQ-CL-sources-004).
 [ADR-0070](0070-the-caller-names-the-library-references-to-ignore.md) lets the
-caller ignore it with `--ignore-library Tc2_Standard`, as AstroBROT does to
-use IronPLC's own `TON`. That ADR names the risk: a name the ignored library
-would have declared may resolve to a declaration IronPLC has, which may not
-behave as the real library's would. TcUnit's string calls are the other half
-of that risk: they resolve to IronPLC's declarations and fail to bind.
+caller ignore a reference to a library the project does not need. A TwinCAT
+project needs `Tc2_Standard` whenever it uses a string function, a timer or
+a counter, so ignoring it is not an answer: each name it would have declared
+then resolves to IronPLC's declaration, which ADR-0070 names as its risk.
+TcUnit's string calls show that risk: they resolve to IronPLC's declarations
+and fail to bind.
 
 In TwinCAT, `Tc2_Standard` holds the standard functions and function blocks:
 the string functions above, and the timers, edge triggers, counters and
@@ -95,7 +96,6 @@ and function blocks, when the vendor provides them under its own names?
 * **A choice that changes what a standard name means is explicit.** The user
   makes it, as they choose the dialect. IronPLC does not infer it from the
   source or from a project file (REQ-CL-sources-005).
-* **Existing programs keep what they get** unless their user opts in.
 * **Dialect, behavior policies and libraries stay independent axes** (the
   glossary; [ADR-0038](0038-no-restrictions-on-flag-combinations.md)).
 * **One mechanism for every vendor** whose standard declarations differ from
@@ -130,9 +130,8 @@ The maintainer put the first four. The others came up while weighing them.
 Proposed option: **I — an explicit option selects a standard library, which
 is a complete definition bundled as data**. It gives TwinCAT's declarations
 to the programs whose user asks for them, keeps one compiler-checked
-declaration per name, leaves every program that compiles today unchanged, and
-makes a vendor's standard library a file rather than code. The maintainer
-chose I over H (see *Decisions*).
+declaration per name, and makes a vendor's standard library a file rather
+than code. The maintainer chose I over H (see *Decisions*).
 
 * **Every compilation selects one standard library.** A *standard library* is
   a definition that specifies every standard function and function block of a
@@ -185,8 +184,7 @@ chose I over H (see *Decisions*).
   standard library. With `Tc2_Standard` selected, a reference to
   `Tc2_Standard`, from a project file or from `--library`, is satisfied and
   activates nothing. With another standard library selected, the reference is
-  P6011 as today, and its message names the option that selects it;
-  `--ignore-library Tc2_Standard` still ignores it (ADR-0070).
+  P6011 as today, and its message names the option that selects it.
 * **The prefix resolves.** With `Tc2_Standard` selected, `Tc2_Standard.TON`
   names `TON` (REQ-CL-analyzer-008) and `Tc2_Standard.LEN(STR := s)` calls
   `LEN` (REQ-CL-analyzer-011).
@@ -203,10 +201,6 @@ problem code.
 
 * Good, because TcUnit's 37 P4023, and its P6011 for `Tc2_Standard`, go away
   once its user selects `Tc2_Standard`. TcUnit's source does not change.
-* Good, because nothing that compiles today changes. The `iec61131-3`
-  definition declares what the tables declare, and it is the default under
-  every dialect. A reference to `Tc2_Standard` is P6011 as before unless its
-  user selects `Tc2_Standard`.
 * Good, because each standard name has one declaration per compilation. There
   is no wrapper body, no `__` alias per member, and no precedence rule.
 * Good, because emission stays safe: every operation is the compiler's, every
@@ -216,9 +210,10 @@ problem code.
   references, reviewable without compiler expertise, where ADR-0042 noted that
   compiler tables carry no provenance. CODESYS's `Standard` library, if fact 3
   shows it differs from IEC's, is one more file.
-* Good, because the risk ADR-0070 accepts for `Tc2_Standard` (a name resolving
-  to IronPLC's declaration where TwinCAT's differs) is gone for a user who
-  selects `Tc2_Standard`.
+* Good, because a TwinCAT project no longer meets the choice between P6011
+  and ignoring a library it needs, which ADR-0070 is not for. With
+  `Tc2_Standard` selected, the reference is satisfied, and each standard name
+  resolves to TwinCAT's declaration, not to IronPLC's.
 * Neutral, because a compatibility library still cannot redeclare a standard
   name. That was already true (REQ-CL-analyzer-007). This decision makes it
   the rule rather than a deferred question.
@@ -266,8 +261,6 @@ problem code.
 
 * Good, because it uses the library mechanism as it stands: the project's own
   reference activates `Tc2_Standard`.
-* Good, because nothing that compiles today changes, since every reference to
-  `Tc2_Standard` is P6011 now.
 * Bad, because a library becomes special: its declaration replaces the
   compiler's, where REQ-CL-analyzer-007 makes it a duplicate.
 * Bad, because the library's bodies cannot call the built-in by its name.
@@ -287,13 +280,10 @@ problem code.
   precedent.
 * Bad, because a dialect is syntax (the glossary), and these declarations are
   the vendor's library. REQ-CL-analyzer-006 keeps the two apart.
-* Bad, because it changes what existing `--dialect twincat` programs get. A
-  named call with IEC names, such as `LEN(IN := s)`, becomes P4023.
 
 ### C — Accept both sets of names
 
-* Good, because nothing that compiles today changes, and nothing new is
-  passed.
+* Good, because nothing new is passed.
 * Bad, because it accepts combinations no target declares, such as
   `CONCAT(IN1 := a, STR2 := b)`, which ADR-0036 forbids, unless fact 1a shows
   that TwinCAT accepts both sets.
@@ -313,9 +303,8 @@ problem code.
 * Bad, because a policy is "one semantic of a standard operation", encoded in
   the bytecode (ADR-0049, rules 1 and 3). Input names are not a semantic and
   never reach the bytecode, so this would extend ADR-0049.
-* Bad, because the `twincat` preset would select it, which is B with B's
-  change to existing programs. Without a preset, it is H or I under another
-  name.
+* Bad, because the `twincat` preset would select it, which is B. Without a
+  preset, it is H or I under another name.
 
 ### F — A user-supplied configuration renames or adds input names
 
@@ -373,6 +362,11 @@ Answered by the maintainer on 2026-12-15:
 4. **Selecting a standard library is independent of a project's reference to
    that library.** `--standard-library Tc2_Standard` with no reference gives
    `Tc2_Standard`'s declarations.
+
+Answered by the maintainer on 2026-12-16:
+
+5. **What a program gets today may change.** This decision need not keep
+   compiling, or keep the behavior of, a program that compiles today.
 
 The maintainer also expects, in the distant future, overloads that combine
 different names, such as a member that takes both an IEC and a vendor name
@@ -446,8 +440,9 @@ an issue lists the pull requests:
   1 protects.
 * **ADR-0049** stands. A standard library is not a behavior policy (E), and
   the policies keep their presets.
-* **ADR-0070** stands. A reference to `Tc2_Standard` that the selection does
-  not satisfy is P6011, and `--ignore-library` ignores it, as there.
+* **ADR-0070** stands. It is for references a project does not need. A
+  reference to `Tc2_Standard` is satisfied by selecting `Tc2_Standard`, not
+  by ignoring it.
 * **compatibility-libraries.md**: this decision settles the half of
   *Collision resolution / precedence* that concerns a library and the
   standard surface. Its `FLOOR` worked example was never a collision with a
