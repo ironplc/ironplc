@@ -223,6 +223,16 @@ code.
 * Bad, because activating `Tc2_Standard` under an IEC profile reports each of
   its standard names as a duplicate. A TwinCAT project is compiled with the
   `twincat` profile.
+* Bad, because writing the documentation will be hard. A standard name no
+  longer has one declaration: `LEN` takes `IN` under an IEC profile, takes
+  `STR` under `twincat` with `Tc2_Standard`, and does not exist under
+  `twincat` without it. Each of the 88 pages under
+  `docs/reference/standard-library/` shows one signature, one declaration and
+  one inputs table, and 86 of them run a playground example; each has to say
+  which definitions declare the name, show each declaration, and run its
+  example under a profile, with `Tc2_Standard` where the profile needs it. A
+  reader also has to learn profiles, standard libraries and two kinds of
+  library before they can tell why `LEN` is undeclared.
 
 ### Confirmation
 
