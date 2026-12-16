@@ -524,7 +524,7 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
 - **TwinCAT system information.** `TwinCAT_SystemInfoVarList` (`_TaskInfo`,
   `_AppInfo`) and instance paths that match TwinCAT's.
 - **Task configuration.** The test project's tasks and cycle times, read from the
-  TwinCAT project files.
+  TwinCAT project files. Designed in [TwinCAT Task Files](twincat-task-files.md).
 - **Host services (std).** Simulated time and messages with severity. Storage is
   second pass.
 - **The command.** The test command, first-pass contract.

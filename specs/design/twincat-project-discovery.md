@@ -109,6 +109,9 @@ TwinCAT files in this sense.
 The playground and the MCP server take source text with no project, so they
 read TwinCAT text as before.
 
+[TwinCAT Task Files](twincat-task-files.md) adds task files (`.TcTTO`) to
+these.
+
 ## Alternatives Considered
 
 - **Keep exact matching and report the mismatch as an error.** This was the
