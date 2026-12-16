@@ -105,10 +105,9 @@
 ``--allow-var-stat``
    Allow a ``VAR_STAT`` section in a ``FUNCTION``, ``FUNCTION_BLOCK`` or
    ``METHOD``, whose variables exist once and keep their values between
-   calls. Running such a POU is not supported yet. Without this flag,
-   ``VAR_STAT`` is an ordinary name and the section is a syntax error
-   (:doc:`P0002 </reference/compiler/problems/P0002>`). This is an
-   extension, not part of the IEC 61131-3 standard. See
+   calls. Without this flag, ``VAR_STAT`` is an ordinary name and the
+   section is a syntax error (:doc:`P0002 </reference/compiler/problems/P0002>`).
+   This is an extension, not part of the IEC 61131-3 standard. See
    :doc:`/reference/language/variables/scope`.
 
 ``--allow-ref-arithmetic``

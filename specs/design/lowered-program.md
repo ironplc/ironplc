@@ -489,6 +489,11 @@ variables, POUs, fields and types, for debug information and diagnostics.
 **REQ-LOW-lowering-022** A `VAR_EXTERNAL` declaration has no variable of its
 own: every access through it names the `VarId` of the global it refers to.
 
+**REQ-LOW-lowering-227** A `VAR_STAT` declaration is one variable with
+`Owner::Global` and `Section::Global`, named as its execution model global
+(REQ-EM-lowering-044): every body that names it, its own POU's or a method of
+its function block, names that `VarId`, and no frame or instance holds it.
+
 ### 3.2 Program, POUs and variables
 
 ```rust

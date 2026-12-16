@@ -49,7 +49,7 @@ Scope Keywords
      - Partial
    * - ``VAR_STAT``
      - Variable that exists once and keeps its value between calls (language extension)
-     - Partial
+     - Supported
 
 Example
 -------
@@ -159,10 +159,6 @@ section takes no qualifier such as :code:`CONSTANT` or :code:`RETAIN`.
    END_FUNCTION
 
 Enable with ``--allow-var-stat`` on the command line.
-
-IronPLC checks a :code:`VAR_STAT` section but cannot run it yet: a program
-that uses a POU with such a section is reported as
-:doc:`P9999 </reference/compiler/problems/P9999>`.
 
 Global Variables
 ----------------

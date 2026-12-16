@@ -148,6 +148,7 @@ pub struct Global {
 pub enum GlobalKind {
     System(SystemGlobal),                 // provided by the compiler
     Declared(GlobalScope),                // declared in the source
+    Static,                               // a VAR_STAT of a function, block or method
 }
 
 pub enum SystemGlobal { UpTime, UpLTime }
@@ -387,6 +388,15 @@ No statement and no `SINGLE` can name a located global with no name, for the
 same reason a program's located variable with no name is no field of its
 instance (see REQ-LOW-lowering-170 in
 [Lowered Program](lowered-program.md#32-program-pous-and-variables)).
+
+**REQ-EM-lowering-044** Each `VAR_STAT` variable is a global of kind `GlobalKind::Static`, named `<POU>.<variable>`, or `<block>.<method>.<variable>` for a method's, listed after every other global: the functions' in source order, then each function block's own and then its methods', in declaration order; no resource lists one.
+
+A `VAR_STAT` variable (a TwinCAT and CODESYS extension) exists once for the
+whole application: every call of its function or method and every instance of
+its function block share it. It is in no resource's scope because the POU that
+declares it may be called from a program of any resource. No identifier can
+spell its name, so it never collides with a declared global or a `SINGLE`
+name. It takes its initial value in `init`, as every other global does.
 
 ### Instances of a type the library does not declare as a program
 
