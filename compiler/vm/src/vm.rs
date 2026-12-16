@@ -1313,10 +1313,6 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
         // paused instruction is spent once, when it executes after the
         // resume. An off budget arrives as `u64::MAX` (see
         // `InstructionBudget::counter`), so this is the only branch either way.
-        if *budget == 0 {
-            return Err(Trap::InstructionBudgetExhausted);
-        }
-        *budget -= 1;
         pc += 1;
 
         #[cfg(feature = "profiling")]
@@ -1535,12 +1531,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             // --- Control flow ---
             opcode::JMP => {
                 let offset = read_i16_le(bytecode, &mut pc)?;
+                if *budget == 0 { return Err(Trap::InstructionBudgetExhausted); } *budget -= 1;
                 pc = (pc as isize + offset as isize) as usize;
             }
             opcode::JMP_IF_NOT => {
                 let offset = read_i16_le(bytecode, &mut pc)?;
                 let cond = stack.pop()?.as_i32();
                 if cond == 0 {
+                    if *budget == 0 { return Err(Trap::InstructionBudgetExhausted); } *budget -= 1;
                     pc = (pc as isize + offset as isize) as usize;
                 }
             }
@@ -1582,6 +1580,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     }
                 };
                 if truth {
+                    if *budget == 0 { return Err(Trap::InstructionBudgetExhausted); } *budget -= 1;
                     pc = (pc as isize + offset as isize) as usize;
                 }
             }
@@ -1717,6 +1716,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 }
             }
             opcode::CALL => {
+                if *budget == 0 { return Err(Trap::InstructionBudgetExhausted); } *budget -= 1;
                 let func_id_raw = read_u16_le(bytecode, &mut pc)?;
                 let var_offset = read_u16_le(bytecode, &mut pc)?;
                 let func_id = FunctionId::new(func_id_raw);
@@ -2530,6 +2530,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 stack.push(Slot::from_i64(i64::from_le_bytes(buf)))?;
             }
             opcode::FB_CALL => {
+                if *budget == 0 { return Err(Trap::InstructionBudgetExhausted); } *budget -= 1;
                 let type_id = read_u16_le(bytecode, &mut pc)?;
                 let fb_ref = stack.peek()?.as_i32() as u32;
                 let instance_start = fb_ref as usize;
@@ -2672,6 +2673,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 }
             }
             opcode::METHOD_CALL => {
+                if *budget == 0 { return Err(Trap::InstructionBudgetExhausted); } *budget -= 1;
                 // OOP extension (ADR-0041 Phase 1 static dispatch).
                 // Deliberately simpler than FB_CALL: a method call is
                 // always user-defined, so no intrinsic-FB-type branch,
