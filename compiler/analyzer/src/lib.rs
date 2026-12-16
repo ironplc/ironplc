@@ -28,6 +28,7 @@ mod clean_analysis;
 mod constant_folding;
 mod constant_reference;
 mod constant_value;
+mod declared_size;
 mod enumerated_value_type;
 pub mod enumeration_members;
 mod function_environment;
