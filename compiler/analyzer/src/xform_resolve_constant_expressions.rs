@@ -44,8 +44,9 @@ struct ConstantInfo {
 /// and `SignedIntegerRef::Constant` with their resolved literal values.
 ///
 /// Global constants are collected upfront and available everywhere. POU-local
-/// constants (VAR CONSTANT inside FUNCTION, FUNCTION_BLOCK, or PROGRAM) are
-/// scoped — they are only visible within their declaring POU.
+/// constants (VAR CONSTANT inside FUNCTION, FUNCTION_BLOCK, PROGRAM or
+/// METHOD) are scoped — they are only visible within their declaring POU,
+/// and a method also sees those of the POU that declares it.
 ///
 /// Using a constant reference in a type parameter is an extension. When
 /// `options.allow_constant_type_params` is false (strict IEC 61131-3), any such
@@ -124,14 +125,17 @@ fn collect_gvl_constants(lib: &Library) -> HashMap<String, HashMap<String, Const
 }
 
 /// The names, in upper case, of the variables that `decls` declares.
-fn declared_names(decls: &[VarDecl]) -> impl Iterator<Item = String> + '_ {
+fn declared_names<'a>(decls: &'a [&VarDecl]) -> impl Iterator<Item = String> + 'a {
     decls
         .iter()
         .filter_map(|decl| decl.identifier.symbolic_id())
         .map(|id| id.to_string().to_uppercase())
 }
 
-fn collect_from_var_decls(decls: &[VarDecl], constants: &mut HashMap<String, ConstantInfo>) {
+fn collect_from_var_decls<'a>(
+    decls: impl IntoIterator<Item = &'a VarDecl>,
+    constants: &mut HashMap<String, ConstantInfo>,
+) {
     for decl in decls {
         if decl.qualifier != DeclarationQualifier::Constant {
             continue;
@@ -230,13 +234,14 @@ impl ConstantResolver {
 
     /// Enters a scope that declares `variables`: their constants become
     /// known and their names declared. Returns what [`Self::leave`] restores.
-    fn enter(&mut self, variables: &[VarDecl]) -> Scope {
+    fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) -> Scope {
+        let variables: Vec<&VarDecl> = variables.into_iter().collect();
         let saved = Scope {
             constants: self.constants.clone(),
             declared: self.declared.clone(),
         };
-        collect_from_var_decls(variables, &mut self.constants);
-        self.declared.extend(declared_names(variables));
+        collect_from_var_decls(variables.iter().copied(), &mut self.constants);
+        self.declared.extend(declared_names(&variables));
         saved
     }
 
@@ -454,15 +459,16 @@ impl<E> Fold<E> for ConstantResolver {
             ScopeNode::Function(node) => self.enter(&node.variables),
             ScopeNode::FunctionBlock(node) => self.enter(&node.variables),
             ScopeNode::Program(node) => self.enter(&node.variables),
-            // A method sees the constants of the function block it is
-            // declared in, and none of its own.
-            ScopeNode::Method(_) => self.enter(&[]),
-            ScopeNode::MethodPrototype(_) => self.enter(&[]),
+            // A method, or a property's accessor, sees its own constants,
+            // whether its `VAR CONSTANT` comes before or after the use, as
+            // well as those of the POU it is declared in.
+            ScopeNode::Method(node) => self.enter(node.all_variables()),
+            ScopeNode::MethodPrototype(_) => self.enter([]),
             // An interface declares no variables of its own.
-            ScopeNode::Interface(_) => self.enter(&[]),
+            ScopeNode::Interface(_) => self.enter([]),
             // A global variable list's constants are reached through the
             // list's name (`in_gvls`), not by their bare names.
-            ScopeNode::GlobalVariableList(_) => self.enter(&[]),
+            ScopeNode::GlobalVariableList(_) => self.enter([]),
         };
         self.scopes.push(saved);
         Ok(())

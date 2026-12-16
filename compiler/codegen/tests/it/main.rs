@@ -211,6 +211,7 @@ mod end_to_end_max_udint;
 mod end_to_end_max_ulint;
 mod end_to_end_method_call_expression;
 mod end_to_end_method_call_receivers;
+mod end_to_end_method_constant_bounds;
 mod end_to_end_method_strings;
 mod end_to_end_methods;
 mod end_to_end_mid;
