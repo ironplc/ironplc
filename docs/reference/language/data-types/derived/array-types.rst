@@ -181,7 +181,9 @@ of the POU that declares the array.
 With the same flag, a bound may also be a constant expression, such as
 ``ARRAY[0..ARRAY_SIZE - 1] OF INT``. The expression may use integer
 literals, integer constants, the operators ``+``, ``-`` and ``*``, unary
-minus and parentheses. Any other expression, including one that uses ``/``,
+minus and parentheses, and, with ``--allow-sizeof``, ``SIZEOF`` of a type's
+name (see :doc:`/reference/extension-library/functions/sizeof`). Any other
+expression, including one that uses ``/``,
 ``MOD`` or ``**``, is error
 :doc:`P4117 </reference/compiler/problems/P4117>`.
 

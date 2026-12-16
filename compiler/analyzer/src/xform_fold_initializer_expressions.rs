@@ -63,6 +63,11 @@
 //! needs the attribute, which IronPLC does not interpret yet
 //! (<https://github.com/ironplc/ironplc/issues/2718>).
 //!
+//! With `--allow-sizeof`, `SIZEOF` of a type's name (`SIZEOF(ST_Rec)`) is
+//! a constant too: the type's size, as `declared_size` computes it. A type
+//! whose size that does not compute is reported as not supported, rather
+//! than as an expression that does not reduce.
+//!
 //! The same extension serves two more positions. A `TYPE` default
 //! (`TYPE MyInt : UDINT := C;`) is a `SimpleExpr` like a variable's and
 //! folds the same way. A string initializer (`s : STRING[20] := NAME;`) is
@@ -98,8 +103,11 @@ use ironplc_problems::Problem;
 
 use std::collections::HashMap;
 
-use crate::constant_folding::{fold_error_to_diagnostic, try_fold_binary, try_fold_unary};
+use crate::constant_folding::{
+    fold_error_to_diagnostic, make_integer_constant, try_fold_binary, try_fold_unary, FoldError,
+};
 use crate::constant_reference::ConstantReference;
+use crate::declared_size::{sizeof_operand, ConstantValues, DeclaredSizes, SizeError};
 use crate::scoped_table::{ScopedTable, Value};
 use crate::type_compat::are_types_compatible;
 use crate::type_environment::TypeEnvironment;
@@ -132,6 +140,9 @@ struct KnownConstants {
     /// variable with a list's name hides the list there: `GVL.cLimit` is
     /// then the variable's field, which is no constant.
     declared: ScopedTable<'static, Id, Declared>,
+    /// The type declarations, for `SIZEOF` of a type name, or `None` when
+    /// `--allow-sizeof` is off.
+    type_sizes: Option<DeclaredSizes>,
 }
 
 impl KnownConstants {
@@ -251,6 +262,23 @@ impl KnownConstants {
         self.declared.exit();
     }
 
+    /// The size of the type that `kind` asks for, when `kind` is `SIZEOF` of
+    /// the name of a type (see `declared_size`) and `--allow-sizeof` is on:
+    /// the size, or why IronPLC does not compute it. `None` for anything
+    /// else, a variable's name included, which does not reduce.
+    fn type_size(&self, kind: &ExprKind) -> Option<Result<u128, String>> {
+        let sizes = self.type_sizes.as_ref()?;
+        let name = sizeof_operand(kind)?;
+        if self.declared.find(name).is_some() {
+            return None;
+        }
+        match sizes.size_of(name, &ResolvedConstants) {
+            Ok(size) => Some(Ok(size)),
+            Err(SizeError::NotAType) => None,
+            Err(SizeError::Unsupported(reason)) => Some(Err(reason)),
+        }
+    }
+
     /// The constant that `kind` names, when it is exactly a reference to a
     /// known one: a bare name (`C`), or a name reached through a global
     /// variable list (`GVL.C`).
@@ -272,7 +300,7 @@ pub fn apply(
     options: &CompilerOptions,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let mut folder = InitializerFolder {
-        constants: collect_constants(&lib),
+        constants: collect_constants(&lib, options),
         types,
         options,
         diagnostics: Vec::new(),
@@ -307,11 +335,12 @@ pub fn apply(
 ///
 /// A list declared twice under one name keeps the constants of both, the
 /// first value winning, as for a repeated top-level constant.
-fn collect_constants(lib: &Library) -> KnownConstants {
+fn collect_constants(lib: &Library, options: &CompilerOptions) -> KnownConstants {
     let mut constants = KnownConstants {
         scoped: ScopedTable::new(),
         in_lists: HashMap::new(),
         declared: ScopedTable::new(),
+        type_sizes: options.allow_sizeof.then(|| DeclaredSizes::of(lib)),
     };
 
     for element in &lib.elements {
@@ -379,6 +408,20 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, D
         // xform_resolve_late_bound_expr_kind (which runs before this pass
         // in the normal pipeline), but is handled here too so this pass does
         // not depend on that ordering.
+        // `SIZEOF` of a type's name is the type's size.
+        function @ ExprKind::Function(_) => match constants.type_size(&function) {
+            Some(Ok(size)) => match i128::try_from(size) {
+                Ok(size) => ExprKind::Const(make_integer_constant(size, span)),
+                Err(_) => return Err(fold_error_to_diagnostic(FoldError::Overflow, span)),
+            },
+            Some(Err(reason)) => {
+                return Err(Diagnostic::not_supported(Label::span(
+                    span,
+                    format!("SIZEOF of {reason}"),
+                )))
+            }
+            None => function,
+        },
         reference @ (ExprKind::Variable(_) | ExprKind::LateBound(_)) => {
             match constants.referenced_by(&reference) {
                 Some(constant) => ExprKind::Const(constant.value.clone().with_span(span)),
@@ -393,6 +436,21 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, D
         expr_type: expr.expr_type,
         span: expr.span,
     })
+}
+
+/// The lengths and bounds of the type declarations this pass sees, which
+/// `xform_resolve_constant_expressions` has already reduced to literals: one
+/// that is not a literal is not known.
+struct ResolvedConstants;
+
+impl ConstantValues for ResolvedConstants {
+    fn length(&self, _length: &IntegerRef) -> Option<u128> {
+        None
+    }
+
+    fn bound(&self, _bound: &SignedIntegerRef) -> Option<i128> {
+        None
+    }
 }
 
 struct InitializerFolder<'a> {
@@ -600,3 +658,6 @@ mod tests;
 
 #[cfg(test)]
 mod chained_constant_tests;
+
+#[cfg(test)]
+mod sizeof_tests;
