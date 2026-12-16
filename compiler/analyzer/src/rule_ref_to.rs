@@ -425,6 +425,43 @@ impl RuleRefTo<'_> {
         ));
     }
 
+    /// P2051 and P2032: `r REF= call()` binds `r` to the reference the call
+    /// returns, so the call must return one (P2051), and `r` must be a
+    /// reference to the same type (P2032), unless type punning is allowed.
+    /// A call with no typed result is reported by the rules on calls.
+    fn check_ref_bind_call(&mut self, node: &Assignment) {
+        if !node.ref_bind
+            || !matches!(
+                &node.value.kind,
+                ExprKind::Function(_) | ExprKind::MethodCall(_)
+            )
+        {
+            return;
+        }
+        let Some(value) = self.value_type_id(&node.value) else {
+            return;
+        };
+        let span = node.value.span();
+        if !self.is_reference_id(value) {
+            self.diagnostics.push(Diagnostic::problem(
+                Problem::RefBindCallNotReference,
+                Label::span(span, "Call does not return a reference"),
+            ));
+            return;
+        }
+        let Some(assigned) = self.assigned_type_id(node) else {
+            return;
+        };
+        let fits = self.is_reference_id(assigned)
+            && (self.allow_ref_type_punning || self.same_type(assigned, value) != Some(false));
+        if !fits {
+            self.diagnostics.push(Diagnostic::problem(
+                Problem::ReferenceTypeMismatch,
+                Label::span(span, "Reference type mismatch in assignment"),
+            ));
+        }
+    }
+
     /// P2034: NULL can only be assigned to a reference: a reference
     /// variable, or what a reference to a reference refers to (`pp^`).
     /// `rk^ := NULL` on a `REF_TO INT` stores into the `INT`.
@@ -671,6 +708,7 @@ impl Visitor<Infallible> for RuleRefTo<'_> {
     fn visit_assignment(&mut self, node: &Assignment) -> Result<(), Infallible> {
         self.check_null_assignment(node);
         self.check_ref_assignment(node);
+        self.check_ref_bind_call(node);
         self.check_reference_value_assignment(node);
         self.check_value_assigned_to_reference(node);
         node.recurse_visit(self)
@@ -688,6 +726,9 @@ mod nested_reference_tests;
 
 #[cfg(test)]
 mod non_reference_value_tests;
+
+#[cfg(test)]
+mod ref_bind_call_tests;
 
 #[cfg(test)]
 mod reference_value_tests;

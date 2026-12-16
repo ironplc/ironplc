@@ -93,6 +93,25 @@ and lowered to the existing reference-assignment form `r := REF(x)` — a normal
 assignment whose value expression is `ExprKind::Ref`. No new AST node or opcode
 is required; the reference is bound exactly as the IEC form binds it.
 
+### Binding the result of a call
+
+`REF=` also binds a reference to the reference a call returns:
+`r REF= fb.M(...)`, `r REF= F(...)`, and a function block's own method called
+by its bare name (`r REF= GetTestByName(name)`), as TcUnit's `TEST`,
+`FB_AdsTestResultLogger` and `FB_TestSuite` do. The call already *is* a
+reference, so the assignment's value is the call expression itself, not
+`REF()` of it, and `ref_bind` marks the assignment as a binding. The
+implicit-dereference transform leaves a binding untouched
+(REQ-RTO-analyzer-502), and lowering stores the call's value into the
+reference as `r := F()` does for a `REF_TO` variable. A call whose result
+is not a reference is reported (P2051), and a reference to another type
+than `r`'s is a reference type mismatch (P2032).
+
+A call's result is not a variable, so member access on it
+(`r REF= f.M().field`) stays a syntax error (ironplc/ironplc#2730), and
+using a returned `REFERENCE TO` as a value without `REF=` (`n := f.M();`) is
+not dereferenced implicitly (ironplc/ironplc#2888).
+
 ## `REFERENCE TO` as a return type
 
 A function, method, interface method or property may spell its return type
@@ -174,6 +193,12 @@ off): a program declaring a variable named `REFERENCE` parses.
 **REQ-RTO-parser-210** `r REF= x;` parses as a reference binding equivalent to
 `r := REF(x)` — an assignment whose value is `ExprKind::Ref`.
 
+**REQ-RTO-parser-211** `r REF= f.M(...);` parses as a reference binding whose
+value is the method call (`ExprKind::MethodCall`), not `REF()` of it.
+
+**REQ-RTO-parser-212** `r REF= F(...);` parses as a reference binding whose
+value is the function call (`ExprKind::Function`).
+
 **REQ-RTO-parser-220** `ARRAY [..] OF REFERENCE TO T` parses and tags the
 element `Some(RefSyntax::ReferenceTo)`.
 
@@ -206,6 +231,13 @@ target type is rejected (P2032), reusing the `REF_TO` type-compatibility rule.
 **REQ-RTO-analyzer-310** A `REFERENCE TO T` or `POINTER TO T` return type
 whose target `T` is not a declared type is rejected (P2042).
 
+**REQ-RTO-analyzer-320** `r REF= call()` where the call's result is not a
+reference is rejected (P2051).
+
+**REQ-RTO-analyzer-321** `r REF= call()` where the call returns a reference to
+another type than `r` refers to is rejected (P2032), unless
+`allow_ref_type_punning` is set.
+
 ### Execution (codegen)
 
 **REQ-RTO-codegen-400** Reading a `REF=`-bound `REFERENCE TO` variable via `^`
@@ -227,6 +259,21 @@ through `^` exactly as a reference to the inline `ARRAY [..] OF T`.
 **REQ-RTO-codegen-430** A global `REFERENCE TO` variable bound with `REF=` by a
 program reads and writes the bound global.
 
+**REQ-RTO-codegen-440** A `REFERENCE TO` variable bound with `REF=` to the
+reference a call returns reads the referenced variable through a bare use and
+writes it through a bare `:=`.
+
+**REQ-RTO-codegen-442** A `REFERENCE TO` variable bound with `REF=` to the
+result of a method returning a reference to its instance's field reads the
+field. Until function block fields are addressed in place
+(ironplc/ironplc#2120), the reference names the slot the bytecode VM copies
+the field into for the call, so a write through it after the call returns
+does not reach the instance.
+
+**REQ-RTO-codegen-441** A method's result bound with `REF=` to the result of the
+function block's own method, called by its bare name, gives the caller the
+same reference.
+
 ### Round-trip rendering (plc2plc)
 
 **REQ-RTO-plc2plc-600** A `ReferenceTo`-tagged declaration renders as
@@ -240,6 +287,9 @@ program reads and writes the bound global.
 **REQ-RTO-plc2plc-603** `REFERENCE TO` and `POINTER TO` return types render
 back with their own keyword, on a function, method, interface method and
 property.
+
+**REQ-RTO-plc2plc-604** A `REF=` binding to a function or method call renders
+back as `REF=` followed by the call.
 
 ### Implicit dereference & validity — PR 2 (analyzer, codegen)
 
@@ -293,6 +343,8 @@ bare operand with its dereference.
 | **REQ-RTO-parser-201** | `REFERENCE TO` type decl tagged | `parser_spec_req_rto_201_*` | parser |
 | **REQ-RTO-parser-202** | `REF_TO` tagged `RefTo` | `parser_spec_req_rto_202_*` | parser |
 | **REQ-RTO-parser-210** | `REF=` parses as reference binding | `parser_spec_req_rto_210_*` | parser |
+| **REQ-RTO-parser-211** | `REF=` to a method call keeps the call | `parser_spec_req_rto_211_*` | parser |
+| **REQ-RTO-parser-212** | `REF=` to a function call keeps the call | `parser_spec_req_rto_212_*` | parser |
 | **REQ-RTO-parser-220** | `ARRAY OF REFERENCE TO` tagged | `parser_spec_req_rto_220_*` | parser |
 | **REQ-RTO-parser-240** | `REFERENCE TO` return type tagged | `parser_spec_req_rto_240_*` | parser |
 | **REQ-RTO-parser-241** | Flag off → `REFERENCE TO` return type rejected | `parser_spec_req_rto_241_*` | parser |
@@ -300,15 +352,21 @@ bare operand with its dereference.
 | **REQ-RTO-analyzer-300** | `REFERENCE TO T` resolves to Reference | `analyzer_spec_req_rto_300_*` | analyzer |
 | **REQ-RTO-analyzer-301** | Reference bind type mismatch rejected | `analyzer_spec_req_rto_301_*` | analyzer |
 | **REQ-RTO-analyzer-310** | Undeclared reference return target rejected | `analyzer_spec_req_rto_310_*` | analyzer |
+| **REQ-RTO-analyzer-320** | `REF=` to a non-reference call rejected | `analyzer_spec_req_rto_320_*` | analyzer |
+| **REQ-RTO-analyzer-321** | `REF=` to a mismatched reference call rejected | `analyzer_spec_req_rto_321_*` | analyzer |
 | **REQ-RTO-codegen-400** | Read through `^` yields value | `codegen_spec_req_rto_400_*` | codegen |
 | **REQ-RTO-codegen-401** | Write through `^` stores value | `codegen_spec_req_rto_401_*` | codegen |
 | **REQ-RTO-codegen-402** | Unbound deref traps NullDereference | `codegen_spec_req_rto_402_*` | codegen |
 | **REQ-RTO-codegen-420** | `ARRAY OF REFERENCE TO` element access | `codegen_spec_req_rto_420_*` | codegen |
 | **REQ-RTO-codegen-421** | Named array type target subscript | `codegen_spec_req_rto_421_*` | codegen |
+| **REQ-RTO-codegen-440** | `REF=` to a call's reference reads and writes the target | `codegen_spec_req_rto_440_*` | codegen |
+| **REQ-RTO-codegen-442** | `REF=` to a method's field reference reads the field | `codegen_spec_req_rto_442_*` | codegen |
+| **REQ-RTO-codegen-441** | `REF=` to an own method's reference | `codegen_spec_req_rto_441_*` | codegen |
 | **REQ-RTO-plc2plc-600** | `REFERENCE TO` declaration renders | `plc2plc_spec_req_rto_600_*` | plc2plc |
 | **REQ-RTO-plc2plc-601** | `REF=` binding renders | `plc2plc_spec_req_rto_601_*` | plc2plc |
 | **REQ-RTO-plc2plc-602** | `REF_TO` still renders (regression) | `plc2plc_spec_req_rto_602_*` | plc2plc |
 | **REQ-RTO-plc2plc-603** | Reference return types render | `plc2plc_spec_req_rto_603_*` | plc2plc |
+| **REQ-RTO-plc2plc-604** | `REF=` to a call renders | `plc2plc_spec_req_rto_604_*` | plc2plc |
 | **REQ-RTO-codegen-500** | A bare read auto-dereferences | `codegen_spec_req_rto_500_*` | codegen |
 | **REQ-RTO-codegen-501** | A bare write auto-dereferences | `codegen_spec_req_rto_501_*` | codegen |
 | **REQ-RTO-analyzer-502** | The target of `REF=` is not auto-dereferenced | `analyzer_spec_req_rto_502_*` | analyzer |

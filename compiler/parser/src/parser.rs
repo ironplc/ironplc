@@ -2465,14 +2465,10 @@ parser! {
       / t:tok(TokenType::Null) {
           Expr::new(ExprKind::Null(t.span.clone()))
         }
-      / function:function_expression() {
-          function
-        }
       // Before `variable()`: `m.GetSpeed` is also a valid structured
       // variable, so the call has to be tried first.
-      / call:method_call() {
-          let span = call.span();
-          Expr::new(ExprKind::MethodCall(call)).with_span(span)
+      / call:call_expression() {
+          call
         }
       // `variable_identifier`, not `identifier`: a keyword accepted as a
       // name (`On` of `TYPE M : (Off, On)`) may be an enumerated value too.
@@ -2484,6 +2480,16 @@ parser! {
       }
       / lp:tok(TokenType::LeftParen) _ expression:expression() _ rp:tok(TokenType::RightParen) {
         expression.with_span(SourceSpan::join(&lp.span, &rp.span))
+      }
+    // A call that has a value: of a function (`F(x)`, and a function block's
+    // own method called by its bare name) or of a method (`fb.M(x)`).
+    rule call_expression() -> Expr =
+      function:function_expression() {
+        function
+      }
+      / call:method_call() {
+        let span = call.span();
+        Expr::new(ExprKind::MethodCall(call)).with_span(span)
       }
     rule function_expression() -> Expr = name:function_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
       let span = SourceSpan::join(&name.span, &end.span);
@@ -2499,11 +2505,26 @@ parser! {
 
     // B.3.2.1 Assignment statements
     pub rule assignment_statement() -> StmtKind =
+      // TwinCAT / CODESYS reference binding to a call: `r REF= f.M()` binds
+      // `r` to the reference the call returns, so the value is the call
+      // itself, not `REF()` of it. Tried before the variable form below,
+      // which would otherwise take `f.M` and stop at `(`.
+      // See `specs/design/reference-to-twincat.md`.
+      target:variable() _ eq:ref_bind_op() _ call:call_expression() {
+        StmtKind::Assignment(Assignment {
+          target,
+          deref: false,
+          ref_bind: true,
+          set_bind: false,
+          reset_bind: false,
+          value: call,
+          span: eq.span.clone(),
+        })
+      }
       // TwinCAT / CODESYS reference binding: `r REF= x` binds the reference `r`
       // to variable `x`, equivalent to the IEC `r := REF(x)`. It lowers to the
       // same `ExprKind::Ref` value, so it reuses the entire reference backend.
-      // See `specs/design/reference-to-twincat.md`.
-      target:variable() _ eq:ref_bind_op() _ referent:variable() {
+      / target:variable() _ eq:ref_bind_op() _ referent:variable() {
         StmtKind::Assignment(Assignment {
           target,
           deref: false,

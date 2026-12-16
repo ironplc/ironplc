@@ -53,6 +53,7 @@ mod property;
 mod qualified_function_names;
 mod qualified_type_names;
 mod radix_subrange_bound;
+mod ref_bind_call;
 mod reference_return_type;
 mod reference_to;
 mod set_reset_bind;
