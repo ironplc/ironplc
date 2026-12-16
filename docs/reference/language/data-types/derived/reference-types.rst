@@ -197,6 +197,47 @@ A named reference type works as a return type too, with any spelling. The
 IEC ``REF_TO`` spelled in place (``FUNCTION F : REF_TO INT``) is a syntax
 error: the standard reaches a reference result only through a named type.
 
+.. _ref-binding-a-call:
+
+Binding the reference a call returns
+------------------------------------
+
+With ``--allow-reference-to``, or a dialect that includes it, ``REF=`` binds a
+``REFERENCE TO`` variable to the reference a function or method returns, as
+Beckhoff TwinCAT and CODESYS allow. The function or method returns a
+reference type, and binds its result with ``REF=`` in its body:
+
+.. code-block::
+
+   TYPE
+       RINT : REFERENCE TO INT;
+   END_TYPE
+
+   FUNCTION Select : RINT
+       VAR_IN_OUT
+           target : INT;
+       END_VAR
+       Select REF= target;
+   END_FUNCTION
+
+   r REF= Select(target := count);   (* r : REFERENCE TO INT, bound to count *)
+   r := 9;                           (* writes count *)
+
+A function block's method returns a reference the same way, and is bound with
+``r REF= instance.Method();``, or ``r REF= Method();`` from another method of
+the same function block.
+
+A call whose result is not a reference cannot be bound
+(:doc:`/reference/compiler/problems/P2051`), and a reference to another type
+than ``r`` refers to is :doc:`/reference/compiler/problems/P2032`. The
+result is not a variable, so a member of it (``r REF= f.M().count``) cannot
+be bound, and using a returned ``REFERENCE TO`` as a value without ``REF=``
+(``n := f.M();``) is not supported yet.
+
+A reference to a function block's field that a method returns can be read
+after the call, but writing through it after the call returns does not change
+the instance yet: the field is addressed through a copy that the call makes.
+
 Restrictions
 ------------
 
@@ -219,6 +260,7 @@ Related Problem Codes
 - :doc:`/reference/compiler/problems/P2032` — Reference type mismatch
 - :doc:`/reference/compiler/problems/P2034` — NULL can only be assigned to REF_TO types
 - :doc:`/reference/compiler/problems/P2036` — REFERENCE TO a reference is not supported
+- :doc:`/reference/compiler/problems/P2051` — REF= binds to a call whose result is not a reference
 
 External References
 -------------------

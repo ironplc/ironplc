@@ -91,4 +91,6 @@ mod spec_conformance_inline_enumeration;
 #[cfg(test)]
 mod spec_conformance_keyword_function_forms;
 #[cfg(test)]
+mod spec_conformance_ref_bind_call;
+#[cfg(test)]
 mod spec_conformance_reference_return_type;

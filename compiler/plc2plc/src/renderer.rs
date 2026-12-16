@@ -1725,8 +1725,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
             return Ok(());
         }
         if node.ref_bind {
-            // Reproduce the TwinCAT/CODESYS `REF=` binding. The value is always
-            // an `ExprKind::Ref(referent)`; render `target REF= referent`.
+            // Reproduce the TwinCAT/CODESYS `REF=` binding. The value is an
+            // `ExprKind::Ref(referent)`, rendered `target REF= referent`, or a
+            // call that returns a reference, rendered as the call.
             self.write_ws("REF=");
             if let dsl::textual::ExprKind::Ref(referent) = &node.value.kind {
                 self.visit_variable(referent)?;
