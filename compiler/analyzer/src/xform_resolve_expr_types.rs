@@ -210,6 +210,11 @@ impl ExprTypeResolver<'_> {
                     None => {}
                 }
                 let sig = self.function_environment.get(&f.name)?;
+                // A reference spelled in place names no type; the type it is
+                // was recorded in the return type when it was resolved.
+                if let FunctionReturnType::Reference(reference) = sig.return_type.as_ref()? {
+                    return reference.type_id.map(ExprType::Concrete);
+                }
                 let return_type = sig.return_type.as_ref()?.to_type_name();
                 // A generic category, such as the ANY_ELEMENTARY of MIN,
                 // is resolved to a concrete type from the arguments.

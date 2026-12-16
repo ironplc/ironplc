@@ -56,6 +56,7 @@ mod program_members;
 mod property;
 mod qualified_type_names;
 mod radix_subrange_bound;
+mod reference_return_type;
 mod reference_to;
 mod set_reset_bind;
 mod sfc;

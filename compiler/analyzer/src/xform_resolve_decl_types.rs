@@ -183,6 +183,22 @@ impl Fold<Diagnostic> for DeclTypeResolver<'_> {
         Ok(SubrangeReturnType { type_id, ..node })
     }
 
+    /// A reference spelled in place as a return type
+    /// (`METHOD M : REFERENCE TO ST_R`) is the one reference type to its
+    /// target, as the same reference declaring a variable is.
+    fn fold_reference_return_type(
+        &mut self,
+        node: ReferenceReturnType,
+    ) -> Result<ReferenceReturnType, Diagnostic> {
+        let init = InitialValueAssignmentKind::Reference(ReferenceInitializer {
+            target: node.spec.target.clone(),
+            initial_value: None,
+            syntax: node.spec.syntax,
+        });
+        let type_id = declared_type_id(self.type_environment, &TypeName::from("_"), &init);
+        Ok(ReferenceReturnType { type_id, ..node })
+    }
+
     fn fold_structure_declaration(
         &mut self,
         node: StructureDeclaration,

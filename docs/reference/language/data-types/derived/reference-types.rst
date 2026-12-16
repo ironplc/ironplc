@@ -163,13 +163,47 @@ a reference to a value is expected, as ``r := REF(r)`` does, is
 :doc:`/reference/compiler/problems/P2032`. The TwinCAT ``REFERENCE TO`` does
 not nest, as in TwinCAT: see :doc:`/reference/compiler/problems/P2036`.
 
+.. _ref-returning-a-reference:
+
+Returning a reference
+---------------------
+
+With ``--allow-reference-to`` or ``--allow-pointer-to``, or a dialect that
+includes them, a function, method or property can spell its return type as
+``REFERENCE TO`` or ``POINTER TO`` in place, as Beckhoff TwinCAT and CODESYS
+allow. The body binds the result as it would bind a variable of that type:
+``REF=`` for ``REFERENCE TO`` and ``ADR()`` for ``POINTER TO``. The caller
+gets the reference itself:
+
+.. code-block::
+
+   FUNCTION_BLOCK FB_Counter
+   VAR
+       count : INT;
+       totals : ST_Results;
+   END_VAR
+   METHOD GetCount : POINTER TO INT
+       GetCount := ADR(count);
+   END_METHOD
+   METHOD GetResults : REFERENCE TO ST_Results
+       GetResults REF= totals;
+   END_METHOD
+   END_FUNCTION_BLOCK
+
+   p := counter.GetCount();   (* p : POINTER TO INT *)
+   value := p^;
+
+A named reference type works as a return type too, with any spelling. The
+IEC ``REF_TO`` spelled in place (``FUNCTION F : REF_TO INT``) is a syntax
+error: the standard reaches a reference result only through a named type.
+
 Restrictions
 ------------
 
 - ``REF()`` accepts only simple named variables (not array elements or
   literals).
 - References to temporary variables (``VAR_TEMP``, function parameters)
-  are not allowed.
+  are not allowed. That includes the reference a function or method returns.
 - An array, a structure or a string reached through a reference to a
   reference (``rr^^[i]``) is not supported yet.
 - Arithmetic on references is not supported by default. Use

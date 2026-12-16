@@ -187,6 +187,10 @@ impl<'a> LibraryRenderer<'a> {
                 self.write_string_spec(&spec.width, spec.length.as_ref())?
             }
             FunctionReturnType::Subrange(subrange) => subrange.spec.recurse_visit(self)?,
+            FunctionReturnType::Reference(reference) => {
+                self.write_ref_keyword(&reference.spec.syntax);
+                self.visit_reference_target(&reference.spec.target)?
+            }
         }
         Ok(())
     }

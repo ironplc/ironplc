@@ -157,12 +157,13 @@ impl TypeEnvironment {
     /// The id of the type of a result of `return_type`. A string of a stated
     /// length gets a type of its own that records the length as its capacity
     /// (REQ-LOW-analyzer-053), as a declared string does
-    /// (`xform_resolve_decl_types`); a subrange spelled in place has the
-    /// anonymous type that pass entered for it; any other result has the
+    /// (`xform_resolve_decl_types`); a subrange or a reference spelled in
+    /// place has the type that pass entered for it; any other result has the
     /// type its name names.
     pub(crate) fn result_type_id(&mut self, return_type: &FunctionReturnType) -> Option<TypeId> {
         match return_type {
             FunctionReturnType::Subrange(subrange) => subrange.type_id,
+            FunctionReturnType::Reference(reference) => reference.type_id,
             FunctionReturnType::String(spec) | FunctionReturnType::WString(spec)
                 if spec.length.is_some() =>
             {

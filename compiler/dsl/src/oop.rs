@@ -166,6 +166,13 @@ impl PropertyDeclaration {
             FunctionReturnType::Subrange(subrange) => InitialValueAssignmentKind::Subrange(
                 SubrangeInitialValueAssignment::bare(subrange.spec.clone()),
             ),
+            FunctionReturnType::Reference(reference) => {
+                InitialValueAssignmentKind::Reference(ReferenceInitializer {
+                    target: reference.spec.target.clone(),
+                    initial_value: None,
+                    syntax: reference.spec.syntax,
+                })
+            }
         };
         let value = VarDecl {
             identifier: VariableIdentifier::Symbol(name.clone()),
