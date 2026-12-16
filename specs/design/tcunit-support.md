@@ -194,6 +194,8 @@ below is built on them.
     element type is a subrange written in place, a TwinCAT extension that
     `--allow-array-subrange-element` enables, and a subrange written in place
     as a method's return type, which `--allow-subrange-return-type` enables.
+  - A `VAR_IN_OUT CONSTANT` parameter, which `--allow-in-out-constant`
+    enables.
   - `{attribute 'qualified_only'}` and `{attribute 'pack_mode'}`.
   - Library prefixes that run through a library's own references, such as
     `SysFile.SysTypes.RTS_IEC_RESULT` and `SysDir.CmpErrors.Errors.ERR_OK`.

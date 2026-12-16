@@ -628,6 +628,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_subrange_return_type,
 
+    "Allow a VAR_IN_OUT CONSTANT block, whose parameters the POU may read but not write",
+    "--allow-in-out-constant",
+    [Codesys, TwinCat],
+    allow_in_out_constant,
+
     "Allow the BIT data type for structure and function block members (one-bit Boolean)",
     "--allow-bit-type",
     [Codesys, TwinCat],

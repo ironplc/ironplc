@@ -476,6 +476,7 @@ mod tests {
                 is_output: false,
                 is_inout: false,
                 is_reference: false,
+                is_read_only: false,
             },
             SemanticFunctionParameter {
                 name: Id::from("IN2"),
@@ -484,6 +485,7 @@ mod tests {
                 is_output: false,
                 is_inout: false,
                 is_reference: false,
+                is_read_only: false,
             },
             SemanticFunctionParameter {
                 name: Id::from("OUT1"),
@@ -492,6 +494,7 @@ mod tests {
                 is_output: true,
                 is_inout: false,
                 is_reference: false,
+                is_read_only: false,
             },
         ];
 
@@ -513,6 +516,7 @@ mod tests {
             is_output: false,
             is_inout: false,
             is_reference: false,
+            is_read_only: false,
         }
     }
 

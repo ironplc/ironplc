@@ -378,6 +378,19 @@
    :doc:`P4118 </reference/compiler/problems/P4118>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-in-out-constant``
+   Allow a ``VAR_IN_OUT CONSTANT`` block in a function, function block,
+   method or program; a property accessor never allows one
+   (:doc:`P4122 </reference/compiler/problems/P4122>`). Its parameters are passed like ``VAR_IN_OUT``
+   parameters, but the POU may only read them: writing one or taking its
+   address is an error, as it is for any constant. A caller passes a
+   variable: a literal is an error
+   (:doc:`P4058 </reference/compiler/problems/P4058>`), and so is a variable
+   declared ``CONSTANT`` or a property
+   (:doc:`P4121 </reference/compiler/problems/P4121>`). Without this flag the
+   block produces :doc:`P4120 </reference/compiler/problems/P4120>`. Enabled
+   by ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-bit-type``
    Allow the :doc:`BIT </reference/language/data-types/elementary/bit>` data
    type, a one-bit Boolean, as the type of a structure or union member or of a

@@ -12,7 +12,7 @@ than compiled with by-value semantics.
 | Section | Status |
 |---|---|
 | [Writable arguments](#writable-arguments), [Argument list](#argument-list), [Rules](#rules) | Implemented for function calls: P4058, P4059, P4060. P4061 and P4062 (function blocks) are not. A function block or method call passes a `VAR_IN_OUT` by name only ([Call Binding](call-binding.md)). |
-| [Constant arguments](#constant-arguments) | Not implemented; `VAR_IN_OUT CONSTANT` is not parsed. |
+| [Constant arguments](#constant-arguments) | Implemented behind `--allow-in-out-constant` for every parameter type but `STRING` and `WSTRING`: P4120, P4121, P4122, and the write rules P4064 and P4119. A `STRING` or `WSTRING` parameter takes only a variable, as any other type does: the literal and any-length string arguments are not implemented, because a string `VAR_IN_OUT` does not compile yet. |
 | [References](#references) | Variable references and their instance-scope check are implemented. The data-region reference encoding is defined once for code generation and the VM (`ironplc_container::reference`). `REF` of a string makes a data-region reference to its header; `REF` of an array or a structure still makes a variable reference. `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` and `COPY_REGION_DEREF` accept both forms; `LOAD_INDIRECT`, `STORE_INDIRECT`, `LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF` accept only a variable reference. `REF_ELEM` and `REF_BASE` are not implemented. |
 | [Call site](#call-site), [Parameter slots](#parameter-slots) | Implemented for functions with an elementary parameter, when the argument is a named variable or a forwarded `VAR_IN_OUT`. |
 | [Accesses by parameter type](#accesses-by-parameter-type) | Elementary: implemented. `REF_TO`, strings, arrays, structures and instances: not implemented. |
@@ -89,10 +89,9 @@ Not covered:
   its own, not yet parsed. A `VAR_IN_OUT` of that type would have to carry the
   bounds with the reference. The data-region reference below leaves room for
   this, but the representation of the bounds belongs to that feature's design.
-- **`VAR_IN_OUT CONSTANT`** (Edition 3). A read-only reference that accepts
-  constants. Not parsed today. It is the answer to "how do I pass a constant by
-  reference", and it composes with this design: see
-  [Constant arguments](#constant-arguments).
+- **`VAR_IN_OUT CONSTANT`** is a TwinCAT and CODESYS extension that this
+  design composes with rather than defines: a read-only reference, described
+  under [Constant arguments](#constant-arguments).
 
 ## Semantics
 
@@ -173,18 +172,43 @@ Selecting into the root keeps or loses writability:
 
 ### Constant arguments
 
-A program that needs to pass a constant by reference declares the parameter
-`VAR_IN_OUT CONSTANT` (Edition 3). Such a parameter:
+A `VAR_IN_OUT CONSTANT` block declares parameters the POU may read but not
+write. It is a TwinCAT and CODESYS extension, accepted under
+`--allow-in-out-constant`, which those two dialects enable; IEC 61131-3 has
+no qualifier on a `VAR_IN_OUT` block, and without the flag the block is P4120.
+The `iec61131-3-ed3` dialect does not enable the flag. The rules below follow
+TwinCAT's documentation of the construct.
 
-- accepts any argument of the exact type, including a constant, a literal or
-  an expression. The caller materializes a literal or an expression into a
-  temporary of the parameter's type and passes a reference to it.
-- is not writable inside the POU: it cannot be assigned, passed to a
-  non-constant `VAR_IN_OUT`, or given to `REF()`.
+Where it may be declared:
 
-It uses the same reference representation as the rest of this design.
-Parsing it, which today is not supported, is the only part that is its own
-feature.
+- in a function, function block, method or program, without initial values,
+  of any type;
+- not in a property's `GET` or `SET` accessor (P4122, whatever the flag).
+
+In the POU, the parameter is a constant to the write rules of
+[Constant Variable Inference](constant-variable-inference.md): assigning it,
+using it as an `=>` target, binding it to a `VAR_IN_OUT` that is not
+`CONSTANT`, assigning a member of a function block instance it holds, or
+calling that instance with an argument, is P4064; `REF` or `ADR` of it is
+P4119. Calling the instance without an argument, `fb()`, and reading its
+outputs is allowed. Binding it to another `VAR_IN_OUT CONSTANT` passes it on.
+
+What a caller passes:
+
+| Parameter type | Argument |
+|---|---|
+| Not a string | A variable the caller may read, of the parameter's type: any root in the [Writable arguments](#writable-arguments) table, `VAR_INPUT` included, except one declared `CONSTANT` outside a `VAR_IN_OUT` block (P4121). A literal or an expression is P4058, and a property P4121. |
+| `STRING`, `WSTRING` | In TwinCAT, also a constant or a literal, of any length, independent of the parameter's declared length. Not implemented: see [Implementation Status](#implementation-status). |
+
+TwinCAT accepts a constant variable of a type that is not a string only when
+its project option *Replace constants* is off. IronPLC has no such option and
+rejects it, as TwinCAT does with the option on: a program IronPLC accepts
+compiles under either setting.
+
+The argument is passed as for a `VAR_IN_OUT`, by reference, and the
+parameter uses the same representation and code generation. A call does not
+write its argument, so binding a variable to the parameter does not stop the
+variable being inferred constant.
 
 ## Semantic Analysis
 
@@ -216,6 +240,7 @@ counterparts in `call_assignment_check`, with these codes:
 | P4060 `InOutArgNotWritable` | The argument cannot be proved writable (see [Writable arguments](#writable-arguments)). |
 | P4061 `InOutNotBound` | A function block invocation does not bind one of the instance's `VAR_IN_OUT` parameters. |
 | P4062 `InOutAccessedOutside` | `fb.IO` names an instance's `VAR_IN_OUT` from outside the instance. |
+| P4121 `InOutConstantArgNotPassable` | The argument of a `VAR_IN_OUT CONSTANT` parameter is a variable declared `CONSTANT` or a property (see [Constant arguments](#constant-arguments)). For such a parameter P4060 does not apply. |
 
 P4026 (`FunctionCallArgTypeMismatch`), which allows implicit widening, skips
 `VAR_IN_OUT` parameters so a mismatch is reported once.
@@ -516,6 +541,9 @@ unrelated caller regions.
   - every row of both writability tables, including a constant reaching a
     function block input that is then bound to a `VAR_IN_OUT`
   - an unbound function block `VAR_IN_OUT`, and `fb.IO` accessed from outside
+  - `VAR_IN_OUT CONSTANT`: the flag, a block in an accessor, each write in
+    the body, and each kind of argument in the
+    [Constant arguments](#constant-arguments) table
 - **VM:** both reference forms through `LOAD_INDIRECT`/`STORE_INDIRECT` and the
   `*_ARRAY_DEREF` pair; `REF_ELEM` bounds traps; `REF_BASE` on null and on a
   variable reference; and a variable reference into a caller's frame from a

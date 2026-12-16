@@ -83,6 +83,27 @@ impl Visitor<Infallible> for RuleVarDeclConstIsNotFunctionBlock {
 mod tests {
     use ironplc_problems::Problem;
 
+    // A VAR_IN_OUT CONSTANT parameter takes an instance from its caller,
+    // which the POU may call but not write.
+    rule_ok!(
+        apply_when_in_out_constant_function_block_then_ok,
+        "
+FUNCTION_BLOCK Callee
+
+END_FUNCTION_BLOCK
+
+FUNCTION F : INT
+VAR_IN_OUT CONSTANT
+instance : Callee;
+END_VAR
+F := 1;
+END_FUNCTION",
+        ironplc_parser::options::CompilerOptions {
+            allow_in_out_constant: true,
+            ..ironplc_parser::options::CompilerOptions::default()
+        }
+    );
+
     rule_err_at!(
         apply_when_var_init_function_block_is_const_then_error,
         "

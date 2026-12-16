@@ -73,6 +73,7 @@ mod rule_function_call_type_check;
 mod rule_function_call_without_result;
 mod rule_function_inputs_common_type;
 mod rule_function_return_type_allowed;
+mod rule_in_out_constant_allowed;
 mod rule_initializer_field_declared;
 mod rule_interface_conformance;
 mod rule_interface_conversion;
@@ -205,6 +206,8 @@ mod spec_conformance_adr;
 mod spec_conformance_arithmetic_operator_overloads;
 #[cfg(test)]
 mod spec_conformance_constant_inference;
+#[cfg(test)]
+mod spec_conformance_in_out_constant;
 #[cfg(test)]
 mod spec_conformance_keyword_function_forms;
 #[cfg(test)]

@@ -1515,8 +1515,10 @@ parser! {
     pub rule output_declarations() -> Vec<VarDecl> = tok(TokenType::VarOutput) _ qualifier:retention_qualifier()? _ declarations:semisep_or_empty(<var_init_decl()>) _ tok(TokenType::EndVar) {
       VarDeclarations::flat_map(declarations, VariableType::Output, qualifier)
     }
-    pub rule input_output_declarations() -> Vec<VarDecl> = tok(TokenType::VarInOut) _ declarations:semisep_or_empty(<var_declaration()>) _ tok(TokenType::EndVar) {
-      VarDeclarations::flat_map(declarations, VariableType::InOut,  None)
+    // `VAR_IN_OUT CONSTANT` (TwinCAT/CODESYS) is parsed unconditionally;
+    // `--allow-in-out-constant` gates it after parsing (ADR-0040).
+    pub rule input_output_declarations() -> Vec<VarDecl> = tok(TokenType::VarInOut) _ qualifier:(tok(TokenType::Constant) { DeclarationQualifier::Constant })? _ declarations:semisep_or_empty(<var_declaration()>) _ tok(TokenType::EndVar) {
+      VarDeclarations::flat_map(declarations, VariableType::InOut, qualifier)
     }
     rule var_declaration() -> Vec<UntypedVarDecl> = temp_var_decl()
     rule temp_var_decl() -> Vec<UntypedVarDecl> = string_var_declaration() / var1_declaration() / array_var_declaration() / structured_var_declaration()

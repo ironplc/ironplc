@@ -5,8 +5,9 @@
 //! that decides which variables are never written (see
 //! `specs/design/constant-variable-inference.md`). The rule reports the
 //! statements that write (P4064): an assignment, a `FOR` control variable, an
-//! output binding, an argument bound to a `VAR_IN_OUT` parameter, and a
-//! member a function-block instance initializer sets. It also reports taking
+//! output binding, an argument bound to a `VAR_IN_OUT` parameter that is not
+//! `CONSTANT`, a call of a function-block instance that sets its inputs, and
+//! a member a function-block instance initializer sets. It also reports taking
 //! the address with `REF` or `ADR` (P4119), since a write through the
 //! address cannot be ruled out. A write the collector cannot resolve to one
 //! declaration is not reported.
@@ -93,6 +94,7 @@ fn reported(kind: WriteKind) -> Option<(Problem, &'static str)> {
         | WriteKind::ForControl
         | WriteKind::OutputBinding
         | WriteKind::InOutArgument
+        | WriteKind::InvocationWithInputs
         | WriteKind::MemberInitializer => {
             Some((Problem::ConstantVariableWritten, "Write to a constant"))
         }
@@ -100,6 +102,9 @@ fn reported(kind: WriteKind) -> Option<(Problem, &'static str)> {
         WriteKind::UnboundArgument | WriteKind::Invocation | WriteKind::Other => None,
     }
 }
+
+#[cfg(test)]
+mod in_out_constant_tests;
 
 #[cfg(test)]
 mod tests {

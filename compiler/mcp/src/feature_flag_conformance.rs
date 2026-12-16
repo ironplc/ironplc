@@ -532,6 +532,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION F : UINT(0..10)\nF := 1;\nEND_FUNCTION\nPROGRAM main\nVAR\nx : UINT;\nEND_VAR\nx := F();\nEND_PROGRAM",
         project_files: &[],
     },
+    // `VAR_IN_OUT CONSTANT`: rejected (P4120) when the flag is off.
+    FlagFixture {
+        key: "allow_in_out_constant",
+        prereqs: &[],
+        source: "FUNCTION F : INT\nVAR_IN_OUT CONSTANT\nx : INT;\nEND_VAR\nF := x;\nEND_FUNCTION\nPROGRAM main\nVAR\na : INT;\nr : INT;\nEND_VAR\nr := F(x := a);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

@@ -195,3 +195,6 @@ P4116,ArraySubrangeElementNotAllowed,Subrange spelled in place as an array eleme
 P4117,ArrayBoundNotConstantExpression,Array bound expression is not an integer constant expression a bound accepts
 P4118,SubrangeReturnTypeNotAllowed,Subrange spelled in place as a return type requires choosing a dialect or --allow-subrange-return-type flag
 P4119,ConstantAddressTaken,Address of a variable declared CONSTANT is taken
+P4120,InOutConstantNotAllowed,VAR_IN_OUT CONSTANT requires choosing a dialect or --allow-in-out-constant flag
+P4121,InOutConstantArgNotPassable,VAR_IN_OUT CONSTANT argument is a constant or a property
+P4122,InOutConstantInAccessor,VAR_IN_OUT CONSTANT is not allowed in a property accessor
