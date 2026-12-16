@@ -66,6 +66,108 @@ END_FUNCTION_BLOCK";
     assert!(result.is_err());
 }
 
+/// A CASE over an enumeration with the given branches.
+fn enum_case_source(branches: &str) -> String {
+    format!(
+        "
+TYPE Color : (Red, Green, Blue); END_TYPE
+FUNCTION_BLOCK FB_Example
+VAR
+    c : Color;
+    s : S;
+    fb : FB_Other;
+    n : INT;
+END_VAR
+CASE c OF
+{branches}
+ELSE
+    n := 3;
+END_CASE;
+END_FUNCTION_BLOCK"
+    )
+}
+
+// The next label of an empty branch may be a dotted enumerated value. Its
+// `.` must not be taken for the start of a statement in the empty branch.
+#[rstest]
+#[case::dotted_label("Color.Red : (* none *)\nColor.Green : n := 2;", &[1, 1])]
+#[case::library_prefixed_label(
+    "Lib.Color.Red : (* none *)\nLib.Color.Green : n := 2;",
+    &[1, 1]
+)]
+#[case::dotted_label_list(
+    "Color.Red : (* none *)\nColor.Green, Color.Blue : n := 2;",
+    &[1, 2]
+)]
+#[case::consecutive_empty_dotted_labels(
+    "Color.Red : (* none *)\nColor.Green : (* none *)\nColor.Blue : n := 2;",
+    &[1, 1, 1]
+)]
+#[case::subrange_label("1 : (* none *)\n1..5 : n := 2;", &[1, 1])]
+fn parse_when_case_branch_empty_and_next_label_has_shape_then_branch_empty(
+    #[case] branches: &str,
+    #[case] selector_counts: &[usize],
+) {
+    let library = parse_program(
+        &enum_case_source(branches),
+        &FileId::default(),
+        &with_missing_semicolon_flag(),
+    )
+    .unwrap();
+    let case = extract_case(&library);
+    let counts: Vec<usize> = case
+        .statement_groups
+        .iter()
+        .map(|g| g.selectors.len())
+        .collect();
+    assert_eq!(counts, selector_counts);
+    let (last, empty) = case.statement_groups.split_last().unwrap();
+    assert!(empty.iter().all(|g| g.statements.is_empty()));
+    assert_eq!(last.statements.len(), 1);
+}
+
+#[test]
+fn parse_when_case_branch_empty_and_next_label_dotted_then_label_is_dotted_value() {
+    let library = parse_program(
+        &enum_case_source("Color.Red : (* none *)\nColor.Green : n := 2;"),
+        &FileId::default(),
+        &with_missing_semicolon_flag(),
+    )
+    .unwrap();
+    let case = extract_case(&library);
+    let selector = &case.statement_groups[1].selectors[0];
+    let value = cast!(selector, CaseSelectionKind::EnumeratedValue);
+    assert!(value.dotted);
+    assert_eq!(value.value, Id::from("Green"));
+}
+
+// A statement that starts with a dotted name is still a statement.
+#[rstest]
+#[case::assignment_to_member("Color.Red : s.a := 1;\nColor.Green : n := 2;")]
+#[case::method_call("Color.Red : fb.M();\nColor.Green : n := 2;")]
+#[case::dereferenced_member("Color.Red : s.p^ := 1;\nColor.Green : n := 2;")]
+fn parse_when_case_branch_starts_with_dotted_name_then_statement(#[case] branches: &str) {
+    let library = parse_program(
+        &enum_case_source(branches),
+        &FileId::default(),
+        &with_missing_semicolon_flag(),
+    )
+    .unwrap();
+    let case = extract_case(&library);
+    assert_eq!(case.statement_groups.len(), 2);
+    assert_eq!(case.statement_groups[0].statements.len(), 1);
+}
+
+#[test]
+fn parse_when_case_branch_empty_before_dotted_label_and_flag_not_set_then_err() {
+    let result = parse_program(
+        &enum_case_source("Color.Red : (* none *)\nColor.Green : n := 2;"),
+        &FileId::default(),
+        &CompilerOptions::default(),
+    );
+    assert!(result.is_err());
+}
+
 #[test]
 fn parse_when_case_branch_has_statement_then_regression_ok() {
     // Regression: an ordinary populated CASE branch must be unaffected.

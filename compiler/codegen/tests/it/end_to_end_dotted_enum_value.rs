@@ -97,3 +97,42 @@ END_PROGRAM",
         ("positional", Value::from(10))
     ],
 );
+
+// An empty CASE branch followed by a dotted label (`--allow-missing-semicolon`
+// fills in the branch's `;`). Taking the empty branch runs nothing: neither
+// the next branch nor ELSE.
+e2e_with!(
+    end_to_end_when_empty_case_branch_before_dotted_label_taken_then_runs_nothing,
+    CompilerOptions {
+        allow_dotted_enum_value: true,
+        allow_missing_semicolon: true,
+        ..CompilerOptions::default()
+    },
+    "TYPE E_Mode : (idle, run, stop); END_TYPE
+
+PROGRAM main
+VAR
+    m : E_Mode := E_Mode.idle;
+    n : DINT := 1;
+    r : E_Mode := E_Mode.run;
+    k : DINT := 1;
+END_VAR
+CASE m OF
+    E_Mode.idle:
+        (* nothing *)
+    E_Mode.run:
+        n := 2;
+ELSE
+    n := 3;
+END_CASE;
+CASE r OF
+    E_Mode.idle:
+        (* nothing *)
+    E_Mode.run:
+        k := 2;
+ELSE
+    k := 3;
+END_CASE;
+END_PROGRAM",
+    &[("n", Value::from(1)), ("k", Value::from(2))],
+);

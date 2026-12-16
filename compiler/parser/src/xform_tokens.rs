@@ -49,9 +49,13 @@ pub fn insert_keyword_statement_terminators(
     // or a real statement -- digits, identifiers, `,`, `..`, `#`, sign --
     // are buffered rather than emitted immediately, since we can't tell
     // them apart until we see whichever comes first: an unambiguous
-    // statement token (`:=`, `(`, `.`, `[`, `^`, or a statement keyword) or
+    // statement token (`:=`, `(`, `[`, `^`, or a statement keyword) or
     // the next branch terminator (another `:`, `ELSE`, `END_CASE`).
     // Reaching a terminator while still waiting means the branch was empty.
+    // `.` is buffered too: it may be part of a statement (`s.a := 1;`) or of
+    // the next label, a dotted enumerated value (`Color.Red:`,
+    // `Lib.Type.value:`). A statement still reveals itself by a later token
+    // before any `:`.
     let mut case_depth: u32 = 0;
     let mut awaiting_case_branch_statement = false;
     let mut case_branch_buffer: Vec<Token> = Vec::new();
@@ -99,7 +103,6 @@ pub fn insert_keyword_statement_terminators(
             | TokenType::LeftParen
             | TokenType::LeftBracket
             | TokenType::Caret
-            | TokenType::Period
             | TokenType::If
             | TokenType::For
             | TokenType::While
