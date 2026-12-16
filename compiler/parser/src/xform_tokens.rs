@@ -13,6 +13,27 @@ fn semicolon_like(tok: &Token) -> Token {
     }
 }
 
+/// A statement construct that is open at the current token: the statement's
+/// opening keyword has been seen but not its closing keyword.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum OpenConstruct {
+    Case,
+    If,
+}
+
+/// Whether any `CASE` is open, however deeply nested.
+fn in_case(open_constructs: &[OpenConstruct]) -> bool {
+    open_constructs.contains(&OpenConstruct::Case)
+}
+
+/// Closes the innermost open construct of `kind` and every construct opened
+/// inside it. Does nothing when no construct of `kind` is open.
+fn pop_through(open_constructs: &mut Vec<OpenConstruct>, kind: OpenConstruct) {
+    if let Some(pos) = open_constructs.iter().rposition(|c| *c == kind) {
+        open_constructs.truncate(pos);
+    }
+}
+
 /// Adds a semicolon after keyword statements to terminate the statement, and
 /// fills in a missing statement for a completely empty `CASE` branch.
 ///
@@ -42,9 +63,9 @@ pub fn insert_keyword_statement_terminators(
 
     let mut in_end_statement = false;
 
-    // Tracks CASE...END_CASE nesting and, within it, whether we're still
-    // waiting for the first statement of the current branch (right after a
-    // case label's `:`, or after `ELSE`). While waiting, tokens that could
+    // Tracks the open CASE and IF constructs and, within a CASE, whether
+    // we're still waiting for the first statement of the current branch
+    // (right after a case label's `:`). While waiting, tokens that could
     // still be part of either an empty branch's case list (the next label)
     // or a real statement -- digits, identifiers, `,`, `..`, `#`, sign --
     // are buffered rather than emitted immediately, since we can't tell
@@ -56,7 +77,7 @@ pub fn insert_keyword_statement_terminators(
     // the next label, a dotted enumerated value (`Color.Red:`,
     // `Lib.Type.value:`). A statement still reveals itself by a later token
     // before any `:`.
-    let mut case_depth: u32 = 0;
+    let mut open_constructs: Vec<OpenConstruct> = Vec::new();
     let mut awaiting_case_branch_statement = false;
     let mut case_branch_buffer: Vec<Token> = Vec::new();
 
@@ -67,11 +88,11 @@ pub fn insert_keyword_statement_terminators(
                     output.append(&mut case_branch_buffer);
                     awaiting_case_branch_statement = false;
                 }
-                case_depth += 1;
+                open_constructs.push(OpenConstruct::Case);
                 output.push(tok);
                 continue;
             }
-            TokenType::Colon if case_depth > 0 => {
+            TokenType::Colon if in_case(&open_constructs) => {
                 if awaiting_case_branch_statement {
                     output.push(semicolon_like(&tok));
                     output.append(&mut case_branch_buffer);
@@ -80,13 +101,13 @@ pub fn insert_keyword_statement_terminators(
                 output.push(tok);
                 continue;
             }
-            TokenType::EndCase if case_depth > 0 => {
+            TokenType::EndCase if in_case(&open_constructs) => {
                 if awaiting_case_branch_statement {
                     output.push(semicolon_like(&tok));
                     output.append(&mut case_branch_buffer);
                     awaiting_case_branch_statement = false;
                 }
-                case_depth -= 1;
+                pop_through(&mut open_constructs, OpenConstruct::Case);
             }
             TokenType::Else if awaiting_case_branch_statement => {
                 output.push(semicolon_like(&tok));
@@ -120,6 +141,15 @@ pub fn insert_keyword_statement_terminators(
                 case_branch_buffer.push(tok);
                 continue;
             }
+            _ => {}
+        }
+
+        // Track IF...END_IF so that later code can tell which construct an
+        // `ELSE` belongs to. A statement keyword above has already ended any
+        // wait for a CASE branch's first statement.
+        match tok.token_type {
+            TokenType::If => open_constructs.push(OpenConstruct::If),
+            TokenType::EndIf => pop_through(&mut open_constructs, OpenConstruct::If),
             _ => {}
         }
 
@@ -162,4 +192,29 @@ pub fn insert_keyword_statement_terminators(
     }
 
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pop_through_when_kind_open_then_closes_it_and_inner_constructs() {
+        let mut open = vec![OpenConstruct::Case, OpenConstruct::If, OpenConstruct::Case];
+        pop_through(&mut open, OpenConstruct::If);
+        assert_eq!(open, vec![OpenConstruct::Case]);
+    }
+
+    #[test]
+    fn pop_through_when_kind_not_open_then_unchanged() {
+        let mut open = vec![OpenConstruct::If];
+        pop_through(&mut open, OpenConstruct::Case);
+        assert_eq!(open, vec![OpenConstruct::If]);
+    }
+
+    #[test]
+    fn in_case_when_case_under_if_then_true() {
+        assert!(in_case(&[OpenConstruct::Case, OpenConstruct::If]));
+        assert!(!in_case(&[OpenConstruct::If]));
+    }
 }
