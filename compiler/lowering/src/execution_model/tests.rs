@@ -31,7 +31,7 @@ fn analyze_clean(library: &Library, options: &CompilerOptions) -> (Library, Sema
 }
 
 /// Analyzes `source` and returns what `resolve` built from it.
-fn resolve_source_with(source: &str, options: &CompilerOptions) -> ExecutionModel {
+pub(super) fn resolve_source_with(source: &str, options: &CompilerOptions) -> ExecutionModel {
     let library = parse_program(source, &FileId::default(), options).unwrap();
     let (library, _) = analyze_clean(&library, options);
     resolve(&library, options)
@@ -108,7 +108,7 @@ fn instances(model: &ExecutionModel) -> Vec<String> {
 }
 
 /// The globals of `model` as `name: kind`, in variable-table order.
-fn globals(model: &ExecutionModel) -> Vec<String> {
+pub(super) fn globals(model: &ExecutionModel) -> Vec<String> {
     model
         .globals()
         .map(|(_, global)| format!("{}: {:?}", global.name, global.kind))

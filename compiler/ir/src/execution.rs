@@ -196,6 +196,11 @@ pub enum GlobalKind {
     System(SystemGlobal),
     /// Declared in the source.
     Declared(GlobalScope),
+    /// A `VAR_STAT` variable of a function, a function block or a method:
+    /// held once for the whole application, shared by every call and every
+    /// instance, and named only by the POU that declares it. Every resource
+    /// that runs a program gives it storage.
+    Static,
 }
 
 /// A global the compiler provides, named by what the runtime writes into it,

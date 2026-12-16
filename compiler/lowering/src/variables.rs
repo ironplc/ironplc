@@ -16,7 +16,9 @@
 //!   does;
 //! * a global is a variable of its own, and a `VAR_EXTERNAL` names the
 //!   global it refers to rather than a variable of its own
-//!   (REQ-LOW-lowering-022).
+//!   (REQ-LOW-lowering-022);
+//! * a `VAR_STAT` of a function, function block or method is a global, held
+//!   once whichever call or instance names it.
 //!
 //! Each declaration gets one variable, by its [`DeclRef`], so two variables
 //! of one name in different scopes are different variables
@@ -37,6 +39,7 @@ use ironplc_ir::lowered::{
     PouId, Retention, Section, TypeEntry, TypeId, TypeKind, VarId,
 };
 
+use crate::execution_model::static_name;
 use crate::{Body, Lowered, Lowering, Unlowered};
 
 /// What lowering knows of the body a statement belongs to, and what encloses
@@ -351,6 +354,11 @@ impl<'a> Lowering<'a> {
         if decl.scope == ScopeKind::Global || info.variable_type == Some(VariableType::Global) {
             return self.global_variable(decl, info, span);
         }
+        // A `VAR_STAT` is held once, not in the body's frame or instance,
+        // whichever body names it: its own POU's, or a method of its block.
+        if info.variable_type == Some(VariableType::VarStat) {
+            return self.static_variable(decl, info, span);
+        }
         if let Some(instance) = frame
             .instance
             .as_ref()
@@ -449,6 +457,44 @@ impl<'a> Lowering<'a> {
         self.declared_variable(decl, info, Owner::Global, false, span)
     }
 
+    /// The global that holds the `VAR_STAT` variable `name` of the POU whose
+    /// scope is `scope`.
+    pub(crate) fn static_place(
+        &mut self,
+        scope: &[Id],
+        name: &Id,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
+        let scope = ScopeKind::Named(ScopePath::new(scope.to_vec()));
+        let symbols = self.analysis.context().symbols();
+        match symbols.resolve_variable(name, &scope) {
+            Resolution::Variable { decl, info }
+                if info.variable_type == Some(VariableType::VarStat) =>
+            {
+                self.static_variable(decl, info, span)
+            }
+            Resolution::Variable { .. }
+            | Resolution::GlobalNotVisible { .. }
+            | Resolution::NotAVariable
+            | Resolution::Undeclared => Err(Unlowered::NotYet),
+        }
+    }
+
+    /// The global that holds the `VAR_STAT` variable `decl` declares, which
+    /// `info` describes, named as the execution model names it.
+    fn static_variable(
+        &mut self,
+        decl: DeclRef,
+        info: &SymbolInfo,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
+        let ScopeKind::Named(path) = &decl.scope else {
+            return Err(Unlowered::NotYet);
+        };
+        let name = static_name(path.segments(), &decl.name);
+        self.named_variable(decl, info, Owner::Global, false, name, span)
+    }
+
     /// Whether `name`, in the body of `frame`, names a `VAR_IN_OUT`.
     pub(crate) fn is_in_out(&self, frame: &BodyFrame, name: &Id) -> bool {
         match self
@@ -498,6 +544,21 @@ impl<'a> Lowering<'a> {
         by_reference: bool,
         span: &SourceSpan,
     ) -> Lowered<Place> {
+        let name = DebugName::new(decl.name.to_string(), info.span.clone());
+        self.named_variable(decl, info, owner, by_reference, name, span)
+    }
+
+    /// The variable `decl` declares, as [`Self::declared_variable`], under
+    /// the debug name `name`.
+    fn named_variable(
+        &mut self,
+        decl: DeclRef,
+        info: &SymbolInfo,
+        owner: Owner,
+        by_reference: bool,
+        name: DebugName,
+        span: &SourceSpan,
+    ) -> Lowered<Place> {
         let id = match self.declared.get(&decl) {
             Some(id) => *id,
             None => {
@@ -507,7 +568,6 @@ impl<'a> Lowering<'a> {
                 if by_reference {
                     ty = self.non_null_reference(ty, &info.span)?;
                 }
-                let name = DebugName::new(decl.name.to_string(), info.span.clone());
                 let id = self
                     .program
                     .push_declared_variable(name, owner, declared, ty)?;
@@ -543,7 +603,7 @@ impl<'a> Lowering<'a> {
 /// owns is a global, a compiler-provided one included, which records no
 /// section. A function's or method's result is an output, as the debug
 /// section shows it. `None` for a declaration that is no variable lowering
-/// expresses yet, a `VAR_ACCESS`, a `VAR_INST` or a `VAR_STAT`.
+/// expresses yet, a `VAR_ACCESS` or a `VAR_INST`. A `VAR_STAT` is a global.
 fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
     let section = if owner == Owner::Global {
         Section::Global

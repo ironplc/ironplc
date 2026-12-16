@@ -18,7 +18,10 @@
 use std::collections::HashMap;
 
 use ironplc_analyzer::CompilerOptions;
-use ironplc_dsl::common::{Library, LibraryElementKind, ProgramDeclaration, VarDecl};
+use ironplc_dsl::common::{
+    FunctionBlockDeclaration, FunctionDeclaration, Library, LibraryElementKind, ProgramDeclaration,
+    VarDecl, VariableType,
+};
 use ironplc_dsl::configuration::{
     ConfigurationDeclaration, DataSourceKind, ResourceDeclaration, TaskConfiguration,
 };
@@ -52,8 +55,12 @@ pub(crate) fn resolve_with_declarations<'a>(
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Declarations<'a> {
     programs: HashMap<ProgramId, &'a ProgramDeclaration>,
-    /// A declared global's declaration. A system global has none.
+    /// A declared global's declaration, a `VAR_STAT` one's included. A
+    /// system global has none.
     globals: HashMap<GlobalId, &'a VarDecl>,
+    /// The scope of the POU that declares each `VAR_STAT` global: the
+    /// function or block, then the method for a method's.
+    statics: HashMap<GlobalId, Vec<Id>>,
 }
 
 impl<'a> Declarations<'a> {
@@ -66,6 +73,12 @@ impl<'a> Declarations<'a> {
     /// global, which has no declaration.
     pub(crate) fn global(&self, id: GlobalId) -> Option<&'a VarDecl> {
         self.globals.get(&id).copied()
+    }
+
+    /// The scope of the POU that declares the `VAR_STAT` global `id` names;
+    /// `None` for any other global.
+    pub(crate) fn static_scope(&self, id: GlobalId) -> Option<&[Id]> {
+        self.statics.get(&id).map(Vec::as_slice)
     }
 }
 
@@ -97,6 +110,8 @@ impl<'a> Walk<'a> {
         let mut programs = Vec::new();
         let mut configurations = Vec::new();
         let mut top_level = Vec::new();
+        let mut functions = Vec::new();
+        let mut blocks = Vec::new();
         for kind in &self.library.elements {
             match kind {
                 LibraryElementKind::ProgramDeclaration(program) => programs.push(program),
@@ -107,9 +122,9 @@ impl<'a> Walk<'a> {
                 // such a reference as undefined. So the list has no storage
                 // until one can.
                 LibraryElementKind::GlobalVariableList(_) => {}
+                LibraryElementKind::FunctionDeclaration(function) => functions.push(function),
+                LibraryElementKind::FunctionBlockDeclaration(block) => blocks.push(block),
                 LibraryElementKind::DataTypeDeclaration(_)
-                | LibraryElementKind::FunctionDeclaration(_)
-                | LibraryElementKind::FunctionBlockDeclaration(_)
                 | LibraryElementKind::InterfaceDeclaration(_) => {}
             }
         }
@@ -119,6 +134,8 @@ impl<'a> Walk<'a> {
         // order is kept as it is.
         sort_by_source_position(&mut programs, |program| &program.name);
         sort_by_source_position(&mut configurations, |config| &config.name);
+        sort_by_source_position(&mut functions, |function| &function.name);
+        sort_by_source_position(&mut blocks, |block| &block.name.id);
 
         for program in programs {
             let id = self.builder.add_program(ProgramType {
@@ -159,6 +176,7 @@ impl<'a> Walk<'a> {
         for configuration in &mut resolved {
             self.bind_programs_implicitly(configuration);
         }
+        self.add_statics(&functions, &blocks);
 
         std::mem::take(&mut self.builder).build(resolved)
     }
@@ -328,6 +346,46 @@ impl<'a> Walk<'a> {
         Some(id)
     }
 
+    /// Adds a global for each `VAR_STAT` variable of `functions`, then of
+    /// `blocks`: a block's own, then each of its methods', in declaration
+    /// order. Each is held once, whichever program calls its POU, so it is
+    /// in no resource's scope.
+    fn add_statics(
+        &mut self,
+        functions: &[&'a FunctionDeclaration],
+        blocks: &[&'a FunctionBlockDeclaration],
+    ) {
+        for function in functions {
+            self.add_statics_of(vec![function.name.clone()], &function.variables);
+        }
+        for block in blocks {
+            self.add_statics_of(vec![block.name.id.clone()], &block.variables);
+            for method in &block.methods {
+                let scope = vec![block.name.id.clone(), method.name.clone()];
+                self.add_statics_of(scope, &method.variables);
+            }
+        }
+    }
+
+    /// Adds a global for each `VAR_STAT` of `variables`, the declarations
+    /// of the POU whose scope is `scope`.
+    fn add_statics_of(&mut self, scope: Vec<Id>, variables: &'a [VarDecl]) {
+        for decl in variables {
+            if decl.var_type != VariableType::VarStat {
+                continue;
+            }
+            let Some(name) = decl.identifier.symbolic_id() else {
+                continue;
+            };
+            let id = self.builder.add_global(Global {
+                name: static_name(&scope, name),
+                kind: GlobalKind::Static,
+            });
+            self.declarations.globals.insert(id, decl);
+            self.declarations.statics.insert(id, scope.clone());
+        }
+    }
+
     /// The id of the declared `PROGRAM` named `name`.
     fn program_named(&self, name: &Id) -> Option<ProgramId> {
         self.programs
@@ -366,6 +424,16 @@ fn debug_name(id: &Id) -> DebugName {
     DebugName::new(id.original().clone(), id.span())
 }
 
+/// The name of the global that holds the `VAR_STAT` variable `name` of the
+/// POU whose scope is `scope`: `Counter.count` for a function's,
+/// `Block.Method.calls` for a method's. No identifier can spell it, so it is
+/// unique among the globals and no other POU reaches it by name.
+pub(crate) fn static_name(scope: &[Id], name: &Id) -> DebugName {
+    let mut spelled: Vec<&str> = scope.iter().map(|id| id.original().as_str()).collect();
+    spelled.push(name.original().as_str());
+    DebugName::new(spelled.join("."), name.span())
+}
+
 /// Orders `items` by where their identifier appears in the source: by file,
 /// then by offset.
 fn sort_by_source_position<T>(items: &mut [T], id: impl Fn(&T) -> &Id) {
@@ -375,5 +443,7 @@ fn sort_by_source_position<T>(items: &mut [T], id: impl Fn(&T) -> &Id) {
     });
 }
 
+#[cfg(test)]
+mod static_tests;
 #[cfg(test)]
 mod tests;

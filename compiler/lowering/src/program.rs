@@ -360,8 +360,15 @@ impl<'a> Lowering<'a> {
         let mut bindings = ExecutionBindings::new();
         let mut incomplete = Vec::new();
         for (id, global) in execution.globals() {
-            let name = Id::from(&global.name.to_string());
-            match self.global_place(&name, &global.name.span()) {
+            let span = global.name.span();
+            let place = match (declarations.static_scope(id), declarations.global(id)) {
+                (Some(scope), Some(decl)) => match decl.identifier.symbolic_id() {
+                    Some(name) => self.static_place(scope, name, &span),
+                    None => Err(Unlowered::NotYet),
+                },
+                _ => self.global_place(&Id::from(&global.name.to_string()), &span),
+            };
+            match place {
                 Ok(place) => bindings.bind_global(id, place.root()),
                 Err(unlowered) => incomplete.push(unlowered.not_yet_at(global.name.span())?),
             }
@@ -678,7 +685,8 @@ fn declarations<'a>(body: Body<'a>) -> &'a [VarDecl] {
 /// variable.
 fn is_own_variable(body: Body<'_>, decl: &VarDecl) -> bool {
     match (body, &decl.var_type) {
-        (_, VariableType::Access) => false,
+        // A `VAR_STAT` is a global the execution model lists, held once.
+        (_, VariableType::Access | VariableType::VarStat) => false,
         (
             Body::Program(_) | Body::FunctionBlock(_),
             VariableType::Var | VariableType::Input | VariableType::Output | VariableType::InOut,
@@ -687,8 +695,6 @@ fn is_own_variable(body: Body<'_>, decl: &VarDecl) -> bool {
             Body::Program(_) | Body::FunctionBlock(_),
             VariableType::VarTemp
             | VariableType::VarInst
-            // Not lowered yet, like a function's or a method's below.
-            | VariableType::VarStat
             | VariableType::External
             | VariableType::Global,
         ) => true,
@@ -703,10 +709,6 @@ fn is_own_variable(body: Body<'_>, decl: &VarDecl) -> bool {
             // that declares one is reported instead of treating it as a
             // local, which would start again on every call.
             | VariableType::VarInst
-            // Not lowered yet either (`declared` gives it no section), so a
-            // body that declares one is reported instead of treating it as
-            // a local, which would start again on every call or instance.
-            | VariableType::VarStat
             | VariableType::External
             | VariableType::Global,
         ) => true,
