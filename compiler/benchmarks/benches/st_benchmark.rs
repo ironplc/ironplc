@@ -332,12 +332,12 @@ fn bench_string_to_num(c: &mut Criterion) {
     group.finish();
 }
 
-/// The counter loop and the diverse-opcode loop with an instruction budget
-/// set, to compare with `st_counter_loop` and `st_diverse_opcodes`, which run
-/// without one. The budget is large enough never to run out, so the
-/// difference is the cost of spending it (`specs/design/vm-instruction-budget.md`).
-fn bench_instruction_budget(c: &mut Criterion) {
-    let mut group = c.benchmark_group("st_budget");
+/// The counter loop and the diverse-opcode loop with a fuel limit set, to
+/// compare with `st_counter_loop` and `st_diverse_opcodes`, which run without
+/// one. The fuel is enough never to run out, so the difference is the cost of
+/// spending it (`specs/design/vm-instruction-budget.md`).
+fn bench_fuel(c: &mut Criterion) {
+    let mut group = c.benchmark_group("st_fuel");
     let cases = [
         ("counter_loop", compile_st(programs::COUNTER_LOOP), 0usize),
         (
@@ -358,7 +358,7 @@ fn bench_instruction_budget(c: &mut Criterion) {
                     },
                     |mut bufs| {
                         let mut vm = load_and_start(container, &mut bufs).unwrap();
-                        vm.set_instruction_budget(Some(u64::MAX / 2));
+                        vm.set_fuel(Some(u64::MAX / 2));
                         black_box(vm.run_round(0)).unwrap();
                     },
                     BatchSize::SmallInput,
@@ -384,6 +384,6 @@ criterion_group!(
     bench_case_state,
     bench_counter_up,
     bench_string_to_num,
-    bench_instruction_budget,
+    bench_fuel,
 );
 criterion_main!(benches);

@@ -4,11 +4,12 @@ V4010
 
 .. problem-summary:: V4010
 
-The program executed as many instructions as the host running it allowed, and
-the host stopped it. A host that runs programs for testing, such as an editor,
-a simulator or an automated agent, can limit how many instructions a run may
-execute. The limit counts instructions rather than time, so the same program
-with the same inputs stops at the same point on every computer.
+The program ran out of the fuel the host running it allowed, and the host
+stopped it. A host that runs programs for testing, such as an editor, a
+simulator or an automated agent, can limit how long a run may go on. The limit
+is counted in fuel rather than time: each pass of a loop and each call uses
+some up. So the same program with the same inputs stops at the same point on
+every computer.
 
 A loop that never terminates always reaches the limit. A loop that terminates
 reaches it when it does more work in one scan than the host allows.
@@ -16,8 +17,8 @@ reaches it when it does more work in one scan than the host allows.
 Example
 -------
 
-The following code generates error V4010 when the host limits a scan to fewer
-instructions than the loop needs:
+The following code generates error V4010 when the host gives a scan less fuel than
+the loop needs:
 
 .. code-block::
 
@@ -50,5 +51,5 @@ bounded part of it:
    next := next + 1000;
    END_PROGRAM
 
-If the program is correct and needs more instructions in one scan than the limit
-allows, raise the limit in the host that runs it.
+If the program is correct and needs more fuel in one scan than the limit allows,
+raise the limit in the host that runs it.

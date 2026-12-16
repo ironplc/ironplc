@@ -392,7 +392,7 @@ A trap is an unrecoverable error detected during the EXECUTE phase. The VM canno
 | **REQ-RT-vm-001** | CALL_DEPTH_EXCEEDED | CALL, FB_CALL | A CALL or FB_CALL that would push a call frame beyond the container's per-program `max_call_depth` traps with `CALL_DEPTH_EXCEEDED`. The limit is the container's declared depth, not a VM-wide constant. |
 | | TEMP_BUFFER_EXHAUSTED | LOAD_CONST_STR, STR_LOAD_VAR, STR_LOAD_ARRAY_ELEM, STR_LOAD_ARRAY_DEREF, the string function opcodes, the numeric-to-string BUILTINs; STR_STORE_VAR, STR_STORE_ARRAY_ELEM and STR_STORE_ARRAY_DEREF with an out-of-range `buf_idx` | Temporary string buffer pool has no free slot (V9009) |
 | | WATCHDOG_EXPIRED | (external) | EXECUTE phase exceeded `max_scan_time` |
-| | INSTRUCTION_BUDGET_EXHAUSTED | any instruction | The host's instruction budget had no instruction left (V4010); see [VM Instruction Budget](vm-instruction-budget.md) |
+| | OUT_OF_FUEL | JMP, JMP_IF_NOT, CMP_BR_*, CALL, FB_CALL, METHOD_CALL | A taken jump or a call found none of the host's fuel left (V4010); see [VM Fuel](vm-instruction-budget.md) |
 | | INVALID_INSTRUCTION | any | Undefined opcode encountered at runtime (should never happen if verifier ran, but defense-in-depth) |
 
 ### Trap Sequence
@@ -535,7 +535,7 @@ The following parameters are set at VM startup, not encoded in bytecode. They al
 | `scan_mode` | enum | `periodic` | Scan cycle trigger: `periodic` or `free_running` |
 | `scan_interval` | u64 (microseconds) | 10000 (10ms) | Scan cycle interval (ignored if `scan_mode` is `free_running`) |
 | `max_scan_time` | u64 (microseconds) | 100000 (100ms) | EXECUTE phase watchdog timeout (0 = disabled) |
-| `instruction_budget` | optional u64 (instructions) | none (off) | Instructions the VM may still execute, spent across rounds; set and topped up by the host ([VM Instruction Budget](vm-instruction-budget.md)) |
+| `fuel` | optional u64 (taken jumps and calls) | none (off) | Fuel the program may still spend, one unit per taken jump or call, across rounds; set and topped up by the host ([VM Fuel](vm-instruction-budget.md)) |
 | `fault_output_mode` | enum | `hold` | Output behavior on fault: `hold` or `zero` |
 | `clock_source` | enum | `system` | Time source: `system` or `simulated` |
 | `verification_mode` | enum | `on_device` | Bytecode verification: `on_device` (full verification) or `signature_only` (ADR-0006) |

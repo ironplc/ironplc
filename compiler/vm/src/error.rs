@@ -138,13 +138,13 @@ pub enum Trap {
         capacity: u16,
         length: usize,
     },
-    /// The instruction budget the host set ran out: the VM was about to
-    /// execute an instruction and none of the budget was left, so it trapped
-    /// instead (see `specs/design/vm-instruction-budget.md`).
+    /// The fuel the host set ran out: the program was about to take a jump
+    /// or make a call and no fuel was left, so the VM trapped instead (see
+    /// `specs/design/vm-instruction-budget.md`).
     ///
     /// This is the host's limit rather than a fault in the program; a host
-    /// that set a budget tells the two apart by this variant.
-    InstructionBudgetExhausted,
+    /// that set a limit tells the two apart by this variant.
+    OutOfFuel,
 }
 
 /// The start of a `STRING` value, carried in a [`Trap`] so a message can
@@ -314,8 +314,8 @@ impl fmt::Display for Trap {
                     "string value of {length} code units exceeds its capacity of {capacity}"
                 )
             }
-            Trap::InstructionBudgetExhausted => {
-                write!(f, "instruction budget exhausted")
+            Trap::OutOfFuel => {
+                write!(f, "out of fuel")
             }
             Trap::BcdInvalidDigit { width, bits } => {
                 // One hex digit per nibble, so every BCD digit shows.
@@ -535,7 +535,7 @@ mod tests {
     #[case(Trap::SubscriptOutOfRange { value: -2147483649 }, "V4007")]
     #[case(Trap::BcdInvalidDigit { width: bcd::Width::B8, bits: 0x1A }, "V4008")]
     #[case(Trap::BcdOverflow { width: bcd::Width::B8, value: 100 }, "V4009")]
-    #[case(Trap::InstructionBudgetExhausted, "V4010")]
+    #[case(Trap::OutOfFuel, "V4010")]
     #[case(Trap::StackOverflow, "V9001")]
     #[case(Trap::StackUnderflow, "V9002")]
     #[case(Trap::InvalidInstruction(0xFF), "V9003")]
@@ -594,12 +594,12 @@ mod tests {
         );
     }
 
-    #[spec_test(REQ_IB_vm_023)]
-    fn instruction_budget_exhausted_when_coded_then_v4010_exit_1() {
-        let trap = Trap::InstructionBudgetExhausted;
+    #[spec_test(REQ_FU_vm_023)]
+    fn out_of_fuel_when_coded_then_v4010_exit_1() {
+        let trap = Trap::OutOfFuel;
         assert_eq!(trap.v_code(), "V4010");
         assert_eq!(trap.exit_code(), 1);
-        assert_eq!(format!("{trap}"), "instruction budget exhausted");
+        assert_eq!(format!("{trap}"), "out of fuel");
     }
 
     #[test]

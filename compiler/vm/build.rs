@@ -136,8 +136,8 @@ fn main() {
         // Value-level variable access (`REQ-VA-vm-*`): storing a string from
         // outside the program.
         "vm-variable-access.md",
-        // Instruction budget (`REQ-IB-vm-*`): the host's deterministic limit
-        // on executed instructions.
+        // Fuel (`REQ-FU-vm-*`): the host's deterministic limit on how long a
+        // program runs.
         "vm-instruction-budget.md",
     ]);
 }
