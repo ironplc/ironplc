@@ -131,7 +131,7 @@ fn declared_names(decls: &[VarDecl]) -> impl Iterator<Item = String> + '_ {
 
 fn collect_from_var_decls(decls: &[VarDecl], constants: &mut HashMap<String, ConstantInfo>) {
     for decl in decls {
-        if decl.qualifier != DeclarationQualifier::Constant {
+        if !decl.is_compile_time_constant() {
             continue;
         }
 

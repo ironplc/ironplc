@@ -2311,6 +2311,15 @@ impl PartialEq for VarDecl {
 }
 
 impl VarDecl {
+    /// Whether the declaration names a value the program fixes when it is
+    /// compiled: declared `CONSTANT` in any section but `VAR_IN_OUT`. A
+    /// `VAR_IN_OUT CONSTANT` parameter is also read-only, but each call
+    /// supplies its value, so it has no initial value to check, fold or
+    /// substitute.
+    pub fn is_compile_time_constant(&self) -> bool {
+        self.qualifier == DeclarationQualifier::Constant && self.var_type != VariableType::InOut
+    }
+
     /// Creates a variable declaration for simple type and no initialization.
     /// The declaration has type `VAR` and no qualifier.
     pub fn simple(name: &str, type_name: &str) -> Self {
@@ -3500,6 +3509,25 @@ mod tests {
         let mut decl = VarDecl::simple(name, "INT");
         decl.block = block;
         decl
+    }
+
+    #[test]
+    fn is_compile_time_constant_when_var_constant_then_true() {
+        let decl = VarDecl::simple("k", "INT").with_qualifier(DeclarationQualifier::Constant);
+        assert!(decl.is_compile_time_constant());
+    }
+
+    #[test]
+    fn is_compile_time_constant_when_unqualified_then_false() {
+        assert!(!VarDecl::simple("k", "INT").is_compile_time_constant());
+    }
+
+    #[test]
+    fn is_compile_time_constant_when_in_out_constant_then_false() {
+        let decl = VarDecl::simple("k", "INT")
+            .with_type(VariableType::InOut)
+            .with_qualifier(DeclarationQualifier::Constant);
+        assert!(!decl.is_compile_time_constant());
     }
 
     #[test]

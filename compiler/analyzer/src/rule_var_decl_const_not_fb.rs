@@ -60,7 +60,7 @@ impl Visitor<Infallible> for RuleVarDeclConstIsNotFunctionBlock {
     type Value = ();
 
     fn visit_var_decl(&mut self, node: &VarDecl) -> Result<(), Infallible> {
-        if node.qualifier == DeclarationQualifier::Constant {
+        if node.is_compile_time_constant() {
             if let InitialValueAssignmentKind::FunctionBlock(fb) = &node.initializer {
                 self.diagnostics.push(
                     Diagnostic::problem(
