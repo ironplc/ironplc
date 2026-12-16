@@ -36,6 +36,7 @@ use ironplc_ir::SourceSpan;
 
 use super::call_args::{emit_passed, passes};
 use super::current_pou;
+use super::nested_instance::{emit_load, nested_instance, NestedInstance};
 use super::place::variable_name;
 use crate::body_order::block_of;
 use crate::compile::{CompileContext, ParamPassing, StringVarInfo, UserFbTypeInfo};
@@ -47,6 +48,10 @@ enum Receiver {
     /// An instance the layout keeps as a variable, in this slot, whose
     /// fields `METHOD_CALL` copies in and out.
     Instance(VarIndex),
+    /// An instance that a field holds (`a.drive`, `drive.inner`), reached
+    /// through the instance that holds it, whose fields `METHOD_CALL` copies
+    /// in and out.
+    Nested(NestedInstance),
     /// The instance the calling body runs on, whose fields are in the copy
     /// slots of the calling block.
     Body,
@@ -110,12 +115,19 @@ pub(super) fn method_site(
         // (REQ-LOW-codegen-178).
         None => {
             let block = ctx.user_fb_type(lowering.pous().method_of(pou)?)?;
-            let instance = reached(ctx, &variable_name(lowering, ctx, receiver)?)?;
-            (
-                Receiver::Instance(instance.var_index),
-                block,
-                block.num_fields,
-            )
+            let instance = variable_name(lowering, ctx, receiver)
+                .and_then(|name| reached(ctx, &name))
+                .map(|instance| Receiver::Instance(instance.var_index));
+            // An instance a field holds. One through a reference is not
+            // reached: the instance it refers to may be the one whose body
+            // is running, whose fields are in its block's copy slots until
+            // the body returns, which `METHOD_CALL` would copy over
+            // (issue 2120).
+            let instance = match instance {
+                Some(instance) => instance,
+                None => Receiver::Nested(nested_instance(lowering, ctx, receiver)?.0),
+            };
+            (instance, block, block.num_fields)
         }
     };
     let method = block.methods.get(&pou)?;
@@ -146,6 +158,7 @@ pub(super) fn emit_method_call<'s>(
 ) -> Result<(), Diagnostic> {
     match site.receiver {
         Receiver::Instance(instance) => emitter.emit_fb_load_instance(instance),
+        Receiver::Nested(ref instance) => emit_load(emitter, instance, &[]),
         // `METHOD_CALL` copies no field of the caller's instance, so what
         // stands for the instance is never read.
         Receiver::Body => {

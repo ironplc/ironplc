@@ -166,7 +166,7 @@ pub use builtin_function::{
     BitShift, BuiltinFunction, InputsOfOneType, NumericFunction, OneTypeResult, StringFunction,
     TimeFunction,
 };
-pub use callee_resolution::MethodOwners;
+pub use callee_resolution::{receiver_block, MethodOwners};
 pub use clean_analysis::CleanAnalysis;
 // The options an analysis ran with, which `SemanticContext::compiler_options`
 // gives, re-exported so that a pass after the analyzer names them through

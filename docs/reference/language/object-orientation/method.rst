@@ -191,10 +191,14 @@ Current limitations
 A method with a ``STRING`` or ``WSTRING`` return type reports
 :doc:`P9999 </reference/compiler/problems/P9999>` when compiled.
 
-A call whose instance is not a variable named alone or ``THIS^``/``SUPER^``
-— a field, an array element, or what a pointer or reference refers to — is
-checked, but reports :doc:`P9999 </reference/compiler/problems/P9999>` when
-compiled.
+A call on an instance that a field holds, such as ``axis.drive.Start()``,
+compiles, to any depth. A call through a pointer or a reference, such as
+``pMotor^.Start()`` or ``rMotor.Start()``, is checked, but reports
+:doc:`P9999 </reference/compiler/problems/P9999>` when compiled: the
+instance it refers to may be the one whose body is running. A call through
+``THIS^`` and a field, such as ``THIS^.axis.Start()``, reports
+:doc:`P9999 </reference/compiler/problems/P9999>` when compiled; the same
+call written ``axis.Start()`` compiles.
 
 A program's methods are checked, but cannot be called yet: a call of one by
 its bare name from inside the program reports

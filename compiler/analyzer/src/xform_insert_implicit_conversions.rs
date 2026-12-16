@@ -46,7 +46,7 @@ use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
 use ironplc_dsl::textual::{
     ArrayVariable, Assignment, Case, CompareExpr, Expr, ExprKind, FbCall, For, Function, If,
-    ParamAssignmentKind, Repeat, StmtKind, While,
+    ParamAssignmentKind, ReceiverStep, Repeat, StmtKind, While,
 };
 use ironplc_dsl::type_id::TypeId;
 use ironplc_parser::options::CompilerOptions;
@@ -231,7 +231,17 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
 
     fn fold_array_variable(&mut self, node: ArrayVariable) -> Result<ArrayVariable, Infallible> {
         let mut node = node.recurse_fold(self)?;
-        self.record_subscript_conversions(&mut node);
+        self.record_subscript_conversions(&mut node.subscripts);
+        Ok(node)
+    }
+
+    /// A subscript of a method call's receiver (`ps[i]^.M()`) is compiled
+    /// as one of a variable is.
+    fn fold_receiver_step(&mut self, node: ReceiverStep) -> Result<ReceiverStep, Infallible> {
+        let mut node = node.recurse_fold(self)?;
+        if let ReceiverStep::Subscript(subscripts) = &mut node {
+            self.record_subscript_conversions(subscripts);
+        }
         Ok(node)
     }
 
