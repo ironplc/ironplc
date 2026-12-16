@@ -364,6 +364,10 @@ pub enum TokenType {
     // Not in IEC 61131-3; demoted unless `allow_var_inst`.
     #[token("VAR_INST", ignore(case))]
     VarInst,
+
+    // Not in IEC 61131-3; demoted unless `allow_var_stat`.
+    #[token("VAR_STAT", ignore(case))]
+    VarStat,
     #[token("VAR_EXTERNAL", ignore(case))]
     VarExternal,
     #[token("VAR_ACCESS", ignore(case))]
@@ -677,6 +681,7 @@ impl TokenType {
             TokenType::VarInOut => "'VAR_IN_OUT'",
             TokenType::VarTemp => "'VAR_TEMP'",
             TokenType::VarInst => "'VAR_INST'",
+            TokenType::VarStat => "'VAR_STAT'",
             TokenType::VarExternal => "'VAR_EXTERNAL'",
             TokenType::VarAccess => "'VAR_ACCESS'",
             TokenType::VarConfig => "'VAR_CONFIG'",
@@ -916,6 +921,7 @@ mod tests {
             (VarInOut, "VAR_IN_OUT"),
             (VarTemp, "VAR_TEMP"),
             (VarInst, "VAR_INST"),
+            (VarStat, "VAR_STAT"),
             (VarExternal, "VAR_EXTERNAL"),
             (VarAccess, "VAR_ACCESS"),
             (VarConfig, "VAR_CONFIG"),

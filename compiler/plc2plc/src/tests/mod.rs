@@ -69,3 +69,4 @@ mod time_and_sizeof;
 mod unary_plus;
 mod union;
 mod var_inst;
+mod var_stat;

@@ -409,6 +409,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_var_inst,
 
+    "Allow a VAR_STAT section in a function, function block or method, whose variables exist once and keep their values between calls",
+    "--allow-var-stat",
+    [Codesys, TwinCat],
+    allow_var_stat,
+
     "Allow arithmetic (+, -) and ordering comparisons (<, >, <=, >=) on REF_TO types",
     "--allow-ref-arithmetic",
     [Rusty, Codesys],

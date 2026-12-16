@@ -109,6 +109,7 @@ pub(crate) fn options() -> CompilerOptions {
         allow_struct_initializer_expressions: true,
         allow_persistent_var: true,
         allow_var_inst: true,
+        allow_var_stat: true,
         allow_extensible_compare: true,
         allow_atan2: true,
         allow_function_call_statement: true,
