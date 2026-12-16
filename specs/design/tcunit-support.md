@@ -520,12 +520,14 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
     - `F_LTrim`, `F_RTrim` and `F_ToLCase`;
     - `FB_FormatString` and `FB_MemRingBuffer`;
     - the `*_TO_HEXSTR` functions.
-- **Standard library.** `Tc2_Standard` declares standard names, such as `LEN`
-  with the input `STR`, so it is not a compatibility library. TcUnit is
-  compiled with `--standard-library Tc2_Standard`, which selects the
-  `Tc2_Standard` standard library: a bundled definition of every standard
-  function and function block a TwinCAT program has
-  ([Standard Library Selection](standard-library-selection.md), proposed).
+- **`Tc2_Standard`.** TcUnit calls the names `Tc2_Standard` declares by its
+  input names, such as `LEN(STR := s)`. TcUnit is compiled with the `twincat`
+  profile, whose standard library does not declare those names, and its
+  reference to `Tc2_Standard` supplies them
+  ([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md),
+  proposed). How IronPLC provides `Tc2_Standard` is
+  [ADR-0074](../adrs/0074-a-compilation-selects-its-standard-library-explicitly.md)'s
+  question.
 - **TwinCAT system information.** `TwinCAT_SystemInfoVarList` (`_TaskInfo`,
   `_AppInfo`) and instance paths that match TwinCAT's.
 - **Task configuration.** The test project's tasks and cycle times, read from the

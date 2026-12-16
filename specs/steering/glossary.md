@@ -31,7 +31,8 @@ history shows they drift together unless pinned down.
 > A vendor has both a dialect **and** a library.
 > A dialect has neither source files nor a runtime of its own.
 
-Everything else follows from that split.
+Everything else follows from that split. A [profile](#profile) selects a
+vendor's dialect, its behavior and its standard library together.
 
 ---
 
@@ -39,10 +40,13 @@ Everything else follows from that split.
 
 ### Dialect
 
-A named set of **syntax** that IronPLC will parse without error — an
-[edition](#edition) baseline plus a bundle of [extensions](#extension). A
-dialect describes *the shape of the text the parser accepts*; it says nothing
-about runtime behavior or libraries.
+A named set of **language elements** that IronPLC accepts — an
+[edition](#edition) baseline plus a bundle of [extensions](#extension): syntax,
+the type rules that go with it, and function-like operators such as `SIZEOF`.
+A dialect describes *the language a file is written in*; it says nothing about
+runtime behavior ([behavior policies](#behavior-policy)) or about which
+functions and function blocks exist (the [standard library](#standard-library)).
+A [profile](#profile) selects all three.
 
 Each dialect corresponds to something real — a published IEC edition, or the
 syntax a real toolchain accepts (see [ADR-0036](../adrs/0036-no-ironplc-dialect.md):
@@ -93,7 +97,8 @@ accept it" mapping in the dialect table.
 An `--allow-*` command-line (and LSP/MCP) option that enables one
 [extension](#extension) on top of the selected dialect. A dialect preset is
 exactly a named bundle of flags. Flags only ever *enable* features; they never
-disable what a dialect includes.
+disable what a dialect includes. A flag never adds, removes or redeclares a
+function or function block: that is the [standard library](#standard-library)'s.
 
 *Do not say:* "vendor flag" / "vendor-extension flag" — say "dialect flag",
 "extension flag", or just "`--allow-*` flag".
@@ -130,10 +135,12 @@ A named choice among enumerated, deterministic alternatives, each what a
 real target documents or is observed to do, for **one semantic of a standard
 operation** that IEC 61131-3 leaves to the implementer — for example, what
 `STRING_TO_INT('12abc')` returns. A policy is
-selected at compile time (by a dialect preset, or a `--policy-*` flag that
-replaces the preset's selection) and encoded in the bytecode; the runtime has
+selected at compile time (by a [profile](#profile), or a `--policy-*` flag that
+replaces the profile's selection) and encoded in the bytecode; the runtime has
 no policy setting (see
-[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)).
+[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)). A
+dialect preset does not select one
+([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md)).
 
 A policy is a **vendor** concept, not a dialect one: it is about what an
 operation *does*, which is the runtime a vendor is emulated by, not the shape
@@ -142,13 +149,13 @@ of the text the parser accepts. It is therefore not an
 flag enables syntax and only ever enables; a policy always has exactly one
 alternative selected, and selecting another replaces it. The strict default
 is the standard's result, or a runtime error where the standard says "error";
-a vendor preset selects the alternative that vendor documents or, where it
+a vendor's profile selects the alternative that vendor documents or, where it
 documents nothing, is observed to do, and IronPLC offers no alternative that
 no real target documents or exhibits (see
 [ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md) rule 5).
 
 *Canonical uses:* "behavior policy", "the `--policy-string-to-num-failure`
-policy", "the policy's alternatives", "the `codesys` dialect selects
+policy", "the policy's alternatives", "the `codesys` profile selects
 `ignore-trailing`".
 
 *Do not say:* "policy flag" for the selection itself (a flag enables; a
@@ -175,48 +182,85 @@ extensions. Anything an `--allow-*` flag enables is, by definition,
 
 ### Standard library
 
-The complete set of standard functions and function blocks (`LEN`, `CONCAT`,
-`TON`, ...) that a compilation has with no activation step. By default it is
-IEC 61131-3's. Some vendors declare these names in a library of their own,
-under their own input names: Beckhoff's `Tc2_Standard` declares `LEN` with the
-input `STR` where IEC 61131-3 has `IN`.
+The complete set of functions and function blocks (`LEN`, `ABS`, `TON`, ...)
+that a compilation has with no library reference, and their declarations. The
+[profile](#profile) selects it, and `--standard-library` replaces the profile's
+selection. Each is a real target's: IEC 61131-3's, in an
+[edition](#edition), or what a vendor's toolchain has with no library
+reference. A vendor may put names IEC 61131-3 has in an ordinary library
+instead: in TwinCAT, `LEN` (with the input `STR`, where IEC 61131-3 has `IN`)
+and `TON` come from Beckhoff's `Tc2_Standard` library, so they are that
+library's, not part of TwinCAT's standard library.
 [ADR-0074](../adrs/0074-a-compilation-selects-its-standard-library-explicitly.md)
-proposes that every compilation selects exactly one standard library, by an
-explicit option that no dialect sets, and that each standard library is a
-*definition* bundled with the compiler: a file that specifies every one of its
-functions and function blocks.
+proposes that each standard library is a *definition* bundled with the
+compiler: a file that specifies every one of its functions and function blocks.
 
 A standard library is a **vendor** concept: it is the declarations of a
 runtime's library, not syntax. It is not a
 [vendor compatibility library](#vendor-compatibility-library-vendor-shim),
-which is dormant until activated and only adds names; a standard library is
-always there, and it is every standard name the compilation has.
+which is dormant until activated; a standard library is always there, and a
+compatibility library adds to it without replacing any of its names.
 
-*Canonical uses:* "the standard library", "select the `Tc2_Standard`
-standard library", "the `iec61131-3` definition", "an entry of the
-definition".
+*Canonical uses:* "the standard library", "the `twincat` profile's standard
+library", "the `iec61131-3-ed3` definition", "an entry of the definition".
 
-*Do not say:* "standard library" for a compatibility library.
+*Do not say:* "standard library" for a compatibility library, even one named
+like `Tc2_Standard`; "library set" for the standard library (the libraries a
+project's references activate are a set of libraries too).
+
+### Profile
+
+A named selection, for one real target, of one [dialect](#dialect), one
+alternative of every [behavior policy](#behavior-policy) and one
+[standard library](#standard-library): what a program written for that target
+needs to parse, behave and find its functions as it does there.
+`--profile twincat` selects the `twincat` dialect, the policies TwinCAT
+documents or is observed to follow, and the functions and function blocks
+TwinCAT has with no library reference. Every profile is a real target's (an
+IEC edition or a vendor's toolchain, see
+[ADR-0036](../adrs/0036-no-ironplc-dialect.md)) and has its dialect's name.
+[ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md)
+proposes it.
+
+The profile is applied first. Each axis's own options then replace what it
+selected, one axis at a time: `--dialect` and the `--allow-*` flags the
+language, `--policy-*` a policy, `--standard-library` the standard library. A
+profile covers a whole compilation, and it activates no
+[compatibility library](#vendor-compatibility-library-vendor-shim): those still
+come from a project's references.
+
+A profile is how IronPLC emulates a [vendor](#vendor) or an edition; the vendor
+is the real product. A profile is not a dialect: a dialect is only the
+language.
+
+*Canonical uses:* "the `twincat` profile", "select a profile", "the
+`--profile` option", "the profile's standard library".
+
+*Do not say:* "configuration" for a profile (`CONFIGURATION` is an IEC 61131-3
+language element), "target" (a backend's target is what code generation
+emits), or "dialect" for what a profile selects as a whole.
 
 ---
 
 ## How the terms compose
 
-- A **vendor** (Beckhoff TwinCAT) is compatible with IronPLC through two
-  separate things: a **dialect** (the syntax IronPLC parses for it) and,
-  optionally, a **vendor compatibility library** (POUs emulating its runtime).
+- A **vendor** (Beckhoff TwinCAT) is compatible with IronPLC through a
+  **profile** (its dialect, its behavior policies and its standard library)
+  and, optionally, the **vendor compatibility libraries** (POUs emulating its
+  runtime) that a project references.
+- A **profile** = one **dialect** + one alternative of every **behavior
+  policy** + one **standard library**. Each of the three has options of its
+  own that override the profile's choice.
 - A **dialect** = an **edition** baseline + a set of **extensions**, each turned
-  on by a **flag**.
-- A **standard library** is selected on its own, never by a dialect: a program
-  written for TwinCAT is compiled with the `twincat` dialect and, where it uses
-  `Tc2_Standard`'s declarations, the `Tc2_Standard` standard library.
+  on by a **flag**. A dialect selects no policy and declares no function.
+- A **compatibility library** adds names to the **standard library**; it never
+  replaces one.
 - A **standard** program uses no extensions; it loads in any conformant tool.
   A program that uses extensions loads in the vendor(s) whose dialect includes
   them — never in a hypothetical "IronPLC dialect" ([ADR-0036](../adrs/0036-no-ironplc-dialect.md)).
-- A **dialect preset** also selects one alternative of every **behavior
-  policy** — the one its vendor documents — so a program compiled under the
-  `twincat` dialect *behaves* like TwinCAT where the standard is silent, not
-  only *parses* like it.
+- A program compiled under the `twincat` profile *parses* like TwinCAT,
+  *behaves* like TwinCAT where the standard is silent, and has the functions
+  and function blocks TwinCAT has with no library reference.
 
 ---
 
@@ -228,6 +272,7 @@ definition".
 | extension / language extension | vendor extension, dialect extension | an extension is a syntax feature, not a company or a dialect |
 | dialect flag / `--allow-*` flag | vendor flag, vendor-extension flag | the flag gates syntax |
 | behavior policy / `--policy-*` selection | policy flag, runtime setting, VM option | a policy selects an operation's documented behavior at compile time; it does not gate syntax and is not a runtime setting |
+| profile | configuration, target, dialect (for the whole selection) | a dialect is only the language; `CONFIGURATION` is an IEC 61131-3 language element; a target is what a backend emits |
 | non-standard syntax | vendor syntax | it's about the standard, not a vendor |
 | vendor toolchain / vendor files / vendor library | *(keep — correct)* | these really are about the product/runtime |
 | vendor compatibility library / vendor shim | dialect compatibility library | a dialect has no runtime to emulate |
