@@ -29,15 +29,30 @@ VAR
 END_VAR
     x := F(a := 1);
 END_PROGRAM
+
+INTERFACE I_Results
+METHOD GetCount : INT;
+VAR_INPUT
+    a : INT;
+END_VAR
+END_METHOD
+METHOD GetTotal : INT;
+END_METHOD
+END_INTERFACE
 ",
         &CompilerOptions {
             allow_pou_header_semicolon: true,
+            allow_fb_inheritance: true,
             ..CompilerOptions::default()
         },
     );
-    // The rendering needs no flag.
+    // The rendering needs no header-semicolon flag.
+    let without_flag = CompilerOptions {
+        allow_fb_inheritance: true,
+        ..CompilerOptions::default()
+    };
     assert!(
-        parse_program(&rendered, &FileId::default(), &CompilerOptions::default()).is_ok(),
+        parse_program(&rendered, &FileId::default(), &without_flag).is_ok(),
         "{rendered}"
     );
 }
