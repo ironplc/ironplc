@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.260.0">
+<meta name="ironplc-version" content="0.261.0">
 </head>
   <body>
     
@@ -298,11 +298,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/elementary/ltime-of-day.html">LTIME_OF_DAY</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/elementary/date-and-time.html">DATE_AND_TIME</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/elementary/ldate-and-time.html">LDATE_AND_TIME</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../language/data-types/elementary/bit.html">BIT</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/enumerated-types.html">Enumerated Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/subrange-types.html">Subrange Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/array-types.html">Array Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/structure-types.html">Structure Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/reference-types.html">Reference Types</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/union-types.html">Union Types</a></li>
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../language/variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -373,6 +375,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/asin.html">ASIN</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/acos.html">ACOS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/atan.html">ATAN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/atan2.html">ATAN2</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/add.html">ADD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/sub.html">SUB</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/mul.html">MUL</a></li>
@@ -541,6 +544,9 @@
 <li class="toctree-l4"><a class="reference internal" href="../problems/P2045.html">P2045</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P2046.html">P2046</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P2047.html">P2047</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P2048.html">P2048</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P2049.html">P2049</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P2050.html">P2050</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4003.html">P4003</a></li>
@@ -645,6 +651,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4107.html">P4107</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4108.html">P4108</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P4109.html">P4109</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4110.html">P4110</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4111.html">P4111</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4112.html">P4112</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4113.html">P4113</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4114.html">P4114</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4115.html">P4115</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4116.html">P4116</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4117.html">P4117</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4118.html">P4118</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P4119.html">P4119</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6003.html">P6003</a></li>
@@ -657,6 +673,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6010.html">P6010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6011.html">P6011</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P6012.html">P6012</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../problems/P6013.html">P6013</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P8001.html">P8001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P9001.html">P9001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../problems/P9002.html">P9002</a></li>
@@ -680,6 +697,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4005.html">V4005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4006.html">V4006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4007.html">V4007</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4008.html">V4008</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4009.html">V4009</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6003.html">V6003</a></li>
@@ -799,6 +818,11 @@ programs developed in the TwinCAT XAE environment.</p>
 <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>, which the <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialect enables
 automatically; see <a class="reference internal" href="../../../explanation/enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a>)</p></li>
 </ul>
+<p>IronPLC reads these files only through the <code class="file docutils literal notranslate"><span class="pre">.plcproj</span></code> that lists
+them, as TwinCAT does (see <a class="reference internal" href="#project-discovery">Project Discovery</a>). Naming one of them
+directly reports <a class="reference internal" href="../problems/P6013.html"><span class="doc">P6013</span></a>, and a
+folder enumerated without a project skips them. In the editor, a TwinCAT
+file that the open project does not list is not analyzed.</p>
 </section>
 <section id="supported-languages">
 <h2>Supported Languages<a class="headerlink" href="#supported-languages" title="Link to this heading">¶</a></h2>
@@ -912,6 +936,21 @@ files, and each <code class="file docutils literal notranslate"><span class="pre
 <code class="file docutils literal notranslate"><span class="pre">MySolution/MySolution.sln</span></code> to check the whole solution, or
 <code class="file docutils literal notranslate"><span class="pre">PlcProject/</span></code> or <code class="file docutils literal notranslate"><span class="pre">PlcProject/PlcProject.plcproj</span></code> to check that
 one PLC project.</p>
+<p>A PLC project saved as an <em>independent project file</em> adds one link to the
+chain. TwinCAT then stores the project’s entry in an <code class="file docutils literal notranslate"><span class="pre">.xti</span></code> file in
+the <code class="file docutils literal notranslate"><span class="pre">_Config/PLC/</span></code> folder beside the <code class="file docutils literal notranslate"><span class="pre">.tsproj</span></code>, and the
+<code class="file docutils literal notranslate"><span class="pre">.tsproj</span></code> names only that file. IronPLC follows the link:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>MySolution/
+├── MySolution.sln              (names MySolution/MySolution.tsproj)
+└── MySolution/
+    ├── MySolution.tsproj       (names PlcProject.xti)
+    ├── _Config/
+    │   └── PLC/
+    │       └── PlcProject.xti  (names ../../PlcProject/PlcProject.plcproj)
+    └── PlcProject/
+        └── PlcProject.plcproj
+</pre></div>
+</div>
 <p>Every file in the chain is parsed, so every file in the chain must be
 correct. A manifest that cannot be read, that is not well-formed, or that
 names a file that does not exist reports
@@ -920,6 +959,25 @@ broken manifest rather than looking for the sources another way: the
 manifest is the record of which files belong to the project.</p>
 <p>A <code class="file docutils literal notranslate"><span class="pre">.tsproj</span></code> is part of the chain but is not an entry point. Name the
 <code class="file docutils literal notranslate"><span class="pre">.sln</span></code> above it or a <code class="file docutils literal notranslate"><span class="pre">.plcproj</span></code> below it.</p>
+<section id="file-names-and-case">
+<span id="twincat-file-names-and-case"></span><h3>File Names and Case<a class="headerlink" href="#file-names-and-case" title="Link to this heading">¶</a></h3>
+<p>TwinCAT XAE runs on Windows, where file names ignore case, so a manifest
+can name <code class="file docutils literal notranslate"><span class="pre">POUs\FB_EQ2HOR.TcPOU</span></code> while the file on disk is
+<code class="file docutils literal notranslate"><span class="pre">POUs/FB_Eq2Hor.TcPOU</span></code>. IronPLC resolves every path in the chain the
+same way, on every operating system:</p>
+<ul class="simple">
+<li><p>A path that exists exactly as written is used as written.</p></li>
+<li><p>Otherwise each part of the path, folders included, matches the entry
+on disk whose name differs only in case.</p></li>
+<li><p>When a part matches more than one entry that differs only in case, and
+none exactly, the path is ambiguous and IronPLC reports it rather than
+choosing one. Rename one of the entries. Such a layout cannot exist on
+Windows, so TwinCAT XAE never sees it.</p></li>
+</ul>
+<p>A <code class="docutils literal notranslate"><span class="pre">..</span></code> in a path steps back over the folder before it, as it does on
+Windows, so IronPLC reports each file at its own path rather than through
+the folders the manifest passed on the way.</p>
+</section>
 <section id="solutions-with-several-plc-projects">
 <h3>Solutions with Several PLC Projects<a class="headerlink" href="#solutions-with-several-plc-projects" title="Link to this heading">¶</a></h3>
 <p>When the chain names more than one <code class="file docutils literal notranslate"><span class="pre">.plcproj</span></code> — an application
@@ -934,20 +992,13 @@ resolve.</p>
 <p>A directory holding <em>no</em> manifest — the solution’s parent directory, or a
 folder of loose TwinCAT files — is not a TwinCAT project. Neither is a
 directory holding <em>more than one</em> manifest, because it names no single
-project. In both cases IronPLC enumerates every supported file in the
-directory and its subdirectories and analyzes them together.</p>
-<p>That fallback differs from opening the project in two ways that matter:</p>
-<ul class="simple">
-<li><p>IronPLC does not read the <code class="docutils literal notranslate"><span class="pre">&lt;Compile&gt;</span></code> items, so it analyzes every
-supported file it finds — including files the project does not list,
-such as a POU excluded from the project or one left behind by a rename.</p></li>
-<li><p>IronPLC does not read the <code class="file docutils literal notranslate"><span class="pre">.plcproj</span></code> library references, so the
-referenced Beckhoff libraries are not activated. Use the <code class="docutils literal notranslate"><span class="pre">--library</span></code>
-option to activate them explicitly (see
-<a class="reference internal" href="../../../how-to-guides/twincat/use-beckhoff-libraries.html"><span class="doc">Use Beckhoff Libraries</span></a>).</p></li>
-</ul>
-<p>To analyze the project as TwinCAT defines it, name the manifest, or the
-directory that holds it, rather than a directory further up the tree.</p>
+project. In both cases IronPLC enumerates the supported files in the
+directory and its subdirectories and analyzes them together, but it skips
+TwinCAT files: those are read only through the <code class="file docutils literal notranslate"><span class="pre">.plcproj</span></code> that lists
+them. A folder that holds only TwinCAT files therefore has nothing to
+analyze.</p>
+<p>To analyze a TwinCAT project, name the manifest, or the directory that
+holds it, rather than a directory further up the tree.</p>
 </section>
 </section>
 <section id="library-references">
@@ -1034,6 +1085,7 @@ a package. Precompiled library files (<code class="file docutils literal notrans
 <li><a class="reference internal" href="#supported-elements">Supported Elements</a></li>
 <li><a class="reference internal" href="#global-variable-lists">Global Variable Lists</a></li>
 <li><a class="reference internal" href="#project-discovery">Project Discovery</a><ul>
+<li><a class="reference internal" href="#file-names-and-case">File Names and Case</a></li>
 <li><a class="reference internal" href="#solutions-with-several-plc-projects">Solutions with Several PLC Projects</a></li>
 <li><a class="reference internal" href="#directories-that-name-no-project">Directories That Name No Project</a></li>
 </ul>

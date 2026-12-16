@@ -4,11 +4,14 @@ P4064
 
 .. problem-summary:: P4064
 
-This error occurs when a statement writes a variable declared ``CONSTANT``.
-A constant holds its initial value for the whole run, so it cannot be the
-target of an assignment, the control variable of a ``FOR`` loop, the target
-of an output binding (``=>``), or an argument bound to a ``VAR_IN_OUT``
-parameter.
+This error occurs when a statement or an instance initializer writes a
+variable declared ``CONSTANT``. A constant holds its initial value for the
+whole run, so it cannot be the target of an assignment, the control variable
+of a ``FOR`` loop, the target of an output binding (``=>``), or an argument
+bound to a ``VAR_IN_OUT`` parameter. A function block instance's initializer
+cannot set a variable the block declares ``CONSTANT`` either
+(``t : Table := (Limit := 20)``): every instance of the block holds the value
+the block declares.
 
 The same applies to a global written through a ``VAR_EXTERNAL CONSTANT``
 declaration. A write through a plain ``VAR_EXTERNAL`` is checked against that

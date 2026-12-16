@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.260.0">
+<meta name="ironplc-version" content="0.261.0">
 </head>
   <body>
     
@@ -298,11 +298,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../data-types/elementary/ltime-of-day.html">LTIME_OF_DAY</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/elementary/date-and-time.html">DATE_AND_TIME</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/elementary/ldate-and-time.html">LDATE_AND_TIME</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../data-types/elementary/bit.html">BIT</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/enumerated-types.html">Enumerated Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/subrange-types.html">Subrange Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/array-types.html">Array Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/structure-types.html">Structure Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/reference-types.html">Reference Types</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../data-types/derived/union-types.html">Union Types</a></li>
 </ul>
 </li>
 <li class="toctree-l3 current has-children"><a class="reference internal" href="index.html">Variables</a><input aria-label="Toggle navigation of Variables" checked="" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -373,6 +375,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/asin.html">ASIN</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/acos.html">ACOS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/atan.html">ATAN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/atan2.html">ATAN2</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/add.html">ADD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/sub.html">SUB</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/mul.html">MUL</a></li>
@@ -541,6 +544,9 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2045.html">P2045</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2046.html">P2046</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2047.html">P2047</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2048.html">P2048</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2049.html">P2049</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2050.html">P2050</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4003.html">P4003</a></li>
@@ -645,6 +651,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4107.html">P4107</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4108.html">P4108</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4109.html">P4109</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4110.html">P4110</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4111.html">P4111</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4112.html">P4112</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4113.html">P4113</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4114.html">P4114</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4115.html">P4115</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4116.html">P4116</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4117.html">P4117</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4118.html">P4118</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4119.html">P4119</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -657,6 +673,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6010.html">P6010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6011.html">P6011</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6012.html">P6012</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6013.html">P6013</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P8001.html">P8001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P9001.html">P9001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P9002.html">P9002</a></li>
@@ -680,6 +697,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4005.html">V4005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4006.html">V4006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4007.html">V4007</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4008.html">V4008</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4009.html">V4009</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6003.html">V6003</a></li>
@@ -863,6 +882,32 @@ reference.</p>
     <span class="n">END_VAR</span>
 
     <span class="n">threshold</span> <span class="o">:=</span> <span class="n">threshold</span> <span class="o">-</span> <span class="mi">1</span><span class="p">;</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>A constant may itself be initialized by an expression, and another
+initializer may then name it. The constants of a declaration block are
+worked out in the order they are declared, so such a constant must be
+declared after the constants its expression names (a constant with a plain
+literal value may appear anywhere in the block). Two constants that name
+each other are reported as
+<a class="reference internal" href="../../compiler/problems/P4038.html"><span class="doc">P4038</span></a>.</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--2-input--1" name="tab-set--2" type="radio" /><label class="tab-label" for="tab-set--2-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&allows=constant-initializer-expressions&source=ironplc-docs&host=reference%2Flanguage%2Fvariables%2Finitial-values&code=UFJPR1JBTSBtYWluCiAgICBWQVIgQ09OU1RBTlQKICAgICAgICBERUdfVE9fUkFEIDogTFJFQUwgOj0gMy4xNDE1OS8xODAuMDsKICAgICAgICBBUkNTRUNfVE9fUkFEIDogTFJFQUwgOj0gREVHX1RPX1JBRC8zNjAwLjA7CiAgICBFTkRfVkFSCiAgICBWQVIKICAgICAgICBhbmdsZSA6IExSRUFMIDo9IEFSQ1NFQ19UT19SQUQ7CiAgICBFTkRfVkFSCgogICAgYW5nbGUgOj0gYW5nbGUgKiAyLjA7CkVORF9QUk9HUkFN" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:453px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--2-input--2" name="tab-set--2" type="radio" /><label class="tab-label" for="tab-set--2-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">PROGRAM</span> <span class="n">main</span>
+    <span class="n">VAR</span> <span class="n">CONSTANT</span>
+        <span class="n">DEG_TO_RAD</span> <span class="p">:</span> <span class="n">LREAL</span> <span class="o">:=</span> <span class="mf">3.14159</span><span class="o">/</span><span class="mf">180.0</span><span class="p">;</span>
+        <span class="n">ARCSEC_TO_RAD</span> <span class="p">:</span> <span class="n">LREAL</span> <span class="o">:=</span> <span class="n">DEG_TO_RAD</span><span class="o">/</span><span class="mf">3600.0</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+    <span class="n">VAR</span>
+        <span class="n">angle</span> <span class="p">:</span> <span class="n">LREAL</span> <span class="o">:=</span> <span class="n">ARCSEC_TO_RAD</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+
+    <span class="n">angle</span> <span class="o">:=</span> <span class="n">angle</span> <span class="o">*</span> <span class="mf">2.0</span><span class="p">;</span>
 <span class="n">END_PROGRAM</span>
 </pre></div>
 </div>

@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.260.0">
+<meta name="ironplc-version" content="0.261.0">
 </head>
   <body>
     
@@ -298,11 +298,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../language/data-types/elementary/ltime-of-day.html">LTIME_OF_DAY</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../language/data-types/elementary/date-and-time.html">DATE_AND_TIME</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../language/data-types/elementary/ldate-and-time.html">LDATE_AND_TIME</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../language/data-types/elementary/bit.html">BIT</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../language/data-types/derived/enumerated-types.html">Enumerated Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../language/data-types/derived/subrange-types.html">Subrange Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../language/data-types/derived/array-types.html">Array Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../language/data-types/derived/structure-types.html">Structure Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../language/data-types/derived/reference-types.html">Reference Types</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../language/data-types/derived/union-types.html">Union Types</a></li>
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../language/variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -373,6 +375,7 @@
 <li class="toctree-l4"><a class="reference internal" href="functions/asin.html">ASIN</a></li>
 <li class="toctree-l4"><a class="reference internal" href="functions/acos.html">ACOS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="functions/atan.html">ATAN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="functions/atan2.html">ATAN2</a></li>
 <li class="toctree-l4"><a class="reference internal" href="functions/add.html">ADD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="functions/sub.html">SUB</a></li>
 <li class="toctree-l4"><a class="reference internal" href="functions/mul.html">MUL</a></li>
@@ -541,6 +544,9 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2045.html">P2045</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2046.html">P2046</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2047.html">P2047</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2048.html">P2048</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2049.html">P2049</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P2050.html">P2050</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4003.html">P4003</a></li>
@@ -645,6 +651,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4107.html">P4107</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4108.html">P4108</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4109.html">P4109</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4110.html">P4110</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4111.html">P4111</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4112.html">P4112</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4113.html">P4113</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4114.html">P4114</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4115.html">P4115</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4116.html">P4116</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4117.html">P4117</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4118.html">P4118</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4119.html">P4119</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6003.html">P6003</a></li>
@@ -657,6 +673,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6010.html">P6010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6011.html">P6011</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6012.html">P6012</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6013.html">P6013</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P8001.html">P8001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9001.html">P9001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P9002.html">P9002</a></li>
@@ -680,6 +697,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4005.html">V4005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4006.html">V4006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4007.html">V4007</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4008.html">V4008</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4009.html">V4009</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V6003.html">V6003</a></li>

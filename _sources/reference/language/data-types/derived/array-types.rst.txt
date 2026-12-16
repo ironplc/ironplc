@@ -174,8 +174,31 @@ Constant Bounds (Language Extension)
 
 Many PLC vendors allow global constants in place of literal values for
 array bounds. IronPLC supports this with the ``--allow-constant-type-params``
-flag. The constant must be declared in a
-``VAR_GLOBAL CONSTANT`` block.
+flag. The constant must be an integer constant with a literal value,
+declared in a ``VAR_GLOBAL CONSTANT`` block or in a ``VAR CONSTANT`` block
+of the POU that declares the array.
+
+With the same flag, a bound may also be a constant expression, such as
+``ARRAY[0..ARRAY_SIZE - 1] OF INT``. The expression may use integer
+literals, integer constants, the operators ``+``, ``-`` and ``*``, unary
+minus and parentheses. Any other expression, including one that uses ``/``,
+``MOD`` or ``**``, is error
+:doc:`P4117 </reference/compiler/problems/P4117>`.
+
+.. playground::
+   :allows: constant-type-params
+
+   PROGRAM main
+     VAR CONSTANT
+       SIZE : INT := 4;
+     END_VAR
+     VAR
+       data : ARRAY[0..SIZE - 1] OF INT;
+       last : INT;
+     END_VAR
+     data[SIZE - 1] := 42;
+     last := data[3];
+   END_PROGRAM
 
 .. playground::
 
@@ -198,6 +221,8 @@ flag. The constant must be declared in a
      END_VAR
    END_PROGRAM
 
+.. include:: ../../../../includes/gvl-constant-bounds.rst
+
 Radix Bounds (Language Extension)
 ---------------------------------
 
@@ -215,7 +240,29 @@ hex, binary, or octal. Without the flag, such a bound is reported as
      END_VAR
    END_PROGRAM
 
+Subrange Element Type (Language Extension)
+------------------------------------------
+
+.. include:: ../../../../includes/requires-dialect-extension.rst
+
+With the ``--allow-array-subrange-element`` flag, the element type can be a
+subrange written in place, as a variable's type can be. Each element is
+then a value of the subrange: it starts at the lower bound, and a constant
+outside the range is error :doc:`P2026 </reference/compiler/problems/P2026>`.
+Without the flag, such an element type is reported as
+:doc:`P4116 </reference/compiler/problems/P4116>`.
+
+.. code-block::
+
+   PROGRAM main
+     VAR
+       channels : ARRAY[1..3] OF UINT(1..10);  (* each starts at 1 *)
+     END_VAR
+     channels[2] := 7;
+   END_PROGRAM
+
 See Also
 --------
 
+- :doc:`subrange-types` — integer type restricted to a range
 - :doc:`structure-types` — record with named fields

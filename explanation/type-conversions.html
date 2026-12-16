@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.260.0">
+<meta name="ironplc-version" content="0.261.0">
 </head>
   <body>
     
@@ -298,11 +298,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/elementary/ltime-of-day.html">LTIME_OF_DAY</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/elementary/date-and-time.html">DATE_AND_TIME</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/elementary/ldate-and-time.html">LDATE_AND_TIME</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/elementary/bit.html">BIT</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/derived/enumerated-types.html">Enumerated Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/derived/subrange-types.html">Subrange Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/derived/array-types.html">Array Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/derived/structure-types.html">Structure Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/derived/reference-types.html">Reference Types</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/derived/union-types.html">Union Types</a></li>
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -373,6 +375,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/asin.html">ASIN</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/acos.html">ACOS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/atan.html">ATAN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/atan2.html">ATAN2</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/add.html">ADD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/sub.html">SUB</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/mul.html">MUL</a></li>
@@ -541,6 +544,9 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2045.html">P2045</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2046.html">P2046</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2047.html">P2047</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2048.html">P2048</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2049.html">P2049</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2050.html">P2050</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4003.html">P4003</a></li>
@@ -645,6 +651,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4107.html">P4107</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4108.html">P4108</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4109.html">P4109</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4110.html">P4110</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4111.html">P4111</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4112.html">P4112</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4113.html">P4113</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4114.html">P4114</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4115.html">P4115</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4116.html">P4116</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4117.html">P4117</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4118.html">P4118</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4119.html">P4119</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6003.html">P6003</a></li>
@@ -657,6 +673,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6010.html">P6010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6011.html">P6011</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6012.html">P6012</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6013.html">P6013</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P8001.html">P8001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9001.html">P9001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9002.html">P9002</a></li>
@@ -680,6 +697,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4005.html">V4005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4006.html">V4006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4007.html">V4007</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4008.html">V4008</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4009.html">V4009</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6003.html">V6003</a></li>
@@ -1141,14 +1160,15 @@ integer.</p>
 <code class="docutils literal notranslate"><span class="pre">ANY_INT</span></code> boundary and is not part of the IEC 61131-3 standard. IronPLC
 supports this as an extension behind three flags, one per rule:
 <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-widening</span></code> for widening to a strictly wider integer,
-<code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code> for the one equal-width pair, and
+<code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code> for the equal-width pairs, and
 <code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code> for an integer whose width its context
 decides. All three are
 enabled by default in the <code class="docutils literal notranslate"><span class="pre">Rusty</span></code>, <code class="docutils literal notranslate"><span class="pre">CODESYS</span></code> and <code class="docutils literal notranslate"><span class="pre">TwinCAT</span></code> dialects. See
 <a class="reference internal" href="enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a> for how to enable them.</p>
 <p>When the flag is enabled, a bit-string type can widen to an integer type of
-strictly greater bit width. <code class="docutils literal notranslate"><span class="pre">DWORD</span></code> to <code class="docutils literal notranslate"><span class="pre">UDINT</span></code> is the one equal-width
-exception, described after the table:</p>
+strictly greater bit width. A bit string and the unsigned integer of its
+width, such as <code class="docutils literal notranslate"><span class="pre">WORD</span></code> and <code class="docutils literal notranslate"><span class="pre">UINT</span></code>, convert under a separate flag,
+described after the table:</p>
 <div class="table-wrapper docutils container" id="id4">
 <table class="docutils align-default" id="id4">
 <caption><span class="caption-text">Cross-family widening: bit-string to integer (requires <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-widening</span></code>)</span><a class="headerlink" href="#id4" title="Link to this table">¶</a></caption>
@@ -1192,7 +1212,7 @@ exception, described after the table:</p>
 <td><p>Yes</p></td>
 <td><p>No</p></td>
 <td><p>No</p></td>
-<td><p>Yes</p></td>
+<td><p>No</p></td>
 <td><p>Yes</p></td>
 </tr>
 <tr class="row-odd"><th class="stub"><p><strong>LWORD</strong></p></th>
@@ -1208,13 +1228,16 @@ exception, described after the table:</p>
 </tbody>
 </table>
 </div>
-<p>The reverse direction (integer to bit-string) is not implicit, apart from one
-pair. Use explicit conversion functions such as <code class="docutils literal notranslate"><span class="pre">INT_TO_BYTE</span></code>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">UDINT</span></code> and <code class="docutils literal notranslate"><span class="pre">DWORD</span></code> are the one pair that converts implicitly at equal
-width, and the one case where integer to bit-string is implicit. Both
-directions require the <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code> flag — this
-converts rather than widens, which is why it is not the widening flag. The two types
-share a 32-bit slot, so the conversion leaves the bit pattern unchanged:</p>
+<p>The reverse direction (integer to bit-string) is not implicit, apart from the
+equal-width pairs below. Use explicit conversion functions such as
+<code class="docutils literal notranslate"><span class="pre">INT_TO_BYTE</span></code>.</p>
+<p>A bit string and the unsigned integer of its width — <code class="docutils literal notranslate"><span class="pre">BYTE</span></code> and <code class="docutils literal notranslate"><span class="pre">USINT</span></code>,
+<code class="docutils literal notranslate"><span class="pre">WORD</span></code> and <code class="docutils literal notranslate"><span class="pre">UINT</span></code>, <code class="docutils literal notranslate"><span class="pre">DWORD</span></code> and <code class="docutils literal notranslate"><span class="pre">UDINT</span></code>, <code class="docutils literal notranslate"><span class="pre">LWORD</span></code> and <code class="docutils literal notranslate"><span class="pre">ULINT</span></code> —
+convert implicitly in both directions, and this is the one case where integer
+to bit-string is implicit. It requires the <code class="docutils literal notranslate"><span class="pre">--allow-cross-family-conversion</span></code>
+flag — this converts rather than widens, which is why it is not the widening
+flag. The two types of a pair share a slot, so the conversion leaves the bit
+pattern unchanged:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">VAR</span>
     <span class="n">udValue</span> <span class="p">:</span> <span class="n">UDINT</span> <span class="o">:=</span> <span class="mi">3000000000</span><span class="p">;</span>
     <span class="n">dwValue</span> <span class="p">:</span> <span class="n">DWORD</span> <span class="o">:=</span> <span class="mi">16</span><span class="c1">#FFFFFFFF;</span>
@@ -1225,12 +1248,11 @@ share a 32-bit slot, so the conversion leaves the bit pattern unchanged:</p>
     <span class="n">udFromDword</span> <span class="o">:=</span> <span class="n">dwValue</span><span class="p">;</span>  <span class="p">(</span><span class="o">*</span> <span class="mi">4294967295</span><span class="p">,</span> <span class="n">the</span> <span class="n">same</span> <span class="mi">32</span> <span class="n">bits</span> <span class="o">*</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>The exception covers exactly this pair. The other equal-width bit-string and
-unsigned-integer pairs — <code class="docutils literal notranslate"><span class="pre">BYTE</span></code> and <code class="docutils literal notranslate"><span class="pre">USINT</span></code>, <code class="docutils literal notranslate"><span class="pre">WORD</span></code> and <code class="docutils literal notranslate"><span class="pre">UINT</span></code>,
-<code class="docutils literal notranslate"><span class="pre">LWORD</span></code> and <code class="docutils literal notranslate"><span class="pre">ULINT</span></code> — need an explicit conversion function in both
-directions, as do all signed integer types. Without the flag, IronPLC reports
-<a class="reference internal" href="../reference/compiler/problems/P4035.html"><span class="doc">P4035</span></a> for <code class="docutils literal notranslate"><span class="pre">UDINT</span></code> and <code class="docutils literal notranslate"><span class="pre">DWORD</span></code>
-too.</p>
+<p>Signed integer types need an explicit conversion function in both
+directions, even at equal width, and so does a bit string and an unsigned
+integer of different widths, such as <code class="docutils literal notranslate"><span class="pre">UINT</span></code> to <code class="docutils literal notranslate"><span class="pre">DWORD</span></code>. Without the flag,
+IronPLC reports <a class="reference internal" href="../reference/compiler/problems/P4035.html"><span class="doc">P4035</span></a> for the
+equal-width pairs too.</p>
 <p>An integer whose width its context decides is accepted where a bit-string
 type is expected only when <code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code> is enabled.
 Such an integer is the result of <code class="docutils literal notranslate"><span class="pre">TRUNC</span></code>, <code class="docutils literal notranslate"><span class="pre">BCD_TO_INT</span></code> or <code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code>, or

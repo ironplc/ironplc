@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.260.0">
+<meta name="ironplc-version" content="0.261.0">
 </head>
   <body>
     
@@ -298,11 +298,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../data-types/elementary/ltime-of-day.html">LTIME_OF_DAY</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/elementary/date-and-time.html">DATE_AND_TIME</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/elementary/ldate-and-time.html">LDATE_AND_TIME</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../data-types/elementary/bit.html">BIT</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/enumerated-types.html">Enumerated Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/subrange-types.html">Subrange Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/array-types.html">Array Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/structure-types.html">Structure Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../data-types/derived/reference-types.html">Reference Types</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../data-types/derived/union-types.html">Union Types</a></li>
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -373,6 +375,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/asin.html">ASIN</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/acos.html">ACOS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/atan.html">ATAN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/atan2.html">ATAN2</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/add.html">ADD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/sub.html">SUB</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/mul.html">MUL</a></li>
@@ -541,6 +544,9 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2045.html">P2045</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2046.html">P2046</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2047.html">P2047</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2048.html">P2048</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2049.html">P2049</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2050.html">P2050</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4003.html">P4003</a></li>
@@ -645,6 +651,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4107.html">P4107</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4108.html">P4108</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4109.html">P4109</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4110.html">P4110</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4111.html">P4111</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4112.html">P4112</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4113.html">P4113</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4114.html">P4114</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4115.html">P4115</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4116.html">P4116</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4117.html">P4117</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4118.html">P4118</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4119.html">P4119</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -657,6 +673,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6010.html">P6010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6011.html">P6011</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6012.html">P6012</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6013.html">P6013</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P8001.html">P8001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P9001.html">P9001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P9002.html">P9002</a></li>
@@ -680,6 +697,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4005.html">V4005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4006.html">V4006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4007.html">V4007</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4008.html">V4008</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4009.html">V4009</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6003.html">V6003</a></li>
@@ -821,9 +840,8 @@ when the flag is not enabled.</p>
 <tr class="row-even"><td><p><strong>Support</strong></p></td>
 <td><p>Parsed, analyzed, compiled and executed: a declaration is checked,
 and a call is resolved against the declared type of the instance,
-walking the <code class="docutils literal notranslate"><span class="pre">EXTENDS</span></code> chain to find the method. A call to a method
-inherited from a type that declares variables is accepted by
-analysis but not yet compiled (see <a class="reference internal" href="#method-limitations"><span class="std std-ref">Current limitations</span></a>).
+walking the <code class="docutils literal notranslate"><span class="pre">EXTENDS</span></code> chain to find the method, and an inherited
+method runs on the variables the instance inherits.
 Enable with
 <code class="docutils literal notranslate"><span class="pre">--allow-fb-inheritance</span></code>; see
 <a class="reference internal" href="../../../explanation/enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a>.</p></td>
@@ -877,6 +895,19 @@ difference: a method keeps nothing between calls, so a call supplies every
 initial value. A positional argument goes to a <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span></code>, never to a
 <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>, which is supplied by name. Calling a method that declares a
 <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code> is not supported yet.</p>
+<p>Inside a function block, its body and its methods call a method of the
+block, or one it inherits, on the instance they run on. The call names the
+method alone, or through <a class="reference internal" href="this-and-super.html"><span class="doc">THIS^</span></a>; the two are the same
+call:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">Stop</span><span class="p">();</span>
+<span class="n">THIS</span><span class="o">^.</span><span class="n">Stop</span><span class="p">();</span>
+</pre></div>
+</div>
+<p>A name in such a call is a variable first, then a method of the block, then a
+function: a method hides a function of the same name. A call through the
+instance the body runs on of a method that a type derived from the block
+overrides reports <a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a>: it would
+have to run the override, which needs dispatch at run time.</p>
 <p>A method’s <code class="docutils literal notranslate"><span class="pre">VAR_OUTPUT</span></code> is stored with <code class="docutils literal notranslate"><span class="pre">=&gt;</span></code> after the method returns, as
 a function’s is (see <a class="reference internal" href="../pous/function.html"><span class="doc">FUNCTION</span></a>), and starts
 from its initial value on every call:</p>
@@ -927,18 +958,12 @@ a value, so it can be used in a condition:</p>
 <span id="method-limitations"></span><h2>Current limitations<a class="headerlink" href="#current-limitations" title="Link to this heading">¶</a></h2>
 <p>A method with a <code class="docutils literal notranslate"><span class="pre">STRING</span></code> or <code class="docutils literal notranslate"><span class="pre">WSTRING</span></code> return type reports
 <a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a> when compiled.</p>
-<p>A call of a method by its bare name from inside the function block or
-program that declares it (<code class="docutils literal notranslate"><span class="pre">Stop();</span></code> rather than <code class="docutils literal notranslate"><span class="pre">motor.Stop();</span></code>) reports
-<a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a>. A program’s methods are
-checked, but cannot be called yet.</p>
-<p>A call to a method the instance’s type inherits through
-<a class="reference internal" href="extends.html"><span class="doc">EXTENDS</span></a> from a type that declares variables passes
-analysis but reports <a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a>
-when compiled. Code generation does not yet give a derived type storage for
-the variables it inherits, so there is nothing for the inherited body to run
-against. A method inherited from a type without variables runs. Declare the
-method on the type being called, or call it on an instance of the type that
-declares it, until inherited storage is compiled.</p>
+<p>A program’s methods are checked, but cannot be called yet: a call of one by
+its bare name from inside the program reports
+<a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a>.</p>
+<p>A call of an inherited method on the instance the body runs on reports
+<a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a> when compiled if the method
+has a variable that is not an elementary value or a string, such as an array.</p>
 </section>
 <section id="see-also">
 <h2>See Also<a class="headerlink" href="#see-also" title="Link to this heading">¶</a></h2>

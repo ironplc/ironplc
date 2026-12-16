@@ -1,0 +1,44 @@
+=====
+V4009
+=====
+
+.. problem-summary:: V4009
+
+An ``INT_TO_BCD`` conversion received a value with more decimal digits than
+its bit string holds, and the program was compiled with the ``trap``
+alternative of the ``--policy-bcd-overflow`` behavior policy (the default in
+every dialect). The message names the value and the bit string's type.
+
+A ``BYTE`` holds 2 digits, a ``WORD`` 4, a ``DWORD`` 8 and an ``LWORD`` 16.
+``INT_TO_BCD`` reads a signed value's bits as unsigned, so a negative value
+always has too many digits: the message names the value it read, such as
+255 for a ``SINT`` of ``-1``.
+
+Example
+-------
+
+The following code will generate error V4009:
+
+.. playground::
+
+   PROGRAM Main
+   VAR
+       value : USINT := 123;
+       bcd_val : BYTE;
+   END_VAR
+   bcd_val := INT_TO_BCD(value);  (* Error: 123 has three digits; a BYTE holds two *)
+   END_PROGRAM
+
+The value 123 has three decimal digits, and a ``BYTE`` holds two, so the
+program stops rather than dropping a digit.
+
+To fix this error, encode only values that fit the bit string, or, for a
+program written for matiec or 4diac, which keep the low digits, select the
+``low-digits`` alternative:
+
+.. code-block:: shell
+
+   ironplcc compile --policy-bcd-overflow low-digits -o main.iplc main.st
+
+The alternatives are described in
+:doc:`/reference/standard-library/functions/bcd`.

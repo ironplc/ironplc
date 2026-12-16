@@ -59,3 +59,4 @@ See Also
 
 - :doc:`array-types` — fixed-size indexed collection
 - :doc:`enumerated-types` — named set of values
+- :doc:`union-types` — named members that share storage

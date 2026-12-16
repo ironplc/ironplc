@@ -35,6 +35,12 @@ Functions
      - ``FRAC(IN : LREAL) : LREAL``
      - Fractional part of *IN*: keeps the sign of the input, with a
        magnitude less than 1.0.
+   * - ``FLOOR``
+     - ``FLOOR(lr_in : LREAL) : LREAL``
+     - Greatest integral value not greater than *lr_in*: always rounds
+       down, so ``FLOOR(-2.8)`` is ``-3.0`` where ``LTRUNC(-2.8)`` is
+       ``-2.0``. The result stays ``LREAL``, so values beyond any integer
+       type's range round exactly without clamping.
 
 Example
 -------

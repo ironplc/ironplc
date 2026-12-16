@@ -141,3 +141,17 @@ declare it. In those dialects, nest the calls:
    s := CONCAT(CONCAT(a, b), c);  (* Valid in every dialect *)
 
 See ``--allow-extensible-concat`` in :doc:`/explanation/enabling-dialects-and-features`.
+
+``GT``, ``GE``, ``EQ``, ``LE`` and ``LT`` take two or more inputs in the
+IEC 61131-3 dialects and in ``rusty``, and exactly two in ``codesys`` and
+``twincat``. In those dialects, compare each input with the next and join the
+results with ``AND``:
+
+.. code-block::
+
+   q := GT(a, b, c);              (* Error in codesys and twincat *)
+   q := GT(a, b) AND GT(b, c);    (* Valid in every dialect *)
+
+``NE`` takes exactly two inputs in every dialect.
+
+See ``--allow-extensible-compare`` in :doc:`/explanation/enabling-dialects-and-features`.

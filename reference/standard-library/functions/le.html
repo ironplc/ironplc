@@ -7,8 +7,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://www.ironplc.com/reference/standard-library/functions/le.html" />
 <meta property="og:site_name" content="IronPLC" />
-<meta property="og:description" content="Returns TRUE if the first input is less than or equal to the second. Signature: Returns BOOL. LE accepts SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL. Both inputs must share the sa..." />
-<meta name="description" content="Returns TRUE if the first input is less than or equal to the second. Signature: Returns BOOL. LE accepts SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL. Both inputs must share the sa..." />
+<meta property="og:description" content="Returns TRUE if the first input is less than or equal to the second. Signature: Returns BOOL. LE accepts SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL. All inputs must share the sam..." />
+<meta name="description" content="Returns TRUE if the first input is less than or equal to the second. Signature: Returns BOOL. LE accepts SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL. All inputs must share the sam..." />
 <link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="LT" href="lt.html"><link rel="prev" title="EQ" href="eq.html">
         <link rel="canonical" href="https://www.ironplc.com/reference/standard-library/functions/le.html">
 
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.260.0">
+<meta name="ironplc-version" content="0.261.0">
 </head>
   <body>
     
@@ -298,11 +298,13 @@
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/elementary/ltime-of-day.html">LTIME_OF_DAY</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/elementary/date-and-time.html">DATE_AND_TIME</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/elementary/ldate-and-time.html">LDATE_AND_TIME</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../language/data-types/elementary/bit.html">BIT</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/enumerated-types.html">Enumerated Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/subrange-types.html">Subrange Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/array-types.html">Array Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/structure-types.html">Structure Types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/reference-types.html">Reference Types</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../language/data-types/derived/union-types.html">Union Types</a></li>
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../language/variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -373,6 +375,7 @@
 <li class="toctree-l4"><a class="reference internal" href="asin.html">ASIN</a></li>
 <li class="toctree-l4"><a class="reference internal" href="acos.html">ACOS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="atan.html">ATAN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="atan2.html">ATAN2</a></li>
 <li class="toctree-l4"><a class="reference internal" href="add.html">ADD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="sub.html">SUB</a></li>
 <li class="toctree-l4"><a class="reference internal" href="mul.html">MUL</a></li>
@@ -541,6 +544,9 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2045.html">P2045</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2046.html">P2046</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2047.html">P2047</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2048.html">P2048</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2049.html">P2049</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2050.html">P2050</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4003.html">P4003</a></li>
@@ -645,6 +651,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4107.html">P4107</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4108.html">P4108</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4109.html">P4109</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4110.html">P4110</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4111.html">P4111</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4112.html">P4112</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4113.html">P4113</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4114.html">P4114</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4115.html">P4115</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4116.html">P4116</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4117.html">P4117</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4118.html">P4118</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4119.html">P4119</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -657,6 +673,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6010.html">P6010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6011.html">P6011</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6012.html">P6012</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6013.html">P6013</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P8001.html">P8001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P9001.html">P9001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P9002.html">P9002</a></li>
@@ -680,6 +697,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4005.html">V4005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4006.html">V4006</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4007.html">V4007</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4008.html">V4008</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4009.html">V4009</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6003.html">V6003</a></li>
@@ -800,12 +819,13 @@ IN2 ─┤         │
   VAR_INPUT
     IN1 : ANY_ELEMENTARY;
     IN2 : ANY_ELEMENTARY;
+    (* ... INn ... *)
   END_VAR
 END_FUNCTION
 </pre></div>
 </div>
 <p>Returns <code class="docutils literal notranslate"><span class="pre">BOOL</span></code>. <code class="docutils literal notranslate"><span class="pre">LE</span></code> accepts <code class="docutils literal notranslate"><span class="pre">SINT</span></code>, <code class="docutils literal notranslate"><span class="pre">INT</span></code>, <code class="docutils literal notranslate"><span class="pre">DINT</span></code>, <code class="docutils literal notranslate"><span class="pre">LINT</span></code>,
-<code class="docutils literal notranslate"><span class="pre">USINT</span></code>, <code class="docutils literal notranslate"><span class="pre">UINT</span></code>, <code class="docutils literal notranslate"><span class="pre">UDINT</span></code>, <code class="docutils literal notranslate"><span class="pre">ULINT</span></code>, <code class="docutils literal notranslate"><span class="pre">REAL</span></code>, <code class="docutils literal notranslate"><span class="pre">LREAL</span></code>. Both
+<code class="docutils literal notranslate"><span class="pre">USINT</span></code>, <code class="docutils literal notranslate"><span class="pre">UINT</span></code>, <code class="docutils literal notranslate"><span class="pre">UDINT</span></code>, <code class="docutils literal notranslate"><span class="pre">ULINT</span></code>, <code class="docutils literal notranslate"><span class="pre">REAL</span></code>, <code class="docutils literal notranslate"><span class="pre">LREAL</span></code>. All
 inputs must share the same type.</p>
 <p class="rubric">Inputs</p>
 <div class="table-wrapper colwidths-given docutils container">
@@ -830,6 +850,11 @@ inputs must share the same type.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">ANY_MAGNITUDE</span></code></p></td>
 <td><p>The second value to compare.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">IN3</span></code>, …, <code class="docutils literal notranslate"><span class="pre">INn</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ANY_MAGNITUDE</span></code></p></td>
+<td><p>Further values to compare, each with the one before it; the
+function is extensible, so any number of inputs may follow <code class="docutils literal notranslate"><span class="pre">IN2</span></code>.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -850,7 +875,8 @@ inputs must share the same type.</p>
 <tbody>
 <tr class="row-even"><td><p>Return value</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">BOOL</span></code></p></td>
-<td><p>TRUE if IN1 is less than or equal to IN2, otherwise FALSE.</p></td>
+<td><p>TRUE if each input is less than or equal to the next, otherwise
+FALSE.</p></td>
 </tr>
 </tbody>
 </table>
@@ -861,14 +887,24 @@ inputs must share the same type.</p>
 <p>Returns <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> if <em>IN1</em> is less than or equal to <em>IN2</em>, <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>
 otherwise. <code class="docutils literal notranslate"><span class="pre">LE(a,</span> <span class="pre">b)</span></code> is the functional form of the <code class="docutils literal notranslate"><span class="pre">&lt;=</span></code> operator:
 <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">&lt;=</span> <span class="pre">b</span></code>. Both forms are equivalent.</p>
+<p>IEC 61131-3 declares <code class="docutils literal notranslate"><span class="pre">LE</span></code> extensible: a call can take any number of inputs
+after <code class="docutils literal notranslate"><span class="pre">IN2</span></code>, and compares each input with the next. The result is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code>
+when every comparison is: <code class="docutils literal notranslate"><span class="pre">LE(a,</span> <span class="pre">b,</span> <span class="pre">c)</span></code> is <code class="docutils literal notranslate"><span class="pre">(a</span> <span class="pre">&lt;=</span> <span class="pre">b)</span> <span class="pre">AND</span> <span class="pre">(b</span> <span class="pre">&lt;=</span> <span class="pre">c)</span></code>. Each input is evaluated once, in order,
+even an input compared twice, and every input is evaluated whatever an earlier
+comparison gives.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialects take exactly two inputs, so a third
+input there is <a class="reference internal" href="../../compiler/problems/P4018.html"><span class="doc">P4018</span></a>; join
+two-input comparisons with <code class="docutils literal notranslate"><span class="pre">AND</span></code> instead. The <code class="docutils literal notranslate"><span class="pre">--allow-extensible-compare</span></code>
+flag selects the extensible form.</p>
 </section>
 <section id="example">
 <h2>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
 <div class="tab-set docutils">
 <input checked="True" class="tab-input" id="tab-set--0-input--1" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--1">Try it</label><div class="tab-content docutils">
-<iframe src="https://playground.ironplc.com/?embed=true&scaffold=true&source=ironplc-docs&host=reference%2Fstandard-library%2Ffunctions%2Fle&code=cmVzdWx0IDo9IExFKDUsIDEwKTsgICAgKCogcmVzdWx0ID0gVFJVRSAqKQpyZXN1bHQgOj0gNSA8PSAxMDsgICAgICAoKiByZXN1bHQgPSBUUlVFLCBvcGVyYXRvciBmb3JtICopCnJlc3VsdCA6PSA1IDw9IDU7ICAgICAgICgqIHJlc3VsdCA9IFRSVUUgKik%3D&vars=cmVzdWx0IDogQk9PTDs%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:423px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<iframe src="https://playground.ironplc.com/?embed=true&scaffold=true&source=ironplc-docs&host=reference%2Fstandard-library%2Ffunctions%2Fle&code=cmVzdWx0IDo9IExFKDUsIDEwKTsgICAgKCogcmVzdWx0ID0gVFJVRSAqKQpyZXN1bHQgOj0gTEUoMSwgMiwgMik7ICAoKiByZXN1bHQgPSBUUlVFLCAxIDw9IDIgYW5kIDIgPD0gMiAqKQpyZXN1bHQgOj0gNSA8PSAxMDsgICAgICAoKiByZXN1bHQgPSBUUlVFLCBvcGVyYXRvciBmb3JtICopCnJlc3VsdCA6PSA1IDw9IDU7ICAgICAgICgqIHJlc3VsdCA9IFRSVUUgKik%3D&vars=cmVzdWx0IDogQk9PTDs%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:443px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
 <input class="tab-input" id="tab-set--0-input--2" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--2">Source</label><div class="tab-content docutils">
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">result</span> <span class="o">:=</span> <span class="n">LE</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">10</span><span class="p">);</span>    <span class="p">(</span><span class="o">*</span> <span class="n">result</span> <span class="o">=</span> <span class="n">TRUE</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">:=</span> <span class="n">LE</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">);</span>  <span class="p">(</span><span class="o">*</span> <span class="n">result</span> <span class="o">=</span> <span class="n">TRUE</span><span class="p">,</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="mi">2</span> <span class="ow">and</span> <span class="mi">2</span> <span class="o">&lt;=</span> <span class="mi">2</span> <span class="o">*</span><span class="p">)</span>
 <span class="n">result</span> <span class="o">:=</span> <span class="mi">5</span> <span class="o">&lt;=</span> <span class="mi">10</span><span class="p">;</span>      <span class="p">(</span><span class="o">*</span> <span class="n">result</span> <span class="o">=</span> <span class="n">TRUE</span><span class="p">,</span> <span class="n">operator</span> <span class="n">form</span> <span class="o">*</span><span class="p">)</span>
 <span class="n">result</span> <span class="o">:=</span> <span class="mi">5</span> <span class="o">&lt;=</span> <span class="mi">5</span><span class="p">;</span>       <span class="p">(</span><span class="o">*</span> <span class="n">result</span> <span class="o">=</span> <span class="n">TRUE</span> <span class="o">*</span><span class="p">)</span>
 </pre></div>

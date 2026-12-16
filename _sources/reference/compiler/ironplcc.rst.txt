@@ -124,6 +124,17 @@ Options
    commands, and to ``echo`` with ``--types``. Libraries referenced by a discovered project file are
    activated automatically and do not need this option.
 
+``--ignore-library`` *NAME*
+   Ignore a library that a discovered project file references, by its exact,
+   case-sensitive name (for example ``--ignore-library Tc3_Module``). The
+   reference activates no library and does not report
+   :doc:`P6011 </reference/compiler/problems/P6011>`, even when IronPLC bundles
+   a library of that name. Repeat the option to ignore several libraries.
+   Applies to the ``check`` and ``compile`` commands. It does not affect
+   ``--library`` or the implicit ``Tc2_BuiltIns`` library.
+
+   .. include:: /includes/ignore-library-risk.rst
+
 .. include:: /includes/allow-flags.rst
 
 
@@ -151,6 +162,23 @@ Options
    ``no-edge`` (``Q`` stays ``FALSE`` until ``CLK`` has been ``TRUE``). A
    behavior policy: the dialect selects an alternative and this flag
    replaces it. See :doc:`/reference/standard-library/function-blocks/f-trig`.
+
+``--policy-bcd-invalid-digit`` *ALTERNATIVE*
+   Select what ``BCD_TO_INT`` does when a nibble of the bit string is above
+   9: ``trap`` (halt with :doc:`V4008 </reference/runtime/problems/V4008>`;
+   the default in every dialect), ``zero`` (the result is 0), or
+   ``digit-value`` (the nibble counts at its value, so ``16#1A`` is 20). A
+   behavior policy: the dialect selects an alternative and this flag
+   replaces it. See :doc:`/reference/standard-library/functions/bcd`.
+
+``--policy-bcd-overflow`` *ALTERNATIVE*
+   Select what ``INT_TO_BCD`` does when the value has more digits than the
+   bit string holds: ``trap`` (halt with
+   :doc:`V4009 </reference/runtime/problems/V4009>`; the default in every
+   dialect) or ``low-digits`` (keep the digits that fit, so 123 to a
+   ``BYTE`` is ``16#23``). A behavior policy: the dialect selects an
+   alternative and this flag replaces it. See
+   :doc:`/reference/standard-library/functions/bcd`.
 
 Examples
 ========
