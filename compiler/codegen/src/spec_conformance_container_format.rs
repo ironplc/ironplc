@@ -202,3 +202,65 @@ fn container_spec_req_cf_035_when_block_var_temp_slot_past_table_then_p9997() {
         Some("P9997")
     );
 }
+
+/// Blocks in which a block that takes a copy of an inherited method
+/// (`S1`'s of `Check`) comes before blocks that declare methods of their
+/// own (`T`'s `Bump`, `S2`'s `Near2`). The layout numbers every block's
+/// methods before every copy, but compiles each block's methods and copies
+/// together.
+const COPY_BEFORE_METHODS: &str = "
+FUNCTION_BLOCK BASE
+  VAR_OUTPUT n : INT; END_VAR
+  METHOD PUBLIC Check
+    VAR_INPUT e : LREAL; a : LREAL; END_VAR
+    IF e <> a THEN n := n + 1; END_IF;
+  END_METHOD
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK T EXTENDS BASE
+  VAR_OUTPUT m : INT; END_VAR
+  METHOD PUBLIC Bump
+    VAR_INPUT x : LREAL; y : LREAL; END_VAR
+    IF x <> y THEN m := m + 10; END_IF;
+  END_METHOD
+  Bump(1.0, 2.0);
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK S2 EXTENDS BASE
+  METHOD PRIVATE Near2
+    VAR_INPUT e : LREAL; a : LREAL; END_VAR
+    Check(e := e, a := a);
+  END_METHOD
+  Near2(1.0, 2.0);
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK S1 EXTENDS BASE
+  Check(e := 1.0, a := 2.0);
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR s1 : S1; s2 : S2; t : T; END_VAR
+  s1(); s2(); t();
+END_PROGRAM";
+
+/// REQ-CF-codegen-036: each function, the copies of inherited methods
+/// included, is in the function directory at the index of its id. Before,
+/// a block's copies were listed before a later block's methods, whose ids
+/// are lower, so a call ran another body.
+#[spec_test(REQ_CF_codegen_036)]
+fn container_spec_req_cf_036_when_copy_before_methods_then_each_function_at_its_id() {
+    let options = CompilerOptions {
+        allow_fb_inheritance: true,
+        ..CompilerOptions::default()
+    };
+    let library =
+        ironplc_parser::parse_program(COPY_BEFORE_METHODS, &FileId::default(), &options).unwrap();
+    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+    let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
+
+    let ids: Vec<u16> = container
+        .code
+        .functions
+        .iter()
+        .map(|entry| entry.function_id.raw())
+        .collect();
+
+    // init, scan, 4 block bodies, 3 methods and 2 copies.
+    assert_eq!((0..11).collect::<Vec<u16>>(), ids);
+}

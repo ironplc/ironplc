@@ -52,6 +52,7 @@ mod compile_subscript;
 mod compile_user_call;
 mod emit;
 mod execution;
+mod function_directory;
 mod held_instances;
 mod layout;
 mod method_calls;
