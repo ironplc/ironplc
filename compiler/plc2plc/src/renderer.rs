@@ -867,6 +867,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
             VariableType::Var => "VAR",
             VariableType::VarTemp => "VAR_TEMP",
             VariableType::VarInst => "VAR_INST",
+            VariableType::VarStat => "VAR_STAT",
             VariableType::Input => "VAR_INPUT",
             VariableType::Output => "VAR_OUTPUT",
             VariableType::InOut => "VAR_IN_OUT",

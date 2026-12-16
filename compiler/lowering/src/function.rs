@@ -824,6 +824,7 @@ fn parameters(variables: &[VarDecl]) -> Option<Vec<(&Id, Section)>> {
             VariableType::Var
             | VariableType::VarTemp
             | VariableType::VarInst
+            | VariableType::VarStat
             | VariableType::External => continue,
             VariableType::Global | VariableType::Access => return None,
         };

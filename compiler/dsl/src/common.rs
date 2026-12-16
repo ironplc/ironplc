@@ -2543,6 +2543,11 @@ pub enum VariableType {
     /// Declared by a method and kept in the instance of its function block,
     /// so it keeps its value between calls. Only the method can name it.
     VarInst,
+    /// Declared by a function, a function block or a method, and held once
+    /// for the whole application: every call, and every instance of a
+    /// function block, shares it, and it keeps its value between calls.
+    /// Only the declaring POU can name it.
+    VarStat,
     /// Variable that is visible to a calling POU as an input.
     Input,
     /// Variable that is visible to calling POU and can only

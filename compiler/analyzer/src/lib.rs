@@ -213,3 +213,5 @@ mod spec_conformance_pointer_to;
 mod spec_conformance_variable_binding;
 #[cfg(test)]
 mod var_inst_tests;
+#[cfg(test)]
+mod var_stat_tests;

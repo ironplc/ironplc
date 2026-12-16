@@ -141,6 +141,8 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
         VariableType::Var => FunctionBlockVarType::Internal,
         VariableType::VarTemp
         | VariableType::VarInst
+        // A function block's `VAR_STAT` exists once, not in each instance.
+        | VariableType::VarStat
         | VariableType::External
         | VariableType::Global
         | VariableType::Access => return None,

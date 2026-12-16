@@ -365,6 +365,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK fb\nMETHOD m\nVAR_INST\nn : INT;\nEND_VAR\nn := 1;\nEND_METHOD\nEND_FUNCTION_BLOCK",
         project_files: &[],
     },
+    // A VAR_STAT section in a function. With the flag off, VAR_STAT demotes
+    // to a plain identifier and the section does not parse.
+    FlagFixture {
+        key: "allow_var_stat",
+        prereqs: &[],
+        source: "FUNCTION f : INT\nVAR_STAT\nn : INT;\nEND_VAR\nn := n + 1;\nf := n;\nEND_FUNCTION",
+        project_files: &[],
+    },
     // The Edition 3 CONTINUE statement. With the flag off, CONTINUE demotes
     // to a plain identifier, and an identifier alone is not a statement.
     FlagFixture {

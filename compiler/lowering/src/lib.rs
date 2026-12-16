@@ -103,6 +103,8 @@ mod time_tests;
 mod types_tests;
 #[cfg(test)]
 mod union_tests;
+#[cfg(test)]
+mod var_stat_tests;
 
 // Spec conformance testing infrastructure (test-only)
 #[cfg(test)]

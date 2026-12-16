@@ -45,6 +45,7 @@ use crate::{
 /// * **`CONTINUE`** — demoted unless `allow_continue` (standardized in
 ///   IEC 61131-3:2013).
 /// * **`VAR_INST`** — demoted unless `allow_var_inst`.
+/// * **`VAR_STAT`** — demoted unless `allow_var_stat`.
 /// * **`UNION`, `END_UNION`** — demoted unless `allow_union`.
 /// * **`BIT`** — demoted unless `allow_bit_type` (CODESYS/TwinCAT one-bit
 ///   Boolean type).
@@ -62,6 +63,7 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
     let demote_persistent = !options.allow_persistent_var;
     let demote_continue = !options.allow_continue;
     let demote_var_inst = !options.allow_var_inst;
+    let demote_var_stat = !options.allow_var_stat;
     let demote_union = !options.allow_union;
     let demote_bit = !options.allow_bit_type;
 
@@ -90,6 +92,7 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
             TokenType::Persistent => demote_persistent,
             TokenType::Continue => demote_continue,
             TokenType::VarInst => demote_var_inst,
+            TokenType::VarStat => demote_var_stat,
             TokenType::Union | TokenType::EndUnion => demote_union,
             TokenType::Bit => demote_bit,
             _ => false,
@@ -233,6 +236,7 @@ fn apply_enable(tokens: &mut [Token], options: &CompilerOptions) {
             | TokenType::VarInOut
             | TokenType::VarTemp
             | TokenType::VarInst
+            | TokenType::VarStat
             | TokenType::VarExternal
             | TokenType::VarAccess
             | TokenType::VarConfig

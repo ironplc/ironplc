@@ -264,6 +264,7 @@ impl<'a> Lowering<'a> {
             let section = match decl.var_type {
                 VariableType::VarTemp
                 | VariableType::VarInst
+                | VariableType::VarStat
                 | VariableType::External
                 | VariableType::Global
                 | VariableType::Access => continue,
@@ -542,7 +543,7 @@ impl<'a> Lowering<'a> {
 /// owns is a global, a compiler-provided one included, which records no
 /// section. A function's or method's result is an output, as the debug
 /// section shows it. `None` for a declaration that is no variable lowering
-/// expresses yet, a `VAR_ACCESS` or a `VAR_INST`.
+/// expresses yet, a `VAR_ACCESS`, a `VAR_INST` or a `VAR_STAT`.
 fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
     let section = if owner == Owner::Global {
         Section::Global
@@ -556,7 +557,9 @@ fn declared(info: &SymbolInfo, owner: Owner) -> Option<Declared> {
             Some(VariableType::InOut) => Section::InOut,
             Some(VariableType::Var) => Section::Local,
             Some(VariableType::VarTemp) => Section::Temporary,
-            Some(VariableType::Access | VariableType::VarInst) | None => return None,
+            Some(VariableType::Access | VariableType::VarInst | VariableType::VarStat) | None => {
+                return None
+            }
         }
     };
     Some(Declared {
