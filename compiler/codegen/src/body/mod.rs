@@ -36,6 +36,7 @@ mod init;
 mod instance_copy;
 mod instance_path;
 mod method;
+mod nested_instance;
 mod place;
 mod policy;
 mod prologue;
