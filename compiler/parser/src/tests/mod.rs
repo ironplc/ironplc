@@ -13,6 +13,7 @@ mod arrays;
 mod base_body_call;
 mod bit_type;
 mod case;
+mod case_empty_else;
 mod comments_and_errors;
 mod conditional_return;
 mod constant_initializers;

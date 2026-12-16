@@ -34,6 +34,15 @@ fn pop_through(open_constructs: &mut Vec<OpenConstruct>, kind: OpenConstruct) {
     }
 }
 
+/// Whether the token carries no syntax: whitespace, a new line, a comment or
+/// a pragma.
+fn is_trivia(tok: &Token) -> bool {
+    matches!(
+        tok.token_type,
+        TokenType::Whitespace | TokenType::Newline | TokenType::Comment | TokenType::Pragma
+    )
+}
+
 /// Adds a semicolon after keyword statements to terminate the statement, and
 /// fills in a missing statement for a completely empty `CASE` branch.
 ///
@@ -47,7 +56,10 @@ fn pop_through(open_constructs: &mut Vec<OpenConstruct>, kind: OpenConstruct) {
 /// confirmed against real TwinCAT output). Strict IEC 61131-3 only allows
 /// this via an explicit empty statement (`5: ;`); this inserts that `;`
 /// when a branch is otherwise completely empty, turning `5:` into the
-/// already-legal `5: ;` before the grammar ever sees it.
+/// already-legal `5: ;` before the grammar ever sees it. A `CASE`'s `ELSE`
+/// body is a statement list like a branch's, so an `ELSE` followed straight
+/// by `END_CASE` likewise becomes `ELSE ; END_CASE` (TwinCAT accepts it;
+/// TcUnit relies on it). An `IF`'s `ELSE` is left alone.
 ///
 /// Both fixups are only applied when `options.allow_missing_semicolon` is set.
 pub fn insert_keyword_statement_terminators(
@@ -80,8 +92,20 @@ pub fn insert_keyword_statement_terminators(
     let mut open_constructs: Vec<OpenConstruct> = Vec::new();
     let mut awaiting_case_branch_statement = false;
     let mut case_branch_buffer: Vec<Token> = Vec::new();
+    // Whether the last significant token was a CASE's `ELSE`, so its body
+    // has no statement yet.
+    let mut awaiting_case_else_statement = false;
 
     for tok in input {
+        if awaiting_case_else_statement && !is_trivia(&tok) {
+            // `ELSE` followed straight by `END_CASE`: the ELSE body is empty,
+            // so give it the explicit empty statement strict IEC allows.
+            if tok.token_type == TokenType::EndCase {
+                output.push(semicolon_like(&tok));
+            }
+            awaiting_case_else_statement = false;
+        }
+
         match tok.token_type {
             TokenType::Case => {
                 if awaiting_case_branch_statement {
@@ -109,10 +133,15 @@ pub fn insert_keyword_statement_terminators(
                 }
                 pop_through(&mut open_constructs, OpenConstruct::Case);
             }
-            TokenType::Else if awaiting_case_branch_statement => {
-                output.push(semicolon_like(&tok));
-                output.append(&mut case_branch_buffer);
-                awaiting_case_branch_statement = false;
+            TokenType::Else if open_constructs.last() == Some(&OpenConstruct::Case) => {
+                if awaiting_case_branch_statement {
+                    output.push(semicolon_like(&tok));
+                    output.append(&mut case_branch_buffer);
+                    awaiting_case_branch_statement = false;
+                }
+                // The ELSE body may also be empty. Wait for its first token
+                // other than whitespace, a comment or a pragma.
+                awaiting_case_else_statement = true;
             }
             TokenType::Semicolon if awaiting_case_branch_statement => {
                 // The branch already has an explicit empty statement
