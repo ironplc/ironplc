@@ -140,7 +140,7 @@ impl Sizer<'_> {
         match self.types.get(&type_name.id) {
             Some(decl) => self.declaration(decl, depth + 1),
             // A function block, an interface or a type IronPLC provides.
-            None => unsupported(format!("the size of '{}'", type_name.id)),
+            None => unsupported(format!("'{}', which IronPLC does not size", type_name.id)),
         }
     }
 
@@ -150,7 +150,7 @@ impl Sizer<'_> {
         depth: usize,
     ) -> Result<Layout, SizeError> {
         if depth > MAX_DEPTH {
-            return unsupported("the type declarations name one another too deeply");
+            return unsupported("types that name one another too deeply");
         }
         match decl {
             DataTypeDeclarationKind::Enumeration(decl) => {
@@ -169,17 +169,16 @@ impl Sizer<'_> {
             DataTypeDeclarationKind::Structure(decl) => match decl.layout {
                 MemberLayout::Sequential => self.structure(decl, depth),
                 MemberLayout::Overlapping => {
-                    unsupported(format!("the size of the union '{}'", decl.type_name.id))
+                    unsupported(format!("the union '{}'", decl.type_name.id))
                 }
             },
             DataTypeDeclarationKind::StructureInitialization(decl) => {
                 self.named(&decl.init.type_name, depth)
             }
             DataTypeDeclarationKind::String(decl) => self.string(&decl.width, Some(&decl.length)),
-            DataTypeDeclarationKind::Reference(decl) => unsupported(format!(
-                "the size of the reference type '{}'",
-                decl.type_name.id
-            )),
+            DataTypeDeclarationKind::Reference(decl) => {
+                unsupported(format!("the reference type '{}'", decl.type_name.id))
+            }
             DataTypeDeclarationKind::LateBound(decl) => self.named(&decl.base_type_name, depth),
         }
     }
@@ -211,11 +210,9 @@ impl Sizer<'_> {
                 self.named(&init.type_name, depth)
             }
             InitialValueAssignmentKind::FunctionBlock(_)
-            | InitialValueAssignmentKind::FunctionBlockCall(_) => {
-                unsupported("the size of a function block")
-            }
-            InitialValueAssignmentKind::Interface(_) => unsupported("the size of an interface"),
-            InitialValueAssignmentKind::Reference(_) => unsupported("the size of a reference"),
+            | InitialValueAssignmentKind::FunctionBlockCall(_) => unsupported("a function block"),
+            InitialValueAssignmentKind::Interface(_) => unsupported("an interface"),
+            InitialValueAssignmentKind::Reference(_) => unsupported("a reference"),
             InitialValueAssignmentKind::None(_) => unsupported("a member without a type"),
         }
     }
@@ -226,7 +223,7 @@ impl Sizer<'_> {
             SpecificationKind::Inline(subranges) => subranges,
         };
         if subranges.ref_to.is_some() {
-            return unsupported("the size of a reference");
+            return unsupported("a reference");
         }
         let element = match &subranges.type_name {
             ArrayElementType::Named(name) => self.named(name, depth)?,
@@ -332,7 +329,7 @@ fn elementary_layout(elementary: &ElementaryTypeName) -> Result<Layout, SizeErro
             "a {} without a length, whose default length differs between TwinCAT and IronPLC",
             elementary.as_id()
         )),
-        BIT => unsupported("the size of a BIT member"),
+        BIT => unsupported("a BIT member"),
     }
 }
 
