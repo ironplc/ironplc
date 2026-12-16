@@ -174,3 +174,180 @@ END_PROGRAM
         &[("rb", 2i64), ("rd", 3i64)],
     );
 }
+
+#[test]
+fn end_to_end_when_derived_blocks_call_inherited_methods_through_helpers_then_each_runs_its_copy() {
+    // Each suite calls methods it inherits, of two and of four inputs,
+    // through a private helper of its own. Each block takes a copy of each,
+    // laid out after every block's own methods (REQ-LOW-codegen-222), and
+    // each call runs the copy it names (REQ-CF-codegen-036).
+    let source = "
+FUNCTION_BLOCK FB_Suite
+VAR_OUTPUT
+    failed : INT;
+    asserts : INT;
+END_VAR
+METHOD PUBLIC AssertTrue
+VAR_INPUT
+    Condition : BOOL;
+    Message : STRING;
+END_VAR
+    asserts := asserts + 1;
+    IF NOT Condition THEN
+        failed := failed + 1;
+    END_IF;
+END_METHOD
+METHOD PUBLIC AssertNear
+VAR_INPUT
+    Expected : LREAL;
+    Actual : LREAL;
+    Delta : LREAL;
+    Message : STRING;
+END_VAR
+    asserts := asserts + 1;
+    IF ABS(Expected - Actual) > Delta THEN
+        failed := failed + 1;
+    END_IF;
+END_METHOD
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_A_Tests EXTENDS FB_Suite
+METHOD PRIVATE CheckNear
+VAR_INPUT
+    e : LREAL;
+    a : LREAL;
+END_VAR
+    AssertNear(Expected := e, Actual := a, Delta := 0.5, Message := 'A');
+END_METHOD
+    CheckNear(1.0, 1.25);
+    CheckNear(1.0, 3.0);
+    AssertTrue(Condition := TRUE, Message := 'A');
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_B_Tests EXTENDS FB_Suite
+METHOD PRIVATE Positive
+    AssertTrue(Condition := FALSE, Message := 'B');
+END_METHOD
+METHOD PRIVATE CheckNear
+VAR_INPUT
+    e : LREAL;
+    a : LREAL;
+    d : LREAL;
+END_VAR
+    AssertNear(Expected := e, Actual := a, Delta := d, Message := 'B');
+END_METHOD
+    Positive();
+    CheckNear(2.0, 2.0, 0.1);
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB_C_Tests EXTENDS FB_Suite
+METHOD PRIVATE CheckNear
+VAR_INPUT
+    e : LREAL;
+    a : LREAL;
+END_VAR
+    AssertNear(Expected := e, Actual := a, Delta := 0.1, Message := 'C');
+END_METHOD
+    CheckNear(5.0, 6.0);
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    a : FB_A_Tests;
+    b : FB_B_Tests;
+    c : FB_C_Tests;
+    af : INT;
+    aa : INT;
+    bf : INT;
+    ba : INT;
+    cf : INT;
+    ca : INT;
+END_VAR
+    a();
+    b();
+    c();
+    af := a.failed;
+    aa := a.asserts;
+    bf := b.failed;
+    ba := b.asserts;
+    cf := c.failed;
+    ca := c.asserts;
+END_PROGRAM
+";
+    assert_run_with(
+        source,
+        &opts_with_fb_inheritance(),
+        &[
+            ("af", 1i64),
+            ("aa", 3i64),
+            ("bf", 1i64),
+            ("ba", 2i64),
+            ("cf", 1i64),
+            ("ca", 1i64),
+        ],
+    );
+}
+
+#[test]
+fn end_to_end_when_block_with_copy_precedes_block_with_same_shaped_method_then_each_call_runs_its_own(
+) {
+    // `S1`'s copy of `Check` and `T`'s own `Bump` take the same inputs, so a
+    // call that ran the other's body would pass the verifier and compute the
+    // other's result. Each call runs the body it names (REQ-CF-codegen-036).
+    let source = "
+FUNCTION_BLOCK BASE
+VAR_OUTPUT
+    n : INT;
+END_VAR
+METHOD PUBLIC Check
+VAR_INPUT
+    e : LREAL;
+    a : LREAL;
+END_VAR
+    IF e <> a THEN
+        n := n + 1;
+    END_IF;
+END_METHOD
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK T EXTENDS BASE
+VAR_OUTPUT
+    m : INT;
+END_VAR
+METHOD PUBLIC Bump
+VAR_INPUT
+    x : LREAL;
+    y : LREAL;
+END_VAR
+    IF x <> y THEN
+        m := m + 10;
+    END_IF;
+END_METHOD
+    Bump(1.0, 2.0);
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK S1 EXTENDS BASE
+    Check(e := 1.0, a := 2.0);
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+    s1 : S1;
+    t : T;
+    n : INT;
+    m : INT;
+    tn : INT;
+END_VAR
+    s1();
+    t();
+    n := s1.n;
+    m := t.m;
+    tn := t.n;
+END_PROGRAM
+";
+    assert_run_with(
+        source,
+        &opts_with_fb_inheritance(),
+        &[("n", 1i64), ("m", 10i64), ("tn", 0i64)],
+    );
+}

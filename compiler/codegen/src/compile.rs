@@ -612,6 +612,10 @@ fn compile_program(
 
     let container = builder.build();
 
+    // The verifier finds each function by its id, so the directory is
+    // checked before it (REQ-CF-codegen-036).
+    crate::function_directory::verify_function_directory(&container)?;
+
     // Verify operand-stack discipline before the container escapes codegen.
     // See `crate::stack_balance` for why this is a hard error and
     // `specs/design/bytecode-verifier-rules.md` for the rules it enforces.

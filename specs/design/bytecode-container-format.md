@@ -316,6 +316,8 @@ The code section contains the bytecode for all functions and FB bodies.
 
 **REQ-CF-container-023** `bytecode_bodies` begins immediately after the directory, so a function's body starts at `code_section_offset + 16 × num_functions + code_offset` in the file.
 
+**REQ-CF-codegen-036** The compiler lists each function in `function_directory` at the index equal to its `function_id`, so a reader finds function `n`, the one a `CALL`, `METHOD_CALL` or `FB_CALL` naming `n` runs, at entry `n`.
+
 The per-function `max_stack_depth` allows the verifier to check stack bounds per-function. The header's `max_stack_depth` is the maximum across all functions.
 
 ## Debug Section
