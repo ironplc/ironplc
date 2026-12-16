@@ -380,7 +380,8 @@
 
 ``--allow-in-out-constant``
    Allow a ``VAR_IN_OUT CONSTANT`` block in a function, function block,
-   method or program. Its parameters are passed like ``VAR_IN_OUT``
+   method or program; a property accessor never allows one
+   (:doc:`P4122 </reference/compiler/problems/P4122>`). Its parameters are passed like ``VAR_IN_OUT``
    parameters, but the POU may only read them: writing one or taking its
    address is an error, as it is for any constant. A caller passes a
    variable: a literal is an error

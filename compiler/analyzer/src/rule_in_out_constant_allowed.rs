@@ -1,5 +1,6 @@
 //! Semantic rule that gates a `VAR_IN_OUT CONSTANT` block behind
-//! `--allow-in-out-constant`.
+//! `--allow-in-out-constant` (P4120), and rejects one in a property's `GET`
+//! or `SET` accessor (P4122).
 //!
 //! IEC 61131-3 has no qualifier on a `VAR_IN_OUT` block: `CONSTANT` may
 //! qualify a `VAR`, `VAR_GLOBAL` or `VAR_EXTERNAL` block, but an in-out
@@ -11,6 +12,11 @@
 //! `CONSTANT` is already a keyword, so there is nothing to demote, and the
 //! illegality is visible only in the parsed structure, which this rule
 //! checks. It reports each block once, at its first parameter.
+//!
+//! TwinCAT allows the block in a function, function block, method or
+//! program. The grammar reads an accessor's declarations with the same
+//! rule as a method's, so a block in an accessor parses, and is P4122 with
+//! or without the flag: no dialect accepts it there.
 //!
 //! ## Fails (without the flag)
 //!
@@ -37,6 +43,7 @@ use ironplc_dsl::{
     common::{BlockId, VarDecl},
     core::Located,
     diagnostic::{Diagnostic, Label},
+    oop::PropertyDeclaration,
     visitor::Visitor,
 };
 use ironplc_parser::options::CompilerOptions;
@@ -54,12 +61,10 @@ pub fn apply(
     _context: &SemanticContext,
     options: &CompilerOptions,
 ) -> SemanticResult {
-    if options.allow_in_out_constant {
-        return Ok(());
-    }
-
     run_rule(
         RuleInOutConstant {
+            allowed: options.allow_in_out_constant,
+            in_accessor: false,
             reported: Vec::new(),
             diagnostics: Vec::new(),
         },
@@ -68,8 +73,12 @@ pub fn apply(
 }
 
 struct RuleInOutConstant {
-    /// The blocks already reported, so that a block of several parameters
-    /// is reported once.
+    /// Whether `--allow-in-out-constant` is set.
+    allowed: bool,
+    /// Whether the traversal is inside a property's accessor.
+    in_accessor: bool,
+    /// The blocks already reported, so that a block of several parameters,
+    /// or one a property's accessors share, is reported once.
     reported: Vec<BlockId>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -83,13 +92,32 @@ impl DiagnosticVisitor for RuleInOutConstant {
 impl Visitor<Infallible> for RuleInOutConstant {
     type Value = ();
 
+    fn visit_property_declaration(
+        &mut self,
+        node: &PropertyDeclaration,
+    ) -> Result<Self::Value, Infallible> {
+        self.in_accessor = true;
+        let result = node.recurse_visit(self);
+        self.in_accessor = false;
+        result
+    }
+
     fn visit_var_decl(&mut self, node: &VarDecl) -> Result<Self::Value, Infallible> {
         if node.is_in_out_constant() && !self.reported.contains(&node.block) {
-            self.diagnostics.push(Diagnostic::problem(
-                Problem::InOutConstantNotAllowed,
-                Label::span(node.identifier.span(), "VAR_IN_OUT CONSTANT parameter"),
-            ));
-            self.reported.push(node.block);
+            let problem = if self.in_accessor {
+                Some(Problem::InOutConstantInAccessor)
+            } else if !self.allowed {
+                Some(Problem::InOutConstantNotAllowed)
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                self.diagnostics.push(Diagnostic::problem(
+                    problem,
+                    Label::span(node.identifier.span(), "VAR_IN_OUT CONSTANT parameter"),
+                ));
+                self.reported.push(node.block);
+            }
         }
         node.recurse_visit(self)
     }
@@ -187,6 +215,43 @@ k : INT := 1;
 END_VAR
 F := x + k;
 END_FUNCTION"
+    );
+
+    const ACCESSOR_SOURCE: &str = "
+FUNCTION_BLOCK FB_A
+VAR
+v : INT;
+END_VAR
+PROPERTY P : INT
+GET
+VAR_IN_OUT CONSTANT
+x : INT;
+END_VAR
+P := v + x;
+END_GET
+SET
+VAR_IN_OUT CONSTANT
+y : INT;
+END_VAR
+v := P + y;
+END_SET
+END_PROPERTY
+END_FUNCTION_BLOCK";
+
+    // No dialect accepts the block in an accessor, so the flag does not
+    // change the problem.
+    rule_err!(
+        apply_when_accessors_have_in_out_constant_and_flag_enabled_then_error_each,
+        ACCESSOR_SOURCE,
+        [Problem::InOutConstantInAccessor; 2],
+        opts_flag()
+    );
+
+    rule_err!(
+        apply_when_accessors_have_in_out_constant_and_flag_disabled_then_error_each,
+        ACCESSOR_SOURCE,
+        [Problem::InOutConstantInAccessor; 2],
+        opts_methods_only()
     );
 
     rule_err_at!(
