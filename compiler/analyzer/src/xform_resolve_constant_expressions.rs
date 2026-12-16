@@ -23,6 +23,7 @@ use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Id, Located};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
+use ironplc_dsl::scope::ScopeNode;
 use ironplc_dsl::textual::*;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
@@ -71,6 +72,7 @@ pub fn apply(
         constants,
         in_gvls,
         declared: HashSet::new(),
+        scopes: vec![],
         allow_constant_type_params: options.allow_constant_type_params,
         diagnostics: vec![],
     };
@@ -193,6 +195,9 @@ struct ConstantResolver {
     /// The names of the variables the POU being folded declares. A GVL
     /// whose name is among them is hidden.
     declared: HashSet<String>,
+    /// What each scope the fold is inside restores when the fold leaves
+    /// it, innermost last.
+    scopes: Vec<Scope>,
     /// Whether the `--allow-constant-type-params` extension is enabled.
     /// When false, a constant reference in a type parameter is rejected outright
     /// (P4029) rather than resolved.
@@ -223,9 +228,9 @@ impl ConstantResolver {
             .get(&name.to_string().to_uppercase())
     }
 
-    /// Enters a POU: its own constants become known and its variables'
-    /// names declared. Returns what [`Self::leave_pou`] restores.
-    fn enter_pou(&mut self, variables: &[VarDecl]) -> Scope {
+    /// Enters a scope that declares `variables`: their constants become
+    /// known and their names declared. Returns what [`Self::leave`] restores.
+    fn enter(&mut self, variables: &[VarDecl]) -> Scope {
         let saved = Scope {
             constants: self.constants.clone(),
             declared: self.declared.clone(),
@@ -235,7 +240,7 @@ impl ConstantResolver {
         saved
     }
 
-    fn leave_pou(&mut self, saved: Scope) {
+    fn leave(&mut self, saved: Scope) {
         self.constants = saved.constants;
         self.declared = saved.declared;
     }
@@ -437,34 +442,36 @@ impl<E> Fold<E> for ConstantResolver {
         }
     }
 
-    fn fold_function_block_declaration(
-        &mut self,
-        node: FunctionBlockDeclaration,
-    ) -> Result<FunctionBlockDeclaration, E> {
-        let saved = self.enter_pou(&node.variables);
-        let result = node.recurse_fold(self);
-        self.leave_pou(saved);
-        result
+    /// Opens the scope of a declaration: the constants it declares become
+    /// known, and the names of its variables declared, until the fold
+    /// leaves it.
+    ///
+    /// The match is exhaustive so that a kind of scope that registers no
+    /// variables says so here, rather than being inferred from an absent
+    /// arm.
+    fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), E> {
+        let saved = match node {
+            ScopeNode::Function(node) => self.enter(&node.variables),
+            ScopeNode::FunctionBlock(node) => self.enter(&node.variables),
+            ScopeNode::Program(node) => self.enter(&node.variables),
+            // A method sees the constants of the function block it is
+            // declared in, and none of its own.
+            ScopeNode::Method(_) => self.enter(&[]),
+            ScopeNode::MethodPrototype(_) => self.enter(&[]),
+            // An interface declares no variables of its own.
+            ScopeNode::Interface(_) => self.enter(&[]),
+            // A global variable list's constants are reached through the
+            // list's name (`in_gvls`), not by their bare names.
+            ScopeNode::GlobalVariableList(_) => self.enter(&[]),
+        };
+        self.scopes.push(saved);
+        Ok(())
     }
 
-    fn fold_function_declaration(
-        &mut self,
-        node: FunctionDeclaration,
-    ) -> Result<FunctionDeclaration, E> {
-        let saved = self.enter_pou(&node.variables);
-        let result = node.recurse_fold(self);
-        self.leave_pou(saved);
-        result
-    }
-
-    fn fold_program_declaration(
-        &mut self,
-        node: ProgramDeclaration,
-    ) -> Result<ProgramDeclaration, E> {
-        let saved = self.enter_pou(&node.variables);
-        let result = node.recurse_fold(self);
-        self.leave_pou(saved);
-        result
+    fn exit_scope(&mut self) {
+        if let Some(saved) = self.scopes.pop() {
+            self.leave(saved);
+        }
     }
 }
 
