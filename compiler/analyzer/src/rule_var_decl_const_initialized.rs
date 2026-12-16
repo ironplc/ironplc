@@ -82,7 +82,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
         }
 
         match node.qualifier {
-            DeclarationQualifier::Constant => match &node.initializer {
+            DeclarationQualifier::Constant if node.is_compile_time_constant() => match &node
+                .initializer
+            {
                 // A CONSTANT declaration with no initializer at all is not
                 // handled yet. Record that and move on to the next
                 // declaration, so the rest of the library is still checked.
@@ -205,7 +207,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                     // nothing to diagnose here.
                 }
             },
-            // Do not care about the following qualifiers
+            // Do not care about the following qualifiers, nor about a
+            // CONSTANT whose value each call supplies.
+            DeclarationQualifier::Constant => {}
             DeclarationQualifier::Unspecified => {}
             DeclarationQualifier::Retain => {}
             DeclarationQualifier::NonRetain => {}

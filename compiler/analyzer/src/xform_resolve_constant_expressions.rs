@@ -137,7 +137,7 @@ fn collect_from_var_decls<'a>(
     constants: &mut HashMap<String, ConstantInfo>,
 ) {
     for decl in decls {
-        if decl.qualifier != DeclarationQualifier::Constant {
+        if !decl.is_compile_time_constant() {
             continue;
         }
 

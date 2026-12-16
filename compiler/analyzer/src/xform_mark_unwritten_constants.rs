@@ -145,7 +145,7 @@ impl<'a> Marker<'a> {
     /// `VAR_CONFIG` that sets it gives it another value, and so may a
     /// reference to it. Its initial value is then not the one it holds.
     fn record_value(&mut self, decl: &VarDecl) {
-        if decl.qualifier != DeclarationQualifier::Constant {
+        if !decl.is_compile_time_constant() {
             return;
         }
         let VariableIdentifier::Symbol(name) = &decl.identifier else {
