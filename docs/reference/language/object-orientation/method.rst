@@ -58,6 +58,10 @@ The optional :doc:`member qualifiers <member-qualifiers>` (such as
 ``PRIVATE`` or ``PUBLIC FINAL``) come before the name. The body may be
 empty, and an ``ABSTRACT`` method has none.
 
+The return type may be a ``REFERENCE TO`` or ``POINTER TO`` type spelled in
+place (``METHOD GetResults : REFERENCE TO ST_Results``); see
+:ref:`ref-returning-a-reference`.
+
 Parameters are declared the same way as on a
 :doc:`function </reference/language/pous/function>`, with ``VAR_INPUT``,
 ``VAR_OUTPUT``, and ``VAR_IN_OUT`` blocks; ``VAR`` declares locals of the

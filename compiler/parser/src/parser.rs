@@ -1474,7 +1474,12 @@ parser! {
     // `specs/design/adr-and-pointer-to.md`.
     rule ref_to_keyword() -> RefSyntax =
       tok(TokenType::RefTo) { RefSyntax::RefTo }
-      / tok(TokenType::Reference) _ tok(TokenType::To) { RefSyntax::ReferenceTo }
+      / reference_return_keyword()
+    // The TwinCAT/CODESYS keyword pairs, `REFERENCE TO` and `POINTER TO`:
+    // all of `ref_to_keyword()` but the IEC `REF_TO`, and all that may spell
+    // a reference return type in place.
+    rule reference_return_keyword() -> RefSyntax =
+      tok(TokenType::Reference) _ tok(TokenType::To) { RefSyntax::ReferenceTo }
       / tok(TokenType::Pointer) _ tok(TokenType::To) { RefSyntax::PointerTo }
     // Matches the TwinCAT/CODESYS `REF=` binding operator, returning the `=`
     // token (used for the assignment span). The `=` must immediately follow
@@ -1804,6 +1809,12 @@ parser! {
       // is tried ahead of the elementary type name because an integer type
       // keyword followed by `(` can only start a subrange.
       / start:position!() sr:subrange_specification__with_range() end:position!() { FunctionReturnType::Subrange(SubrangeReturnType::new(sr, span_of_tokens(tokens, start, end))) }
+      // A TwinCAT/CODESYS reference or pointer spelled in place
+      // (`METHOD M : REFERENCE TO ST_R`). The keywords are demoted unless
+      // their flag is on, so the flag gates this as it gates a variable
+      // declared the same way. `REF_TO` is not accepted here: IEC 61131-3
+      // reaches a reference result only through a named type.
+      / start:position!() syntax:reference_return_keyword() _ target:ref_to_target() end:position!() { FunctionReturnType::Reference(ReferenceReturnType::new(ReferenceSpec { syntax, target }, span_of_tokens(tokens, start, end))) }
       / et:elementary_type_name() { FunctionReturnType::Named(et) }
       / dt:derived_type_name() { FunctionReturnType::Named(dt) }
     rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() rt:(_ tok(TokenType::Colon) _ rt:function_return_type() {rt})? _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {

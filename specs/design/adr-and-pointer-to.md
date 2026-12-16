@@ -148,6 +148,15 @@ pub enum RefSyntax {
 - **REQ-PTR-parser-222** `p : POINTER TO INT;` in a `VAR_EXTERNAL` block yields an external variable whose reference initializer is tagged `RefSyntax::PointerTo`.
 - **REQ-PTR-parser-223** With `allow_pointer_to` off, `p : POINTER TO INT;` in a `VAR_GLOBAL` block is a syntax error.
 
+A function, method, interface method or property may also spell its return
+type as `POINTER TO T` in place (`FUNCTION F : POINTER TO INT`). It is the
+same return-type form as `REFERENCE TO T`, described in
+[reference-to-twincat.md](reference-to-twincat.md#reference-to-as-a-return-type):
+the result is the one reference type to `T`, read and written through `^`.
+
+- **REQ-PTR-parser-230** A function whose return type is `POINTER TO T` spelled in place has a `FunctionReturnType::Reference` return type tagged `RefSyntax::PointerTo`.
+- **REQ-PTR-parser-231** With `allow_pointer_to` off, a `POINTER TO T` return type is a syntax error.
+
 ## Analyzer semantics
 
 `POINTER TO T` behaves as `REF_TO T`: explicit `^` dereference, `NULL`
@@ -214,6 +223,8 @@ behavior.
 - **REQ-PTR-codegen-502** An `ADR`-bound pointer compares non-equal to `NULL`, and an unbound pointer defaults to `NULL` (dereferencing it traps).
 - **REQ-PTR-codegen-510** The `twincat` and `codesys` dialect presets compile and run the Goal example with no explicit flags.
 - **REQ-PTR-codegen-520** A global `POINTER TO` variable bound with `ADR` by a program reads and writes the addressed global through `^`.
+- **REQ-PTR-codegen-530** A method returning `POINTER TO INT` that returns `ADR` of its instance's field gives the caller a pointer that reads the field through `^`.
+- **REQ-PTR-codegen-531** A function returning `POINTER TO INT` that returns `ADR` of its `VAR_IN_OUT` gives the caller a pointer that reads and writes the caller's variable through `^`.
 
 ## Rendering (plc2plc)
 

@@ -62,12 +62,23 @@ struct RuleReturnTypeDeclared<'a> {
 
 impl RuleReturnTypeDeclared<'_> {
     /// Reports `return_type` when it names a type the environment does not
-    /// hold. `STRING`/`WSTRING` return types are always declared.
+    /// hold: the type itself, or what a reference spelled in place
+    /// (`REFERENCE TO ST_R`) refers to. `STRING`/`WSTRING` return types are
+    /// always declared.
     fn check(&mut self, return_type: &FunctionReturnType) {
-        let FunctionReturnType::Named(type_name) = return_type else {
-            return;
+        let type_name = match return_type {
+            FunctionReturnType::Named(type_name) => type_name.clone(),
+            FunctionReturnType::Reference(reference) => {
+                let Some(target) = reference.spec.target.innermost_type_name() else {
+                    return;
+                };
+                target
+            }
+            FunctionReturnType::String(_)
+            | FunctionReturnType::WString(_)
+            | FunctionReturnType::Subrange(_) => return,
         };
-        if self.types.get(type_name).is_none() {
+        if self.types.get(&type_name).is_none() {
             self.diagnostics.push(Diagnostic::problem(
                 Problem::ReturnTypeNotDeclared,
                 Label::span(type_name.span(), "Return type"),
@@ -112,12 +123,15 @@ mod tests {
     use crate::test_helpers::parse_and_resolve_types_with_options;
     use ironplc_parser::options::CompilerOptions;
     use ironplc_problems::Problem;
+    use spec_test_macro::spec_test;
 
     /// The codes this rule reports for `program`, checked against the
     /// resolved type environment (a fresh context would hold no types).
     fn codes(program: &str) -> Vec<String> {
         let options = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_reference_to: true,
+            allow_pointer_to: true,
             ..CompilerOptions::default()
         };
         let (library, context) = parse_and_resolve_types_with_options(program, &options);
@@ -149,6 +163,48 @@ END_METHOD
 END_FUNCTION_BLOCK",
         );
         assert_eq!(codes, vec![Problem::ReturnTypeNotDeclared.code()]);
+    }
+
+    /// REQ-RTO-analyzer-310: an undeclared target of a reference return type is P2042.
+    #[spec_test(REQ_RTO_analyzer_310)]
+    fn analyzer_spec_req_rto_310_reference_return_type_target_undeclared_then_p2042() {
+        let codes = codes(
+            "
+FUNCTION_BLOCK FB_A
+METHOD Get : REFERENCE TO ST_Missing
+END_METHOD
+END_FUNCTION_BLOCK",
+        );
+        assert_eq!(codes, vec![Problem::ReturnTypeNotDeclared.code()]);
+    }
+
+    #[test]
+    fn apply_when_pointer_return_type_target_undeclared_then_p2042() {
+        let codes = codes(
+            "
+FUNCTION F : POINTER TO ST_Missing
+F := F;
+END_FUNCTION",
+        );
+        assert_eq!(codes, vec![Problem::ReturnTypeNotDeclared.code()]);
+    }
+
+    #[test]
+    fn apply_when_reference_return_type_target_declared_then_ok() {
+        let codes = codes(
+            "
+TYPE ST_R : STRUCT a : INT; END_STRUCT; END_TYPE
+
+FUNCTION F : POINTER TO INT
+F := F;
+END_FUNCTION
+
+FUNCTION_BLOCK FB_A
+METHOD Get : REFERENCE TO ST_R
+END_METHOD
+END_FUNCTION_BLOCK",
+        );
+        assert!(codes.is_empty(), "{codes:?}");
     }
 
     #[test]

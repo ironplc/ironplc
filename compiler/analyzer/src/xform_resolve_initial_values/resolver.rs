@@ -164,6 +164,7 @@ impl<'a> Resolver<'a> {
         let place = match return_type {
             FunctionReturnType::Named(type_name) => self.place_of(self.types.id_of(type_name)?)?,
             FunctionReturnType::Subrange(subrange) => self.place_of(subrange.type_id?)?,
+            FunctionReturnType::Reference(reference) => self.place_of(reference.type_id?)?,
             FunctionReturnType::String(spec) | FunctionReturnType::WString(spec) => {
                 let char_width = match spec.width {
                     StringType::String => CharWidth::Narrow,

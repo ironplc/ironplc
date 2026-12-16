@@ -246,6 +246,7 @@ pub trait Fold<E> {
 
     dispatch!(FunctionReturnType);
     dispatch!(SubrangeReturnType);
+    dispatch!(ReferenceReturnType);
 
     // 2.5.1
     dispatch!(FunctionDeclaration);

@@ -1683,6 +1683,18 @@ pub enum RefSyntax {
     PointerTo,
 }
 
+impl RefSyntax {
+    /// The keyword as it is written: `REF_TO`, `REFERENCE TO` or
+    /// `POINTER TO`.
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            RefSyntax::RefTo => "REF_TO",
+            RefSyntax::ReferenceTo => "REFERENCE TO",
+            RefSyntax::PointerTo => "POINTER TO",
+        }
+    }
+}
+
 /// Reference type declaration (`REF_TO` or `REFERENCE TO`).
 ///
 /// See IEC 61131-3 Edition 3, section 2.3.3.1, and
@@ -3219,6 +3231,52 @@ pub enum FunctionReturnType {
     /// by `--allow-subrange-return-type`). A named subrange is a `Named`
     /// return type.
     Subrange(SubrangeReturnType),
+    /// A reference or pointer type spelled in place, e.g. the
+    /// `REFERENCE TO ST_R` of `METHOD M : REFERENCE TO ST_R` (extension,
+    /// gated by `--allow-reference-to` or `--allow-pointer-to`). A named
+    /// reference type is a `Named` return type.
+    Reference(ReferenceReturnType),
+}
+
+/// A reference or pointer type spelled in place as the return type of a
+/// function, method or property, e.g. the `REFERENCE TO ST_R` of
+/// `METHOD M : REFERENCE TO ST_R`.
+///
+/// Like a variable declared `r : REFERENCE TO ST_R`, the type is the one
+/// reference type to its target, which the analyzer enters in the type
+/// environment and records here. See `specs/design/reference-to-twincat.md`.
+#[derive(Clone, Debug, Recurse, Located)]
+pub struct ReferenceReturnType {
+    /// The keyword that spelled the type and what it refers to.
+    pub spec: ReferenceSpec,
+    /// The id of the reference type, set by the analyzer. `None` before
+    /// then or when the target could not be resolved. Left out of
+    /// `PartialEq`: it is derived from `spec`, as `VarDecl::type_id` is.
+    #[recurse(ignore)]
+    pub type_id: Option<TypeId>,
+    /// Where the type is written, from its keyword to its target. Left out
+    /// of `PartialEq`, so a test can build the node without knowing where it
+    /// is written.
+    #[located(position)]
+    pub span: SourceSpan,
+}
+
+impl ReferenceReturnType {
+    /// A reference return type, written at `span`, that the analyzer has not
+    /// resolved yet.
+    pub fn new(spec: ReferenceSpec, span: SourceSpan) -> Self {
+        Self {
+            spec,
+            type_id: None,
+            span,
+        }
+    }
+}
+
+impl PartialEq for ReferenceReturnType {
+    fn eq(&self, other: &Self) -> bool {
+        self.spec == other.spec
+    }
 }
 
 /// A subrange spelled in place as the return type of a function, method or
@@ -3267,6 +3325,9 @@ impl FunctionReturnType {
     /// For `String`/`WString`, returns `TypeName::from("STRING")` or `TypeName::from("WSTRING")`.
     /// For an inline `Subrange`, returns the base type it restricts, the
     /// type a subrange value is operated at.
+    /// For an inline `Reference`, returns its spelling (`REFERENCE TO ST_R`),
+    /// which names no type: the reference type is known only by the id the
+    /// analyzer records in it.
     pub fn to_type_name(&self) -> TypeName {
         match self {
             FunctionReturnType::Named(tn) => tn.clone(),
@@ -3276,6 +3337,19 @@ impl FunctionReturnType {
                 SpecificationKind::Named(tn) => tn.clone(),
                 SpecificationKind::Inline(spec) => spec.type_name.clone().into(),
             },
+            FunctionReturnType::Reference(reference) => TypeName::from(
+                format!(
+                    "{} {}",
+                    reference.spec.syntax.keyword(),
+                    reference
+                        .spec
+                        .target
+                        .innermost_type_name()
+                        .map(|name| name.to_string())
+                        .unwrap_or_default()
+                )
+                .trim_end(),
+            ),
         }
     }
 }
