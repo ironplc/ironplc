@@ -110,7 +110,7 @@ than `r`'s is a reference type mismatch (P2032).
 A call's result is not a variable, so member access on it
 (`r REF= f.M().field`) stays a syntax error (ironplc/ironplc#2730), and
 using a returned `REFERENCE TO` as a value without `REF=` (`n := f.M();`) is
-not dereferenced implicitly.
+not dereferenced implicitly (ironplc/ironplc#2888).
 
 ## `REFERENCE TO` as a return type
 
