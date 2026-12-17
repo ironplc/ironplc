@@ -8,8 +8,9 @@
    ``END_STRUCT``. This is an extension, not part of the IEC 61131-3
    standard. It also allows a ``CASE`` branch with no statements at
    all (a label that falls straight through to the next label, ``ELSE``,
-   or ``END_CASE``) -- strict IEC 61131-3 only allows this via an
-   explicit empty statement (``5: ;``); this fills in the dropped ``;``.
+   or ``END_CASE``) and a ``CASE`` whose ``ELSE`` is followed directly by
+   ``END_CASE`` -- strict IEC 61131-3 only allows these via an explicit
+   empty statement (``5: ;``, ``ELSE ;``); this fills in the dropped ``;``.
 
 ``--allow-top-level-var-global``
    Allow :code:`VAR_GLOBAL` declarations at the top level of a file,
