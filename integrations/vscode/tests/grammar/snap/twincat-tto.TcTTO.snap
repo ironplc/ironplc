@@ -1,0 +1,91 @@
+><?xml version="1.0" encoding="utf-8"?>
+#^^ source.plcopen-xml meta.tag.preprocessor.xml punctuation.definition.tag.begin.xml
+#  ^^^ source.plcopen-xml meta.tag.preprocessor.xml keyword.other.xml-declaration.xml
+#     ^ source.plcopen-xml meta.tag.preprocessor.xml
+#      ^^^^^^^ source.plcopen-xml meta.tag.preprocessor.xml entity.other.attribute-name.xml
+#             ^ source.plcopen-xml meta.tag.preprocessor.xml punctuation.separator.key-value.xml
+#              ^^^^^ source.plcopen-xml meta.tag.preprocessor.xml string.quoted.double.xml
+#                   ^ source.plcopen-xml meta.tag.preprocessor.xml
+#                    ^^^^^^^^ source.plcopen-xml meta.tag.preprocessor.xml entity.other.attribute-name.xml
+#                            ^ source.plcopen-xml meta.tag.preprocessor.xml punctuation.separator.key-value.xml
+#                             ^^^^^^^ source.plcopen-xml meta.tag.preprocessor.xml string.quoted.double.xml
+#                                    ^^ source.plcopen-xml meta.tag.preprocessor.xml punctuation.definition.tag.end.xml
+><TcPlcObject Version="1.1.0.1">
+#^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.begin.xml
+# ^^^^^^^^^^^ source.plcopen-xml meta.tag.xml entity.name.tag.xml
+#            ^ source.plcopen-xml meta.tag.xml
+#             ^^^^^^^ source.plcopen-xml meta.tag.xml entity.other.attribute-name.xml
+#                    ^ source.plcopen-xml meta.tag.xml punctuation.separator.key-value.xml
+#                     ^^^^^^^^^ source.plcopen-xml meta.tag.xml string.quoted.double.xml
+#                              ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.end.xml
+>  <Task Name="PlcTask" Id="{00000000-0000-0000-0000-000000000001}">
+#^^ source.plcopen-xml
+#  ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.begin.xml
+#   ^^^^ source.plcopen-xml meta.tag.xml entity.name.tag.xml
+#       ^ source.plcopen-xml meta.tag.xml
+#        ^^^^ source.plcopen-xml meta.tag.xml entity.other.attribute-name.xml
+#            ^ source.plcopen-xml meta.tag.xml punctuation.separator.key-value.xml
+#             ^^^^^^^^^ source.plcopen-xml meta.tag.xml string.quoted.double.xml
+#                      ^ source.plcopen-xml meta.tag.xml
+#                       ^^ source.plcopen-xml meta.tag.xml entity.other.attribute-name.xml
+#                         ^ source.plcopen-xml meta.tag.xml punctuation.separator.key-value.xml
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ source.plcopen-xml meta.tag.xml string.quoted.double.xml
+#                                                                  ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.end.xml
+>    <!--CycleTime in micro seconds.-->
+#^^^^ source.plcopen-xml
+#    ^^^^ source.plcopen-xml comment.block.xml punctuation.definition.comment.begin.xml
+#        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ source.plcopen-xml comment.block.xml
+#                                   ^^^ source.plcopen-xml comment.block.xml punctuation.definition.comment.end.xml
+>    <CycleTime>10000</CycleTime>
+#^^^^ source.plcopen-xml
+#    ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.begin.xml
+#     ^^^^^^^^^ source.plcopen-xml meta.tag.xml entity.name.tag.xml
+#              ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.end.xml
+#               ^^^^^ source.plcopen-xml
+#                    ^^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.begin.xml
+#                      ^^^^^^^^^ source.plcopen-xml meta.tag.close.xml entity.name.tag.xml
+#                               ^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.end.xml
+>    <Priority>20</Priority>
+#^^^^ source.plcopen-xml
+#    ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.begin.xml
+#     ^^^^^^^^ source.plcopen-xml meta.tag.xml entity.name.tag.xml
+#             ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.end.xml
+#              ^^ source.plcopen-xml
+#                ^^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.begin.xml
+#                  ^^^^^^^^ source.plcopen-xml meta.tag.close.xml entity.name.tag.xml
+#                          ^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.end.xml
+>    <PouCall>
+#^^^^ source.plcopen-xml
+#    ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.begin.xml
+#     ^^^^^^^ source.plcopen-xml meta.tag.xml entity.name.tag.xml
+#            ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.end.xml
+>      <Name>MAIN</Name>
+#^^^^^^ source.plcopen-xml
+#      ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.begin.xml
+#       ^^^^ source.plcopen-xml meta.tag.xml entity.name.tag.xml
+#           ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.end.xml
+#            ^^^^ source.plcopen-xml
+#                ^^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.begin.xml
+#                  ^^^^ source.plcopen-xml meta.tag.close.xml entity.name.tag.xml
+#                      ^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.end.xml
+>    </PouCall>
+#^^^^ source.plcopen-xml
+#    ^^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.begin.xml
+#      ^^^^^^^ source.plcopen-xml meta.tag.close.xml entity.name.tag.xml
+#             ^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.end.xml
+>    <ObjectProperties />
+#^^^^ source.plcopen-xml
+#    ^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.begin.xml
+#     ^^^^^^^^^^^^^^^^ source.plcopen-xml meta.tag.xml entity.name.tag.xml
+#                     ^ source.plcopen-xml meta.tag.xml
+#                      ^^ source.plcopen-xml meta.tag.xml punctuation.definition.tag.end.xml
+>  </Task>
+#^^ source.plcopen-xml
+#  ^^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.begin.xml
+#    ^^^^ source.plcopen-xml meta.tag.close.xml entity.name.tag.xml
+#        ^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.end.xml
+></TcPlcObject>
+#^^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.begin.xml
+#  ^^^^^^^^^^^ source.plcopen-xml meta.tag.close.xml entity.name.tag.xml
+#             ^ source.plcopen-xml meta.tag.close.xml punctuation.definition.tag.end.xml
+>

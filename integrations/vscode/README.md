@@ -36,7 +36,8 @@ to write your first PLC program.
 * [**Bytecode viewer**](https://www.ironplc.com/reference/editor/bytecode-viewer.html) — inspect compiled programs
 
 Works with Structured Text (`.st`, `.iec`) and PLCopen XML files,
-including the PLCopen XML-based `.TcPOU`, `.TcGVL`, and `.TcDUT` formats.
+including the PLCopen XML-based `.TcPOU`, `.TcGVL`, and `.TcDUT` formats
+and TwinCAT task files (`.TcTTO`).
 
 ## Learn More
 
