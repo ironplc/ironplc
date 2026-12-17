@@ -434,7 +434,7 @@ The container counts the interval in whole microseconds, so a cyclic interval
 shorter than one microsecond is 0 there, and the entry is freewheeling rather
 than cyclic with a period of 0, as before the model.
 
-**REQ-EM-codegen-002** A model with more than one program instance, or a library with more than one `PROGRAM` declaration, is P9999 with the help naming #1613. The VM runs one program instance; lifting that limit removes this check.
+**REQ-EM-codegen-002** A model with more than one program instance, or a library with more than one `PROGRAM` declaration, is P9999 with the help naming #1613. So is a configuration that runs no program instance, such as one whose tasks call no program (REQ-EM-lowering-013), labelled at the configuration's name with a secondary label at each task. The VM runs exactly one program instance; lifting that limit removes this check.
 
 **REQ-EM-codegen-003** An event task is P4047: the VM does not schedule event tasks.
 
