@@ -2,8 +2,8 @@
 //! variable list.
 
 use super::*;
-use ironplc_dsl::common::{DeclarationQualifier, LibraryElementKind};
-use ironplc_dsl::core::Located;
+use ironplc_dsl::common::{DeclarationQualifier, GlobalVariableList, LibraryElementKind};
+use ironplc_dsl::core::{Id, Located};
 use ironplc_parser::options::Dialect;
 
 fn file_id() -> FileId {
