@@ -391,7 +391,8 @@ impl Layout {
                 layout.insert_reference(&mut storage, scope, name.stored, ty, next)?;
                 layout.insert(scope, name.stored, next, slot_type(types, ty));
                 // A field that holds an instance is reached through its copy
-                // slot; an instance in `VAR_TEMP` has no storage yet.
+                // slot; an instance in `VAR_TEMP` has a run of its own
+                // instead (`insert_frame_storage`).
                 if section != Some(Section::Temporary) {
                     if let Some(held) = storage.blocks.held_slot(ty, next)? {
                         layout.held_slots.insert(scope, name.stored, held);
@@ -675,13 +676,15 @@ impl Layout {
         self.insert_storage(storage, scope, name.stored, ty, placed)
     }
 
-    /// Gives each of `aggregates`, a structure or an array of the frame of
-    /// `scope` with its type and slot, a run of the data region of its own,
-    /// its array descriptors and, when it takes one, a scratch slot, from
-    /// `next` on, after the frame's other slots so that a function's
-    /// parameters stay first; and returns the slot after the last scratch
-    /// slot. The run is static: IEC 61131-3 forbids recursion, so a frame
-    /// is never live twice (ADR-0046, ADR-0068).
+    /// Gives each of `aggregates`, a structure, an array or a function block
+    /// instance of the frame of `scope` with its type and slot, a run of the
+    /// data region of its own, its array descriptors and, when it takes one,
+    /// a scratch slot, from `next` on, after the frame's other slots so that
+    /// a function's parameters stay first; and returns the slot after the
+    /// last scratch slot. An instance's run holds its fields and those of
+    /// what they hold, as a program's instance's does. The run is static:
+    /// IEC 61131-3 forbids recursion, so a frame is never live twice
+    /// (ADR-0046, ADR-0068).
     fn insert_frame_storage(
         &mut self,
         storage: &mut Storage,
@@ -692,6 +695,12 @@ impl Layout {
         let types = storage.region.lowering().types();
         for (stored, ty, index) in aggregates {
             let run = storage.region.variable(ty)??;
+            let start = run.start;
+            if let Some(TypeKind::FunctionBlock { .. }) = types.kind(ty) {
+                if let Some(instance) = storage.blocks.instance(ty, index, run)? {
+                    self.fb_instances.insert(scope, stored, instance);
+                }
+            }
             let scratch = if needs_scratch(types, ty) {
                 let scratch = self.counter.slot(usize::from(next.raw()));
                 next = self.counter.after(next);
@@ -701,7 +710,7 @@ impl Layout {
             };
             let placed = Placed {
                 index,
-                start: Some(run.start),
+                start: Some(start),
                 scratch,
             };
             self.insert_storage(storage, scope, stored, ty, placed)?;
@@ -864,10 +873,16 @@ pub(super) fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
 /// Whether a variable of a function's, method's or function block's frame,
 /// of the section `section` and the type `ty`, has storage of its own in
 /// the data region: a structure or an array, but one of instances, that is
-/// a `VAR_INPUT`, `VAR` or `VAR_TEMP`. A `VAR_IN_OUT` refers to its caller's
-/// variable, and lowering does not lower an aggregate `VAR_OUTPUT` of a
-/// function or method yet.
+/// a `VAR_INPUT`, `VAR` or `VAR_TEMP`, and a function block instance that
+/// is a `VAR` or `VAR_TEMP`, which starts again on every call
+/// (REQ-LOW-codegen-202). A `VAR_IN_OUT` refers to its caller's variable,
+/// lowering does not lower an aggregate `VAR_OUTPUT` of a function or method
+/// yet, and an instance `VAR_INPUT` would be copied in from its argument,
+/// which this backend does not do yet.
 fn keeps_own(types: &TypeTable, section: Section, ty: TypeId) -> bool {
+    if let Some(TypeKind::FunctionBlock { .. }) = types.kind(ty) {
+        return matches!(section, Section::Local | Section::Temporary);
+    }
     let aggregate = match types.kind(ty) {
         Some(TypeKind::Structure { .. }) => true,
         Some(TypeKind::Array { .. }) => !ArrayShape::of(types, ty).is_some_and(|shape| {

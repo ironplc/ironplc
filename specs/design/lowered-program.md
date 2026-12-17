@@ -785,20 +785,29 @@ passes (REQ-LOW-codegen-206). It leaves out an empty string stored into a whole 
 variable, which its header has just emptied. A structure, an array or an
 instance of the body's own that its layout keeps no storage for there
 (REQ-LOW-codegen-165) has its slot cleared in place of the stores into its
-fields or elements. A program's function block instance declared in
-`VAR_TEMP` starts again as it starts when the program is loaded: the prologue
-zeroes its fields and those of the instances they hold, the block's hidden
-state with them, stores the offsets of the instances its fields hold again,
-then stores its starting values. One a function block or a method declares is
-not supported yet (P9999): its layout keeps no storage for it, and clearing
-its slot would leave its fields as the last call left them. A starting
-value lowering does not express yet, or a store the backend does not emit
-yet, is not supported yet (P9999).
+fields or elements. A function block instance that starts again on every
+call, one a function or method declares in `VAR` or `VAR_TEMP` or a function
+block or program declares in `VAR_TEMP`, starts each call in its initial
+state, as an instance starts when the program is loaded: the prologue zeroes
+its fields and those of the instances they hold, which clears a standard
+block's hidden state with them, stores the offsets of the instances, strings,
+structures and arrays its fields hold again, then stores each starting value
+but one that leaves storage cleared. It stores each at the data offset the
+instance's static run gives the place: a field of the instance or of an
+instance it holds, to any depth, and a field or an element, at constant
+subscripts, of a structure or array field of one. One whose layout keeps no
+storage for it is not supported yet (P9999), since clearing its slot would
+leave its fields as the last call left them. A starting value lowering does
+not express yet, or a store the backend does not emit yet, is not supported
+yet (P9999).
 
 **REQ-LOW-codegen-206** The bytecode backend gives each structure or array
 `VAR_INPUT`, `VAR` and `VAR_TEMP` of a function or method, and each
 structure or array `VAR_TEMP` of a function block, a run of the data region
-of its own, which is static as the slots of the body's frame are
+of its own. It gives each function block instance `VAR` and `VAR_TEMP` of a
+function or method, and each function block instance `VAR_TEMP` of a function
+block, a run of its own too, which holds the instance's fields and the runs of
+what they hold. Each run is static as the slots of the body's frame are
 ([ADR-0046](../adrs/0046-flat-variable-table-for-function-calls.md),
 [ADR-0068](../adrs/0068-a-bodys-structures-and-arrays-have-static-storage.md)).
 Its fields and elements are read and written there. A call passes the data

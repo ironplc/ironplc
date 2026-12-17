@@ -316,7 +316,7 @@ fn kept(lowering: &Program, declared: TypeId, stmt: &Stmt) -> bool {
 }
 
 /// Whether `value` is the constant that leaves storage cleared.
-fn is_cleared(value: &Expr) -> bool {
+pub(super) fn is_cleared(value: &Expr) -> bool {
     let ExprKind::Const(constant) = value.kind() else {
         return false;
     };

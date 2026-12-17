@@ -2,9 +2,7 @@
 
 use rstest::rstest;
 
-use crate::common::{compile_analyzed, parse};
-
-use crate::compile_body::{assert_compiles, compile_and_run, compile_and_run_agreeing, options};
+use crate::compile_body::{assert_compiles, compile_and_run, compile_and_run_agreeing};
 
 /// The declarations the tests copy between.
 const TYPES: &str = "
@@ -111,29 +109,6 @@ fn compile_when_copy_of_external_lowered_then_compiles(#[case] statement: &str) 
            {statement}
          END_PROGRAM"
     ));
-}
-
-/// A copy that is not a region copy is not emitted from the lowered program,
-/// so it is not supported yet (P9999): a method's own instance into a field
-/// of the block that holds one, which has storage of its own
-/// (REQ-LOW-codegen-196).
-#[rstest]
-#[case::method_instance_into_held_field(
-    "FUNCTION_BLOCK INNER VAR_INPUT v : DINT; END_VAR END_FUNCTION_BLOCK
-     FUNCTION_BLOCK B VAR_OUTPUT ob : INNER; END_VAR
-       METHOD M : DINT VAR loc : INNER; END_VAR ob := loc; M := 1; END_METHOD
-     END_FUNCTION_BLOCK
-     PROGRAM main VAR f : B; k : DINT; END_VAR k := f.M(); END_PROGRAM"
-)]
-fn compile_when_copy_not_emitted_then_not_implemented(#[case] pous: &str) {
-    let options = options();
-    let (library, context) = parse(&format!("{TYPES}\n{pous}"), &options);
-    let error = compile_analyzed(&library, &context, &options).unwrap_err();
-    assert_eq!(error.code, "P9999");
-    assert_eq!(
-        error.primary.message,
-        "Statement code generation does not support yet"
-    );
 }
 
 /// A block whose instances the body copies hold.
