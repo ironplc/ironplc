@@ -23,9 +23,9 @@ IronPLC follows the solution layout the same way TwinCAT XAE does. It
 reads the :file:`.sln` to find the :file:`.tsproj` files, each
 :file:`.tsproj` to find the :file:`.plcproj` PLC projects, and each
 :file:`.plcproj` to find the :file:`.TcPOU`, :file:`.TcGVL`,
-:file:`.TcDUT`, and :file:`.TcIO` files to analyze. A solution that
-contains more than one PLC project is checked as a whole, so code in one
-project can use types and functions declared in another.
+:file:`.TcDUT`, :file:`.TcIO`, and :file:`.TcTTO` files to analyze. A
+solution that contains more than one PLC project is checked as a whole, so
+code in one project can use types and functions declared in another.
 
 Name the directory that holds the :file:`.sln`, not a directory above it.
 IronPLC does not search subdirectories for a project file, and it reads a

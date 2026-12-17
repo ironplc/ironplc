@@ -17,5 +17,8 @@ fn main() {
         "expression-type-resolution.md",
         // UNION (`REQ-UN-plc2plc-*`): round-trip rendering.
         "union-types.md",
+        // TwinCAT task files (`REQ-TTF-plc2plc-*`): exact rendering of a
+        // duration, such as a task's cycle time.
+        "twincat-task-files.md",
     ]);
 }

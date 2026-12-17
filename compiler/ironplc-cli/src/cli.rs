@@ -318,6 +318,7 @@ fn create_project(
         for file_path in &named.files {
             project.set_file_project(FileId::from_path(file_path), &named.name);
         }
+        project.set_project_manifest(&named.name, FileId::from_path(&named.manifest));
     }
 
     (project, diagnostics)

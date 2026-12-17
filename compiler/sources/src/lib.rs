@@ -54,13 +54,14 @@ pub mod libraries;
 pub mod parsers;
 pub mod project;
 pub mod source;
+mod task_configuration;
 pub mod xml;
 
 // Re-export main types for convenience
 pub use file_type::{FileType, Support};
 pub use libraries::LibraryName;
 pub use parsers::parse_source;
-pub use project::SourceProject;
+pub use project::{SourceLibraries, SourceProject};
 pub use source::Source;
 
 // Spec conformance testing infrastructure (test-only).

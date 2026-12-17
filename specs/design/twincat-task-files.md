@@ -1,7 +1,7 @@
 # Design: TwinCAT Task Files
 
-status: approved
-date: 2026-12-16
+status: partially implemented
+date: 2026-12-17
 
 ## Overview
 
@@ -141,9 +141,11 @@ read task file text as they read other TwinCAT text.
   reading the task without it would run it on a schedule TwinCAT does not.
 - **REQ-TTF-sources-007** What is read from a task file is labelled in the task
   file: the task's name at the `Name` attribute's value, its interval at the
-  `<CycleTime>` text, its priority at the `<Priority>` text, and a program
-  instance at its `<PouCall>`'s `<Name>` text. A P0009 is labelled at the
-  element or attribute it concerns, or at the file when there is none.
+  `<CycleTime>` text, and a program instance at its `<PouCall>`'s `<Name>`
+  text. A priority has no position of its own in the configuration, so a
+  problem with it is labelled at the task's name, as for a `PRIORITY` in
+  source. A P0009 is labelled at the element or attribute it concerns, or at
+  the file when there is none.
 
 No new problem code is needed. P0006 and P0009 already cover a TwinCAT file
 that is not well formed and one whose structure IronPLC does not accept.
@@ -177,14 +179,9 @@ configurations written in source.
 
 REQ-EM-lowering-013 gives a configuration none of whose resources has a program
 instance an implicit resource that runs every `PROGRAM`. Applied to a project
-whose tasks call nothing, it would run programs TwinCAT does not run. The change
-that reads task files amends it to:
-
-> **REQ-EM-lowering-013** A configuration that declares no `TASK`, and none of
-> whose resources has a program instance, gets an implicit resource, after its
-> declared ones, which runs an implicit instance of every `PROGRAM` as
-> REQ-EM-lowering-012 describes. A configuration that declares a `TASK` gets no
-> implicit resource.
+whose tasks call nothing, it would run programs TwinCAT does not run. So a
+configuration that declares a `TASK` gets no implicit resource (see
+REQ-EM-lowering-013 in [The Resolved Execution Model](execution-model.md)).
 
 Only the PLCopen XML front end produces a resource with no program instance
 today: the Structured Text grammar requires one. The amendment changes what
@@ -200,6 +197,8 @@ task file the project lists is read with it.
   its project lists at the task file, as the CLI does.
 
 ## Displaying a Cycle Time
+
+*Not yet implemented.*
 
 A `DurationLiteral` keeps its full value (REQ-TL-030), but displays it in whole
 milliseconds. A 500 µs task therefore shows as `TIME#0ms` in `plc2plc` output,

@@ -94,6 +94,7 @@ pub(super) fn merge_plcproj_projects(
         for named in project.projects {
             merged_projects.push(NamedProject {
                 name: named.name,
+                manifest: named.manifest,
                 files: contributed.clone(),
             });
         }
@@ -229,6 +230,7 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
         root_dir: root_dir.to_path_buf(),
         projects: vec![NamedProject {
             name: project_name(&doc, plcproj_path),
+            manifest: plcproj_path.to_path_buf(),
             files: files.clone(),
         }],
         files,

@@ -92,7 +92,7 @@ in real projects so far is ASCII.
 ## Reading TwinCAT Files Only Through a Project
 
 TwinCAT builds a file only because a `.plcproj` names it, so IronPLC reads a
-TwinCAT file (`.TcPOU`, `.TcGVL`, `.TcDUT` or `.TcIO`) only that way
+TwinCAT file (`.TcPOU`, `.TcGVL`, `.TcDUT`, `.TcIO` or `.TcTTO`) only that way
 ([ADR-0071](../adrs/0071-twincat-files-are-read-through-their-project.md)).
 The project files themselves (`.sln`, `.tsproj`, `.plcproj`) are manifests, not
 TwinCAT files in this sense.
@@ -109,8 +109,8 @@ TwinCAT files in this sense.
 The playground and the MCP server take source text with no project, so they
 read TwinCAT text as before.
 
-[TwinCAT Task Files](twincat-task-files.md) adds task files (`.TcTTO`) to
-these.
+[TwinCAT Task Files](twincat-task-files.md) covers what IronPLC reads from a
+task file (`.TcTTO`).
 
 ## Alternatives Considered
 

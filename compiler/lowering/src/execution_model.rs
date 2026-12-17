@@ -182,14 +182,19 @@ impl<'a> Walk<'a> {
     }
 
     /// Gives `configuration` an implicit resource that runs an implicit
-    /// instance of every `PROGRAM`, when none of its resources runs one.
+    /// instance of every `PROGRAM`, when it declares no task and none of its
+    /// resources runs one (REQ-EM-lowering-013).
+    ///
+    /// A configuration that declares a task says what runs, even when that
+    /// is nothing: a TwinCAT task that calls no program runs nothing.
     fn bind_programs_implicitly(&self, configuration: &mut Configuration) {
-        let has_instance = configuration
+        let mut tasks = configuration
             .resources
             .iter()
-            .flat_map(|resource| &resource.tasks)
-            .any(|task| !task.instances.is_empty());
-        if has_instance || self.programs.is_empty() {
+            .flat_map(|resource| &resource.tasks);
+        let declares_task_or_instance =
+            tasks.any(|task| task.name.is_some() || !task.instances.is_empty());
+        if declares_task_or_instance || self.programs.is_empty() {
             return;
         }
         let instances = self

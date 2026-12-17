@@ -109,6 +109,8 @@ pub struct DiscoveredProject {
 pub struct NamedProject {
     /// The `.plcproj`'s `<Name>`, else its file stem.
     pub name: String,
+    /// The `.plcproj` that names the project.
+    pub manifest: PathBuf,
     /// The files of [`DiscoveredProject::files`] the project brought, in the
     /// same order. A file two projects list is the first one's.
     pub files: Vec<PathBuf>,
