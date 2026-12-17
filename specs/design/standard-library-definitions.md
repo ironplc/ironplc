@@ -381,6 +381,44 @@ bundled names.
 - The compatibility-libraries reference page, which says that a library may be
   a definition, and that `Tc2_Standard` is one.
 
+### Keeping the pages in step with the definitions
+
+The pages are written by hand, so the docs build checks them against the
+bundled definition files, as `docs/extensions/ironplc_flags.py` checks the
+flag and dialect pages against `options.rs`. `sphinx-build -W` turns a failed
+check into a failed build, so `cd docs && just` and the docs CI catch a page
+that has drifted before it merges.
+
+Each declaration a page shows is marked with the definition and the entries
+it shows. The marker wraps the hand-written signature and inputs table and
+does not change how they render. The change that builds the check fixes the
+marker's name and syntax.
+
+The check fails the build when:
+
+- **A declaration differs from its entry.** Its inputs' names, order or types,
+  its outputs (for a function block) or its return type are not what the named
+  definition's entry declares.
+- **A declaration names something that does not exist**: an unknown
+  definition, or an entry the definition does not have.
+- **An entry has no page.** Every entry of every bundled definition, including
+  one IronPLC cannot run yet, is shown by a marked declaration. A page that
+  documents a family, such as the type conversions, may name its entries by a
+  pattern such as `*_TO_*`.
+- **A page leaves out a definition.** A page that shows a name for one
+  definition shows it for every definition that declares that name, so the
+  `LEN` page cannot show IEC 61131-3's declaration and omit `Tc2_Standard`'s.
+
+The check reads only the marked declarations. The prose around them, where a
+special case is explained, is the author's. A page that shows a declaration
+differently from its entry on purpose is listed in an allowlist beside the
+extension, one line per page, definition and entry, with the reason. The check
+skips a listed difference, and fails on a line that no longer matches one, so
+a stale exemption is removed rather than kept.
+
+The docs build enforces these checks itself, as it does `ironplc_flags.py`'s,
+so they carry no requirement markers.
+
 ## Worked examples
 
 ### TcUnit

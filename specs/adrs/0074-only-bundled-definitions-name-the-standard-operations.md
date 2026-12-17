@@ -234,7 +234,9 @@ code.
   reader also has to learn profiles, standard libraries and two kinds of
   library before they can tell why `LEN` is undeclared. The pages are written
   by hand rather than generated from the definitions, so that a page can show
-  a special case, and a page can then fall out of step with its definition.
+  a special case. The docs build checks each page's declarations against the
+  definitions, so a page that falls out of step fails the build rather than
+  misleading a reader.
 
 ### Confirmation
 
