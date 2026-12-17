@@ -160,3 +160,24 @@ END_PROGRAM";
         "the library declaration must render when it is the input:\n{rendered_library}"
     );
 }
+
+/// REQ-TTF-plc2plc-001: A duration renders exactly, as whole milliseconds and
+/// the remaining fraction of a millisecond, and parses back to the same
+/// duration. See `specs/design/twincat-task-files.md`.
+#[spec_test(REQ_TTF_plc2plc_001)]
+#[ignore] // Lands with exact duration rendering; today the fraction is dropped.
+fn plc2plc_spec_req_ttf_001_duration_renders_exactly() {
+    let source = "PROGRAM main
+VAR
+  whole : TIME := T#10ms;
+  fraction : TIME := T#1.5ms;
+  below : TIME := T#0.5ms;
+END_VAR
+END_PROGRAM";
+
+    let rendered = render(source, &CompilerOptions::default());
+
+    assert!(rendered.contains("TIME#10ms"), "{rendered}");
+    assert!(rendered.contains("TIME#1.5ms"), "{rendered}");
+    assert!(rendered.contains("TIME#0.5ms"), "{rendered}");
+}

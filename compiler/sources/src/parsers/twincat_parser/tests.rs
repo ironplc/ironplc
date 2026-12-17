@@ -204,7 +204,10 @@ fn parse_when_missing_object_element_then_returns_p0009() {
 
     let diagnostic = result.unwrap_err();
     assert_eq!(diagnostic.code, "P0009");
-    assert!(diagnostic.primary.message.contains("POU, GVL, DUT, or Itf"));
+    assert!(diagnostic
+        .primary
+        .message
+        .contains("POU, GVL, DUT, Itf, or Task"));
 }
 
 #[test]

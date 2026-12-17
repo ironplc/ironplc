@@ -1589,4 +1589,6 @@ INVALID_SYNTAX"
         let back = key.to_uri();
         assert_eq!(back.as_str(), original.as_str());
     }
+
+    mod task_file_tests;
 }

@@ -2,7 +2,7 @@
 
 use ::time::Duration;
 use ironplc_dsl::common::{Library, LibraryElementKind};
-use ironplc_dsl::configuration::ConfigurationDeclaration;
+use ironplc_dsl::configuration::{ConfigurationDeclaration, ResourceDeclaration};
 use ironplc_dsl::core::FileId;
 use ironplc_ir::execution::ExecutionModel;
 use ironplc_parser::options::CompilerOptions;
@@ -176,8 +176,14 @@ fn resolve_when_no_configuration_then_implicit_instance_under_implicit_freewheel
     );
 }
 
-#[spec_test(REQ_EM_lowering_013)]
-fn resolve_when_configuration_instantiates_nothing_then_programs_bound_implicitly() {
+/// The model of `MAIN` and a configuration whose one resource declares the
+/// task `task1` and runs `instance1` under it, after `edit` changes the
+/// parsed resource.
+///
+/// The structured text grammar needs a program instance in a resource; a
+/// task file and the PLCopen XML front end do not. So the resource is
+/// changed after parsing.
+fn resolve_edited_resource(edit: impl FnOnce(&mut ResourceDeclaration)) -> ExecutionModel {
     let source = format!(
         "{MAIN}
 CONFIGURATION config
@@ -188,29 +194,42 @@ CONFIGURATION config
 END_CONFIGURATION
 "
     );
-    // The structured text grammar needs a program instance in a resource;
-    // the PLCopen XML front end does not. So the instance is removed after
-    // parsing.
     let options = CompilerOptions::default();
     let mut library = parse_program(&source, &FileId::default(), &options).unwrap();
-    configuration_mut(&mut library).resource_decl[0]
-        .programs
-        .clear();
+    edit(&mut configuration_mut(&mut library).resource_decl[0]);
     let (library, _) = analyze_clean(&library, &options);
+    resolve(&library, &options)
+}
 
-    let model = resolve(&library, &options);
-
-    assert_eq!(name(&only_configuration(&model).name), "config");
-    let resources: Vec<String> = only_configuration(&model)
+fn resource_names(model: &ExecutionModel) -> Vec<String> {
+    only_configuration(model)
         .resources
         .iter()
         .map(|resource| name(&resource.name))
-        .collect();
-    assert_eq!(resources, ["resource1", "<implicit>"]);
+        .collect()
+}
+
+#[spec_test(REQ_EM_lowering_013)]
+fn resolve_when_configuration_declares_no_task_or_instance_then_programs_bound_implicitly() {
+    let model = resolve_edited_resource(|resource| {
+        resource.programs.clear();
+        resource.tasks.clear();
+    });
+
+    assert_eq!(name(&only_configuration(&model).name), "config");
+    assert_eq!(resource_names(&model), ["resource1", "<implicit>"]);
     assert_eq!(
         instances(&model),
         ["<implicit>/<implicit>(freewheeling, 0): <implicit>=main"]
     );
+}
+
+#[spec_test(REQ_EM_lowering_013)]
+fn resolve_when_configuration_declares_task_without_instance_then_nothing_runs() {
+    let model = resolve_edited_resource(|resource| resource.programs.clear());
+
+    assert_eq!(resource_names(&model), ["resource1"]);
+    assert!(instances(&model).is_empty());
 }
 
 #[spec_test(REQ_EM_lowering_011)]

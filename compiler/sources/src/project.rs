@@ -2,13 +2,14 @@
 
 use std::{collections::HashMap, path::Path};
 
-use ironplc_dsl::{core::FileId, diagnostic::Diagnostic};
+use ironplc_dsl::{common::Library, core::FileId, diagnostic::Diagnostic};
 use ironplc_parser::options::CompilerOptions;
 use log::{debug, info, trace};
 
 use crate::file_type::FileType;
 use crate::libraries::{CompatLibrary, LibraryName, LibraryRegistry};
 use crate::source::Source;
+use crate::task_configuration::ProjectTaskFiles;
 
 /// A project consisting of one or more source files
 pub struct SourceProject {
@@ -29,6 +30,36 @@ pub struct SourceProject {
     /// by (see [`crate::discovery::NamedProject`]). A file that came from no
     /// project is not recorded.
     file_projects: HashMap<FileId, String>,
+    /// The files of [`Self::file_projects`], in the order they were first
+    /// recorded: for a discovered project, the order its `.plcproj` lists
+    /// them.
+    file_order: Vec<FileId>,
+    /// The manifest each project came from, by the name the project goes by.
+    project_manifests: HashMap<String, FileId>,
+}
+
+/// The libraries of a project's sources, ready to analyze together.
+pub struct SourceLibraries<'a> {
+    /// The library of each source that parsed, ordered by file, except the
+    /// task files of a project, which are in [`Self::configurations`].
+    pub libraries: Vec<&'a Library>,
+    /// One configuration for each project with a task file, gathering its
+    /// task files (REQ-TTF-sources-008).
+    pub configurations: Vec<Library>,
+    /// What parsing the sources reported.
+    pub diagnostics: Vec<Diagnostic>,
+    /// Whether any source failed to parse.
+    pub any_failed: bool,
+}
+
+impl SourceLibraries<'_> {
+    /// Every library, the sources' first and then the configurations.
+    pub fn all(&self) -> impl Iterator<Item = &Library> {
+        self.libraries
+            .iter()
+            .copied()
+            .chain(self.configurations.iter())
+    }
 }
 
 impl Default for SourceProject {
@@ -46,6 +77,8 @@ impl SourceProject {
             activated_libraries: Vec::new(),
             ignored_libraries: Vec::new(),
             file_projects: HashMap::new(),
+            file_order: Vec::new(),
+            project_manifests: HashMap::new(),
         }
     }
 
@@ -57,6 +90,8 @@ impl SourceProject {
             activated_libraries: Vec::new(),
             ignored_libraries: Vec::new(),
             file_projects: HashMap::new(),
+            file_order: Vec::new(),
+            project_manifests: HashMap::new(),
         }
     }
 
@@ -85,9 +120,22 @@ impl SourceProject {
     /// `project`. A file recorded again keeps the project it was recorded
     /// with first.
     pub fn set_file_project(&mut self, file: FileId, project: &str) {
-        self.file_projects
-            .entry(file)
-            .or_insert_with(|| project.to_string());
+        if let std::collections::hash_map::Entry::Vacant(entry) =
+            self.file_projects.entry(file.clone())
+        {
+            entry.insert(project.to_string());
+            self.file_order.push(file);
+        }
+    }
+
+    /// Records that the project named `project` came from the manifest
+    /// `manifest`, such as its `.plcproj`. What IronPLC builds for the
+    /// project with no text of its own, such as the configuration of its
+    /// task files, is labelled there.
+    pub fn set_project_manifest(&mut self, project: &str, manifest: FileId) {
+        self.project_manifests
+            .entry(project.to_string())
+            .or_insert(manifest);
     }
 
     /// The project each recorded source file came from.
@@ -179,6 +227,8 @@ impl SourceProject {
         self.sources.clear();
         self.activated_libraries.clear();
         self.file_projects.clear();
+        self.file_order.clear();
+        self.project_manifests.clear();
         self.discover_and_add(dir)
     }
 
@@ -195,6 +245,8 @@ impl SourceProject {
         self.sources.clear();
         self.activated_libraries.clear();
         self.file_projects.clear();
+        self.file_order.clear();
+        self.project_manifests.clear();
         let mut errors = vec![];
         for dir in dirs {
             errors.extend(self.discover_and_add(dir));
@@ -248,13 +300,16 @@ impl SourceProject {
             for file_path in &project.files {
                 self.set_file_project(FileId::from_path(file_path), &project.name);
             }
+            self.set_project_manifest(&project.name, FileId::from_path(&project.manifest));
         }
         errors
     }
 
     /// Remove a source file from the project
     pub fn remove_source(&mut self, file_id: &FileId) -> Option<Source> {
-        self.file_projects.remove(file_id);
+        if self.file_projects.remove(file_id).is_some() {
+            self.file_order.retain(|file| file != file_id);
+        }
         self.sources.remove(file_id)
     }
 
@@ -262,6 +317,59 @@ impl SourceProject {
     pub fn clear(&mut self) {
         self.sources.clear();
         self.file_projects.clear();
+        self.file_order.clear();
+        self.project_manifests.clear();
+    }
+
+    /// Parses every source and returns the libraries to analyze together.
+    ///
+    /// The sources are ordered by file, so the merged order, and everything
+    /// analysis decides from it, is the same from run to run. The task files
+    /// of each project are gathered into one configuration
+    /// (REQ-TTF-sources-008).
+    pub fn libraries(&mut self) -> SourceLibraries<'_> {
+        let positions: HashMap<&FileId, usize> = self
+            .file_order
+            .iter()
+            .enumerate()
+            .map(|(position, file)| (file, position))
+            .collect();
+        let mut project_positions: HashMap<&str, usize> = HashMap::new();
+        for file in &self.file_order {
+            let next = project_positions.len();
+            project_positions
+                .entry(self.file_projects[file].as_str())
+                .or_insert(next);
+        }
+
+        let mut sources: Vec<&mut Source> = self.sources.values_mut().collect();
+        sources.sort_by_key(|source| source.file_id().to_string());
+
+        let mut libraries = Vec::new();
+        let mut diagnostics = Vec::new();
+        let mut any_failed = false;
+        let mut task_files = ProjectTaskFiles::default();
+        for source in sources {
+            let file_id = source.file_id().clone();
+            let project = self
+                .file_projects
+                .get(&file_id)
+                .map(|name| (name.as_str(), positions[&file_id]));
+            match source.library() {
+                Ok(library) => libraries.extend(task_files.take(&file_id, project, library)),
+                Err(errors) => {
+                    any_failed = true;
+                    diagnostics.extend(errors);
+                }
+            }
+        }
+
+        SourceLibraries {
+            libraries,
+            configurations: task_files.configurations(&project_positions, &self.project_manifests),
+            diagnostics,
+            any_failed,
+        }
     }
 
     /// Get the number of sources in the project

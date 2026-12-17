@@ -340,7 +340,12 @@ A `WITH` that names a task the resource does not declare is reported by
 `rule_program_task_definition_exists` (P4006); the model binds that instance to
 the implicit task, so every instance has a task.
 
-**REQ-EM-lowering-013** A configuration none of whose resources has a program instance gets an implicit resource, after its declared ones, which runs an implicit instance of every `PROGRAM` as REQ-EM-lowering-012 describes.
+**REQ-EM-lowering-013** A configuration that declares no `TASK`, and none of whose resources has a program instance, gets an implicit resource, after its declared ones, which runs an implicit instance of every `PROGRAM` as REQ-EM-lowering-012 describes. A configuration that declares a `TASK` gets no implicit resource.
+
+A configuration that declares a task says what runs, even when that is nothing:
+a TwinCAT task file that calls no program reads as a task with no program
+instance (see [TwinCAT Task Files](twincat-task-files.md)), and TwinCAT runs no
+program for it.
 
 Every instance in an `ExecutionModel` is owned by exactly one task, so an
 instance cannot be bound to no task, or to a task of another resource.
