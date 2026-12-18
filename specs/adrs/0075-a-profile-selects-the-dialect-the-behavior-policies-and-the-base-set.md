@@ -1,4 +1,4 @@
-# A Profile Selects the Dialect, the Behavior Policies and the Standard Library
+# A Profile Selects the Dialect, the Behavior Policies and the Base Set
 
 status: proposed
 date: 2026-12-18
@@ -30,10 +30,10 @@ nothing about runtime behavior or libraries", and ADR-0042 rule 1 says that
 the things these say a dialect does not.
 
 [ADR-0074](0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)
-proposes a third selection, the standard library: which of the compiler's
+proposes a third selection, the base set: which of the compiler's
 functions and function blocks a compilation has with no library reference. An
 earlier draft let an entry depend on a dialect flag (`CTU_INT` only with
-`--allow-int-counter-names`), so the standard library and the dialect each
+`--allow-int-counter-names`), so the base set and the dialect each
 decided part of the same thing. The maintainer's review named that the place where the
 concepts were most confused.
 
@@ -43,9 +43,9 @@ a real target, so that each is decided in one place?
 ## Decision Drivers
 
 * **Each axis means one thing.** The dialect is the language. A behavior policy
-  is what an operation does. The standard library is which functions and
+  is what an operation does. The base set is which functions and
   function blocks exist, and how each is declared.
-* **No axis depends on another.** No declaration in a standard library depends
+* **No axis depends on another.** No declaration in a base set depends
   on a dialect flag, and no dialect flag changes a declaration.
 * **A real target is one choice** ([ADR-0036](0036-no-ironplc-dialect.md)). A
   user compiling for TwinCAT names TwinCAT once, and gets TwinCAT's language,
@@ -56,20 +56,20 @@ a real target, so that each is decided in one place?
 
 ## Considered Options
 
-* **A** — The dialect preset stays the one selection, and a standard library's
+* **A** — The dialect preset stays the one selection, and a base set's
   entries depend on its flags (ADR-0074's draft).
 * **B** — "Dialect" is widened to mean the whole target: language, behavior and
-  standard library.
+  base set.
 * **C** — A new selection, the *profile*, selects one dialect, one alternative
-  of each policy and one standard library. A dialect preset selects only
+  of each policy and one base set. A dialect preset selects only
   language.
 * **D** — No combined selection. The user selects the dialect, each policy and
-  the standard library separately.
+  the base set separately.
 
 ## Decision Outcome
 
 Proposed option: **C — a profile selects the dialect, the behavior policies and
-the standard library**.
+the base set**.
 
 * **Three axes.**
   * The **dialect** is the language: syntax, the type rules that go with it, and
@@ -77,41 +77,50 @@ the standard library**.
     today.
   * A **behavior policy** is what a standard operation does where IEC 61131-3
     leaves it to the implementer (ADR-0049). `--policy-*` selects it, as today.
-  * The **standard library** is the functions and function blocks a compilation
-    has with no library reference, and their declarations (ADR-0074).
-    `--standard-library` selects it.
+  * The **base set** is the functions, function blocks and data types a
+    compilation has with no library reference, and their declarations
+    (ADR-0074). `--base-set` selects it. It is not a library: nothing
+    activates it, and libraries add to it.
 * **A profile selects one of each.** `--profile <name>` selects a dialect, one
-  alternative of every behavior policy and a standard library, each the real
+  alternative of every behavior policy and a base set, each the real
   target's. The profiles have the dialects' names: `iec61131-3-ed2`, the
   default, `iec61131-3-ed3`, `rusty`, `codesys` and `twincat`.
 * **Each axis's own options override the profile.** The profile is applied
-  first. `--dialect`, `--allow-*`, `--policy-*` and `--standard-library` then
+  first. `--dialect`, `--allow-*`, `--policy-*` and `--base-set` then
   change what it selected, one axis at a time, and compose freely (ADR-0038).
 * **A dialect preset selects only language.** It keeps its name and its
   `--allow-*` flags, and no longer selects behavior policies. `--dialect
   twincat` with no profile gives TwinCAT's language with the default profile's
-  policies and standard library.
+  policies and base set.
 * **The four library flags are removed.** What they decided becomes part of
-  each standard library. `iec61131-3-ed2`'s `CONCAT` and comparisons are
+  each base set. `iec61131-3-ed2`'s `CONCAT` and comparisons are
   extensible. `iec61131-3-ed3`'s are too, and it also declares `CTU_INT`,
-  `CTD_INT`, `CTUD_INT` and `ATAN2`. A vendor's standard library declares what
-  that vendor's does. No standard library depends on a dialect option.
-* **TwinCAT's standard library is what TwinCAT has with no library reference.**
+  `CTD_INT`, `CTUD_INT` and `ATAN2`. A vendor's base set declares what
+  that vendor's does. No base set depends on a dialect option.
+* **TwinCAT's base set is what TwinCAT has with no library reference.**
   A TwinCAT project must reference a library to use its functions and function
   blocks, so one with no reference to `Tc2_Standard` has no `LEN`, `CONCAT` or
   `TON` (the maintainer, 2026-12-18). So the `twincat` profile's
-  standard library is small: the IEC-named functions TwinCAT provides as
-  operators, such as `ABS`, `MUX` and the conversions
-  ([tc2-builtins.md](../design/library-interfaces/tc2-builtins.md)). The
+  base set is small: the IEC-named functions TwinCAT provides as
+  operators, such as `ABS`, `MUX` and the conversions, and the operators and
+  data types it has with no reference whose names are not IEC names, such as
+  `BOOL_TO_STRING` and `ST_LibVersion`
+  ([tc2-builtins.md](../design/library-interfaces/tc2-builtins.md)).
+* **The `twincat` base set replaces `Tc2_BuiltIns`.** That compatibility
+  library is IronPLC's name for TwinCAT's implicit surface, activated today
+  when a `.plcproj` is discovered (REQ-CL-sources-008). Its contents move into
+  the `twincat` base set, so they exist under the `twincat` profile with or
+  without a project file, and the implicit activation is removed. The
   profile does not select `Tc2_Standard`. A TwinCAT project gets
   `Tc2_Standard`'s functions and function blocks by referencing it, as it does
   in TwinCAT. IronPLC bundles `Tc2_Standard` as a library definition, which
   is then the only route to those operations (ADR-0074). The same holds for
   `codesys` and CODESYS's `Standard` library if fact 2 shows that CODESYS
   works the same way.
-* **A profile activates no library.** A compatibility library is activated as
-  today: by a project's reference, by `--library`, or as an implicit library of
-  a discovered project file (REQ-CL-sources-005). A profile does not treat a
+* **A profile activates no library.** A compatibility library is activated
+  by a project's reference or by `--library` (REQ-CL-sources-005); with
+  `Tc2_BuiltIns` gone, discovering a project file activates no implicit
+  library. A profile does not treat a
   library as referenced when no project file is discovered: a single TwinCAT
   file that uses `TON` needs `--library Tc2_Standard`.
 * **A profile is per compilation.** Selecting a dialect for each file
@@ -126,22 +135,19 @@ Not decided here:
 * Whether discovering a vendor's project file selects its profile. ADR-0049
   has TwinCAT project discovery select policies; no discovery selects a dialect
   today.
-* Whether the names TwinCAT has with no reference that IEC 61131-3 does not
-  (`Tc2_BuiltIns`, activated today when a `.plcproj` is discovered,
-  REQ-CL-sources-008) become part of the `twincat` standard library.
 * `--allow-system-uptime-global` declares variables, so it is neither language
-  nor a standard library function. It stays a flag.
+  nor a base set function. It stays a flag.
 
 ### Consequences
 
 * Good, because each axis means one thing, and the glossary's definition of a
   dialect, and ADR-0042's statement that flags gate syntax, hold again.
-* Good, because no standard library has a condition. A standard library says
+* Good, because no base set has a condition. A base set says
   by itself which functions and function blocks a compilation has, and the
   dialect changes none of it.
 * Good, because a TwinCAT user selects TwinCAT once.
 * Good, because under the `twincat` profile, a `Tc2_Standard` that declares
-  `LEN` or `TON` collides with nothing: the standard library does not declare
+  `LEN` or `TON` collides with nothing: the base set does not declare
   them. The precedence question ADR-0074 set out to avoid does not arise.
 * Bad, because `--dialect twincat` and `--dialect codesys` change meaning. They
   no longer select TwinCAT's and CODESYS's policies, and with the library flags
@@ -150,7 +156,7 @@ Not decided here:
   deprecation period: IronPLC is before version 1.0, and its options may
   change (the maintainer, 2026-12-18).
 * Bad, because the four flags go away. `--allow-atan2` over the
-  `iec61131-3-ed2` profile becomes `--standard-library iec61131-3-ed3`, which
+  `iec61131-3-ed2` profile becomes `--base-set iec61131-3-ed3`, which
   also brings the `_INT` counters.
 * Bad, because under `--profile twincat` a program that uses `LEN` or `TON` and
   does not reference `Tc2_Standard` no longer compiles, as in TwinCAT. A single
@@ -180,8 +186,8 @@ Not decided here:
 * Good, because nothing new is passed.
 * Bad, because the preset keeps deciding three things, and the glossary's
   definition of a dialect stays untrue.
-* Bad, because a standard library's names depend on dialect flags, so neither
-  the standard library nor the dialect says by itself what a standard name
+* Bad, because a base set's names depend on dialect flags, so neither
+  the base set nor the dialect says by itself what a standard name
   declares.
 
 ### B — "Dialect" means the whole target
@@ -204,7 +210,7 @@ Not decided here:
 
 * Good, because it needs no new concept: each axis has its own options.
 * Bad, because a TwinCAT user passes a dialect, a selection for each policy and
-  a standard library. A combination they get wrong matches no real target,
+  a base set. A combination they get wrong matches no real target,
   which is what presets exist to prevent (ADR-0036; ADR-0049, "Strict defaults,
   real presets").
 
@@ -221,7 +227,7 @@ Answered by the maintainer on 2026-12-16, in review of ADR-0074:
    "configuration", which IEC 61131-3 uses for `CONFIGURATION`.
 3. **The `twincat` profile does not select `Tc2_Standard`.** A TwinCAT
    project that does not reference `Tc2_Standard` lacks its functions and
-   function blocks, so TwinCAT's standard library is small. The maintainer
+   function blocks, so TwinCAT's base set is small. The maintainer
    confirmed this on 2026-12-18.
 4. **What a program gets today may change.**
 
@@ -231,6 +237,13 @@ Answered by the maintainer on 2026-12-18:
    the other surfaces' settings with it. IronPLC is before version 1.0.
 6. **No default reference.** A profile never activates a library, even when no
    project file is discovered (ADR-0074, decision 9).
+7. **The third axis is named "base set"**, not "standard library". It is not a
+   library: nothing activates it, `Tc2_Standard` is a library whose names the
+   `twincat` base set leaves out, and the documentation's standard library
+   pages describe IEC 61131-3's functions.
+8. **The `twincat` base set replaces `Tc2_BuiltIns`.** The names TwinCAT has
+   with no reference that IEC 61131-3 does not are part of the base set, not
+   an implicitly activated library.
 
 ### Facts to establish before accepting
 
@@ -254,9 +267,9 @@ Answered by the maintainer on 2026-12-18:
 2. A prefactor: `--profile` on every surface, each profile selecting exactly
    what its dialect preset selects today, flags and policies. Behavior-preserving.
 3. The core change: dialect presets stop selecting policies.
-4. The `twincat` profile's standard library, with IronPLC's `Tc2_Standard`
+4. The `twincat` profile's base set, with IronPLC's `Tc2_Standard`
    (ADR-0074), and the `codesys` profile's once fact 2 is established. Each
-   of the four library flags is removed once no profile's standard library
+   of the four library flags is removed once no profile's base set
    depends on it; until then the analyzer applies it to the selected standard
    library.
 
@@ -274,12 +287,12 @@ Answered by the maintainer on 2026-12-18:
   operators are the dialect's.
 * **ADR-0049** stands, except that a profile, not a dialect preset, selects the
   policies.
-* **ADR-0074** is the standard library axis: a bundled file that lists which
+* **ADR-0074** is the base set axis: a bundled file that lists which
   of the compiler's standard names a compilation keeps, with no conditions on
   dialect flags, and vendor libraries of standard operations as bundled
   definitions.
 * **call-binding.md**, **keyword-function-forms.md**, **counter-widths.md** and
   **atan2-edition-3.md** state their requirements in terms of the four flags;
-  the core change restates them in terms of the standard library.
+  the core change restates them in terms of the base set.
 * **compatibility-libraries.md**: REQ-CL-analyzer-006, that a dialect activates
   no library, holds of a profile too.

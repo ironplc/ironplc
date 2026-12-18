@@ -226,6 +226,10 @@ Neither channel modifies POU source, preserving the portability invariant.
   project-file library reference; it is not activated for bare, context-free
   source.
 
+[Base Sets and Library Definitions](base-sets-and-library-definitions.md)
+proposes replacing `Tc2_BuiltIns` with the `twincat` base set, which removes
+this implicit activation.
+
 **Never sniff, never guess.** The active library set comes *only* from
 out-of-band signals: a project-file reference, explicit CLI/playground
 activation, or a discovered vendor project file activating its implicit
@@ -266,8 +270,8 @@ Two rules govern qualifiers:
   declares a standard name is a duplicate (`REQ-CL-analyzer-007`). A vendor
   library whose members are the compiler's standard operations, such as
   `Tc2_Standard`, is a bundled definition rather than ST, and the profile's
-  standard library does not declare its names (proposed in
-  [Standard Libraries and Library Definitions](standard-library-definitions.md)).
+  base set does not declare its names (proposed in
+  [Base Sets and Library Definitions](base-sets-and-library-definitions.md)).
 
 #### A prefix on a type name
 
@@ -512,7 +516,7 @@ signature under its exact name is the goal. IronPLC declares no `FLOOR` of its
 own, so a `FLOOR` in `Tc2_Math` collides with nothing: it is an ordinary
 library function. The case that does collide with the standard surface is
 `Tc2_Standard`, which declares standard names such as `LEN` with its own input
-names; [Standard Libraries and Library Definitions](standard-library-definitions.md) proposes
+names; [Base Sets and Library Definitions](base-sets-and-library-definitions.md) proposes
 how a compilation gets those declarations.
 
 ### OSCAT (Tier C — via a separate mechanism)
@@ -535,7 +539,7 @@ distribution mechanism, out of scope here.
   [ADR-0074](../adrs/0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)
   proposes that a library never replaces a standard name, and that a vendor
   library of standard operations, such as `Tc2_Standard`, is a bundled
-  definition whose names the profile's standard library does not declare.
+  definition whose names the profile's base set does not declare.
 - **Cross-library / cross-vendor mixing** as a supported configuration.
 - **Bindings** — a per-version manifest table (see
   [Compatibility Library Format §Future](compatibility-library-format.md)) mapping
@@ -548,7 +552,7 @@ distribution mechanism, out of scope here.
   prefix on a global (`Tc2_System.PI`), where `a.b` already reads as a
   structured variable; and a project's `<Namespace>` when it differs from the
   library's name. A `Tc2_Standard` prefix is proposed in
-  [Standard Libraries and Library Definitions](standard-library-definitions.md): with
+  [Base Sets and Library Definitions](base-sets-and-library-definitions.md): with
   `Tc2_Standard` activated, `Tc2_Standard.TON` names its `TON` and
   `Tc2_Standard.LEN(STR := s)` calls its `LEN`.
 - **In-source pragmas** to express flag/library intent, if ever needed.

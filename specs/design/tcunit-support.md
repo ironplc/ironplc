@@ -522,9 +522,9 @@ The items come from TcUnit 1.3.1's source, and all are first pass unless marked.
     - the `*_TO_HEXSTR` functions.
 - **`Tc2_Standard`.** TcUnit calls the names `Tc2_Standard` declares by its
   input names, such as `LEN(STR := s)`. TcUnit is compiled with the `twincat`
-  profile, whose standard library does not declare those names, and its
+  profile, whose base set does not declare those names, and its
   reference to `Tc2_Standard` supplies them
-  ([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md),
+  ([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-base-set.md),
   proposed). How IronPLC provides `Tc2_Standard` is
   [ADR-0074](../adrs/0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)'s
   question.

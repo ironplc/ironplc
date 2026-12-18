@@ -32,7 +32,7 @@ history shows they drift together unless pinned down.
 > A dialect has neither source files nor a runtime of its own.
 
 Everything else follows from that split. A [profile](#profile) selects a
-vendor's dialect, its behavior and its standard library together.
+vendor's dialect, its behavior and its base set together.
 
 ---
 
@@ -45,7 +45,7 @@ A named set of **language elements** that IronPLC accepts — an
 the type rules that go with it, and function-like operators such as `SIZEOF`.
 A dialect describes *the language a file is written in*; it says nothing about
 runtime behavior ([behavior policies](#behavior-policy)) or about which
-functions and function blocks exist (the [standard library](#standard-library)).
+functions and function blocks exist (the [base set](#base-set)).
 A [profile](#profile) selects all three.
 
 Each dialect corresponds to something real — a published IEC edition, or the
@@ -101,7 +101,7 @@ An `--allow-*` command-line (and LSP/MCP) option that enables one
 [extension](#extension) on top of the selected dialect. A dialect preset is
 exactly a named bundle of flags. Flags only ever *enable* features; they never
 disable what a dialect includes. A flag never adds, removes or redeclares a
-function or function block: that is the [standard library](#standard-library)'s.
+function or function block: that is the [base set](#base-set)'s.
 
 *Do not say:* "vendor flag" / "vendor-extension flag" — say "dialect flag",
 "extension flag", or just "`--allow-*` flag".
@@ -147,7 +147,7 @@ replaces the profile's selection) and encoded in the bytecode; the runtime has
 no policy setting (see
 [ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)). A
 dialect preset does not select one
-([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md)).
+([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-base-set.md)).
 
 A policy is a **vendor** concept, not a dialect one: it is about what an
 operation *does*, which is the runtime a vendor is emulated by, not the shape
@@ -187,54 +187,58 @@ syntax is what strict `iec61131-3-ed2` / `iec61131-3-ed3` accept with no
 extensions. Anything an `--allow-*` flag enables is, by definition,
 *non-standard*.
 
-### Standard library
+### Base set
 
-The complete set of functions and function blocks (`LEN`, `ABS`, `TON`, ...)
-that a compilation has with no library reference, and their declarations. The
-[profile](#profile) selects it, and `--standard-library` replaces the profile's
-selection. Each is a real target's: IEC 61131-3's, in an
+The complete set of functions, function blocks and data types (`LEN`, `ABS`,
+`TON`, ...) that a compilation has with no library reference, and their
+declarations. The [profile](#profile) selects it, and `--base-set` replaces
+the profile's selection. Each is a real target's: IEC 61131-3's, in an
 [edition](#edition), or what a vendor's toolchain has with no library
-reference. A vendor may put names IEC 61131-3 has in an ordinary library
-instead: in TwinCAT, `LEN` (with the input `STR`, where IEC 61131-3 has `IN`)
-and `TON` come from Beckhoff's `Tc2_Standard` library, so they are that
-library's, not part of TwinCAT's standard library.
+reference, such as TwinCAT's operators. A vendor may put names IEC 61131-3
+has in an ordinary library instead: in TwinCAT, `LEN` (with the input `STR`,
+where IEC 61131-3 has `IN`) and `TON` come from Beckhoff's `Tc2_Standard`
+library, so they are that library's, not part of TwinCAT's base set.
 [ADR-0074](../adrs/0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)
-proposes that a standard library is a bundled file that lists which of the
-compiler's own declarations it keeps, and that a vendor library of standard
-operations such as `Tc2_Standard` is a bundled *definition*: a file
-that declares each of its members under the vendor's names and says which of
-the compiler's operations it runs.
+proposes that a base set is a bundled file that lists which of the compiler's
+own declarations it keeps, with any vendor functions and types the target has
+with no reference, and that a vendor library of standard operations such as
+`Tc2_Standard` is a bundled *definition*: a file that declares each of its
+members under the vendor's names and says which of the compiler's operations
+it runs.
 
-A standard library is a **vendor** concept: it is the declarations of a
-runtime's library, not syntax. It is not a
-[vendor compatibility library](#vendor-compatibility-library-vendor-shim),
-which is dormant until activated; a standard library is always there, and a
-compatibility library adds to it without replacing any of its names.
+A base set is a **vendor** concept: it is what a runtime provides, not syntax.
+It is not a library: a
+[vendor compatibility library](#vendor-compatibility-library-vendor-shim) is
+dormant until a reference activates it, while a base set is always there, and
+a library adds to it without replacing any of its names.
 
-*Canonical uses:* "the standard library", "the `twincat` profile's standard
-library", "the `Tc2_Standard` definition", "an entry of the definition".
+*Canonical uses:* "the base set", "the `twincat` base set", "the profile's
+base set", "the `Tc2_Standard` definition", "an entry of the definition".
 
-*Do not say:* "standard library" for a compatibility library, even one named
-like `Tc2_Standard`; "library set" for the standard library (the libraries a
-project's references activate are a set of libraries too).
+*Do not say:* "standard library" for a base set (`Tc2_Standard` is a library,
+and TwinCAT's base set leaves its names out; the documentation's standard
+library pages describe IEC 61131-3's functions); "built-ins" for a base set
+(the `__` intrinsics are the compiler's built-ins); "library set" for the base
+set (the libraries a project's references activate are a set of libraries
+too).
 
 ### Profile
 
 A named selection, for one real target, of one [dialect](#dialect), one
 alternative of every [behavior policy](#behavior-policy) and one
-[standard library](#standard-library): what a program written for that target
+[base set](#base-set): what a program written for that target
 needs to parse, behave and find its functions as it does there.
 `--profile twincat` selects the `twincat` dialect, the policies TwinCAT
 documents or is observed to follow, and the functions and function blocks
 TwinCAT has with no library reference. Every profile is a real target's (an
 IEC edition or a vendor's toolchain, see
 [ADR-0036](../adrs/0036-no-ironplc-dialect.md)) and has its dialect's name.
-[ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md)
+[ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-base-set.md)
 proposes it.
 
 The profile is applied first. Each axis's own options then replace what it
 selected, one axis at a time: `--dialect` and the `--allow-*` flags the
-language, `--policy-*` a policy, `--standard-library` the standard library. A
+language, `--policy-*` a policy, `--base-set` the base set. A
 profile covers a whole compilation, and it activates no
 [compatibility library](#vendor-compatibility-library-vendor-shim): those still
 come from a project's references.
@@ -244,7 +248,7 @@ is the real product. A profile is not a dialect: a dialect is only the
 language.
 
 *Canonical uses:* "the `twincat` profile", "select a profile", "the
-`--profile` option", "the profile's standard library".
+`--profile` option", "the profile's base set".
 
 *Do not say:* "configuration" for a profile (`CONFIGURATION` is an IEC 61131-3
 language element), "target" (a backend's target is what code generation
@@ -255,15 +259,15 @@ emits), or "dialect" for what a profile selects as a whole.
 ## How the terms compose
 
 - A **vendor** (Beckhoff TwinCAT) is compatible with IronPLC through a
-  **profile** (its dialect, its behavior policies and its standard library)
+  **profile** (its dialect, its behavior policies and its base set)
   and, optionally, the **vendor compatibility libraries** (POUs emulating its
   runtime) that a project references.
 - A **profile** = one **dialect** + one alternative of every **behavior
-  policy** + one **standard library**. Each of the three has options of its
+  policy** + one **base set**. Each of the three has options of its
   own that override the profile's choice.
 - A **dialect** = an **edition** baseline + a set of **extensions**, each turned
   on by a **flag**. A dialect selects no policy and declares no function.
-- A **compatibility library** adds names to the **standard library**; it never
+- A **compatibility library** adds names to the **base set**; it never
   replaces one.
 - A **standard** program uses no extensions; it loads in any conformant tool.
   A program that uses extensions loads in the vendor(s) whose dialect includes
