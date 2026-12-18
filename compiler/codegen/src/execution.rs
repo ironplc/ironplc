@@ -162,10 +162,7 @@ fn single_program_instance<'m>(
                 "Unresolved program instance passed the check for one",
             ))),
         },
-        [] => Err(Diagnostic::internal_error_at(Label::file(
-            FileId::default(),
-            "Configuration of a library with a PROGRAM has no program instance",
-        ))),
+        [] => Err(no_program_instance_not_implemented(configuration)),
         _ => {
             let names: Vec<&DebugName> = instances
                 .iter()
@@ -307,6 +304,40 @@ fn several_configurations(names: &[&DebugName]) -> Diagnostic {
         "CONFIGURATION",
     )
     .with_help("Compile the files of one CONFIGURATION at a time.")
+}
+
+/// Builds the P9999 diagnostic for a configuration that runs no program
+/// instance: one whose tasks call no program, such as a TwinCAT task that
+/// calls nothing.
+///
+/// IEC 61131-3 and TwinCAT accept it, and it runs nothing; the VM runs
+/// exactly one program instance. It is labelled at the configuration's name,
+/// and each declared task gets a secondary label.
+fn no_program_instance_not_implemented(configuration: &Configuration) -> Diagnostic {
+    let tasks = configuration
+        .resources
+        .iter()
+        .flat_map(|resource| &resource.tasks)
+        .filter_map(|task| task.name.as_ref());
+    let primary = Label::span(
+        configuration
+            .name
+            .as_ref()
+            .map(DebugName::span)
+            .unwrap_or_default(),
+        "CONFIGURATION runs no program instance; the compiler currently runs exactly one PROGRAM",
+    );
+    tasks
+        .fold(Diagnostic::not_implemented(primary), |diagnostic, task| {
+            diagnostic.with_secondary(Label::span(
+                task.span(),
+                format!("Task {task} calls no program"),
+            ))
+        })
+        .with_help(
+            "Call a PROGRAM from one of the configuration's tasks. Running other than one \
+             program instance is tracked in https://github.com/ironplc/ironplc/issues/1613",
+        )
 }
 
 /// Builds the P9999 diagnostic for a second (or later) program.

@@ -4,7 +4,9 @@
 //! check that the container follows it.
 
 use ironplc_container::{Container, TaskType, FLAG_HAS_SYSTEM_UPTIME};
-use ironplc_ir::execution::{DebugName, Schedule, Task, Trigger};
+use ironplc_ir::execution::{
+    Configuration, DebugName, ExecutionModelBuilder, ProgramType, Resource, Schedule, Task, Trigger,
+};
 use ironplc_ir::Diagnostic;
 use ironplc_ir::{FileId, SourceSpan};
 use ironplc_parser::options::CompilerOptions;
@@ -13,7 +15,7 @@ use ironplc_problems::Problem;
 use spec_test_macro::spec_test;
 use time::Duration;
 
-use super::{ordinal, task_schedule};
+use super::{ordinal, single_program_instance, task_schedule};
 
 /// The code of the P9999 not-implemented problem, which only its
 /// `Diagnostic` constructor may name.
@@ -230,6 +232,37 @@ END_CONFIGURATION
     );
 
     assert_eq!(error_code(&source), NOT_IMPLEMENTED_CODE);
+}
+
+/// A configuration whose task calls no program, as a TwinCAT task file with
+/// no `PouCall` reads. Structured Text cannot write one: its grammar needs a
+/// program instance in a resource. So the model is built directly.
+#[spec_test(REQ_EM_codegen_002)]
+fn single_program_instance_when_configuration_runs_no_instance_then_p9999_at_configuration() {
+    let mut builder = ExecutionModelBuilder::new();
+    builder.add_program(ProgramType {
+        name: DebugName::new("MAIN", SourceSpan::range(30, 34)),
+    });
+    let model = builder.build(vec![Configuration {
+        name: Some(DebugName::new("Plc", SourceSpan::range(10, 13))),
+        resources: vec![Resource {
+            name: Some(DebugName::new("Plc", SourceSpan::range(10, 13))),
+            tasks: vec![task(20, Schedule::Freewheeling)],
+            globals: Vec::new(),
+        }],
+    }]);
+
+    let diagnostic = single_program_instance(&model, &model.configurations()[0]).unwrap_err();
+
+    assert_eq!(diagnostic.code, NOT_IMPLEMENTED_CODE);
+    let primary = &diagnostic.primary.location;
+    assert_eq!((primary.start, primary.end), (10, 13));
+    assert_eq!(diagnostic.secondary.len(), 1);
+    let task = &diagnostic.secondary[0].location;
+    assert_eq!((task.start, task.end), (3, 8));
+    assert!(diagnostic.secondary[0]
+        .message
+        .contains("task1 calls no program"));
 }
 
 #[spec_test(REQ_EM_codegen_003)]
