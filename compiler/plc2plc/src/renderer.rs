@@ -348,13 +348,15 @@ impl<'a> LibraryRenderer<'a> {
         Ok(())
     }
 
-    /// Renders `PROPERTY name : type` and ends the line.
+    /// Renders `PROPERTY qualifiers name : type` and ends the line.
     fn render_property_header(
         &mut self,
+        qualifiers: &MemberQualifiers,
         name: &Id,
         property_type: &FunctionReturnType,
     ) -> Result<(), Diagnostic> {
         self.write_ws("PROPERTY");
+        self.write_qualifiers(qualifiers);
         self.visit_id(name)?;
         self.write_ws(":");
         self.visit_function_return_type(property_type)?;
@@ -1213,7 +1215,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &PropertyDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
-        self.render_property_header(&node.name, &node.property_type)?;
+        self.render_property_header(&node.qualifiers, &node.name, &node.property_type)?;
 
         if let Some(get) = &node.get {
             self.write_ws("GET");
@@ -1254,7 +1256,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &PropertyPrototype,
     ) -> Result<Self::Value, Diagnostic> {
-        self.render_property_header(&node.name, &node.property_type)?;
+        self.render_property_header(
+            &MemberQualifiers::default(),
+            &node.name,
+            &node.property_type,
+        )?;
         if node.get.is_some() {
             self.write_ws("GET");
             self.write_ws("END_GET");

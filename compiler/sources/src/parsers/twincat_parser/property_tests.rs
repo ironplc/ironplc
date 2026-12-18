@@ -154,3 +154,23 @@ fn parse_when_get_missing_declaration_then_returns_p0009() {
     assert_eq!(diagnostic.code, "P0009");
     assert!(diagnostic.primary.message.contains("Get 'Get'"));
 }
+
+/// TwinCAT writes a property's qualifiers into its `<Declaration>`; the
+/// accessors' declarations stay bare.
+#[test]
+fn parse_when_property_declaration_has_qualifiers_then_property_keeps_them() {
+    let property = SPEED_PROPERTY.replace("PROPERTY Speed", "PROPERTY PRIVATE FINAL Speed");
+    let xml = fb_with_members(&property);
+    let result = parse(&xml, &test_file_id(), &twincat());
+    assert!(result.is_ok(), "Expected Ok, got: {:?}", result.err());
+
+    let function_block = only_function_block(result.unwrap());
+    let property = &function_block.properties[0];
+    assert_eq!(property.name, Id::from("Speed"));
+    let keywords: Vec<_> = property
+        .qualifiers
+        .iter()
+        .map(|q| q.kind.keyword())
+        .collect();
+    assert_eq!(keywords, vec!["PRIVATE", "FINAL"]);
+}

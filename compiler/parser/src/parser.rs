@@ -1921,11 +1921,19 @@ parser! {
     }
     // `property_header` is `PROPERTY name : type`, shared with an interface's
     // property prototype. It returns the `PROPERTY` token for the span.
-    rule property_header() -> (&'input Token, Id, FunctionReturnType) = start:tok(TokenType::Property) _ name:identifier() _ tok(TokenType::Colon) _ property_type:function_return_type() {
-      (start, name, property_type)
+    rule property_header() -> (&'input Token, Id, FunctionReturnType) = start:tok(TokenType::Property) _ nt:property_name_and_type() {
+      (start, nt.0, nt.1)
     }
-    rule property_declaration() -> PropertyDeclaration = header:property_header() _ get:(g:contextual_keyword("GET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndGet) { (g, parts, e) })? _ set:(s:contextual_keyword("SET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndSet) { (s, parts, e) })? _ end:tok(TokenType::EndProperty) {
-      let (start, name, property_type) = header;
+    rule property_name_and_type() -> (Id, FunctionReturnType) = name:identifier() _ tok(TokenType::Colon) _ property_type:function_return_type() {
+      (name, property_type)
+    }
+    // A property declaration, unlike an interface's property prototype, may
+    // carry member qualifiers: `PROPERTY PUBLIC Speed : INT`.
+    rule property_declaration_header() -> (&'input Token, MemberQualifiers, Id, FunctionReturnType) = start:tok(TokenType::Property) _ qualifiers:member_qualifiers() _ nt:property_name_and_type() {
+      (start, qualifiers, nt.0, nt.1)
+    }
+    rule property_declaration() -> PropertyDeclaration = header:property_declaration_header() _ get:(g:contextual_keyword("GET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndGet) { (g, parts, e) })? _ set:(s:contextual_keyword("SET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndSet) { (s, parts, e) })? _ end:tok(TokenType::EndProperty) {
+      let (start, qualifiers, name, property_type) = header;
       let get = get.map(|(g, (variables, body), e)| {
         PropertyDeclaration::get_accessor(&name, &property_type, variables, body, SourceSpan::join(&g.span, &e.span))
       });
@@ -1933,6 +1941,7 @@ parser! {
         PropertyDeclaration::set_accessor(&name, &property_type, variables, body, SourceSpan::join(&s.span, &e.span))
       });
       PropertyDeclaration {
+        qualifiers,
         name,
         property_type,
         get,

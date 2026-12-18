@@ -122,7 +122,7 @@ In TwinCAT XML:
 
 **AST representation:** `PropertyDeclaration` (in `dsl/src/oop.rs`) holds the name, the type (`FunctionReturnType`, as a method's return type), and `get`/`set: Option<MethodDeclaration>`, and sits in `FunctionBlockDeclaration::properties`. Each accessor is represented as the method it behaves as: `GET` is a method named after the property with the property type as its return type, and `SET` is a method with no return type and one implicit `VAR_INPUT` named after the property that holds the assigned value. Every scope-aware analyzer pass therefore handles an accessor body as a method body, and a property read or write can later compile to an ordinary method call (ADR-0041 Phase 1).
 
-**As shipped (syntax):** declarations parse from ST and `.TcPOU`, render through plc2plc, and their accessor bodies are analyzed. Using a property (`fb.P`, `fb.P := x`, or a bare `P` inside the function block) reports P9999. Not yet parsed: access modifiers (`PROPERTY PUBLIC`, issue #1424). Properties in an `INTERFACE` are parsed as prototypes, see §1.3.
+**As shipped (syntax):** declarations parse from ST and `.TcPOU`, render through plc2plc, and their accessor bodies are analyzed. Using a property (`fb.P`, `fb.P := x`, or a bare `P` inside the function block) reports P9999. Member qualifiers on a property (`PROPERTY PUBLIC`) parse and are checked like those of a method (#1884); an `ABSTRACT` property's requirements are not checked yet. Properties in an `INTERFACE` are parsed as prototypes, see §1.3.
 
 #### 1.3 `INTERFACE` / `END_INTERFACE`
 
@@ -233,7 +233,7 @@ So the access specifier comes first, `FINAL` and `ABSTRACT` exclude each other, 
 - **Empty method body.** An `ABSTRACT` method has no body, so a method body may be empty, unlike a function body.
 - **Metadata only.** Access is not enforced (ADR-0041 lists it as a non-goal), and neither is `FINAL`: a `PRIVATE` method can be called from outside, and a `FINAL` function block can be extended. Qualifiers do not report P9999. An `ABSTRACT` method can only be valid inside an `ABSTRACT` function block, which already reports it.
 - **No `VAR` access specifiers.** TwinCAT 4024 rejects them, so they are not parsed.
-- **Properties** take the same qualifiers (`PROPERTY PUBLIC`). Not parsed yet; see §1.2.
+- **Properties** take the same qualifiers (`PROPERTY PUBLIC`). Parsed and checked for order and combination; the `ABSTRACT` rules for a property are not checked (not probed in XAE); see §1.2.
 
 #### 1.6 `THIS^` and `SUPER^`
 

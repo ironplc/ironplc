@@ -112,6 +112,11 @@ impl FunctionBlockDeclaration {
 /// body, with no property-specific case. See ADR-0041 Phase 1.
 #[derive(Clone, Debug, PartialEq, Recurse, Located)]
 pub struct PropertyDeclaration {
+    /// The qualifiers written between `PROPERTY` and the name, such as
+    /// `PUBLIC` in `PROPERTY PUBLIC Speed : INT`. The accessors carry none
+    /// of their own. Metadata only (ADR-0041).
+    #[recurse(ignore)]
+    pub qualifiers: MemberQualifiers,
     pub name: Id,
     pub property_type: FunctionReturnType,
     pub get: Option<MethodDeclaration>,
