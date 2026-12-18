@@ -268,16 +268,55 @@ pub(crate) fn emit_offsets(
     instances: &[HeldInstance],
 ) {
     for instance in instances {
-        let holder = ctx.add_i32_constant(instance.holder as i32);
-        emitter.emit_load_const_i32(holder);
-        let data_offset = ctx.add_i32_constant(instance.data_offset as i32);
-        emitter.emit_load_const_i32(data_offset);
-        emitter.emit_fb_store_param(instance.index);
-        emitter.emit_pop();
+        emit_offset(emitter, ctx, instance);
         if let Some(string) = &instance.header {
             emitter.emit_str_init(string.data_offset, string.max_length, string.char_width);
         }
     }
+}
+
+/// Emits the stores that give each field that holds one of `instances` the
+/// offset of what it holds, as [`emit_offsets`] does, without the headers
+/// of the strings: for a run copied whole from another whose strings
+/// already have theirs.
+pub(crate) fn emit_held_offsets(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    instances: &[HeldInstance],
+) {
+    for instance in instances {
+        emit_offset(emitter, ctx, instance);
+    }
+}
+
+/// Emits the store that gives the field that holds `instance` its offset:
+/// the holder's offset pushed, the held offset stored in the field, and the
+/// holder's offset popped.
+fn emit_offset(emitter: &mut Emitter, ctx: &mut CompileContext, instance: &HeldInstance) {
+    let holder = ctx.add_i32_constant(instance.holder as i32);
+    emitter.emit_load_const_i32(holder);
+    let data_offset = ctx.add_i32_constant(instance.data_offset as i32);
+    emitter.emit_load_const_i32(data_offset);
+    emitter.emit_fb_store_param(instance.index);
+    emitter.emit_pop();
+}
+
+/// The headers of the strings `instances` holds, each moved by `shift`
+/// bytes: for the setup of a copy of the run laid out `shift` bytes later.
+pub(crate) fn headers_shifted(
+    instances: &[HeldInstance],
+    shift: u32,
+) -> Option<Vec<StringVarInfo>> {
+    instances
+        .iter()
+        .filter_map(|instance| instance.header.as_ref())
+        .map(|header| {
+            Some(StringVarInfo {
+                data_offset: header.data_offset.checked_add(shift)?,
+                ..header.clone()
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

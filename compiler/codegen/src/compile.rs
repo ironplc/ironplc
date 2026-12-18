@@ -372,6 +372,30 @@ fn compile_program(
     let layout = crate::layout::declarations::Layout::of(program, main, &ctx.standard_blocks)?;
     let bodies = layout.install(&mut ctx, &mut builder)?;
     let program_var_count = bodies.program_slots;
+    // The templates of the instances that start again on every call take
+    // the function ids after every POU's, and runs after the data region
+    // laid out so far (`body/template.rs`).
+    let last_function_id = bodies
+        .functions
+        .iter()
+        .map(|function| function.function_id)
+        .chain(bodies.blocks.iter().flat_map(|block| {
+            core::iter::once(block.function_id)
+                .chain(block.methods.iter().map(|method| method.function_id))
+        }))
+        .chain([FunctionId::INIT, FunctionId::SCAN])
+        .map(|id| id.raw())
+        .max()
+        .unwrap_or(FunctionId::SCAN.raw());
+    let first_template_id = last_function_id
+        .checked_add(1)
+        .ok_or_else(Diagnostic::internal_error)?;
+    crate::body::plan_templates(
+        &mut ctx,
+        |element_type, elements| builder.add_array_descriptor(element_type, elements, 0),
+        first_template_id,
+    )?;
+    let template_functions = crate::body::compile_template_functions(&mut ctx)?;
     let mut compiled_functions = Vec::new();
     for layout in bodies.functions {
         compiled_functions.push(compile_user_function(layout, &mut ctx)?);
@@ -384,6 +408,16 @@ fn compile_program(
     // Emit bytecode for variable initial values into the init emitter, from
     // the lowered program.
     let mut init_emitter = Emitter::new();
+    // Each template takes its state once, before anything else starts.
+    for (function_id, compiled) in &template_functions {
+        init_emitter.emit_call(
+            *function_id,
+            0,
+            VarIndex::new(0),
+            false,
+            compiled.max_stack_depth,
+        );
+    }
     crate::body::emit_init(&mut init_emitter, &mut ctx)?;
     init_emitter.emit_ret_void();
 
@@ -536,6 +570,17 @@ fn compile_program(
         builder = add_line_map_entries(builder, compiled.function_id, &compiled.line_map);
     }
 
+    // Add the functions of the templates, whose ids follow the methods'.
+    for (function_id, compiled) in &template_functions {
+        builder = builder.add_function(
+            *function_id,
+            &compiled.bytecode,
+            compiled.max_stack_depth,
+            0,
+            0,
+        );
+    }
+
     // Add the SOURCE_FILE_TABLE (tag 6). `ctx.debug_source_files`
     // accumulated one entry per POU source file; insertion order is
     // the file's SourceFileId, which the line-map entries above
@@ -551,8 +596,12 @@ fn compile_program(
     // (Trap::ProgramExceedsCallDepth). Cycles should already be
     // rejected by semantic analysis (Problem::RecursiveCycle); the DFS
     // is a defensive backstop that surfaces an internal error.
-    let max_call_depth =
+    let mut max_call_depth =
         crate::call_graph::compute_max_call_depth(&ctx.call_graph, FunctionId::SCAN)?;
+    // `init` calls the function of each template, one frame deep.
+    if !template_functions.is_empty() {
+        max_call_depth = max_call_depth.max(2);
+    }
 
     builder = builder
         .init_function_id(FunctionId::INIT)
@@ -711,6 +760,9 @@ pub(crate) struct FbInstanceInfo {
     /// How many slots its fields and those of the instances they hold take,
     /// one after another from `data_offset` on.
     pub(crate) slots: u32,
+    /// How many bytes its run of the data region takes: its fields, then the
+    /// runs of the instances, strings, structures and arrays they hold.
+    pub(crate) bytes: u32,
     /// The index of each field of its block's lowered type that it keeps.
     pub(crate) field_indices: HashMap<FieldIdx, FbFieldIndex>,
     /// The declared type of each field of its block's lowered type that it
@@ -828,6 +880,10 @@ pub(crate) struct CompileContext<'p> {
     pub(crate) region_refs: Scoped<u16>,
     /// Next available byte offset in the data region.
     pub(crate) data_region_offset: u32,
+    /// The templates of the initial state of the instances that start again
+    /// on every call, and the instances that start from each
+    /// (`body/template.rs`).
+    pub(crate) templates: crate::body::Templates<'p>,
     /// Maximum string capacity across all STRING variables (for temp buffer sizing).
     pub(crate) max_string_capacity: u16,
     /// True when any WSTRING (wide) string is declared. Temp buffers are then
@@ -922,6 +978,7 @@ impl<'p> CompileContext<'p> {
             in_out_params: Scoped::default(),
             region_scratch: HashMap::new(),
             data_region_offset: 0,
+            templates: crate::body::Templates::default(),
             max_string_capacity: 0,
             has_wide_string: false,
             debug_source_files: crate::source_lookup::SourceFileRegistry::new(),

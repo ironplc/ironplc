@@ -339,3 +339,75 @@ END_PROGRAM
     );
     assert_eq!(two_scans::<i64>(&source, &["count"]), [vec![3], vec![3]]);
 }
+
+/// Two instances of one block whose starting values differ start from
+/// templates of their own, and each starts again from its own on every
+/// call.
+#[test]
+fn end_to_end_when_local_instances_of_one_block_start_differently_then_each_starts_from_its_own() {
+    let source = format!(
+        "{COUNTER}
+FUNCTION_BLOCK Outer
+  VAR_OUTPUT from_five : INT; from_zero : INT; END_VAR
+  METHOD Run
+    VAR five : Counter := (count := 5); zero : Counter; END_VAR
+    five();
+    zero();
+    from_five := five.count;
+    from_zero := zero.count;
+  END_METHOD
+  Run();
+END_FUNCTION_BLOCK
+
+PROGRAM main
+  VAR o : Outer; from_five : INT; from_zero : INT; END_VAR
+  o();
+  from_five := o.from_five;
+  from_zero := o.from_zero;
+END_PROGRAM
+"
+    );
+    assert_eq!(
+        two_scans::<i64>(&source, &["from_five", "from_zero"]),
+        [vec![6, 1], vec![6, 1]]
+    );
+}
+
+/// A string in an instance the local holds starts again empty on every
+/// call: its header comes with the template. A string with a starting value
+/// there is not supported yet (P9999).
+#[test]
+fn end_to_end_when_local_instance_holds_string_then_string_starts_again_each_call() {
+    let source = "
+FUNCTION_BLOCK Named
+  VAR_OUTPUT length : INT; END_VAR
+  VAR name : STRING[10]; END_VAR
+  name := CONCAT(name, 'x');
+  length := LEN(name);
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK Holder
+  VAR_OUTPUT length : INT; END_VAR
+  VAR inner : Named; END_VAR
+  inner();
+  length := inner.length;
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK Outer
+  VAR_OUTPUT length : INT; END_VAR
+  METHOD Run
+    VAR h : Holder; END_VAR
+    h();
+    length := h.length;
+  END_METHOD
+  Run();
+END_FUNCTION_BLOCK
+
+PROGRAM main
+  VAR o : Outer; length : INT; END_VAR
+  o();
+  length := o.length;
+END_PROGRAM
+";
+    assert_eq!(two_scans::<i64>(source, &["length"]), [vec![1], vec![1]]);
+}

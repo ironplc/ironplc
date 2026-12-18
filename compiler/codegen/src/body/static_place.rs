@@ -45,6 +45,20 @@ impl<'s> StaticStore<'s> {
     pub(super) fn value(&self) -> &'s Expr {
         self.value
     }
+
+    /// The data offset stored at.
+    pub(super) fn offset(&self) -> DataOffset {
+        self.offset
+    }
+
+    /// The same store, `shift` bytes later in the data region; `None` when
+    /// the offset overflows.
+    pub(super) fn shifted(&self, shift: u32) -> Option<Self> {
+        Some(Self {
+            offset: self.offset.checked_add(shift)?,
+            value: self.value,
+        })
+    }
 }
 
 /// The store `stmt` is, when it stores a value into a place inside a

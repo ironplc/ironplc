@@ -795,7 +795,12 @@ structures and arrays its fields hold again, then stores each starting value
 but one that leaves storage cleared. It stores each at the data offset the
 instance's static run gives the place: a field of the instance or of an
 instance it holds, to any depth, and a field or an element, at constant
-subscripts, of a structure or array field of one. One whose layout keeps no
+subscripts, of a structure or array field of one. When the run is a whole
+number of slots, the zeroing and the constant starting values are instead
+one copy of a template of that initial state, after which the offsets are
+stored again
+([ADR-0074](../adrs/0074-a-restarting-instance-is-copied-from-a-template.md)).
+One whose layout keeps no
 storage for it is not supported yet (P9999), since clearing its slot would
 leave its fields as the last call left them. A starting value lowering does
 not express yet, or a store the backend does not emit yet, is not supported

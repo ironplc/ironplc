@@ -127,6 +127,7 @@ mod tests {
                 type_id: FbTypeId::default(),
                 data_offset: 0,
                 slots: 0,
+                bytes: 0,
                 field_indices: HashMap::new(),
                 field_types: HashMap::new(),
                 held: Vec::new(),
