@@ -269,14 +269,26 @@ impl DurationLiteral {
 }
 
 impl fmt::Display for DurationLiteral {
+    /// Renders the duration exactly, in milliseconds: the whole milliseconds,
+    /// then the rest of a millisecond as a decimal fraction with no trailing
+    /// zeros, such as `TIME#10ms`, `TIME#1.5ms` or `TIME#-0.25ms`. A fixed-point
+    /// last part parses back to the same duration (REQ-TL-021), where `us` and
+    /// `ns` would not (REQ-TL-010). See REQ-TTF-plc2plc-001.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const NANOSECONDS_PER_MILLISECOND: u128 = 1_000_000;
+
         // Always milliseconds: the largest unit is allowed to be "out of range".
-        write!(
-            f,
-            "{}#{}ms",
-            self.type_name(),
-            self.interval.whole_milliseconds()
-        )
+        let nanoseconds = self.interval.whole_nanoseconds();
+        let sign = if nanoseconds < 0 { "-" } else { "" };
+        let magnitude = nanoseconds.unsigned_abs();
+        let milliseconds = magnitude / NANOSECONDS_PER_MILLISECOND;
+        let fraction = magnitude % NANOSECONDS_PER_MILLISECOND;
+        write!(f, "{}#{sign}{milliseconds}", self.type_name())?;
+        if fraction != 0 {
+            let digits = format!("{fraction:06}");
+            write!(f, ".{}", digits.trim_end_matches('0'))?;
+        }
+        write!(f, "ms")
     }
 }
 
@@ -597,6 +609,38 @@ impl fmt::Display for DateAndTimeLiteral {
 mod tests {
     use super::*;
     use time::{Date, Month, PrimitiveDateTime, Time};
+
+    fn display(interval: Duration) -> String {
+        DurationLiteral::new(SourceSpan::default(), interval).to_string()
+    }
+
+    #[test]
+    fn display_when_whole_milliseconds_then_milliseconds_only() {
+        assert_eq!(display(Duration::milliseconds(10)), "TIME#10ms");
+        assert_eq!(display(Duration::seconds(90)), "TIME#90000ms");
+        assert_eq!(display(Duration::ZERO), "TIME#0ms");
+    }
+
+    #[test]
+    fn display_when_fraction_of_millisecond_then_decimal_without_trailing_zeros() {
+        assert_eq!(display(Duration::microseconds(1_500)), "TIME#1.5ms");
+        assert_eq!(display(Duration::microseconds(500)), "TIME#0.5ms");
+        assert_eq!(display(Duration::microseconds(250)), "TIME#0.25ms");
+        assert_eq!(display(Duration::nanoseconds(1_000_001)), "TIME#1.000001ms");
+    }
+
+    #[test]
+    fn display_when_negative_then_sign_after_prefix() {
+        assert_eq!(display(Duration::milliseconds(-5)), "TIME#-5ms");
+        assert_eq!(display(Duration::microseconds(-250)), "TIME#-0.25ms");
+    }
+
+    #[test]
+    fn display_when_long_width_then_ltime_prefix() {
+        let literal = DurationLiteral::new(SourceSpan::default(), Duration::microseconds(1_500))
+            .with_width(TemporalWidth::Long);
+        assert_eq!(literal.to_string(), "LTIME#1.5ms");
+    }
 
     #[test]
     fn days_when_one_day_then_correct_duration() {
