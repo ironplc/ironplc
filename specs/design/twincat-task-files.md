@@ -1,7 +1,7 @@
 # Design: TwinCAT Task Files
 
-status: partially implemented
-date: 2026-12-17
+status: implemented
+date: 2026-12-18
 
 ## Overview
 
@@ -198,19 +198,18 @@ task file the project lists is read with it.
 
 ## Displaying a Cycle Time
 
-*Not yet implemented.*
-
-A `DurationLiteral` keeps its full value (REQ-TL-030), but displays it in whole
-milliseconds. A 500 µs task therefore shows as `TIME#0ms` in `plc2plc` output,
-and a `T#1.5ms` written in source as `TIME#1ms`, though codegen uses the exact
-value. Task files give cycle times below a millisecond, so this is fixed, in
-its own change, for every duration.
+A `DurationLiteral` keeps its full value (REQ-TL-030). It used to display it in
+whole milliseconds, so a 500 µs task showed as `TIME#0ms` in `plc2plc` output,
+and a `T#1.5ms` written in source as `TIME#1ms`, though codegen used the exact
+value. Task files give cycle times below a millisecond, so every duration now
+displays exactly.
 
 - **REQ-TTF-plc2plc-001** A duration is rendered exactly, as whole milliseconds
   followed by the remaining fraction of a millisecond in decimal with no
   trailing zeros, such as `TIME#10ms`, `TIME#1.5ms` and `TIME#0.5ms`. A duration
-  of a whole number of milliseconds renders as it does today. Rendered text
-  parses back to the same duration.
+  of a whole number of milliseconds renders in whole milliseconds. A negative
+  duration puts its sign after the prefix, such as `TIME#-0.25ms`
+  (REQ-TL-023). Rendered text parses back to the same duration.
 
 A form with `us` is not used, because IronPLC does not accept that unit
 (REQ-TL-010).
