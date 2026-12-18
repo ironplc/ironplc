@@ -14,9 +14,9 @@ use crate::visitor::Visitor;
 use dsl_macro_derive::{Located, Recurse};
 
 mod compare_op;
-mod method_receiver;
+mod instance_path;
 pub use compare_op::{CompareOp, CompareOpKind};
-pub use method_receiver::{MethodReceiver, ReceiverHead, ReceiverStep};
+pub use instance_path::{InstancePath, PathHead, PathStep};
 
 /// A body of a function bock (one of the possible types).
 ///
@@ -376,9 +376,9 @@ impl crate::extension::LanguageExtension for SelfRefVariable {
 /// See section 3.2.3.
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct FbCall {
-    /// Name of the variable that is associated with the function block
-    /// call.
-    pub var_name: Id,
+    /// The function block instance the call runs. The parser writes a
+    /// name alone ([`InstancePath::named`]).
+    pub instance: InstancePath,
     pub params: Vec<ParamAssignmentKind>,
     pub position: SourceSpan,
 }
@@ -404,7 +404,7 @@ pub struct FunctionCallStatement {
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct MethodCall {
     /// The function block instance the method is called on.
-    pub receiver: MethodReceiver,
+    pub receiver: InstancePath,
     /// Name of the method being called.
     pub method: Id,
     pub params: Vec<ParamAssignmentKind>,
@@ -1143,7 +1143,7 @@ impl StmtKind {
             .collect::<Vec<ParamAssignmentKind>>();
 
         StmtKind::FbCall(FbCall {
-            var_name: Id::from(fb_instance_name),
+            instance: InstancePath::named(Id::from(fb_instance_name)),
             params: assignments,
             position: SourceSpan::default(),
         })

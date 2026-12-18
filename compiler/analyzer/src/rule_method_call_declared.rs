@@ -226,9 +226,9 @@ impl RuleMethodCallDeclared<'_> {
         // `EXTENDS` walk one block up. Where there is nothing to name,
         // `rule_self_reference_context` reports the receiver.
         let instance = match (&call.receiver.head, call.receiver.steps.as_slice()) {
-            (ReceiverHead::Named(id), []) => id,
+            (PathHead::Named(id), []) => id,
             (_, [_, ..]) => return self.check_variable_receiver_call(call, in_expression),
-            (ReceiverHead::SelfRef(self_ref), []) => {
+            (PathHead::SelfRef(self_ref), []) => {
                 let scope = self.scope.current();
                 if let Some(fb_type) = self.context.symbols().self_type(&scope, self_ref.kind) {
                     if self.is_member_instance(call, &fb_type) {

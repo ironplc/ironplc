@@ -7,7 +7,7 @@
 //! call of IEC 61131-3 Edition 3, which CODESYS and TwinCAT accept too. The
 //! call runs the method on the instance the calling body runs on, as
 //! `THIS^.Check(a, b)` does, so this pass writes it that way
-//! (a [`MethodReceiver`] that is `THIS^`), and every later pass treats it as the call
+//! (a [`InstancePath`] that is `THIS^`), and every later pass treats it as the call
 //! through `THIS^` it is (REQ-CB-analyzer-069, REQ-CB-analyzer-070).
 //!
 //! The parser reads `Check(a, b);` as the invocation of a function block
@@ -83,7 +83,7 @@ impl SelfMethodCalls<'_> {
         position: SourceSpan,
     ) -> MethodCall {
         MethodCall {
-            receiver: MethodReceiver::self_ref(SelfRefVariable {
+            receiver: InstancePath::self_ref(SelfRefVariable {
                 kind: SelfRefKind::This,
                 position: method.span(),
             }),
@@ -106,8 +106,17 @@ impl Fold<Diagnostic> for SelfMethodCalls<'_> {
 
     fn fold_stmt_kind(&mut self, node: StmtKind) -> Result<StmtKind, Diagnostic> {
         match node {
-            StmtKind::FbCall(call) if self.is_own_method(&call.var_name) => {
-                let call = Self::through_this(call.var_name, call.params, call.position);
+            // Only a name alone can name a method.
+            StmtKind::FbCall(FbCall {
+                instance:
+                    InstancePath {
+                        head: PathHead::Named(name),
+                        steps,
+                    },
+                params,
+                position,
+            }) if steps.is_empty() && self.is_own_method(&name) => {
+                let call = Self::through_this(name, params, position);
                 StmtKind::MethodCall(call).recurse_fold(self)
             }
             // A call statement whose name is a function's as well

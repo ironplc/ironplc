@@ -1633,7 +1633,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
     // 3.2.3
     fn visit_fb_call(&mut self, node: &dsl::textual::FbCall) -> Result<Self::Value, Diagnostic> {
-        self.visit_id(&node.var_name)?;
+        self.visit_instance_path(&node.instance)?;
 
         self.write_ws("(");
         visit_comma_separated!(self, node.params.iter(), ParamAssignmentKind);
@@ -1650,7 +1650,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &dsl::textual::MethodCall,
     ) -> Result<Self::Value, Diagnostic> {
-        self.visit_method_receiver(&node.receiver)?;
+        self.visit_instance_path(&node.receiver)?;
         self.write(".");
         self.visit_id(&node.method)?;
 
@@ -2050,9 +2050,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
-    fn visit_method_receiver(
+    fn visit_instance_path(
         &mut self,
-        node: &dsl::textual::MethodReceiver,
+        node: &dsl::textual::InstancePath,
     ) -> Result<Self::Value, Diagnostic> {
         // Written as the variable reference it is, through the same
         // renderer as any other variable.

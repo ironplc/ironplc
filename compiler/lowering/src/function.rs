@@ -63,7 +63,7 @@ use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::oop::MethodDeclaration;
 use ironplc_dsl::textual::{
     Expr as AstExpr, ExprKind as AstExprKind, Function, FunctionCallStatement, MethodCall,
-    ParamAssignmentKind, ReceiverHead, SelfRefVariable,
+    ParamAssignmentKind, PathHead, SelfRefVariable,
 };
 use ironplc_dsl::visitor::Visitor;
 use ironplc_ir::execution::DebugName;
@@ -344,8 +344,8 @@ impl<'a> Lowering<'a> {
         call: &'v MethodCall,
     ) -> Lowered<UserCall<'v, 'a>> {
         let instance = match (&call.receiver.head, call.receiver.steps.as_slice()) {
-            (ReceiverHead::Named(instance), []) => instance,
-            (ReceiverHead::SelfRef(self_ref), []) => {
+            (PathHead::Named(instance), []) => instance,
+            (PathHead::SelfRef(self_ref), []) => {
                 return self.self_method_call(frame, call, self_ref)
             }
             (_, [_, ..]) => return self.variable_receiver_method_call(frame, call),

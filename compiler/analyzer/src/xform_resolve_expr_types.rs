@@ -122,18 +122,15 @@ struct ExprTypeResolver<'a> {
 /// A call whose arguments the fold is inside, for the type of the outputs a
 /// [`ExprKind::CallOutput`] reads from it.
 enum CallFrame {
-    /// A call of the function block instance of this name: its output `q`
-    /// has the type `instance.q` has.
-    Instance(Id),
+    /// A call of this function block instance: its output `q` has the type
+    /// `instance.q` has.
+    Instance(InstancePath),
     /// A call of the function of this name: an output has the type its
     /// signature declares.
     Function(Id),
     /// A call of a method on a receiver: an output has the type the method
     /// declares it with. A `THIS^` or `SUPER^` receiver gives it none.
-    Method {
-        receiver: MethodReceiver,
-        method: Id,
-    },
+    Method { receiver: InstancePath, method: Id },
 }
 
 impl ExprTypeResolver<'_> {
@@ -262,9 +259,9 @@ impl ExprTypeResolver<'_> {
             // type has no type here; the method call rule reports it.
             ExprKind::MethodCall(call) => {
                 let block = match (&call.receiver.head, call.receiver.steps.as_slice()) {
-                    (ReceiverHead::Named(instance), []) => self.declared_type_id(instance)?,
+                    (PathHead::Named(instance), []) => self.declared_type_id(instance)?,
                     (_, [_, ..]) => self.symbolic_type_id(&call.receiver.to_variable())?,
-                    (ReceiverHead::SelfRef(self_ref), []) => {
+                    (PathHead::SelfRef(self_ref), []) => {
                         let block = self
                             .symbols
                             .self_type(&self.scope.current(), self_ref.kind)?;
@@ -319,9 +316,7 @@ impl ExprTypeResolver<'_> {
         match self.calls.last()? {
             CallFrame::Instance(instance) => {
                 self.symbolic_type_id(&SymbolicVariableKind::Structured(StructuredVariable {
-                    record: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                        name: instance.clone(),
-                    })),
+                    record: Box::new(instance.to_variable()),
                     field: output.clone(),
                 }))
             }
@@ -731,14 +726,19 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
     }
 
     fn fold_fb_call(&mut self, node: FbCall) -> Result<FbCall, Diagnostic> {
-        self.calls.push(CallFrame::Instance(node.var_name.clone()));
+        self.calls.push(CallFrame::Instance(node.instance.clone()));
         let folded = node.recurse_fold(self);
         self.calls.pop();
         let mut node = folded?;
         // An unqualified enumerated value passed to an input has its type.
         for param in &mut node.params {
             if let ParamAssignmentKind::NamedInput(input) = param {
-                let input_type = self.function_block_input_type(&node.var_name, &input.name);
+                // A call whose instance follows steps gives its inputs no
+                // type from context yet.
+                let input_type = node
+                    .instance
+                    .as_named()
+                    .and_then(|instance| self.function_block_input_type(instance, &input.name));
                 self.type_from_context(&mut input.expr, input_type);
             }
         }

@@ -51,7 +51,7 @@ use ironplc_dsl::{
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
-    textual::{FbCall, MethodCall, ReceiverHead},
+    textual::{FbCall, MethodCall, PathHead},
     visitor::Visitor,
 };
 use ironplc_problems::Problem;
@@ -185,7 +185,10 @@ impl Visitor<Infallible> for RulePouHierarchy<'_> {
     }
 
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        self.check_invocation(&node.var_name, node, "Function block invoked in a function");
+        // A call whose instance follows steps is not checked yet.
+        if let Some(instance) = node.instance.as_named() {
+            self.check_invocation(instance, node, "Function block invoked in a function");
+        }
         Ok(())
     }
 
@@ -193,7 +196,7 @@ impl Visitor<Infallible> for RulePouHierarchy<'_> {
         // The instance is part of the variable the receiver starts at. One
         // reached through a dereference is the caller's, which a function
         // may call, as TwinCAT accepts.
-        if let (ReceiverHead::Named(root), false) =
+        if let (PathHead::Named(root), false) =
             (&node.receiver.head, node.receiver.is_through_deref())
         {
             self.check_invocation(root, node, "Function block method called in a function");

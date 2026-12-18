@@ -206,10 +206,12 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
     /// inputs; a positional input is left only in a call that does not
     /// bind, which other rules report.
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        if let Some(block) = self.block_of(&node.var_name) {
+        // A call whose instance follows steps is not checked yet.
+        let named = node.instance.as_named();
+        if let Some((name, block)) = named.and_then(|name| Some((name, self.block_of(name)?))) {
             let callee = Callee {
                 kind: "function_block",
-                name: &node.var_name,
+                name,
             };
             for param in &node.params {
                 if let ParamAssignmentKind::NamedInput(input) = param {

@@ -2611,7 +2611,7 @@ parser! {
     rule fb_invocation() -> StmtKind = name:fb_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
       let span = SourceSpan::join(&name.span, &end.span);
       StmtKind::FbCall(FbCall {
-        var_name: name,
+        instance: InstancePath::named(name),
         params,
         position: span,
       })
@@ -2634,7 +2634,7 @@ parser! {
       let SymbolicVariableKind::Structured(StructuredVariable { record, field: method }) = v else {
         return Err("method call");
       };
-      let receiver = MethodReceiver::from_variable(*record).ok_or("method call receiver")?;
+      let receiver = InstancePath::from_variable(*record).ok_or("method call receiver")?;
       let span = SourceSpan::join(&receiver.span(), &end.span);
       Ok(MethodCall {
         receiver,
