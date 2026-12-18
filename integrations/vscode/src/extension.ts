@@ -359,6 +359,7 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
       { scheme: 'file', language: 'twincat-pou' },
       { scheme: 'file', language: 'twincat-gvl' },
       { scheme: 'file', language: 'twincat-dut' },
+      { scheme: 'file', language: 'twincat-tto' },
     ],
     initializationOptions: buildInitializationOptions(
       <T>(key: string, defaultValue: T) => config.get<T>(key, defaultValue),
