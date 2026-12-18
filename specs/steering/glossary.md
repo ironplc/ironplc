@@ -199,9 +199,9 @@ instead: in TwinCAT, `LEN` (with the input `STR`, where IEC 61131-3 has `IN`)
 and `TON` come from Beckhoff's `Tc2_Standard` library, so they are that
 library's, not part of TwinCAT's standard library.
 [ADR-0074](../adrs/0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)
-proposes that a standard library is a bundled file that hides some of the
-compiler's own declarations, and that a vendor library of
-standard operations such as `Tc2_Standard` is a bundled *definition*: a file
+proposes that a standard library is a bundled file that lists which of the
+compiler's own declarations it keeps, and that a vendor library of standard
+operations such as `Tc2_Standard` is a bundled *definition*: a file
 that declares each of its members under the vendor's names and says which of
 the compiler's operations it runs.
 

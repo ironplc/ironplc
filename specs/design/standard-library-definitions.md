@@ -20,16 +20,17 @@ two things:
   functions and function blocks a compilation has with no library reference.
   The profile selects one
   ([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md)).
-  The IEC standard libraries hide nothing; the `twincat` standard library's
-  file hides `LEN`, `TON` and the other names TwinCAT has only through a
-  library.
+  Each file writes out the names it keeps. The IEC standard libraries keep
+  every name; the `twincat` standard library's file keeps only the names
+  TwinCAT has with no library reference, so `LEN` and `TON` are not in it.
 - A **library definition**: a bundled data file that declares a vendor
   library's functions and function blocks under the vendor's names, each
   running one of the compiler's operations. `Tc2_Standard` is one, in scope
   when a project references it.
 
 The two are independent. Selecting the `twincat` profile reads only its
-standard library's file, which hides names; it reads no library definition.
+standard library's file, which lists the names it keeps; it reads no library
+definition.
 Activating `Tc2_Standard` reads its definition, which brings its names into
 visibility. Under the `twincat` profile, `Tc2_Standard` is the only route to
 `LEN`, `TON` and its other members. Each entry of a definition runs one of the compiler's
@@ -67,15 +68,14 @@ records why this option and not the others.
 
 The analyzer builds the compilation's standard functions (the function
 environment) and standard function blocks (the type environment) from the
-names of the tables that the selected standard library does not hide and the entries of the activated
-library definitions, and from nothing else. A standard name that neither
+tables' names the selected standard library keeps and the entries of the
+activated library definitions, and from nothing else. A standard name that neither
 declares does not exist in the compilation, and a user may declare it.
 
 - **REQ-SLD-analyzer-001** The standard functions and function blocks of a
   compilation are exactly the tables' names the selected standard library
-  does not hide, with
-  the tables' declarations, and the entries of the activated library
-  definitions, with theirs. A name none of them declares is undeclared: a call
+  keeps, with the tables' declarations, and the entries of the activated
+  library definitions, with theirs. A name none of them declares is undeclared: a call
   of it is P4017, and a variable of its type is reported as an undeclared type.
 
 Some names are the same under every standard library, and stay outside the
@@ -134,13 +134,13 @@ standard library's file and no other. The file says:
   `CTUD_INT` and `ATAN2` to Edition 2's;
 - whether `CONCAT` and the comparison functions (`GT`, `GE`, `EQ`, `LE`, `LT`)
   take more than two inputs;
-- which of those tables' names it hides.
+- which of those tables' names it keeps, each written out.
 
 That is everything it can say. It never renames an input, changes a type or
 adds a name the tables do not declare, and none of its keys depends on a
 compiler option. The edition and the two extensibility choices replace the
-four library flags ADR-0075 removes. A name it hides is undeclared in the
-compilation until an activated library declares it.
+four library flags ADR-0075 removes. A name of the tables it does not keep is
+undeclared in the compilation until an activated library declares it.
 
 | Key | Meaning |
 |---|---|
@@ -149,13 +149,13 @@ compilation until an activated library declares it.
 | `edition` | `2` or `3`: which edition's tables it starts from. |
 | `extensible_concat` | Whether `CONCAT` takes more than two inputs. |
 | `extensible_compare` | Whether `GT`, `GE`, `EQ`, `LE` and `LT` take more than two inputs. |
-| `hide` | The tables' names the compilation does not have, each written out. Empty for an IEC standard library. |
+| `keep` | The tables' names the compilation has, each written out. There are no patterns, so the file is the complete list a reviewer checks against the target's documentation. |
 
-| Standard library | `edition` | `extensible_concat` | `extensible_compare` | `hide` |
+| Standard library | `edition` | `extensible_concat` | `extensible_compare` | `keep` |
 |---|---|---|---|---|
-| `iec61131-3-ed2` | 2 | true | true | none |
-| `iec61131-3-ed3` | 3 | true | true | none |
-| `twincat` | 2 | fact 3 | fact 3 | the names TwinCAT has only through a library |
+| `iec61131-3-ed2` | 2 | true | true | every name of the Edition 2 tables |
+| `iec61131-3-ed3` | 3 | true | true | every name of the Edition 3 tables |
+| `twincat` | 2 | false (it keeps no `CONCAT`) | fact 3 | the names TwinCAT has with no library reference |
 
 For example, the start of the `twincat` file might read:
 
@@ -165,13 +165,17 @@ references = ["https://infosys.beckhoff.com/content/1033/tc3_plc_intro/252885389
 edition = 2
 extensible_concat = false
 extensible_compare = false
-hide = ["LEN", "CONCAT", "LEFT", "RIGHT", "MID", "INSERT", "DELETE", "REPLACE", "FIND",
-        "TON", "TOF", "TP", "R_TRIG", "F_TRIG", "CTU", "CTD", "CTUD", "RS", "SR"]
+keep = ["ABS", "SQRT", "LN", "LOG", "EXP", "SIN", "COS", "TAN",
+        "ASIN", "ACOS", "ATAN", "EXPT", "SEL", "MUX", "MAX", "MIN", "LIMIT",
+        "SHL", "SHR", "ROL", "ROR", "TRUNC",
+        "INT_TO_REAL", "REAL_TO_INT"]  # and every other kept name
 ```
 
-The `hide` list is written out in the file, not derived from any library
+The `keep` list is written out in the file, not derived from any library
 definition: selecting the `twincat` profile never reads `Tc2_Standard`. A test
-holds the two in step instead (REQ-SLD-analyzer-018).
+holds the two in step instead (REQ-SLD-analyzer-018). The IEC files' lists are
+long, mostly the type conversions, and a test holds them to the tables
+(REQ-SLD-analyzer-019).
 
 - **REQ-SLD-analyzer-004** With `iec61131-3-ed2` selected, `LEN(IN := s)`
   binds, `LEN(STR := s)` is P4023, and `CONCAT(a, b, c)` binds.
@@ -179,15 +183,18 @@ holds the two in step instead (REQ-SLD-analyzer-018).
   `CTU_INT` are undeclared, and a program may declare them. With
   `iec61131-3-ed3` selected, both are declared.
 - **REQ-SLD-analyzer-006** Every bundled standard library loads, records a
-  non-empty list of references, and hides only names its edition's tables
-  declare. Selecting a standard library reads no library definition.
+  non-empty list of references, and keeps only names its edition's tables
+  declare, each once. Selecting a standard library reads no library
+  definition.
+- **REQ-SLD-analyzer-019** `iec61131-3-ed2` keeps every name of the Edition 2
+  tables, and `iec61131-3-ed3` every name of the Edition 3 tables.
 
 ### The `twincat` standard library
 
-The `twincat` standard library hides the names TwinCAT has only through a
-library, such as `LEN`, `CONCAT` and `TON`, so a compilation under the
-`twincat` profile has the functions with IEC names that TwinCAT provides as
-operators, such as `ABS`, `MUX` and the conversions. Operators whose names are
+The `twincat` standard library keeps the functions with IEC names that
+TwinCAT provides as operators, such as `ABS`, `MUX` and the conversions. It
+does not keep `LEN`, `CONCAT`, `TON` or any other name TwinCAT has only
+through a library. Operators whose names are
 not IEC names stay in the `Tc2_BuiltIns` compatibility library, which a
 discovered `.plcproj` activates (REQ-CL-sources-008).
 
@@ -200,13 +207,12 @@ operator differently from IEC 61131-3, such as with other input names, a
 standard library cannot express it, and that operator needs a design of its
 own (*Open questions*, fact 3).
 
-- **REQ-SLD-analyzer-018** Every name of the tables that the `Tc2_Standard`
-  definition declares is in the `twincat` standard library's `hide` list, so
-  activating `Tc2_Standard` under the `twincat` profile is never a duplicate.
-
 - **REQ-SLD-analyzer-007** With `twincat` selected and `Tc2_Standard` not
   activated, `LEN(STR := s)` is P4017, and a variable of type `TON` is
   reported as an undeclared type.
+- **REQ-SLD-analyzer-018** No name the `twincat` standard library keeps is
+  declared by the `Tc2_Standard` definition, so activating `Tc2_Standard`
+  under the `twincat` profile is never a duplicate.
 
 ## Library definitions
 
@@ -536,7 +542,7 @@ TwinCAT.
 ## Non-goals
 
 - **Moving the IEC declarations into data.** They stay in the Rust tables. A
-  standard library's file only hides some of their names.
+  standard library's file only lists which of their names it keeps.
 - **User-supplied files.** A user selects among the bundled standard
   libraries and definitions. A definition of their own could declare names no
   target has (ADR-0036).

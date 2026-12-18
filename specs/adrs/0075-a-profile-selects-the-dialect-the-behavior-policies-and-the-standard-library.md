@@ -274,9 +274,10 @@ Answered by the maintainer on 2026-12-18:
   operators are the dialect's.
 * **ADR-0049** stands, except that a profile, not a dialect preset, selects the
   policies.
-* **ADR-0074** is the standard library axis: a bundled file that hides some
-  of the compiler's standard names, with no conditions on dialect flags, and vendor libraries of standard
-  operations as bundled definitions.
+* **ADR-0074** is the standard library axis: a bundled file that lists which
+  of the compiler's standard names a compilation keeps, with no conditions on
+  dialect flags, and vendor libraries of standard operations as bundled
+  definitions.
 * **call-binding.md**, **keyword-function-forms.md**, **counter-widths.md** and
   **atan2-edition-3.md** state their requirements in terms of the four flags;
   the core change restates them in terms of the standard library.

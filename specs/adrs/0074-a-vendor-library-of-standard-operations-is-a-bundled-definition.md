@@ -125,7 +125,7 @@ The maintainer put the first four. The others came up while weighing them.
 * **K** — `Tc2_Standard` is an ST compatibility library whose bodies call new
   `__` intrinsics, under a `twincat` standard library that lacks its names.
 * **L** — The IEC declarations stay in the Rust tables, and a standard library
-  is a bundled file that hides some of their names. A vendor library of
+  is a bundled file that lists which of their names it keeps. A vendor library of
   standard operations, such as `Tc2_Standard`, is a bundled definition whose
   entries name the compiler's operations.
 
@@ -141,20 +141,20 @@ into data. The maintainer chose L over J on 2026-12-18 (see *Decisions*).
 * **The IEC declarations stay in Rust.** The analyzer's tables keep declaring
   the standard functions and function blocks under IEC 61131-3's names, and
   keep being the list of the compiler's operations.
-* **A standard library is a bundled file that hides names.** The profile
-  selects exactly one, and `--standard-library` overrides it (ADR-0075). A
-  standard library is a TOML file, bundled into the compiler, that says which
-  edition's tables it starts from, whether `CONCAT` and the comparisons are
-  extensible, and which of the tables' names it hides. It never renames an
-  input or changes a declaration. `iec61131-3-ed2` and `iec61131-3-ed3` hide
-  nothing. `twincat` hides `LEN`, `TON` and the other names TwinCAT has only
-  through a library.
-* **Hiding and bringing into visibility are separate.** Selecting a profile
+* **A standard library is a bundled file that lists what it keeps.** The
+  profile selects exactly one, and `--standard-library` overrides it
+  (ADR-0075). A standard library is a TOML file, bundled into the compiler,
+  that says which edition's tables it starts from, whether `CONCAT` and the
+  comparisons are extensible, and which of the tables' names it keeps, each
+  written out. It never renames an input or changes a declaration.
+  `iec61131-3-ed2` and `iec61131-3-ed3` keep every name of their edition.
+  `twincat` keeps only the names TwinCAT has with no library reference.
+* **Keeping and bringing into visibility are separate.** Selecting a profile
   reads its standard library's file and no library definition: the `twincat`
-  file lists the names it hides itself, rather than taking them from
-  `Tc2_Standard`. Activating a library reads its definition, which brings its
-  names into visibility. A test holds the `twincat` file's list in step with
-  `Tc2_Standard`'s IEC names, so activating it is never a duplicate.
+  file's list is its own, not derived from `Tc2_Standard`. Activating a
+  library reads its definition, which brings its names into visibility. A test
+  checks that the `twincat` file keeps none of `Tc2_Standard`'s names, so
+  activating it is never a duplicate.
 * **A library definition names operations under a vendor's declarations.** A
   *library definition* is a file, bundled into the compiler when it is built,
   that lists functions and function blocks: each one's name, inputs, outputs or
@@ -165,7 +165,7 @@ into data. The maintainer chose L over J on 2026-12-18 (see *Decisions*).
   project's reference or by `--library` (REQ-CL-sources-005). `Tc2_Standard`
   is one.
 * **Under the `twincat` profile, `Tc2_Standard` is the only route.** The
-  `twincat` standard library hides `LEN`, `CONCAT`, `TON` and every
+  `twincat` standard library does not keep `LEN`, `CONCAT`, `TON` or any
   other member of `Tc2_Standard`. With the reference, they have
   `Tc2_Standard`'s declarations. Without it, they are undeclared, as in
   TwinCAT. No `__` alias of their operations exists.
@@ -240,10 +240,14 @@ requirements and the problem code.
 * Bad, because declarations come from two places: the IEC declarations from
   Rust tables, a vendor library's from a data file. The tables carry no
   provenance record, as ADR-0042 noted.
-* Bad, because the `twincat` standard library's `hide` list and
-  `Tc2_Standard`'s definition name the same functions in two files, held in
-  step by a test rather than by construction.
-* Bad, because a standard library can only hide the tables' names. If TwinCAT declares an operator it has with no reference differently
+* Bad, because the `twincat` standard library's `keep` list and
+  `Tc2_Standard`'s definition must not overlap, which a test checks rather
+  than construction.
+* Bad, because each IEC standard library's file writes out every name of its
+  tables, mostly the type conversions, so the names are listed twice, held in
+  step by a test.
+* Bad, because a standard library can only keep or leave out the tables'
+  names. If TwinCAT declares an operator it has with no reference differently
   from IEC 61131-3 (fact 3), a filter cannot express it, and that name needs
   a declaration of its own.
 * Bad, because a library can now be one of two kinds: ST source, or a
@@ -363,7 +367,7 @@ of their own.
 * Good, because every declaration, IEC or vendor, would be one kind of thing:
   a data file with its references.
 * Good, because a standard library could declare a name differently from IEC
-  61131-3, where L can only hide it.
+  61131-3, where L can only keep or leave it out.
 * Bad, because moving the tables into definitions is a large change. The
   format would have to express everything the tables do: `ANY_*` inputs and
   results, extensible inputs and function blocks' fields. The Rust type checker
@@ -402,7 +406,7 @@ Answered by the maintainer on 2026-12-15, when this ADR proposed I:
 2. **Selecting a standard library selects all of its items, and a definition
    specifies all of them.** This holds for library definitions. Under L, a
    standard library specifies its items by writing out which of the tables'
-   names it hides.
+   names it keeps.
 3. **`CONCAT`'s input count and `F_TRIG`'s first call stay on the dialect
    axis** for now. ADR-0075 replaces this for `CONCAT`: its input count is
    part of each standard library. `F_TRIG`'s first call stays a behavior
@@ -425,9 +429,10 @@ Answered by the maintainer on 2026-12-16:
 Answered by the maintainer on 2026-12-18, in review of J:
 
 8. **The IEC declarations stay in Rust, and the profile acts as a filter.**
-   This is L, not J. The filter is a bundled TOML file of its own, which hides
-   names; selecting a profile does not read `Tc2_Standard`'s definition, and
-   activating `Tc2_Standard` brings its names into visibility.
+   This is L, not J. The filter is a bundled TOML file of its own, which
+   writes out the names it keeps (the maintainer preferred a keep list to a
+   hide list); selecting a profile does not read `Tc2_Standard`'s definition,
+   and activating `Tc2_Standard` brings its names into visibility.
 9. **No default reference.** The `twincat` profile does not treat
    `Tc2_Standard` as referenced when no project file is discovered. TwinCAT's
    rules for which libraries a project has are complex, and adding a default
@@ -482,7 +487,7 @@ hosts. The input names above come from TcUnit's source, not from Beckhoff.
    names TwinCAT provides as operators, and whether it declares any of them
    differently from IEC 61131-3. Sources: the Operators section of Beckhoff's
    TwinCAT 3 PLC introduction; a TwinCAT XAE project with no references. This
-   sets which names the `twincat` standard library hides (ADR-0075 fact 1).
+   sets which names the `twincat` standard library keeps (ADR-0075 fact 1).
 4. **CODESYS.** What CODESYS has with no library reference, and what its
    `Standard` library declares. This decides whether the `codesys` profile
    needs its own standard library and a `Standard` library definition.
@@ -497,7 +502,7 @@ an issue lists the pull requests:
    before any definition cites them
    ([authoring policy](../steering/compatibility-library-authoring.md)).
 2. A prefactor: the standard library as a bundled file over the tables, with
-   `iec61131-3-ed2` and `iec61131-3-ed3` hiding nothing.
+   `iec61131-3-ed2` and `iec61131-3-ed3` keeping every name.
    Behavior-preserving.
 3. The profile (ADR-0075).
 4. Library definitions: the format, its loader and check, activation by a
