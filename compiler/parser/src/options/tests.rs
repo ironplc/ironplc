@@ -268,6 +268,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_subrange_return_type",
             "allow_in_out_constant",
             "allow_bit_type",
+            "allow_array_element_fb_call",
         ],
     );
 }

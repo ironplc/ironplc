@@ -1644,6 +1644,14 @@ its inputs to the instance's fields, in the order of the call's normal form
 ([Call Binding](call-binding.md)), then an `FbCall`, then the assignments of
 its outputs from the instance's fields, in that order.
 
+**REQ-LOW-lowering-230** A call of an element of an array of function block
+instances (`arr[i](...)`, under `--allow-array-element-fb-call`) selects the
+element once, before its inputs: each subscript that is not a constant is
+assigned to a temporary first, in order, and the instance of every part of
+the call reads those temporaries. So the call's inputs, its `FbCall` and its
+outputs all act on that element, even when an input or output changes what
+a subscript reads (`arr[i](q => i)`).
+
 **REQ-LOW-ir-171** The instance of an `FbCall` is a place whose type is a
 function block, and its block is that type's body.
 

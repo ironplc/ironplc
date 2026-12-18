@@ -198,3 +198,4 @@ P4119,ConstantAddressTaken,Address of a variable declared CONSTANT is taken
 P4120,InOutConstantNotAllowed,VAR_IN_OUT CONSTANT requires choosing a dialect or --allow-in-out-constant flag
 P4121,InOutConstantArgNotPassable,VAR_IN_OUT CONSTANT argument is a constant or a property
 P4122,InOutConstantInAccessor,VAR_IN_OUT CONSTANT is not allowed in a property accessor
+P4123,ArrayElementFbCallNotAllowed,Calling an element of an array of function block instances requires choosing a dialect or --allow-array-element-fb-call flag

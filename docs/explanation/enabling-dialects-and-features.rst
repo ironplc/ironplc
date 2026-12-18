@@ -186,7 +186,8 @@ Supported Dialects
    ``--allow-unary-plus``, ``--allow-function-call-statement``,
    ``--allow-union``, ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
-   ``--allow-in-out-constant``, and ``--allow-bit-type``.
+   ``--allow-in-out-constant``, ``--allow-bit-type``, and
+   ``--allow-array-element-fb-call``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero``,

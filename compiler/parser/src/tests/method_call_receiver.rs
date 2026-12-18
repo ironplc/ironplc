@@ -152,14 +152,13 @@ fn parse_when_whitespace_and_comments_between_elements_then_same_receiver() {
     );
 }
 
+/// A chain that ends in a subscript calls the element it names, so it is a
+/// function block call (`array_element_fb_call.rs`), not a method call.
 #[test]
 fn parse_when_chain_ends_in_subscript_then_not_method_call() {
-    let source = "
-FUNCTION_BLOCK FB_Axis
-a[i](x := 1);
-END_FUNCTION_BLOCK";
+    let body = parse_body("a[i](x := 1);");
 
-    assert!(parse_program(source, &FileId::default(), &opts_with_fb_inheritance()).is_err());
+    assert!(matches!(body[0], StmtKind::FbCall(_)));
 }
 
 #[test]

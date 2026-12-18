@@ -44,10 +44,15 @@ impl Lowering<'_> {
         // Every part is the statement the call is, for the line map
         // (REQ-LOW-lowering-063).
         let span = call.span();
-        // A call whose instance follows steps is not lowered yet.
-        let name = call.instance.as_named().ok_or(Unlowered::NotYet)?;
-        let instance = self.named_place(frame, name, &name.span())?;
+        // An element of an array of instances is selected once, before the
+        // inputs: each subscript is evaluated into a temporary first, so
+        // every part of the call acts on that element, whatever an input or
+        // output changes.
         let mut stmts = Vec::with_capacity(call.params.len() + 1);
+        let instance = match call.instance.as_named() {
+            Some(name) => self.named_place(frame, name, &name.span())?,
+            None => self.pinned_place(frame, &call.instance.to_variable(), &mut stmts)?,
+        };
         for param in &call.params {
             let input = match param {
                 ParamAssignmentKind::NamedInput(input) => input,

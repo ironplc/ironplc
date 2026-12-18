@@ -8,6 +8,7 @@ mod common;
 
 mod adr;
 mod array_bound_expressions;
+mod array_element_fb_call;
 mod array_of_array_initializers;
 mod array_of_structure_initializers;
 mod array_subrange_element;

@@ -33,6 +33,7 @@ mod initializer_walk;
 mod library_files;
 mod result;
 mod rule_abstract_not_instantiated;
+mod rule_array_element_fb_call_allowed;
 mod rule_array_index_range;
 mod rule_array_initializer_length;
 mod rule_array_initializer_type;
@@ -198,6 +199,8 @@ mod test_rule_conventions;
 mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
+#[cfg(test)]
+mod array_element_fb_call_tests;
 #[cfg(test)]
 mod spec_conformance;
 #[cfg(test)]

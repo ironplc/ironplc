@@ -401,6 +401,15 @@
    :doc:`P2050 </reference/compiler/problems/P2050>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-array-element-fb-call``
+   Allow calling an element of an array of
+   :doc:`function block </reference/language/pous/function-block>` instances,
+   such as ``timers[i](IN := TRUE, PT := T#1S)``. IEC 61131-3 calls a function
+   block instance by its name alone. Without this flag such a call produces
+   :doc:`P4123 </reference/compiler/problems/P4123>`. Reading an element's
+   output, such as ``timers[i].Q``, is always allowed. Enabled by
+   ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to

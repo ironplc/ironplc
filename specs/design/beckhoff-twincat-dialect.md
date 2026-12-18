@@ -588,6 +588,27 @@ expression is P4115 (`rule_function_call_without_result`), and assigning to its
 name is an assignment to an undeclared variable (P4007). A `VOID` spelling of the
 return type is not accepted; TcUnit does not use one.
 
+#### 3.13 Calling an Element of an Array of Function Block Instances
+
+```
+TestDuplicateNameTrigger[IteratorCounter](CLK := TRUE);
+```
+
+TwinCAT calls an element of an array of function block instances, and the
+call runs that element (confirmed in XAE 4024.66, issue 2702); TcUnit 1.3.1
+does so in `FB_TestSuite`. IEC 61131-3 does not: Ed. 2 calls an instance by
+`fb_name`, an identifier, and Ed. 3 by `FB_Instance_Name`, a name a namespace
+may qualify and `^` may dereference. The parser accepts the call in every
+dialect when its instance is a variable reference that ends in a subscript
+(`arr[i]`, `grid[i, j]`, `gvl.arr[i]`), as an `FbCall` whose `InstancePath`
+follows those steps, and `rule_array_element_fb_call_allowed` enforces
+`--allow-array-element-fb-call` (P4123; ADR-0040), on for the `twincat`
+dialect only. CODESYS was not checked. The element is checked as a named
+instance is, and its subscripts as any variable reference's. Lowering
+selects the element once, before the inputs (REQ-LOW-lowering-230). The
+bytecode backend does not lay out an array of instances yet (issue 2211), so
+`compile` stops at the declaration.
+
 ## Parser Integration
 
 ### Dialect Gating: Token Transforms as the Gate

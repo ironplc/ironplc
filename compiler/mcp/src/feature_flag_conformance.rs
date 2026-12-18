@@ -501,6 +501,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "TYPE S : STRUCT b : BIT; END_STRUCT; END_TYPE\nPROGRAM main\nVAR\ns : S;\nEND_VAR\ns.b := TRUE;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `a[2](...)`, a call of an element of an array of instances: rejected
+    // (P4123) when the flag is off.
+    FlagFixture {
+        key: "allow_array_element_fb_call",
+        prereqs: &[],
+        source: "FUNCTION_BLOCK CNT\nVAR_INPUT\ninc : INT;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR\na : ARRAY[1..3] OF CNT;\nEND_VAR\na[2](inc := 1);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `UNION ... END_UNION`: the keywords demote to identifiers when the
     // flag is off, so the declaration is a syntax error (P0002). No program
     // holds a union, so `check` does not lower it.

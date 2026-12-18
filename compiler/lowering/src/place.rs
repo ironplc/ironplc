@@ -3,7 +3,7 @@
 
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::textual::{Expr as AstExpr, SymbolicVariableKind};
-use ironplc_ir::lowered::{Expr, Field, FieldIdx, Place};
+use ironplc_ir::lowered::{Expr, ExprKind, Field, FieldIdx, Place, Stmt};
 
 use crate::variables::BodyFrame;
 use crate::{Lowered, Lowering, Unlowered};
@@ -18,6 +18,31 @@ impl Lowering<'_> {
         frame: &BodyFrame,
         symbolic: &SymbolicVariableKind,
     ) -> Lowered<Place> {
+        self.place_with(frame, symbolic, None)
+    }
+
+    /// The place `symbolic` names in the body of `frame`, with each of its
+    /// subscripts that is not a constant evaluated once, into a temporary,
+    /// by a statement added to `pins`. The place reads the temporaries, so
+    /// it names the same element however often it is used after `pins` run,
+    /// whatever those uses change in between.
+    pub(crate) fn pinned_place(
+        &mut self,
+        frame: &BodyFrame,
+        symbolic: &SymbolicVariableKind,
+        pins: &mut Vec<Stmt>,
+    ) -> Lowered<Place> {
+        self.place_with(frame, symbolic, Some(pins))
+    }
+
+    /// The place `symbolic` names, as [`Self::symbolic_place`] gives it, or,
+    /// given `pins`, as [`Self::pinned_place`] does.
+    fn place_with(
+        &mut self,
+        frame: &BodyFrame,
+        symbolic: &SymbolicVariableKind,
+        mut pins: Option<&mut Vec<Stmt>>,
+    ) -> Lowered<Place> {
         match symbolic {
             SymbolicVariableKind::Named(named) => {
                 // A read of an edge input reads its trigger (`edge.rs`); a
@@ -26,11 +51,12 @@ impl Lowering<'_> {
                 self.named_place(frame, &named.name, &named.name.span())
             }
             SymbolicVariableKind::Structured(structured) => {
-                let record = self.symbolic_place(frame, &structured.record)?;
+                let record = self.place_with(frame, &structured.record, pins)?;
                 self.field_of(record, &structured.field, &structured.field.span())
             }
             SymbolicVariableKind::Array(array) => {
-                let mut base = self.symbolic_place(frame, &array.subscripted_variable)?;
+                let mut base =
+                    self.place_with(frame, &array.subscripted_variable, pins.as_deref_mut())?;
                 // A subscript of a reference to an array indexes the array it
                 // refers to, as `r^[i]` does: a TwinCAT `REFERENCE TO`, and a
                 // `REF_TO` the analyzer lets a subscript follow without `^`.
@@ -39,12 +65,16 @@ impl Lowering<'_> {
                 }
                 let mut subscripts = Vec::with_capacity(array.subscripts.len());
                 for subscript in &array.subscripts {
-                    subscripts.push(self.subscript(frame, subscript)?);
+                    let value = self.subscript(frame, subscript)?;
+                    subscripts.push(match pins.as_deref_mut() {
+                        Some(pins) => self.pinned(frame, value, pins, &subscript.span())?,
+                        None => value,
+                    });
                 }
                 Ok(self.program.index(base, subscripts, &array.span())?)
             }
             SymbolicVariableKind::Deref(deref) => {
-                let reference = self.symbolic_place(frame, &deref.variable)?;
+                let reference = self.place_with(frame, &deref.variable, pins)?;
                 Ok(self.program.deref(reference, &deref.span())?)
             }
             SymbolicVariableKind::BitAccess(_)
@@ -80,5 +110,28 @@ impl Lowering<'_> {
     /// (REQ-LOW-lowering-094).
     fn subscript(&mut self, frame: &BodyFrame, subscript: &AstExpr) -> Lowered<Expr> {
         self.expr(frame, subscript)
+    }
+
+    /// `value`, a subscript written at `span`, when it is a constant;
+    /// otherwise a read of a new temporary that a statement added to `pins`
+    /// stores `value` in.
+    fn pinned(
+        &mut self,
+        frame: &BodyFrame,
+        value: Expr,
+        pins: &mut Vec<Stmt>,
+        span: &SourceSpan,
+    ) -> Lowered<Expr> {
+        if matches!(value.kind(), ExprKind::Const(_)) {
+            return Ok(value);
+        }
+        let ty = self.kept_type(value.ty())?;
+        let label = format!("SUBSCRIPT{}", pins.len() + 1);
+        let temporary = self.kept_temporary(frame, label, ty, span)?;
+        pins.push(
+            self.program
+                .assign(temporary.clone(), value, span.clone())?,
+        );
+        Ok(self.program.read(temporary, span.clone())?)
     }
 }

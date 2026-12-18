@@ -235,8 +235,8 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
         Ok(node)
     }
 
-    /// A subscript of a method call's receiver (`ps[i]^.M()`) is compiled
-    /// as one of a variable is.
+    /// A subscript of the instance a call runs (`ps[i]^.M()`,
+    /// `timers[i](...)`) is compiled as one of a variable is.
     fn fold_path_step(&mut self, node: PathStep) -> Result<PathStep, Infallible> {
         let mut node = node.recurse_fold(self)?;
         if let PathStep::Subscript(subscripts) = &mut node {

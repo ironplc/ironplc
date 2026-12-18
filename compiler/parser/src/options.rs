@@ -638,6 +638,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_bit_type,
 
+    "Allow calling an element of an array of function block instances, e.g. timers[i](IN := TRUE, PT := T#1S)",
+    "--allow-array-element-fb-call",
+    [TwinCat],
+    allow_array_element_fb_call,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

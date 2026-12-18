@@ -450,13 +450,20 @@ impl Visitor<Infallible> for WriteCollector<'_> {
         } else {
             WriteKind::Invocation
         };
-        // A call whose instance follows steps is not marked yet.
-        let Some(instance) = node.instance.as_named() else {
-            self.mark_all_arguments(&node.params);
-            return node.recurse_visit(self);
-        };
-        self.marking_as(kind, |c| c.mark(instance));
-        match self.instance_type(instance) {
+        // The call changes the instance, which is part of the variable its
+        // path starts at, as a method call changes its receiver's.
+        if let (PathHead::Named(root), false) =
+            (&node.instance.head, node.instance.is_through_deref())
+        {
+            self.marking_as(kind, |c| c.mark(root));
+        }
+        let block = receiver_block(
+            &node.instance,
+            &self.current_scope(),
+            self.symbol_environment,
+            self.type_environment,
+        );
+        match block {
             Some(fb_type) => match self.function_blocks.get(&fb_type) {
                 Some(fb) => self.mark_bound_arguments(fb, &node.params),
                 // A standard-library function block declares no VAR_IN_OUT,

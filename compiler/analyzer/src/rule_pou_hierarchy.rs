@@ -185,9 +185,12 @@ impl Visitor<Infallible> for RulePouHierarchy<'_> {
     }
 
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        // A call whose instance follows steps is not checked yet.
-        if let Some(instance) = node.instance.as_named() {
-            self.check_invocation(instance, node, "Function block invoked in a function");
+        // The instance is part of the variable its path starts at, as a
+        // method call's receiver is.
+        if let (PathHead::Named(root), false) =
+            (&node.instance.head, node.instance.is_through_deref())
+        {
+            self.check_invocation(root, node, "Function block invoked in a function");
         }
         Ok(())
     }
