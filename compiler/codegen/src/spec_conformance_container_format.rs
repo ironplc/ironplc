@@ -264,3 +264,44 @@ fn container_spec_req_cf_036_when_copy_before_methods_then_each_function_at_its_
     // init, scan, 4 block bodies, 3 methods and 2 copies.
     assert_eq!((0..11).collect::<Vec<u16>>(), ids);
 }
+
+/// The task names the container `source` compiles to records, read back
+/// from the bytes it writes.
+fn task_names(source: &str) -> Vec<(u16, String)> {
+    let (buf, _) = compiled(source);
+    let container = ironplc_container::Container::read_from(&mut Cursor::new(&buf)).unwrap();
+    container
+        .debug_section
+        .map(|debug| debug.task_names)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| (entry.task_index, entry.name))
+        .collect()
+}
+
+/// REQ-CF-codegen-043: a task the source names is recorded under its
+/// task-table index, with its name as written.
+#[spec_test(REQ_CF_codegen_043)]
+fn container_spec_req_cf_043_when_task_named_then_name_recorded_as_written() {
+    let names = task_names(
+        "CONFIGURATION config
+           RESOURCE res ON PLC
+             TASK Fast_Task (INTERVAL := T#10ms, PRIORITY := 1);
+             PROGRAM p1 WITH Fast_Task : main;
+           END_RESOURCE
+         END_CONFIGURATION
+         PROGRAM main
+           VAR x : DINT; END_VAR
+           x := 1;
+         END_PROGRAM",
+    );
+
+    assert_eq!(names, vec![(0, "Fast_Task".to_string())]);
+}
+
+/// REQ-CF-codegen-044: the implicit task of a program without a
+/// CONFIGURATION has no name, so nothing is recorded for it.
+#[spec_test(REQ_CF_codegen_044)]
+fn container_spec_req_cf_044_when_implicit_task_then_no_name_recorded() {
+    assert_eq!(task_names(ASSIGNMENT_PROGRAM), vec![]);
+}

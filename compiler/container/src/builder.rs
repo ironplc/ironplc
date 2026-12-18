@@ -7,7 +7,7 @@ use crate::constant_pool::{ConstEntry, ConstantPool};
 use crate::container::Container;
 use crate::debug_section::{
     DebugSection, EnumDefEntry, FuncNameEntry, LineMapEntry, ReadOnlyVarEntry, SourceFileEntry,
-    StringLayoutEntry, VarNameEntry,
+    StringLayoutEntry, TaskNameEntry, VarNameEntry,
 };
 use crate::header::FileHeader;
 use crate::id_types::{FunctionId, InstanceId, TaskId, VarIndex};
@@ -46,6 +46,7 @@ pub struct ContainerBuilder {
     debug_source_files: Vec<SourceFileEntry>,
     debug_enum_defs: Vec<EnumDefEntry>,
     debug_read_only_vars: Option<Vec<ReadOnlyVarEntry>>,
+    debug_task_names: Vec<TaskNameEntry>,
 }
 
 impl ContainerBuilder {
@@ -76,6 +77,7 @@ impl ContainerBuilder {
             debug_source_files: Vec::new(),
             debug_enum_defs: Vec::new(),
             debug_read_only_vars: None,
+            debug_task_names: Vec::new(),
         }
     }
 
@@ -262,6 +264,12 @@ impl ContainerBuilder {
         self
     }
 
+    /// Adds a task's name to the debug section (Tag 13).
+    pub fn add_task_name(mut self, entry: TaskNameEntry) -> Self {
+        self.debug_task_names.push(entry);
+        self
+    }
+
     /// Adds a STRING variable layout entry to the debug section.
     pub fn add_string_layout(mut self, entry: StringLayoutEntry) -> Self {
         self.debug_string_layouts.push(entry);
@@ -412,6 +420,7 @@ impl ContainerBuilder {
             && self.debug_source_files.is_empty()
             && self.debug_enum_defs.is_empty()
             && self.debug_read_only_vars.is_none()
+            && self.debug_task_names.is_empty()
         {
             None
         } else {
@@ -425,6 +434,7 @@ impl ContainerBuilder {
                 source_files: self.debug_source_files,
                 enum_defs: self.debug_enum_defs,
                 read_only_vars: self.debug_read_only_vars,
+                task_names: self.debug_task_names,
             })
         };
 

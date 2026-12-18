@@ -11,7 +11,7 @@
 //!
 //! See `specs/design/execution-model.md` and ADR-0065.
 
-use ironplc_container::{Container, TaskType};
+use ironplc_container::{Container, TaskNameEntry, TaskType};
 use ironplc_ir::execution::{
     Configuration, DebugName, ExecutionModel, GlobalKind, InstanceOf, ProgramId, ProgramInstance,
     Schedule, SystemGlobal, Task,
@@ -27,6 +27,9 @@ pub(crate) struct Runnable {
     pub(crate) program: PouId,
     /// The task table entry's scheduling fields.
     pub(crate) schedule: TaskSchedule,
+    /// The task's name as the source declares it; `None` for the implicit
+    /// task of a program declared without a `CONFIGURATION`.
+    pub(crate) task_name: Option<String>,
     /// Whether the model lists the uptime global, which the VM writes each
     /// scan.
     pub(crate) has_system_uptime: bool,
@@ -51,6 +54,7 @@ pub(crate) fn runnable(lowered: &Program) -> Result<Runnable, Diagnostic> {
     Ok(Runnable {
         program,
         schedule,
+        task_name: task.name.as_ref().map(DebugName::to_string),
         has_system_uptime: model
             .globals()
             .any(|(_, global)| matches!(global.kind, GlobalKind::System(SystemGlobal::UpTime))),
@@ -272,6 +276,20 @@ pub(crate) fn apply_task_schedule(container: &mut Container, schedule: TaskSched
         entry.interval_us = schedule.interval_us;
         entry.task_type = schedule.task_type;
     }
+}
+
+/// Records the name of the one task the container holds, task-table index 0,
+/// in the debug section's TASK_NAME sub-table (Tag 13). A task without a
+/// name gets no entry.
+pub(crate) fn apply_task_name(container: &mut Container, name: Option<String>) {
+    let Some(name) = name else {
+        return;
+    };
+    let debug = container.debug_section.get_or_insert_with(Default::default);
+    debug.task_names.push(TaskNameEntry {
+        task_index: 0,
+        name,
+    });
 }
 
 /// Builds the P4080 diagnostic for instances of types that are not a
