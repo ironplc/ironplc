@@ -1,7 +1,7 @@
-# Only Bundled Definitions Name the Compiler's Standard Operations
+# A Vendor Library of Standard Operations Is a Bundled Definition
 
 status: proposed
-date: 2026-12-16
+date: 2026-12-18
 
 ## Context and Problem Statement
 
@@ -38,9 +38,10 @@ In TwinCAT, `Tc2_Standard` holds the string functions above, and the timers,
 edge triggers, counters and bistables (`TON`, `F_TRIG`, `CTU`, `RS` and the
 rest). Other members of IEC 61131-3's standard surface, such as `ABS` and the
 conversions, are TwinCAT operators that need no library
-([tc2-builtins.md](../design/library-interfaces/tc2-builtins.md)). In the
-maintainer's understanding, a TwinCAT project that does not reference
-`Tc2_Standard` has no `LEN` and no `TON`.
+([tc2-builtins.md](../design/library-interfaces/tc2-builtins.md)). A TwinCAT
+project has to reference `Tc2_Standard` to use its functions and function
+blocks (the maintainer, 2026-12-18): one that does not reference it has no
+`LEN` and no `TON`.
 [ADR-0075](0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-standard-library.md)
 follows that: the `twincat` profile's standard library is TwinCAT's operators,
 and a TwinCAT project gets `Tc2_Standard`'s members by referencing it.
@@ -51,18 +52,18 @@ recorded decisions give a library no way to reach them except by a name every
 program can use:
 
 * IronPLC's standard functions and function blocks are Rust tables in the
-  analyzer, about 2,700 lines in four files with their tests. They name each
-  operation with IEC 61131-3's declaration, in every compilation.
+  analyzer, about 2,700 lines in four files with their tests. They declare
+  each operation with IEC 61131-3's declaration.
 * A vendor's names ship in a compatibility library, whose bodies are ST
   ([ADR-0042](0042-library-functions-over-compiler-intrinsics.md) rules 1
   and 2). A body reaches a native operation through a compiler intrinsic in the
   `__` namespace (rule 3), and every program can call that intrinsic too. An
   ST `Tc2_Standard` would need about ten new `__` names, such as `__LEN`, and
   its timers and counters would be ST function blocks beside the compiler's.
-* ADR-0042 rejected the alternative, an operation with no name that a
-  library's manifest binds ("Rejected: manifest-bound unnamed builtins"): a
-  file the compiler does not own would decide what it emits, and nothing would
-  hold the library's declaration to the operation's.
+* ADR-0042 rejected the alternative, an operation that a library's manifest
+  binds ("Rejected: manifest-bound unnamed builtins"): a file the compiler
+  does not own would decide what it emits, and nothing would hold the
+  library's declaration to the operation's.
 * A library's declarations are ordinary source (REQ-CL-analyzer-007). A
   library that declares `LEN` is P4016 today, and one that declares `TON` is
   P4015, as a user's declaration would be.
@@ -92,9 +93,10 @@ vendor's declarations, from the vendor's library and from nowhere else?
   run the same code, tested once, and a behavior policy such as `F_TRIG`'s
   first call applies to both
   ([ADR-0049](0049-behavior-policies-selected-at-compile-time.md)).
-* **One mechanism for every vendor** whose library declares standard
-  operations, such as CODESYS's `Standard` library (fact 4), and adding one
-  should not need Rust.
+* **One mechanism for every vendor library of standard operations**, such as
+  CODESYS's `Standard` library (fact 4), and adding one should not need Rust.
+* **Deliver TcUnit early.** The change that makes TcUnit's calls bind should
+  not wait for a rewrite of the IEC standard surface.
 
 ## Considered Options
 
@@ -122,61 +124,78 @@ The maintainer put the first four. The others came up while weighing them.
   `Tc2_Standard` is another, in scope when a project references it.
 * **K** — `Tc2_Standard` is an ST compatibility library whose bodies call new
   `__` intrinsics, under a `twincat` standard library that lacks its names.
+* **L** — The IEC declarations stay in the Rust tables, and a standard library
+  is a selection over them that can leave names out. A vendor library of
+  standard operations, such as `Tc2_Standard`, is a bundled definition whose
+  entries name the compiler's operations.
 
 ## Decision Outcome
 
-Proposed option: **J — only bundled definitions name the compiler's standard
-operations**. It gives a TwinCAT program exactly TwinCAT's names, from the
-library TwinCAT has them in, runs each through the compiler's one
-implementation, and makes a vendor's declarations a file rather than code. The
-maintainer chose it over K (see *Decisions*).
+Proposed option: **L — a vendor library of standard operations is a bundled
+definition, over standard libraries that stay in Rust**. It gives a TwinCAT
+program exactly TwinCAT's names, from the library TwinCAT has them in, and runs
+each through the compiler's one implementation. Unlike J, it leaves the IEC
+standard surface where it is, so TcUnit does not wait for that surface to move
+into data. The maintainer chose L over J on 2026-12-18 (see *Decisions*).
 
-* **Operations have no names of their own.** An *operation* is one of the
-  compiler's built-in functions (`LEN`, a conversion) or standard function
-  blocks (`TON`). No operation has a name in any scope by itself. A program
-  reaches one only through an entry of a definition that names it.
-* **A definition names operations.** A *definition* is a file, bundled into
-  the compiler when it is built, that lists functions and function blocks:
-  each one's name, inputs, outputs or return type, and the operation it runs.
-  The names of inputs and outputs are the definition's own, so one operation
-  serves `IN` and `STR` alike.
-* **There are two kinds of definition.**
-  * A *standard library* definition is in scope in every compilation that
-    selects it, with no activation. The profile selects exactly one, and
-    `--standard-library` overrides it (ADR-0075). `iec61131-3-ed2` and
-    `iec61131-3-ed3` declare IEC 61131-3's names. `twincat` declares what
-    TwinCAT has with no library reference.
-  * A *library* definition is in scope only when its library is activated, as
-    a compatibility library is: by a project's reference or by `--library`
-    (REQ-CL-sources-005). `Tc2_Standard` is one.
+* **The IEC declarations stay in Rust.** The analyzer's tables keep declaring
+  the standard functions and function blocks under IEC 61131-3's names, and
+  keep being the list of the compiler's operations.
+* **A standard library is a selection over the tables.** The profile selects
+  exactly one, and `--standard-library` overrides it (ADR-0075). A standard
+  library, written in Rust beside the tables, says which edition's tables it
+  starts from, whether `CONCAT` and the comparisons are extensible, and which
+  of the tables' names it keeps. It never renames an input or changes a
+  declaration. `iec61131-3-ed2` and `iec61131-3-ed3` keep every name of their
+  edition. `twincat` keeps only the names TwinCAT has with no library
+  reference.
+* **A library definition names operations under a vendor's declarations.** A
+  *library definition* is a file, bundled into the compiler when it is built,
+  that lists functions and function blocks: each one's name, inputs, outputs or
+  return type, and the operation it runs. Its names, input names and types are
+  the vendor's own, so one operation serves `IN` and `STR` alike, and the
+  vendor's `STRING(255)` is the input's type. A library definition is in scope
+  only when its library is activated, as a compatibility library is: by a
+  project's reference or by `--library` (REQ-CL-sources-005). `Tc2_Standard`
+  is one.
 * **Under the `twincat` profile, `Tc2_Standard` is the only route.** The
-  `twincat` standard library does not declare `LEN`, `CONCAT`, `TON` or any
+  `twincat` standard library does not keep `LEN`, `CONCAT`, `TON` or any
   other member of `Tc2_Standard`. With the reference, they have
   `Tc2_Standard`'s declarations. Without it, they are undeclared, as in
   TwinCAT. No `__` alias of their operations exists.
-* **A definition is complete.** A standard library definition lists every
-  function and function block a compilation has with no library reference. A
-  library definition lists every member of its library. An entry IronPLC has no
-  operation for is declared without one, and using it is an error, P9001 for a
-  function block and a new P9004 for a function, rather than a name that
-  silently does not exist.
+* **Nothing activates `Tc2_Standard` but a reference.** Neither the profile
+  nor the absence of a project file activates it. A single TwinCAT file
+  checked with no project needs `--library Tc2_Standard`.
+* **A library definition is complete.** It lists every member of its library.
+  An entry IronPLC has no operation for is declared without one, and using it
+  is an error, P9001 for a function block and a new P9004 for a function,
+  rather than a name that silently does not exist.
 * **Each entry is checked against its operation.** Loading a definition checks
-  every entry: the number of inputs, their order, the types the operation
-  accepts, its return type, and a function block's fields. A definition that
-  fails the check does not load, and a test loads every bundled definition.
+  every entry: that its inputs are the operation's operands, the types the
+  operation accepts, its return type, and a function block's fields. An entry
+  may list its inputs in a different order from the operation's operands, and
+  says which operand each input is. A definition that fails the check does not
+  load, and a test loads every bundled definition.
+* **A call converts to the entry's declared types.** An argument is converted
+  to the entry's input type as an assignment to it would be, and the
+  operation's result to the entry's return type. Under `Tc2_Standard`, whose
+  string inputs and results are `STRING(255)`, a longer string is truncated as
+  it would be by an assignment to a `STRING(255)`.
+* **Behavior stays on the policy axis.** A definition changes declarations
+  only. Where a vendor's operation behaves differently from IEC 61131-3's, the
+  difference is a behavior policy (ADR-0049) that applies whichever
+  declaration names the operation, not a second implementation.
 * **No entry has a condition.** An entry never depends on a compiler option
   (ADR-0075).
 * **Definitions are bundled, never supplied.** A definition is a file in the
   analyzer's source tree, embedded in the compiler when it is built. The user
   cannot supply one, because each is a real target's (ADR-0036).
-* **What stays in code.** The `__` intrinsics that ST compatibility libraries
-  call (ADR-0042 rule 3), the function-like operators of the dialect (`SIZEOF`,
-  rule 4) and the elementary types.
 * **Libraries are additive.** A library, ST or definition, never replaces a
   name of the selected standard library. One that declares such a name is a
   duplicate, as REQ-CL-analyzer-007 already makes it. Under the `twincat`
   profile, `Tc2_Standard` collides with nothing. A collision between two
-  libraries stays deferred.
+  libraries, and a project's own declaration of a name a library declares,
+  stay deferred.
 * **The reference is satisfied.** IronPLC bundles `Tc2_Standard`, so a
   reference to it activates its definition, and is no longer P6011.
 * **The prefix resolves.** With `Tc2_Standard` activated, `Tc2_Standard.TON`
@@ -188,8 +207,8 @@ maintainer chose it over K (see *Decisions*).
   committed interface spec, `specs/design/library-interfaces/tc2-standard.md`.
 
 [standard-library-definitions.md](../design/standard-library-definitions.md)
-specifies the definitions, their format, the requirements and the problem
-code.
+specifies the standard libraries, the library definitions, their format, the
+requirements and the problem code.
 
 ### Consequences
 
@@ -200,51 +219,47 @@ code.
 * Good, because each name has one declaration per compilation. There is no
   wrapper body, no precedence rule and no `__` alias per member.
 * Good, because each operation has one implementation. TwinCAT's `TON` is the
-  compiler's `TON`, and the `F_TRIG` policy applies under every definition.
+  compiler's `TON`, and the `F_TRIG` policy applies under every declaration.
 * Good, because emission stays safe: every operation is the compiler's, every
   entry is checked against its operation before it is used, and no user can
   supply a definition.
-* Good, because a vendor's declarations are a data file with its references,
-  reviewable without compiler expertise, where ADR-0042 noted that compiler
-  tables carry no provenance. CODESYS's `Standard` library, if fact 4 shows it
-  needs one, is one more file.
+* Good, because a vendor library's declarations are a data file with its
+  references, reviewable without compiler expertise. CODESYS's `Standard`
+  library, if fact 4 shows it needs one, is one more file.
+* Good, because the IEC tables, their tests and the standard library pages of
+  the documentation stay as they are. TcUnit's fix does not wait for them.
 * Neutral, because the existing `__` intrinsics stay callable from any
-  program. Only the standard operations lose their names.
-* Bad, because moving the tables into definitions is a large change. The
-  format has to express everything the tables do: `ANY_*` inputs and results,
-  extensible inputs and function blocks' fields. The Rust type checker no
-  longer checks the declarations; the load-time check and its test do.
+  program. Only the members of `Tc2_Standard` lose their IEC names under the
+  `twincat` profile.
+* Bad, because declarations come from two places: the IEC declarations from
+  Rust tables, a vendor library's from a data file. The tables carry no
+  provenance record, as ADR-0042 noted.
+* Bad, because a standard library can only keep or leave out the tables'
+  names. If TwinCAT declares an operator it has with no reference differently
+  from IEC 61131-3 (fact 3), a filter cannot express it, and that name needs
+  a declaration of its own.
 * Bad, because a library can now be one of two kinds: ST source, or a
   definition. A vendor's library is a definition when its members are the
   compiler's standard operations, and ST otherwise.
-* Bad, because `Tc2_Standard` and the `twincat` standard library have to be
-  specified whole before the `twincat` profile uses them. Facts 2 and 3 are
-  prerequisites, and authoring them clean-room is a large task.
+* Bad, because a call through a definition may need a conversion at each
+  input and at the result, such as the truncation to `STRING(255)`, which
+  lowering does not insert for the IEC declarations.
+* Bad, because `Tc2_Standard` has to be specified whole before the `twincat`
+  profile uses it. Fact 2 is a prerequisite, and authoring it clean-room is a
+  large task.
 * Bad, because activating `Tc2_Standard` under an IEC profile reports each of
   its standard names as a duplicate. A TwinCAT project is compiled with the
   `twincat` profile.
-* Bad, because writing the documentation will be hard. A standard name no
-  longer has one declaration: `LEN` takes `IN` under an IEC profile, takes
-  `STR` under `twincat` with `Tc2_Standard`, and does not exist under
-  `twincat` without it. Each of the 88 pages under
-  `docs/reference/standard-library/` shows one signature, one declaration and
-  one inputs table, and 86 of them run a playground example; each has to say
-  which definitions declare the name, show each declaration, and run its
-  example under a profile, with `Tc2_Standard` where the profile needs it. A
-  reader also has to learn profiles, standard libraries and two kinds of
-  library before they can tell why `LEN` is undeclared. The pages are written
-  by hand rather than generated from the definitions, so that a page can show
-  a special case. The docs build checks each page's declarations against the
-  definitions, so a page that falls out of step fails the build rather than
-  misleading a reader.
+* Bad, because the documentation shows less. A standard function's page keeps
+  IEC 61131-3's declaration and links to the pages that say how a profile and
+  a vendor library change it, so a reader of the `LEN` page does not see
+  `Tc2_Standard`'s `STR` without following the link.
 
 ### Confirmation
 
 * `standard-library-definitions.md`'s requirements are wired to conformance
   tests in their owning crates. The change that does it flips this ADR to
   `accepted`.
-* The change that introduces the IEC definitions leaves every existing
-  analyzer, codegen and end-to-end test unchanged.
 * A test loads every bundled definition, so a definition that does not fit
   its operations fails the build's tests.
 * `ironplcc check --profile twincat` on TcUnit 1.3.1 reports no P4023 and no
@@ -333,8 +348,22 @@ code.
 
 ### J — Only bundled definitions name the standard operations
 
-* Good, for the reasons in the decision outcome.
-* Bad, for the costs in *Consequences*.
+The IEC standard libraries would be definitions too, generated from the
+tables and replacing them, and the compiler's operations would have no names
+of their own.
+
+* Good, because every declaration, IEC or vendor, would be one kind of thing:
+  a data file with its references.
+* Good, because a standard library could declare a name differently from IEC
+  61131-3, where L can only keep or leave it out.
+* Bad, because moving the tables into definitions is a large change. The
+  format would have to express everything the tables do: `ANY_*` inputs and
+  results, extensible inputs and function blocks' fields. The Rust type checker
+  would no longer check the declarations.
+* Bad, because TcUnit's fix would wait for that move.
+* Bad, because each of the 88 pages under `docs/reference/standard-library/`
+  would have to show every definition's declaration of its name, checked
+  against the definitions by the docs build.
 
 ### K — An ST `Tc2_Standard` over new `__` intrinsics
 
@@ -348,6 +377,11 @@ code.
   the `F_TRIG` policy no longer applies under `twincat`.
 * Bad, because the timers need a clock, which is one more intrinsic.
 
+### L — Vendor libraries are definitions over standard libraries in Rust
+
+* Good, for the reasons in the decision outcome.
+* Bad, for the costs in *Consequences*.
+
 ## More Information
 
 ### Decisions
@@ -358,8 +392,9 @@ Answered by the maintainer on 2026-12-15, when this ADR proposed I:
    compilation uses IEC 61131-3's. ADR-0075 makes the profile that option; a
    reference still never selects one.
 2. **Selecting a standard library selects all of its items, and a definition
-   specifies all of them.** The code builds the declarations from whatever the
-   selected definition specifies. This holds for library definitions too.
+   specifies all of them.** This holds for library definitions. Under L, a
+   standard library specifies its items by naming which of the tables' names it
+   keeps.
 3. **`CONCAT`'s input count and `F_TRIG`'s first call stay on the dialect
    axis** for now. ADR-0075 replaces this for `CONCAT`: its input count is
    part of each standard library. `F_TRIG`'s first call stays a behavior
@@ -377,19 +412,50 @@ Answered by the maintainer on 2026-12-16:
 7. **IronPLC bundles `Tc2_Standard`, and the standard operations are visible
    only through it.** "We need to bundle something for `Tc2_Standard`, but we
    then need to make standard functions invisible other than through that
-   library." This is J, not K.
+   library." This rules out K.
+
+Answered by the maintainer on 2026-12-18, in review of J:
+
+8. **The IEC declarations stay in Rust, and the profile acts as a filter.**
+   This is L, not J.
+9. **No default reference.** The `twincat` profile does not treat
+   `Tc2_Standard` as referenced when no project file is discovered. TwinCAT's
+   rules for which libraries a project has are complex, and adding a default
+   would break the promise that a profile activates no library. The
+   playground is not a TwinCAT use case.
+10. **A definition may reorder inputs**, and behavioral differences belong on
+    the policy axis.
+11. **A project's own declaration of a library's name is deferred.** TwinCAT
+    lets a project declare its own `TON` or `DELETE`, which shadows the
+    library's; IronPLC keeps reporting a duplicate for now.
+12. **The documentation shows less on each page.** A standard function's page
+    links to the pages that say how a profile changes the functions, rather
+    than showing each declaration; an overlay on the docs pages may come
+    later.
 
 The maintainer also expects, in the distant future, overloads that combine
 different names, such as a member that takes both an IEC and a vendor name
 for one input. This decision does not provide them.
 
-### Facts to establish before accepting
+### Facts
 
-The session that drafted this ADR could not open Beckhoff's or CODESYS's
-pages, because its network policy blocks both hosts. The input names above
-come from TcUnit's source, not from Beckhoff. Each fact is to be checked
-against the vendor's documentation, or against the toolchain, before this ADR
-moves to `accepted`.
+Established by the maintainer on 2026-12-18:
+
+* **What TwinCAT has with no library reference** (fact 3, in part). A
+  project must reference a library to use its functions and function blocks:
+  without `Tc2_Standard`, it has no `LEN`, `CONCAT` or `TON`.
+* **A project can shadow a library's names.** Its own declaration of a name a
+  library declares overrides the library's (decision 11 defers this).
+* **The visibility of a nested library's items depends on configuration
+  settings**: whether a project sees the items of a library that another of
+  its libraries references depends on how that reference is configured.
+  IronPLC activates a library definition only by a project's own reference or
+  by `--library`, as it does any compatibility library.
+* **`Tc2_Standard`'s strings are `STRING(255)`** (fact 2, in part).
+
+Still to establish before accepting. The session that drafted this ADR could
+not open Beckhoff's or CODESYS's pages, because its network policy blocks both
+hosts. The input names above come from TcUnit's source, not from Beckhoff.
 
 1. **Does TwinCAT accept the IEC names**, as in `LEN(IN := s)`, when
    `Tc2_Standard` is referenced? This decides whether the `Tc2_Standard`
@@ -398,16 +464,15 @@ moves to `accepted`.
    distant future. Sources: a two-line test in TwinCAT XAE; Beckhoff's
    `Tc2_Standard` pages, which IronPLC's documentation already links (for
    `LEN`, `tcplclib_tc2_standard/74418699.html` on infosys.beckhoff.com).
-2. **`Tc2_Standard`'s members and declarations**: every member, its input
-   names, input types, return type and fixed `STRING` lengths; which members
-   have names that are not IEC names; and whether it declares data types.
-   Source: the same pages. This is the content of `tc2-standard.md`.
-3. **What TwinCAT has with no library reference**: which IEC names TwinCAT
-   provides as operators, with which declarations, and that `LEN`, `CONCAT`
-   and `TON` are not available without `Tc2_Standard`. Sources: the Operators
-   section of Beckhoff's TwinCAT 3 PLC introduction; a TwinCAT XAE project
-   with the reference removed. This sets the entries of the `twincat` standard
-   library (ADR-0075 fact 1).
+2. **The rest of `Tc2_Standard`'s members and declarations**: every member,
+   its input names, input types and return type; which members have names that
+   are not IEC names; and whether it declares data types. Source: the same
+   pages. This is the content of `tc2-standard.md`.
+3. **The rest of what TwinCAT has with no library reference**: which IEC
+   names TwinCAT provides as operators, and whether it declares any of them
+   differently from IEC 61131-3. Sources: the Operators section of Beckhoff's
+   TwinCAT 3 PLC introduction; a TwinCAT XAE project with no references. This
+   sets which names the `twincat` standard library keeps (ADR-0075 fact 1).
 4. **CODESYS.** What CODESYS has with no library reference, and what its
    `Standard` library declares. This decides whether the `codesys` profile
    needs its own standard library and a `Standard` library definition.
@@ -421,37 +486,34 @@ an issue lists the pull requests:
    authored from facts 2 and 3 and merged as their own non-squashed commits
    before any definition cites them
    ([authoring policy](../steering/compatibility-library-authoring.md)).
-2. A prefactor: the definition format, its loader and check, and the
-   `iec61131-3-ed2` and `iec61131-3-ed3` definitions, from which the analyzer
-   builds its standard functions and function blocks in place of the tables.
-   Until ADR-0075 removes the four library flags, the analyzer applies them to
-   the loaded definition as it applies them to the tables today.
+2. A prefactor: the standard library as a selection over the tables, with
+   `iec61131-3-ed2` and `iec61131-3-ed3` keeping every name.
    Behavior-preserving.
 3. The profile (ADR-0075).
-4. Library definitions activated by a reference, the `Tc2_Standard`
-   definition, the `twincat` standard library and the `twincat` profile's
-   selection of it, the prefix, and P9004.
+4. Library definitions: the format, its loader and check, activation by a
+   reference, the `Tc2_Standard` definition, the conversions at inputs and
+   results, the prefix, and P9004.
+5. The `twincat` standard library and the `twincat` profile's selection of
+   it.
 
 ### Relationship to other records
 
 * **ADR-0036** is why C and F are out, and why a user cannot supply a
   definition.
-* **ADR-0038** stands. The options that select definitions compose freely with
-  the others.
+* **ADR-0038** stands. The options that select standard libraries compose
+  freely with the others.
 * **ADR-0042** stands, with its "Rejected: manifest-bound unnamed builtins"
-  revisited for the standard operations. The shape it rejected, an operation
-  with no name that a library binds, is what this decision adopts, with both of
-  its objections met: no file outside the compiler decides what it emits,
-  because definitions are bundled into the compiler, and no declaration can
-  disagree with its operation, because each entry is checked against it before
-  use. Rule 1 holds: a vendor's names ship in a library, activated as one,
-  which is a definition rather than ST when its members are standard
-  operations. Rules 2 and 3 hold for ST compatibility libraries, and the `__`
-  intrinsics stay. Its rejection of "Library functions for everything" was of
-  an ST library for the standard surface; a standard library definition is
-  neither ST nor activated.
-* **ADR-0049** stands. A policy applies to an operation whichever definition
-  names it.
+  revisited for vendor libraries of standard operations. The shape it
+  rejected, an operation that a library's file binds, is what this decision
+  adopts, with both of its objections met: no file outside the compiler
+  decides what it emits, because definitions are bundled into the compiler,
+  and no declaration can disagree with its operation, because each entry is
+  checked against it before use. Rule 1 holds: a vendor's names ship in a
+  library, activated as one, which is a definition rather than ST when its
+  members are standard operations. Rules 2 and 3 hold for ST compatibility
+  libraries, and the `__` intrinsics stay.
+* **ADR-0049** stands. A policy applies to an operation whichever declaration
+  names it, and a vendor's behavioral difference is a policy.
 * **ADR-0070** stands. It is for references a project does not need. A
   reference to `Tc2_Standard` is satisfied by IronPLC's bundled definition.
 * **ADR-0075** selects the standard library by profile, and is why entries

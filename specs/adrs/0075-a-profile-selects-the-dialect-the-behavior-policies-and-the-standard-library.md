@@ -1,7 +1,7 @@
 # A Profile Selects the Dialect, the Behavior Policies and the Standard Library
 
 status: proposed
-date: 2026-12-16
+date: 2026-12-18
 
 ## Context and Problem Statement
 
@@ -29,12 +29,12 @@ nothing about runtime behavior or libraries", and ADR-0042 rule 1 says that
 `--allow-*` flags "gate *syntax*, not callable names". The preset does both of
 the things these say a dialect does not.
 
-[ADR-0074](0074-only-bundled-definitions-name-the-standard-operations.md)
-proposes a third selection, the standard library: a definition, bundled as
-data, of every function and function block a compilation has with no library
-reference. Its draft let an entry depend on a dialect flag (`CTU_INT` only with
-`--allow-int-counter-names`), so the definition and the dialect each decided
-part of the same thing. The maintainer's review named that the place where the
+[ADR-0074](0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)
+proposes a third selection, the standard library: which of the compiler's
+functions and function blocks a compilation has with no library reference. An
+earlier draft let an entry depend on a dialect flag (`CTU_INT` only with
+`--allow-int-counter-names`), so the standard library and the dialect each
+decided part of the same thing. The maintainer's review named that the place where the
 concepts were most confused.
 
 How does a compilation select the language, the behavior and the functions of
@@ -95,11 +95,11 @@ the standard library**.
   each standard library. `iec61131-3-ed2`'s `CONCAT` and comparisons are
   extensible. `iec61131-3-ed3`'s are too, and it also declares `CTU_INT`,
   `CTD_INT`, `CTUD_INT` and `ATAN2`. A vendor's standard library declares what
-  that vendor's does. No standard library depends on a dialect option, so
-  ADR-0074's definitions have no conditions.
+  that vendor's does. No standard library depends on a dialect option.
 * **TwinCAT's standard library is what TwinCAT has with no library reference.**
-  The maintainer's understanding is that a TwinCAT project with no reference to
-  `Tc2_Standard` has no `LEN`, `CONCAT` or `TON`. So the `twincat` profile's
+  A TwinCAT project must reference a library to use its functions and function
+  blocks, so one with no reference to `Tc2_Standard` has no `LEN`, `CONCAT` or
+  `TON` (the maintainer, 2026-12-18). So the `twincat` profile's
   standard library is small: the IEC-named functions TwinCAT provides as
   operators, such as `ABS`, `MUX` and the conversions
   ([tc2-builtins.md](../design/library-interfaces/tc2-builtins.md)). The
@@ -111,7 +111,9 @@ the standard library**.
   works the same way.
 * **A profile activates no library.** A compatibility library is activated as
   today: by a project's reference, by `--library`, or as an implicit library of
-  a discovered project file (REQ-CL-sources-005).
+  a discovered project file (REQ-CL-sources-005). A profile does not treat a
+  library as referenced when no project file is discovered: a single TwinCAT
+  file that uses `TON` needs `--library Tc2_Standard`.
 * **A profile is per compilation.** Selecting a dialect for each file
   ([ADR-0012](0012-accept-vendor-dialect-files-as-is.md)) and a policy for each
   file (ADR-0049) are unchanged.
@@ -134,8 +136,9 @@ Not decided here:
 
 * Good, because each axis means one thing, and the glossary's definition of a
   dialect, and ADR-0042's statement that flags gate syntax, hold again.
-* Good, because ADR-0074's definitions have no conditions. A definition says
-  everything its standard library declares, and the dialect changes none of it.
+* Good, because no standard library has a condition. A standard library says
+  by itself which functions and function blocks a compilation has, and the
+  dialect changes none of it.
 * Good, because a TwinCAT user selects TwinCAT once.
 * Good, because under the `twincat` profile, a `Tc2_Standard` that declares
   `LEN` or `TON` collides with nothing: the standard library does not declare
@@ -143,7 +146,9 @@ Not decided here:
 * Bad, because `--dialect twincat` and `--dialect codesys` change meaning. They
   no longer select TwinCAT's and CODESYS's policies, and with the library flags
   gone they give IEC's `CONCAT` and comparisons. A user moves to `--profile`,
-  and a saved setting that names a dialect changes meaning too.
+  and a saved setting that names a dialect changes meaning too. There is no
+  deprecation period: IronPLC is before version 1.0, and its options may
+  change (the maintainer, 2026-12-18).
 * Bad, because the four flags go away. `--allow-atan2` over the
   `iec61131-3-ed2` profile becomes `--standard-library iec61131-3-ed3`, which
   also brings the `_INT` counters.
@@ -175,8 +180,9 @@ Not decided here:
 * Good, because nothing new is passed.
 * Bad, because the preset keeps deciding three things, and the glossary's
   definition of a dialect stays untrue.
-* Bad, because a definition's entries depend on dialect flags, so neither the
-  definition nor the dialect says by itself what a standard name declares.
+* Bad, because a standard library's names depend on dialect flags, so neither
+  the standard library nor the dialect says by itself what a standard name
+  declares.
 
 ### B — "Dialect" means the whole target
 
@@ -213,18 +219,26 @@ Answered by the maintainer on 2026-12-16, in review of ADR-0074:
    preset no longer selects policies.
 2. **The selection is named "profile".** The maintainer's first suggestion was
    "configuration", which IEC 61131-3 uses for `CONFIGURATION`.
-3. **The `twincat` profile does not select `Tc2_Standard`.** The maintainer's
-   working understanding is that a TwinCAT project that does not reference
-   `Tc2_Standard` lacks its functions and function blocks, so TwinCAT's standard
-   library is small. The maintainer has not yet worked this out in full.
+3. **The `twincat` profile does not select `Tc2_Standard`.** A TwinCAT
+   project that does not reference `Tc2_Standard` lacks its functions and
+   function blocks, so TwinCAT's standard library is small. The maintainer
+   confirmed this on 2026-12-18.
 4. **What a program gets today may change.**
+
+Answered by the maintainer on 2026-12-18:
+
+5. **No deprecation period.** `--dialect` changes meaning in one release, and
+   the other surfaces' settings with it. IronPLC is before version 1.0.
+6. **No default reference.** A profile never activates a library, even when no
+   project file is discovered (ADR-0074, decision 9).
 
 ### Facts to establish before accepting
 
 1. **What TwinCAT has with no library reference.** Which IEC names TwinCAT
-   provides as operators, with which declarations (whether `GT` takes more than
-   two inputs, for example), and that `LEN`, `CONCAT` and `TON` are not
-   available without `Tc2_Standard`. Sources: the Operators section of
+   provides as operators, and with which declarations (whether `GT` takes more
+   than two inputs, for example). That `LEN`, `CONCAT` and `TON` are not
+   available without `Tc2_Standard` is established (the maintainer,
+   2026-12-18). Sources: the Operators section of
    Beckhoff's TwinCAT 3 PLC introduction, which
    [tc2-builtins.md](../design/library-interfaces/tc2-builtins.md) already
    cites; a TwinCAT XAE project with the reference removed. This is ADR-0074's
@@ -243,8 +257,8 @@ Answered by the maintainer on 2026-12-16, in review of ADR-0074:
 4. The `twincat` profile's standard library, with IronPLC's `Tc2_Standard`
    (ADR-0074), and the `codesys` profile's once fact 2 is established. Each
    of the four library flags is removed once no profile's standard library
-   depends on it; until then the analyzer applies it to the loaded
-   definition.
+   depends on it; until then the analyzer applies it to the selected standard
+   library.
 
 ### Relationship to other records
 
@@ -260,8 +274,9 @@ Answered by the maintainer on 2026-12-16, in review of ADR-0074:
   operators are the dialect's.
 * **ADR-0049** stands, except that a profile, not a dialect preset, selects the
   policies.
-* **ADR-0074** is the standard library axis. Its definitions lose their
-  conditions on dialect flags.
+* **ADR-0074** is the standard library axis: a selection over the compiler's
+  tables, with no conditions on dialect flags, and vendor libraries of standard
+  operations as bundled definitions.
 * **call-binding.md**, **keyword-function-forms.md**, **counter-widths.md** and
   **atan2-edition-3.md** state their requirements in terms of the four flags;
   the core change restates them in terms of the standard library.

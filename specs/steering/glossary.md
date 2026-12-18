@@ -129,7 +129,7 @@ behaves correctly under IronPLC — for example, a `TIME()` function that return
 system uptime the way CODESYS's does. Most are ST source. One whose members are
 the compiler's standard operations under the vendor's names, such as
 `Tc2_Standard`, is a bundled *definition* instead
-([ADR-0074](../adrs/0074-only-bundled-definitions-name-the-standard-operations.md)
+([ADR-0074](../adrs/0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)
 proposes this); it is activated in the same way.
 
 This is a **vendor** concept, not a dialect one: it is about *runtime behavior
@@ -198,11 +198,12 @@ reference. A vendor may put names IEC 61131-3 has in an ordinary library
 instead: in TwinCAT, `LEN` (with the input `STR`, where IEC 61131-3 has `IN`)
 and `TON` come from Beckhoff's `Tc2_Standard` library, so they are that
 library's, not part of TwinCAT's standard library.
-[ADR-0074](../adrs/0074-only-bundled-definitions-name-the-standard-operations.md)
-proposes that only bundled *definitions* name the compiler's standard
-operations: each standard library is a definition, a file that specifies every
-one of its functions and function blocks, and so is a vendor library of
-standard operations such as `Tc2_Standard`.
+[ADR-0074](../adrs/0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)
+proposes that a standard library is a selection over the compiler's own
+declarations, which keeps or leaves out each name, and that a vendor library of
+standard operations such as `Tc2_Standard` is a bundled *definition*: a file
+that declares each of its members under the vendor's names and says which of
+the compiler's operations it runs.
 
 A standard library is a **vendor** concept: it is the declarations of a
 runtime's library, not syntax. It is not a
@@ -211,7 +212,7 @@ which is dormant until activated; a standard library is always there, and a
 compatibility library adds to it without replacing any of its names.
 
 *Canonical uses:* "the standard library", "the `twincat` profile's standard
-library", "the `iec61131-3-ed3` definition", "an entry of the definition".
+library", "the `Tc2_Standard` definition", "an entry of the definition".
 
 *Do not say:* "standard library" for a compatibility library, even one named
 like `Tc2_Standard`; "library set" for the standard library (the libraries a
