@@ -2,7 +2,7 @@
 
 status: accepted
 date: 2026-12-03
-amended: 2026-12-15 (postscript extends the storage of a block's fields to its string fields)
+amended: 2026-12-15 (postscript extends the storage of a block's fields to its string fields); 2026-12-17 (postscript extends the storage of a body's own variables to its function block instances)
 
 ## Context and Problem Statement
 
@@ -139,3 +139,28 @@ the one element of a one-element array of strings, so no VM or container
 change was needed (REQ-LOW-codegen-228, REQ-LOW-codegen-229 in
 [Lowered Program](../design/lowered-program.md)). A structure or array field
 that holds a string still has no run of its own.
+
+### Postscript (2026-12-17): function block instances of a body
+
+A function block instance that a function or method declares in `VAR` or
+`VAR_TEMP`, or that a function block declares in `VAR_TEMP`, starts again on
+every call, as IEC 61131-3 and TwinCAT have every such variable do. It had
+only a slot, which held no instance, so a call of it was not supported
+(P9999).
+
+The decision above holds for them unchanged, and now covers them: each such
+instance has a static run of the data region of its own, laid out as a
+program's instance is, its fields followed by the runs of the instances,
+strings, structures and arrays they hold. The prologue starts it in its
+initial state on every call (REQ-LOW-codegen-202, REQ-LOW-codegen-206 in
+[Lowered Program](../design/lowered-program.md)). No VM or container change
+was needed.
+
+The cost the decision names grows with them: every such instance keeps its
+run for the life of the program, one per declaration, whether or not its POU
+is running. A method that declares a block holding large tables, as
+AstroBROT's test suites do with blocks that hold eleven
+`ARRAY[1..77] OF LREAL` tables, keeps that run for each method that declares
+one, about 23 KB for each of its `FB_EQ2HOR` instances. That cost is accepted
+for now; a data stack remains the option to take if it outgrows small
+targets.

@@ -8,20 +8,22 @@
 //! structure's or an array's data-region offset and the headers of the
 //! strings it holds: a function's or method's structure or array `VAR`,
 //! `VAR_TEMP` or result, a block's structure or array `VAR_TEMP`, and a
-//! program's. A program's function block instance `VAR_TEMP` starts again as
-//! it starts when the program is loaded: its fields and those of the
-//! instances they hold are zeroed, its own hidden state with them, and their
-//! offsets stored again ([`emit_zeroed`]). An instance a function block or
-//! method declares has no storage of its own in this layout, so its slot is
-//! cleared instead ([`unstored`]), but one in `VAR_TEMP` is not supported
-//! yet (P9999).
+//! program's. A function block instance that starts again, a function's or
+//! method's `VAR` or `VAR_TEMP` and a block's or program's `VAR_TEMP`, starts
+//! in its initial state, as it starts when the program is loaded: its fields
+//! and those of the instances they hold are zeroed, a standard block's
+//! hidden state with them, and their offsets stored again
+//! ([`emit_zeroed`]). Its starting values are then stored at the data offsets
+//! its static run gives them (`static_place.rs`). One this layout keeps no
+//! storage for is not supported yet (P9999).
 //!
 //! Before them, each structure or array `VAR_INPUT` of a function or method
 //! is copied in from the argument the call passes (REQ-LOW-codegen-206).
 //!
 //! The prologue runs over whatever the last call left, so every store is
 //! emitted, whatever its value, but an empty string's into a whole string
-//! variable, which its setup has just emptied.
+//! variable, which its setup has just emptied, and one into an instance that
+//! leaves its storage cleared, which its setup has just zeroed.
 //!
 //! A starting value lowering does not express yet, or a store this backend
 //! does not emit yet, is not supported yet (P9999).
@@ -36,6 +38,8 @@ use crate::access::{Named, Stored};
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
 use crate::layout::pous::named;
+
+use super::static_place::{emit_static_stores, static_store};
 
 /// Whether the current body has a prologue: a program or a function block
 /// has one only when it declares a `VAR_TEMP`.
@@ -92,9 +96,9 @@ struct Declared<'l> {
     /// when nothing is stored into it, which the prologue still sets up
     /// (REQ-LOW-codegen-202).
     ty: Option<TypeId>,
-    /// Whether it is a structure, an array or an instance this backend's
-    /// layout gives no storage of its own in the body ([`unstored`]), whose
-    /// slot is cleared instead of its fields or elements stored.
+    /// Whether it is a structure or an array this backend's layout gives no
+    /// storage of its own in the body ([`unstored`]), whose slot is cleared
+    /// instead of its fields or elements stored.
     cleared: bool,
     stores: Vec<&'l Stmt>,
 }
@@ -110,8 +114,20 @@ fn emit(
     }
     for declared in planned(lowering, ctx)? {
         set_up(emitter, ctx, lowering, &declared)?;
-        let stores: Vec<Stmt> = declared.stores.into_iter().cloned().collect();
-        super::stmt::emit_stmts(emitter, ctx, lowering, &stores)?;
+        // Each run of stores at data offsets is emitted together, so that
+        // the stores share the base offset they are reached from.
+        let mut run = Vec::new();
+        for stmt in declared.stores {
+            match static_store(lowering, ctx, stmt) {
+                Some(store) => run.push(store),
+                None => {
+                    emit_static_stores(emitter, ctx, lowering, &run)?;
+                    run.clear();
+                    super::stmt::emit_stmts(emitter, ctx, lowering, std::slice::from_ref(stmt))?;
+                }
+            }
+        }
+        emit_static_stores(emitter, ctx, lowering, &run)?;
     }
     Ok(())
 }
@@ -279,11 +295,11 @@ fn planned<'l>(
     let restarting = restarting(lowering, pou).ok_or_else(Diagnostic::internal_error)?;
     if let Some(instance) = restarting
         .iter()
-        .find(|name| temporary_instance(lowering, name) && ctx.fb_instance(name).is_none())
+        .find(|name| is_instance(lowering, name) && ctx.fb_instance(name).is_none())
     {
         return Err(Diagnostic::not_implemented(Label::span(
             instance.span(),
-            "Code generation does not support a function block instance in VAR_TEMP yet",
+            "Code generation does not support this function block instance yet",
         )));
     }
     let result = match lowering.result(pou) {
@@ -331,6 +347,21 @@ fn planned<'l>(
             .ok_or_else(unknown)?;
         let (ty, whole) = declared_type(lowering, place).ok_or_else(unknown)?;
         declared.ty = Some(ty);
+        // The setup has just zeroed an instance with storage of its own, so
+        // a store that leaves its storage cleared is left out, as `init`
+        // leaves it out.
+        if ctx.fb_instance(&declared.name).is_some() && clears(stmt) {
+            continue;
+        }
+        // A store into an instance of the body's own, at the data offset
+        // the layout gives the place (`static_place.rs`).
+        if let Some(store) = static_store(lowering, ctx, stmt) {
+            if !super::expr_can_emit(lowering, ctx, store.value()) {
+                return Err(super::unsupported_store(stmt));
+            }
+            declared.stores.push(stmt);
+            continue;
+        }
         if unstored(lowering, ctx, place, &declared.name) {
             declared.cleared = true;
             continue;
@@ -373,23 +404,26 @@ fn unstored(lowering: &Program, ctx: &CompileContext, place: &Place, name: &Name
         && ctx.struct_array_var(name).is_none()
 }
 
-/// Whether `name` is a function block instance declared in `VAR_TEMP`, which
-/// starts again on every call. The prologue starts again one this layout
-/// keeps storage for, a program's, but not yet one it keeps none for, a
-/// function block's or a method's: [`unstored`] would clear its slot and
-/// leave the instance's fields as the last call left them, so the instance
-/// would keep its state.
-fn temporary_instance(lowering: &Program, name: &Named) -> bool {
+/// Whether `name` is a function block instance, which starts again on
+/// every call as it starts when the program is loaded. The prologue starts
+/// again one this layout keeps storage for, but not one it keeps none for:
+/// [`unstored`] would clear its slot and leave the instance's fields as the
+/// last call left them, so the instance would keep its state.
+fn is_instance(lowering: &Program, name: &Named) -> bool {
     let Stored::Var(var) = name.stored else {
         return false;
     };
     lowering.variables().get(var).is_some_and(|variable| {
-        variable.section() == Section::Temporary
-            && matches!(
-                lowering.types().kind(variable.ty()),
-                Some(TypeKind::FunctionBlock { .. })
-            )
+        matches!(
+            lowering.types().kind(variable.ty()),
+            Some(TypeKind::FunctionBlock { .. })
+        )
     })
+}
+
+/// Whether `stmt` stores the value that leaves storage cleared.
+fn clears(stmt: &Stmt) -> bool {
+    matches!(stmt.kind(), StmtKind::Assign { value, .. } if super::init::is_cleared(value))
 }
 
 /// The type the variable `name` is declared with; `None` for a field.
