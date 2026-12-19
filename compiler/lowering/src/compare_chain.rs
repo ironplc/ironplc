@@ -139,7 +139,7 @@ impl Lowering<'_> {
     /// elementary type whose operation type it is and that a store does not
     /// narrow, so the value read back is the value stored, whatever narrower
     /// type it was computed at.
-    fn kept_type(&mut self, ty: ScalarType) -> Lowered<TypeId> {
+    pub(crate) fn kept_type(&mut self, ty: ScalarType) -> Lowered<TypeId> {
         let name = match ty {
             ScalarType::Bool => ElementaryTypeName::BOOL,
             ScalarType::I32(Signedness::Signed) => ElementaryTypeName::DINT,

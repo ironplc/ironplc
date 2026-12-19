@@ -422,9 +422,9 @@ impl ExprTypeResolver<'_> {
     /// The type a value the input `input` of the function block instance
     /// `instance` receives is expected to have: the declared type of the
     /// field, own or inherited.
-    fn function_block_input_type(&self, instance: &Id, input: &Id) -> Option<TypeId> {
+    fn function_block_input_type(&self, instance: &InstancePath, input: &Id) -> Option<TypeId> {
         self.type_environment
-            .field_type(self.declared_type_id(instance)?, input)
+            .field_type(self.symbolic_type_id(&instance.to_variable())?, input)
     }
 
     /// The type of an operation declared on the category `category` whose
@@ -733,12 +733,7 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
         // An unqualified enumerated value passed to an input has its type.
         for param in &mut node.params {
             if let ParamAssignmentKind::NamedInput(input) = param {
-                // A call whose instance follows steps gives its inputs no
-                // type from context yet.
-                let input_type = node
-                    .instance
-                    .as_named()
-                    .and_then(|instance| self.function_block_input_type(instance, &input.name));
+                let input_type = self.function_block_input_type(&node.instance, &input.name);
                 self.type_from_context(&mut input.expr, input_type);
             }
         }

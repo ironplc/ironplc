@@ -279,6 +279,7 @@ END_CONFIGURATION"
     opts_with_union
 )]
 #[case::subscript_interior("v := grid[·1·,·2·];", in_program, CompilerOptions::default)]
+#[case::array_element_fb_call("t·[·1·]·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
 #[case::function_arguments("v := ADD(·1·,·2·);", in_program, CompilerOptions::default)]
 #[case::assignment("v·:=·1;", in_program, CompilerOptions::default)]
 #[case::unary_operator("v := -·10;", in_program, CompilerOptions::default)]

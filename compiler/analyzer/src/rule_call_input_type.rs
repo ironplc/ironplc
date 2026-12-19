@@ -56,7 +56,7 @@ use ironplc_dsl::{
     core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
-    textual::{Expr, FbCall, MethodCall, ParamAssignmentKind},
+    textual::{Expr, FbCall, InstancePath, MethodCall, ParamAssignmentKind},
     type_id::TypeId,
     visitor::Visitor,
 };
@@ -71,7 +71,7 @@ use crate::{
     semantic_type::{ParameterType, SemanticType},
     symbol_environment::ScopeTracker,
     value_type::{self, StoredMismatch},
-    variable_type::{self, declared_type_id},
+    variable_type,
 };
 use ironplc_dsl::common::VariableType;
 
@@ -107,16 +107,24 @@ impl DiagnosticVisitor for RuleCallInputType<'_> {
 
 /// What a call names, for the diagnostic: the instance of a function block
 /// call, or the method of a method call.
-struct Callee<'n> {
+struct Callee {
     kind: &'static str,
-    name: &'n Id,
+    /// The callee as the source spells it: a method's name, or the instance
+    /// a function block call runs.
+    name: String,
 }
 
 impl RuleCallInputType<'_> {
-    /// The id of the function block type of the instance `instance` names,
-    /// when it names one.
-    fn block_of(&self, instance: &Id) -> Option<TypeId> {
-        let block = declared_type_id(instance, self.context.symbols(), &self.scope.current())?;
+    /// The id of the function block type of the instance `instance` is,
+    /// when it is one. `THIS^` and `SUPER^` alone name no variable to look
+    /// the block up by, so they give none.
+    fn block_of(&self, instance: &InstancePath) -> Option<TypeId> {
+        let block = variable_type::type_id(
+            &instance.to_variable(),
+            self.context.symbols(),
+            self.context.types(),
+            &self.scope.current(),
+        )?;
         self.is_function_block(block).then_some(block)
     }
 
@@ -140,7 +148,7 @@ impl RuleCallInputType<'_> {
                 Problem::FunctionCallArgTypeMismatch,
                 Label::span(value.span(), "Input value"),
             )
-            .with_context(callee.kind, &callee.name.original().to_string())
+            .with_context(callee.kind, &callee.name)
             .with_context("parameter", &input.original().to_string())
             .with_context("expected", &mismatch.expected)
             .with_context("actual", &mismatch.actual),
@@ -206,12 +214,13 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
     /// inputs; a positional input is left only in a call that does not
     /// bind, which other rules report.
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        // A call whose instance follows steps is not checked yet.
-        let named = node.instance.as_named();
-        if let Some((name, block)) = named.and_then(|name| Some((name, self.block_of(name)?))) {
+        if let Some(block) = self.block_of(&node.instance) {
             let callee = Callee {
                 kind: "function_block",
-                name,
+                name: match node.instance.as_named() {
+                    Some(name) => name.original().to_string(),
+                    None => node.instance.to_string(),
+                },
             };
             for param in &node.params {
                 if let ParamAssignmentKind::NamedInput(input) = param {
@@ -225,24 +234,13 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
     }
 
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<Self::Value, Infallible> {
-        // `THIS^.M()` and `SUPER^.M()` are not checked here: the receiver
-        // names no variable to look the block up by.
-        let block = match node.receiver.as_named() {
-            Some(instance) => self.block_of(instance),
-            None if node.receiver.steps.is_empty() => None,
-            None => variable_type::type_id(
-                &node.receiver.to_variable(),
-                self.context.symbols(),
-                self.context.types(),
-                &self.scope.current(),
-            )
-            .filter(|block| self.is_function_block(*block)),
-        };
+        // `THIS^.M()` and `SUPER^.M()` are not checked here.
+        let block = self.block_of(&node.receiver);
         let signature = block.and_then(|block| self.context.types().method(block, &node.method));
         if let Some((_, signature)) = signature {
             let callee = Callee {
                 kind: "method",
-                name: &node.method,
+                name: node.method.original().to_string(),
             };
             let inputs: Vec<(Id, TypeId)> = signature
                 .parameters

@@ -20,8 +20,8 @@ use ironplc_dsl::common::{ConstantKind, ElementaryTypeName, GenericTypeName, Typ
 use ironplc_dsl::core::Id;
 use ironplc_dsl::textual::{
     Case, CompareExpr, CompareOpKind, Expr, ExprKind, ExprType, FbCall, For, Function, If,
-    MethodCall, ParamAssignmentKind, PathStep, Repeat, SymbolicVariableKind, UnaryOp, Variable,
-    While,
+    InstancePath, MethodCall, ParamAssignmentKind, PathStep, Repeat, SymbolicVariableKind, UnaryOp,
+    Variable, While,
 };
 use ironplc_dsl::type_id::TypeId;
 
@@ -315,13 +315,7 @@ impl ImplicitConversions<'_> {
     /// parameters, and those of its receiver's subscripts (`ps[1]^.M()`),
     /// which compile at `DINT`, as a variable's do.
     fn type_method_call_literals(&self, call: &mut MethodCall) {
-        for step in &mut call.receiver.steps {
-            if let PathStep::Subscript(subscripts) = step {
-                for subscript in subscripts {
-                    self.type_literals(subscript, self.dint());
-                }
-            }
-        }
+        self.type_path_literals(&mut call.receiver);
         for (arg, at) in self.method_arguments(call) {
             match at {
                 Some(at) => self.type_literals(arg, Some(at)),
@@ -329,6 +323,19 @@ impl ImplicitConversions<'_> {
             }
         }
         self.type_output_target_literals(&mut call.params);
+    }
+
+    /// Types the literals of the subscripts of the instance a call runs
+    /// (`ps[1]^.M()`, `timers[1](...)`), which compile at `DINT`, as a
+    /// variable's do.
+    fn type_path_literals(&self, path: &mut InstancePath) {
+        for step in &mut path.steps {
+            if let PathStep::Subscript(subscripts) = step {
+                for subscript in subscripts {
+                    self.type_literals(subscript, self.dint());
+                }
+            }
+        }
     }
 
     /// Types the literals of the subscripts of each output target of a call,
@@ -437,8 +444,10 @@ impl ImplicitConversions<'_> {
             return elementary_of(self.context.types(), &target_type);
         }
         if let SymbolicVariableKind::Structured(structured) = kind {
-            if let SymbolicVariableKind::Named(named) = structured.record.as_ref() {
-                if let Some(at) = self.function_block_field_at(&named.name, &structured.field) {
+            if let SymbolicVariableKind::Named(_) = structured.record.as_ref() {
+                if let Some(at) =
+                    self.function_block_field_at(&structured.record, &structured.field)
+                {
                     return Some(at);
                 }
             }
@@ -450,11 +459,16 @@ impl ImplicitConversions<'_> {
     /// instance `instance`, own or inherited, as the elementary type it is
     /// operated as. `None` when `instance` is not a function block instance,
     /// or the field is not a single numeric value.
-    pub(super) fn function_block_field_at(&self, instance: &Id, field: &Id) -> Option<TypeId> {
+    pub(super) fn function_block_field_at(
+        &self,
+        instance: &SymbolicVariableKind,
+        field: &Id,
+    ) -> Option<TypeId> {
         let types = self.context.types();
-        let block = variable_type::declared_type_id(
+        let block = variable_type::type_id(
             instance,
             self.context.symbols(),
+            types,
             &self.scope.current(),
         )?;
         if !types.get_by_id(block)?.representation.is_function_block() {
@@ -486,6 +500,7 @@ impl ImplicitConversions<'_> {
     /// Types the literals of the inputs of `node` by the fields they are
     /// stored in.
     pub(super) fn type_fb_call_literals(&self, node: &mut FbCall) {
+        self.type_path_literals(&mut node.instance);
         for (input, at) in self.fb_call_inputs(node) {
             match at {
                 Some(at) => self.type_literals(input, Some(at)),
@@ -505,13 +520,12 @@ impl ImplicitConversions<'_> {
         &self,
         node: &'c mut FbCall,
     ) -> Vec<(&'c mut Expr, Option<TypeId>)> {
-        // A call whose instance follows steps types no input yet.
-        let instance = node.instance.as_named();
+        let instance = node.instance.to_variable();
         let mut inputs = Vec::with_capacity(node.params.len());
         for param in &mut node.params {
             match param {
                 ParamAssignmentKind::NamedInput(input) => {
-                    let at = instance.and_then(|i| self.function_block_field_at(i, &input.name));
+                    let at = self.function_block_field_at(&instance, &input.name);
                     inputs.push((&mut input.expr, at));
                 }
                 ParamAssignmentKind::PositionalInput(input) => inputs.push((&mut input.expr, None)),

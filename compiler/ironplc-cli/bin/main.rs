@@ -404,6 +404,11 @@ struct FileArgs {
     /// block members. This is a dialect extension not part of IEC 61131-3.
     #[arg(long)]
     allow_bit_type: bool,
+    /// Allow calling an element of an array of function block instances
+    /// (e.g. `timers[i](IN := TRUE)`). This is a dialect extension not part
+    /// of IEC 61131-3, which calls an instance by its name alone.
+    #[arg(long)]
+    allow_array_element_fb_call: bool,
 
     /// Allow a subrange spelled in place as the return type of a function,
     /// method or property (`METHOD M : UINT(0..100)`). This is a dialect
@@ -561,6 +566,7 @@ impl FileArgs {
         options.allow_subrange_return_type |= self.allow_subrange_return_type;
         options.allow_in_out_constant |= self.allow_in_out_constant;
         options.allow_bit_type |= self.allow_bit_type;
+        options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;

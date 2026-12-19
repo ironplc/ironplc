@@ -2617,14 +2617,28 @@ parser! {
       })
     }
     / tok(TokenType::Return) { StmtKind::Return }
-    rule fb_invocation() -> StmtKind = name:fb_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
-      let span = SourceSpan::join(&name.span, &end.span);
+    rule fb_invocation() -> StmtKind = instance:fb_instance() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
+      let span = SourceSpan::join(&instance.span(), &end.span);
       StmtKind::FbCall(FbCall {
-        instance: InstancePath::named(name),
+        instance,
         params,
         position: span,
       })
     }
+    // The instance a function block call runs: a name, or an element of an
+    // array of instances (`timers[i]`, `grid[i, j]`, `gvl.timers[i]`), which
+    // is any variable reference that ends in a subscript. Standard IEC
+    // 61131-3 calls an instance by name only, so the element form is
+    // recognized in every dialect and `rule_array_element_fb_call_allowed`
+    // enforces `--allow-array-element-fb-call` (ADR-0040). A reference that
+    // ends in a field is a method call, which `method_call` takes first.
+    rule fb_instance() -> InstancePath = v:symbolic_variable() {?
+      if !matches!(v, SymbolicVariableKind::Array(_)) {
+        return Err("array element");
+      }
+      InstancePath::from_variable(v).ok_or("array element")
+    }
+    / name:fb_name() { InstancePath::named(name) }
     // OOP extension: `receiver.MethodName(args)` (ADR-0041 Phase 1),
     // shared by the statement form below and the expression form in
     // `primary_expression`, so the receiver grammar is in one place.
