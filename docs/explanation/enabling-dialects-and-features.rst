@@ -106,7 +106,7 @@ Supported Dialects
    ``--allow-long-time-types``,
    ``--allow-ref-to``, ``--allow-reference-to``, ``--allow-pointer-to``,
    ``--allow-adr``, ``--allow-persistent-var``, ``--allow-var-inst``,
-   ``--allow-ref-arithmetic``,
+   ``--allow-var-stat``, ``--allow-ref-arithmetic``,
    ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
    ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
    ``--allow-cross-family-widening``,
@@ -128,7 +128,8 @@ Supported Dialects
    ``--allow-function-call-statement``, ``--allow-union``,
    ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``,
-   ``--allow-subrange-return-type``, and ``--allow-bit-type``.
+   ``--allow-subrange-return-type``, ``--allow-in-out-constant``, and
+   ``--allow-bit-type``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero`` and
@@ -163,7 +164,7 @@ Supported Dialects
    ``--allow-empty-var-blocks``, ``--allow-time-as-function-name``,
    ``--allow-long-time-types``,
    ``--allow-reference-to``, ``--allow-pointer-to``, ``--allow-adr``,
-   ``--allow-persistent-var``, ``--allow-var-inst``,
+   ``--allow-persistent-var``, ``--allow-var-inst``, ``--allow-var-stat``,
    ``--allow-int-to-bool-initializer``,
    ``--allow-sizeof``, ``--allow-cross-family-widening``,
    ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
@@ -185,7 +186,7 @@ Supported Dialects
    ``--allow-unary-plus``, ``--allow-function-call-statement``,
    ``--allow-union``, ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
-   and ``--allow-bit-type``.
+   ``--allow-in-out-constant``, and ``--allow-bit-type``.
 
    **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
    ``--policy-string-to-num-failure zero``,

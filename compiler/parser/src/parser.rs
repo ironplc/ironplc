@@ -440,7 +440,7 @@ parser! {
     // this rule: there it is the standard empty statement that begins the
     // body, and the body rules parse it exactly as they did before.
     rule pou_header_semicolon() -> () = semicolon() &(_ var_block_keyword())
-    rule var_block_keyword() -> () = (tok(TokenType::Var) / tok(TokenType::VarInput) / tok(TokenType::VarOutput) / tok(TokenType::VarInOut) / tok(TokenType::VarTemp) / tok(TokenType::VarInst) / tok(TokenType::VarExternal) / tok(TokenType::VarAccess) / tok(TokenType::VarGlobal) / tok(TokenType::VarConfig)) ()
+    rule var_block_keyword() -> () = (tok(TokenType::Var) / tok(TokenType::VarInput) / tok(TokenType::VarOutput) / tok(TokenType::VarInOut) / tok(TokenType::VarTemp) / tok(TokenType::VarInst) / tok(TokenType::VarStat) / tok(TokenType::VarExternal) / tok(TokenType::VarAccess) / tok(TokenType::VarGlobal) / tok(TokenType::VarConfig)) ()
     rule comma() -> () = tok(TokenType::Comma) ()
     rule whitespace() -> () = tok(TokenType::Whitespace) {} / tok(TokenType::Newline) {}
 
@@ -1474,7 +1474,12 @@ parser! {
     // `specs/design/adr-and-pointer-to.md`.
     rule ref_to_keyword() -> RefSyntax =
       tok(TokenType::RefTo) { RefSyntax::RefTo }
-      / tok(TokenType::Reference) _ tok(TokenType::To) { RefSyntax::ReferenceTo }
+      / reference_return_keyword()
+    // The TwinCAT/CODESYS keyword pairs, `REFERENCE TO` and `POINTER TO`:
+    // all of `ref_to_keyword()` but the IEC `REF_TO`, and all that may spell
+    // a reference return type in place.
+    rule reference_return_keyword() -> RefSyntax =
+      tok(TokenType::Reference) _ tok(TokenType::To) { RefSyntax::ReferenceTo }
       / tok(TokenType::Pointer) _ tok(TokenType::To) { RefSyntax::PointerTo }
     // Matches the TwinCAT/CODESYS `REF=` binding operator, returning the `=`
     // token (used for the assignment span). The `=` must immediately follow
@@ -1510,8 +1515,10 @@ parser! {
     pub rule output_declarations() -> Vec<VarDecl> = tok(TokenType::VarOutput) _ qualifier:retention_qualifier()? _ declarations:semisep_or_empty(<var_init_decl()>) _ tok(TokenType::EndVar) {
       VarDeclarations::flat_map(declarations, VariableType::Output, qualifier)
     }
-    pub rule input_output_declarations() -> Vec<VarDecl> = tok(TokenType::VarInOut) _ declarations:semisep_or_empty(<var_declaration()>) _ tok(TokenType::EndVar) {
-      VarDeclarations::flat_map(declarations, VariableType::InOut,  None)
+    // `VAR_IN_OUT CONSTANT` (TwinCAT/CODESYS) is parsed unconditionally;
+    // `--allow-in-out-constant` gates it after parsing (ADR-0040).
+    pub rule input_output_declarations() -> Vec<VarDecl> = tok(TokenType::VarInOut) _ qualifier:(tok(TokenType::Constant) { DeclarationQualifier::Constant })? _ declarations:semisep_or_empty(<var_declaration()>) _ tok(TokenType::EndVar) {
+      VarDeclarations::flat_map(declarations, VariableType::InOut, qualifier)
     }
     rule var_declaration() -> Vec<UntypedVarDecl> = temp_var_decl()
     rule temp_var_decl() -> Vec<UntypedVarDecl> = string_var_declaration() / var1_declaration() / array_var_declaration() / structured_var_declaration()
@@ -1804,9 +1811,15 @@ parser! {
       // is tried ahead of the elementary type name because an integer type
       // keyword followed by `(` can only start a subrange.
       / start:position!() sr:subrange_specification__with_range() end:position!() { FunctionReturnType::Subrange(SubrangeReturnType::new(sr, span_of_tokens(tokens, start, end))) }
+      // A TwinCAT/CODESYS reference or pointer spelled in place
+      // (`METHOD M : REFERENCE TO ST_R`). The keywords are demoted unless
+      // their flag is on, so the flag gates this as it gates a variable
+      // declared the same way. `REF_TO` is not accepted here: IEC 61131-3
+      // reaches a reference result only through a named type.
+      / start:position!() syntax:reference_return_keyword() _ target:ref_to_target() end:position!() { FunctionReturnType::Reference(ReferenceReturnType::new(ReferenceSpec { syntax, target }, span_of_tokens(tokens, start, end))) }
       / et:elementary_type_name() { FunctionReturnType::Named(et) }
       / dt:derived_type_name() { FunctionReturnType::Named(dt) }
-    rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() rt:(_ tok(TokenType::Colon) _ rt:function_return_type() {rt})? _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {
+    rule function_declaration() -> FunctionDeclaration = tok(TokenType::Function) _  name:derived_function_name() rt:(_ tok(TokenType::Colon) _ rt:function_return_type() {rt})? _ pou_header_semicolon()? _ var_decls:(io:io_var_declarations() / func:function_var_decls() { vec![ func ] } / temp:temp_var_decls() { vec![ temp ] } / stat:stat_var_decls() { vec![ stat ] }) ** _ _ body:function_body() _ tok(TokenType::EndFunction) {
       let var_decls = VarDeclarations::flatten(var_decls);
       let (variables, _) = VarDeclarations::drain_var_decl(var_decls);
       FunctionDeclaration {
@@ -1878,7 +1891,7 @@ parser! {
 
     // Unlike a function, a method may have an empty body: an `ABSTRACT`
     // method has none, and TwinCAT writes a do-nothing method that way.
-    rule method_declaration() -> MethodDeclaration = header:method_header() _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / inst:inst_var_decls() { vec![inst] }) ** _ _ body:function_body()? _ end:tok(TokenType::EndMethod) {
+    rule method_declaration() -> MethodDeclaration = header:method_header() _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / inst:inst_var_decls() { vec![inst] } / stat:stat_var_decls() { vec![stat] }) ** _ _ body:function_body()? _ end:tok(TokenType::EndMethod) {
       let decls = VarDeclarations::flatten(decls);
       let (variables, _) = VarDeclarations::drain_var_decl(decls);
       let (start, qualifiers, name, return_type) = header;
@@ -1908,11 +1921,19 @@ parser! {
     }
     // `property_header` is `PROPERTY name : type`, shared with an interface's
     // property prototype. It returns the `PROPERTY` token for the span.
-    rule property_header() -> (&'input Token, Id, FunctionReturnType) = start:tok(TokenType::Property) _ name:identifier() _ tok(TokenType::Colon) _ property_type:function_return_type() {
-      (start, name, property_type)
+    rule property_header() -> (&'input Token, Id, FunctionReturnType) = start:tok(TokenType::Property) _ nt:property_name_and_type() {
+      (start, nt.0, nt.1)
     }
-    rule property_declaration() -> PropertyDeclaration = header:property_header() _ get:(g:contextual_keyword("GET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndGet) { (g, parts, e) })? _ set:(s:contextual_keyword("SET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndSet) { (s, parts, e) })? _ end:tok(TokenType::EndProperty) {
-      let (start, name, property_type) = header;
+    rule property_name_and_type() -> (Id, FunctionReturnType) = name:identifier() _ tok(TokenType::Colon) _ property_type:function_return_type() {
+      (name, property_type)
+    }
+    // A property declaration, unlike an interface's property prototype, may
+    // carry member qualifiers: `PROPERTY PUBLIC Speed : INT`.
+    rule property_declaration_header() -> (&'input Token, MemberQualifiers, Id, FunctionReturnType) = start:tok(TokenType::Property) _ qualifiers:member_qualifiers() _ nt:property_name_and_type() {
+      (start, qualifiers, nt.0, nt.1)
+    }
+    rule property_declaration() -> PropertyDeclaration = header:property_declaration_header() _ get:(g:contextual_keyword("GET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndGet) { (g, parts, e) })? _ set:(s:contextual_keyword("SET") _ parts:property_accessor_parts() _ e:tok(TokenType::EndSet) { (s, parts, e) })? _ end:tok(TokenType::EndProperty) {
+      let (start, qualifiers, name, property_type) = header;
       let get = get.map(|(g, (variables, body), e)| {
         PropertyDeclaration::get_accessor(&name, &property_type, variables, body, SourceSpan::join(&g.span, &e.span))
       });
@@ -1920,6 +1941,7 @@ parser! {
         PropertyDeclaration::set_accessor(&name, &property_type, variables, body, SourceSpan::join(&s.span, &e.span))
       });
       PropertyDeclaration {
+        qualifiers,
         name,
         property_type,
         get,
@@ -1935,7 +1957,7 @@ parser! {
     // grammar use. A body before a member matches no target, so it is a
     // syntax error (ADR-0036). See "Position in the text form" in
     // specs/design/beckhoff-twincat-dialect.md.
-    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] }) ** _ _ members:(_ m:pou_member() {m}) ** _ _ body:function_block_body() _ end:tok(TokenType::EndFunctionBlock) {
+    rule function_block_declaration() -> FunctionBlockDeclaration = start:tok(TokenType::FunctionBlock) _ qualifiers:member_qualifiers() _ name:derived_function_block_name() _ extends:(e:tok(TokenType::Extends) _ t:type_name() {(e, t)})? _ implements:(i:tok(TokenType::Implements) _ names:type_name_list() {(i, names)})? _ pou_header_semicolon()? _ decls:(io:io_var_declarations() { io } / other:other_var_declarations() { vec![other] } / temp:temp_var_decls() { vec![temp] } / stat:stat_var_decls() { vec![stat] }) ** _ _ members:(_ m:pou_member() {m}) ** _ _ body:function_block_body() _ end:tok(TokenType::EndFunctionBlock) {
       let (methods, properties) = split_members(members);
 
       let decls = VarDeclarations::flatten(decls);
@@ -1983,7 +2005,12 @@ parser! {
     // OOP extension: a method signature inside an INTERFACE (Ed. 3 calls it
     // a method prototype). Only input, output and in-out blocks are
     // allowed, and there is no body.
-    rule method_prototype() -> MethodPrototype = header:method_header() decls:(_ io:io_var_declarations() { io }) ** _ _ end:tok(TokenType::EndMethod) {
+    // A prototype has no body, so a `;` after its header cannot be the empty
+    // statement that starts one: it is always the header's `;`, whatever
+    // follows (`METHOD M : INT;` then `END_METHOD`, as TwinCAT writes an
+    // interface's methods). `rule_token_no_pou_header_semicolon` enforces
+    // `--allow-pou-header-semicolon` for it, as for a POU's header.
+    rule method_prototype() -> MethodPrototype = header:method_header() (_ semicolon())? decls:(_ io:io_var_declarations() { io }) ** _ _ end:tok(TokenType::EndMethod) {
       let decls = VarDeclarations::flatten(decls);
       let (variables, _) = VarDeclarations::drain_var_decl(decls);
       let (start, qualifiers, name, return_type) = header;
@@ -2039,6 +2066,11 @@ parser! {
     // Only a method has this section, and it takes no qualifier.
     rule inst_var_decls() -> VarDeclarations = tok(TokenType::VarInst) _ declarations:semisep_or_empty(<var_init_decl()>) _ tok(TokenType::EndVar) {
       VarDeclarations::Var(VarDeclarations::flat_map(declarations, VariableType::VarInst, None))
+    }
+    // Only a function, a function block or a method has this section, and it
+    // takes no qualifier and no direct address.
+    rule stat_var_decls() -> VarDeclarations = tok(TokenType::VarStat) _ declarations:semisep_or_empty(<var2_init_decl()>) _ tok(TokenType::EndVar) {
+      VarDeclarations::Var(VarDeclarations::flat_map(declarations, VariableType::VarStat, None))
     }
     rule non_retentive_var_declarations() -> VarDeclarations = tok(TokenType::Var) _ tok(TokenType::NonRetain) _ declarations:semisep_or_empty(<var_init_decl()>) _ tok(TokenType::EndVar) {
       let qualifier = Option::Some(DeclarationQualifier::NonRetain);
@@ -2449,14 +2481,10 @@ parser! {
       / t:tok(TokenType::Null) {
           Expr::new(ExprKind::Null(t.span.clone()))
         }
-      / function:function_expression() {
-          function
-        }
       // Before `variable()`: `m.GetSpeed` is also a valid structured
       // variable, so the call has to be tried first.
-      / call:method_call() {
-          let span = call.span();
-          Expr::new(ExprKind::MethodCall(call)).with_span(span)
+      / call:call_expression() {
+          call
         }
       // `variable_identifier`, not `identifier`: a keyword accepted as a
       // name (`On` of `TYPE M : (Off, On)`) may be an enumerated value too.
@@ -2468,6 +2496,16 @@ parser! {
       }
       / lp:tok(TokenType::LeftParen) _ expression:expression() _ rp:tok(TokenType::RightParen) {
         expression.with_span(SourceSpan::join(&lp.span, &rp.span))
+      }
+    // A call that has a value: of a function (`F(x)`, and a function block's
+    // own method called by its bare name) or of a method (`fb.M(x)`).
+    rule call_expression() -> Expr =
+      function:function_expression() {
+        function
+      }
+      / call:method_call() {
+        let span = call.span();
+        Expr::new(ExprKind::MethodCall(call)).with_span(span)
       }
     rule function_expression() -> Expr = name:function_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
       let span = SourceSpan::join(&name.span, &end.span);
@@ -2483,11 +2521,26 @@ parser! {
 
     // B.3.2.1 Assignment statements
     pub rule assignment_statement() -> StmtKind =
+      // TwinCAT / CODESYS reference binding to a call: `r REF= f.M()` binds
+      // `r` to the reference the call returns, so the value is the call
+      // itself, not `REF()` of it. Tried before the variable form below,
+      // which would otherwise take `f.M` and stop at `(`.
+      // See `specs/design/reference-to-twincat.md`.
+      target:variable() _ eq:ref_bind_op() _ call:call_expression() {
+        StmtKind::Assignment(Assignment {
+          target,
+          deref: false,
+          ref_bind: true,
+          set_bind: false,
+          reset_bind: false,
+          value: call,
+          span: eq.span.clone(),
+        })
+      }
       // TwinCAT / CODESYS reference binding: `r REF= x` binds the reference `r`
       // to variable `x`, equivalent to the IEC `r := REF(x)`. It lowers to the
       // same `ExprKind::Ref` value, so it reuses the entire reference backend.
-      // See `specs/design/reference-to-twincat.md`.
-      target:variable() _ eq:ref_bind_op() _ referent:variable() {
+      / target:variable() _ eq:ref_bind_op() _ referent:variable() {
         StmtKind::Assignment(Assignment {
           target,
           deref: false,
@@ -2567,31 +2620,37 @@ parser! {
     rule fb_invocation() -> StmtKind = name:fb_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
       let span = SourceSpan::join(&name.span, &end.span);
       StmtKind::FbCall(FbCall {
-        var_name: name,
+        instance: InstancePath::named(name),
         params,
         position: span,
       })
     }
-    // OOP extension: `instance.MethodName(args);` (ADR-0041 Phase 1).
-    // Statement position only; a previously-syntax-error shape
-    // (identifier-dot-identifier followed directly by a call), so this
-    // is purely additive and needs no dialect gating of its own -- the
-    // METHOD declarations that would make such a call resolve are
-    // already gated by `allow_fb_inheritance` at the token level.
-    rule method_receiver() -> MethodReceiver =
-      s:self_ref() { MethodReceiver::self_ref(s) }
-      / id:identifier() { MethodReceiver::named(id) }
-    // `receiver.Method(args)`, shared by the statement form below and the
-    // expression form in `primary_expression`, so the receiver grammar is
-    // in one place.
-    rule method_call() -> MethodCall = receiver:method_receiver() _ period() _ method:identifier() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
+    // OOP extension: `receiver.MethodName(args)` (ADR-0041 Phase 1),
+    // shared by the statement form below and the expression form in
+    // `primary_expression`, so the receiver grammar is in one place.
+    //
+    // The receiver is any variable reference that ends where the method
+    // name begins: `m`, `THIS^`, `axis.drive`, `motors[i]`, `p^`, `ps[i]^`.
+    // The whole chain is parsed as a variable, and its last field is the
+    // method. A chain that does not end in a field (`a[i](...)`, `a.3(...)`)
+    // is not a method call, so the action fails and the alternatives after
+    // this one are tried. The shape was a syntax error before, so this is
+    // purely additive and needs no dialect gating of its own: the METHOD
+    // declarations a call resolves to are gated by `allow_fb_inheritance`,
+    // and a receiver through `^` needs a pointer or reference type, which
+    // their own flags gate.
+    rule method_call() -> MethodCall = v:symbolic_variable() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {?
+      let SymbolicVariableKind::Structured(StructuredVariable { record, field: method }) = v else {
+        return Err("method call");
+      };
+      let receiver = InstancePath::from_variable(*record).ok_or("method call receiver")?;
       let span = SourceSpan::join(&receiver.span(), &end.span);
-      MethodCall {
+      Ok(MethodCall {
         receiver,
         method,
         params,
         position: span,
-      }
+      })
     }
     rule method_invocation() -> StmtKind = call:method_call() { StmtKind::MethodCall(call) }
     // OOP extension: `SUPER^();` calls the body of the block the enclosing

@@ -15,6 +15,16 @@ header: the variable blocks follow the name, return type, ``EXTENDS`` and
 A semicolon after the header that a variable block does not follow is the
 standard empty statement at the start of the body and is always allowed.
 
+A method of an ``INTERFACE`` has no body, so a semicolon after its header is
+always the header's, including when ``END_METHOD`` follows it:
+
+.. code-block::
+
+   INTERFACE I_Results
+   METHOD GetCount : INT;  (* Error without the flag *)
+   END_METHOD
+   END_INTERFACE
+
 Example
 -------
 

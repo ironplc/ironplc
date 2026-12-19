@@ -52,6 +52,7 @@
 //! A call through `THIS^` or `SUPER^` passes the instance the calling body
 //! runs on (REQ-LOW-lowering-221).
 
+use ironplc_analyzer::receiver_block;
 use ironplc_analyzer::symbol_environment::Resolution;
 use ironplc_dsl::common::{
     FunctionBlockDeclaration, FunctionDeclaration, LibraryElementKind, TypeName, VarDecl,
@@ -62,7 +63,7 @@ use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::oop::MethodDeclaration;
 use ironplc_dsl::textual::{
     Expr as AstExpr, ExprKind as AstExprKind, Function, FunctionCallStatement, MethodCall,
-    ParamAssignmentKind, ReceiverHead, SelfRefVariable,
+    ParamAssignmentKind, PathHead, SelfRefVariable,
 };
 use ironplc_dsl::visitor::Visitor;
 use ironplc_ir::execution::DebugName;
@@ -343,12 +344,11 @@ impl<'a> Lowering<'a> {
         call: &'v MethodCall,
     ) -> Lowered<UserCall<'v, 'a>> {
         let instance = match (&call.receiver.head, call.receiver.steps.as_slice()) {
-            (ReceiverHead::Named(instance), []) => instance,
-            (ReceiverHead::SelfRef(self_ref), []) => {
+            (PathHead::Named(instance), []) => instance,
+            (PathHead::SelfRef(self_ref), []) => {
                 return self.self_method_call(frame, call, self_ref)
             }
-            // The parser writes no step yet (#1422).
-            (_, [_, ..]) => return Err(Unlowered::NotYet),
+            (_, [_, ..]) => return self.variable_receiver_method_call(frame, call),
         };
         let context = self.analysis.context();
         let Resolution::Variable { info, .. } =
@@ -364,6 +364,36 @@ impl<'a> Lowering<'a> {
             .declared_method(block_name, &call.method)
             .ok_or(Unlowered::NotYet)?;
         let receiver = self.named_place(frame, instance, &instance.span())?;
+        Ok(UserCall::Method {
+            call,
+            receiver,
+            block,
+            method,
+        })
+    }
+
+    /// The method `call` calls in the body of `frame`, when its receiver
+    /// follows steps (`a.drive.M()`, `ps[i]^.M()`), and the place of the
+    /// instance it runs on: the variable the receiver is. The method is the
+    /// one the block of that variable's declared type declares, or else the
+    /// nearest block it extends, as the analyzer resolved it.
+    fn variable_receiver_method_call<'v>(
+        &mut self,
+        frame: &BodyFrame,
+        call: &'v MethodCall,
+    ) -> Lowered<UserCall<'v, 'a>> {
+        let context = self.analysis.context();
+        let block_name = receiver_block(
+            &call.receiver,
+            &frame.scope,
+            context.symbols(),
+            context.types(),
+        )
+        .ok_or(Unlowered::NotYet)?;
+        let (block, method) = self
+            .declared_method(&block_name, &call.method)
+            .ok_or(Unlowered::NotYet)?;
+        let receiver = self.symbolic_place(frame, &call.receiver.to_variable())?;
         Ok(UserCall::Method {
             call,
             receiver,
@@ -794,6 +824,7 @@ fn parameters(variables: &[VarDecl]) -> Option<Vec<(&Id, Section)>> {
             VariableType::Var
             | VariableType::VarTemp
             | VariableType::VarInst
+            | VariableType::VarStat
             | VariableType::External => continue,
             VariableType::Global | VariableType::Access => return None,
         };

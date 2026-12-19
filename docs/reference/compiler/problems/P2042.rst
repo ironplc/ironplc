@@ -25,6 +25,10 @@ The following code will generate error P2042:
 
 The function ``GetMode`` returns ``E_Mode``, but no type with that name has been declared.
 
+The same applies to the type a ``REFERENCE TO`` or ``POINTER TO`` return type
+refers to: ``METHOD GetResults : REFERENCE TO ST_Results`` reports this error
+when ``ST_Results`` is not declared.
+
 To fix this error, declare the type:
 
 .. code-block::

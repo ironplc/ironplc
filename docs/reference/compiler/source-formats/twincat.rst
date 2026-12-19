@@ -17,6 +17,7 @@ IronPLC recognizes the following TwinCAT file extensions (case-insensitive):
 - :file:`.TcIO` - Interface declarations (requires
   ``--allow-fb-inheritance``, which the ``twincat`` dialect enables
   automatically; see :doc:`/explanation/enabling-dialects-and-features`)
+- :file:`.TcTTO` - Tasks (see `Tasks`_)
 
 IronPLC reads these files only through the :file:`.plcproj` that lists
 them, as TwinCAT does (see `Project Discovery`_). Naming one of them
@@ -69,6 +70,61 @@ Not yet supported:
 - A variable of a list that is not a constant, used as an initializer.
 - A constant of a list used in a type, such as
   ``ARRAY[0..GVL.cLimit] OF INT``.
+
+-----
+Tasks
+-----
+
+A :file:`.TcTTO` file holds one task: how often it runs, its priority and
+the programs it calls. IronPLC reads the task files a :file:`.plcproj`
+lists into one IEC 61131-3 configuration for the project, named after the
+project (its ``<Name>``, else the :file:`.plcproj` file name). The
+configuration has one resource, which holds every task in the order the
+:file:`.plcproj` lists them. For the task file
+
+.. code-block:: xml
+
+   <Task Name="PlcTask" Id="{...}">
+     <CycleTime>10000</CycleTime>
+     <Priority>20</Priority>
+     <PouCall>
+       <Name>MAIN</Name>
+     </PouCall>
+   </Task>
+
+in a project named ``Plc``, IronPLC analyzes the configuration
+
+.. code-block:: text
+
+   CONFIGURATION Plc
+     RESOURCE Plc ON PLC
+       TASK PlcTask(INTERVAL := T#10ms, PRIORITY := 20);
+       PROGRAM MAIN WITH PlcTask : MAIN;
+     END_RESOURCE
+   END_CONFIGURATION
+
+- ``CycleTime`` is the task's interval in microseconds. A cycle time of 0
+  runs the task as often as it can.
+- ``Priority`` is the task's priority, copied unchanged; 0 is the
+  highest.
+- Each ``PouCall`` names a program the task calls, which runs as an
+  instance of that program with the task's name. A task with no
+  ``PouCall`` runs no program.
+- The ``Id`` attribute and the ``TaskFBGuid``, ``Fb_init``, ``Fb_exit``,
+  ``CycleUpdate``, ``PostCycleUpdate`` and ``ObjectProperties`` elements
+  identify TwinCAT's own objects and are ignored.
+
+A task file that is missing its ``Name``, ``CycleTime`` or ``Priority``,
+holds a value that is not a whole number, or holds any other attribute or
+element reports :doc:`P0009 </reference/compiler/problems/P0009>`. An
+element IronPLC does not know may change when the task runs, so IronPLC
+reports it rather than run the task on another schedule.
+
+A project with no task file runs every program in one task that runs as
+often as it can.
+
+The :file:`.tsproj` repeats each task in its own units. IronPLC reads the
+task file and not the :file:`.tsproj`.
 
 -----------------
 Project Discovery

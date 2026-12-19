@@ -33,6 +33,7 @@ pub(super) fn input_param(name: &str, param_type_name: &str) -> SemanticFunction
         is_output: false,
         is_inout: false,
         is_reference: false,
+        is_read_only: false,
     }
 }
 

@@ -316,6 +316,8 @@ The code section contains the bytecode for all functions and FB bodies.
 
 **REQ-CF-container-023** `bytecode_bodies` begins immediately after the directory, so a function's body starts at `code_section_offset + 16 × num_functions + code_offset` in the file.
 
+**REQ-CF-codegen-036** The compiler lists each function in `function_directory` at the index equal to its `function_id`, so a reader finds function `n`, the one a `CALL`, `METHOD_CALL` or `FB_CALL` naming `n` runs, at entry `n`.
+
 The per-function `max_stack_depth` allows the verifier to check stack bounds per-function. The header's `max_stack_depth` is the maximum across all functions.
 
 ## Debug Section
@@ -371,7 +373,8 @@ payload_offset = 2 + (8 × sub_table_count) + sum(directory[0..i].size)
 | 10 | ARRAY_TYPE | in development (format version 4) | Array type layouts: element type reference, element stride and declared bounds per dimension. See [Variable Inspection Model](variable-inspection-model.md) §1.4 |
 | 11 | READ_ONLY_VAR | implemented | Variables nothing outside the program may write, each with the reason (`compiler/container/src/debug_section.rs`). A section without it records nothing of which variables are read-only, which is not an empty table. See [Value-Level Variable Access](vm-variable-access.md) §3.1 |
 | 12 | ENUM_VALUE | implemented | The value each member of an enumeration holds, for a type whose members do not all hold their positions (`compiler/container/src/debug_section.rs`). See [Enumeration Code Generation](enumeration-codegen.md) §7 |
-| 13–65535 | — | reserved | Future use |
+| 13 | TASK_NAME | implemented | Task-table index → the task's name as the source declares it (`compiler/container/src/debug_section.rs`). See Tag 13 below |
+| 14–65535 | — | reserved | Future use |
 
 **Rules:**
 - Each tag may appear **at most once** in the directory. A reader that encounters a duplicate tag discards the debug section.
@@ -574,6 +577,20 @@ Each EnumDefEntry (variable size):
 Each EnumValueName (variable size): `name_length: u8` followed by `name: [u8; name_length]` (e.g., "RED", "GREEN", "BLUE").
 
 **Tag 12 — ENUM_VALUE:** defined in [Enumeration Code Generation](enumeration-codegen.md) §7.
+
+**Tag 13 — TASK_NAME:**
+
+A task-table entry has no name field ([Task Table Format](61131-task-support.md#task-table-format)), so a host that reads only a container (`ironplcvm`, the debugger, MCP) cannot otherwise name a task. Names are for display, so they live with the other names, in the debug section. A reader that does not know Tag 13 skips it, so adding it changes neither the format version nor `content_hash`; stripping the debug section removes the names.
+
+**REQ-CF-container-040** The TASK_NAME payload is a `count: u16` followed by `count` TaskNameEntry items.
+
+**REQ-CF-container-041** Each TaskNameEntry is `task_index: u16`, the task's position in the task table counting from 0, followed by `name_length: u8` and `name: [u8; name_length]`, the UTF-8 name.
+
+**REQ-CF-container-042** A debug section that records no task names has no Tag 13 sub-table, and reading a debug section without one yields no task names.
+
+**REQ-CF-codegen-043** The compiler writes one TaskNameEntry for each task in the task table that the source names, with the task's task-table index and its name as written in the `TASK` declaration.
+
+**REQ-CF-codegen-044** The implicit task of a program declared without a `CONFIGURATION` has no name, so the compiler writes no TaskNameEntry for it.
 
 ### Malformed Debug Section Handling
 

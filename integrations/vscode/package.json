@@ -32,6 +32,7 @@
     "onLanguage:twincat-pou",
     "onLanguage:twincat-gvl",
     "onLanguage:twincat-dut",
+    "onLanguage:twincat-tto",
     "onLanguage:plcopen-xml",
     "onDebugResolve:ironplc"
   ],
@@ -207,6 +208,17 @@
         "configuration": "./decl/61131-3-st-language-configuration.json"
       },
       {
+        "id": "twincat-tto",
+        "aliases": [
+          "TwinCAT Task (.TcTTO)",
+          "TwinCAT Task"
+        ],
+        "extensions": [
+          ".TcTTO"
+        ],
+        "configuration": "./decl/plcopen-xml-language-configuration.json"
+      },
+      {
         "id": "plcopen-xml",
         "aliases": [
           "PLCopen XML",
@@ -255,6 +267,11 @@
         "embeddedLanguages": {
           "meta.embedded.block.st": "61131-3-st"
         }
+      },
+      {
+        "language": "twincat-tto",
+        "scopeName": "source.plcopen-xml",
+        "path": "./syntaxes/plcopen-xml.tmLanguage.json"
       }
     ],
     "customEditors": [
@@ -371,8 +388,8 @@
     "lint": "eslint src/**/*.ts && npm run validate-grammars",
     "test:unit": "c8 --check-coverage --lines 80 --include 'out/*.js' mocha --ui tdd 'out/test/unit/**/*.test.js'",
     "test:functional": "node ./out/test/functional/runTest.js",
-    "test:grammar": "vscode-tmgrammar-snap -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcDUT\"",
-    "test:grammar:update": "vscode-tmgrammar-snap -u -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcDUT\"",
+    "test:grammar": "vscode-tmgrammar-snap -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcDUT\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcTTO\"",
+    "test:grammar:update": "vscode-tmgrammar-snap -u -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcDUT\" && vscode-tmgrammar-snap -u \"tests/grammar/snap/**/*.TcTTO\"",
     "check-invariants": "node out/test/checkInvariants.js"
   },
   "devDependencies": {

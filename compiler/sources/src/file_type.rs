@@ -32,7 +32,7 @@ pub enum FileType {
     StructuredText,
     /// XML files (.xml)
     Xml,
-    /// TwinCAT files (.TcPOU, .TcGVL, .TcDUT, .TcIO)
+    /// TwinCAT files (.TcPOU, .TcGVL, .TcDUT, .TcIO, .TcTTO)
     TwinCat,
     /// Unknown file type
     Unknown,
@@ -52,6 +52,9 @@ impl FileType {
             // separate object type from POU/GVL/DUT, stored in its own
             // extension. See specs/design/beckhoff-twincat-dialect.md §1.3.
             Some(ext) if ext.eq_ignore_ascii_case("tcio") => FileType::TwinCat,
+            // .TcTTO holds one task: its cycle time, priority and the
+            // programs it calls. See specs/design/twincat-task-files.md.
+            Some(ext) if ext.eq_ignore_ascii_case("tctto") => FileType::TwinCat,
             _ => FileType::Unknown,
         }
     }
@@ -89,7 +92,7 @@ impl FileType {
         match self {
             FileType::StructuredText => &["st", "iec"],
             FileType::Xml => &["xml"],
-            FileType::TwinCat => &["TcPOU", "TcGVL", "TcDUT", "TcIO"],
+            FileType::TwinCat => &["TcPOU", "TcGVL", "TcDUT", "TcIO", "TcTTO"],
             FileType::Unknown => &[],
         }
     }
@@ -98,6 +101,7 @@ impl FileType {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spec_test_macro::spec_test;
     use std::path::PathBuf;
 
     #[test]
@@ -122,6 +126,18 @@ mod tests {
     fn file_type_from_path_unknown() {
         let path = PathBuf::from("test.txt");
         assert_eq!(FileType::from_path(&path), FileType::Unknown);
+    }
+
+    #[spec_test(REQ_TTF_sources_001)]
+    fn file_type_from_path_when_tctto_in_any_case_then_twincat_read_through_manifest() {
+        for name in ["PlcTask.TcTTO", "PlcTask.tctto", "PlcTask.TCTTO"] {
+            let file_type = FileType::from_path(&PathBuf::from(name));
+            assert_eq!(file_type, FileType::TwinCat);
+            assert_eq!(
+                file_type.support(),
+                Support::ThroughManifest(TWINCAT_MANIFESTS)
+            );
+        }
     }
 
     #[test]
@@ -218,7 +234,7 @@ mod tests {
         assert_eq!(FileType::Xml.extensions(), &["xml"]);
         assert_eq!(
             FileType::TwinCat.extensions(),
-            &["TcPOU", "TcGVL", "TcDUT", "TcIO"]
+            &["TcPOU", "TcGVL", "TcDUT", "TcIO", "TcTTO"]
         );
         let empty: &[&str] = &[];
         assert_eq!(FileType::Unknown.extensions(), empty);

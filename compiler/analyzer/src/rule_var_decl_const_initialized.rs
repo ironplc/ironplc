@@ -82,7 +82,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
         }
 
         match node.qualifier {
-            DeclarationQualifier::Constant => match &node.initializer {
+            DeclarationQualifier::Constant if node.is_compile_time_constant() => match &node
+                .initializer
+            {
                 // A CONSTANT declaration with no initializer at all is not
                 // handled yet. Record that and move on to the next
                 // declaration, so the rest of the library is still checked.
@@ -205,7 +207,9 @@ impl<'a> Visitor<Infallible> for RuleConstantVarsInitialized<'a> {
                     // nothing to diagnose here.
                 }
             },
-            // Do not care about the following qualifiers
+            // Do not care about the following qualifiers, nor about a
+            // CONSTANT whose value each call supplies.
+            DeclarationQualifier::Constant => {}
             DeclarationQualifier::Unspecified => {}
             DeclarationQualifier::Retain => {}
             DeclarationQualifier::NonRetain => {}
@@ -292,6 +296,23 @@ mod test {
     use crate::test_helpers::{diagnostic_codes, rule_codes, rule_diagnostics};
 
     use super::*;
+
+    // A VAR_IN_OUT CONSTANT parameter takes its value from each call, so it
+    // has no initializer.
+    rule_ok!(
+        apply_when_in_out_constant_has_no_initializer_then_ok,
+        "
+FUNCTION F : INT
+VAR_IN_OUT CONSTANT
+x : INT;
+END_VAR
+F := x;
+END_FUNCTION",
+        CompilerOptions {
+            allow_in_out_constant: true,
+            ..CompilerOptions::default()
+        }
+    );
 
     rule_err!(
         apply_when_const_simple_type_missing_initializer_then_error,

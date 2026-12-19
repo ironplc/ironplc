@@ -158,6 +158,13 @@ fn opts_with_var_inst() -> CompilerOptions {
     }
 }
 
+fn opts_with_var_stat() -> CompilerOptions {
+    CompilerOptions {
+        allow_var_stat: true,
+        ..CompilerOptions::default()
+    }
+}
+
 /// A statement in a method body, where `THIS^`/`SUPER^` are meaningful. Same
 /// shape as `parse_in_method` in `this_super.rs`.
 fn in_method(body: &str) -> String {
@@ -251,6 +258,13 @@ END_CONFIGURATION"
 )]
 #[case::enumeration_values(
     "TYPE E : (·RED·,·GREEN·); END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
+// A keyword cannot touch the next word, so each gap follows the space
+// that separates them and adds a newline or a comment to it.
+#[case::in_out_constant_declaration(
+    "FUNCTION F : INT VAR_IN_OUT ·CONSTANT ·x : INT; END_VAR F := x; END_FUNCTION",
     verbatim,
     CompilerOptions::default
 )]
@@ -350,6 +364,11 @@ END_CONFIGURATION"
     "FUNCTION_BLOCK FB METHOD M VAR_INST x·:·INT;·END_VAR END_METHOD END_FUNCTION_BLOCK",
     verbatim,
     opts_with_var_inst
+)]
+#[case::var_stat_section(
+    "FUNCTION F : INT VAR_STAT x·:·INT;·END_VAR F := x; END_FUNCTION",
+    verbatim,
+    opts_with_var_stat
 )]
 #[case::interface_method_prototype(
     "INTERFACE I METHOD M·:·BOOL VAR_INPUT x·:·INT;·END_VAR END_METHOD END_INTERFACE",

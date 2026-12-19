@@ -96,8 +96,12 @@ pub(crate) enum WriteKind {
     /// A member a function-block instance initializer sets:
     /// `inst : FB := (count := 5)` sets the block's `count`.
     MemberInitializer,
-    /// A function-block instance being invoked, or the receiver of a method.
+    /// A function-block instance being invoked without inputs, or the
+    /// receiver of a method.
     Invocation,
+    /// A function-block instance invoked with inputs, which the call stores
+    /// in the instance: `fb(IN := x)` sets `fb.IN`.
+    InvocationWithInputs,
     /// Anything else: an initializer, an access path, an action association.
     Other,
 }
@@ -316,7 +320,7 @@ impl WriteCollector<'_> {
     }
 
     /// Marks every variable argument that a `VAR_IN_OUT` parameter of
-    /// `owner` writes. An argument that binds to no parameter is taken to be
+    /// `owner` writes; a `VAR_IN_OUT CONSTANT` parameter writes none. An argument that binds to no parameter is taken to be
     /// written: with no declaration to consult, nothing rules a write out.
     ///
     /// The binding pass wrote a call whose arguments bind in normal form, so
@@ -332,7 +336,9 @@ impl WriteCollector<'_> {
             };
             match declared {
                 None => self.marking_as(WriteKind::UnboundArgument, |c| c.mark_argument(param)),
-                Some(parameter) if parameter.section == ParameterSection::InOut => {
+                Some(parameter)
+                    if parameter.section == ParameterSection::InOut && !parameter.read_only =>
+                {
                     self.marking_as(WriteKind::InOutArgument, |c| c.mark_argument(param))
                 }
                 Some(_) => {}
@@ -426,7 +432,8 @@ impl Visitor<Infallible> for WriteCollector<'_> {
         // the parameter it is passed to. One that names none is unbound.
         for (param, declared) in signature.parameters_of(&node.param_assignment) {
             let written = match declared {
-                Some(declared) => declared.is_inout.then_some(WriteKind::InOutArgument),
+                Some(declared) => (declared.is_inout && !declared.is_read_only)
+                    .then_some(WriteKind::InOutArgument),
                 None => Some(WriteKind::UnboundArgument),
             };
             if let Some(kind) = written {
@@ -437,8 +444,19 @@ impl Visitor<Infallible> for WriteCollector<'_> {
     }
 
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<(), Infallible> {
-        self.marking_as(WriteKind::Invocation, |c| c.mark(&node.var_name));
-        match self.instance_type(&node.var_name) {
+        let sets_inputs = node.params.iter().any(|param| param.input_expr().is_some());
+        let kind = if sets_inputs {
+            WriteKind::InvocationWithInputs
+        } else {
+            WriteKind::Invocation
+        };
+        // A call whose instance follows steps is not marked yet.
+        let Some(instance) = node.instance.as_named() else {
+            self.mark_all_arguments(&node.params);
+            return node.recurse_visit(self);
+        };
+        self.marking_as(kind, |c| c.mark(instance));
+        match self.instance_type(instance) {
             Some(fb_type) => match self.function_blocks.get(&fb_type) {
                 Some(fb) => self.mark_bound_arguments(fb, &node.params),
                 // A standard-library function block declares no VAR_IN_OUT,
@@ -452,8 +470,13 @@ impl Visitor<Infallible> for WriteCollector<'_> {
     }
 
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<(), Infallible> {
-        if let Some(instance) = node.receiver.as_named() {
-            self.marking_as(WriteKind::Invocation, |c| c.mark(instance));
+        // The call may change the instance the receiver is, which is part of
+        // the variable it starts at, as `a.b := x` changes `a`. Through a
+        // dereference it changes an instance elsewhere, not the reference.
+        if let (PathHead::Named(root), false) =
+            (&node.receiver.head, node.receiver.is_through_deref())
+        {
+            self.marking_as(WriteKind::Invocation, |c| c.mark(root));
         }
         let method = receiver_block(
             &node.receiver,

@@ -50,6 +50,11 @@ Your ``MAIN`` program runs exactly as it would in each PLC cycle. To
 observe state that evolves over time — timers, counters, edge triggers —
 increase ``--scans``.
 
+A program that a task file (:file:`.TcTTO`) of the project calls runs in
+that task, at the task's cycle time and priority. See
+:doc:`/reference/compiler/source-formats/twincat` for how IronPLC reads a
+task file.
+
 -------------------------------------------
 Run in a CI/CD Pipeline
 -------------------------------------------

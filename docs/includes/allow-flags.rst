@@ -8,8 +8,9 @@
    ``END_STRUCT``. This is an extension, not part of the IEC 61131-3
    standard. It also allows a ``CASE`` branch with no statements at
    all (a label that falls straight through to the next label, ``ELSE``,
-   or ``END_CASE``) -- strict IEC 61131-3 only allows this via an
-   explicit empty statement (``5: ;``); this fills in the dropped ``;``.
+   or ``END_CASE``) and a ``CASE`` whose ``ELSE`` is followed directly by
+   ``END_CASE`` -- strict IEC 61131-3 only allows these via an explicit
+   empty statement (``5: ;``, ``ELSE ;``); this fills in the dropped ``;``.
 
 ``--allow-top-level-var-global``
    Allow :code:`VAR_GLOBAL` declarations at the top level of a file,
@@ -100,6 +101,14 @@
    Allow a ``VAR_INST`` section in a ``METHOD``, whose variables keep their
    values between calls. Running such a method is not supported yet. This is
    an extension, not part of the IEC 61131-3 standard. See
+   :doc:`/reference/language/variables/scope`.
+
+``--allow-var-stat``
+   Allow a ``VAR_STAT`` section in a ``FUNCTION``, ``FUNCTION_BLOCK`` or
+   ``METHOD``, whose variables exist once and keep their values between
+   calls. Without this flag, ``VAR_STAT`` is an ordinary name and the
+   section is a syntax error (:doc:`P0002 </reference/compiler/problems/P0002>`).
+   This is an extension, not part of the IEC 61131-3 standard. See
    :doc:`/reference/language/variables/scope`.
 
 ``--allow-ref-arithmetic``
@@ -370,6 +379,19 @@
    :doc:`P4118 </reference/compiler/problems/P4118>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-in-out-constant``
+   Allow a ``VAR_IN_OUT CONSTANT`` block in a function, function block,
+   method or program; a property accessor never allows one
+   (:doc:`P4122 </reference/compiler/problems/P4122>`). Its parameters are passed like ``VAR_IN_OUT``
+   parameters, but the POU may only read them: writing one or taking its
+   address is an error, as it is for any constant. A caller passes a
+   variable: a literal is an error
+   (:doc:`P4058 </reference/compiler/problems/P4058>`), and so is a variable
+   declared ``CONSTANT`` or a property
+   (:doc:`P4121 </reference/compiler/problems/P4121>`). Without this flag the
+   block produces :doc:`P4120 </reference/compiler/problems/P4120>`. Enabled
+   by ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-bit-type``
    Allow the :doc:`BIT </reference/language/data-types/elementary/bit>` data
    type, a one-bit Boolean, as the type of a structure or union member or of a
@@ -444,7 +466,9 @@
    the declaration is the same as without it. Without this flag it produces
    :doc:`P4100 </reference/compiler/problems/P4100>`. A semicolon that a
    variable block does not follow is the standard empty statement at the start
-   of the body and is always allowed.
+   of the body and is always allowed. A method of an ``INTERFACE`` has no body,
+   so the semicolon after its header (``METHOD GetCount : INT;``) needs this
+   flag whatever follows it.
 
 ``--allow-omitted-call-argument``
    Allow a call argument with no value (``b :=,`` for an input, ``Error=> ,``

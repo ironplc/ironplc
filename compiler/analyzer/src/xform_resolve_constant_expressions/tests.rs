@@ -1,6 +1,7 @@
 use super::*;
 
 mod gvl_constants;
+mod method_constants;
 use ironplc_dsl::core::FileId;
 use ironplc_parser::parse_program;
 use ironplc_test::cast;

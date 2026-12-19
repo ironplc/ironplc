@@ -86,7 +86,7 @@ fn run_semantic_analysis(
     compiler_options: &CompilerOptions,
     preparsed_libraries: &[PreparsedLibrary],
 ) -> Analyzed {
-    let mut all_libraries = vec![];
+    let mut all_libraries: Vec<&Library> = vec![];
     let mut all_diagnostics: Vec<Diagnostic> = vec![];
 
     // Load the activated compatibility libraries first. Any that fail to load
@@ -104,30 +104,12 @@ fn run_semantic_analysis(
         .chain(preparsed_libraries.iter().map(|pre| pre.library.clone()))
         .collect();
 
-    // Sources are backed by a HashMap, so iteration order is randomized
-    // per-process by its hasher's random seed. Merging them in that order
-    // made the combined Library's declaration order -- and therefore
-    // semantic analysis's outcome for a given multi-file project -- vary
-    // from run to run of the identical binary and identical input. Sort by
-    // FileId first so the merged order (and every downstream result) is
-    // deterministic.
-    let mut sources = source_project.sources_mut();
-    sources.sort_by_key(|source| source.file_id().to_string());
-
-    let mut any_source_failed_to_parse = false;
-    for source in sources {
-        match source.library() {
-            Ok(library) => {
-                all_libraries.push(library);
-            }
-            Err(diagnostics) => {
-                any_source_failed_to_parse = true;
-                for diagnostic in diagnostics {
-                    all_diagnostics.push(diagnostic.clone());
-                }
-            }
-        }
-    }
+    // The sources in a deterministic order, with each project's task files
+    // gathered into one configuration (REQ-TTF-sources-008).
+    let source_libraries = source_project.libraries();
+    all_diagnostics.extend(source_libraries.diagnostics.iter().cloned());
+    let any_source_failed_to_parse = source_libraries.any_failed;
+    all_libraries.extend(source_libraries.all());
 
     // Nothing parsed, and parsing is why. Analysis of an empty set reports
     // `NoContent` (P9002), which is true but useless here: the syntax error
@@ -356,6 +338,12 @@ impl FileBackedProject {
     /// `project`, a project loaded alongside the others (`REQ-CL-sources-009`).
     pub fn set_file_project(&mut self, file_id: FileId, project: &str) {
         self.source_project.set_file_project(file_id, project);
+    }
+
+    /// Records that the project named `project` came from the manifest
+    /// `manifest`, such as its `.plcproj`.
+    pub fn set_project_manifest(&mut self, project: &str, manifest: FileId) {
+        self.source_project.set_project_manifest(project, manifest);
     }
 }
 

@@ -112,6 +112,10 @@ A variable argument bound to a `VAR_INPUT` parameter is **not** a write
 `msg` and `delay` constant. A standard-library function block declares no
 `VAR_IN_OUT`, so every argument to one is a read.
 
+**REQ-CVI-analyzer-022** A variable argument bound to a `VAR_IN_OUT CONSTANT`
+parameter (`--allow-in-out-constant`) of a function, function block or method
+is not a write: the callee may only read the parameter.
+
 The callee is found the way the invocation rules find it: the instance's
 declared type from the declarations of the unit being walked, the block or
 method from the library (`callee_resolution`), and the argument-to-parameter
@@ -218,6 +222,12 @@ REQ-CVI-analyzer-017 to 019, are not P4064.
 
 **REQ-CVI-analyzer-054** Taking the address of a variable (REQ-CVI-analyzer-014)
 that resolves to a declaration qualified `CONSTANT` is P4119.
+
+**REQ-CVI-analyzer-055** A call of a function-block instance that passes it
+an argument, `inst(IN := x)`, writes `inst`, and is P4064 when `inst`
+resolves to a declaration qualified `CONSTANT`. Only a `VAR_IN_OUT CONSTANT`
+parameter can hold such an instance (P4009 rejects any other). A call that
+passes no argument, `inst()`, is not P4064.
 
 ## Pipeline position
 

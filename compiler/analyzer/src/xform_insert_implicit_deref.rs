@@ -9,7 +9,9 @@
 //! dereference forms the backend already understands:
 //!
 //! * a bare read `y := r;` becomes `y := r^;` (wrap the read in `ExprKind::Deref`),
-//! * a bare write `r := v;` becomes `r^ := v;` (set `Assignment::deref`).
+//! * a bare write `r := v;` becomes `r^ := v;` (set `Assignment::deref`),
+//! * a method call `r.M();` becomes `r^.M();` (a dereference step on the
+//!   receiver).
 //!
 //! It also lowers `__ISVALIDREF(r)` to `r <> NULL` when `allow_reference_to` is
 //! set; with the flag off the call is left alone (and later reported as an
@@ -167,6 +169,22 @@ impl Fold<Diagnostic> for ImplicitDeref {
         Ok(folded)
     }
 
+    /// A method call on a REFERENCE TO variable, `r.M()`, calls the method on
+    /// the instance the variable refers to, so its receiver is `r^`. An
+    /// explicit `r^` is left as written.
+    fn fold_method_call(&mut self, node: MethodCall) -> Result<MethodCall, Diagnostic> {
+        let mut folded = node.recurse_fold(self)?;
+        let receiver = &mut folded.receiver;
+        let PathHead::Named(name) = &receiver.head else {
+            return Ok(folded);
+        };
+        let explicit = matches!(receiver.steps.first(), Some(PathStep::Deref));
+        if self.reference_to_vars.contains(name) && !explicit {
+            receiver.steps.insert(0, PathStep::Deref);
+        }
+        Ok(folded)
+    }
+
     fn fold_expr_kind(&mut self, node: ExprKind) -> Result<ExprKind, Diagnostic> {
         match node {
             // Lower `__ISVALIDREF(r)` to `r <> NULL` -- a comparison of the
@@ -244,6 +262,68 @@ mod tests {
         let mut first = First(None);
         let _ = first.walk(&library);
         first.0.expect("an assignment")
+    }
+
+    /// The receiver of the first method call of `source`, after this pass.
+    fn first_receiver(source: &str) -> InstancePath {
+        let options = CompilerOptions {
+            allow_reference_to: true,
+            allow_fb_inheritance: true,
+            ..CompilerOptions::default()
+        };
+        let (library, _) =
+            crate::test_helpers::parse_and_resolve_types_with_options(source, &options);
+
+        struct First(Option<InstancePath>);
+        impl Visitor<Infallible> for First {
+            type Value = ();
+            fn visit_method_call(&mut self, node: &MethodCall) -> Result<(), Infallible> {
+                self.0.get_or_insert_with(|| node.receiver.clone());
+                Ok(())
+            }
+        }
+        let mut first = First(None);
+        let _ = first.walk(&library);
+        first.0.expect("a method call")
+    }
+
+    const MOTOR: &str = "
+FUNCTION_BLOCK FB_Motor
+METHOD Start
+END_METHOD
+END_FUNCTION_BLOCK
+";
+
+    #[test]
+    fn apply_when_method_called_on_reference_to_then_receiver_is_dereferenced() {
+        let source = format!(
+            "{MOTOR}
+PROGRAM main
+VAR
+    m : FB_Motor;
+    rf : REFERENCE TO FB_Motor;
+END_VAR
+    rf REF= m;
+    rf.Start();
+END_PROGRAM"
+        );
+
+        assert_eq!("rf^", first_receiver(&source).to_string());
+    }
+
+    #[test]
+    fn apply_when_method_called_on_instance_then_receiver_unchanged() {
+        let source = format!(
+            "{MOTOR}
+PROGRAM main
+VAR
+    m : FB_Motor;
+END_VAR
+    m.Start();
+END_PROGRAM"
+        );
+
+        assert_eq!("m", first_receiver(&source).to_string());
     }
 
     fn in_method(declaration: &str, locals: &str, body: &str) -> String {

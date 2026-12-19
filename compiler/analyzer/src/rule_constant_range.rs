@@ -653,12 +653,14 @@ impl RuleConstantRange<'_> {
     /// variables.
     fn check_fb_call_arguments(&mut self, node: &FbCall) {
         let types = self.type_environment;
-        let Some(fields) = variable_type::declared_type_id(
-            &node.var_name,
-            self.context.symbols(),
-            &self.scope.current(),
-        )
-        .and_then(|block| types.instance_fields(block)) else {
+        let Some(fields) = node
+            .instance
+            .as_named()
+            .and_then(|name| {
+                variable_type::declared_type_id(name, self.context.symbols(), &self.scope.current())
+            })
+            .and_then(|block| types.instance_fields(block))
+        else {
             return;
         };
 

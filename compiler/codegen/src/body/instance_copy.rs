@@ -28,13 +28,12 @@
 //! A `Copy` is taken for one of instances only when its places are function
 //! block instances.
 
-use crate::access::{Named, Stored};
 use ironplc_container::{FbTypeId, VarIndex};
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{Place as LoweredPlace, Projection, TypeKind};
 
+use super::nested_instance::{emit_load, held_by_current, nested_instance, NestedInstance};
 use super::place::field_path;
-use super::slot_copy::is_block_reference;
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
 use crate::held_instances::{layout, layout_of_type};
@@ -42,21 +41,13 @@ use ironplc_ir::Diagnostic;
 
 /// The copy of one instance to another of its block.
 pub(super) struct InstanceCopy {
-    dst: Reached,
-    src: Reached,
+    dst: NestedInstance,
+    src: NestedInstance,
     /// What copies each field, in order.
     steps: Vec<Step>,
     /// The scope's region scratch slot, which a [`Step::Region`] takes the
     /// destination's run's offset in.
     scratch: Option<VarIndex>,
-}
-
-/// An instance this backend reaches: the instance whose slot is
-/// `var_index`, or the instance that its field `fields[0]` holds, then the
-/// one that field `fields[1]` of that instance holds, and so on.
-struct Reached {
-    var_index: VarIndex,
-    fields: Vec<FbFieldIndex>,
 }
 
 /// One step of a copy, taken with the destination's instance on the stack.
@@ -93,8 +84,8 @@ pub(super) fn instance_copy(
     ) {
         return None;
     }
-    let (dst, block) = reached(lowering, ctx, dst)?;
-    let (src, src_block) = reached(lowering, ctx, src)?;
+    let (dst, block) = nested_instance(lowering, ctx, dst)?;
+    let (src, src_block) = nested_instance(lowering, ctx, src)?;
     if block != src_block {
         return None;
     }
@@ -163,30 +154,6 @@ pub(super) fn emit_instance_copy(
     Ok(())
 }
 
-/// The instance `place` is, when this backend reaches it, and the type ID of
-/// its block.
-fn reached(
-    lowering: &Program,
-    ctx: &CompileContext,
-    place: &LoweredPlace,
-) -> Option<(Reached, FbTypeId)> {
-    let (name, path) = field_path(lowering, ctx, place)?;
-    let (var_index, mut block) = match ctx.fb_instance(&name) {
-        Some(instance) => (instance.var_index, instance.type_id),
-        None => held_by_current(lowering, ctx, place, &name)?,
-    };
-    let mut fields = Vec::new();
-    for field in path {
-        let held = layout_of_type(ctx, block)?
-            .held
-            .iter()
-            .find(|held| held.field == field)?;
-        block = layout(ctx, held.block)?.type_id;
-        fields.push(held.index);
-    }
-    Some((Reached { var_index, fields }, block))
-}
-
 /// Whether `place` is the whole of a field of the instance a function
 /// block's body or method works on, and the field holds an instance.
 pub(super) fn holds_instance(
@@ -197,35 +164,6 @@ pub(super) fn holds_instance(
     matches!(place.path(), [Projection::Deref, Projection::Field(_)])
         && field_path(lowering, ctx, place)
             .is_some_and(|(name, _)| held_by_current(lowering, ctx, place, &name).is_some())
-}
-
-/// The slot of the field `name` of the instance a function block's body or
-/// method works on, and the type ID of the block of the instance the field
-/// holds, when `place` is in that field and the field holds an instance.
-fn held_by_current(
-    lowering: &Program,
-    ctx: &CompileContext,
-    place: &LoweredPlace,
-    name: &Named,
-) -> Option<(VarIndex, FbTypeId)> {
-    if !matches!(place.path(), [Projection::Deref, Projection::Field(_), ..]) {
-        return None;
-    }
-    let root = lowering.variables().get(place.root())?;
-    if !is_block_reference(lowering.types(), root.ty()) {
-        return None;
-    }
-    // The current body is the block's, or one of its methods'.
-    let current = super::current_pou(ctx)?;
-    let block = lowering.pous().method_of(current).unwrap_or(current);
-    let Stored::Field(_, field) = name.stored else {
-        return None;
-    };
-    let held = layout(ctx, block)?
-        .held
-        .iter()
-        .find(|held| held.field == field)?;
-    Some((ctx.var_index(name).ok()?, layout(ctx, held.block)?.type_id))
 }
 
 /// Appends to `steps` the steps that copy each field of an instance of the
@@ -257,15 +195,4 @@ fn plan(ctx: &CompileContext, block: FbTypeId, steps: &mut Vec<Step>) -> Option<
         }
     }
     Some(())
-}
-
-/// Emits the load of the instance `reached` is, then of the instance that
-/// each of its fields `entered` holds in turn.
-fn emit_load(emitter: &mut Emitter, reached: &Reached, entered: &[FbFieldIndex]) {
-    emitter.emit_fb_load_instance(reached.var_index);
-    for field in reached.fields.iter().chain(entered) {
-        emitter.emit_fb_load_param(*field);
-        emitter.emit_swap();
-        emitter.emit_pop();
-    }
 }

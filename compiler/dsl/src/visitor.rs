@@ -303,6 +303,7 @@ pub trait Visitor<E> {
 
     dispatch!(FunctionReturnType);
     dispatch!(SubrangeReturnType);
+    dispatch!(ReferenceReturnType);
 
     // 2.5.1
     dispatch!(FunctionDeclaration);
@@ -411,9 +412,12 @@ pub trait Visitor<E> {
     dispatch!(MethodCall);
     dispatch!(BaseBodyCall);
 
-    dispatch!(MethodReceiver);
-    dispatch!(ReceiverHead);
-    dispatch!(ReceiverStep);
+    /// See [`InstancePath::recurse_visit_as_reference`].
+    fn visit_instance_path(&mut self, node: &InstancePath) -> Result<Self::Value, E> {
+        node.recurse_visit_as_reference(self)
+    }
+    dispatch!(PathHead);
+    dispatch!(PathStep);
 
     // 3.2.3
     dispatch!(PositionalInput);
@@ -526,7 +530,7 @@ mod test {
 
         fn visit_fb_call(&mut self, fb_call: &FbCall) -> Result<(), ()> {
             let dst = &mut self.names;
-            dst.push_back(fb_call.var_name.to_string());
+            dst.push_back(fb_call.instance.to_string());
             Ok(())
         }
     }

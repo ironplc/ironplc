@@ -409,6 +409,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_var_inst,
 
+    "Allow a VAR_STAT section in a function, function block or method, whose variables exist once and keep their values between calls",
+    "--allow-var-stat",
+    [Codesys, TwinCat],
+    allow_var_stat,
+
     "Allow arithmetic (+, -) and ordering comparisons (<, >, <=, >=) on REF_TO types",
     "--allow-ref-arithmetic",
     [Rusty, Codesys],
@@ -622,6 +627,11 @@ define_compiler_options! {
     "--allow-subrange-return-type",
     [Codesys, TwinCat],
     allow_subrange_return_type,
+
+    "Allow a VAR_IN_OUT CONSTANT block, whose parameters the POU may read but not write",
+    "--allow-in-out-constant",
+    [Codesys, TwinCat],
+    allow_in_out_constant,
 
     "Allow the BIT data type for structure and function block members (one-bit Boolean)",
     "--allow-bit-type",

@@ -11,7 +11,7 @@
 //!
 //! See `specs/design/execution-model.md` and ADR-0065.
 
-use ironplc_container::{Container, TaskType};
+use ironplc_container::{Container, TaskNameEntry, TaskType};
 use ironplc_ir::execution::{
     Configuration, DebugName, ExecutionModel, GlobalKind, InstanceOf, ProgramId, ProgramInstance,
     Schedule, SystemGlobal, Task,
@@ -27,6 +27,9 @@ pub(crate) struct Runnable {
     pub(crate) program: PouId,
     /// The task table entry's scheduling fields.
     pub(crate) schedule: TaskSchedule,
+    /// The task's name as the source declares it; `None` for the implicit
+    /// task of a program declared without a `CONFIGURATION`.
+    pub(crate) task_name: Option<String>,
     /// Whether the model lists the uptime global, which the VM writes each
     /// scan.
     pub(crate) has_system_uptime: bool,
@@ -51,6 +54,7 @@ pub(crate) fn runnable(lowered: &Program) -> Result<Runnable, Diagnostic> {
     Ok(Runnable {
         program,
         schedule,
+        task_name: task.name.as_ref().map(DebugName::to_string),
         has_system_uptime: model
             .globals()
             .any(|(_, global)| matches!(global.kind, GlobalKind::System(SystemGlobal::UpTime))),
@@ -162,10 +166,7 @@ fn single_program_instance<'m>(
                 "Unresolved program instance passed the check for one",
             ))),
         },
-        [] => Err(Diagnostic::internal_error_at(Label::file(
-            FileId::default(),
-            "Configuration of a library with a PROGRAM has no program instance",
-        ))),
+        [] => Err(no_program_instance_not_implemented(configuration)),
         _ => {
             let names: Vec<&DebugName> = instances
                 .iter()
@@ -277,6 +278,20 @@ pub(crate) fn apply_task_schedule(container: &mut Container, schedule: TaskSched
     }
 }
 
+/// Records the name of the one task the container holds, task-table index 0,
+/// in the debug section's TASK_NAME sub-table (Tag 13). A task without a
+/// name gets no entry.
+pub(crate) fn apply_task_name(container: &mut Container, name: Option<String>) {
+    let Some(name) = name else {
+        return;
+    };
+    let debug = container.debug_section.get_or_insert_with(Default::default);
+    debug.task_names.push(TaskNameEntry {
+        task_index: 0,
+        name,
+    });
+}
+
 /// Builds the P4080 diagnostic for instances of types that are not a
 /// `PROGRAM` declaration, labelled at each type name.
 fn undeclared_programs(types: &[&DebugName]) -> Diagnostic {
@@ -307,6 +322,40 @@ fn several_configurations(names: &[&DebugName]) -> Diagnostic {
         "CONFIGURATION",
     )
     .with_help("Compile the files of one CONFIGURATION at a time.")
+}
+
+/// Builds the P9999 diagnostic for a configuration that runs no program
+/// instance: one whose tasks call no program, such as a TwinCAT task that
+/// calls nothing.
+///
+/// IEC 61131-3 and TwinCAT accept it, and it runs nothing; the VM runs
+/// exactly one program instance. It is labelled at the configuration's name,
+/// and each declared task gets a secondary label.
+fn no_program_instance_not_implemented(configuration: &Configuration) -> Diagnostic {
+    let tasks = configuration
+        .resources
+        .iter()
+        .flat_map(|resource| &resource.tasks)
+        .filter_map(|task| task.name.as_ref());
+    let primary = Label::span(
+        configuration
+            .name
+            .as_ref()
+            .map(DebugName::span)
+            .unwrap_or_default(),
+        "CONFIGURATION runs no program instance; the compiler currently runs exactly one PROGRAM",
+    );
+    tasks
+        .fold(Diagnostic::not_implemented(primary), |diagnostic, task| {
+            diagnostic.with_secondary(Label::span(
+                task.span(),
+                format!("Task {task} calls no program"),
+            ))
+        })
+        .with_help(
+            "Call a PROGRAM from one of the configuration's tasks. Running other than one \
+             program instance is tracked in https://github.com/ironplc/ironplc/issues/1613",
+        )
 }
 
 /// Builds the P9999 diagnostic for a second (or later) program.

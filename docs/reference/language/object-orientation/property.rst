@@ -43,7 +43,7 @@ declares properties in the same place:
 
 .. code-block:: bnf
 
-   PROPERTY property_name : type
+   PROPERTY [qualifiers] property_name : type
        [GET
            variable_declarations
            statement_list
@@ -58,6 +58,12 @@ Inside ``GET``, the property name is the result: assign it, as a
 :doc:`method <method>` with a return type assigns its own name. Inside
 ``SET``, the property name holds the value being written. Each accessor can
 declare its own local variables with ``VAR``.
+
+The optional :doc:`member qualifiers <member-qualifiers>` (such as
+``PUBLIC`` or ``PRIVATE FINAL``) come before the name and follow the same
+order and combination rules as those of a method. They are recorded but
+have no effect on what the property does. An ``ABSTRACT`` property is
+parsed, but what it requires of its function block is not checked yet.
 
 In a TwinCAT ``.TcPOU`` file, a property is a ``<Property>`` element with
 ``<Get>`` and ``<Set>`` children. IronPLC reads both forms.
@@ -94,8 +100,7 @@ the function block or by its bare name inside it, reports
 call a :doc:`method <method>` or access a field of the function block
 instead.
 
-Access modifiers such as ``PROPERTY PUBLIC`` are not parsed yet, and neither
-are properties declared in an :doc:`interface`.
+Properties declared in an :doc:`interface` are not parsed yet.
 
 See Also
 --------

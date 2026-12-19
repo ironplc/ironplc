@@ -73,6 +73,7 @@ mod rule_function_call_type_check;
 mod rule_function_call_without_result;
 mod rule_function_inputs_common_type;
 mod rule_function_return_type_allowed;
+mod rule_in_out_constant_allowed;
 mod rule_initializer_field_declared;
 mod rule_interface_conformance;
 mod rule_interface_conversion;
@@ -166,7 +167,7 @@ pub use builtin_function::{
     BitShift, BuiltinFunction, InputsOfOneType, NumericFunction, OneTypeResult, StringFunction,
     TimeFunction,
 };
-pub use callee_resolution::MethodOwners;
+pub use callee_resolution::{receiver_block, MethodOwners};
 pub use clean_analysis::CleanAnalysis;
 // The options an analysis ran with, which `SemanticContext::compiler_options`
 // gives, re-exported so that a pass after the analyzer names them through
@@ -206,6 +207,8 @@ mod spec_conformance_arithmetic_operator_overloads;
 #[cfg(test)]
 mod spec_conformance_constant_inference;
 #[cfg(test)]
+mod spec_conformance_in_out_constant;
+#[cfg(test)]
 mod spec_conformance_keyword_function_forms;
 #[cfg(test)]
 mod spec_conformance_pointer_to;
@@ -213,3 +216,5 @@ mod spec_conformance_pointer_to;
 mod spec_conformance_variable_binding;
 #[cfg(test)]
 mod var_inst_tests;
+#[cfg(test)]
+mod var_stat_tests;

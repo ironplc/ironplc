@@ -158,6 +158,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_adr",
             "allow_persistent_var",
             "allow_var_inst",
+            "allow_var_stat",
             "allow_ref_arithmetic",
             "allow_ref_stack_variables",
             "allow_ref_type_punning",
@@ -195,6 +196,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_function_without_return_type",
             "allow_array_subrange_element",
             "allow_subrange_return_type",
+            "allow_in_out_constant",
             "allow_bit_type",
         ],
     );
@@ -228,6 +230,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_adr",
             "allow_persistent_var",
             "allow_var_inst",
+            "allow_var_stat",
             "allow_int_to_bool_initializer",
             "allow_sizeof",
             "allow_cross_family_widening",
@@ -263,6 +266,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_function_without_return_type",
             "allow_array_subrange_element",
             "allow_subrange_return_type",
+            "allow_in_out_constant",
             "allow_bit_type",
         ],
     );

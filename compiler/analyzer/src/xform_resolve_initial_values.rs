@@ -215,6 +215,15 @@ impl InitialValueFolder<'_> {
                 );
                 Some((value::complete(&bare, value)?, Some(subrange.type_id?)))
             }
+            // Likewise a reference spelled in place, which starts unbound.
+            FunctionReturnType::Reference(reference) => {
+                let bare = InitialValueAssignmentKind::Reference(ReferenceInitializer {
+                    target: reference.spec.target.clone(),
+                    initial_value: None,
+                    syntax: reference.spec.syntax,
+                });
+                Some((value::complete(&bare, value)?, Some(reference.type_id?)))
+            }
         }
     }
 

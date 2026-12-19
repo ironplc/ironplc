@@ -570,8 +570,10 @@ impl Visitor<Diagnostic> for RuleGraphReferenceableElements {
         &mut self,
         node: &ironplc_dsl::textual::FbCall,
     ) -> Result<Self::Value, Diagnostic> {
-        if self.functions.contains(&node.var_name) {
-            self.add_call_edge(&node.var_name)?;
+        if let Some(name) = node.instance.as_named() {
+            if self.functions.contains(name) {
+                self.add_call_edge(name)?;
+            }
         }
         node.recurse_visit(self)
     }

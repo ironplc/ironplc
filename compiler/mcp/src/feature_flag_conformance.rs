@@ -365,6 +365,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK fb\nMETHOD m\nVAR_INST\nn : INT;\nEND_VAR\nn := 1;\nEND_METHOD\nEND_FUNCTION_BLOCK",
         project_files: &[],
     },
+    // A VAR_STAT section in a function. With the flag off, VAR_STAT demotes
+    // to a plain identifier and the section does not parse.
+    FlagFixture {
+        key: "allow_var_stat",
+        prereqs: &[],
+        source: "FUNCTION f : INT\nVAR_STAT\nn : INT;\nEND_VAR\nn := n + 1;\nf := n;\nEND_FUNCTION",
+        project_files: &[],
+    },
     // The Edition 3 CONTINUE statement. With the flag off, CONTINUE demotes
     // to a plain identifier, and an identifier alone is not a statement.
     FlagFixture {
@@ -522,6 +530,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_subrange_return_type",
         prereqs: &[],
         source: "FUNCTION F : UINT(0..10)\nF := 1;\nEND_FUNCTION\nPROGRAM main\nVAR\nx : UINT;\nEND_VAR\nx := F();\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `VAR_IN_OUT CONSTANT`: rejected (P4120) when the flag is off.
+    FlagFixture {
+        key: "allow_in_out_constant",
+        prereqs: &[],
+        source: "FUNCTION F : INT\nVAR_IN_OUT CONSTANT\nx : INT;\nEND_VAR\nF := x;\nEND_FUNCTION\nPROGRAM main\nVAR\na : INT;\nr : INT;\nEND_VAR\nr := F(x := a);\nEND_PROGRAM",
         project_files: &[],
     },
     // `Type.value`: rejected (P4104) when the flag is off.

@@ -53,7 +53,7 @@ use ironplc_problems::Problem;
 
 use crate::{
     call_binding::bind,
-    callee_resolution::{instance_type, CallParameters, FunctionBlocks},
+    callee_resolution::{function_block_name, instance_type, CallParameters, FunctionBlocks},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -226,10 +226,9 @@ impl RuleMethodCallDeclared<'_> {
         // `EXTENDS` walk one block up. Where there is nothing to name,
         // `rule_self_reference_context` reports the receiver.
         let instance = match (&call.receiver.head, call.receiver.steps.as_slice()) {
-            (ReceiverHead::Named(id), []) => id,
-            // The parser writes no step yet (#1422).
-            (_, [_, ..]) => return,
-            (ReceiverHead::SelfRef(self_ref), []) => {
+            (PathHead::Named(id), []) => id,
+            (_, [_, ..]) => return self.check_variable_receiver_call(call, in_expression),
+            (PathHead::SelfRef(self_ref), []) => {
                 let scope = self.scope.current();
                 if let Some(fb_type) = self.context.symbols().self_type(&scope, self_ref.kind) {
                     if self.is_member_instance(call, &fb_type) {
@@ -258,12 +257,7 @@ impl RuleMethodCallDeclared<'_> {
         // runs depends on the instance the variable refers to at run time.
         if let Some(interface) = self.interface_of(instance) {
             self.diagnostics
-                .push(Diagnostic::not_implemented(Label::span(
-                    call.span(),
-                    format!(
-                        "A method call through the interface {interface} is recognized but not yet supported by IronPLC: it needs dynamic dispatch"
-                    ),
-                )));
+                .push(Self::through_interface(call, &interface));
             return;
         }
 
@@ -287,6 +281,82 @@ impl RuleMethodCallDeclared<'_> {
             return;
         }
         self.check_on_type(call, in_expression, &fb_type);
+    }
+
+    /// Checks `call`, whose receiver follows steps (`axis.drive.M()`,
+    /// `ps[i]^.M()`), against the declared type of the variable the receiver
+    /// is. A receiver through a dereference may refer to an instance of a
+    /// block that extends that type, so a call of a method such a block
+    /// overrides needs dynamic dispatch.
+    fn check_variable_receiver_call(&mut self, call: &MethodCall, in_expression: bool) {
+        let types = self.context.types();
+        let receiver = &call.receiver;
+        let type_id = variable_type::type_id(
+            &receiver.to_variable(),
+            self.context.symbols(),
+            types,
+            &self.scope.current(),
+        );
+        let interface = type_id
+            .filter(|id| {
+                types
+                    .get_by_id(*id)
+                    .is_some_and(|ty| ty.representation.is_interface())
+            })
+            .and_then(|id| types.name_of(id));
+        if let Some(interface) = interface {
+            self.diagnostics
+                .push(Self::through_interface(call, interface));
+            return;
+        }
+        let fb_type = type_id
+            .and_then(|id| function_block_name(id, types))
+            .filter(|fb_type| self.function_blocks.contains(fb_type));
+        let Some(fb_type) = fb_type else {
+            self.diagnostics.push(
+                Diagnostic::problem(
+                    Problem::FunctionBlockNotInScope,
+                    Label::span(receiver.span(), "Method receiver"),
+                )
+                .with_context("invocation", &receiver.to_string()),
+            );
+            return;
+        };
+        if self.is_member_instance(call, &fb_type) {
+            return;
+        }
+        let resolves = self
+            .function_blocks
+            .resolve_method(&fb_type, &call.method)
+            .is_some();
+        if resolves && receiver.is_through_deref() {
+            if let Some(overriding) = self
+                .function_blocks
+                .overriding_block(&fb_type, &call.method)
+            {
+                self.diagnostics.push(Diagnostic::not_implemented(Label::span(
+                    call.span(),
+                    format!(
+                        "A call of the method {} through {receiver}, which may refer to an instance of {}, which overrides it, needs dynamic dispatch",
+                        call.method, overriding.name
+                    ),
+                )));
+                return;
+            }
+        }
+        self.check_on_type(call, in_expression, &fb_type);
+    }
+
+    /// The call `call` through a variable of the interface `interface`, which
+    /// needs dynamic dispatch: which method runs depends on the instance the
+    /// variable refers to at run time.
+    fn through_interface(call: &MethodCall, interface: &TypeName) -> Diagnostic {
+        Diagnostic::not_implemented(Label::span(
+            call.span(),
+            format!(
+                "A method call through the interface {interface} is recognized but not yet supported by IronPLC: it needs dynamic dispatch"
+            ),
+        ))
     }
 
     /// The call `call` through `THIS^` in `fb_type`, of a method the block

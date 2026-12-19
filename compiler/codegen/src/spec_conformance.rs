@@ -587,6 +587,7 @@ fn enum_spec_req_en_063_unknown_tags_skippable() {
         source_files: vec![],
         enum_defs: vec![EnumDefEntry::positional("X", vec!["A".into()])],
         read_only_vars: None,
+        task_names: vec![],
     };
     let mut buf = Vec::new();
     section.write_to(&mut buf).unwrap();

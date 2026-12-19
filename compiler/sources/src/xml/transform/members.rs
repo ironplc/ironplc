@@ -126,6 +126,7 @@ fn transform_property(
     };
 
     Ok(PropertyDeclaration {
+        qualifiers: MemberQualifiers::default(),
         name,
         property_type,
         get,

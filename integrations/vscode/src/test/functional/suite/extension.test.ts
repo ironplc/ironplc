@@ -52,6 +52,15 @@ suite('Extension Test Suite', () => {
     assert.equal(file.languageId, 'twincat-dut');
   });
 
+  test('detects TcTTO extension as twincat-tto', async () => {
+    const filePath = testResourcePath('valid.TcTTO');
+    const textDocument = await vscode.workspace.openTextDocument(filePath);
+    await vscode.window.showTextDocument(textDocument);
+    const file = vscode.window.activeTextEditor!.document as any | undefined;
+
+    assert.equal(file.languageId, 'twincat-tto');
+  });
+
   test('ironplc task type is registered and provides compile task', async () => {
     const tasks = await vscode.tasks.fetchTasks({ type: 'ironplc' });
     // The task provider is registered; in a workspace with ST files it would

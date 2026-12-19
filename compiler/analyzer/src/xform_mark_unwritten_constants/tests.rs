@@ -422,6 +422,52 @@ END_PROGRAM";
     assert_eq!(UNSPECIFIED, qualifier(&library, "acc"));
 }
 
+/// A call whose receiver follows steps binds its arguments to the method of
+/// the block the receiver's variable has, through a field and through a
+/// pointer alike.
+#[rstest]
+#[case("axis.drive.Bump(inc := delta, total := acc);")]
+#[case("p^.Bump(inc := delta, total := acc);")]
+#[case("ps[1]^.Bump(inc := delta, total := acc);")]
+fn apply_when_method_through_receiver_variable_then_in_out_arg_unchanged(#[case] call: &str) {
+    let program = format!(
+        "
+FUNCTION_BLOCK FB_Motor
+METHOD Bump
+VAR_INPUT
+    inc : INT;
+END_VAR
+VAR_IN_OUT
+    total : INT;
+END_VAR
+    total := total + inc;
+END_METHOD
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK FB_Axis
+VAR
+    drive : FB_Motor;
+END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR
+    axis : FB_Axis;
+    p : POINTER TO FB_Motor;
+    ps : ARRAY[1..2] OF POINTER TO FB_Motor;
+    delta : INT := 1;
+    acc : INT := 0;
+END_VAR
+    {call}
+END_PROGRAM"
+    );
+    let options = CompilerOptions {
+        allow_pointer_to: true,
+        ..oop_options()
+    };
+    let (library, _) = parse_and_resolve_types_with_options(&program, &options);
+    assert_eq!(CONSTANT, qualifier(&library, "delta"));
+    assert_eq!(UNSPECIFIED, qualifier(&library, "acc"));
+}
+
 #[test]
 fn apply_when_undeclared_method_then_args_unchanged() {
     let program = "

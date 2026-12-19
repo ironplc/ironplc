@@ -37,9 +37,10 @@ pub(crate) struct BodyKey {
     pub(crate) copy_for: Option<PouId>,
 }
 
-/// The compiled body of each user function block in `blocks`, and of each
-/// of their methods and copies, each in the order `blocks` gives them. A
-/// body is compiled after each method it calls.
+/// The compiled body of each user function block in `blocks`, in the order
+/// `blocks` gives them, and of each of their methods and copies, in the
+/// order of their function ids. A body is compiled after each method it
+/// calls.
 pub(crate) fn compile_blocks(
     program: &Program,
     blocks: Vec<BlockLayout>,
@@ -110,6 +111,11 @@ pub(crate) fn compile_blocks(
             compiled_fb_bodies.push(function);
         }
     }
+    // The bodies are given block by block, each block's methods then its
+    // copies, but the layout numbers every block's methods before every
+    // copy. The container lists a function at the index of its id
+    // (REQ-CF-codegen-036), so the methods are returned in id order.
+    compiled_methods.sort_by_key(|function| function.function_id.raw());
     Ok((compiled_fb_bodies, compiled_methods))
 }
 

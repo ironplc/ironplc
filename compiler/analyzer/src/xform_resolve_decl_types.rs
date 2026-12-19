@@ -141,6 +141,8 @@ fn block_field(decl: &VarDecl) -> Option<BlockField> {
         VariableType::Var => FunctionBlockVarType::Internal,
         VariableType::VarTemp
         | VariableType::VarInst
+        // A function block's `VAR_STAT` exists once, not in each instance.
+        | VariableType::VarStat
         | VariableType::External
         | VariableType::Global
         | VariableType::Access => return None,
@@ -181,6 +183,22 @@ impl Fold<Diagnostic> for DeclTypeResolver<'_> {
         ));
         let type_id = declared_type_id(self.type_environment, &TypeName::from("_"), &init);
         Ok(SubrangeReturnType { type_id, ..node })
+    }
+
+    /// A reference spelled in place as a return type
+    /// (`METHOD M : REFERENCE TO ST_R`) is the one reference type to its
+    /// target, as the same reference declaring a variable is.
+    fn fold_reference_return_type(
+        &mut self,
+        node: ReferenceReturnType,
+    ) -> Result<ReferenceReturnType, Diagnostic> {
+        let init = InitialValueAssignmentKind::Reference(ReferenceInitializer {
+            target: node.spec.target.clone(),
+            initial_value: None,
+            syntax: node.spec.syntax,
+        });
+        let type_id = declared_type_id(self.type_environment, &TypeName::from("_"), &init);
+        Ok(ReferenceReturnType { type_id, ..node })
     }
 
     fn fold_structure_declaration(

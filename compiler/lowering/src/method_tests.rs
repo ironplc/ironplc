@@ -332,3 +332,39 @@ fn lower_statement_when_method_called_through_self_reference_then_call_on_own_in
         ]
     );
 }
+
+/// A call whose receiver follows steps passes a `Ref` to the place the
+/// receiver's variable is: a field of an instance, and what a reference, or
+/// an element of an array of references, refers to. A subscript of the
+/// receiver is a `DINT`, as one of a variable is.
+#[test]
+fn lower_statement_when_receiver_follows_steps_then_call_with_receiver_place_first() {
+    let outcome = lower(
+        &format!(
+            "{BLOCK}
+             FUNCTION_BLOCK Holder VAR c : Counter; END_VAR END_FUNCTION_BLOCK
+             PROGRAM main
+             VAR h : Holder; p : REF_TO Counter; ps : ARRAY[1..2] OF REF_TO Counter;
+                 x : DINT; i : INT; u : UDINT; r : INT; END_VAR
+               h.c.Add(k := x);
+               p^.Add(k := x);
+               r := ps[2]^.Get(scale := 1);
+               ps[i]^.Add(k := x);
+               ps[u]^.Add(k := x);
+             END_PROGRAM"
+        ),
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "call pou3 (ref v0^.f0.f0) (read i32s v0^.f3)",
+            "call pou3 (ref v0^.f1^) (read i32s v0^.f3)",
+            "assign v0^.f6 (truncate 16 (call pou4 i32s (ref v0^.f2[(const i32s 2)]^) \
+             (const i32s 1)))",
+            "call pou3 (ref v0^.f2[(read i32s v0^.f4)]^) (read i32s v0^.f3)",
+            "call pou3 (ref v0^.f2[(convert_checked i32s (read i32u v0^.f5))]^) \
+             (read i32s v0^.f3)",
+        ]
+    );
+}

@@ -187,6 +187,10 @@ impl<'a> LibraryRenderer<'a> {
                 self.write_string_spec(&spec.width, spec.length.as_ref())?
             }
             FunctionReturnType::Subrange(subrange) => subrange.spec.recurse_visit(self)?,
+            FunctionReturnType::Reference(reference) => {
+                self.write_ref_keyword(&reference.spec.syntax);
+                self.visit_reference_target(&reference.spec.target)?
+            }
         }
         Ok(())
     }
@@ -344,13 +348,15 @@ impl<'a> LibraryRenderer<'a> {
         Ok(())
     }
 
-    /// Renders `PROPERTY name : type` and ends the line.
+    /// Renders `PROPERTY qualifiers name : type` and ends the line.
     fn render_property_header(
         &mut self,
+        qualifiers: &MemberQualifiers,
         name: &Id,
         property_type: &FunctionReturnType,
     ) -> Result<(), Diagnostic> {
         self.write_ws("PROPERTY");
+        self.write_qualifiers(qualifiers);
         self.visit_id(name)?;
         self.write_ws(":");
         self.visit_function_return_type(property_type)?;
@@ -867,6 +873,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
             VariableType::Var => "VAR",
             VariableType::VarTemp => "VAR_TEMP",
             VariableType::VarInst => "VAR_INST",
+            VariableType::VarStat => "VAR_STAT",
             VariableType::Input => "VAR_INPUT",
             VariableType::Output => "VAR_OUTPUT",
             VariableType::InOut => "VAR_IN_OUT",
@@ -1208,7 +1215,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &PropertyDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
-        self.render_property_header(&node.name, &node.property_type)?;
+        self.render_property_header(&node.qualifiers, &node.name, &node.property_type)?;
 
         if let Some(get) = &node.get {
             self.write_ws("GET");
@@ -1249,7 +1256,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &PropertyPrototype,
     ) -> Result<Self::Value, Diagnostic> {
-        self.render_property_header(&node.name, &node.property_type)?;
+        self.render_property_header(
+            &MemberQualifiers::default(),
+            &node.name,
+            &node.property_type,
+        )?;
         if node.get.is_some() {
             self.write_ws("GET");
             self.write_ws("END_GET");
@@ -1628,7 +1639,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
     // 3.2.3
     fn visit_fb_call(&mut self, node: &dsl::textual::FbCall) -> Result<Self::Value, Diagnostic> {
-        self.visit_id(&node.var_name)?;
+        self.visit_instance_path(&node.instance)?;
 
         self.write_ws("(");
         visit_comma_separated!(self, node.params.iter(), ParamAssignmentKind);
@@ -1645,7 +1656,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &dsl::textual::MethodCall,
     ) -> Result<Self::Value, Diagnostic> {
-        self.visit_method_receiver(&node.receiver)?;
+        self.visit_instance_path(&node.receiver)?;
         self.write(".");
         self.visit_id(&node.method)?;
 
@@ -1721,8 +1732,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
             return Ok(());
         }
         if node.ref_bind {
-            // Reproduce the TwinCAT/CODESYS `REF=` binding. The value is always
-            // an `ExprKind::Ref(referent)`; render `target REF= referent`.
+            // Reproduce the TwinCAT/CODESYS `REF=` binding. The value is an
+            // `ExprKind::Ref(referent)`, rendered `target REF= referent`, or a
+            // call that returns a reference, rendered as the call.
             self.write_ws("REF=");
             if let dsl::textual::ExprKind::Ref(referent) = &node.value.kind {
                 self.visit_variable(referent)?;
@@ -2044,9 +2056,9 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
-    fn visit_method_receiver(
+    fn visit_instance_path(
         &mut self,
-        node: &dsl::textual::MethodReceiver,
+        node: &dsl::textual::InstancePath,
     ) -> Result<Self::Value, Diagnostic> {
         // Written as the variable reference it is, through the same
         // renderer as any other variable.

@@ -173,8 +173,7 @@ impl KnownConstants {
                     InitialValueAssignmentKind::SimpleExpr(_)
                         | InitialValueAssignmentKind::StringExpr(_)
                 );
-                if decl.qualifier != DeclarationQualifier::Constant || is_expression != expressions
-                {
+                if !decl.is_compile_time_constant() || is_expression != expressions {
                     continue;
                 }
                 let name = match &decl.identifier {

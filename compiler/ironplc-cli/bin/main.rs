@@ -179,6 +179,13 @@ struct FileArgs {
     #[arg(long)]
     allow_var_inst: bool,
 
+    /// Allow a `VAR_STAT` section in a function, function block or method,
+    /// whose variables exist once and keep their values between calls. This
+    /// is an extension, not part of the IEC 61131-3 standard; the `twincat`
+    /// and `codesys` dialects enable it.
+    #[arg(long)]
+    allow_var_stat: bool,
+
     /// Allow arithmetic (+, -) and ordering comparisons (<, >, <=, >=) on REF_TO types.
     /// This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
@@ -404,6 +411,12 @@ struct FileArgs {
     #[arg(long)]
     allow_subrange_return_type: bool,
 
+    /// Allow a `VAR_IN_OUT CONSTANT` block, whose parameters are passed like
+    /// `VAR_IN_OUT` parameters but may only be read. This is a dialect
+    /// extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_in_out_constant: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -546,6 +559,7 @@ impl FileArgs {
         options.allow_function_without_return_type |= self.allow_function_without_return_type;
         options.allow_array_subrange_element |= self.allow_array_subrange_element;
         options.allow_subrange_return_type |= self.allow_subrange_return_type;
+        options.allow_in_out_constant |= self.allow_in_out_constant;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
@@ -553,6 +567,7 @@ impl FileArgs {
         options.allow_enum_base_type |= self.allow_enum_base_type;
         options.allow_continue |= self.allow_continue;
         options.allow_var_inst |= self.allow_var_inst;
+        options.allow_var_stat |= self.allow_var_stat;
         options.allow_keywords_as_names |= self.allow_keywords_as_names;
         options
     }

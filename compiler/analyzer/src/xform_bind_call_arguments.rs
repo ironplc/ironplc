@@ -39,7 +39,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::call_binding::{bind, normal_form, BindProblem};
-use crate::callee_resolution::{instance_type, receiver_block, CallParameters, MethodParameters};
+use crate::callee_resolution::{receiver_block, CallParameters, MethodParameters};
 use crate::function_environment::FunctionEnvironment;
 use crate::symbol_environment::{ScopeTracker, SymbolEnvironment};
 use crate::type_environment::TypeEnvironment;
@@ -118,8 +118,8 @@ impl Fold<Infallible> for CallArgumentBinder<'_> {
 
     fn fold_fb_call(&mut self, node: FbCall) -> Result<FbCall, Infallible> {
         let mut node = FbCall::recurse_fold(node, self)?;
-        let parameters = instance_type(
-            &node.var_name,
+        let parameters = receiver_block(
+            &node.instance,
             &self.scope.current(),
             self.symbols,
             self.types,

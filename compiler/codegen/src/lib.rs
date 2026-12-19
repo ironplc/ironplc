@@ -52,6 +52,7 @@ mod compile_subscript;
 mod compile_user_call;
 mod emit;
 mod execution;
+mod function_directory;
 mod held_instances;
 mod layout;
 mod method_calls;
@@ -89,3 +90,7 @@ mod spec_conformance_global_references;
 mod spec_conformance_inline_enumeration;
 #[cfg(test)]
 mod spec_conformance_keyword_function_forms;
+#[cfg(test)]
+mod spec_conformance_ref_bind_call;
+#[cfg(test)]
+mod spec_conformance_reference_return_type;

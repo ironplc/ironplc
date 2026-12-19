@@ -71,7 +71,7 @@ use crate::{
     semantic_type::{ParameterType, SemanticType},
     symbol_environment::ScopeTracker,
     value_type::{self, StoredMismatch},
-    variable_type::declared_type_id,
+    variable_type::{self, declared_type_id},
 };
 use ironplc_dsl::common::VariableType;
 
@@ -117,12 +117,15 @@ impl RuleCallInputType<'_> {
     /// when it names one.
     fn block_of(&self, instance: &Id) -> Option<TypeId> {
         let block = declared_type_id(instance, self.context.symbols(), &self.scope.current())?;
+        self.is_function_block(block).then_some(block)
+    }
+
+    /// Whether `id` is a function block type.
+    fn is_function_block(&self, id: TypeId) -> bool {
         self.context
             .types()
-            .get_by_id(block)?
-            .representation
-            .is_function_block()
-            .then_some(block)
+            .get_by_id(id)
+            .is_some_and(|ty| ty.representation.is_function_block())
     }
 
     /// Reports P4026 when `value`, stored in the input `input` of `callee`
@@ -203,10 +206,12 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
     /// inputs; a positional input is left only in a call that does not
     /// bind, which other rules report.
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        if let Some(block) = self.block_of(&node.var_name) {
+        // A call whose instance follows steps is not checked yet.
+        let named = node.instance.as_named();
+        if let Some((name, block)) = named.and_then(|name| Some((name, self.block_of(name)?))) {
             let callee = Callee {
                 kind: "function_block",
-                name: &node.var_name,
+                name,
             };
             for param in &node.params {
                 if let ParamAssignmentKind::NamedInput(input) = param {
@@ -222,10 +227,17 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
     fn visit_method_call(&mut self, node: &MethodCall) -> Result<Self::Value, Infallible> {
         // `THIS^.M()` and `SUPER^.M()` are not checked here: the receiver
         // names no variable to look the block up by.
-        let block = node
-            .receiver
-            .as_named()
-            .and_then(|instance| self.block_of(instance));
+        let block = match node.receiver.as_named() {
+            Some(instance) => self.block_of(instance),
+            None if node.receiver.steps.is_empty() => None,
+            None => variable_type::type_id(
+                &node.receiver.to_variable(),
+                self.context.symbols(),
+                self.context.types(),
+                &self.scope.current(),
+            )
+            .filter(|block| self.is_function_block(*block)),
+        };
         let signature = block.and_then(|block| self.context.types().method(block, &node.method));
         if let Some((_, signature)) = signature {
             let callee = Callee {
@@ -281,6 +293,7 @@ END_FUNCTION_BLOCK
 PROGRAM main
 VAR
     f : Counter;
+    pf : REF_TO Counter;
     n : INT;
     k : DINT;
     u : UDINT;
@@ -313,6 +326,7 @@ END_PROGRAM"
     #[case::literal("f(i := 3);")]
     #[case::expression("f(i := k + 1);")]
     #[case::method_input("f.Go(d := n);")]
+    #[case::method_through_reference("pf^.Go(d := n);")]
     #[case::standard_block("t(IN := b, PT := T#1s);")]
     fn apply_when_input_accepted_then_ok(#[case] body: &str) {
         let codes = codes_for(body);
@@ -329,6 +343,7 @@ END_PROGRAM"
     #[case::method_string("f.Go(d := s);")]
     #[case::method_bool("f.Go(d := b);")]
     #[case::method_narrowed("f.Go(d := l);")]
+    #[case::method_through_reference("pf^.Go(d := s);")]
     #[case::standard_block_time("t(IN := b, PT := k);")]
     fn apply_when_input_not_accepted_then_p4026(#[case] body: &str) {
         assert_eq!(

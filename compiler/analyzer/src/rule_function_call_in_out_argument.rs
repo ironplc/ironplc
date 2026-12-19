@@ -118,6 +118,7 @@ fn is_declared_writable(info: &SymbolInfo) -> bool {
             VariableType::Var
             | VariableType::VarTemp
             | VariableType::VarInst
+            | VariableType::VarStat
             | VariableType::Output
             | VariableType::InOut
             | VariableType::External
@@ -126,6 +127,13 @@ fn is_declared_writable(info: &SymbolInfo) -> bool {
         Some(VariableType::Input | VariableType::Access) | None => false,
     };
     section && !info.is_constant()
+}
+
+/// Whether the variable `info` describes may be passed to a
+/// `VAR_IN_OUT CONSTANT` parameter: any variable but one declared `CONSTANT`
+/// outside a `VAR_IN_OUT` block.
+fn is_declared_passable(info: &SymbolInfo) -> bool {
+    !(info.is_constant() && info.variable_type != Some(VariableType::InOut))
 }
 
 impl DiagnosticVisitor for RuleFunctionCallInOutArgument<'_> {
@@ -202,6 +210,76 @@ impl RuleFunctionCallInOutArgument<'_> {
             SymbolicVariableKind::Deref(_) | SymbolicVariableKind::SelfRef(_) => false,
             // Not a variable a reference can name; reported as P4058.
             SymbolicVariableKind::BitAccess(_) | SymbolicVariableKind::PartialAccess(_) => false,
+        }
+    }
+
+    /// Whether `variable` may be passed to a `VAR_IN_OUT CONSTANT`
+    /// parameter: it is neither a constant whose value is fixed when the
+    /// program is compiled nor a property. A `VAR_IN_OUT CONSTANT` of the
+    /// caller is not such a constant: it is passed on, by reference. Only
+    /// what resolves to a constant or a property is refused; a name this
+    /// rule cannot resolve, such as a global list's name in
+    /// `GVL.counter`, is left to the rules that resolve it.
+    fn is_passable(&self, variable: &Variable) -> bool {
+        match variable {
+            Variable::Symbolic(kind) => self.is_symbolic_passable(kind),
+            Variable::Direct(_) => true,
+        }
+    }
+
+    /// Whether the name `name` names from the current scope may be passed
+    /// to a `VAR_IN_OUT CONSTANT` parameter: it is not a constant, nor a
+    /// property of the enclosing function block.
+    fn is_name_passable(&self, name: &Id) -> bool {
+        let symbols = self.context.symbols();
+        let scope = self.scope.current();
+        match symbols.resolve_variable(name, &scope).declared() {
+            Some(info) => is_declared_passable(info),
+            None => !symbols
+                .find(name, &scope)
+                .is_some_and(|info| info.kind == SymbolKind::Property),
+        }
+    }
+
+    fn is_symbolic_passable(&self, kind: &SymbolicVariableKind) -> bool {
+        match kind {
+            SymbolicVariableKind::Named(named) => self.is_name_passable(&named.name),
+            SymbolicVariableKind::Array(array) => {
+                self.is_symbolic_passable(&array.subscripted_variable)
+            }
+            SymbolicVariableKind::Structured(structured) => {
+                if let SymbolicVariableKind::SelfRef(self_ref) = structured.record.as_ref() {
+                    return variable_type::self_member(
+                        self_ref.kind,
+                        &structured.field,
+                        self.context.symbols(),
+                        &self.scope.current(),
+                    )
+                    .is_some_and(is_declared_passable);
+                }
+                if !self.is_symbolic_passable(&structured.record) {
+                    return false;
+                }
+                // A member of a function block instance is one of its
+                // variables; a name that is not is one of its properties.
+                let types = self.context.types();
+                let record = variable_type::type_id(
+                    &structured.record,
+                    self.context.symbols(),
+                    types,
+                    &self.scope.current(),
+                );
+                match record.and_then(|record| Some((record, types.get_by_id(record)?))) {
+                    Some((record, attributes)) if attributes.representation.is_function_block() => {
+                        types.block_field(record, &structured.field).is_some()
+                    }
+                    _ => true,
+                }
+            }
+            SymbolicVariableKind::Deref(_)
+            | SymbolicVariableKind::SelfRef(_)
+            | SymbolicVariableKind::BitAccess(_)
+            | SymbolicVariableKind::PartialAccess(_) => true,
         }
     }
 
@@ -293,11 +371,32 @@ impl Visitor<Infallible> for RuleFunctionCallInOutArgument<'_> {
                     continue;
                 }
 
-                let writable = match &arg.kind {
-                    ExprKind::Variable(variable) => self.is_writable(variable),
-                    ExprKind::LateBound(late_bound) => self.is_name_writable(&late_bound.value),
-                    _ => false,
-                };
+                // A VAR_IN_OUT CONSTANT parameter takes any variable the
+                // caller may read, except a constant and a property.
+                if param.is_read_only {
+                    let passable = match &arg.kind {
+                        ExprKind::Variable(variable) => self.is_passable(variable),
+                        ExprKind::LateBound(late_bound) => self.is_name_passable(&late_bound.value),
+                        _ => false,
+                    };
+                    if !passable {
+                        self.diagnostics.push(
+                            Diagnostic::problem(
+                                Problem::InOutConstantArgNotPassable,
+                                Label::span(arg.span(), "Argument"),
+                            )
+                            .with_context("function", &node.name.original().to_string())
+                            .with_context("parameter", &param.name.original().to_string()),
+                        );
+                    }
+                }
+
+                let writable = param.is_read_only
+                    || match &arg.kind {
+                        ExprKind::Variable(variable) => self.is_writable(variable),
+                        ExprKind::LateBound(late_bound) => self.is_name_writable(&late_bound.value),
+                        _ => false,
+                    };
                 if !writable {
                     self.diagnostics.push(
                         Diagnostic::problem(
@@ -339,6 +438,9 @@ impl Visitor<Infallible> for RuleFunctionCallInOutArgument<'_> {
         node.recurse_visit(self)
     }
 }
+
+#[cfg(test)]
+mod in_out_constant_tests;
 
 #[cfg(test)]
 mod tests {

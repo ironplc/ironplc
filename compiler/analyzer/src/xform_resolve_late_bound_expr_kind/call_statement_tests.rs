@@ -64,7 +64,7 @@ fn statements(source: &str) -> Vec<String> {
                     .collect();
                 format!("function {}({})", stmt.call.name, args.join(", "))
             }
-            StmtKind::FbCall(call) => format!("instance {}", call.var_name),
+            StmtKind::FbCall(call) => format!("instance {}", call.instance),
             other => format!("{other:?}"),
         })
         .collect()

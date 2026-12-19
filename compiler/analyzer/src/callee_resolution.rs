@@ -18,16 +18,18 @@
 use std::collections::{HashMap, HashSet};
 
 use ironplc_dsl::common::{
-    FunctionBlockDeclaration, HasVariables, Library, LibraryElementKind, MethodDeclaration,
-    TypeName, VariableType,
+    DeclarationQualifier, FunctionBlockDeclaration, HasVariables, Library, LibraryElementKind,
+    MethodDeclaration, TypeName, VariableType,
 };
 use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::{MethodReceiver, ReceiverHead};
+use ironplc_dsl::textual::{InstancePath, PathHead};
+use ironplc_dsl::type_id::TypeId;
 
 use crate::function_environment::FunctionSignature;
 use crate::semantic_type::FunctionBlockVarType;
 use crate::symbol_environment::{Resolution, ScopeKind, SymbolEnvironment};
 use crate::type_environment::{BlockField, TypeEnvironment};
+use crate::variable_type;
 
 /// The function blocks a library declares, by name, and the blocks they
 /// `EXTENDS` as the type environment records them.
@@ -160,32 +162,40 @@ pub(crate) fn instance_type(
     let Resolution::Variable { info, .. } = symbols.resolve_variable(instance, scope) else {
         return None;
     };
-    let type_id = info.type_id?;
-    if !types.get_by_id(type_id)?.representation.is_function_block() {
-        return None;
-    }
-    types.name_of(type_id).cloned()
+    function_block_name(info.type_id?, types)
 }
 
 /// The block a method call on `receiver` starts its search from, as a body in
 /// `scope` names it: the declared block of an instance, the enclosing block
-/// for `THIS^`, and the block that one `EXTENDS` for `SUPER^`.
+/// for `THIS^`, the block that one `EXTENDS` for `SUPER^`, and the declared
+/// type of the variable a receiver that follows steps is (`axis.drive`,
+/// `p^`, `ps[i]^`).
 ///
 /// `None` when the instance is not a function block instance the scope can
 /// use, for `THIS^` outside a function block, and for `SUPER^` in a block
 /// that extends nothing.
-pub(crate) fn receiver_block(
-    receiver: &MethodReceiver,
+pub fn receiver_block(
+    receiver: &InstancePath,
     scope: &ScopeKind,
     symbols: &SymbolEnvironment,
     types: &TypeEnvironment,
 ) -> Option<TypeName> {
     match (&receiver.head, receiver.steps.as_slice()) {
-        (ReceiverHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
-        (ReceiverHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
-        // The parser writes no step yet (#1422).
-        (_, [_, ..]) => None,
+        (PathHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
+        (PathHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
+        (_, [_, ..]) => {
+            let type_id = variable_type::type_id(&receiver.to_variable(), symbols, types, scope)?;
+            function_block_name(type_id, types)
+        }
     }
+}
+
+/// The name of the function block type `type_id`; `None` for any other type.
+pub(crate) fn function_block_name(type_id: TypeId, types: &TypeEnvironment) -> Option<TypeName> {
+    if !types.get_by_id(type_id)?.representation.is_function_block() {
+        return None;
+    }
+    types.name_of(type_id).cloned()
 }
 
 /// Which block declares each method that can be called on each function
@@ -293,6 +303,9 @@ pub(crate) struct CallParameter {
     /// The name, as the callee declares it.
     pub(crate) name: Id,
     pub(crate) section: ParameterSection,
+    /// Whether the parameter is a `VAR_IN_OUT CONSTANT`, which the callee
+    /// only reads, so the call does not write its argument.
+    pub(crate) read_only: bool,
 }
 
 /// The parameters of a function, function block or method, in declaration
@@ -327,6 +340,7 @@ impl CallParameters {
                 Some(CallParameter {
                     name: decl.identifier.symbolic_id()?.clone(),
                     section,
+                    read_only: decl.is_in_out_constant(),
                 })
             })
             .collect();
@@ -361,6 +375,8 @@ impl CallParameters {
                 Some(CallParameter {
                     name: field.name.clone(),
                     section,
+                    read_only: section == ParameterSection::InOut
+                        && field.qualifier == DeclarationQualifier::Constant,
                 })
             })
             .collect();
@@ -392,6 +408,7 @@ impl CallParameters {
                 } else {
                     ParameterSection::Input
                 },
+                read_only: parameter.is_read_only,
                 name: parameter.name,
             });
         let outputs = signature
@@ -401,6 +418,7 @@ impl CallParameters {
             .map(|parameter| CallParameter {
                 name: parameter.name.clone(),
                 section: ParameterSection::Output,
+                read_only: false,
             });
         CallParameters {
             parameters: inputs.chain(outputs).collect(),
@@ -838,13 +856,13 @@ END_VAR
 END_PROGRAM";
 
     /// The block a call on `receiver` starts from, in a body at `path`.
-    fn receiver_block_in(path: &[&str], receiver: MethodReceiver) -> Option<TypeName> {
+    fn receiver_block_in(path: &[&str], receiver: InstancePath) -> Option<TypeName> {
         let (_, context) = parse_and_resolve_types_with_options(RECEIVERS, &oop_options());
         receiver_block(&receiver, &scope(path), context.symbols(), context.types())
     }
 
-    fn self_ref(kind: SelfRefKind) -> MethodReceiver {
-        MethodReceiver::self_ref(SelfRefVariable {
+    fn self_ref(kind: SelfRefKind) -> InstancePath {
+        InstancePath::self_ref(SelfRefVariable {
             kind,
             position: ironplc_dsl::core::SourceSpan::default(),
         })
@@ -854,7 +872,7 @@ END_PROGRAM";
     fn receiver_block_when_instance_then_its_declared_block() {
         assert_eq!(
             Some(TypeName::from("FB_Derived")),
-            receiver_block_in(&["main"], MethodReceiver::named(Id::from("d")))
+            receiver_block_in(&["main"], InstancePath::named(Id::from("d")))
         );
     }
 

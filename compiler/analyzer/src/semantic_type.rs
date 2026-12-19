@@ -556,6 +556,9 @@ pub struct SemanticFunctionParameter {
     pub is_output: bool,
     /// Whether this is an input-output parameter
     pub is_inout: bool,
+    /// Whether this is a `VAR_IN_OUT CONSTANT` parameter: passed like a
+    /// `VAR_IN_OUT`, but read-only, so the call does not write its argument.
+    pub is_read_only: bool,
     /// Whether this parameter is declared `REF_TO`. Its `param_type` is then
     /// the reference type, or `REF_TO` the name the declaration wrote when
     /// that does not resolve.

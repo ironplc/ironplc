@@ -15,6 +15,10 @@
 //! a VAR block. A `;` followed by anything else is the standard empty
 //! statement at the start of the body and is always allowed.
 //!
+//! Inside `INTERFACE` ... `END_INTERFACE`, a `METHOD` is a prototype, which
+//! has no body, so the first `;` after its header is the header's `;`
+//! whatever follows it (`METHOD M : INT;` then `END_METHOD`).
+//!
 //! Inside `CONFIGURATION` ... `END_CONFIGURATION`, `PROGRAM` starts a program
 //! configuration (`PROGRAM inst : Prog;`), which a `VAR_ACCESS` or
 //! `VAR_CONFIG` block may follow, so `PROGRAM` there is not a POU header.
@@ -66,17 +70,20 @@ pub fn apply(tokens: &[Token], options: &CompilerOptions) -> Result<(), Vec<Diag
 
     let mut errors = vec![];
     let mut in_configuration = false;
+    let mut in_interface = false;
     let mut in_header = false;
     for (i, tok) in significant.iter().enumerate() {
         match tok.token_type {
             TokenType::Configuration => in_configuration = true,
             TokenType::EndConfiguration => in_configuration = false,
+            TokenType::Interface => in_interface = true,
+            TokenType::EndInterface => in_interface = false,
             TokenType::Program if !in_configuration => in_header = true,
             TokenType::Function | TokenType::FunctionBlock | TokenType::Method => in_header = true,
             TokenType::Semicolon if in_header => {
                 in_header = false;
                 let next = significant.get(i + 1);
-                if next.is_some_and(|n| is_var_block_keyword(&n.token_type)) {
+                if in_interface || next.is_some_and(|n| is_var_block_keyword(&n.token_type)) {
                     errors.push(Diagnostic::problem(
                         Problem::PouHeaderSemicolonNotAllowed,
                         Label::span(tok.span.clone(), "Semicolon after POU header"),
@@ -198,6 +205,57 @@ mod test {
             token(TokenType::Semicolon, ";"),
             token(TokenType::VarAccess, "VAR_ACCESS"),
         ]
+    );
+
+    /// `METHOD M : INT ; END_METHOD`, after `prefix`.
+    fn method_semicolon_end_tokens(prefix: Vec<Token>) -> Vec<Token> {
+        let mut tokens = prefix;
+        tokens.extend([
+            token(TokenType::Method, "METHOD"),
+            token(TokenType::Identifier, "M"),
+            token(TokenType::Colon, ":"),
+            token(TokenType::Int, "INT"),
+            token(TokenType::Semicolon, ";"),
+            token(TokenType::EndMethod, "END_METHOD"),
+        ]);
+        tokens
+    }
+
+    // `INTERFACE I METHOD M : INT; END_METHOD` -- a prototype has no body,
+    // so the `;` is the header's even with no VAR block after it.
+    token_rule_err!(
+        apply_when_interface_method_header_semicolon_and_flag_off_then_error,
+        method_semicolon_end_tokens(vec![
+            token(TokenType::Interface, "INTERFACE"),
+            token(TokenType::Identifier, "I"),
+        ]),
+        [Problem::PouHeaderSemicolonNotAllowed]
+    );
+
+    token_rule_ok!(
+        apply_when_interface_method_header_semicolon_and_flag_on_then_ok,
+        method_semicolon_end_tokens(vec![
+            token(TokenType::Interface, "INTERFACE"),
+            token(TokenType::Identifier, "I"),
+        ]),
+        CompilerOptions {
+            allow_pou_header_semicolon: true,
+            ..CompilerOptions::default()
+        }
+    );
+
+    // `FUNCTION_BLOCK FB METHOD M : INT; END_METHOD` -- the method has a
+    // body, so the `;` is the standard empty statement that starts it, also
+    // after an interface has ended.
+    token_rule_ok!(
+        apply_when_block_method_semicolon_before_end_method_then_ok,
+        method_semicolon_end_tokens(vec![
+            token(TokenType::Interface, "INTERFACE"),
+            token(TokenType::Identifier, "I"),
+            token(TokenType::EndInterface, "END_INTERFACE"),
+            token(TokenType::FunctionBlock, "FUNCTION_BLOCK"),
+            token(TokenType::Identifier, "FB"),
+        ])
     );
 
     // After `END_CONFIGURATION`, `PROGRAM` starts a POU header again.

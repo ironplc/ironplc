@@ -1,5 +1,5 @@
-//! Semantic rule that checks the qualifiers on function blocks and methods
-//! (e.g. `METHOD PUBLIC FINAL Start`): which ones may be combined, in which
+//! Semantic rule that checks the qualifiers on function blocks, methods and
+//! properties (e.g. `METHOD PUBLIC FINAL Start`, `PROPERTY PRIVATE Speed`): which ones may be combined, in which
 //! order, and where each is allowed.
 //!
 //! The grammar accepts qualifiers in any order and number, so that a
@@ -15,6 +15,9 @@
 //! * a function block may not be `PRIVATE`, `PROTECTED` or `OVERRIDE`;
 //! * an `ABSTRACT` method has no body and belongs to an `ABSTRACT` function
 //!   block.
+//!
+//! A property gets the first three checks. What an `ABSTRACT` property
+//! requires has not been checked in XAE, so it is not reported.
 //!
 //! Access specifiers and `FINAL` are metadata only (ADR-0041): calling a
 //! `PRIVATE` method from outside, or extending a `FINAL` function block, is
@@ -33,7 +36,9 @@
 //! END_FUNCTION_BLOCK
 //! ```
 use ironplc_dsl::{
-    common::{FunctionBlockDeclaration, MethodDeclaration, ProgramDeclaration},
+    common::{
+        FunctionBlockDeclaration, MethodDeclaration, ProgramDeclaration, PropertyDeclaration,
+    },
     diagnostic::{Diagnostic, Label},
     member_qualifier::{AccessSpecifier, MemberQualifier, MemberQualifierKind, MemberQualifiers},
     visitor::Visitor,
@@ -144,6 +149,11 @@ impl RuleMemberQualifierInvalid {
         }
     }
 
+    /// Checks the qualifiers of a property.
+    fn check_property(&mut self, node: &PropertyDeclaration) {
+        self.check_combination(&node.qualifiers, &node.name.to_string());
+    }
+
     /// Checks a method of the POU `pou`, a function block that may be
     /// `pou_is_abstract` or a program, which never is.
     fn check_method(&mut self, node: &MethodDeclaration, pou: &str, pou_is_abstract: bool) {
@@ -198,6 +208,9 @@ impl Visitor<Infallible> for RuleMemberQualifierInvalid {
         for method in &node.methods {
             self.check_method(method, &name, node.is_abstract());
         }
+        for property in &node.properties {
+            self.check_property(property);
+        }
         node.recurse_visit(self)
     }
 
@@ -208,6 +221,9 @@ impl Visitor<Infallible> for RuleMemberQualifierInvalid {
         let name = node.name.to_string();
         for method in &node.methods {
             self.check_method(method, &name, false);
+        }
+        for property in &node.properties {
+            self.check_property(property);
         }
         node.recurse_visit(self)
     }
@@ -360,6 +376,49 @@ mod tests {
         assert_eq!(
             messages(&method_in(fb_header, method)),
             vec![expected.to_string()]
+        );
+    }
+
+    fn property_in(fb_header: &str, property: &str) -> String {
+        format!("{fb_header}\nVAR\n    x : INT;\nEND_VAR\n{property}\nEND_FUNCTION_BLOCK")
+    }
+
+    // A property gets the combination checks of a method.
+    #[rstest]
+    #[case::public_private("PUBLIC PRIVATE", "PRIVATE is a second access specifier")]
+    #[case::public_public("PUBLIC PUBLIC", "PUBLIC appears more than once")]
+    #[case::final_public("FINAL PUBLIC", "PUBLIC must come before FINAL")]
+    #[case::final_abstract("FINAL ABSTRACT", "ABSTRACT cannot be combined with FINAL")]
+    fn apply_when_property_qualifiers_invalid_then_error(
+        #[case] qualifiers: &str,
+        #[case] expected: &str,
+    ) {
+        let property = format!(
+            "PROPERTY {qualifiers} Speed : INT\nGET\n    Speed := x;\nEND_GET\nEND_PROPERTY"
+        );
+        assert_eq!(
+            messages(&property_in("FUNCTION_BLOCK FB_Motor", &property)),
+            vec![expected.to_string()]
+        );
+    }
+
+    #[rstest]
+    #[case::public("PUBLIC")]
+    #[case::private_final("PRIVATE FINAL")]
+    #[case::none("")]
+    fn apply_when_property_qualifiers_valid_then_ok(#[case] qualifiers: &str) {
+        let property = format!(
+            "PROPERTY {qualifiers} Speed : INT\nGET\n    Speed := x;\nEND_GET\nEND_PROPERTY"
+        );
+        assert!(messages(&property_in("FUNCTION_BLOCK FB_Motor", &property)).is_empty());
+    }
+
+    #[test]
+    fn apply_when_program_property_qualifiers_invalid_then_error() {
+        let source = "PROGRAM main\nVAR\n    x : INT;\nEND_VAR\nPROPERTY PUBLIC PUBLIC Speed : INT\nGET\n    Speed := x;\nEND_GET\nEND_PROPERTY\nx := 2;\nEND_PROGRAM";
+        assert_eq!(
+            messages(source),
+            vec!["PUBLIC appears more than once".to_string()]
         );
     }
 

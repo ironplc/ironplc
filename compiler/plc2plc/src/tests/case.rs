@@ -32,6 +32,30 @@ END_FUNCTION_BLOCK
 }
 
 #[test]
+fn write_to_string_when_case_branch_empty_before_dotted_label_then_round_trips() {
+    let source = "
+TYPE Color : (Red, Green, Blue); END_TYPE
+
+PROGRAM main
+VAR
+    c : Color := Color.Green;
+    n : INT;
+END_VAR
+CASE c OF
+    Color.Red: (* no statement here *)
+    Color.Green: n := 2;
+ELSE
+    n := 3;
+END_CASE;
+END_PROGRAM
+";
+    let rendered = assert_round_trips(source, &CompilerOptions::from_dialect(Dialect::TwinCat));
+
+    assert!(rendered.contains("Color.Red"), "{rendered}");
+    assert!(rendered.contains("Color.Green"), "{rendered}");
+}
+
+#[test]
 fn write_to_string_when_case_label_is_hex_and_binary_literal_then_round_trips() {
     // Bit-string literals already render decimalized everywhere in this
     // codebase (confirmed: even an ordinary `x : DWORD := 16#D012;` VAR

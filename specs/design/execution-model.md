@@ -148,6 +148,7 @@ pub struct Global {
 pub enum GlobalKind {
     System(SystemGlobal),                 // provided by the compiler
     Declared(GlobalScope),                // declared in the source
+    Static,                               // a VAR_STAT of a function, block or method
 }
 
 pub enum SystemGlobal { UpTime, UpLTime }
@@ -339,7 +340,12 @@ A `WITH` that names a task the resource does not declare is reported by
 `rule_program_task_definition_exists` (P4006); the model binds that instance to
 the implicit task, so every instance has a task.
 
-**REQ-EM-lowering-013** A configuration none of whose resources has a program instance gets an implicit resource, after its declared ones, which runs an implicit instance of every `PROGRAM` as REQ-EM-lowering-012 describes.
+**REQ-EM-lowering-013** A configuration that declares no `TASK`, and none of whose resources has a program instance, gets an implicit resource, after its declared ones, which runs an implicit instance of every `PROGRAM` as REQ-EM-lowering-012 describes. A configuration that declares a `TASK` gets no implicit resource.
+
+A configuration that declares a task says what runs, even when that is nothing:
+a TwinCAT task file that calls no program reads as a task with no program
+instance (see [TwinCAT Task Files](twincat-task-files.md)), and TwinCAT runs no
+program for it.
 
 Every instance in an `ExecutionModel` is owned by exactly one task, so an
 instance cannot be bound to no task, or to a task of another resource.
@@ -388,6 +394,15 @@ same reason a program's located variable with no name is no field of its
 instance (see REQ-LOW-lowering-170 in
 [Lowered Program](lowered-program.md#32-program-pous-and-variables)).
 
+**REQ-EM-lowering-044** Each `VAR_STAT` variable is a global of kind `GlobalKind::Static`, named `<POU>.<variable>`, or `<block>.<method>.<variable>` for a method's, listed after every other global: the functions' in source order, then each function block's own and then its methods', in declaration order; no resource lists one.
+
+A `VAR_STAT` variable (a TwinCAT and CODESYS extension) exists once for the
+whole application: every call of its function or method and every instance of
+its function block share it. It is in no resource's scope because the POU that
+declares it may be called from a program of any resource. No identifier can
+spell its name, so it never collides with a declared global or a `SINGLE`
+name. It takes its initial value in `init`, as every other global does.
+
 ### Instances of a type the library does not declare as a program
 
 **REQ-EM-lowering-054** A program instance whose type is not a `PROGRAM` declaration of the library, such as a function block or a name declared nowhere, is in the model as `InstanceOf::Unresolved`, with its type name as written.
@@ -424,7 +439,7 @@ The container counts the interval in whole microseconds, so a cyclic interval
 shorter than one microsecond is 0 there, and the entry is freewheeling rather
 than cyclic with a period of 0, as before the model.
 
-**REQ-EM-codegen-002** A model with more than one program instance, or a library with more than one `PROGRAM` declaration, is P9999 with the help naming #1613. The VM runs one program instance; lifting that limit removes this check.
+**REQ-EM-codegen-002** A model with more than one program instance, or a library with more than one `PROGRAM` declaration, is P9999 with the help naming #1613. So is a configuration that runs no program instance, such as one whose tasks call no program (REQ-EM-lowering-013), labelled at the configuration's name with a secondary label at each task. The VM runs exactly one program instance; lifting that limit removes this check.
 
 **REQ-EM-codegen-003** An event task is P4047: the VM does not schedule event tasks.
 

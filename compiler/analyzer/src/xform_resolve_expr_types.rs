@@ -122,18 +122,15 @@ struct ExprTypeResolver<'a> {
 /// A call whose arguments the fold is inside, for the type of the outputs a
 /// [`ExprKind::CallOutput`] reads from it.
 enum CallFrame {
-    /// A call of the function block instance of this name: its output `q`
-    /// has the type `instance.q` has.
-    Instance(Id),
+    /// A call of this function block instance: its output `q` has the type
+    /// `instance.q` has.
+    Instance(InstancePath),
     /// A call of the function of this name: an output has the type its
     /// signature declares.
     Function(Id),
     /// A call of a method on a receiver: an output has the type the method
-    /// declares it with. A receiver other than an instance has none.
-    Method {
-        receiver: MethodReceiver,
-        method: Id,
-    },
+    /// declares it with. A `THIS^` or `SUPER^` receiver gives it none.
+    Method { receiver: InstancePath, method: Id },
 }
 
 impl ExprTypeResolver<'_> {
@@ -210,6 +207,11 @@ impl ExprTypeResolver<'_> {
                     None => {}
                 }
                 let sig = self.function_environment.get(&f.name)?;
+                // A reference spelled in place names no type; the type it is
+                // was recorded in the return type when it was resolved.
+                if let FunctionReturnType::Reference(reference) = sig.return_type.as_ref()? {
+                    return reference.type_id.map(ExprType::Concrete);
+                }
                 let return_type = sig.return_type.as_ref()?.to_type_name();
                 // A generic category, such as the ANY_ELEMENTARY of MIN,
                 // is resolved to a concrete type from the arguments.
@@ -257,10 +259,9 @@ impl ExprTypeResolver<'_> {
             // type has no type here; the method call rule reports it.
             ExprKind::MethodCall(call) => {
                 let block = match (&call.receiver.head, call.receiver.steps.as_slice()) {
-                    (ReceiverHead::Named(instance), []) => self.declared_type_id(instance)?,
-                    // The parser writes no step yet (#1422).
-                    (_, [_, ..]) => return None,
-                    (ReceiverHead::SelfRef(self_ref), []) => {
+                    (PathHead::Named(instance), []) => self.declared_type_id(instance)?,
+                    (_, [_, ..]) => self.symbolic_type_id(&call.receiver.to_variable())?,
+                    (PathHead::SelfRef(self_ref), []) => {
                         let block = self
                             .symbols
                             .self_type(&self.scope.current(), self_ref.kind)?;
@@ -315,9 +316,7 @@ impl ExprTypeResolver<'_> {
         match self.calls.last()? {
             CallFrame::Instance(instance) => {
                 self.symbolic_type_id(&SymbolicVariableKind::Structured(StructuredVariable {
-                    record: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                        name: instance.clone(),
-                    })),
+                    record: Box::new(instance.to_variable()),
                     field: output.clone(),
                 }))
             }
@@ -333,9 +332,14 @@ impl ExprTypeResolver<'_> {
                     ParameterType::Generic(_) | ParameterType::Unresolved(_) => None,
                 }
             }
-            // Only a receiver named by a variable gives its outputs a type.
+            // A receiver that is a variable gives its outputs a type;
+            // `THIS^` and `SUPER^` do not.
             CallFrame::Method { receiver, method } => {
-                let block = self.declared_type_id(receiver.as_named()?)?;
+                let block = match receiver.as_named() {
+                    Some(instance) => self.declared_type_id(instance)?,
+                    None if receiver.steps.is_empty() => return None,
+                    None => self.symbolic_type_id(&receiver.to_variable())?,
+                };
                 self.method_of(block, method)?.output_type(output)
             }
         }
@@ -722,14 +726,19 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
     }
 
     fn fold_fb_call(&mut self, node: FbCall) -> Result<FbCall, Diagnostic> {
-        self.calls.push(CallFrame::Instance(node.var_name.clone()));
+        self.calls.push(CallFrame::Instance(node.instance.clone()));
         let folded = node.recurse_fold(self);
         self.calls.pop();
         let mut node = folded?;
         // An unqualified enumerated value passed to an input has its type.
         for param in &mut node.params {
             if let ParamAssignmentKind::NamedInput(input) = param {
-                let input_type = self.function_block_input_type(&node.var_name, &input.name);
+                // A call whose instance follows steps gives its inputs no
+                // type from context yet.
+                let input_type = node
+                    .instance
+                    .as_named()
+                    .and_then(|instance| self.function_block_input_type(instance, &input.name));
                 self.type_from_context(&mut input.expr, input_type);
             }
         }

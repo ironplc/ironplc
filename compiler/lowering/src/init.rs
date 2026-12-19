@@ -164,6 +164,7 @@ impl<'a> Lowering<'a> {
             VariableType::InOut
             | VariableType::VarTemp
             | VariableType::VarInst
+            | VariableType::VarStat
             | VariableType::External
             | VariableType::Access => return Ok(()),
         }

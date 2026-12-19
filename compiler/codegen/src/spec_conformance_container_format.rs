@@ -202,3 +202,106 @@ fn container_spec_req_cf_035_when_block_var_temp_slot_past_table_then_p9997() {
         Some("P9997")
     );
 }
+
+/// Blocks in which a block that takes a copy of an inherited method
+/// (`S1`'s of `Check`) comes before blocks that declare methods of their
+/// own (`T`'s `Bump`, `S2`'s `Near2`). The layout numbers every block's
+/// methods before every copy, but compiles each block's methods and copies
+/// together.
+const COPY_BEFORE_METHODS: &str = "
+FUNCTION_BLOCK BASE
+  VAR_OUTPUT n : INT; END_VAR
+  METHOD PUBLIC Check
+    VAR_INPUT e : LREAL; a : LREAL; END_VAR
+    IF e <> a THEN n := n + 1; END_IF;
+  END_METHOD
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK T EXTENDS BASE
+  VAR_OUTPUT m : INT; END_VAR
+  METHOD PUBLIC Bump
+    VAR_INPUT x : LREAL; y : LREAL; END_VAR
+    IF x <> y THEN m := m + 10; END_IF;
+  END_METHOD
+  Bump(1.0, 2.0);
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK S2 EXTENDS BASE
+  METHOD PRIVATE Near2
+    VAR_INPUT e : LREAL; a : LREAL; END_VAR
+    Check(e := e, a := a);
+  END_METHOD
+  Near2(1.0, 2.0);
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK S1 EXTENDS BASE
+  Check(e := 1.0, a := 2.0);
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR s1 : S1; s2 : S2; t : T; END_VAR
+  s1(); s2(); t();
+END_PROGRAM";
+
+/// REQ-CF-codegen-036: each function, the copies of inherited methods
+/// included, is in the function directory at the index of its id. Before,
+/// a block's copies were listed before a later block's methods, whose ids
+/// are lower, so a call ran another body.
+#[spec_test(REQ_CF_codegen_036)]
+fn container_spec_req_cf_036_when_copy_before_methods_then_each_function_at_its_id() {
+    let options = CompilerOptions {
+        allow_fb_inheritance: true,
+        ..CompilerOptions::default()
+    };
+    let library =
+        ironplc_parser::parse_program(COPY_BEFORE_METHODS, &FileId::default(), &options).unwrap();
+    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+    let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
+
+    let ids: Vec<u16> = container
+        .code
+        .functions
+        .iter()
+        .map(|entry| entry.function_id.raw())
+        .collect();
+
+    // init, scan, 4 block bodies, 3 methods and 2 copies.
+    assert_eq!((0..11).collect::<Vec<u16>>(), ids);
+}
+
+/// The task names the container `source` compiles to records, read back
+/// from the bytes it writes.
+fn task_names(source: &str) -> Vec<(u16, String)> {
+    let (buf, _) = compiled(source);
+    let container = ironplc_container::Container::read_from(&mut Cursor::new(&buf)).unwrap();
+    container
+        .debug_section
+        .map(|debug| debug.task_names)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| (entry.task_index, entry.name))
+        .collect()
+}
+
+/// REQ-CF-codegen-043: a task the source names is recorded under its
+/// task-table index, with its name as written.
+#[spec_test(REQ_CF_codegen_043)]
+fn container_spec_req_cf_043_when_task_named_then_name_recorded_as_written() {
+    let names = task_names(
+        "CONFIGURATION config
+           RESOURCE res ON PLC
+             TASK Fast_Task (INTERVAL := T#10ms, PRIORITY := 1);
+             PROGRAM p1 WITH Fast_Task : main;
+           END_RESOURCE
+         END_CONFIGURATION
+         PROGRAM main
+           VAR x : DINT; END_VAR
+           x := 1;
+         END_PROGRAM",
+    );
+
+    assert_eq!(names, vec![(0, "Fast_Task".to_string())]);
+}
+
+/// REQ-CF-codegen-044: the implicit task of a program without a
+/// CONFIGURATION has no name, so nothing is recorded for it.
+#[spec_test(REQ_CF_codegen_044)]
+fn container_spec_req_cf_044_when_implicit_task_then_no_name_recorded() {
+    assert_eq!(task_names(ASSIGNMENT_PROGRAM), vec![]);
+}

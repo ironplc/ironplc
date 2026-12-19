@@ -4,7 +4,7 @@ P4030
 
 .. problem-summary:: P4030
 
-This error occurs when a constant name is used in a type parameter (such as a ``STRING`` length or array bound) but no matching ``VAR_GLOBAL CONSTANT`` declaration can be found.
+This error occurs when a constant name is used in a type parameter (such as a ``STRING`` length or array bound) but no matching constant can be found: neither a ``VAR_GLOBAL CONSTANT`` nor a ``VAR CONSTANT`` of the POU, or of the method, that uses it. A method's own constant is not visible to the function block that declares the method, nor to its other methods.
 
 A bound that names a constant through a TwinCAT global variable list (GVL),
 such as ``GVL.cLimit``, reports this error when no GVL has that name, when the

@@ -38,7 +38,8 @@ pub(crate) fn globals(lowering: &Program) -> Vec<(VarId, bool)> {
         .filter_map(|(id, global)| {
             let system = match global.kind {
                 GlobalKind::System(_) => true,
-                GlobalKind::Declared(GlobalScope::TopLevel | GlobalScope::Configuration) => false,
+                GlobalKind::Declared(GlobalScope::TopLevel | GlobalScope::Configuration)
+                | GlobalKind::Static => false,
                 GlobalKind::Declared(GlobalScope::Resource) if running.contains(&id) => false,
                 GlobalKind::Declared(GlobalScope::Resource) => return None,
             };
