@@ -43,7 +43,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
-    callee_resolution::{instance_type, CallParameters, FunctionBlocks},
+    callee_resolution::{receiver_block, CallParameters, FunctionBlocks},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -118,7 +118,7 @@ impl<'a> RuleFunctionBlockUse<'a> {
             Problem::FunctionBlockNotInScope,
             Label::span(fb_call.span(), "Function block invocation"),
         )
-        .with_context_id("invocation", &fb_call.var_name)
+        .with_context("invocation", &fb_call.instance.to_string())
     }
 }
 
@@ -143,8 +143,8 @@ impl Visitor<Infallible> for RuleFunctionBlockUse<'_> {
     fn visit_fb_call(&mut self, fb_call: &FbCall) -> Result<Self::Value, Infallible> {
         // Check if function block is defined because you cannot
         // call a function block that doesn't exist
-        let function_block_name = instance_type(
-            &fb_call.var_name,
+        let function_block_name = receiver_block(
+            &fb_call.instance,
             &self.scope.current(),
             self.context.symbols(),
             self.context.types(),

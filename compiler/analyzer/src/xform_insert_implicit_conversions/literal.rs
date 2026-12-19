@@ -20,7 +20,7 @@ use ironplc_dsl::common::{ConstantKind, ElementaryTypeName, GenericTypeName, Typ
 use ironplc_dsl::core::Id;
 use ironplc_dsl::textual::{
     Case, CompareExpr, CompareOpKind, Expr, ExprKind, ExprType, FbCall, For, Function, If,
-    MethodCall, ParamAssignmentKind, ReceiverStep, Repeat, SymbolicVariableKind, UnaryOp, Variable,
+    MethodCall, ParamAssignmentKind, PathStep, Repeat, SymbolicVariableKind, UnaryOp, Variable,
     While,
 };
 use ironplc_dsl::type_id::TypeId;
@@ -316,7 +316,7 @@ impl ImplicitConversions<'_> {
     /// which compile at `DINT`, as a variable's do.
     fn type_method_call_literals(&self, call: &mut MethodCall) {
         for step in &mut call.receiver.steps {
-            if let ReceiverStep::Subscript(subscripts) = step {
+            if let PathStep::Subscript(subscripts) = step {
                 for subscript in subscripts {
                     self.type_literals(subscript, self.dint());
                 }
@@ -505,12 +505,13 @@ impl ImplicitConversions<'_> {
         &self,
         node: &'c mut FbCall,
     ) -> Vec<(&'c mut Expr, Option<TypeId>)> {
-        let instance = &node.var_name;
+        // A call whose instance follows steps types no input yet.
+        let instance = node.instance.as_named();
         let mut inputs = Vec::with_capacity(node.params.len());
         for param in &mut node.params {
             match param {
                 ParamAssignmentKind::NamedInput(input) => {
-                    let at = self.function_block_field_at(instance, &input.name);
+                    let at = instance.and_then(|i| self.function_block_field_at(i, &input.name));
                     inputs.push((&mut input.expr, at));
                 }
                 ParamAssignmentKind::PositionalInput(input) => inputs.push((&mut input.expr, None)),

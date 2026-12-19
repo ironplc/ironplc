@@ -192,13 +192,18 @@ impl Visitor<Infallible> for RuleInterfaceConversion<'_> {
     }
 
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        let block = instance_type(
-            &node.var_name,
-            &self.scope.current(),
-            self.context.symbols(),
-            self.context.types(),
-        )
-        .and_then(|name| self.function_blocks.get(&name));
+        let block = node
+            .instance
+            .as_named()
+            .and_then(|instance| {
+                instance_type(
+                    instance,
+                    &self.scope.current(),
+                    self.context.symbols(),
+                    self.context.types(),
+                )
+            })
+            .and_then(|name| self.function_blocks.get(&name));
         if let Some(block) = block {
             self.check_arguments(block, &node.params);
         }

@@ -107,9 +107,9 @@ impl Visitor<Infallible> for RuleUnsupportedExtension {
     /// `THIS^.M()` and `SUPER^.M()` are analyzed, so the receiver is not
     /// flagged. `THIS^.axis.M()` is a variable reference, which
     /// `visit_structured_variable` does not flag either.
-    fn visit_method_receiver(
+    fn visit_instance_path(
         &mut self,
-        node: &ironplc_dsl::textual::MethodReceiver,
+        node: &ironplc_dsl::textual::InstancePath,
     ) -> Result<Self::Value, Infallible> {
         if node.as_self_ref().is_some() {
             return Ok(());

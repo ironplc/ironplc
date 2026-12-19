@@ -172,14 +172,15 @@ impl Fold<Diagnostic> for ImplicitDeref {
     /// A method call on a REFERENCE TO variable, `r.M()`, calls the method on
     /// the instance the variable refers to, so its receiver is `r^`. An
     /// explicit `r^` is left as written.
-    fn fold_method_receiver(&mut self, node: MethodReceiver) -> Result<MethodReceiver, Diagnostic> {
+    fn fold_method_call(&mut self, node: MethodCall) -> Result<MethodCall, Diagnostic> {
         let mut folded = node.recurse_fold(self)?;
-        let ReceiverHead::Named(name) = &folded.head else {
+        let receiver = &mut folded.receiver;
+        let PathHead::Named(name) = &receiver.head else {
             return Ok(folded);
         };
-        let explicit = matches!(folded.steps.first(), Some(ReceiverStep::Deref));
+        let explicit = matches!(receiver.steps.first(), Some(PathStep::Deref));
         if self.reference_to_vars.contains(name) && !explicit {
-            folded.steps.insert(0, ReceiverStep::Deref);
+            receiver.steps.insert(0, PathStep::Deref);
         }
         Ok(folded)
     }
@@ -264,7 +265,7 @@ mod tests {
     }
 
     /// The receiver of the first method call of `source`, after this pass.
-    fn first_receiver(source: &str) -> MethodReceiver {
+    fn first_receiver(source: &str) -> InstancePath {
         let options = CompilerOptions {
             allow_reference_to: true,
             allow_fb_inheritance: true,
@@ -273,7 +274,7 @@ mod tests {
         let (library, _) =
             crate::test_helpers::parse_and_resolve_types_with_options(source, &options);
 
-        struct First(Option<MethodReceiver>);
+        struct First(Option<InstancePath>);
         impl Visitor<Infallible> for First {
             type Value = ();
             fn visit_method_call(&mut self, node: &MethodCall) -> Result<(), Infallible> {

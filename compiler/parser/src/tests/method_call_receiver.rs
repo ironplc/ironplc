@@ -53,7 +53,7 @@ fn parse_when_nested_field_receiver_then_method_call() {
     assert_eq!("axis.drive", receiver(call));
     assert_eq!(Id::from("Start"), call.method);
     assert_eq!(
-        vec![ReceiverStep::Field(Id::from("drive"))],
+        vec![PathStep::Field(Id::from("drive"))],
         call.receiver.steps
     );
 }
@@ -64,7 +64,7 @@ fn parse_when_pointer_receiver_then_method_call_through_deref() {
 
     let call = call_statement(&body[0]);
     assert_eq!("p^", receiver(call));
-    assert_eq!(vec![ReceiverStep::Deref], call.receiver.steps);
+    assert_eq!(vec![PathStep::Deref], call.receiver.steps);
     assert!(call.receiver.is_through_deref());
 }
 
@@ -93,7 +93,7 @@ fn parse_when_self_ref_then_field_receiver_then_method_call() {
     let call = call_statement(&body[0]);
     assert_eq!("THIS^.axis", receiver(call));
     assert!(call.receiver.as_self_ref().is_none());
-    assert!(matches!(call.receiver.head, ReceiverHead::SelfRef(_)));
+    assert!(matches!(call.receiver.head, PathHead::SelfRef(_)));
 }
 
 #[test]
@@ -103,9 +103,9 @@ fn parse_when_chained_receiver_then_steps_in_source_order() {
     let call = call_statement(&body[0]);
     assert_eq!("a[i]^.b", receiver(call));
     assert_eq!(3, call.receiver.steps.len());
-    assert!(matches!(call.receiver.steps[0], ReceiverStep::Subscript(_)));
-    assert_eq!(ReceiverStep::Deref, call.receiver.steps[1]);
-    assert_eq!(ReceiverStep::Field(Id::from("b")), call.receiver.steps[2]);
+    assert!(matches!(call.receiver.steps[0], PathStep::Subscript(_)));
+    assert_eq!(PathStep::Deref, call.receiver.steps[1]);
+    assert_eq!(PathStep::Field(Id::from("b")), call.receiver.steps[2]);
 }
 
 #[test]

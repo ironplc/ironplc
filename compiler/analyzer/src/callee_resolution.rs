@@ -22,7 +22,7 @@ use ironplc_dsl::common::{
     MethodDeclaration, TypeName, VariableType,
 };
 use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::{MethodReceiver, ReceiverHead};
+use ironplc_dsl::textual::{InstancePath, PathHead};
 use ironplc_dsl::type_id::TypeId;
 
 use crate::function_environment::FunctionSignature;
@@ -175,14 +175,14 @@ pub(crate) fn instance_type(
 /// use, for `THIS^` outside a function block, and for `SUPER^` in a block
 /// that extends nothing.
 pub fn receiver_block(
-    receiver: &MethodReceiver,
+    receiver: &InstancePath,
     scope: &ScopeKind,
     symbols: &SymbolEnvironment,
     types: &TypeEnvironment,
 ) -> Option<TypeName> {
     match (&receiver.head, receiver.steps.as_slice()) {
-        (ReceiverHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
-        (ReceiverHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
+        (PathHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
+        (PathHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
         (_, [_, ..]) => {
             let type_id = variable_type::type_id(&receiver.to_variable(), symbols, types, scope)?;
             function_block_name(type_id, types)
@@ -856,13 +856,13 @@ END_VAR
 END_PROGRAM";
 
     /// The block a call on `receiver` starts from, in a body at `path`.
-    fn receiver_block_in(path: &[&str], receiver: MethodReceiver) -> Option<TypeName> {
+    fn receiver_block_in(path: &[&str], receiver: InstancePath) -> Option<TypeName> {
         let (_, context) = parse_and_resolve_types_with_options(RECEIVERS, &oop_options());
         receiver_block(&receiver, &scope(path), context.symbols(), context.types())
     }
 
-    fn self_ref(kind: SelfRefKind) -> MethodReceiver {
-        MethodReceiver::self_ref(SelfRefVariable {
+    fn self_ref(kind: SelfRefKind) -> InstancePath {
+        InstancePath::self_ref(SelfRefVariable {
             kind,
             position: ironplc_dsl::core::SourceSpan::default(),
         })
@@ -872,7 +872,7 @@ END_PROGRAM";
     fn receiver_block_when_instance_then_its_declared_block() {
         assert_eq!(
             Some(TypeName::from("FB_Derived")),
-            receiver_block_in(&["main"], MethodReceiver::named(Id::from("d")))
+            receiver_block_in(&["main"], InstancePath::named(Id::from("d")))
         );
     }
 

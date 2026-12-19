@@ -304,13 +304,22 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
 
     fn fold_stmt_kind(&mut self, node: StmtKind) -> Result<StmtKind, Diagnostic> {
         match node {
-            StmtKind::FbCall(call)
-                if !self.is_variable_in_scope(&call.var_name)
-                    && self.functions.contains(&call.var_name) =>
+            // Only a name alone can name a function.
+            StmtKind::FbCall(FbCall {
+                instance:
+                    InstancePath {
+                        head: PathHead::Named(name),
+                        steps,
+                    },
+                params,
+                position,
+            }) if steps.is_empty()
+                && !self.is_variable_in_scope(&name)
+                && self.functions.contains(&name) =>
             {
                 StmtKind::FunctionCall(FunctionCallStatement {
-                    call: Function::new(call.var_name, call.params),
-                    position: call.position,
+                    call: Function::new(name, params),
+                    position,
                 })
                 .recurse_fold(self)
             }

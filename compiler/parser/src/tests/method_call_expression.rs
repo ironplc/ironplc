@@ -40,7 +40,7 @@ fn parse_when_method_call_assigned_then_value_is_method_call_expression() {
     let body = parse_body("v := m.GetSpeed();");
 
     let call = method_call(assigned_value(&body[0]));
-    assert_eq!(call.receiver, MethodReceiver::named(Id::from("m")));
+    assert_eq!(call.receiver, InstancePath::named(Id::from("m")));
     assert_eq!(call.method, Id::from("GetSpeed"));
     assert!(call.params.is_empty());
 }
