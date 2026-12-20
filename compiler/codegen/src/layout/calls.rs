@@ -163,16 +163,19 @@ impl<'a> Blocks<'a> {
         let Some(block) = self.standard.get(&body) else {
             return Some(None);
         };
-        // The VM's block numbers its fields by name; the lowered type
-        // declares the same fields.
-        let (type_id, _, by_name) = standard_fb_layout(*block);
+        // The VM's block numbers its fields in the order the lowered type
+        // declares them, whatever their names.
+        let (type_id, _, declared) = standard_fb_layout(*block);
         let instance = instance_type(types, body)?;
         let mut indices = HashMap::new();
         let mut field_types = HashMap::new();
         for (position, field) in types.fields(instance)?.iter().enumerate() {
             let idx = types.field_idx(instance, position)?;
-            if let Some(index) = by_name.get(&field.name.to_string().to_lowercase()) {
-                indices.insert(idx, *index);
+            if let Some(index) = FbFieldIndex::try_from(position)
+                .ok()
+                .filter(|index| *index < declared)
+            {
+                indices.insert(idx, index);
             }
             if let Some(held) = slot_type(types, field.ty) {
                 field_types.insert(idx, held);
