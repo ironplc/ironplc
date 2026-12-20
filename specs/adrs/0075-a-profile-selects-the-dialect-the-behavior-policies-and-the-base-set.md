@@ -163,7 +163,7 @@ Not decided here:
   file checked with no project needs `--library Tc2_Standard`. Until IronPLC
   bundles `Tc2_Standard`, the `twincat` profile cannot have its small standard
   library without breaking every TwinCAT program that uses a timer or a string
-  function (see *Delivery*).
+  function, so `Tc2_Standard` comes first (ADR-0074, decision 16).
 * Bad, because every surface that takes compiler options takes one more, and
   its documentation explains three axes and a profile instead of one dialect.
 
@@ -245,6 +245,16 @@ Answered by the maintainer on 2026-12-18:
    with no reference that IEC 61131-3 does not are part of the base set, not
    an implicitly activated library.
 
+Answered by the maintainer on 2026-12-20:
+
+9. **Every profile has its own base set from the start**, `codesys` included
+   (ADR-0074, decision 15). Until fact 2 is established, the `codesys` base
+   set holds what the `codesys` dialect preset gives today. So no profile's
+   base set depends on the four library flags, and they are removed without
+   waiting for CODESYS.
+10. **`--library Tc2_BuiltIns` is an error** (P6011) once the `twincat` base
+    set replaces that library, as for any library IronPLC does not bundle.
+
 ### Facts to establish before accepting
 
 1. **What TwinCAT has with no library reference.** Which IEC names TwinCAT
@@ -260,18 +270,6 @@ Answered by the maintainer on 2026-12-18:
    library declares. This is ADR-0074's fact 4.
 3. **RuSTy's standard functions.** Whether they are IEC 61131-3's, with
    extensible `CONCAT` and comparisons, as the `rusty` preset assumes today.
-
-### Delivery
-
-1. This ADR, ADR-0074 and the glossary.
-2. A prefactor: `--profile` on every surface, each profile selecting exactly
-   what its dialect preset selects today, flags and policies. Behavior-preserving.
-3. The core change: dialect presets stop selecting policies.
-4. The `twincat` profile's base set, with IronPLC's `Tc2_Standard`
-   (ADR-0074), and the `codesys` profile's once fact 2 is established. Each
-   of the four library flags is removed once no profile's base set
-   depends on it; until then the analyzer applies it to the selected standard
-   library.
 
 ### Relationship to other records
 
@@ -293,6 +291,6 @@ Answered by the maintainer on 2026-12-18:
   definitions.
 * **call-binding.md**, **keyword-function-forms.md**, **counter-widths.md** and
   **atan2-edition-3.md** state their requirements in terms of the four flags;
-  the core change restates them in terms of the base set.
+  the change that removes the flags restates them in terms of the base set.
 * **compatibility-libraries.md**: REQ-CL-analyzer-006, that a dialect activates
   no library, holds of a profile too.
