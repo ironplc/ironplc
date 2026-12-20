@@ -175,7 +175,8 @@ into data. The maintainer chose L over J on 2026-12-18 (see *Decisions*).
 * **Nothing activates `Tc2_Standard` but a reference.** Neither the profile
   nor the absence of a project file activates it. A single TwinCAT file
   checked with no project needs `--library Tc2_Standard`.
-* **A library definition is complete.** It lists every member of its library.
+* **A library definition is complete.** It lists every member of its library,
+  except those the maintainer has left out for now (decisions 17 and 19).
   An entry IronPLC has no operation for is declared without one, and using it
   is an error, P9001 for a function block and a new P9004 for a function,
   rather than a name that silently does not exist.
@@ -453,6 +454,26 @@ Answered by the maintainer on 2026-12-18, in review of J:
 13. **The filter is named "base set"** (ADR-0075, decision 7), and the
     `twincat` base set replaces `Tc2_BuiltIns` (ADR-0075, decision 8).
 
+Answered by the maintainer on 2026-12-20, in review of the implementation
+plan:
+
+14. **Base sets get a crate of their own**, `ironplc-base-sets`, which the
+    analyzer depends on, so that the analyzer can check each base set's keep
+    list against its tables.
+15. **The `codesys` base set exists before CODESYS is researched.** It holds
+    what the `codesys` dialect preset gives today (every Edition 2 name, with
+    `CONCAT` and the comparisons not extensible) until fact 4 is established.
+16. **`Tc2_Standard` lands before the `twincat` base set leaves out its
+    members**, so that TwinCAT programs that reference it keep compiling.
+17. **`stLibVersion_Tc2_Standard` is left out of the definition for now.** It
+    is a global constant, which a definition cannot declare.
+18. **Breaking a program to match TwinCAT is acceptable.** A member whose
+    declaration matches no operation is declared with none, and using it is
+    P9001, even where IronPLC compiles the program today.
+19. **The `LTIME` timers are left out for now.** The definition does not
+    declare `LTOF`, `LTON` or `LTP`, which count `LTIME` and for which IronPLC
+    has no operation.
+
 The maintainer also expects, in the distant future, overloads that combine
 different names, such as a member that takes both an IEC and a vendor name
 for one input. This decision does not provide them.
@@ -473,6 +494,16 @@ Established by the maintainer on 2026-12-18:
   by `--library`, as it does any compatibility library.
 * **`Tc2_Standard`'s strings are `STRING(255)`** (fact 2, in part).
 
+Established by the maintainer on 2026-12-20:
+
+* **`Tc2_Standard`'s members** (fact 2, in part). Its function blocks are
+  `RS`, `SR`, `CTU`, `CTD`, `CTUD`, `TOF`, `TON`, `TP`, `LTOF`, `LTON`, `LTP`,
+  `F_TRIG` and `R_TRIG`. Its functions are `CONCAT`, `DELETE`, `FIND`,
+  `INSERT`, `LEFT`, `LEN`, `MID`, `REPLACE` and `RIGHT`, and their `WSTRING`
+  forms `WCONCAT`, `WDELETE`, `WFIND`, `WINSERT`, `WLEFT`, `WLEN`, `WMID`,
+  `WREPLACE` and `WRIGHT`. It also declares the constant
+  `stLibVersion_Tc2_Standard`.
+
 Still to establish before accepting. The session that drafted this ADR could
 not open Beckhoff's or CODESYS's pages, because its network policy blocks both
 hosts. The input names above come from TcUnit's source, not from Beckhoff.
@@ -484,10 +515,9 @@ hosts. The input names above come from TcUnit's source, not from Beckhoff.
    distant future. Sources: a two-line test in TwinCAT XAE; Beckhoff's
    `Tc2_Standard` pages, which IronPLC's documentation already links (for
    `LEN`, `tcplclib_tc2_standard/74418699.html` on infosys.beckhoff.com).
-2. **The rest of `Tc2_Standard`'s members and declarations**: every member,
-   its input names, input types and return type; which members have names that
-   are not IEC names; and whether it declares data types. Source: the same
-   pages. This is the content of `tc2-standard.md`.
+2. **`Tc2_Standard`'s declarations**: for every member, its input names and
+   their order, input types and return type, or its inputs and outputs.
+   Source: the same pages. This is the content of `tc2-standard.md`.
 3. **The rest of what TwinCAT has with no library reference**: which IEC
    names TwinCAT provides as operators, and whether it declares any of them
    differently from IEC 61131-3. Sources: the Operators section of Beckhoff's
@@ -496,25 +526,6 @@ hosts. The input names above come from TcUnit's source, not from Beckhoff.
 4. **CODESYS.** What CODESYS has with no library reference, and what its
    `Standard` library declares. This decides whether the `codesys` profile
    needs its own base set and a `Standard` library definition.
-
-### Delivery
-
-Per the [development process](../steering/development-standards.md#development-process),
-an issue lists the pull requests:
-
-1. The interface specs, `tc2-standard.md` and one for TwinCAT's operators,
-   authored from facts 2 and 3 and merged as their own non-squashed commits
-   before any definition cites them
-   ([authoring policy](../steering/compatibility-library-authoring.md)).
-2. A prefactor: the base set as a bundled file over the tables, with
-   `iec61131-3-ed2` and `iec61131-3-ed3` keeping every name.
-   Behavior-preserving.
-3. The profile (ADR-0075).
-4. Library definitions: the format, its loader and check, activation by a
-   reference, the `Tc2_Standard` definition, the conversions at inputs and
-   results, the prefix, and P9004.
-5. The `twincat` base set and the `twincat` profile's selection of
-   it.
 
 ### Relationship to other records
 

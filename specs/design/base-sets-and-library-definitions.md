@@ -42,8 +42,8 @@ records why this option and not the others.
 > **Requirement markers.** This document carries `REQ-BSD-*` requirement
 > markers (area `BSD` = base sets and definitions) for each testable claim,
 > per the [design requirement](../steering/development-standards.md). They
-> become build-enforced when the owning crates (`parser`, `analyzer`,
-> `sources`, `codegen`, `mcp` and `playground`) list this document in their
+> become build-enforced when the owning crates (`parser`, `base-sets`,
+> `analyzer`, `sources`, `codegen`, `mcp` and `playground`) list this document in their
 > `build.rs` and carry the matching `#[spec_test]` conformance tests.
 
 ## Terms
@@ -98,7 +98,7 @@ replaces the profile's selection (ADR-0075):
 | `iec61131-3-ed2` (default) | `iec61131-3-ed2` |
 | `iec61131-3-ed3` | `iec61131-3-ed3` |
 | `rusty` | `iec61131-3-ed2` |
-| `codesys` | see *Non-goals* |
+| `codesys` | `codesys` |
 | `twincat` | `twincat` |
 
 `--base-set` is a field of `CompilerOptions` that holds the name, so
@@ -127,11 +127,13 @@ project references.
 
 ## Base sets
 
-A base set is a directory, bundled into the compiler when it is built, under
-`compiler/sources/resources/base-sets/`, beside the compatibility libraries.
-It holds a `base-set.toml` file and any ST source files that file lists. The
-profile selects one base set, and the compiler reads the selected base set and
-no other. The file says:
+A base set is a directory, bundled into the compiler when it is built, in the
+`ironplc-base-sets` crate (`compiler/base-sets/resources/`). It holds a
+`base-set.toml` file and any ST source files that file lists. The crate parses
+the files into plain data and knows nothing of the analyzer's tables; the
+analyzer depends on it, checks each keep list against its tables, and parses
+the ST sources. The profile selects one base set, and the compiler reads the
+selected base set and no other. The file says:
 
 - which edition's tables it starts from: Edition 3's add `CTU_INT`, `CTD_INT`,
   `CTUD_INT` and `ATAN2` to Edition 2's;
@@ -160,6 +162,7 @@ compilation until an activated library declares it.
 |---|---|---|---|---|---|
 | `iec61131-3-ed2` | 2 | true | true | every name of the Edition 2 tables | none |
 | `iec61131-3-ed3` | 3 | true | true | every name of the Edition 3 tables | none |
+| `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | none |
 | `twincat` | 2 | false (it keeps no `CONCAT`) | fact 3 | the names TwinCAT has with no library reference | what `Tc2_BuiltIns` holds today |
 
 For example, the `twincat` base set's `base-set.toml` might start:
@@ -196,9 +199,13 @@ redeclares a standard one.
 - **REQ-BSD-analyzer-005** With `iec61131-3-ed2` selected, `ATAN2` and
   `CTU_INT` are undeclared, and a program may declare them. With
   `iec61131-3-ed3` selected, both are declared.
-- **REQ-BSD-analyzer-006** Every bundled base set loads, records a non-empty
-  list of references, and keeps only names its edition's tables declare, each
-  once. Selecting a base set reads no library definition.
+- **REQ-BSD-base-sets-001** Every bundled base set parses, records a
+  non-empty list of references, and lists each kept name once.
+- **REQ-BSD-base-sets-002** A `base-set.toml` with an unknown key, an empty
+  `references` or a name kept twice does not parse, and the error names the
+  base set.
+- **REQ-BSD-analyzer-006** Every bundled base set keeps only names its
+  edition's tables declare. Selecting a base set reads no library definition.
 - **REQ-BSD-analyzer-019** `iec61131-3-ed2` keeps every name of the Edition 2
   tables, and `iec61131-3-ed3` every name of the Edition 3 tables.
 - **REQ-BSD-analyzer-020** No declaration in a bundled base set's ST sources
@@ -254,8 +261,9 @@ questions*, fact 3).
 
 ## Library definitions
 
-A library definition specifies every member of its library: for each, its
-name, its inputs, its outputs or return type, and the operation it runs. No
+A library definition specifies every member of its library, except a member
+the maintainer has left out for now (see *The `Tc2_Standard` library
+definition*): for each, its name, its inputs, its outputs or return type, and the operation it runs. No
 entry depends on a compiler option.
 
 ### Bundled and checked
@@ -392,9 +400,30 @@ change that introduces the format, with the operations `Tc2_Standard` needs.
 
 ## The `Tc2_Standard` library definition
 
-The `Tc2_Standard` definition specifies every member of Beckhoff's
-`Tc2_Standard`, with `Tc2_Standard`'s declarations, whether or not their names
-are IEC names. Its content comes from `library-interfaces/tc2-standard.md`, a
+The `Tc2_Standard` definition specifies Beckhoff's `Tc2_Standard`, with
+`Tc2_Standard`'s declarations, whether or not their names are IEC names. Its
+members are (the maintainer, 2026-12-20):
+
+- the function blocks `RS`, `SR`, `CTU`, `CTD`, `CTUD`, `TOF`, `TON`, `TP`,
+  `F_TRIG` and `R_TRIG`, and `LTOF`, `LTON` and `LTP`;
+- the functions `CONCAT`, `DELETE`, `FIND`, `INSERT`, `LEFT`, `LEN`, `MID`,
+  `REPLACE` and `RIGHT`, and their `WSTRING` forms `WCONCAT`, `WDELETE`,
+  `WFIND`, `WINSERT`, `WLEFT`, `WLEN`, `WMID`, `WREPLACE` and `WRIGHT`, which
+  run the same operations;
+- the constant `stLibVersion_Tc2_Standard`.
+
+Two kinds of member are left out for now, so they are undeclared even with
+`Tc2_Standard` activated:
+
+- `stLibVersion_Tc2_Standard`, a global constant, which a definition cannot
+  declare;
+- `LTOF`, `LTON` and `LTP`, which count `LTIME`, and for which IronPLC has no
+  operation.
+
+A member whose declaration matches no operation, such as a counter that counts
+in a type IronPLC has no counter for, is declared with no operation (*Entries
+IronPLC cannot run yet*), even where IronPLC compiles a use of the IEC name
+today. Its content comes from `library-interfaces/tc2-standard.md`, a
 clean-room interface spec authored under Tier B. That spec is merged before
 the definition, and the definition's `references` are the pages it cites.
 
@@ -608,13 +637,15 @@ TwinCAT.
 - **A profile overlay on the docs pages**, which would show a page's
   declarations as a chosen profile and its libraries have them. It may come
   later.
-- **CODESYS.** The `codesys` profile's base set, and a definition of
+- **CODESYS.** The `codesys` base set's real content, and a definition of
   CODESYS's `Standard` library, follow the pattern of `twincat` and
-  `Tc2_Standard` once fact 4 is established. Until then the `codesys` profile
-  keeps what the `codesys` dialect preset gives today.
-- **Data types.** A definition declares functions and function blocks. If
-  `Tc2_Standard` declares data types (*Open questions*, fact 2), the format
-  grows to declare them.
+  `Tc2_Standard` once fact 4 is established. Until then the `codesys` base
+  set holds what the `codesys` dialect preset gives today.
+- **Data types and constants.** A definition declares functions and function
+  blocks. `Tc2_Standard` declares no data types; the format grows to declare
+  its constant `stLibVersion_Tc2_Standard` when that member is added.
+- **The `LTIME` timers.** `LTOF`, `LTON` and `LTP` wait for an `LTIME` timer
+  operation.
 
 ## Open questions
 
@@ -624,8 +655,9 @@ ADR-0074's *Facts*, which says where to find each.
 - **Fact 1.** Does TwinCAT accept the IEC names, as in `LEN(IN := s)`, when
   `Tc2_Standard` is referenced? If it does, REQ-BSD-analyzer-014 is wrong, and
   an input needs two names, which is the overloads under *Non-goals*.
-- **Fact 2.** The rest of `Tc2_Standard`'s members and their declarations.
-  Its strings are `STRING(255)`.
+- **Fact 2.** `Tc2_Standard`'s declarations: each member's input names and
+  their order, its types and its return type, or its outputs. Its members are
+  known, and its strings are `STRING(255)`.
 - **Fact 3.** Which IEC names TwinCAT has with no library reference, and
   whether it declares any of them differently from IEC 61131-3. This sets the
   `twincat` base set's list, and whether its `CONCAT` and comparisons
