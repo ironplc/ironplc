@@ -41,6 +41,7 @@ mod place;
 mod policy;
 mod prologue;
 mod slot_copy;
+mod static_place;
 mod stmt;
 mod string;
 
@@ -169,7 +170,7 @@ fn can_emit(lowering: &Program, ctx: &CompileContext, stmt: &Stmt) -> bool {
 }
 
 /// Whether this backend emits `expr`.
-fn expr_can_emit(lowering: &Program, ctx: &CompileContext, expr: &Expr) -> bool {
+pub(super) fn expr_can_emit(lowering: &Program, ctx: &CompileContext, expr: &Expr) -> bool {
     if op_type(expr.ty()).is_none() {
         return false;
     }
