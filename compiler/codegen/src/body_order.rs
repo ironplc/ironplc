@@ -1,15 +1,13 @@
-//! The order the bytecode backend compiles the bodies of function blocks
-//! and methods in.
+//! The order the bytecode backend compiles the bodies of functions,
+//! function blocks and methods in.
 //!
-//! A call of a method adds the method's stack depth to its caller's, so the
-//! method's body is compiled before the body that calls it
-//! (`CompileContext::function_stack_depth`). A function's body is compiled
-//! before every function block's and method's, since a function calls no
-//! method. So each body that calls a method, a function block's or another
-//! method's, comes after that method; the bodies are otherwise in the order
-//! they are given. IEC 61131-3 forbids recursion, which analysis rejects
-//! (P4005), so the calls between bodies form no cycle; one that slipped
-//! through is reported by the call graph (`call_graph.rs`).
+//! A call of a function or a method adds the callee's stack depth to its
+//! caller's, so the callee's body is compiled before the body that calls it
+//! (`CompileContext::function_stack_depth`). The bodies are otherwise in the
+//! order they are given: the functions', then each block's and its
+//! methods'. IEC 61131-3 forbids recursion, which analysis rejects (P4005),
+//! so the calls between bodies form no cycle; one that slipped through is
+//! reported by the call graph (`call_graph.rs`).
 //!
 //! A body is a POU's, or a copy of a method that a function block inherits,
 //! which runs for that block (REQ-LOW-codegen-222). A call on the instance
@@ -23,11 +21,11 @@ use ironplc_ir::lowered::{PouId, PouKind, Program};
 use ironplc_ir::Diagnostic;
 
 use crate::compile::{CompileContext, CompiledFunction};
-use crate::compile_fn::compile_user_function_block;
+use crate::compile_fn::{compile_user_function, compile_user_function_block};
 use crate::compile_method::compile_user_method;
 use crate::layout::names::ScopeId;
-use crate::layout::{BlockLayout, MethodLayout};
-use crate::method_calls::method_calls;
+use crate::layout::{BlockLayout, FunctionLayout, MethodLayout};
+use crate::method_calls::{function_calls, method_calls};
 
 /// A body the backend compiles: the body of the POU `pou`, or, with
 /// `copy_for`, its copy for that function block.
@@ -37,17 +35,36 @@ pub(crate) struct BodyKey {
     pub(crate) copy_for: Option<PouId>,
 }
 
-/// The compiled body of each user function block in `blocks`, in the order
-/// `blocks` gives them, and of each of their methods and copies, in the
-/// order of their function ids. A body is compiled after each method it
-/// calls.
-pub(crate) fn compile_blocks(
+/// The bodies the backend compiles, by kind.
+pub(crate) struct CompiledBodies {
+    /// Each user function's, in the order of their function ids.
+    pub(crate) functions: Vec<CompiledFunction>,
+    /// Each user function block's, in the order the blocks are given.
+    pub(crate) blocks: Vec<CompiledFunction>,
+    /// Each method's and copy's, in the order of their function ids.
+    pub(crate) methods: Vec<CompiledFunction>,
+}
+
+/// Which kind of body a compiled body is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Function,
+    Block,
+    Method,
+}
+
+/// The compiled body of each user function in `functions`, of each user
+/// function block in `blocks`, and of each of their methods and copies. A
+/// body is compiled after each function and method it calls.
+pub(crate) fn compile_bodies(
     program: &Program,
+    functions: Vec<FunctionLayout>,
     blocks: Vec<BlockLayout>,
     ctx: &mut CompileContext,
-) -> Result<(Vec<CompiledFunction>, Vec<CompiledFunction>), Diagnostic> {
-    /// The layout of one body, and whether it is a method's.
+) -> Result<CompiledBodies, Diagnostic> {
+    /// The layout of one body.
     enum Body {
+        Function(FunctionLayout),
         Block {
             function_id: FunctionId,
             scope: ScopeId,
@@ -55,7 +72,7 @@ pub(crate) fn compile_blocks(
         },
         Method(MethodLayout),
     }
-    let mut units = Vec::new();
+    let mut units: Vec<Body> = functions.into_iter().map(Body::Function).collect();
     for layout in blocks {
         let BlockLayout {
             function_id,
@@ -74,6 +91,7 @@ pub(crate) fn compile_blocks(
         .iter()
         .map(|unit| {
             let (scope, copy_for) = match unit {
+                Body::Function(layout) => (layout.scope, None),
                 Body::Block { scope, .. } => (*scope, None),
                 Body::Method(layout) => (layout.scope, layout.copy_for()),
             };
@@ -85,38 +103,48 @@ pub(crate) fn compile_blocks(
         .collect::<Result<_, _>>()?;
     let order = compile_order(program, &keys);
     let mut units: Vec<Option<Body>> = units.into_iter().map(Some).collect();
-    let mut compiled: Vec<Option<(bool, CompiledFunction)>> = units.iter().map(|_| None).collect();
+    let mut compiled: Vec<Option<(Kind, CompiledFunction)>> = units.iter().map(|_| None).collect();
     for index in order {
         let Some(unit) = units[index].take() else {
             continue;
         };
         compiled[index] = Some(match unit {
+            Body::Function(layout) => (Kind::Function, compile_user_function(layout, ctx)?),
             Body::Block {
                 function_id,
                 scope,
                 num_locals,
             } => (
-                false,
+                Kind::Block,
                 compile_user_function_block(function_id, scope, num_locals, ctx)?,
             ),
-            Body::Method(layout) => (true, compile_user_method(layout, ctx)?),
+            Body::Method(layout) => (Kind::Method, compile_user_method(layout, ctx)?),
         });
     }
-    let mut compiled_fb_bodies = Vec::new();
-    let mut compiled_methods = Vec::new();
-    for (is_method, function) in compiled.into_iter().flatten() {
-        if is_method {
-            compiled_methods.push(function);
-        } else {
-            compiled_fb_bodies.push(function);
+    let mut bodies = CompiledBodies {
+        functions: Vec::new(),
+        blocks: Vec::new(),
+        methods: Vec::new(),
+    };
+    for (kind, function) in compiled.into_iter().flatten() {
+        match kind {
+            Kind::Function => bodies.functions.push(function),
+            Kind::Block => bodies.blocks.push(function),
+            Kind::Method => bodies.methods.push(function),
         }
     }
     // The bodies are given block by block, each block's methods then its
     // copies, but the layout numbers every block's methods before every
     // copy. The container lists a function at the index of its id
-    // (REQ-CF-codegen-036), so the methods are returned in id order.
-    compiled_methods.sort_by_key(|function| function.function_id.raw());
-    Ok((compiled_fb_bodies, compiled_methods))
+    // (REQ-CF-codegen-036), so the functions and methods are returned in id
+    // order.
+    bodies
+        .functions
+        .sort_by_key(|function| function.function_id.raw());
+    bodies
+        .methods
+        .sort_by_key(|function| function.function_id.raw());
+    Ok(bodies)
 }
 
 /// The positions in `bodies` of the bodies the backend compiles, in the
@@ -158,26 +186,31 @@ fn visit(
     order.push(index);
 }
 
-/// The bodies the body `key` calls: for a call on the instance it runs on of
-/// a method another block declares, the calling block's copy of the method;
-/// for any other call, the method's own body.
+/// The bodies the body `key` calls: each function's own body; for a call on
+/// the instance it runs on of a method another block declares, the calling
+/// block's copy of the method; for any other call of a method, the method's
+/// own body.
 pub(crate) fn bodies_called(lowering: &Program, key: BodyKey) -> Vec<BodyKey> {
     let calling_block = key.copy_for.or_else(|| block_of(lowering, key.pou));
-    method_calls(lowering, key.pou)
+    let functions = function_calls(lowering, key.pou)
         .into_iter()
-        .map(|call| {
-            let declaring = lowering.pous().method_of(call.method);
-            let copy_for = if call.on_own_instance && declaring != calling_block {
-                calling_block
-            } else {
-                None
-            };
-            BodyKey {
-                pou: call.method,
-                copy_for,
-            }
-        })
-        .collect()
+        .map(|pou| BodyKey {
+            pou,
+            copy_for: None,
+        });
+    let methods = method_calls(lowering, key.pou).into_iter().map(|call| {
+        let declaring = lowering.pous().method_of(call.method);
+        let copy_for = if call.on_own_instance && declaring != calling_block {
+            calling_block
+        } else {
+            None
+        };
+        BodyKey {
+            pou: call.method,
+            copy_for,
+        }
+    });
+    functions.chain(methods).collect()
 }
 
 /// The function block whose instance the body of `pou` runs on: the block's
@@ -222,6 +255,41 @@ END_PROGRAM
             pou,
             copy_for: None,
         }
+    }
+
+    const FUNCTIONS: &str = "
+FUNCTION Twice : DINT
+  VAR_INPUT x : DINT; END_VAR
+  Twice := Inner(x) * 2;
+END_FUNCTION
+FUNCTION Inner : DINT
+  VAR_INPUT x : DINT; END_VAR
+  Inner := x + 1;
+END_FUNCTION
+PROGRAM main
+  VAR r : DINT; END_VAR
+  r := Twice(1);
+END_PROGRAM
+";
+
+    #[test]
+    fn bodies_called_when_function_calls_function_then_its_body() {
+        let program = lowered(FUNCTIONS);
+
+        let called = bodies_called(&program, own(pou_named(&program, "Twice")));
+
+        assert_eq!(vec![own(pou_named(&program, "Inner"))], called);
+    }
+
+    #[test]
+    fn compile_order_when_function_calls_later_function_then_callee_first() {
+        let program = lowered(FUNCTIONS);
+        let bodies = [
+            own(pou_named(&program, "Twice")),
+            own(pou_named(&program, "Inner")),
+        ];
+
+        assert_eq!(vec![1, 0], compile_order(&program, &bodies));
     }
 
     #[test]

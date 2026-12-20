@@ -1,14 +1,14 @@
-//! The calls of methods in a lowered body, and whether each passes the
-//! instance the body runs on.
+//! The calls of methods and functions in a lowered body, and whether each
+//! call of a method passes the instance the body runs on.
 //!
-//! The bytecode backend compiles a method's body before each body that calls
-//! it (`body_order.rs`), and gives a function block a copy of each method
+//! The bytecode backend compiles a method's or function's body before each
+//! body that calls it (`body_order.rs`), and gives a function block a copy of each method
 //! it inherits that its bodies call on the instance they run on
 //! (`layout/pous.rs`, REQ-LOW-codegen-222).
 
 use ironplc_ir::lowered::{
-    Arg, Callee, Expr, ExprKind, Place, PouId, Program, Projection, Stmt, StmtKind, StrExpr,
-    StrExprKind, VarId,
+    Arg, Callee, Expr, ExprKind, Place, PouId, PouKind, Program, Projection, Stmt, StmtKind,
+    StrExpr, StrExprKind, VarId,
 };
 
 /// A call of a method in a body.
@@ -24,6 +24,30 @@ pub(crate) struct MethodCall {
 /// The calls of methods in the body of `pou`, its prologue included, each
 /// once, in the order its statements first make them.
 pub(crate) fn method_calls(lowering: &Program, pou: PouId) -> Vec<MethodCall> {
+    user_calls(lowering, pou)
+        .into_iter()
+        .filter(|call| lowering.pous().method_of(call.method).is_some())
+        .collect()
+}
+
+/// The functions the body of `pou` calls, its prologue included, each once,
+/// in the order its statements first call them.
+pub(crate) fn function_calls(lowering: &Program, pou: PouId) -> Vec<PouId> {
+    let mut functions = Vec::new();
+    for call in user_calls(lowering, pou) {
+        let is_function = lowering
+            .parts(call.method)
+            .is_some_and(|parts| parts.kind == PouKind::Function);
+        if is_function && !functions.contains(&call.method) {
+            functions.push(call.method);
+        }
+    }
+    functions
+}
+
+/// The calls of user POUs in the body of `pou`, its prologue included, in
+/// the order its statements first make them.
+fn user_calls(lowering: &Program, pou: PouId) -> Vec<MethodCall> {
     let mut called = Calls {
         instance: lowering.parts(pou).and_then(|parts| parts.instance),
         calls: Vec::new(),
@@ -34,11 +58,7 @@ pub(crate) fn method_calls(lowering: &Program, pou: PouId) -> Vec<MethodCall> {
     {
         called.stmts(stmts);
     }
-    called
-        .calls
-        .into_iter()
-        .filter(|call| lowering.pous().method_of(call.method).is_some())
-        .collect()
+    called.calls
 }
 
 /// The calls made by what is walked, in a body whose instance parameter is

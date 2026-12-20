@@ -59,8 +59,6 @@ use crate::emit::Emitter;
 use crate::held_instances::{HeldField, HeldInstance, HeldSlot, RegionField, StringField};
 use crate::layout::names::{ScopeId, Scoped};
 
-use super::compile_fn::compile_user_function;
-
 /// The native operation width used for arithmetic and comparisons.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum OpWidth {
@@ -365,11 +363,10 @@ fn compile_program(
     }
 
     // Lay out every declaration from the lowered program before any body is
-    // compiled against it; then compile the functions' bodies, then each
-    // FB's body followed by its METHODs'. The functions' bodies come before the FB bodies so that an
-    // FB body finds each callee's stack depth; per IEC 61131-3 functions
-    // cannot instantiate FBs, so they don't require FB bodies to have been
-    // compiled first.
+    // compiled against it; then compile the bodies of the functions, the
+    // function blocks and their methods, each after every function and
+    // method it calls, so that it finds each callee's stack depth
+    // (`body_order.rs`).
     let layout = crate::layout::declarations::Layout::of(program, main, &ctx.standard_blocks)?;
     let bodies = layout.install(&mut ctx, &mut builder)?;
     let program_var_count = bodies.program_slots;
@@ -397,12 +394,11 @@ fn compile_program(
         first_template_id,
     )?;
     let template_functions = crate::body::compile_template_functions(&mut ctx)?;
-    let mut compiled_functions = Vec::new();
-    for layout in bodies.functions {
-        compiled_functions.push(compile_user_function(layout, &mut ctx)?);
-    }
-    let (compiled_fb_bodies, compiled_methods) =
-        crate::body_order::compile_blocks(program, bodies.blocks, &mut ctx)?;
+    let crate::body_order::CompiledBodies {
+        functions: compiled_functions,
+        blocks: compiled_fb_bodies,
+        methods: compiled_methods,
+    } = crate::body_order::compile_bodies(program, bodies.functions, bodies.blocks, &mut ctx)?;
 
     let total_variables = bodies.slots;
 
