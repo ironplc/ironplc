@@ -41,7 +41,7 @@ impl FbCallSite {
     ) -> Result<Self, Diagnostic> {
         let info =
             reached(ctx, instance).ok_or_else(|| Diagnostic::todo_with_span(span.clone()))?;
-        emitter.emit_fb_load_instance(info.var_index);
+        info.at.emit_load(emitter);
         Ok(Self {
             type_id: info.type_id,
             field_indices: info.field_indices.clone(),

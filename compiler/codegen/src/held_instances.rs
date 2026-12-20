@@ -103,13 +103,32 @@ pub(crate) struct HeldSlot {
     pub(crate) field_types: HashMap<FieldIdx, VarTypeInfo>,
 }
 
+/// Where an instance a call, a method call or a read or write of one of its
+/// fields reaches is: what pushes the data region offset of its fields,
+/// which `FB_CALL`, `METHOD_CALL`, `FB_LOAD_PARAM` and `FB_STORE_PARAM` take
+/// from the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InstanceAt {
+    /// The instance whose offset this slot holds: a variable the layout
+    /// keeps, or the copy slot of a field that holds an instance.
+    Slot(VarIndex),
+}
+
+impl InstanceAt {
+    /// Pushes the offset of the instance's fields.
+    pub(crate) fn emit_load(self, emitter: &mut Emitter) {
+        match self {
+            InstanceAt::Slot(slot) => emitter.emit_fb_load_instance(slot),
+        }
+    }
+}
+
 /// An instance as a call of it, or a read or write of one of its fields,
-/// reaches it: the slot that holds the data region offset of its fields,
-/// and its block's fields.
+/// reaches it: where it is, and its block's fields.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Reached<'c> {
-    /// The slot that holds the offset of the instance's fields.
-    pub(crate) var_index: VarIndex,
+    /// Where the instance is.
+    pub(crate) at: InstanceAt,
     /// The type ID `FB_CALL` dispatches on.
     pub(crate) type_id: FbTypeId,
     /// The index of each field of the instance's block's lowered type.
@@ -125,7 +144,7 @@ pub(crate) struct Reached<'c> {
 pub(crate) fn reached<'c>(ctx: &'c CompileContext, name: &Named) -> Option<Reached<'c>> {
     if let Some(info) = ctx.fb_instance(name) {
         return Some(Reached {
-            var_index: info.var_index,
+            at: InstanceAt::Slot(info.var_index),
             type_id: info.type_id,
             field_indices: &info.field_indices,
             field_types: &info.field_types,
@@ -133,7 +152,7 @@ pub(crate) fn reached<'c>(ctx: &'c CompileContext, name: &Named) -> Option<Reach
     }
     let held = ctx.held_slots.get(&name.stored)?;
     Some(Reached {
-        var_index: held.var_index,
+        at: InstanceAt::Slot(held.var_index),
         type_id: held.type_id,
         field_indices: &held.field_indices,
         field_types: &held.field_types,

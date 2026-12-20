@@ -41,13 +41,14 @@ use super::place::variable_name;
 use crate::body_order::block_of;
 use crate::compile::{CompileContext, ParamPassing, StringVarInfo, UserFbTypeInfo};
 use crate::emit::Emitter;
-use crate::held_instances::reached;
+use crate::held_instances::{reached, InstanceAt};
 
 /// The receiver of a method's call, as this backend's layout knows it.
 enum Receiver {
-    /// An instance the layout keeps as a variable, in this slot, whose
-    /// fields `METHOD_CALL` copies in and out.
-    Instance(VarIndex),
+    /// An instance the layout keeps as a variable, or one a field of the
+    /// calling block holds, here, whose fields `METHOD_CALL` copies in and
+    /// out.
+    Instance(InstanceAt),
     /// An instance that a field holds (`a.drive`, `drive.inner`), reached
     /// through the instance that holds it, whose fields `METHOD_CALL` copies
     /// in and out.
@@ -117,7 +118,7 @@ pub(super) fn method_site(
             let block = ctx.user_fb_type(lowering.pous().method_of(pou)?)?;
             let instance = variable_name(lowering, ctx, receiver)
                 .and_then(|name| reached(ctx, &name))
-                .map(|instance| Receiver::Instance(instance.var_index));
+                .map(|instance| Receiver::Instance(instance.at));
             // An instance a field holds. One through a reference is not
             // reached: the instance it refers to may be the one whose body
             // is running, whose fields are in its block's copy slots until
@@ -157,7 +158,7 @@ pub(super) fn emit_method_call<'s>(
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
     match site.receiver {
-        Receiver::Instance(instance) => emitter.emit_fb_load_instance(instance),
+        Receiver::Instance(instance) => instance.emit_load(emitter),
         Receiver::Nested(ref instance) => emit_load(emitter, instance, &[]),
         // `METHOD_CALL` copies no field of the caller's instance, so what
         // stands for the instance is never read.

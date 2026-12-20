@@ -24,6 +24,7 @@ use super::compile_subscript::Subscript;
 use crate::access::{Access, Field, Named};
 use crate::compile_element_region::IndexedArray;
 use crate::emit::Emitter;
+use crate::held_instances::InstanceAt;
 
 /// A place that holds one value in a single slot, with subscripts of type `S`.
 pub(crate) struct Place<S> {
@@ -53,10 +54,9 @@ enum Address<S> {
         through_ref: bool,
         index: ElementIndex<S>,
     },
-    /// A field of the function block instance whose data region `instance`
-    /// holds: `FB_LOAD_PARAM` and `FB_STORE_PARAM` on the instance
-    /// `FB_LOAD_INSTANCE` pushes.
-    FbField { instance: VarIndex, field: u8 },
+    /// A field of the function block instance at `instance`:
+    /// `FB_LOAD_PARAM` and `FB_STORE_PARAM` on the instance it pushes.
+    FbField { instance: InstanceAt, field: u8 },
 }
 
 /// The index of an [`Address::Element`] within its slot array.
@@ -146,7 +146,7 @@ impl<S: Clone> Place<S> {
         let type_info = instance.field_types.get(&structured.idx).copied();
         Ok(Some(Place {
             address: Address::FbField {
-                instance: instance.var_index,
+                instance: instance.at,
                 field: index,
             },
             type_info,
@@ -266,7 +266,7 @@ impl<S: Subscript> Place<S> {
             Address::Variable(var_index) => emit_load_var(emitter, *var_index, self.op_type()),
             Address::Indirect(ref_slot) => emit_load_in_out(emitter, *ref_slot),
             Address::FbField { instance, field } => {
-                emitter.emit_fb_load_instance(*instance);
+                instance.emit_load(emitter);
                 emitter.emit_fb_load_param(*field);
                 emitter.emit_swap();
                 emitter.emit_pop();
@@ -301,7 +301,7 @@ impl<S: Subscript> Place<S> {
     ) -> Result<(), Diagnostic> {
         match &self.address {
             Address::FbField { instance, field } => {
-                emitter.emit_fb_load_instance(*instance);
+                instance.emit_load(emitter);
                 push(emitter, ctx)?;
                 emitter.emit_fb_store_param(*field);
                 emitter.emit_pop();
@@ -352,7 +352,7 @@ impl<S: Subscript> Place<S> {
             // `FB_LOAD_PARAM` leaves the instance below the value, where
             // `FB_STORE_PARAM` takes it.
             Address::FbField { instance, field } => {
-                emitter.emit_fb_load_instance(*instance);
+                instance.emit_load(emitter);
                 emitter.emit_fb_load_param(*field);
                 modify(emitter, ctx)?;
                 truncate(emitter);
@@ -400,7 +400,7 @@ impl<S: Subscript> Place<S> {
                 emitter.emit_store_indirect();
             }
             Address::FbField { instance, field } => {
-                emitter.emit_fb_load_instance(*instance);
+                instance.emit_load(emitter);
                 emitter.emit_swap();
                 emitter.emit_fb_store_param(*field);
                 emitter.emit_pop();
