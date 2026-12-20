@@ -12,8 +12,6 @@ use ironplc_problems::Problem;
 use log::debug;
 
 use crate::{
-    function_environment::FunctionEnvironmentBuilder,
-    intermediates::stdlib_function_block::get_optional_stdlib_function_blocks,
     ironplc_dsl::common::Library,
     library_files::LibraryFiles,
     result::SemanticResult,
@@ -53,7 +51,7 @@ use crate::{
     semantic_context::SemanticContext,
     symbol_environment::{ScopeKind, SymbolEnvironment, SymbolKind},
     system_globals::SYSTEM_UPTIME_GLOBALS,
-    type_environment::{TypeEnvironment, TypeEnvironmentBuilder},
+    type_environment::TypeEnvironment,
     xform_bind_call_arguments, xform_fold_constant_expressions, xform_fold_initializer_expressions,
     xform_insert_implicit_conversions, xform_insert_implicit_deref, xform_int_to_bool_initializer,
     xform_mark_unwritten_constants, xform_remove_unsigned_abs, xform_resolve_adr,
@@ -197,56 +195,12 @@ pub fn resolve_types(
         diagnostics.append(&mut unary_plus);
     }
 
-    // Hard failures: these are foundational and all subsequent steps depend on them.
-    let mut type_environment = TypeEnvironmentBuilder::new()
-        .with_elementary_types()
-        .with_bit_type(options.allow_bit_type)
-        .with_stdlib_function_blocks()
-        .build()
-        .map_err(|err| vec![err])?;
-
-    // Register the standard function blocks only some dialects name, before
-    // any declaration, so that one named like them is a duplicate (P4013).
-    for (name, block) in get_optional_stdlib_function_blocks(options) {
-        type_environment.insert_standard_block(name, block);
-    }
-
-    let mut function_environment = FunctionEnvironmentBuilder::new()
-        .with_stdlib_functions()
-        .build();
-
-    // Conditionally register dialect-extension functions gated by allow flags.
-    if options.allow_sizeof {
-        use crate::intermediates::stdlib_function::get_sizeof_function;
-        function_environment
-            .insert(get_sizeof_function())
-            .expect("SIZEOF should not conflict with stdlib");
-    }
-
-    // ATAN2 is an Edition 3 standard function; without the flag it is an
-    // ordinary name a program may declare (REQ-AT-analyzer-001).
-    if options.allow_atan2 {
-        use crate::intermediates::stdlib_function::get_atan2_function;
-        function_environment
-            .insert(get_atan2_function())
-            .expect("ATAN2 should not conflict with stdlib");
-    }
-
-    // CODESYS and TwinCAT declare CONCAT with two inputs, where IEC 61131-3
-    // declares it extensible (REQ-CB-analyzer-056).
-    if !options.allow_extensible_concat {
-        use crate::intermediates::stdlib_function::get_two_input_concat_function;
-        function_environment.replace(get_two_input_concat_function());
-    }
-
-    // GT, GE, EQ, LE and LT take two inputs where the extensible comparisons
-    // are off (REQ-KF-analyzer-012).
-    if !options.allow_extensible_compare {
-        use crate::intermediates::operator_function_form::two_input_comparison_signatures;
-        for signature in two_input_comparison_signatures() {
-            function_environment.replace(signature);
-        }
-    }
+    // Hard failure: the standard names are foundational and all subsequent
+    // steps depend on them. The selected base set decides which the
+    // compilation has (ADR-0074), before any declaration, so that one named
+    // like them is a duplicate (P4013, P4016).
+    let (mut type_environment, mut function_environment) =
+        crate::base_set::standard_environments(options).map_err(|err| vec![err])?;
 
     let mut symbol_environment =
         SymbolEnvironment::new().with_bare_globals(options.allow_top_level_var_global);

@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "analyzer",
+    "base-sets",
     "benchmarks",
     "cli-support",
     "codegen",

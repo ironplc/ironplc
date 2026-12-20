@@ -1,0 +1,295 @@
+//! The bundled base sets.
+//!
+//! A base set is what a compilation has with no library reference: which of
+//! the analyzer's standard functions and function blocks it keeps, which
+//! edition's tables it starts from, whether `CONCAT` and the comparisons are
+//! extensible, and the ST sources of any vendor declarations it adds. Each is
+//! a `base-set.toml` file under `resources/`, embedded in the crate when it
+//! is built, so a compilation reads no file for one.
+//!
+//! This crate parses those files into plain data. It knows nothing of the
+//! analyzer's tables: the analyzer checks each keep list against them and
+//! builds its environments from the selected base set.
+//!
+//! See `specs/design/base-sets-and-library-definitions.md` and ADR-0074.
+
+use std::collections::HashSet;
+use std::fmt;
+use std::str::FromStr;
+
+/// The name of a bundled base set, as `--base-set` takes it.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BaseSetName {
+    /// IEC 61131-3:2003 (Edition 2): every name of the Edition 2 tables.
+    #[default]
+    Iec61131_3Ed2,
+    /// IEC 61131-3:2013 (Edition 3): every name of the Edition 3 tables.
+    Iec61131_3Ed3,
+    /// What a CODESYS project has with no library reference.
+    Codesys,
+    /// What a TwinCAT project has with no library reference.
+    TwinCat,
+}
+
+impl BaseSetName {
+    /// Every bundled base set.
+    pub const ALL: &[BaseSetName] = &[
+        BaseSetName::Iec61131_3Ed2,
+        BaseSetName::Iec61131_3Ed3,
+        BaseSetName::Codesys,
+        BaseSetName::TwinCat,
+    ];
+
+    /// The name as `--base-set` takes it, and as its file's `name` gives it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BaseSetName::Iec61131_3Ed2 => "iec61131-3-ed2",
+            BaseSetName::Iec61131_3Ed3 => "iec61131-3-ed3",
+            BaseSetName::Codesys => "codesys",
+            BaseSetName::TwinCat => "twincat",
+        }
+    }
+
+    /// The text of the base set's `base-set.toml`.
+    fn file(&self) -> &'static str {
+        match self {
+            BaseSetName::Iec61131_3Ed2 => {
+                include_str!("../resources/iec61131-3-ed2/base-set.toml")
+            }
+            BaseSetName::Iec61131_3Ed3 => {
+                include_str!("../resources/iec61131-3-ed3/base-set.toml")
+            }
+            BaseSetName::Codesys => include_str!("../resources/codesys/base-set.toml"),
+            BaseSetName::TwinCat => include_str!("../resources/twincat/base-set.toml"),
+        }
+    }
+}
+
+impl fmt::Display for BaseSetName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(self.as_str())
+    }
+}
+
+/// The error for a string that names no bundled base set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseBaseSetNameError {
+    /// The string that named no base set.
+    pub given: String,
+}
+
+impl fmt::Display for ParseBaseSetNameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let names: Vec<&str> = BaseSetName::ALL.iter().map(|n| n.as_str()).collect();
+        write!(
+            f,
+            "unknown base set '{}'; the base sets are {}",
+            self.given,
+            names.join(", ")
+        )
+    }
+}
+
+impl std::error::Error for ParseBaseSetNameError {}
+
+/// Parse a [`BaseSetName`]. The comparison is case-sensitive.
+impl FromStr for BaseSetName {
+    type Err = ParseBaseSetNameError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        BaseSetName::ALL
+            .iter()
+            .find(|name| name.as_str() == s)
+            .copied()
+            .ok_or_else(|| ParseBaseSetNameError {
+                given: s.to_string(),
+            })
+    }
+}
+
+/// Which edition's tables a base set starts from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edition {
+    /// IEC 61131-3:2003.
+    Ed2,
+    /// IEC 61131-3:2013, whose tables add `ATAN2` and the `_INT` counters.
+    Ed3,
+}
+
+/// The error for a `base-set.toml` that does not parse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseSetError {
+    /// The base set the file is for.
+    pub base_set: String,
+    /// What is wrong with it.
+    pub message: String,
+}
+
+impl fmt::Display for BaseSetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "base set '{}': {}", self.base_set, self.message)
+    }
+}
+
+impl std::error::Error for BaseSetError {}
+
+/// A parsed `base-set.toml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseSet {
+    name: String,
+    references: Vec<String>,
+    edition: Edition,
+    extensible_concat: bool,
+    extensible_compare: bool,
+    keep: Vec<String>,
+    kept: HashSet<String>,
+    sources: Vec<String>,
+}
+
+/// The keys a `base-set.toml` may have.
+const KEYS: &[&str] = &[
+    "name",
+    "references",
+    "edition",
+    "extensible_concat",
+    "extensible_compare",
+    "keep",
+    "sources",
+];
+
+impl BaseSet {
+    /// The bundled base set of this name.
+    pub fn bundled(name: BaseSetName) -> Result<BaseSet, BaseSetError> {
+        Self::from_toml(name.file(), name.as_str())
+    }
+
+    /// Parse a `base-set.toml`. `origin` names the base set in an error.
+    ///
+    /// A file with an unknown key, a missing key, an empty `references`, an
+    /// edition other than 2 or 3, or a name kept twice does not parse.
+    pub fn from_toml(text: &str, origin: &str) -> Result<BaseSet, BaseSetError> {
+        let error = |message: String| BaseSetError {
+            base_set: origin.to_string(),
+            message,
+        };
+
+        let table: toml::Table =
+            toml::from_str(text).map_err(|e| error(format!("not valid TOML: {e}")))?;
+
+        if let Some(key) = table.keys().find(|key| !KEYS.contains(&key.as_str())) {
+            return Err(error(format!("unknown key `{key}`")));
+        }
+
+        let name = match table.get("name").and_then(|v| v.as_str()) {
+            Some(name) if !name.is_empty() => name.to_string(),
+            _ => return Err(error("`name` must be a non-empty string".to_string())),
+        };
+
+        let references = string_array(&table, "references").map_err(error)?;
+        if references.is_empty() {
+            return Err(error("`references` must not be empty".to_string()));
+        }
+
+        let edition = match table.get("edition").and_then(|v| v.as_integer()) {
+            Some(2) => Edition::Ed2,
+            Some(3) => Edition::Ed3,
+            _ => return Err(error("`edition` must be 2 or 3".to_string())),
+        };
+
+        let extensible_concat = boolean(&table, "extensible_concat").map_err(error)?;
+        let extensible_compare = boolean(&table, "extensible_compare").map_err(error)?;
+
+        let keep = string_array(&table, "keep").map_err(error)?;
+        let mut kept = HashSet::with_capacity(keep.len());
+        for kept_name in &keep {
+            // IEC 61131-3 names are case-insensitive, so `len` and `LEN` are
+            // the same name kept twice.
+            if !kept.insert(kept_name.to_uppercase()) {
+                return Err(error(format!("`keep` lists `{kept_name}` twice")));
+            }
+        }
+
+        let sources = if table.contains_key("sources") {
+            string_array(&table, "sources").map_err(error)?
+        } else {
+            Vec::new()
+        };
+
+        Ok(BaseSet {
+            name,
+            references,
+            edition,
+            extensible_concat,
+            extensible_compare,
+            keep,
+            kept,
+            sources,
+        })
+    }
+
+    /// The base set's name, as its file gives it.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The public sources the base set was authored from. Never empty.
+    pub fn references(&self) -> &[String] {
+        &self.references
+    }
+
+    /// Which edition's tables the base set starts from.
+    pub fn edition(&self) -> Edition {
+        self.edition
+    }
+
+    /// Whether `CONCAT` takes more than two inputs.
+    pub fn extensible_concat(&self) -> bool {
+        self.extensible_concat
+    }
+
+    /// Whether `GT`, `GE`, `EQ`, `LE` and `LT` take more than two inputs.
+    pub fn extensible_compare(&self) -> bool {
+        self.extensible_compare
+    }
+
+    /// The names the base set keeps, as its file writes them.
+    pub fn keep(&self) -> &[String] {
+        &self.keep
+    }
+
+    /// Whether the base set keeps this name, compared case-insensitively.
+    pub fn keeps(&self, name: &str) -> bool {
+        self.kept.contains(&name.to_uppercase())
+    }
+
+    /// The ST files the base set adds, by name.
+    pub fn sources(&self) -> &[String] {
+        &self.sources
+    }
+}
+
+/// Read a required array of strings.
+fn string_array(table: &toml::Table, key: &str) -> Result<Vec<String>, String> {
+    let shape_error = || format!("`{key}` must be an array of strings");
+    let array = table
+        .get(key)
+        .ok_or_else(|| format!("missing `{key}`"))?
+        .as_array()
+        .ok_or_else(shape_error)?;
+    array
+        .iter()
+        .map(|item| item.as_str().map(str::to_string).ok_or_else(shape_error))
+        .collect()
+}
+
+/// Read a required boolean.
+fn boolean(table: &toml::Table, key: &str) -> Result<bool, String> {
+    table
+        .get(key)
+        .ok_or_else(|| format!("missing `{key}`"))?
+        .as_bool()
+        .ok_or_else(|| format!("`{key}` must be true or false"))
+}
+
+#[cfg(test)]
+mod tests;
