@@ -41,6 +41,12 @@ pub const CTD_INT: u16 = 0x002D;
 /// CTUD_INT: CTUD counting in a signed 16-bit integer. `CTUD` counts with
 /// it too.
 pub const CTUD_INT: u16 = 0x002E;
+/// CTU_WORD: CTU counting in an unsigned 16-bit integer.
+pub const CTU_WORD: u16 = 0x0050;
+/// CTD_WORD: CTD counting in an unsigned 16-bit integer.
+pub const CTD_WORD: u16 = 0x0051;
+/// CTUD_WORD: CTUD counting in an unsigned 16-bit integer.
+pub const CTUD_WORD: u16 = 0x0052;
 /// SR (set-reset bistable, set dominant).
 pub const SR: u16 = 0x0030;
 /// RS (reset-set bistable, reset dominant).

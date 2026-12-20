@@ -22,6 +22,10 @@ pub enum CounterWidth {
     Udint,
     /// `CTU_ULINT`, `CTD_ULINT`, `CTUD_ULINT`
     Ulint,
+    /// Counts in `WORD`. IEC 61131-3 names no counter of this width; a
+    /// vendor library declares one, as Beckhoff's `Tc2_Standard` declares its
+    /// `CTU`, `CTD` and `CTUD`.
+    Word,
 }
 
 /// A standard function block of IEC 61131-3.

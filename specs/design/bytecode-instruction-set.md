@@ -430,10 +430,11 @@ Function block invocation follows the pattern: load the FB instance reference, s
 | 0x0012 | TP | 0x0041 | F_TRIG, no edge on the first call |
 | 0x002C | CTU | 0x0042 | F_TRIG, edge on the first call |
 | 0x002D | CTD | | |
-| 0x002E | CTUD | | |
-| 0x0030 | SR | | |
+| 0x002E | CTUD | 0x0050 | CTU_WORD |
+| 0x0030 | SR | 0x0051 | CTD_WORD |
+| | | 0x0052 | CTUD_WORD |
 
-Each counter has a type id for each width it counts in: `0x002C`–`0x002E` count in a signed 16-bit integer (`CTU` and `CTU_INT`, and the same for `CTD` and `CTUD`), `0x0020`–`0x0022` in a signed 32-bit one (`_DINT`), `0x0023`–`0x0025` in an unsigned 32-bit one (`_UDINT`), `0x0026`–`0x0028` in a signed 64-bit one (`_LINT`) and `0x0029`–`0x002B` in an unsigned 64-bit one (`_ULINT`), each run in `CTU`, `CTD`, `CTUD` order. See `counter-widths.md`.
+Each counter has a type id for each width it counts in: `0x002C`–`0x002E` count in a signed 16-bit integer (`CTU` and `CTU_INT`, and the same for `CTD` and `CTUD`), `0x0020`–`0x0022` in a signed 32-bit one (`_DINT`), `0x0023`–`0x0025` in an unsigned 32-bit one (`_UDINT`), `0x0026`–`0x0028` in a signed 64-bit one (`_LINT`), `0x0029`–`0x002B` in an unsigned 64-bit one (`_ULINT`) and `0x0050`–`0x0052` in an unsigned 16-bit one (`WORD`, which a library definition's counters count in), each run in `CTU`, `CTD`, `CTUD` order. See `counter-widths.md`.
 
 `F_TRIG` has a type id for each alternative of `--policy-f-trig-first-call`
 (see [behavior-policies.md](behavior-policies.md#second-application-f_trigs-first-call)):
