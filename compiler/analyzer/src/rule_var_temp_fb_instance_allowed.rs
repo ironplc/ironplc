@@ -8,8 +8,10 @@
 //! any declaration in `VAR_TEMP`; per ADR-0040 rule 3, this post-parse rule
 //! enforces the flag.
 //!
-//! A function's instance is `P4054`'s to report, in `VAR_TEMP` or not, so
-//! this rule does not look inside a function.
+//! A function's instance is `P4054`'s or `P4124`'s to report, in `VAR_TEMP`
+//! or not, so this rule does not look inside a function, unless
+//! `--allow-function-fb-instances` lets a function declare one: then its
+//! `VAR_TEMP` instance needs this flag too, as any other POU's does.
 //!
 //! ## Fails (without the flag)
 //!
@@ -48,6 +50,7 @@ pub fn apply(
 
     run_rule(
         RuleVarTempFbInstanceAllowed {
+            in_functions: options.allow_function_fb_instances,
             diagnostics: Vec::new(),
         },
         lib,
@@ -58,6 +61,9 @@ const HELP: &str = "Declare the instance in VAR, where it keeps its state, or se
                     dialect that supports a function block instance in VAR_TEMP.";
 
 struct RuleVarTempFbInstanceAllowed {
+    /// Whether a function's declarations are checked: only when a function
+    /// may declare an instance at all.
+    in_functions: bool,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -72,8 +78,11 @@ impl Visitor<Infallible> for RuleVarTempFbInstanceAllowed {
 
     fn visit_function_declaration(
         &mut self,
-        _node: &FunctionDeclaration,
+        node: &FunctionDeclaration,
     ) -> Result<Self::Value, Infallible> {
+        if self.in_functions {
+            return node.recurse_visit(self);
+        }
         Ok(())
     }
 
@@ -202,7 +211,26 @@ END_FUNCTION_BLOCK",
         }
     );
 
-    // P4054 reports a function's instance, so this rule does not.
+    // A function may declare an instance only with
+    // --allow-function-fb-instances, and then its VAR_TEMP instance needs
+    // this flag too.
+    rule_err!(
+        apply_when_function_may_declare_instances_and_var_temp_instance_then_p4106,
+        "
+FUNCTION Delayed : BOOL
+VAR_TEMP
+    timer : TON;
+END_VAR
+    Delayed := FALSE;
+END_FUNCTION",
+        [Problem::VarTempFunctionBlockNotAllowed],
+        CompilerOptions {
+            allow_function_fb_instances: true,
+            ..CompilerOptions::default()
+        }
+    );
+
+    // P4054 or P4124 reports a function's instance, so this rule does not.
     rule_ok!(
         apply_when_function_var_temp_instance_then_ok,
         "

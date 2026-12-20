@@ -174,6 +174,7 @@ mod end_to_end_func_forms;
 mod end_to_end_func_forms_extensible;
 mod end_to_end_func_forms_extensible_compare;
 mod end_to_end_function_call_statement;
+mod end_to_end_function_instance;
 mod end_to_end_function_without_return_type;
 mod end_to_end_global;
 mod end_to_end_global_references;

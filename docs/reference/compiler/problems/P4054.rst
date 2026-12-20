@@ -4,11 +4,16 @@ P4054
 
 .. problem-summary:: P4054
 
-This error occurs when a function declares a function block instance, invokes
-one, or calls a method on one. IEC 61131-3 defines a call hierarchy: a program
-may invoke functions and function blocks, a function block may invoke functions
-and function blocks, and a function may invoke only functions. A function has
-no state between calls, and a function block instance is state.
+This error occurs when a function declares a function block instance as an
+input or output, or in any section other than ``VAR``, ``VAR_TEMP`` and
+``VAR_IN_OUT``, or when it invokes such an instance or calls a method on one.
+IEC 61131-3 defines a call hierarchy: a program may invoke functions and
+function blocks, a function block may invoke functions and function blocks, and
+a function may invoke only functions. A function has no state between calls,
+and a function block instance is state.
+
+An instance in a function's ``VAR`` or ``VAR_TEMP`` is
+:doc:`P4124 <P4124>`, which a dialect can accept.
 
 Both the declaration and every invocation of the instance are reported, so the
 cause and each call site are marked.
@@ -21,15 +26,15 @@ The following code will generate error P4054:
 .. code-block::
 
    FUNCTION Delayed : BOOL
-       VAR
-           timer : TON;   (* Error: a function block instance in a function *)
+       VAR_INPUT
+           timer : TON;   (* Error: an instance passed by value *)
        END_VAR
        timer(IN := TRUE, PT := T#1s);   (* Error: invoked in a function *)
        Delayed := timer.Q;
    END_FUNCTION
 
-``Delayed`` would have to keep ``timer`` running between calls, which a
-function cannot do.
+``Delayed`` would run a copy of the caller's ``timer``, so the caller's
+``timer`` would never advance.
 
 To fix this error, make the unit that needs the state a function block:
 

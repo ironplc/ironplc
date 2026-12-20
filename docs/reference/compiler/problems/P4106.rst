@@ -61,5 +61,6 @@ initial state on every execution of the POU that declares it, as every
 temporary variable does: a program's at the head of every scan, and a
 function block's or a method's at the head of every call.
 
-A function reports a function block instance it declares as
-:doc:`P4054 </reference/compiler/problems/P4054>`, in ``VAR_TEMP`` or not.
+A function's instance in ``VAR_TEMP`` is
+:doc:`P4124 </reference/compiler/problems/P4124>` without
+``--allow-function-fb-instances``, and needs this flag as well with it.
