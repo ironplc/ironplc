@@ -15,6 +15,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+pub use ironplc_base_sets::BaseSetName;
 pub use ironplc_container::policy::{
     BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
     StringToNumNonNumeric, UnknownAlternative,
@@ -99,6 +100,19 @@ impl Dialect {
             Dialect::Rusty => "rusty",
             Dialect::Codesys => "codesys",
             Dialect::TwinCat => "twincat",
+        }
+    }
+}
+
+impl Dialect {
+    /// The base set this dialect's preset selects: the one of the same name,
+    /// and IEC 61131-3 Edition 2's for RuSTy.
+    pub fn base_set(&self) -> BaseSetName {
+        match self {
+            Dialect::Iec61131_3Ed2 | Dialect::Rusty => BaseSetName::Iec61131_3Ed2,
+            Dialect::Iec61131_3Ed3 => BaseSetName::Iec61131_3Ed3,
+            Dialect::Codesys => BaseSetName::Codesys,
+            Dialect::TwinCat => BaseSetName::TwinCat,
         }
     }
 }
@@ -216,6 +230,9 @@ macro_rules! define_compiler_options {
         pub struct CompilerOptions {
             $(pub $flag_field: bool,)*
             $(pub $policy_field: $policy_type,)*
+            /// The base set: which standard functions and function blocks
+            /// the compilation has with no library reference (ADR-0074).
+            pub base_set: BaseSetName,
         }
 
         /// The options of the default dialect, strict Edition 2. They are
@@ -239,6 +256,7 @@ macro_rules! define_compiler_options {
                 let mut opts = Self {
                     $($flag_field: false,)*
                     $($policy_field: $policy_type::default(),)*
+                    base_set: dialect.base_set(),
                 };
                 $(
                     if [$(Dialect::$dialect),*].contains(&dialect) {
