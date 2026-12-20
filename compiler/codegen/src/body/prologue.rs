@@ -14,8 +14,9 @@
 //! and those of the instances they hold are zeroed, a standard block's
 //! hidden state with them, and their offsets stored again
 //! ([`emit_zeroed`]). Its starting values are then stored at the data offsets
-//! its static run gives them (`static_place.rs`). One this layout keeps no
-//! storage for is not supported yet (P9999).
+//! its static run gives them (`static_place.rs`), or, when it has a
+//! template of its initial state, copied from that (`template.rs`). One this
+//! layout keeps no storage for is not supported yet (P9999).
 //!
 //! Before them, each structure or array `VAR_INPUT` of a function or method
 //! is copied in from the argument the call passes (REQ-LOW-codegen-206).
@@ -64,7 +65,7 @@ pub(crate) fn emit_prologue(
 /// The variables of `pou` that start again on every call, in declaration
 /// order: a function's or a method's `VAR`, `VAR_TEMP` and `VAR_OUTPUT`,
 /// and a program's or a function block's `VAR_TEMP`.
-fn restarting(lowering: &Program, pou: PouId) -> Option<Vec<Named>> {
+pub(super) fn restarting(lowering: &Program, pou: PouId) -> Option<Vec<Named>> {
     let called = lowering.pous().function(pou).is_some();
     let variables = lowering.variables();
     let mut restarting = Vec::new();
@@ -147,6 +148,11 @@ fn set_up(
         let zero = ctx.add_i32_constant(0);
         emitter.emit_load_const_i32(zero);
         emitter.emit_store_var_i32(var_index);
+        return Ok(());
+    }
+    // An instance that starts from a template is copied from it
+    // (`template.rs`).
+    if super::template::emit_from_template(emitter, ctx, &declared.name)? {
         return Ok(());
     }
     // An instance with storage of its own starts again from zero, as the
@@ -353,6 +359,10 @@ fn planned<'l>(
         if ctx.fb_instance(&declared.name).is_some() && clears(stmt) {
             continue;
         }
+        // A store the instance's template holds is copied with it.
+        if ctx.templates.holds(lowering, ctx, &declared.name, stmt) {
+            continue;
+        }
         // A store into an instance of the body's own, at the data offset
         // the layout gives the place (`static_place.rs`).
         if let Some(store) = static_store(lowering, ctx, stmt) {
@@ -421,9 +431,26 @@ fn is_instance(lowering: &Program, name: &Named) -> bool {
     })
 }
 
-/// Whether `stmt` stores the value that leaves storage cleared.
+/// Whether `stmt` stores the value that leaves storage cleared: the cleared
+/// value, or an empty string, whose header the setup has just written.
 fn clears(stmt: &Stmt) -> bool {
-    matches!(stmt.kind(), StmtKind::Assign { value, .. } if super::init::is_cleared(value))
+    match stmt.kind() {
+        StmtKind::Assign { value, .. } => super::init::is_cleared(value),
+        StmtKind::AssignStr { value, .. } => {
+            matches!(value.kind(), StrExprKind::Literal(chars) if chars.is_empty())
+        }
+        StmtKind::AssignBits { .. }
+        | StmtKind::Copy { .. }
+        | StmtKind::FbCall { .. }
+        | StmtKind::Call { .. }
+        | StmtKind::If { .. }
+        | StmtKind::Case { .. }
+        | StmtKind::For { .. }
+        | StmtKind::Loop { .. }
+        | StmtKind::Exit(_)
+        | StmtKind::Continue(_)
+        | StmtKind::Return => false,
+    }
 }
 
 /// The type the variable `name` is declared with; `None` for a field.

@@ -73,6 +73,7 @@ impl<'a> Blocks<'a> {
             type_id: fields.type_id,
             data_offset: run.start,
             slots: run.bytes / 8,
+            bytes: run.bytes,
             field_indices: fields.indices,
             field_types: fields.types,
             held: run.held,

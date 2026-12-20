@@ -44,11 +44,16 @@ mod slot_copy;
 mod static_place;
 mod stmt;
 mod string;
+mod template;
 
 use call_args::passes;
 pub(crate) use init::emit_init;
 pub(crate) use place::slot_type;
 pub(crate) use prologue::{emit_prologue, restarts};
+pub(crate) use template::Templates;
+pub(crate) use template::{
+    compile_functions as compile_template_functions, plan as plan_templates,
+};
 
 /// Emits the statements of the current body after its prologue, from the
 /// lowered program: each statement of the source, the lowered statements

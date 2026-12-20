@@ -45,6 +45,7 @@ mod compile_held_instance;
 mod compile_if;
 mod compile_interface;
 mod compile_intrinsic;
+mod compile_local_instance_template;
 mod compile_loops;
 mod compile_method;
 mod compile_mux;
