@@ -9,14 +9,9 @@
 //! The module is deliberately independent of the MCP transport so that the
 //! unit tests can exercise it without spawning a JSON-RPC client.
 //!
-//! # Fuel limit caveat
-//!
-//! The VM does not currently expose a per-instruction fuel budget. This
-//! module approximates `max_fuel` (REQ-ARC-mcp-030) by checking
-//! `InstructionProfile::total()` between task-cycle rounds — the same
-//! granularity the spec permits for `max_wall_clock_ms` (REQ-ARC-mcp-035).
-//! A follow-up VM change (`Vm::set_fuel_budget` + `Trap::OutOfFuel`) will
-//! replace this with strict per-opcode enforcement.
+//! `max_fuel` is the VM's own fuel (`specs/design/vm-instruction-budget.md`):
+//! set once per invocation, spent by every taken jump and call, and checked by
+//! the VM at each one, so it also ends a round that never finishes.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -27,6 +22,7 @@ use ironplc_cli_support::clock::InstantClock;
 use ironplc_container::debug_format::temporal_literal;
 use ironplc_container::debug_section::{DebugSection, VarNameEntry};
 use ironplc_container::Container;
+use ironplc_vm::error::Trap;
 use ironplc_vm::{resolve_cycle_time, VariableView, Vm, VmBuffers};
 use ironplc_vm_variables::{self as variables, ValueType, Variable, Variables};
 use serde_json::Value;
@@ -48,7 +44,7 @@ impl EffectiveLimits {
     /// Server defaults (REQ-ARC-mcp-030).
     pub const DEFAULTS: Self = Self {
         max_duration_ms: 60_000,
-        max_fuel: 50_000_000,
+        max_fuel: 5_000_000,
         max_wall_clock_ms: 5_000,
         max_samples: 1_000,
         max_variables_per_run: 64,
@@ -314,25 +310,42 @@ pub fn execute(
 
     let mut bufs = VmBuffers::from_container(&container);
 
-    let running = Vm::new()
-        .load(&container, &mut bufs)
-        .and_then(|ready| ready.start().map_err(|ctx| ctx.trap));
+    // Fuel is one total for the whole invocation, init included
+    // (REQ-ARC-mcp-033).
+    let running = Vm::new().load(&container, &mut bufs).and_then(|mut ready| {
+        ready.set_fuel(Some(limits.max_fuel));
+        ready.start().map_err(|ctx| ctx.trap)
+    });
     let mut running = match running {
         Ok(r) => r,
         Err(trap) => {
             // Load- or start-time fault (e.g. invalid call depth, or an init
-            // function trapped).
+            // function trapped or ran out of fuel).
+            let (terminated_reason, error_message) = if trap == Trap::OutOfFuel {
+                (TerminatedReason::Fuel, None)
+            } else {
+                (
+                    TerminatedReason::Error,
+                    Some(format!("VM start fault: {trap}")),
+                )
+            };
             return Ok(RunOutcome {
                 trace: vec![],
                 final_values: vec![],
                 completed_cycles: vec![],
-                terminated_reason: TerminatedReason::Error,
+                terminated_reason,
                 truncated: false,
-                error_message: Some(format!("VM start fault: {trap}")),
+                error_message,
                 interval,
             });
         }
     };
+
+    // The traced values as of the most recent completed cycle (or of init,
+    // before the first). A run that runs out of fuel stops mid-cycle; it
+    // reports these rather than the partial writes of the cycle it stopped in
+    // (REQ-ARC-mcp-032).
+    let mut last_completed = read_traced(&traced, &running);
 
     let wall_start = std::time::Instant::now();
     let mut execution_clock = InstantClock::new();
@@ -359,9 +372,6 @@ pub fn execute(
         }
         if wall_start.elapsed().as_millis() as u64 >= limits.max_wall_clock_ms {
             break TerminatedReason::WallClock;
-        }
-        if running.profile().total() >= limits.max_fuel {
-            break TerminatedReason::Fuel;
         }
         if trace.len() >= limits.max_samples {
             truncated = true;
@@ -396,9 +406,6 @@ pub fn execute(
         let before_total = running.scan_count();
 
         if let Err(ctx) = running.run_round(uptime, &mut execution_clock) {
-            let trap_msg = ctx.trap.to_string();
-            let faulted = running.fault(ctx);
-            let final_values = read_traced(&traced, &faulted);
             // Per-task scan_count is not reachable from VmFaulted; report
             // totals that we tracked outside.
             let completed_cycles = task_names
@@ -406,6 +413,22 @@ pub fn execute(
                 .cloned()
                 .zip(prev_scan_counts.iter().copied())
                 .collect();
+            // Running out of fuel is a limit, not a fault in the program: the
+            // run ends at the last completed cycle (REQ-ARC-mcp-032).
+            if ctx.trap == Trap::OutOfFuel {
+                return Ok(RunOutcome {
+                    trace,
+                    final_values: last_completed,
+                    completed_cycles,
+                    terminated_reason: TerminatedReason::Fuel,
+                    truncated,
+                    error_message: None,
+                    interval,
+                });
+            }
+            let trap_msg = ctx.trap.to_string();
+            let faulted = running.fault(ctx);
+            let final_values = read_traced(&traced, &faulted);
             return Ok(RunOutcome {
                 trace,
                 final_values,
@@ -435,10 +458,12 @@ pub fn execute(
                 *slot += 1;
             }
 
+            let variables = read_traced(&traced, &running);
+            last_completed = variables.clone();
             trace.push(TraceSample {
                 time_ms: whole_millis(uptime),
                 task: task_name,
-                variables: read_traced(&traced, &running),
+                variables,
             });
         }
 

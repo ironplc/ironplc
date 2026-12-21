@@ -1282,17 +1282,139 @@ fn mcp_spec_req_arc_030_vm_resource_limits() {}
 #[ignore]
 fn mcp_spec_req_arc_031_reject_loosened_limits() {}
 
+/// Compiles `program` and runs it for `duration_ms` at a 100 ms cycle time,
+/// tracing `variables`, with `max_fuel` as the only tightened limit.
+fn run_with_fuel(
+    program: &str,
+    duration_ms: u64,
+    variables: &[&str],
+    max_fuel: Option<u64>,
+) -> tools::run::RunResponse {
+    use std::sync::Mutex;
+
+    use crate::cache::ContainerCache;
+    use crate::tools::run::{LimitOverrides, RunInput};
+
+    let cache = Mutex::new(ContainerCache::new(64, 64 * 1024 * 1024));
+    let compiled = tools::compile::build_response(&source(program), &ed2_options(), false, &cache);
+    assert!(compiled.ok, "diagnostics: {:?}", compiled.diagnostics);
+    let input = RunInput {
+        container_id: compiled.container_id.clone(),
+        container_base64: None,
+        duration_ms,
+        freewheeling_interval_ms: Some(100.0),
+        variables: variables.iter().map(|v| v.to_string()).collect(),
+        trace_outputs: false,
+        stimuli: vec![],
+        trace: None,
+        limits: Some(LimitOverrides {
+            max_fuel,
+            ..Default::default()
+        }),
+        tasks: None,
+    };
+    tools::run::build_response(&input, &cache)
+}
+
+/// Counts cycles, and from the third cycle on loops forever.
+const SPINS_ON_THIRD_CYCLE: &str = "PROGRAM Main
+VAR
+  Counter : INT;
+  Spin : INT;
+END_VAR
+  Counter := Counter + 1;
+  IF Counter >= 3 THEN
+    WHILE TRUE DO
+      Spin := Spin + 1;
+    END_WHILE;
+  END_IF;
+END_PROGRAM";
+
+/// REQ-ARC-mcp-032: a run that runs out of fuel in the middle of a cycle that
+/// never finishes stops with `"fuel"`, and reports the trace and final values
+/// of the last cycle that completed, not the partial writes of the one it
+/// stopped in.
 #[spec_test(REQ_ARC_mcp_032)]
-#[ignore]
-fn mcp_spec_req_arc_032_vm_terminates_on_limit() {}
+fn mcp_spec_req_arc_032_vm_terminates_on_limit() {
+    let resp = run_with_fuel(SPINS_ON_THIRD_CYCLE, 1_000, &["Main.Counter"], Some(1_000));
 
+    assert!(!resp.ok);
+    assert_eq!(resp.terminated_reason, "fuel");
+    assert_eq!(resp.trace.len(), 2);
+    // The third cycle set Counter to 3 before it began to spin.
+    assert_eq!(
+        resp.summary.final_values["Main.Counter"],
+        serde_json::Value::from(2)
+    );
+    assert!(resp
+        .diagnostics
+        .iter()
+        .any(|d| d["message"].as_str().unwrap_or("").contains("max_fuel")));
+}
+
+/// A program counting to 100 in a FOR loop every 100 ms cycle.
+const COUNTS_TO_100_EACH_CYCLE: &str = "PROGRAM Main
+VAR
+  i : INT;
+  n : INT;
+END_VAR
+  FOR i := 1 TO 100 DO
+    n := n + 1;
+  END_FOR;
+END_PROGRAM";
+
+/// REQ-ARC-mcp-033: `max_fuel` is one total for the whole invocation, not a
+/// per-cycle allowance: fuel for one cycle's loop is not enough for three
+/// cycles.
+///
+/// The VM's own conformance tests (REQ-FU-vm-003) show that every task and
+/// program instance spends the same fuel; this test cannot, because the
+/// compiler does not yet build a program with more than one instance.
 #[spec_test(REQ_ARC_mcp_033)]
-#[ignore]
-fn mcp_spec_req_arc_033_fuel_shared_across_tasks() {}
+fn mcp_spec_req_arc_033_fuel_shared_across_tasks() {
+    // About 100 loop passes per cycle: room for one cycle, not for three.
+    let fuel = Some(150);
 
+    let one_cycle = run_with_fuel(COUNTS_TO_100_EACH_CYCLE, 100, &["Main.n"], fuel);
+    assert_eq!(
+        one_cycle.terminated_reason, "completed",
+        "{:?}",
+        one_cycle.diagnostics
+    );
+    assert_eq!(
+        one_cycle.summary.final_values["Main.n"],
+        serde_json::Value::from(100)
+    );
+
+    let three_cycles = run_with_fuel(COUNTS_TO_100_EACH_CYCLE, 300, &["Main.n"], fuel);
+    assert_eq!(three_cycles.terminated_reason, "fuel");
+    assert_eq!(three_cycles.trace.len(), 1);
+    assert_eq!(
+        three_cycles.summary.final_values["Main.n"],
+        serde_json::Value::from(100)
+    );
+}
+
+/// REQ-ARC-mcp-034: a run that finishes is `"completed"`; one that traps is
+/// `"error"`, except that running out of fuel is `"fuel"` (covered by
+/// REQ-ARC-mcp-032).
 #[spec_test(REQ_ARC_mcp_034)]
-#[ignore]
-fn mcp_spec_req_arc_034_terminated_reason_completed_or_error() {}
+fn mcp_spec_req_arc_034_terminated_reason_completed_or_error() {
+    let completed = run_with_fuel(COUNTER_PROGRAM, 300, &["Main.Counter"], None);
+    assert!(completed.ok, "diagnostics: {:?}", completed.diagnostics);
+    assert_eq!(completed.terminated_reason, "completed");
+
+    let divides_by_zero = "PROGRAM Main
+VAR
+  Zero : INT := 0;
+  Counter : INT;
+END_VAR
+  Counter := 10 / Zero;
+END_PROGRAM";
+    let error = run_with_fuel(divides_by_zero, 300, &["Main.Counter"], None);
+    assert!(!error.ok);
+    assert_eq!(error.terminated_reason, "error");
+}
 
 #[spec_test(REQ_ARC_mcp_035)]
 #[ignore]
