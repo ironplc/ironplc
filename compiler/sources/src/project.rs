@@ -95,6 +95,11 @@ impl SourceProject {
         }
     }
 
+    /// The options every source of the project is parsed with.
+    pub fn compiler_options(&self) -> &CompilerOptions {
+        &self.compiler_options
+    }
+
     /// Set the activated compatibility libraries by name (in activation order).
     ///
     /// Replaces any previously activated set. Activation is out of band — it
@@ -579,6 +584,24 @@ mod tests {
 
         assert!(errors.is_empty(), "Expected no errors, got: {:?}", errors);
         assert_eq!(project.len(), 1);
+    }
+
+    // REQ-BSD-sources-001
+    #[test]
+    fn initialize_from_directory_when_plcproj_then_base_set_unchanged() {
+        use ironplc_parser::options::{BaseSetName, CompilerOptions};
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/test/discovery/plcproj_only");
+        let options = CompilerOptions {
+            base_set: BaseSetName::Codesys,
+            ..CompilerOptions::default()
+        };
+
+        let mut project = SourceProject::with_options(options);
+        project.initialize_from_directory(&dir);
+
+        assert_eq!(project.len(), 1);
+        assert_eq!(project.compiler_options().base_set, BaseSetName::Codesys);
     }
 
     #[test]

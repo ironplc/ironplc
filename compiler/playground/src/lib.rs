@@ -18,13 +18,16 @@ use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::{Container, InstanceId, TaskId};
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, LineColumn, DOCS_SECTIONS};
-use ironplc_parser::options::{CompilerOptions, Dialect, FeatureDescriptor};
+use ironplc_parser::options::{BaseSetName, CompilerOptions, FeatureDescriptor, Profile};
 use ironplc_project::{MemoryBackedProject, PreparsedLibrary};
 use ironplc_sources::{parse_source, FileType, LibraryName};
 use ironplc_vm::error::Trap;
 use ironplc_vm::{Clock, Slot, VariableView, Vm, VmBuffers};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
+
+mod selection;
+use selection::Selection;
 
 /// The clock the playground times task execution with. It always reads 0,
 /// so every task measures as taking no time and no watchdog trips.
@@ -58,33 +61,17 @@ thread_local! {
     static SESSION: RefCell<Option<VmSession>> = const { RefCell::new(None) };
 }
 
-/// Resolve a playground dialect string to a [`Dialect`].
-///
-/// Accepts the canonical [`Dialect::cli_name`] values (`"iec61131-3-ed2"`,
-/// `"iec61131-3-ed3"`, `"rusty"`, `"codesys"`).
-///
-/// The empty string (and any unrecognized value) resolves to the RuSTy
-/// dialect, which enables the broadest set of extensions. This keeps the many existing
-/// documentation embeds that omit a dialect working, since they rely on the
-/// lenient default to explore non-standard features without toggling flags.
-fn dialect_from(dialect: &str) -> Dialect {
-    if dialect.is_empty() {
-        return Dialect::Rusty;
-    }
-    dialect.parse().unwrap_or(Dialect::Rusty)
-}
-
-/// Build [`CompilerOptions`] from a dialect string and an optional list of
+/// Build [`CompilerOptions`] from a selection and an optional list of
 /// `--allow-*` feature flags layered on top.
 ///
-/// The dialect string is resolved by [`dialect_from`]; see that function for
-/// the accepted values and the lenient default.
+/// The selection is read by [`Selection::parse`]; see the [`selection`]
+/// module for the accepted forms and the lenient default.
 ///
 /// `allows` is a comma-separated list of feature short names — the part
 /// after `--allow-` in the CLI flag, e.g. `"sizeof,c-style-comments"`.
 /// Unknown names are ignored.
-fn compiler_options_from(dialect: &str, allows: &str) -> CompilerOptions {
-    let mut options = CompilerOptions::from_dialect(dialect_from(dialect));
+fn compiler_options_from(selection: &Selection, allows: &str) -> CompilerOptions {
+    let mut options = selection.options;
     for name in allows.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         let cli_flag = format!("--allow-{name}");
         if let Some(fd) = CompilerOptions::FEATURE_DESCRIPTORS
@@ -111,11 +98,11 @@ pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// A selectable dialect for the playground dialect picker.
+/// A selectable entry of one of the playground's pickers.
 #[derive(Serialize, Deserialize)]
-struct DialectOption {
-    /// Canonical dialect name (matches [`Dialect::cli_name`]), passed back to
-    /// the compile/run entry points.
+struct PickerOption {
+    /// Canonical name (a profile's or a base set's), passed back to the
+    /// compile/run entry points in the selection.
     value: String,
     /// Human-readable label for display in the picker.
     label: String,
@@ -123,18 +110,33 @@ struct DialectOption {
     is_default: bool,
 }
 
-/// Return the selectable dialects as a JSON array so the UI builds its dialect
-/// picker from the compiler's own [`Dialect`] list. This keeps the picker from
-/// drifting out of sync with the dialects the compiler actually supports.
+/// Return the selectable profiles as a JSON array so the UI builds its
+/// profile picker from the compiler's own [`Profile`] list.
 #[wasm_bindgen]
-pub fn dialects() -> String {
-    let default = Dialect::default();
-    let options: Vec<DialectOption> = Dialect::ALL
+pub fn profiles() -> String {
+    let default = Profile::default();
+    let options: Vec<PickerOption> = Profile::ALL
         .iter()
-        .map(|d| DialectOption {
-            value: d.cli_name().to_string(),
-            label: d.display_name().to_string(),
-            is_default: *d == default,
+        .map(|p| PickerOption {
+            value: p.cli_name().to_string(),
+            label: p.display_name().to_string(),
+            is_default: *p == default,
+        })
+        .collect();
+    serde_json::to_string(&options).unwrap_or_else(|_| "[]".to_string())
+}
+
+/// Return the selectable base sets as a JSON array so the UI builds its base
+/// set picker from the compiler's own [`BaseSetName`] list. None is the
+/// default: with none selected, the profile's base set applies.
+#[wasm_bindgen]
+pub fn base_sets() -> String {
+    let options: Vec<PickerOption> = BaseSetName::ALL
+        .iter()
+        .map(|b| PickerOption {
+            value: b.as_str().to_string(),
+            label: b.as_str().to_string(),
+            is_default: false,
         })
         .collect();
     serde_json::to_string(&options).unwrap_or_else(|_| "[]".to_string())
@@ -398,8 +400,8 @@ struct StepResult {
 /// ```
 /// Line and column are 1-based.
 #[wasm_bindgen]
-pub fn compile(source: &str, dialect: &str, allows: &str, libraries: &str) -> String {
-    let result = compile_inner(source, dialect, allows, libraries);
+pub fn compile(source: &str, selection: &str, allows: &str, libraries: &str) -> String {
+    let result = compile_inner(source, selection, allows, libraries);
     serde_json::to_string(&result).unwrap_or_else(|e| {
         // Even the full result failed to serialize; the tiny internal-error
         // diagnostic still serializes, so build the fallback payload from it.
@@ -467,9 +469,10 @@ fn parse_activated_libraries(
     Ok(parsed)
 }
 
-fn compile_inner(source: &str, dialect: &str, allows: &str, libraries: &str) -> CompileResult {
+fn compile_inner(source: &str, selection: &str, allows: &str, libraries: &str) -> CompileResult {
     let file_type = FileType::from_content(source);
-    let options = compiler_options_from(dialect, allows);
+    let selection = Selection::parse(selection);
+    let options = compiler_options_from(&selection, allows);
 
     // Activated compatibility libraries, loaded from their served plain-text
     // files (`REQ-CL-playground-001`). They are injected ahead of user source
@@ -486,6 +489,9 @@ fn compile_inner(source: &str, dialect: &str, allows: &str, libraries: &str) -> 
     // filename, so its type comes from the content rather than an extension.
     let mut project = MemoryBackedProject::new(options);
     project.set_preparsed_libraries(compat_libraries);
+    // A library definition, such as `Tc2_Standard`, has no served files: it
+    // is bundled in the compiler and activated by name.
+    project.set_activated_libraries(selection.definitions);
     project.add_source_with_file_type(FileId::default(), source.to_owned(), file_type);
 
     let output = ironplc_project::compile(&mut project, &ironplc_codegen::EmptyLookup, vec![]);
@@ -628,11 +634,11 @@ fn run_bytes(bytes: &[u8], scans: u32) -> RunResult {
 pub fn run_source(
     source: &str,
     scans: u32,
-    dialect: &str,
+    selection: &str,
     allows: &str,
     libraries: &str,
 ) -> String {
-    let result = run_source_inner(source, scans, dialect, allows, libraries);
+    let result = run_source_inner(source, scans, selection, allows, libraries);
     serde_json::to_string(&result).unwrap_or_else(|e| {
         let error = fallback_error_json(&internal_run_error(format!("Serialization error: {e}")));
         format!(
@@ -644,11 +650,11 @@ pub fn run_source(
 fn run_source_inner(
     source: &str,
     scans: u32,
-    dialect: &str,
+    selection: &str,
     allows: &str,
     libraries: &str,
 ) -> RunSourceResult {
-    let compile_result = compile_inner(source, dialect, allows, libraries);
+    let compile_result = compile_inner(source, selection, allows, libraries);
     if !compile_result.ok {
         return RunSourceResult {
             ok: false,
@@ -716,11 +722,11 @@ fn read_all_variables(vm: &dyn VariableView, renderer: &VariableRenderer) -> Vec
 pub fn load_program(
     source: &str,
     cycle_time_us: u32,
-    dialect: &str,
+    selection: &str,
     allows: &str,
     libraries: &str,
 ) -> String {
-    let result = load_program_inner(source, cycle_time_us, dialect, allows, libraries);
+    let result = load_program_inner(source, cycle_time_us, selection, allows, libraries);
     serde_json::to_string(&result).unwrap_or_else(|e| {
         let error = fallback_error_json(&internal_run_error(format!("Serialization error: {e}")));
         format!(r#"{{"ok":false,"diagnostics":[],"variables":[],"total_scans":0,"error":{error}}}"#)
@@ -730,11 +736,11 @@ pub fn load_program(
 fn load_program_inner(
     source: &str,
     cycle_time_us: u32,
-    dialect: &str,
+    selection: &str,
     allows: &str,
     libraries: &str,
 ) -> StepResult {
-    let compile_result = compile_inner(source, dialect, allows, libraries);
+    let compile_result = compile_inner(source, selection, allows, libraries);
     if !compile_result.ok {
         return StepResult {
             ok: false,
@@ -1785,34 +1791,26 @@ END_PROGRAM
     }
 
     #[test]
-    fn dialect_from_when_canonical_names_then_resolves() {
-        assert_eq!(dialect_from("iec61131-3-ed2"), Dialect::Iec61131_3Ed2);
-        assert_eq!(dialect_from("iec61131-3-ed3"), Dialect::Iec61131_3Ed3);
-        assert_eq!(dialect_from("rusty"), Dialect::Rusty);
-        assert_eq!(dialect_from("codesys"), Dialect::Codesys);
-    }
-
-    #[test]
-    fn dialect_from_when_empty_or_unknown_then_defaults_to_rusty() {
-        assert_eq!(dialect_from(""), Dialect::Rusty);
-        assert_eq!(dialect_from("not-a-dialect"), Dialect::Rusty);
-        // Year-based aliases are no longer recognized.
-        assert_eq!(dialect_from("2013"), Dialect::Rusty);
-    }
-
-    #[test]
-    fn dialects_when_called_then_lists_all_dialects_with_one_default() {
-        let options: Vec<DialectOption> = serde_json::from_str(&dialects()).unwrap();
-        assert_eq!(options.len(), Dialect::ALL.len());
-        // Every listed value round-trips back to a real dialect.
+    fn profiles_when_called_then_lists_all_profiles_with_one_default() {
+        let options: Vec<PickerOption> = serde_json::from_str(&profiles()).unwrap();
+        assert_eq!(options.len(), Profile::ALL.len());
         for opt in &options {
-            assert!(opt.value.parse::<Dialect>().is_ok());
+            assert!(opt.value.parse::<Profile>().is_ok());
             assert!(!opt.label.is_empty());
         }
-        // Exactly one default, and it is the compiler's default dialect.
-        let defaults: Vec<&DialectOption> = options.iter().filter(|o| o.is_default).collect();
+        let defaults: Vec<&PickerOption> = options.iter().filter(|o| o.is_default).collect();
         assert_eq!(defaults.len(), 1);
-        assert_eq!(defaults[0].value, Dialect::default().cli_name());
+        assert_eq!(defaults[0].value, Profile::default().cli_name());
+    }
+
+    #[test]
+    fn base_sets_when_called_then_lists_all_base_sets_with_no_default() {
+        let options: Vec<PickerOption> = serde_json::from_str(&base_sets()).unwrap();
+        assert_eq!(options.len(), BaseSetName::ALL.len());
+        for opt in &options {
+            assert!(opt.value.parse::<BaseSetName>().is_ok());
+        }
+        assert!(options.iter().all(|o| !o.is_default));
     }
 
     #[test]

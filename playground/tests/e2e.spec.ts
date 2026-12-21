@@ -647,45 +647,89 @@ END_PROGRAM
     await page.click('[data-testid="stop-btn"]');
   });
 
-  test("dialect_select_when_loaded_then_defaults_to_ed2", async ({ page }) => {
-    const select = page.locator('[data-testid="dialect-select"]');
+  test("profile_select_when_loaded_then_defaults_to_ed2", async ({ page }) => {
+    const select = page.locator('[data-testid="profile-select"]');
     await expect(select).toBeVisible();
     await expect(select).toHaveValue("iec61131-3-ed2");
   });
 
-  test("dialect_select_when_embed_mode_then_hidden", async ({ page }) => {
+  test("profile_select_when_embed_mode_then_hidden", async ({ page }) => {
     await page.goto("/?embed=true");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
       timeout: 15000,
     });
 
-    await expect(page.locator('[data-testid="dialect-select"]')).toBeHidden();
+    await expect(page.locator('[data-testid="profile-select"]')).toBeHidden();
+    await expect(page.locator('[data-testid="base-set-select"]')).toBeHidden();
   });
 
-  test("dialect_badge_when_embed_with_dialect_ed3_then_shows_badge", async ({ page }) => {
+  test("profile_badge_when_embed_with_dialect_ed3_then_shows_badge", async ({ page }) => {
     await page.goto("/?embed=true&dialect=iec61131-3-ed3");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
       timeout: 15000,
     });
 
-    const badge = page.locator('[data-testid="dialect-badge"]');
+    const badge = page.locator('[data-testid="profile-badge"]');
     await expect(badge).toBeVisible();
     await expect(badge).toHaveText("IEC 61131-3 Ed. 3");
   });
 
-  test("dialect_badge_when_allows_set_then_shows_custom_with_tooltip", async ({ page }) => {
+  test("profile_badge_when_allows_set_then_shows_custom_with_tooltip", async ({ page }) => {
     await page.goto("/?embed=true&dialect=iec61131-3-ed3&allows=sizeof,c-style-comments");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
       timeout: 15000,
     });
 
-    const badge = page.locator('[data-testid="dialect-badge"]');
+    const badge = page.locator('[data-testid="profile-badge"]');
     await expect(badge).toBeVisible();
     await expect(badge).toHaveText("Custom");
     await expect(badge).toHaveAttribute(
       "title",
       "IEC 61131-3 Ed. 3 + --allow-sizeof, --allow-c-style-comments",
     );
+  });
+
+  test("profile_badge_when_embed_with_profile_twincat_then_shows_badge", async ({ page }) => {
+    await page.goto("/?embed=true&profile=twincat");
+    await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
+      timeout: 15000,
+    });
+
+    const badge = page.locator('[data-testid="profile-badge"]');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText("TwinCAT-compatible");
+  });
+
+  test("base_set_select_when_loaded_then_defaults_to_profiles_own", async ({ page }) => {
+    const select = page.locator('[data-testid="base-set-select"]');
+    await expect(select).toBeVisible();
+    await expect(select).toHaveValue("");
+  });
+
+  // REQ-BSD-playground-001: Tc2_Standard, named by the caller, declares LEN
+  // with its STR input under the twincat profile.
+  test("start_when_twincat_profile_and_tc2_standard_then_len_runs", async ({ page }) => {
+    await page.goto("/?embed=true&profile=twincat&libraries=Tc2_Standard");
+    await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
+      timeout: 15000,
+    });
+
+    const editor = page.locator('[data-testid="editor"]');
+    await editor.fill(`PROGRAM main
+  VAR
+    s : STRING := 'SUSI';
+    n : INT;
+  END_VAR
+  n := LEN(STR := s);
+END_PROGRAM
+`);
+
+    await page.click('[data-testid="start-btn"]');
+
+    const variablesPanel = page.locator('[data-testid="variables-panel"]');
+    await expect(variablesPanel).toContainText("4", { timeout: 10000 });
+
+    await page.click('[data-testid="stop-btn"]');
   });
 
   test("start_when_allows_sizeof_set_and_strict_dialect_then_compiles", async ({ page }) => {
@@ -714,7 +758,7 @@ END_PROGRAM
 
   test("start_when_dialect_ed3_and_ltime_program_then_runs", async ({ page }) => {
     const editor = page.locator('[data-testid="editor"]');
-    const select = page.locator('[data-testid="dialect-select"]');
+    const select = page.locator('[data-testid="profile-select"]');
 
     await select.selectOption("iec61131-3-ed3");
     await editor.fill(`PROGRAM main

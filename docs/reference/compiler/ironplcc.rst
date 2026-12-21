@@ -91,7 +91,8 @@ Informational Commands
 ----------------------
 
 :program:`ironplcc dialects`
-   Show available dialects and which features each enables. Use this to
+   Show the available profiles and the base set each selects, then the
+   available dialects and which features each enables. Use this to
    discover which ``--allow-*`` flags a dialect includes and which
    behavior policy alternatives it selects.
 
@@ -110,12 +111,29 @@ Options
 
 .. include:: /includes/logging-options.rst
 
+``--profile`` *PROFILE*
+   Select the profile. A profile selects a dialect, the behavior policies
+   and a base set. Available values: ``iec61131-3-ed2`` (default),
+   ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``. The options
+   below apply on top of the profile in this order: ``--dialect``, then
+   ``--allow-*``, ``--policy-*`` and ``--base-set``. See
+   :doc:`/explanation/enabling-dialects-and-features` for details.
+
 ``--dialect`` *DIALECT*
    Select the language dialect. A dialect sets the IEC 61131-3 edition and a
-   default set of extensions. Individual ``--allow-*`` flags can
-   override the dialect's defaults. Available values: ``iec61131-3-ed2``
-   (default), ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``. See
+   default set of extensions. A dialect given with ``--profile`` replaces
+   what the profile selects. Individual ``--allow-*`` flags can
+   override the dialect's defaults. Available values: ``iec61131-3-ed2``,
+   ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``. When omitted,
+   the profile's dialect applies. See
    :doc:`/explanation/enabling-dialects-and-features` for details.
+
+``--base-set`` *BASE_SET*
+   Select the base set: the standard functions and function blocks that
+   are visible without naming a library. Replaces the base set that the
+   profile or dialect selects. Available values: ``iec61131-3-ed2``,
+   ``iec61131-3-ed3``, ``codesys``, ``twincat``. Names match exactly; an
+   unknown name is an error that lists the base sets.
 
 ``--library`` *NAME*
    Activate a :doc:`compatibility library </reference/compatibility-libraries/index>`
@@ -225,7 +243,13 @@ Examples
 
       ironplcc check --dialect iec61131-3-ed3 main.st
 
-8. Show available dialects and their features:
+8. Check a source file with the TwinCAT profile:
+
+   .. code-block:: shell
+
+      ironplcc check --profile twincat main.st
+
+9. Show available profiles, dialects and their features:
 
    .. code-block:: shell
 

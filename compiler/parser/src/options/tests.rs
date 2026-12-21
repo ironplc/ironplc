@@ -644,3 +644,14 @@ fn from_dialect_when_dialect_then_library_flags_agree_with_base_set() {
         assert_eq!(ed3, options.allow_int_counter_names, "{dialect}");
     }
 }
+
+#[test]
+fn describe_dialects_when_called_then_lists_profiles_and_their_base_sets() {
+    let output = describe_dialects();
+    assert!(output.contains("Profiles (--profile):"), "{output}");
+    let twincat = output
+        .lines()
+        .find(|line| line.trim_start().starts_with("twincat "))
+        .expect("twincat profile line");
+    assert!(twincat.contains("base set twincat"), "{twincat}");
+}

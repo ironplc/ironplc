@@ -4,15 +4,18 @@
 // dispatches into the WASM crate and posts back WorkerResponse. The WASM crate
 // returns JSON strings that app.ts parses into RunResult / LoadResult.
 
-// A dialect name (matching the compiler's `Dialect::cli_name`), or "" to use
-// the playground default. The authoritative list of dialects comes from the
-// WASM `dialects()` export (see DialectOption), so no enumeration is duplicated
-// here — this alias just documents the contract.
-export type Dialect = string;
+// What the compile runs with: a JSON object holding the profile, the base set
+// and the activated libraries' names, as `{"profile": "twincat", "base_set":
+// "", "libraries": ["Tc2_Standard"]}`, or a bare dialect name. "" uses the
+// playground default. The authoritative lists of profiles and base sets come
+// from the WASM `profiles()` and `base_sets()` exports (see PickerOption), so
+// no enumeration is duplicated here — this alias just documents the contract.
+export type Selection = string;
 
-// One selectable dialect, produced by the WASM `dialects()` export and used to
-// build the dialect picker so it never drifts from the compiler.
-export interface DialectOption {
+// One selectable entry of a picker, produced by the WASM `profiles()` and
+// `base_sets()` exports and used to build the pickers so they never drift from
+// the compiler.
+export interface PickerOption {
   value: string;
   label: string;
   is_default: boolean;
@@ -26,7 +29,7 @@ export interface CompileRequest {
   id: number;
   command: "compile";
   source: string;
-  dialect?: Dialect;
+  selection?: Selection;
   allows?: string;
   libraries?: Libraries;
 }
@@ -43,7 +46,7 @@ export interface RunSourceRequest {
   command: "run_source";
   source: string;
   scans: number;
-  dialect?: Dialect;
+  selection?: Selection;
   allows?: string;
   libraries?: Libraries;
 }
@@ -53,7 +56,7 @@ export interface LoadProgramRequest {
   command: "load_program";
   source: string;
   cycleTimeUs: number;
-  dialect?: Dialect;
+  selection?: Selection;
   allows?: string;
   libraries?: Libraries;
 }
@@ -80,7 +83,8 @@ export type WorkerRequest =
 export interface ReadyMessage {
   type: "ready";
   version: string;
-  dialects: DialectOption[];
+  profiles: PickerOption[];
+  baseSets: PickerOption[];
   // Problem-code prefix ("P", "V", ...) to the reference-site section that
   // documents that family, from the WASM `doc_sections()` export. The front end
   // builds "learn more" links from this rather than testing code prefixes

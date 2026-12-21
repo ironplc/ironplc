@@ -10,11 +10,12 @@ import init, {
   step,
   reset_session,
   version,
-  dialects,
+  profiles,
+  base_sets,
   doc_sections,
 } from "./pkg/ironplc_playground.js";
 import type {
-  DialectOption,
+  PickerOption,
   WorkerRequest,
   WorkerResponse,
 } from "./types/messages.js";
@@ -31,12 +32,14 @@ init()
   .then(() => {
     init_panic_hook();
     ready = true;
-    const dialectOptions = JSON.parse(dialects()) as DialectOption[];
+    const profileOptions = JSON.parse(profiles()) as PickerOption[];
+    const baseSetOptions = JSON.parse(base_sets()) as PickerOption[];
     const docSections = JSON.parse(doc_sections()) as Record<string, string>;
     post({
       type: "ready",
       version: version(),
-      dialects: dialectOptions,
+      profiles: profileOptions,
+      baseSets: baseSetOptions,
       docSections,
     });
   })
@@ -73,7 +76,7 @@ self.onmessage = (e: MessageEvent) => {
     const start = performance.now();
     switch (data.command) {
       case "compile":
-        json = compile(data.source, data.dialect || "", data.allows || "", data.libraries || "");
+        json = compile(data.source, data.selection || "", data.allows || "", data.libraries || "");
         break;
       case "run":
         json = run(data.bytecodeBase64, data.scans);
@@ -82,7 +85,7 @@ self.onmessage = (e: MessageEvent) => {
         json = run_source(
           data.source,
           data.scans,
-          data.dialect || "",
+          data.selection || "",
           data.allows || "",
           data.libraries || "",
         );
@@ -91,7 +94,7 @@ self.onmessage = (e: MessageEvent) => {
         json = load_program(
           data.source,
           data.cycleTimeUs || 100000,
-          data.dialect || "",
+          data.selection || "",
           data.allows || "",
           data.libraries || "",
         );

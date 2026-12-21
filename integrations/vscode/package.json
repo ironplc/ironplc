@@ -133,8 +133,8 @@
           },
           "default": []
         },
-        "ironplc.dialect": {
-          "markdownDescription": "Language dialect preset. Controls IEC edition and extensions.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)",
+        "ironplc.profile": {
+          "markdownDescription": "The target: its language dialect, behavior policies and base set (the standard functions and function blocks a program has with no library reference). `ironplc.dialect` and `ironplc.baseSet` change what it selects. Reload the window after changing this setting.",
           "type": "string",
           "default": "iec61131-3-ed2",
           "enum": [
@@ -147,16 +147,71 @@
           "enumItemLabels": [
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
-            "RuSTy-compatible",
-            "CODESYS-compatible",
-            "TwinCAT-compatible"
+            "RuSTy",
+            "CODESYS",
+            "Beckhoff TwinCAT 3"
           ],
           "enumDescriptions": [
+            "IEC 61131-3:2003 (Edition 2)",
+            "IEC 61131-3:2013 (Edition 3)",
+            "RuSTy",
+            "CODESYS",
+            "Beckhoff TwinCAT 3"
+          ]
+        },
+        "ironplc.dialect": {
+          "markdownDescription": "Language dialect preset, replacing what `ironplc.profile` selects. Leave empty to use the profile's. Controls IEC edition and extensions.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)",
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "iec61131-3-ed2",
+            "iec61131-3-ed3",
+            "rusty",
+            "codesys",
+            "twincat"
+          ],
+          "enumItemLabels": [
+            "The profile's",
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy-compatible",
             "CODESYS-compatible",
             "TwinCAT-compatible"
+          ],
+          "enumDescriptions": [
+            "The dialect ironplc.profile selects",
+            "IEC 61131-3:2003 (Edition 2)",
+            "IEC 61131-3:2013 (Edition 3)",
+            "RuSTy-compatible",
+            "CODESYS-compatible",
+            "TwinCAT-compatible"
+          ]
+        },
+        "ironplc.baseSet": {
+          "markdownDescription": "Base set: the standard functions and function blocks a program has with no library reference, replacing what `ironplc.profile` selects. Leave empty to use the profile's. Reload the window after changing this setting.",
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "iec61131-3-ed2",
+            "iec61131-3-ed3",
+            "codesys",
+            "twincat"
+          ],
+          "enumItemLabels": [
+            "The profile's",
+            "IEC 61131-3:2003 (Edition 2)",
+            "IEC 61131-3:2013 (Edition 3)",
+            "CODESYS",
+            "Beckhoff TwinCAT 3"
+          ],
+          "enumDescriptions": [
+            "The base set ironplc.profile selects",
+            "IEC 61131-3:2003 (Edition 2)",
+            "IEC 61131-3:2013 (Edition 3)",
+            "CODESYS",
+            "Beckhoff TwinCAT 3"
           ]
         }
       }

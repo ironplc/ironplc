@@ -310,8 +310,19 @@ fn mcp_spec_req_tol_024_no_mcp_error_for_compiler_failures() {
 fn mcp_spec_req_tol_025_rejects_invalid_options() {
     let sources = source(VALID_PROGRAM);
 
-    // Missing dialect
+    // Neither profile nor dialect
     let resp = tools::check::build_response(&sources, &serde_json::json!({}));
+    assert!(!resp.ok);
+
+    // Unknown profile
+    let resp = tools::check::build_response(&sources, &serde_json::json!({"profile": "cobol"}));
+    assert!(!resp.ok);
+
+    // Unknown base set
+    let resp = tools::check::build_response(
+        &sources,
+        &serde_json::json!({"profile": "iec61131-3-ed2", "base_set": "cobol"}),
+    );
     assert!(!resp.ok);
 
     // Unknown dialect
@@ -709,14 +720,15 @@ fn mcp_spec_req_tol_060_list_options_takes_no_inputs() {
     assert!(!response.dialects.is_empty());
 }
 
-/// REQ-TOL-mcp-061: The `list_options` tool returns a `dialects` array whose entries
-/// each contain `id`, `display_name`, and `description`.
+/// REQ-TOL-mcp-061: The `list_options` tool returns `profiles` and `dialects`
+/// arrays whose entries each contain `id`, `display_name`, and `description`.
 #[spec_test(REQ_TOL_mcp_061)]
 fn mcp_spec_req_tol_061_list_options_returns_dialects() {
-    use ironplc_parser::options::Dialect;
+    use ironplc_parser::options::{Dialect, Profile};
     let response = tools::list_options::build_response();
     assert_eq!(response.dialects.len(), Dialect::ALL.len());
-    for dialect in &response.dialects {
+    assert_eq!(response.profiles.len(), Profile::ALL.len());
+    for dialect in response.dialects.iter().chain(&response.profiles) {
         assert!(!dialect.id.is_empty(), "dialect id must be non-empty");
         assert!(
             !dialect.display_name.is_empty(),

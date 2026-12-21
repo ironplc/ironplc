@@ -101,15 +101,28 @@ Example: ``/tmp/ironplc.log`` or ``C:\Users\username\ironplc.log``
    The log file can grow large when using verbose log levels. Remember to disable
    file logging or delete the log file when troubleshooting is complete.
 
-ironplc.dialect
+ironplc.profile
 ---------------
 
 :Type: Enum
 :Default: ``iec61131-3-ed2``
 :Values: ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``
 
+Selects the profile. A profile selects a dialect, the behavior policies and
+a base set; each profile selects what the dialect of the same name selects.
+
+This setting corresponds to the ``--profile`` command-line option documented
+in :doc:`/reference/compiler/ironplcc`.
+
+ironplc.dialect
+---------------
+
+:Type: Enum
+:Default: Empty (the profile's dialect)
+:Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``
+
 Selects the language dialect preset. A dialect controls the IEC 61131-3 edition
-and a default set of extensions.
+and a default set of extensions. A dialect replaces what the profile selects.
 
 * ``iec61131-3-ed2``: Strict IEC 61131-3:2003 (Edition 2). No extensions.
 * ``iec61131-3-ed3``: IEC 61131-3:2013 (Edition 3) with ``LTIME``, ``REF_TO``, etc.
@@ -129,6 +142,20 @@ This setting corresponds to the ``--dialect`` command-line option documented in
 See :doc:`/explanation/enabling-dialects-and-features` for background on dialects and
 :doc:`/reference/language/edition-support` for the full list of edition-gated
 features.
+
+ironplc.baseSet
+---------------
+
+:Type: Enum
+:Default: Empty (the profile's base set)
+:Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``codesys``, ``twincat``
+
+Selects the base set: the standard functions and function blocks that are
+visible without naming a library. Replaces the base set that the profile or
+dialect selects.
+
+This setting corresponds to the ``--base-set`` command-line option documented
+in :doc:`/reference/compiler/ironplcc`.
 
 ironplc.ignoredLibraries
 ------------------------
@@ -159,6 +186,6 @@ You can also configure these settings directly in your :file:`settings.json` fil
      "ironplc.debugServerPath": "/custom/path/to/ironplcvmd",
      "ironplc.logLevel": "DEBUG",
      "ironplc.logFile": "/tmp/ironplc-debug.log",
-     "ironplc.dialect": "rusty",
+     "ironplc.profile": "twincat",
      "ironplc.ignoredLibraries": ["Tc3_Module"]
    }

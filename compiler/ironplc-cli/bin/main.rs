@@ -6,8 +6,8 @@ use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
-    describe_dialects, BcdInvalidDigit, BcdOverflow, BehaviorPolicy, CompilerOptions, Dialect,
-    FTrigFirstCall, StringToNumFailure, StringToNumNonNumeric,
+    describe_dialects, BaseSetName, BcdInvalidDigit, BcdOverflow, BehaviorPolicy, CompilerOptions,
+    Dialect, FTrigFirstCall, Profile, StringToNumFailure, StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
 
@@ -60,6 +60,22 @@ impl clap::ValueEnum for ClapDialect {
     }
 }
 
+/// Newtype around [`Profile`] used only as a `clap::ValueEnum` adapter, for
+/// the same orphan-rule reason as [`ClapDialect`].
+#[derive(Clone, Copy, Debug, Default)]
+struct ClapProfile(Profile);
+
+impl clap::ValueEnum for ClapProfile {
+    fn value_variants<'a>() -> &'a [Self] {
+        static VARIANTS: std::sync::OnceLock<Vec<ClapProfile>> = std::sync::OnceLock::new();
+        VARIANTS.get_or_init(|| Profile::ALL.iter().map(|p| ClapProfile(*p)).collect())
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        Some(clap::builder::PossibleValue::new(self.0.cli_name()).help(self.0.description()))
+    }
+}
+
 /// Declares a `clap::ValueEnum` newtype around a behavior policy enum, for
 /// the same orphan-rule reason as [`ClapDialect`]. The variants, their CLI
 /// names and their help text all come from the policy's own
@@ -99,11 +115,22 @@ struct FileArgs {
     /// add all files in the given directory.
     files: Vec<PathBuf>,
 
-    /// Select the language dialect.
-    /// Defaults to strict IEC 61131-3:2003 (Edition 2).
-    /// Individual --allow-* flags can override the dialect's defaults.
+    /// Select the target: its language dialect, behavior policies and base
+    /// set. Defaults to strict IEC 61131-3:2003 (Edition 2). --dialect,
+    /// --allow-*, --policy-* and --base-set then change what it selected.
     #[arg(long, default_value = "iec61131-3-ed2")]
-    dialect: ClapDialect,
+    profile: ClapProfile,
+
+    /// Select the language dialect, replacing what --profile selected.
+    /// Individual --allow-* flags can override the dialect's defaults.
+    #[arg(long)]
+    dialect: Option<ClapDialect>,
+
+    /// Select the base set: the standard functions and function blocks the
+    /// compilation has with no library reference. Replaces the base set
+    /// --profile or --dialect selected.
+    #[arg(long, value_parser = |s: &str| s.parse::<BaseSetName>())]
+    base_set: Option<BaseSetName>,
 
     /// Allow missing semicolons after keyword statements like END_IF and END_STRUCT.
     #[arg(long)]
@@ -502,7 +529,11 @@ struct FileArgs {
 
 impl FileArgs {
     fn compiler_options(&self) -> CompilerOptions {
-        let mut options = CompilerOptions::from_dialect(self.dialect.into());
+        let mut options =
+            CompilerOptions::from_selection(self.profile.0, self.dialect.map(Dialect::from));
+        if let Some(base_set) = self.base_set {
+            options.base_set = base_set;
+        }
         // A policy flag replaces the dialect's selection (unlike an
         // `--allow-*` flag, which can only enable).
         if let Some(policy) = self.policy_string_to_num_non_numeric {
@@ -670,7 +701,7 @@ enum Action {
         #[arg(long)]
         stdio: bool,
     },
-    /// Show available dialects and which features each enables.
+    /// Show available profiles, dialects and which features each enables.
     Dialects,
     /// Prints the version number of the compiler.
     Version,
@@ -736,178 +767,5 @@ pub fn main() -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use clap::ValueEnum;
-
-    #[test]
-    fn clap_dialect_value_variants_when_compared_then_matches_dialect_all() {
-        let clap_variants: Vec<Dialect> =
-            ClapDialect::value_variants().iter().map(|c| c.0).collect();
-        assert_eq!(clap_variants.as_slice(), Dialect::ALL);
-    }
-
-    /// Guards the hand-maintained `FileArgs` flag list against drifting out of
-    /// sync with the compiler's `FEATURE_DESCRIPTORS`: every dialect flag must be
-    /// reachable via its `--allow-*` CLI form and wired through to
-    /// `CompilerOptions`. clap needs a static field per arg, so the list cannot
-    /// be derived — but this test makes an omission fail CI instead of shipping.
-    #[test]
-    fn file_args_when_each_dialect_flag_cli_form_passed_then_option_enabled() {
-        #[derive(Parser)]
-        struct TestCli {
-            #[command(flatten)]
-            file_args: FileArgs,
-        }
-
-        for fd in CompilerOptions::FEATURE_DESCRIPTORS {
-            let cli = TestCli::try_parse_from(["ironplcc", fd.cli_flag]).unwrap_or_else(|e| {
-                panic!(
-                    "CLI does not accept `{}` (for CompilerOptions.{}): {e}",
-                    fd.cli_flag, fd.option_key
-                )
-            });
-            let options = cli.file_args.compiler_options();
-            assert_eq!(
-                options.get_flag_by_key(fd.option_key),
-                Some(true),
-                "`{}` parsed but did not enable CompilerOptions.{}",
-                fd.cli_flag,
-                fd.option_key
-            );
-        }
-    }
-
-    /// Guards the hand-maintained `FileArgs` policy list the same way: every
-    /// behavior policy must be settable to each of its alternatives via its
-    /// `--policy-*` CLI form, and a policy flag replaces the dialect's own
-    /// selection rather than merely enabling.
-    #[test]
-    fn file_args_when_each_policy_alternative_passed_then_option_selected() {
-        #[derive(Parser)]
-        struct TestCli {
-            #[command(flatten)]
-            file_args: FileArgs,
-        }
-
-        for pd in CompilerOptions::POLICY_DESCRIPTORS {
-            for alt in pd.alternatives {
-                // `--dialect codesys` selects a non-default alternative for
-                // every policy, so the flag is proven to replace it.
-                let cli =
-                    TestCli::try_parse_from(["ironplcc", "--dialect", "codesys", pd.cli_flag, alt])
-                        .unwrap_or_else(|e| {
-                            panic!(
-                                "CLI does not accept `{} {alt}` (for CompilerOptions.{}): {e}",
-                                pd.cli_flag, pd.option_key
-                            )
-                        });
-                let options = cli.file_args.compiler_options();
-                assert_eq!(
-                    options.get_policy_by_key(pd.option_key),
-                    Some(*alt),
-                    "`{} {alt}` parsed but did not select it for CompilerOptions.{}",
-                    pd.cli_flag,
-                    pd.option_key
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn file_args_when_no_policy_flag_then_dialect_selection_kept() {
-        #[derive(Parser)]
-        struct TestCli {
-            #[command(flatten)]
-            file_args: FileArgs,
-        }
-        let cli = TestCli::try_parse_from(["ironplcc", "--dialect", "twincat"]).unwrap();
-        let options = cli.file_args.compiler_options();
-        assert_eq!(
-            options.policy_string_to_num_non_numeric,
-            StringToNumNonNumeric::IgnoreTrailing
-        );
-        assert_eq!(
-            options.policy_string_to_num_failure,
-            StringToNumFailure::Zero
-        );
-    }
-
-    #[test]
-    fn file_args_when_unknown_policy_alternative_then_rejected() {
-        #[derive(Parser)]
-        struct TestCli {
-            #[command(flatten)]
-            file_args: FileArgs,
-        }
-        let result =
-            TestCli::try_parse_from(["ironplcc", "--policy-string-to-num-failure", "wrap"]);
-        assert!(result.is_err());
-    }
-
-    /// Guards the hand-maintained VS Code `ironplc.dialect` settings schema
-    /// against drifting out of sync with `Dialect::ALL`. JSON cannot read the
-    /// Rust enum, so this test parses `integrations/vscode/package.json` and
-    /// compares its dialect picker back to the source of truth: the `enum`
-    /// array must match the `cli_name()` list in order, the three parallel
-    /// label/description arrays must stay index-aligned (same length), and
-    /// every dialect must be mentioned in the `markdownDescription`. Adding a
-    /// `Dialect` variant without updating the extension fails here.
-    #[test]
-    fn vscode_dialect_setting_when_compared_then_matches_dialect_all() {
-        let package_json_path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../integrations/vscode/package.json"
-        );
-        let text = std::fs::read_to_string(package_json_path).unwrap_or_else(|e| {
-            panic!("failed to read {package_json_path}: {e}");
-        });
-        let package: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| {
-            panic!("failed to parse {package_json_path} as JSON: {e}");
-        });
-
-        let dialect = &package["contributes"]["configuration"]["properties"]["ironplc.dialect"];
-        assert!(
-            dialect.is_object(),
-            "ironplc.dialect setting not found in {package_json_path}"
-        );
-
-        let expected_names: Vec<&str> = Dialect::ALL.iter().map(|d| d.cli_name()).collect();
-
-        // The `enum` array must list exactly the dialect cli_names, in order.
-        let enum_values: Vec<&str> = dialect["enum"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_str().unwrap())
-            .collect();
-        assert_eq!(
-            enum_values, expected_names,
-            "ironplc.dialect.enum in package.json does not match Dialect::ALL cli_names"
-        );
-
-        // The parallel label/description arrays must stay index-aligned with
-        // `enum`, so a new dialect cannot leave one array short.
-        for key in ["enumItemLabels", "enumDescriptions"] {
-            let len = dialect[key]
-                .as_array()
-                .unwrap_or_else(|| panic!("ironplc.dialect.{key} must be an array"))
-                .len();
-            assert_eq!(
-                len,
-                expected_names.len(),
-                "ironplc.dialect.{key} has {len} entries but there are {} dialects",
-                expected_names.len()
-            );
-        }
-
-        // The prose description must mention every dialect by cli_name.
-        let markdown = dialect["markdownDescription"].as_str().unwrap();
-        for name in &expected_names {
-            assert!(
-                markdown.contains(name),
-                "ironplc.dialect.markdownDescription does not mention `{name}`"
-            );
-        }
-    }
-}
+#[path = "main_tests.rs"]
+mod tests;

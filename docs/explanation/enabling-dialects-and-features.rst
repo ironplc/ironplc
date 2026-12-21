@@ -205,13 +205,37 @@ features that require a specific edition.
    Run ``ironplcc dialects`` to see which features each dialect enables.
 
 ---------------------------------
+Profiles and Base Sets
+---------------------------------
+
+A **profile** names a whole platform: it selects a dialect, the behavior
+policies and a **base set**, the standard functions and function blocks
+that are visible without naming a library. Each profile has the same
+name as the dialect it selects, and selects what that dialect selects.
+
+You can change a profile's choices. IronPLC applies them in this order:
+
+1. the profile (``--profile``);
+2. a dialect (``--dialect``), which replaces what the profile selects;
+3. ``--allow-*`` flags, ``--policy-*`` selections and the base set
+   (``--base-set``).
+
+The base sets are ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``codesys``
+and ``twincat``.
+
+---------------------------------
 How to Select a Dialect
 ---------------------------------
 
 Command Line
 ^^^^^^^^^^^^
 
-Pass the ``--dialect`` flag when running :program:`ironplcc`:
+Pass the ``--profile`` or ``--dialect`` flag when running
+:program:`ironplcc`:
+
+.. code-block:: shell
+
+   ironplcc check --profile twincat main.st
 
 .. code-block:: shell
 
@@ -226,20 +250,21 @@ See :doc:`/reference/compiler/ironplcc` for all compiler options.
 Visual Studio Code
 ^^^^^^^^^^^^^^^^^^
 
-Set the :code:`ironplc.dialect` setting:
+Set the :code:`ironplc.profile` setting, and the :code:`ironplc.dialect`
+or :code:`ironplc.baseSet` setting to change what the profile selects:
 
 1. Open :menuselection:`File --> Preferences --> Settings`
    (or :menuselection:`Code --> Preferences --> Settings` on macOS).
 2. Search for ``ironplc``.
-3. Change :guilabel:`Dialect` to the desired value
-   (e.g., ``rusty`` or ``iec61131-3-ed3``).
+3. Change :guilabel:`Profile` to the desired value
+   (e.g., ``twincat`` or ``iec61131-3-ed3``).
 
 Or add it directly to your :file:`settings.json`:
 
 .. code-block:: json
 
    {
-     "ironplc.dialect": "rusty"
+     "ironplc.profile": "twincat"
    }
 
 See :doc:`/reference/editor/settings` for all extension settings.

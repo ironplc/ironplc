@@ -29,10 +29,12 @@
           <select id="examples-select" data-testid="examples-select" title="Load an example program">
             <option value="" disabled selected>Examples</option>
           </select>
-          <!-- Options are populated from the WASM `dialects()` export so the
-               list stays in sync with the compiler's supported dialects. -->
-          <select id="dialect-select" data-testid="dialect-select" title="IEC 61131-3 dialect"></select>
-          <span id="dialect-badge" data-testid="dialect-badge" class="dialect-badge"></span>
+          <!-- Options are populated from the WASM `profiles()` and
+               `base_sets()` exports so the lists stay in sync with the
+               compiler. -->
+          <select id="profile-select" data-testid="profile-select" title="Profile: the target's dialect, behavior and base set"></select>
+          <select id="base-set-select" data-testid="base-set-select" title="Base set: the standard functions and function blocks with no library reference"></select>
+          <span id="profile-badge" data-testid="profile-badge" class="profile-badge"></span>
           <label title="Milliseconds between scan cycles">
             Interval (ms):
             <input id="interval-input" type="number" value="500" min="1" max="60000" data-testid="interval-input">
