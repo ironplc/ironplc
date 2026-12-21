@@ -509,6 +509,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK CNT\nVAR_INPUT\ninc : INT;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR\na : ARRAY[1..3] OF CNT;\nEND_VAR\na[2](inc := 1);\nEND_PROGRAM",
         project_files: &[],
     },
+    // A function block instance in a function's VAR: rejected (P4124) when
+    // the flag is off.
+    FlagFixture {
+        key: "allow_function_fb_instances",
+        prereqs: &[],
+        source: "FUNCTION_BLOCK FB_X\nVAR_OUTPUT\nq : INT;\nEND_VAR\nq := 1;\nEND_FUNCTION_BLOCK\nFUNCTION F : INT\nVAR\nx : FB_X;\nEND_VAR\nx();\nF := x.q;\nEND_FUNCTION\nPROGRAM main\nVAR\nr : INT;\nEND_VAR\nr := F();\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `UNION ... END_UNION`: the keywords demote to identifiers when the
     // flag is off, so the declaration is a syntax error (P0002). No program
     // holds a union, so `check` does not lower it.

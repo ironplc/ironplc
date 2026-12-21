@@ -1,0 +1,63 @@
+=====
+P4124
+=====
+
+.. problem-summary:: P4124
+
+This error occurs when a function declares a function block instance in
+``VAR`` or ``VAR_TEMP``, invokes one, or calls a method on one, without the
+``--allow-function-fb-instances`` compiler flag.
+
+IEC 61131-3 defines a call hierarchy in which a function may invoke only
+functions: a function has no state between calls, and a function block
+instance is state. Some toolchains accept an instance in a function's ``VAR``
+or ``VAR_TEMP`` all the same, and start it again in its initial state on
+every call of the function.
+
+Both the declaration and every invocation of the instance are reported, so the
+cause and each call site are marked.
+
+Example
+-------
+
+The following code will generate error P4124:
+
+.. code-block::
+
+   FUNCTION_BLOCK Counter
+       VAR_OUTPUT
+           count : INT;
+       END_VAR
+       count := count + 1;
+   END_FUNCTION_BLOCK
+
+   FUNCTION Once : INT
+       VAR
+           c : Counter;   (* Error: a function block instance in a function *)
+       END_VAR
+       c();   (* Error: invoked in a function *)
+       Once := c.count;
+   END_FUNCTION
+
+To fix this error, make the unit that needs the instance a function block,
+or pass the instance in through ``VAR_IN_OUT``, where it stays the caller's:
+
+.. code-block::
+
+   FUNCTION Once : INT
+       VAR_IN_OUT
+           c : Counter;
+       END_VAR
+       c();
+       Once := c.count;
+   END_FUNCTION
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-function-fb-instances``
+.. include:: /includes/enabled-by-flag.rst
+
+With the extension enabled, the instance starts again in its initial state on
+every call of the function. An instance in the function's ``VAR_TEMP`` also
+needs ``--allow-var-temp-fb-instances``
+(:doc:`P4106 <P4106>`).

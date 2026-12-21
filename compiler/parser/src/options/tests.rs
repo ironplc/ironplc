@@ -269,6 +269,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_in_out_constant",
             "allow_bit_type",
             "allow_array_element_fb_call",
+            "allow_function_fb_instances",
         ],
     );
 }
