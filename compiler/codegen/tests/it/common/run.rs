@@ -1,12 +1,12 @@
 //! Parse, compile and run helpers shared by the codegen integration tests.
 
-use ironplc_analyzer::{CleanAnalysis, SemanticContext};
+use ironplc_analyzer::{CleanAnalysis, LibraryFiles, SemanticContext};
 use ironplc_codegen::compile;
 use ironplc_container::Container;
 use ironplc_dsl::common::Library;
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::Diagnostic;
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{BaseSetName, CompilerOptions};
 use ironplc_parser::parse_program;
 use ironplc_vm::test_support::{load_and_start, TestVm};
 use ironplc_vm::{FaultContext, VmBuffers};
@@ -32,9 +32,18 @@ pub fn bit_string_options() -> CompilerOptions {
 ///
 /// The analyzer populates `Expr.expr_type` and resolves type aliases in
 /// variable declarations, which codegen requires.
+///
+/// Under the `twincat` base set, the program references `Tc2_Standard`, as
+/// nearly every TwinCAT project does: TwinCAT has its counters, timers, edge
+/// detectors and string functions only through that library.
 pub fn parse(source: &str, options: &CompilerOptions) -> (Library, SemanticContext) {
     let library = parse_program(source, &FileId::default(), options).unwrap();
-    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], options).unwrap();
+    let mut files = LibraryFiles::new();
+    if options.base_set == BaseSetName::TwinCat {
+        files.activate_definition("Tc2_Standard");
+    }
+    let (analyzed, ctx) =
+        ironplc_analyzer::stages::analyze_with_library_files(&[&library], &files, options).unwrap();
     (analyzed, ctx)
 }
 

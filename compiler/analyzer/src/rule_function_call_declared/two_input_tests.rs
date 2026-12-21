@@ -4,7 +4,9 @@
 //! help on writing the call in the dialect.
 
 use super::*;
-use crate::test_helpers::{codes, diagnostic_codes, rule_diagnostics};
+use crate::test_helpers::{
+    codes, diagnostic_codes, rule_diagnostics, rule_diagnostics_with_tc2_standard,
+};
 use ironplc_parser::options::Dialect;
 use rstest::rstest;
 use spec_test_macro::spec_test;
@@ -30,7 +32,13 @@ fn apply_when_concat_of_three_then_p4018_where_concat_takes_two() {
     let program = concat_program("CONCAT('a', 'b', 'c')");
     for dialect in Dialect::ALL {
         let options = CompilerOptions::from_dialect(*dialect);
-        let diagnostics = rule_diagnostics(apply, &program, &options);
+        // TwinCAT has CONCAT only through Tc2_Standard, which declares it
+        // with two inputs (REQ-BSD-analyzer-015).
+        let diagnostics = if *dialect == Dialect::TwinCat {
+            rule_diagnostics_with_tc2_standard(apply, &program, &options)
+        } else {
+            rule_diagnostics(apply, &program, &options)
+        };
         if matches!(dialect, Dialect::Codesys | Dialect::TwinCat) {
             assert_eq!(
                 diagnostic_codes(&diagnostics),

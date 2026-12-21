@@ -47,7 +47,7 @@ struct Analyzed {
 
 /// The library each source file of an analysis belongs to: the files of each
 /// compatibility library, bundled or pre-parsed, and the files each project
-/// brought.
+/// brought; and the activated library definitions.
 fn library_files(
     source_project: &SourceProject,
     loaded_libraries: &[CompatLibrary],
@@ -64,6 +64,9 @@ fn library_files(
     }
     for (file, project) in source_project.file_projects() {
         files.insert(file.clone(), project);
+    }
+    for definition in source_project.activated_definitions() {
+        files.activate_definition(definition.as_str());
     }
     files
 }
@@ -1319,6 +1322,9 @@ END_CONFIGURATION
 
 #[cfg(test)]
 mod library_files_tests;
+
+#[cfg(test)]
+mod tc2_standard_tests;
 
 #[cfg(test)]
 mod tc2_utilities_tests;

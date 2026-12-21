@@ -1,0 +1,215 @@
+# Beckhoff's Tc2_Standard, authored under Tier B from its public
+# documentation. The declarations follow
+# specs/design/library-interfaces/tc2-standard.md, which cites each page.
+# stLibVersion_Tc2_Standard and the LTIME timers (LTON, LTOF, LTP) are left
+# out for now (ADR-0074 decisions 17 and 19).
+
+name = "Tc2_Standard"
+vendor = "Beckhoff"
+references = [
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74394507.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74396043.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74398987.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74400523.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74402059.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74405003.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74406539.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74408075.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74390027.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74391563.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74411019.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74412555.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74414091.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74415627.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74417163.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74418699.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74420235.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74421771.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74423307.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260750603.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260752907.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260754827.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260756747.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260771467.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260773387.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260775307.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260777227.html",
+    "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/2260779147.html",
+]
+
+# Function blocks
+
+[[function_block]]
+name = "RS"
+operation = "RS"
+inputs = [{ name = "SET", type = "BOOL" }, { name = "RESET1", type = "BOOL" }]
+outputs = [{ name = "Q1", type = "BOOL" }]
+
+[[function_block]]
+name = "SR"
+operation = "SR"
+inputs = [{ name = "SET1", type = "BOOL" }, { name = "RESET", type = "BOOL" }]
+outputs = [{ name = "Q1", type = "BOOL" }]
+
+[[function_block]]
+name = "CTU"
+operation = "CTU"
+width = "WORD"
+inputs = [{ name = "CU", type = "BOOL" }, { name = "RESET", type = "BOOL" }, { name = "PV", type = "WORD" }]
+outputs = [{ name = "Q", type = "BOOL" }, { name = "CV", type = "WORD" }]
+
+[[function_block]]
+name = "CTD"
+operation = "CTD"
+width = "WORD"
+inputs = [{ name = "CD", type = "BOOL" }, { name = "LOAD", type = "BOOL" }, { name = "PV", type = "WORD" }]
+outputs = [{ name = "Q", type = "BOOL" }, { name = "CV", type = "WORD" }]
+
+[[function_block]]
+name = "CTUD"
+operation = "CTUD"
+width = "WORD"
+inputs = [{ name = "CU", type = "BOOL" }, { name = "CD", type = "BOOL" }, { name = "RESET", type = "BOOL" }, { name = "LOAD", type = "BOOL" }, { name = "PV", type = "WORD" }]
+outputs = [{ name = "QU", type = "BOOL" }, { name = "QD", type = "BOOL" }, { name = "CV", type = "WORD" }]
+
+[[function_block]]
+name = "TOF"
+operation = "TOF"
+inputs = [{ name = "IN", type = "BOOL" }, { name = "PT", type = "TIME" }]
+outputs = [{ name = "Q", type = "BOOL" }, { name = "ET", type = "TIME" }]
+
+[[function_block]]
+name = "TON"
+operation = "TON"
+inputs = [{ name = "IN", type = "BOOL" }, { name = "PT", type = "TIME" }]
+outputs = [{ name = "Q", type = "BOOL" }, { name = "ET", type = "TIME" }]
+
+[[function_block]]
+name = "TP"
+operation = "TP"
+inputs = [{ name = "IN", type = "BOOL" }, { name = "PT", type = "TIME" }]
+outputs = [{ name = "Q", type = "BOOL" }, { name = "ET", type = "TIME" }]
+
+[[function_block]]
+name = "F_TRIG"
+operation = "F_TRIG"
+inputs = [{ name = "CLK", type = "BOOL" }]
+outputs = [{ name = "Q", type = "BOOL" }]
+internals = [{ name = "M", type = "BOOL" }]
+
+[[function_block]]
+name = "R_TRIG"
+operation = "R_TRIG"
+inputs = [{ name = "CLK", type = "BOOL" }]
+outputs = [{ name = "Q", type = "BOOL" }]
+internals = [{ name = "M", type = "BOOL" }]
+
+# String functions
+
+[[function]]
+name = "CONCAT"
+operation = "CONCAT"
+returns = "STRING(255)"
+inputs = [{ name = "STR1", type = "STRING(255)" }, { name = "STR2", type = "STRING(255)" }]
+
+[[function]]
+name = "DELETE"
+operation = "DELETE"
+returns = "STRING(255)"
+inputs = [{ name = "STR", type = "STRING(255)" }, { name = "LEN", type = "INT" }, { name = "POS", type = "INT" }]
+
+[[function]]
+name = "FIND"
+operation = "FIND"
+returns = "INT"
+inputs = [{ name = "STR1", type = "STRING(255)" }, { name = "STR2", type = "STRING(255)" }]
+
+[[function]]
+name = "INSERT"
+operation = "INSERT"
+returns = "STRING(255)"
+inputs = [{ name = "STR1", type = "STRING(255)" }, { name = "STR2", type = "STRING(255)" }, { name = "POS", type = "INT" }]
+
+[[function]]
+name = "LEFT"
+operation = "LEFT"
+returns = "STRING(255)"
+inputs = [{ name = "STR", type = "STRING(255)" }, { name = "SIZE", type = "INT" }]
+
+[[function]]
+name = "LEN"
+operation = "LEN"
+returns = "INT"
+inputs = [{ name = "STR", type = "STRING(255)" }]
+
+[[function]]
+name = "MID"
+operation = "MID"
+returns = "STRING(255)"
+inputs = [{ name = "STR", type = "STRING(255)" }, { name = "LEN", type = "INT" }, { name = "POS", type = "INT" }]
+
+[[function]]
+name = "REPLACE"
+operation = "REPLACE"
+returns = "STRING(255)"
+inputs = [{ name = "STR1", type = "STRING(255)" }, { name = "STR2", type = "STRING(255)" }, { name = "L", type = "INT" }, { name = "P", type = "INT" }]
+
+[[function]]
+name = "RIGHT"
+operation = "RIGHT"
+returns = "STRING(255)"
+inputs = [{ name = "STR", type = "STRING(255)" }, { name = "SIZE", type = "INT" }]
+
+[[function]]
+name = "WCONCAT"
+operation = "CONCAT"
+returns = "WSTRING(255)"
+inputs = [{ name = "STR1", type = "WSTRING(255)" }, { name = "STR2", type = "WSTRING(255)" }]
+
+[[function]]
+name = "WDELETE"
+operation = "DELETE"
+returns = "WSTRING(255)"
+inputs = [{ name = "STR1", type = "WSTRING(255)" }, { name = "LEN", type = "INT" }, { name = "POS", type = "INT" }]
+
+[[function]]
+name = "WFIND"
+operation = "FIND"
+returns = "INT"
+inputs = [{ name = "STR1", type = "WSTRING(255)" }, { name = "STR2", type = "WSTRING(255)" }]
+
+[[function]]
+name = "WINSERT"
+operation = "INSERT"
+returns = "WSTRING(255)"
+inputs = [{ name = "STR1", type = "WSTRING(255)" }, { name = "STR2", type = "WSTRING(255)" }, { name = "POS", type = "INT" }]
+
+[[function]]
+name = "WLEFT"
+operation = "LEFT"
+returns = "WSTRING(255)"
+inputs = [{ name = "STR", type = "WSTRING(255)" }, { name = "SIZE", type = "INT" }]
+
+[[function]]
+name = "WLEN"
+operation = "LEN"
+returns = "INT"
+inputs = [{ name = "STR", type = "WSTRING(255)" }]
+
+[[function]]
+name = "WMID"
+operation = "MID"
+returns = "WSTRING(255)"
+inputs = [{ name = "STR", type = "WSTRING(255)" }, { name = "LEN", type = "INT" }, { name = "POS", type = "INT" }]
+
+[[function]]
+name = "WREPLACE"
+operation = "REPLACE"
+returns = "WSTRING(255)"
+inputs = [{ name = "STR1", type = "WSTRING(255)" }, { name = "STR2", type = "WSTRING(255)" }, { name = "L", type = "INT" }, { name = "P", type = "INT" }]
+
+[[function]]
+name = "WRIGHT"
+operation = "RIGHT"
+returns = "WSTRING(255)"
+inputs = [{ name = "STR", type = "WSTRING(255)" }, { name = "SIZE", type = "INT" }]

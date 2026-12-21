@@ -15,8 +15,12 @@
 //! library its own names are written without one (`REQ-CL-analyzer-009`,
 //! `REQ-CL-analyzer-012`).
 //!
+//! An activated library definition declares its entries without a source,
+//! so its name is the library of each of them: with `Tc2_Standard`
+//! activated, `Tc2_Standard.TON` names its `TON` (REQ-BSD-analyzer-017).
+//!
 //! A name that no library declares has no prefix to name: a type or
-//! function IronPLC provides itself (`TON`, so `Tc2_Standard.TON` is
+//! function the base set provides (`CTU_DINT`, so `Tc2_Standard.CTU_DINT` is
 //! reported), and one declared in a source that belongs to no library. A
 //! name that is not declared at all is reported by the rules that resolve
 //! names.
@@ -51,7 +55,7 @@
 //! PROGRAM main
 //! VAR
 //!     mode : Nonsense.E_Blink;   (* no library named Nonsense *)
-//!     t : Tc2_Standard.TON;      (* TON is in no library *)
+//!     t : Tc2_Standard.CTU_DINT; (* CTU_DINT is in no library *)
 //!     n : DINT;
 //! END_VAR
 //!     n := Tc2_Math.Blinks();    (* Blinks is in BROTLib *)
@@ -78,6 +82,7 @@ use ironplc_parser::options::CompilerOptions;
 use ironplc_problems::Problem;
 
 use crate::{
+    library_definition::LibraryDefinition,
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -89,15 +94,38 @@ pub fn apply(
     _options: &CompilerOptions,
 ) -> SemanticResult {
     let (types_declared_in, functions_declared_in) = declaration_files(lib);
+    let (types_defined_by, functions_defined_by) = definition_entries(context);
     run_rule(
         RuleQualifiedNameLibrary {
             context,
             types_declared_in,
             functions_declared_in,
+            types_defined_by,
+            functions_defined_by,
             diagnostics: Vec::new(),
         },
         lib,
     )
+}
+
+/// The library definition that declares each function block, and each
+/// function, an activated definition declares.
+fn definition_entries(context: &SemanticContext) -> (HashMap<Id, Id>, HashMap<Id, Id>) {
+    let mut types = HashMap::new();
+    let mut functions = HashMap::new();
+    for name in context.library_files().definitions() {
+        let Some(Ok(definition)) = LibraryDefinition::bundled(name) else {
+            continue;
+        };
+        let library = Id::from(definition.name.as_str());
+        for entry in &definition.function_blocks {
+            types.insert(Id::from(entry.name.as_str()), library.clone());
+        }
+        for entry in &definition.functions {
+            functions.insert(Id::from(entry.name.as_str()), library.clone());
+        }
+    }
+    (types, functions)
 }
 
 /// The file that declares each type, and each function, a source declares.
@@ -155,6 +183,8 @@ struct RuleQualifiedNameLibrary<'a> {
     context: &'a SemanticContext,
     types_declared_in: HashMap<Id, FileId>,
     functions_declared_in: HashMap<Id, FileId>,
+    types_defined_by: HashMap<Id, Id>,
+    functions_defined_by: HashMap<Id, Id>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -182,7 +212,15 @@ impl RuleQualifiedNameLibrary<'_> {
         if !declared {
             return;
         }
-        let library = declared_in.and_then(|file| self.context.library_files().library_of(file));
+        let defined_by = match kind {
+            NameKind::Type => &self.types_defined_by,
+            NameKind::Function => &self.functions_defined_by,
+        };
+        let library = declared_in
+            .and_then(|file| self.context.library_files().library_of(file))
+            .or_else(|| defined_by.get(name))
+            .cloned();
+        let library = library.as_ref();
         if library != Some(prefix) {
             let label = match library {
                 Some(_) => format!("Not the library that declares the {}", kind.noun()),

@@ -8,6 +8,11 @@
 //! a declaration came from. A file that belongs to no library, such as a
 //! source given on its own, is not recorded.
 //!
+//! A library may also be a library definition (`Tc2_Standard`, see
+//! `specs/design/base-sets-and-library-definitions.md`), which has no source
+//! files: the record names the definitions the build activated, and the
+//! analyzer declares their entries.
+//!
 //! Names compare as identifiers do, ignoring case.
 
 use std::collections::HashMap;
@@ -18,6 +23,7 @@ use ironplc_dsl::core::{FileId, Id};
 #[derive(Clone, Debug, Default)]
 pub struct LibraryFiles {
     libraries: HashMap<FileId, Id>,
+    definitions: Vec<String>,
 }
 
 impl LibraryFiles {
@@ -38,6 +44,21 @@ impl LibraryFiles {
     /// belongs to none.
     pub fn library_of(&self, file: &FileId) -> Option<&Id> {
         self.libraries.get(file)
+    }
+
+    /// Records that the build activated the library definition named
+    /// `definition`, as a reference names it. A definition recorded again is
+    /// recorded once.
+    pub fn activate_definition(&mut self, definition: &str) {
+        if !self.definitions.iter().any(|name| name == definition) {
+            self.definitions.push(definition.to_string());
+        }
+    }
+
+    /// The names of the activated library definitions, in the order they
+    /// were activated.
+    pub fn definitions(&self) -> &[String] {
+        &self.definitions
     }
 }
 

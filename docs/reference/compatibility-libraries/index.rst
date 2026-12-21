@@ -21,6 +21,10 @@ activated in one of three ways:
    activated automatically whenever a project for that vendor is
    discovered.
 
+A compatibility library may be a *library definition*, whose entries run
+IronPLC's own standard operations under the vendor's declarations, rather
+than a library written in Structured Text. ``Tc2_Standard`` is one.
+
 Referencing a library that IronPLC does not bundle reports problem
 :doc:`P6011 </reference/compiler/problems/P6011>`. Library names are
 matched exactly and case-sensitively. A reference named with
@@ -48,6 +52,10 @@ Bundled Libraries
      - Formatting functions (``LREAL_TO_FMTSTR``) and the date and time
        structure ``TIMESTRUCT``
      - Reference
+   * - :doc:`Tc2_Standard <tc2-standard>`
+     - Bistables, counters, timers, edge detectors and string functions
+       (``TON``, ``CTU``, ``LEN``) under TwinCAT's declarations
+     - Reference
    * - :doc:`Tc2_BuiltIns <tc2-builtins>`
      - TwinCAT's implicit built-in operators (``BOOL_TO_STRING``) and
        the library version structure ``ST_LibVersion``
@@ -60,6 +68,7 @@ Bundled Libraries
    Tc2_System <tc2-system>
    Tc2_Math <tc2-math>
    Tc2_Utilities <tc2-utilities>
+   Tc2_Standard <tc2-standard>
    Tc2_BuiltIns <tc2-builtins>
 
 Library Prefixes

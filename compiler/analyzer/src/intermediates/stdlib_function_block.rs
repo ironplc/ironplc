@@ -71,7 +71,7 @@ pub struct StandardField {
 }
 
 /// Builds the standard library function block `block`.
-fn build_function_block(
+pub(crate) fn build_function_block(
     block: StandardFunctionBlock,
     name: &str,
     field_defs: &[(&str, SemanticType, FunctionBlockVarType)],
@@ -253,6 +253,24 @@ fn get_all_counter_variants() -> Vec<(&'static str, StandardBlock)> {
         ));
     }
     counters
+}
+
+/// The counter `operation` (`CTU`, `CTD` or `CTUD`) counting in `width`,
+/// whose `PV` and `CV` are `counts_in`, or `None` for another name. A
+/// library definition's counter may count in a width no name of the tables
+/// counts in, such as `Tc2_Standard`'s `WORD`.
+pub(crate) fn counter_at_width(
+    operation: &str,
+    width: CounterWidth,
+    counts_in: SemanticType,
+) -> Option<StandardBlock> {
+    let name = operation.to_uppercase();
+    match name.as_str() {
+        "CTU" => Some(build_ctu_variant("", width, counts_in)),
+        "CTD" => Some(build_ctd_variant("", width, counts_in)),
+        "CTUD" => Some(build_ctud_variant("", width, counts_in)),
+        _ => None,
+    }
 }
 
 /// The counters `CTU_INT`, `CTD_INT` and `CTUD_INT`: IEC 61131-3:2013's

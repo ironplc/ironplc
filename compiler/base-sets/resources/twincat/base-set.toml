@@ -1,9 +1,12 @@
 # The twincat base set: the standard functions and function blocks a
 # compilation has with no library reference. See
 # specs/design/base-sets-and-library-definitions.md.
-# Until what TwinCAT has with no library reference is established, this
-# holds what the twincat dialect preset gives: every name of the Edition 2
-# tables, with CONCAT and the comparisons taking two inputs.
+# TwinCAT has the members of Tc2_Standard (RS, SR, the counters, the
+# timers, the edge detectors and the string functions) only through a
+# reference to that library, so this base set keeps none of them
+# (REQ-BSD-analyzer-018). Until the rest of what TwinCAT has with no library
+# reference is established, it keeps every other name of the Edition 2
+# tables, with the comparisons taking two inputs.
 name = "twincat"
 references = [
     "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528853899.html",
@@ -70,7 +73,6 @@ keep = [
     "BYTE_TO_ULINT",
     "BYTE_TO_USINT",
     "BYTE_TO_WORD",
-    "CONCAT",
     "CONCAT_DATE_TOD",
     "COS",
     "DATE_AND_TIME_TO_BYTE",
@@ -103,7 +105,6 @@ keep = [
     "DATE_TO_ULINT",
     "DATE_TO_USINT",
     "DATE_TO_WORD",
-    "DELETE",
     "DINT_TO_BOOL",
     "DINT_TO_BYTE",
     "DINT_TO_DATE",
@@ -184,10 +185,8 @@ keep = [
     "EQ",
     "EXP",
     "EXPT",
-    "FIND",
     "GE",
     "GT",
-    "INSERT",
     "INT_TO_BCD",
     "INT_TO_BOOL",
     "INT_TO_BYTE",
@@ -259,8 +258,6 @@ keep = [
     "LDT_TO_USINT",
     "LDT_TO_WORD",
     "LE",
-    "LEFT",
-    "LEN",
     "LIMIT",
     "LINT_TO_BOOL",
     "LINT_TO_BYTE",
@@ -389,7 +386,6 @@ keep = [
     "LWORD_TO_USINT",
     "LWORD_TO_WORD",
     "MAX",
-    "MID",
     "MIN",
     "MOD",
     "MOVE",
@@ -426,8 +422,6 @@ keep = [
     "REAL_TO_ULINT",
     "REAL_TO_USINT",
     "REAL_TO_WORD",
-    "REPLACE",
-    "RIGHT",
     "ROL",
     "ROR",
     "SEL",
@@ -688,13 +682,10 @@ keep = [
     "WORD_TO_ULINT",
     "WORD_TO_USINT",
     "XOR",
-    "CTD",
     "CTD_DINT",
     "CTD_LINT",
     "CTD_UDINT",
     "CTD_ULINT",
-    "CTU",
-    "CTUD",
     "CTUD_DINT",
     "CTUD_LINT",
     "CTUD_UDINT",
@@ -703,11 +694,4 @@ keep = [
     "CTU_LINT",
     "CTU_UDINT",
     "CTU_ULINT",
-    "F_TRIG",
-    "RS",
-    "R_TRIG",
-    "SR",
-    "TOF",
-    "TON",
-    "TP",
 ]

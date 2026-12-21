@@ -5,6 +5,7 @@ use ironplc_dsl::{common::TypeName, core::Id};
 use ironplc_parser::options::{CompilerOptions, Dialect};
 
 use super::{edition_names, standard_environments};
+use crate::library_definition::LibraryDefinition;
 
 fn bundled(name: BaseSetName) -> BaseSet {
     BaseSet::bundled(name).unwrap()
@@ -49,17 +50,50 @@ fn bundled_when_iec_base_set_then_keeps_every_name_of_its_edition() {
     }
 }
 
-/// Until what CODESYS and TwinCAT have with no library reference is
-/// established, their base sets keep every Edition 2 name, as their dialect
-/// presets give today.
+/// Until what CODESYS has with no library reference is established, its
+/// base set keeps every Edition 2 name, as its dialect preset gives today.
 #[test]
-fn bundled_when_codesys_or_twincat_then_keeps_every_edition_2_name() {
-    for name in [BaseSetName::Codesys, BaseSetName::TwinCat] {
-        let base_set = bundled(name);
-        assert_eq!(base_set.edition(), Edition::Ed2);
-        for declared in edition_names(Edition::Ed2) {
-            assert!(base_set.keeps(&declared), "{name} does not keep {declared}");
-        }
+fn bundled_when_codesys_then_keeps_every_edition_2_name() {
+    let base_set = bundled(BaseSetName::Codesys);
+    assert_eq!(base_set.edition(), Edition::Ed2);
+    for declared in edition_names(Edition::Ed2) {
+        assert!(
+            base_set.keeps(&declared),
+            "codesys does not keep {declared}"
+        );
+    }
+}
+
+/// The names `Tc2_Standard` declares, upper case.
+fn tc2_standard_names() -> Vec<String> {
+    let definition = LibraryDefinition::bundled("Tc2_Standard").unwrap().unwrap();
+    definition
+        .functions
+        .iter()
+        .map(|entry| entry.name.to_uppercase())
+        .chain(
+            definition
+                .function_blocks
+                .iter()
+                .map(|entry| entry.name.to_uppercase()),
+        )
+        .collect()
+}
+
+/// REQ-BSD-analyzer-018: no name the `twincat` base set keeps is declared
+/// by `Tc2_Standard`. Until the rest of what TwinCAT has with no library
+/// reference is established, it keeps every other Edition 2 name.
+#[test]
+fn bundled_when_twincat_then_keeps_every_edition_2_name_but_tc2_standards() {
+    let base_set = bundled(BaseSetName::TwinCat);
+    let tc2_standard = tc2_standard_names();
+    assert_eq!(base_set.edition(), Edition::Ed2);
+    for declared in edition_names(Edition::Ed2) {
+        assert_eq!(
+            base_set.keeps(&declared),
+            !tc2_standard.contains(&declared),
+            "twincat and {declared}"
+        );
     }
 }
 
@@ -67,7 +101,7 @@ fn bundled_when_codesys_or_twincat_then_keeps_every_edition_2_name() {
 /// tables' names the base set keeps.
 #[test]
 fn standard_environments_when_ed2_base_set_then_has_edition_2_names_only() {
-    let (types, functions) = standard_environments(&CompilerOptions::default()).unwrap();
+    let (types, functions, _) = standard_environments(&CompilerOptions::default(), &[]).unwrap();
     assert!(functions.get(&Id::from("LEN")).is_some());
     assert!(functions.get(&Id::from("ATAN2")).is_none());
     assert!(types.get(&TypeName::from("ton")).is_some());
@@ -83,7 +117,7 @@ fn standard_environments_when_ed3_base_set_then_has_atan2_and_int_counters() {
         allow_int_counter_names: false,
         ..options_with(BaseSetName::Iec61131_3Ed3)
     };
-    let (types, functions) = standard_environments(&options).unwrap();
+    let (types, functions, _) = standard_environments(&options, &[]).unwrap();
     assert!(functions.get(&Id::from("ATAN2")).is_some());
     assert!(types.get(&TypeName::from("ctu_int")).is_some());
 }
@@ -97,7 +131,7 @@ fn standard_environments_when_each_base_set_then_has_intrinsics() {
             allow_sizeof: true,
             ..options_with(*name)
         };
-        let (_, functions) = standard_environments(&options).unwrap();
+        let (_, functions, _) = standard_environments(&options, &[]).unwrap();
         for intrinsic in ["__TRUNC", "__MOD", "SIZEOF"] {
             assert!(
                 functions.get(&Id::from(intrinsic)).is_some(),
@@ -113,12 +147,14 @@ fn standard_environments_when_each_base_set_then_has_intrinsics() {
 fn standard_environments_when_each_dialect_then_arity_follows_flags() {
     for dialect in Dialect::ALL {
         let options = CompilerOptions::from_dialect(*dialect);
-        let (_, functions) = standard_environments(&options).unwrap();
-        let concat = functions.get(&Id::from("CONCAT")).unwrap();
-        assert_eq!(
-            concat.is_extensible, options.allow_extensible_concat,
-            "{dialect}"
-        );
+        let (_, functions, _) = standard_environments(&options, &[]).unwrap();
+        // The twincat base set keeps no CONCAT: Tc2_Standard declares it.
+        if let Some(concat) = functions.get(&Id::from("CONCAT")) {
+            assert_eq!(
+                concat.is_extensible, options.allow_extensible_concat,
+                "{dialect}"
+            );
+        }
         let gt = functions.get(&Id::from("GT")).unwrap();
         assert_eq!(
             gt.is_extensible, options.allow_extensible_compare,
