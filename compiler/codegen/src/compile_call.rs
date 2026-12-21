@@ -78,51 +78,56 @@ pub(crate) fn emit_conversion_opcode(
 // --- FB type helpers and string conversion (moved from compile.rs) ---
 
 /// The VM block that runs the standard function block `block`, as
-/// `(type_id, total_num_fields, field_name -> index)`.
+/// `(type_id, total_num_fields, declared_fields)`.
+///
+/// The VM numbers a block's fields in the order the block declares them, so
+/// the field a declaration lists at position `n`, below `declared_fields`,
+/// is the VM's field `n` whatever its name: a library that declares the
+/// block under other input names, as `Tc2_Standard`'s `RS` declares `SET`
+/// where IEC 61131-3 has `S`, reaches the same fields. The fields from
+/// `declared_fields` to `total_num_fields` are the VM's own.
 ///
 /// The analyzer records which standard block a type is on the type itself,
 /// so a user-defined block named like one never reaches this table.
-pub(crate) fn standard_fb_layout(
-    block: StandardFunctionBlock,
-) -> (FbTypeId, usize, HashMap<String, u8>) {
+pub(crate) fn standard_fb_layout(block: StandardFunctionBlock) -> (FbTypeId, usize, u8) {
     use CounterWidth::*;
     use StandardFunctionBlock::*;
-    let (type_id, fields, field_map) = match block {
-        Ton => (opcode::fb_type::TON, 6, timer_fb_fields()),
-        Tof => (opcode::fb_type::TOF, 6, timer_fb_fields()),
-        Tp => (opcode::fb_type::TP, 6, timer_fb_fields()),
+    let (type_id, fields, declared) = match block {
+        Ton => (opcode::fb_type::TON, 6, TIMER_FIELDS),
+        Tof => (opcode::fb_type::TOF, 6, TIMER_FIELDS),
+        Tp => (opcode::fb_type::TP, 6, TIMER_FIELDS),
         // Each width of a counter counts in its own type.
-        Ctu(Int) => (opcode::fb_type::CTU_INT, 6, ctu_fb_fields()),
-        Ctu(Dint) => (opcode::fb_type::CTU_DINT, 6, ctu_fb_fields()),
-        Ctu(Udint) => (opcode::fb_type::CTU_UDINT, 6, ctu_fb_fields()),
-        Ctu(Lint) => (opcode::fb_type::CTU_LINT, 6, ctu_fb_fields()),
-        Ctu(Ulint) => (opcode::fb_type::CTU_ULINT, 6, ctu_fb_fields()),
-        Ctu(Word) => (opcode::fb_type::CTU_WORD, 6, ctu_fb_fields()),
-        Ctd(Int) => (opcode::fb_type::CTD_INT, 6, ctd_fb_fields()),
-        Ctd(Dint) => (opcode::fb_type::CTD_DINT, 6, ctd_fb_fields()),
-        Ctd(Udint) => (opcode::fb_type::CTD_UDINT, 6, ctd_fb_fields()),
-        Ctd(Lint) => (opcode::fb_type::CTD_LINT, 6, ctd_fb_fields()),
-        Ctd(Ulint) => (opcode::fb_type::CTD_ULINT, 6, ctd_fb_fields()),
-        Ctd(Word) => (opcode::fb_type::CTD_WORD, 6, ctd_fb_fields()),
-        Ctud(Int) => (opcode::fb_type::CTUD_INT, 10, ctud_fb_fields()),
-        Ctud(Dint) => (opcode::fb_type::CTUD_DINT, 10, ctud_fb_fields()),
-        Ctud(Udint) => (opcode::fb_type::CTUD_UDINT, 10, ctud_fb_fields()),
-        Ctud(Lint) => (opcode::fb_type::CTUD_LINT, 10, ctud_fb_fields()),
-        Ctud(Ulint) => (opcode::fb_type::CTUD_ULINT, 10, ctud_fb_fields()),
-        Ctud(Word) => (opcode::fb_type::CTUD_WORD, 10, ctud_fb_fields()),
-        Sr => (opcode::fb_type::SR, 3, sr_fb_fields()),
-        Rs => (opcode::fb_type::RS, 3, rs_fb_fields()),
-        RTrig => (opcode::fb_type::R_TRIG, 3, edge_trig_fb_fields()),
+        Ctu(Int) => (opcode::fb_type::CTU_INT, 6, CTU_FIELDS),
+        Ctu(Dint) => (opcode::fb_type::CTU_DINT, 6, CTU_FIELDS),
+        Ctu(Udint) => (opcode::fb_type::CTU_UDINT, 6, CTU_FIELDS),
+        Ctu(Lint) => (opcode::fb_type::CTU_LINT, 6, CTU_FIELDS),
+        Ctu(Ulint) => (opcode::fb_type::CTU_ULINT, 6, CTU_FIELDS),
+        Ctu(Word) => (opcode::fb_type::CTU_WORD, 6, CTU_FIELDS),
+        Ctd(Int) => (opcode::fb_type::CTD_INT, 6, CTD_FIELDS),
+        Ctd(Dint) => (opcode::fb_type::CTD_DINT, 6, CTD_FIELDS),
+        Ctd(Udint) => (opcode::fb_type::CTD_UDINT, 6, CTD_FIELDS),
+        Ctd(Lint) => (opcode::fb_type::CTD_LINT, 6, CTD_FIELDS),
+        Ctd(Ulint) => (opcode::fb_type::CTD_ULINT, 6, CTD_FIELDS),
+        Ctd(Word) => (opcode::fb_type::CTD_WORD, 6, CTD_FIELDS),
+        Ctud(Int) => (opcode::fb_type::CTUD_INT, 10, CTUD_FIELDS),
+        Ctud(Dint) => (opcode::fb_type::CTUD_DINT, 10, CTUD_FIELDS),
+        Ctud(Udint) => (opcode::fb_type::CTUD_UDINT, 10, CTUD_FIELDS),
+        Ctud(Lint) => (opcode::fb_type::CTUD_LINT, 10, CTUD_FIELDS),
+        Ctud(Ulint) => (opcode::fb_type::CTUD_ULINT, 10, CTUD_FIELDS),
+        Ctud(Word) => (opcode::fb_type::CTUD_WORD, 10, CTUD_FIELDS),
+        Sr => (opcode::fb_type::SR, 3, BISTABLE_FIELDS),
+        Rs => (opcode::fb_type::RS, 3, BISTABLE_FIELDS),
+        RTrig => (opcode::fb_type::R_TRIG, 3, EDGE_FIELDS),
         FTrig(first_call) => (
             opcode::fb_type::f_trig(match first_call {
                 FirstCall::Edge => FTrigFirstCall::Edge,
                 FirstCall::NoEdge => FTrigFirstCall::NoEdge,
             }),
             3,
-            edge_trig_fb_fields(),
+            EDGE_FIELDS,
         ),
     };
-    (FbTypeId::new(type_id), fields, field_map)
+    (FbTypeId::new(type_id), fields, declared)
 }
 
 /// The standard function block each POU of `program` stands for, which
@@ -135,82 +140,27 @@ pub(crate) fn standard_blocks(program: &Program) -> HashMap<PouId, StandardFunct
         .collect()
 }
 
-/// Returns the shared field map for timer FBs (TON, TOF, TP).
-/// Fields 4-5 are hidden (start_time, running) and not included.
-fn timer_fb_fields() -> HashMap<String, u8> {
-    let mut fields = HashMap::new();
-    fields.insert("in".to_string(), 0);
-    fields.insert("pt".to_string(), 1);
-    fields.insert("q".to_string(), 2);
-    fields.insert("et".to_string(), 3);
-    fields
-}
+/// The fields a timer (`TON`, `TOF`, `TP`) declares: `IN`, `PT`, `Q` and
+/// `ET`. Its fields 4 and 5 (the start time and whether it runs) are the
+/// VM's.
+const TIMER_FIELDS: u8 = 4;
 
-/// Returns the field map for CTU (count up) FBs.
-/// Field 5 is hidden (prev_cu) and not included.
-fn ctu_fb_fields() -> HashMap<String, u8> {
-    let mut fields = HashMap::new();
-    fields.insert("cu".to_string(), 0);
-    fields.insert("r".to_string(), 1);
-    fields.insert("pv".to_string(), 2);
-    fields.insert("q".to_string(), 3);
-    fields.insert("cv".to_string(), 4);
-    fields
-}
+/// The fields `CTU` and `CTD` declare: `CU` or `CD`, `R` or `LD`, `PV`, `Q`
+/// and `CV`. Field 5 (the previous `CU` or `CD`) is the VM's.
+const CTU_FIELDS: u8 = 5;
+const CTD_FIELDS: u8 = 5;
 
-/// Returns the field map for CTD (count down) FBs.
-/// Field 5 is hidden (prev_cd) and not included.
-fn ctd_fb_fields() -> HashMap<String, u8> {
-    let mut fields = HashMap::new();
-    fields.insert("cd".to_string(), 0);
-    fields.insert("ld".to_string(), 1);
-    fields.insert("pv".to_string(), 2);
-    fields.insert("q".to_string(), 3);
-    fields.insert("cv".to_string(), 4);
-    fields
-}
+/// The fields `CTUD` declares: `CU`, `CD`, `R`, `LD`, `PV`, `QU`, `QD` and
+/// `CV`. Fields 8 and 9 (the previous `CU` and `CD`) are the VM's.
+const CTUD_FIELDS: u8 = 8;
 
-/// Returns the field map for CTUD (count up/down) FBs.
-/// Fields 8-9 are hidden (prev_cu, prev_cd) and not included.
-fn ctud_fb_fields() -> HashMap<String, u8> {
-    let mut fields = HashMap::new();
-    fields.insert("cu".to_string(), 0);
-    fields.insert("cd".to_string(), 1);
-    fields.insert("r".to_string(), 2);
-    fields.insert("ld".to_string(), 3);
-    fields.insert("pv".to_string(), 4);
-    fields.insert("qu".to_string(), 5);
-    fields.insert("qd".to_string(), 6);
-    fields.insert("cv".to_string(), 7);
-    fields
-}
+/// The fields `SR` and `RS` declare: the set and reset inputs, in the order
+/// each declares them, and `Q1`.
+const BISTABLE_FIELDS: u8 = 3;
 
-/// Returns the field map for SR (set-reset) FBs.
-fn sr_fb_fields() -> HashMap<String, u8> {
-    let mut fields = HashMap::new();
-    fields.insert("s1".to_string(), 0);
-    fields.insert("r".to_string(), 1);
-    fields.insert("q1".to_string(), 2);
-    fields
-}
-
-/// Returns the field map for RS (reset-set) FBs.
-fn rs_fb_fields() -> HashMap<String, u8> {
-    let mut fields = HashMap::new();
-    fields.insert("s".to_string(), 0);
-    fields.insert("r1".to_string(), 1);
-    fields.insert("q1".to_string(), 2);
-    fields
-}
-
-/// Returns the field map for edge trigger FBs (R_TRIG, F_TRIG).
-/// Field 2 is hidden (M) and not included.
-fn edge_trig_fb_fields() -> HashMap<String, u8> {
-    let mut fields = HashMap::new();
-    fields.insert("clk".to_string(), 0);
-    fields.insert("q".to_string(), 1);
-    fields
-}
+/// The fields `R_TRIG` and `F_TRIG` declare before their memory: `CLK` and
+/// `Q`. Field 2 (`M`) is the VM's.
+const EDGE_FIELDS: u8 = 2;
 
 #[cfg(test)]
 mod tests {
