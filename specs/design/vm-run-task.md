@@ -1,6 +1,6 @@
 # Design: Running One Task at a Host-Given Time
 
-status: proposed
+status: implemented
 date: 2026-12-12
 
 ## Overview
