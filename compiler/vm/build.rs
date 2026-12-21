@@ -141,5 +141,8 @@ fn main() {
         // Running one task at a host-given time (`REQ-RTK-vm-*`): the task
         // listing and `VmRunning::run_task`.
         "vm-run-task.md",
+        // Fuel (`REQ-FU-vm-*`): the host's deterministic limit on how long a
+        // program runs.
+        "vm-instruction-budget.md",
     ]);
 }

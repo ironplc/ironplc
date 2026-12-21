@@ -11,6 +11,7 @@ use crate::debug::PauseReason;
 use crate::debug_hook::{DebugHook, HookAction, NoopDebugHook};
 use crate::error::Trap;
 use crate::frame_stack::{FbCallReturn, Frame, FrameStack};
+use crate::fuel::FuelTank;
 use crate::intrinsic;
 use crate::intrinsic_id::Intrinsic;
 use crate::load_check;
@@ -124,6 +125,7 @@ impl Vm {
             program_instances: &mut bufs.programs,
             ready_buf: &mut bufs.ready,
             frames: &mut bufs.frames,
+            fuel: FuelTank::default(),
             #[cfg(feature = "profiling")]
             profile: InstructionProfile::new(),
         })
@@ -201,6 +203,7 @@ pub struct VmReady<'a> {
     program_instances: &'a mut [ProgramInstanceState],
     ready_buf: &'a mut [usize],
     frames: &'a mut [Frame],
+    fuel: FuelTank,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -213,6 +216,21 @@ impl<'a> VmReady<'a> {
     /// value means an init function leaked operand slots.
     pub fn operand_stack_depth(&self) -> usize {
         self.stack.len()
+    }
+
+    /// Sets the fuel the VM may still spend, replacing what remained; `None`
+    /// turns the limit off. Each taken jump and each call spends one unit, and
+    /// one that finds none left traps with [`Trap::OutOfFuel`]
+    /// instead. The init functions [`start`](Self::start) runs spend from it,
+    /// and what remains carries into the running VM. See
+    /// `specs/design/vm-instruction-budget.md`.
+    pub fn set_fuel(&mut self, remaining: Option<u64>) {
+        self.fuel.set(remaining);
+    }
+
+    /// The fuel that remains, or `None` when the limit is off.
+    pub fn fuel(&self) -> Option<u64> {
+        self.fuel.remaining()
     }
 
     /// Starts the VM for scan execution.
@@ -241,7 +259,8 @@ impl<'a> VmReady<'a> {
                 instance_count: var_table_count,
             };
 
-            execute(
+            let mut fuel = self.fuel.counter();
+            let result = execute(
                 self.container,
                 &mut self.stack,
                 &mut self.variables,
@@ -252,10 +271,12 @@ impl<'a> VmReady<'a> {
                 &scope,
                 0, // init functions don't need real time
                 init_fn,
+                &mut fuel,
                 #[cfg(feature = "profiling")]
                 &mut self.profile,
-            )
-            .map_err(|trap| FaultContext {
+            );
+            self.fuel.settle(fuel);
+            result.map_err(|trap| FaultContext {
                 trap,
                 task_id,
                 instance_id,
@@ -281,6 +302,7 @@ impl<'a> VmReady<'a> {
             phase: Phase::Ready,
             debug_frame_count: 0,
             debug_temp_alloc_next: 0,
+            fuel: self.fuel,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         })
@@ -313,6 +335,7 @@ impl<'a> VmReady<'a> {
             phase: Phase::Ready,
             debug_frame_count: 0,
             debug_temp_alloc_next: 0,
+            fuel: self.fuel,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -404,6 +427,7 @@ pub struct VmRunning<'a> {
     debug_frame_count: usize,
     /// Temp-buffer allocator bump position preserved across a debug pause.
     debug_temp_alloc_next: u16,
+    fuel: FuelTank,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -705,6 +729,7 @@ impl<'a> VmRunning<'a> {
 
         let mut frame_count = frame_count;
         let mut temp_alloc_next = temp_alloc_next;
+        let mut fuel = self.fuel.counter();
         let outcome = execute_with_hook(
             self.container,
             &mut self.stack,
@@ -718,11 +743,15 @@ impl<'a> VmRunning<'a> {
             entry_function_id,
             &mut frame_count,
             &mut temp_alloc_next,
+            &mut fuel,
             #[cfg(feature = "profiling")]
             &mut self.profile,
             hook,
-        )?;
-        Ok((outcome, frame_count, temp_alloc_next))
+        );
+        // Settle before propagating a trap, so a faulted VM reports the fuel
+        // that remained when it trapped.
+        self.fuel.settle(fuel);
+        Ok((outcome?, frame_count, temp_alloc_next))
     }
 
     /// Number of values currently on the operand stack.
@@ -852,6 +881,21 @@ impl<'a> VmRunning<'a> {
         self.stop_requested
     }
 
+    /// Sets the fuel the VM may still spend, replacing what remained; `None`
+    /// turns the limit off. Each taken jump and each call spends one unit, and
+    /// one that finds none left traps with [`Trap::OutOfFuel`] instead. The
+    /// fuel is one total that every later round, task and program instance
+    /// spends from; the VM never refills it. See
+    /// `specs/design/vm-instruction-budget.md`.
+    pub fn set_fuel(&mut self, remaining: Option<u64>) {
+        self.fuel.set(remaining);
+    }
+
+    /// The fuel that remains, or `None` when the limit is off.
+    pub fn fuel(&self) -> Option<u64> {
+        self.fuel.remaining()
+    }
+
     /// Returns a reference to the instruction profile.
     #[cfg(feature = "profiling")]
     pub fn profile(&self) -> &InstructionProfile {
@@ -864,6 +908,7 @@ impl<'a> VmRunning<'a> {
             variables: self.variables,
             data_region: self.data_region,
             scan_count: self.scan_count,
+            fuel: self.fuel,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -877,6 +922,7 @@ impl<'a> VmRunning<'a> {
             instance_id: ctx.instance_id,
             variables: self.variables,
             data_region: self.data_region,
+            fuel: self.fuel,
             #[cfg(feature = "profiling")]
             profile: self.profile,
         }
@@ -951,6 +997,7 @@ pub struct VmStopped<'a> {
     variables: VariableTable<'a>,
     data_region: &'a [u8],
     scan_count: u64,
+    fuel: FuelTank,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -987,6 +1034,12 @@ impl<'a> VmStopped<'a> {
         self.scan_count
     }
 
+    /// The fuel that remained when the VM stopped, or `None` when the host
+    /// set no limit (see `specs/design/vm-instruction-budget.md`).
+    pub fn fuel(&self) -> Option<u64> {
+        self.fuel.remaining()
+    }
+
     /// Returns a reference to the instruction profile.
     #[cfg(feature = "profiling")]
     pub fn profile(&self) -> &InstructionProfile {
@@ -1001,6 +1054,7 @@ pub struct VmFaulted<'a> {
     instance_id: InstanceId,
     variables: VariableTable<'a>,
     data_region: &'a [u8],
+    fuel: FuelTank,
     #[cfg(feature = "profiling")]
     profile: InstructionProfile,
 }
@@ -1019,6 +1073,12 @@ impl<'a> VmFaulted<'a> {
     /// Returns the program instance that was executing when the trap occurred.
     pub fn instance_id(&self) -> InstanceId {
         self.instance_id
+    }
+
+    /// The fuel that remained when the VM trapped, or `None` when the host
+    /// set no limit (see `specs/design/vm-instruction-budget.md`).
+    pub fn fuel(&self) -> Option<u64> {
+        self.fuel.remaining()
     }
 
     /// Reads a variable value as an i32.
@@ -1124,6 +1184,7 @@ fn execute(
     entry_scope: &VariableScope,
     uptime_us: u64,
     entry_function_id: FunctionId,
+    fuel: &mut u64,
     #[cfg(feature = "profiling")] profile: &mut InstructionProfile,
 ) -> Result<(), Trap> {
     let mut hook = NoopDebugHook;
@@ -1145,6 +1206,7 @@ fn execute(
         entry_function_id,
         &mut frame_count,
         &mut temp_alloc_next,
+        fuel,
         #[cfg(feature = "profiling")]
         profile,
         &mut hook,
@@ -1185,6 +1247,10 @@ pub enum ExecuteOutcome<P = PauseReason> {
 /// carries its own function id so `hook.before_instruction` can resolve
 /// `(function_id, pc)` pairs across nested frames.
 ///
+/// `fuel` is the fuel for this run: each taken jump and each call spends one
+/// (see [`spend_fuel`]). The caller stores what is left whether the run
+/// completes, pauses or traps.
+///
 /// It is generic over the hook type so that the noop hook monomorphizes
 /// to identical code as before; only callers that supply a real hook
 /// pay any runtime cost.
@@ -1202,6 +1268,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
     entry_function_id: FunctionId,
     frame_count: &mut usize,
     temp_alloc_next: &mut u16,
+    fuel: &mut u64,
     #[cfg(feature = "profiling")] profile: &mut InstructionProfile,
     hook: &mut H,
 ) -> Result<ExecuteOutcome<H::Pause>, Trap> {
@@ -1506,12 +1573,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             // --- Control flow ---
             opcode::JMP => {
                 let offset = read_i16_le(bytecode, &mut pc)?;
+                spend_fuel(fuel)?;
                 pc = (pc as isize + offset as isize) as usize;
             }
             opcode::JMP_IF_NOT => {
                 let offset = read_i16_le(bytecode, &mut pc)?;
                 let cond = stack.pop()?.as_i32();
                 if cond == 0 {
+                    spend_fuel(fuel)?;
                     pc = (pc as isize + offset as isize) as usize;
                 }
             }
@@ -1553,6 +1622,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     }
                 };
                 if truth {
+                    spend_fuel(fuel)?;
                     pc = (pc as isize + offset as isize) as usize;
                 }
             }
@@ -1688,6 +1758,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 }
             }
             opcode::CALL => {
+                spend_fuel(fuel)?;
                 let func_id_raw = read_u16_le(bytecode, &mut pc)?;
                 let var_offset = read_u16_le(bytecode, &mut pc)?;
                 let func_id = FunctionId::new(func_id_raw);
@@ -2501,6 +2572,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 stack.push(Slot::from_i64(i64::from_le_bytes(buf)))?;
             }
             opcode::FB_CALL => {
+                spend_fuel(fuel)?;
                 let type_id = read_u16_le(bytecode, &mut pc)?;
                 let fb_ref = stack.peek()?.as_i32() as u32;
                 let instance_start = fb_ref as usize;
@@ -2643,6 +2715,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 }
             }
             opcode::METHOD_CALL => {
+                spend_fuel(fuel)?;
                 // OOP extension (ADR-0041 Phase 1 static dispatch).
                 // Deliberately simpler than FB_CALL: a method call is
                 // always user-defined, so no intrinsic-FB-type branch,
@@ -3056,6 +3129,24 @@ fn array_descriptor(
         .as_ref()
         .and_then(|ts| ts.array_descriptors.get(desc_index as usize))
         .ok_or(Trap::InvalidVariableIndex(var_index))
+}
+
+/// Spends one unit of fuel for a taken jump or a call, or traps with
+/// [`Trap::OutOfFuel`] when none is left, so the jump or call does not happen.
+///
+/// Only taken jumps and calls spend fuel: every loop pass takes a jump and
+/// every recursion makes a call, so a program that does not terminate runs
+/// out, while straight-line code between them costs nothing on the dispatch
+/// loop's hot path (`specs/design/vm-instruction-budget.md`). An off budget
+/// arrives as `u64::MAX` (see `FuelTank::counter`), so this is the only
+/// branch either way.
+#[inline(always)]
+fn spend_fuel(fuel: &mut u64) -> Result<(), Trap> {
+    if *fuel == 0 {
+        return Err(Trap::OutOfFuel);
+    }
+    *fuel -= 1;
+    Ok(())
 }
 
 fn read_u8(bytecode: &[u8], pc: &mut usize) -> Result<u8, Trap> {

@@ -1,0 +1,55 @@
+=====
+V4010
+=====
+
+.. problem-summary:: V4010
+
+The program ran out of the fuel the host running it allowed, and the host
+stopped it. A host that runs programs for testing, such as an editor, a
+simulator or an automated agent, can limit how long a run may go on. The limit
+is counted in fuel rather than time: each pass of a loop and each call uses
+some up. So the same program with the same inputs stops at the same point on
+every computer.
+
+A loop that never terminates always reaches the limit. A loop that terminates
+reaches it when it does more work in one scan than the host allows.
+
+Example
+-------
+
+The following code generates error V4010 when the host gives a scan less fuel than
+the loop needs:
+
+.. code-block::
+
+   PROGRAM Main
+   VAR
+       i : DINT;
+       total : LREAL;
+   END_VAR
+   (* Error: one scan runs the loop body ten million times *)
+   FOR i := 1 TO 10000000 DO
+       total := total + SQRT(DINT_TO_LREAL(i));
+   END_FOR;
+   END_PROGRAM
+
+To fix this error, spread the work over several scans, so each scan does a
+bounded part of it:
+
+.. playground::
+
+   PROGRAM Main
+   VAR
+       next : DINT := 1;
+       i : DINT;
+       total : LREAL;
+   END_VAR
+   (* Each scan adds the next 1000 terms *)
+   FOR i := next TO next + 999 DO
+       total := total + SQRT(DINT_TO_LREAL(i));
+   END_FOR;
+   next := next + 1000;
+   END_PROGRAM
+
+If the program is correct and needs more fuel in one scan than the limit allows,
+raise the limit in the host that runs it.
