@@ -474,6 +474,14 @@ plan:
     declare `LTOF`, `LTON` or `LTP`, which count `LTIME` and for which IronPLC
     has no operation.
 
+Answered by the maintainer on 2026-12-20, once the interface spec showed that
+`Tc2_Standard`'s counters count in `WORD`:
+
+20. **IronPLC gets a counter that counts in `WORD`**, so that `Tc2_Standard`'s
+    `CTU`, `CTD` and `CTUD` run an operation rather than being declared with
+    none. No name of the analyzer's tables counts in it
+    ([counter-widths.md](../design/counter-widths.md)).
+
 The maintainer also expects, in the distant future, overloads that combine
 different names, such as a member that takes both an IEC and a vendor name
 for one input. This decision does not provide them.

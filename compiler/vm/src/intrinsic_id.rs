@@ -47,6 +47,9 @@ impl Intrinsic {
             fb_type::CTU_ULINT => Intrinsic::Ctu(CounterWidth::U64),
             fb_type::CTD_ULINT => Intrinsic::Ctd(CounterWidth::U64),
             fb_type::CTUD_ULINT => Intrinsic::Ctud(CounterWidth::U64),
+            fb_type::CTU_WORD => Intrinsic::Ctu(CounterWidth::U16),
+            fb_type::CTD_WORD => Intrinsic::Ctd(CounterWidth::U16),
+            fb_type::CTUD_WORD => Intrinsic::Ctud(CounterWidth::U16),
             fb_type::SR => Intrinsic::Sr,
             fb_type::RS => Intrinsic::Rs,
             fb_type::R_TRIG => Intrinsic::RTrig,
@@ -100,6 +103,9 @@ mod tests {
     #[case::ctu_ulint(fb_type::CTU_ULINT, Intrinsic::Ctu(CounterWidth::U64))]
     #[case::ctd_ulint(fb_type::CTD_ULINT, Intrinsic::Ctd(CounterWidth::U64))]
     #[case::ctud_ulint(fb_type::CTUD_ULINT, Intrinsic::Ctud(CounterWidth::U64))]
+    #[case::ctu_word(fb_type::CTU_WORD, Intrinsic::Ctu(CounterWidth::U16))]
+    #[case::ctd_word(fb_type::CTD_WORD, Intrinsic::Ctd(CounterWidth::U16))]
+    #[case::ctud_word(fb_type::CTUD_WORD, Intrinsic::Ctud(CounterWidth::U16))]
     fn of_when_counter_type_then_counter_at_its_width(
         #[case] type_id: u16,
         #[case] expected: Intrinsic,

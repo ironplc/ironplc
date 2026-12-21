@@ -18,8 +18,11 @@ The standard counters `CTU`, `CTD` and `CTUD` (IEC 61131-3 Section 2.5.2.3.3) ha
 | unsigned 32-bit (`_UDINT`) | `0x0023` | `0x0024` | `0x0025` |
 | signed 64-bit (`_LINT`) | `0x0026` | `0x0027` | `0x0028` |
 | unsigned 64-bit (`_ULINT`) | `0x0029` | `0x002A` | `0x002B` |
+| unsigned 16-bit (`WORD`) | `0x0050` | `0x0051` | `0x0052` |
 
 One implementation of each counter is generic over the integer it counts in, so the widths cannot diverge. `PV` and `CV` are read and written at that width, and counting saturates at the type's bounds, as the standard counts only while `CV` is below the type's maximum or above its minimum. The `BOOL` fields are unchanged.
+
+IEC 61131-3 names no counter that counts in `WORD`. Beckhoff's `Tc2_Standard` declares its `CTU`, `CTD` and `CTUD` with a `PV` and a `CV` of `WORD` ([tc2-standard.md](library-interfaces/tc2-standard.md)), so the `WORD` width exists for a library definition's counters ([base-sets-and-library-definitions.md](base-sets-and-library-definitions.md)); no name of the analyzer's tables counts in it. Its ids follow the bistables' and edge detectors', since the counters' range has no three free ids.
 
 The `INT` counters were the last to get a width of their own, so their ids follow the `_ULINT` ids. Until then they counted in 32 bits, so `CV` went past the bounds of `INT` and wrapped when it was stored in an `INT`: a `CTD` loaded with -32768 and counted down gave 32767 ([#2332](https://github.com/ironplc/ironplc/issues/2332)).
 
@@ -37,9 +40,13 @@ A counter writes `CV` as a store of the value writes a slot: a signed count sign
 
 **REQ-CW-vm-005** A counter of `INT` reads `PV` and writes `CV` as a signed 16-bit integer and saturates at the bounds of `INT`: a `CTU` at 32767 stays there on a rising edge with `Q` `TRUE` for a preset of 32767, a `CTD` at -32768 stays there, a `CTUD` stays at each bound, and a `CTD` loaded with a preset of -32768 holds it.
 
+**REQ-CW-vm-006** A counter of `WORD` reads `PV` and writes `CV` as an unsigned 16-bit integer and saturates at the bounds of `WORD`: a `CTU` at 65535 stays there on a rising edge with `Q` `TRUE` for a preset of 65535, a `CTU` with a preset of 50,000 and a `CV` of 40,000 sets `Q` to `FALSE`, a `CTD` at 0 stays there with `Q` `TRUE`, and a `CTUD` loaded with 65535 holds it with the upper bits zero.
+
 **REQ-CW-codegen-001** A counter of each width keeps the values of its type end to end: a `CTD_LINT` and a `CTUD_LINT` loaded with 5,000,000,000 hold it in `CV`, read as a field and as an output; a `CTU_UDINT` with a preset of 3,000,000,000 keeps `Q` `FALSE`; a `CTD_UDINT` counting down from 0 stays at 0; and a `CTD_ULINT` loaded with 10,000,000,000,000,000,000 holds it.
 
 **REQ-CW-codegen-002** A counter of `INT` keeps `CV` within the bounds of `INT` end to end: a `CTD` loaded with -32768 and counted down holds -32768, read as an output into an `INT` and as a field into a `DINT`, and `CV < -32768` is `FALSE`; a `CTU` after 40,000 rising edges holds 32767, and `CV > 32767` is `FALSE`.
+
+**REQ-CW-codegen-004** A counter of `WORD` width is dispatched to the `WORD` type ids: `0x0050`, `0x0051` and `0x0052` for `CTU`, `CTD` and `CTUD`.
 
 ## Names of the `INT` counters
 

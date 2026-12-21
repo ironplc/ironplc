@@ -316,6 +316,7 @@ pub fn rs(instance: &mut [u8]) -> Result<(), Trap> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CounterWidth {
     I16,
+    U16,
     I32,
     U32,
     I64,
@@ -362,6 +363,7 @@ macro_rules! counter_value {
 }
 
 counter_value!(i16, 2, i64);
+counter_value!(u16, 2, u64);
 counter_value!(i32, 4, i64);
 counter_value!(u32, 4, u64);
 counter_value!(i64, 8, i64);
@@ -372,6 +374,7 @@ macro_rules! at_width {
     ($width:expr, $count:ident, $instance:expr) => {
         match $width {
             CounterWidth::I16 => $count::<i16>($instance),
+            CounterWidth::U16 => $count::<u16>($instance),
             CounterWidth::I32 => $count::<i32>($instance),
             CounterWidth::U32 => $count::<u32>($instance),
             CounterWidth::I64 => $count::<i64>($instance),
@@ -735,6 +738,55 @@ mod counter_tests {
         ctd(&mut instance, CounterWidth::I16).unwrap();
 
         assert_eq!(read_i64(&instance, CTD_CV).unwrap(), i64::from(i16::MIN));
+    }
+
+    #[spec_test(REQ_CW_vm_006)]
+    #[test]
+    fn ctu_when_word_cv_at_maximum_then_stays_there_and_q_from_preset() {
+        let mut instance = counter_at(CTU_INSTANCE_FIELDS, CTU_CV, u16::MAX);
+        write_i32(&mut instance, CTU_CU, 1).unwrap();
+        u16::MAX.write(&mut instance, CTU_PV).unwrap();
+
+        ctu(&mut instance, CounterWidth::U16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTU_CV).unwrap(), i64::from(u16::MAX));
+        assert_eq!(read_i32(&instance, CTU_Q).unwrap(), 1);
+    }
+
+    #[spec_test(REQ_CW_vm_006)]
+    #[test]
+    fn ctu_when_word_preset_above_largest_int_then_q_false() {
+        let mut instance = counter_at(CTU_INSTANCE_FIELDS, CTU_CV, 40_000u16);
+        50_000u16.write(&mut instance, CTU_PV).unwrap();
+
+        ctu(&mut instance, CounterWidth::U16).unwrap();
+
+        assert_eq!(read_i32(&instance, CTU_Q).unwrap(), 0);
+    }
+
+    #[spec_test(REQ_CW_vm_006)]
+    #[test]
+    fn ctd_when_word_cv_at_zero_then_stays_there_and_q_true() {
+        let mut instance = vec![0u8; CTD_INSTANCE_FIELDS * FIELD_SIZE];
+        write_i32(&mut instance, CTD_CD, 1).unwrap();
+
+        ctd(&mut instance, CounterWidth::U16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTD_CV).unwrap(), 0);
+        assert_eq!(read_i32(&instance, CTD_Q).unwrap(), 1);
+    }
+
+    #[spec_test(REQ_CW_vm_006)]
+    #[test]
+    fn ctud_when_word_loads_largest_word_then_cv_holds_it_zero_extended() {
+        let mut instance = vec![0u8; CTUD_INSTANCE_FIELDS * FIELD_SIZE];
+        write_i32(&mut instance, CTUD_LD, 1).unwrap();
+        u16::MAX.write(&mut instance, CTUD_PV).unwrap();
+
+        ctud(&mut instance, CounterWidth::U16).unwrap();
+
+        assert_eq!(read_i64(&instance, CTUD_CV).unwrap(), i64::from(u16::MAX));
+        assert_eq!(read_i32(&instance, CTUD_QU).unwrap(), 1);
     }
 
     #[spec_test(REQ_CW_vm_004)]

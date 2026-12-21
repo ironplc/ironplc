@@ -97,16 +97,19 @@ pub(crate) fn standard_fb_layout(
         Ctu(Udint) => (opcode::fb_type::CTU_UDINT, 6, ctu_fb_fields()),
         Ctu(Lint) => (opcode::fb_type::CTU_LINT, 6, ctu_fb_fields()),
         Ctu(Ulint) => (opcode::fb_type::CTU_ULINT, 6, ctu_fb_fields()),
+        Ctu(Word) => (opcode::fb_type::CTU_WORD, 6, ctu_fb_fields()),
         Ctd(Int) => (opcode::fb_type::CTD_INT, 6, ctd_fb_fields()),
         Ctd(Dint) => (opcode::fb_type::CTD_DINT, 6, ctd_fb_fields()),
         Ctd(Udint) => (opcode::fb_type::CTD_UDINT, 6, ctd_fb_fields()),
         Ctd(Lint) => (opcode::fb_type::CTD_LINT, 6, ctd_fb_fields()),
         Ctd(Ulint) => (opcode::fb_type::CTD_ULINT, 6, ctd_fb_fields()),
+        Ctd(Word) => (opcode::fb_type::CTD_WORD, 6, ctd_fb_fields()),
         Ctud(Int) => (opcode::fb_type::CTUD_INT, 10, ctud_fb_fields()),
         Ctud(Dint) => (opcode::fb_type::CTUD_DINT, 10, ctud_fb_fields()),
         Ctud(Udint) => (opcode::fb_type::CTUD_UDINT, 10, ctud_fb_fields()),
         Ctud(Lint) => (opcode::fb_type::CTUD_LINT, 10, ctud_fb_fields()),
         Ctud(Ulint) => (opcode::fb_type::CTUD_ULINT, 10, ctud_fb_fields()),
+        Ctud(Word) => (opcode::fb_type::CTUD_WORD, 10, ctud_fb_fields()),
         Sr => (opcode::fb_type::SR, 3, sr_fb_fields()),
         Rs => (opcode::fb_type::RS, 3, rs_fb_fields()),
         RTrig => (opcode::fb_type::R_TRIG, 3, edge_trig_fb_fields()),
@@ -207,4 +210,31 @@ fn edge_trig_fb_fields() -> HashMap<String, u8> {
     fields.insert("clk".to_string(), 0);
     fields.insert("q".to_string(), 1);
     fields
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spec_test_macro::spec_test;
+
+    #[spec_test(REQ_CW_codegen_004)]
+    #[test]
+    fn standard_fb_layout_when_word_counter_then_word_type_id() {
+        let ids = [
+            StandardFunctionBlock::Ctu(CounterWidth::Word),
+            StandardFunctionBlock::Ctd(CounterWidth::Word),
+            StandardFunctionBlock::Ctud(CounterWidth::Word),
+        ]
+        .map(|block| standard_fb_layout(block).0);
+
+        assert_eq!(
+            ids,
+            [
+                opcode::fb_type::CTU_WORD,
+                opcode::fb_type::CTD_WORD,
+                opcode::fb_type::CTUD_WORD
+            ]
+            .map(FbTypeId::new)
+        );
+    }
 }
