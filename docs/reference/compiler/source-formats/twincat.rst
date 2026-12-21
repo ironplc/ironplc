@@ -135,8 +135,8 @@ Point IronPLC at a TwinCAT project manifest — a :file:`.sln` or a
 
 .. code-block:: shell
 
-   ironplcc check --dialect twincat MySolution/MySolution.sln
-   ironplcc check --dialect twincat MySolution
+   ironplcc check --profile twincat MySolution/MySolution.sln
+   ironplcc check --profile twincat MySolution
 
 IronPLC reads the directory you name and nothing below it. It does not
 search the tree for :file:`.plcproj` files. Instead it follows the chain

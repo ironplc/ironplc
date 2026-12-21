@@ -139,11 +139,12 @@ Example
    delay(IN := start.Q1, PT := T#2S);
    count := LEN(STR := name);
 
-Under ``--dialect twincat``, these names are declared only when
-``Tc2_Standard`` is activated: without it, a call such as ``LEN(s)`` is
-:doc:`P4017 </reference/compiler/problems/P4017>`. Under another dialect,
-activating ``Tc2_Standard`` reports each of its names that the dialect's
-standard library already declares as a duplicate.
+With the ``twincat`` base set, which ``--profile twincat`` selects, these
+names are declared only when ``Tc2_Standard`` is activated: without it, a
+call such as ``LEN(s)`` is
+:doc:`P4017 </reference/compiler/problems/P4017>`. With another base set,
+activating ``Tc2_Standard`` reports each of its names that the base set
+already declares as a duplicate.
 
 Independence
 ------------

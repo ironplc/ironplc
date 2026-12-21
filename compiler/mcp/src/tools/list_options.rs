@@ -1,16 +1,19 @@
 //! The `list_options` MCP tool.
 //!
-//! Returns the set of compiler options (dialects and feature flags) that
+//! Returns the set of compiler options (profiles, dialects, base sets and
+//! feature flags) that
 //! callers may pass in an `options` object to analysis, context, and
 //! execution tools.
 
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use serde::Serialize;
 
 /// Top-level response for the `list_options` tool.
 #[derive(Debug, Serialize)]
 pub struct ListOptionsResponse {
+    pub profiles: Vec<DialectInfo>,
     pub dialects: Vec<DialectInfo>,
+    pub base_sets: Vec<BaseSetInfo>,
     pub flags: Vec<FlagInfo>,
 }
 
@@ -20,6 +23,13 @@ pub struct DialectInfo {
     pub id: String,
     pub display_name: String,
     pub description: String,
+}
+
+/// A base set `base_set` takes, and whether it is the default profile's.
+#[derive(Debug, Serialize)]
+pub struct BaseSetInfo {
+    pub id: String,
+    pub default: bool,
 }
 
 /// Metadata for a single feature flag.
@@ -37,6 +47,22 @@ pub struct FlagInfo {
 /// Builds the full `list_options` response from the compiler's dialect
 /// and feature-flag metadata.
 pub fn build_response() -> ListOptionsResponse {
+    let profiles = Profile::ALL
+        .iter()
+        .map(|p| DialectInfo {
+            id: p.to_string(),
+            display_name: p.display_name().to_string(),
+            description: p.description().to_string(),
+        })
+        .collect();
+    let default_base_set = CompilerOptions::default().base_set;
+    let base_sets = BaseSetName::ALL
+        .iter()
+        .map(|b| BaseSetInfo {
+            id: b.to_string(),
+            default: *b == default_base_set,
+        })
+        .collect();
     let dialects = Dialect::ALL
         .iter()
         .map(|d| DialectInfo {
@@ -77,12 +103,51 @@ pub fn build_response() -> ListOptionsResponse {
         });
     }
 
-    ListOptionsResponse { dialects, flags }
+    ListOptionsResponse {
+        profiles,
+        dialects,
+        base_sets,
+        flags,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn build_response_when_called_then_returns_all_profiles() {
+        let resp = build_response();
+        let ids: Vec<&str> = resp.profiles.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "iec61131-3-ed2",
+                "iec61131-3-ed3",
+                "rusty",
+                "codesys",
+                "twincat"
+            ]
+        );
+    }
+
+    // REQ-BSD-mcp-001
+    #[test]
+    fn build_response_when_called_then_lists_base_sets_and_marks_default() {
+        let resp = build_response();
+        let ids: Vec<&str> = resp.base_sets.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["iec61131-3-ed2", "iec61131-3-ed3", "codesys", "twincat"]
+        );
+        let defaults: Vec<&str> = resp
+            .base_sets
+            .iter()
+            .filter(|b| b.default)
+            .map(|b| b.id.as_str())
+            .collect();
+        assert_eq!(defaults, ["iec61131-3-ed2"]);
+    }
 
     #[test]
     fn build_response_when_called_then_returns_all_dialects() {

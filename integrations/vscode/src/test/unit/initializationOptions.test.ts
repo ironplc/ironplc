@@ -9,7 +9,12 @@ function readerFor(settings: Record<string, unknown>): SettingReader {
 suite('buildInitializationOptions', () => {
   test('buildInitializationOptions_when_no_settings_then_defaults', () => {
     const options = buildInitializationOptions(readerFor({}));
-    assert.deepStrictEqual(options, { dialect: 'iec61131-3-ed2', ignoredLibraries: [] });
+    assert.deepStrictEqual(options, {
+      profile: 'iec61131-3-ed2',
+      dialect: '',
+      baseSet: '',
+      ignoredLibraries: [],
+    });
   });
 
   test('buildInitializationOptions_when_ignored_libraries_set_then_sent_in_order', () => {
@@ -18,7 +23,9 @@ suite('buildInitializationOptions', () => {
       ignoredLibraries: ['Tc3_Module', 'Tc2_Standard'],
     }));
     assert.deepStrictEqual(options, {
+      profile: 'iec61131-3-ed2',
       dialect: 'twincat',
+      baseSet: '',
       ignoredLibraries: ['Tc3_Module', 'Tc2_Standard'],
     });
   });
@@ -31,5 +38,12 @@ suite('buildInitializationOptions', () => {
   test('buildInitializationOptions_when_ignored_libraries_has_non_strings_then_skipped', () => {
     const options = buildInitializationOptions(readerFor({ ignoredLibraries: [1, 'Tc3_Module', null] }));
     assert.deepStrictEqual(options.ignoredLibraries, ['Tc3_Module']);
+  });
+
+  test('buildInitializationOptions_when_profile_and_base_set_set_then_sent', () => {
+    const options = buildInitializationOptions(readerFor({ profile: 'twincat', baseSet: 'codesys' }));
+    assert.strictEqual(options.profile, 'twincat');
+    assert.strictEqual(options.dialect, '');
+    assert.strictEqual(options.baseSet, 'codesys');
   });
 });

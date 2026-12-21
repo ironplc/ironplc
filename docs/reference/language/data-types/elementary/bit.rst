@@ -25,7 +25,7 @@ Example
 -------
 
 .. playground::
-   :dialect: twincat
+   :profile: twincat
 
    TYPE
        Flags : STRUCT

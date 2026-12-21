@@ -44,5 +44,5 @@ To fix this error in a Structured Text file, either wrap the declaration in a ``
 Or enable the extension with the ``--allow-top-level-var-global`` flag.
 
 A global variable list has no ``CONFIGURATION`` to move its blocks into.
-To check a TwinCAT project that has one, choose the TwinCAT dialect with
-``--dialect twincat``, which enables the flag.
+To check a TwinCAT project that has one, choose the TwinCAT profile with
+``--profile twincat``, whose dialect enables the flag.

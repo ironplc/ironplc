@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use ironplc_problems::Problem;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -73,7 +73,7 @@ pub struct ParseCheckInput {
 pub fn options_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "type": "object",
-        "description": "Compiler options (dialect + optional feature-flag overrides)."
+        "description": "Compiler options (profile or dialect, optional base_set, and optional feature-flag overrides)."
     })
 }
 
@@ -152,27 +152,56 @@ pub fn parse_options(value: &serde_json::Value) -> Result<CompilerOptions, Vec<D
         .as_object()
         .ok_or_else(|| vec![validation_diagnostic("options must be a JSON object.")])?;
 
-    // `dialect` is required
-    let dialect_str = obj.get("dialect").and_then(|v| v.as_str()).ok_or_else(|| {
-        vec![validation_diagnostic(
-            "options.dialect is required and must be a string.",
-        )]
-    })?;
+    // A profile, a dialect or both select the options; with no implicit
+    // default, at least one is required. A dialect replaces what the profile
+    // selected.
+    let profile = match obj.get("profile") {
+        None => None,
+        Some(value) => {
+            let name = value
+                .as_str()
+                .ok_or_else(|| vec![validation_diagnostic("options.profile must be a string.")])?;
+            Some(
+                name.parse::<Profile>()
+                    .map_err(|e| vec![validation_diagnostic(&format!("{e}."))])?,
+            )
+        }
+    };
+    let dialect = match obj.get("dialect") {
+        None => None,
+        Some(value) => {
+            let dialect_str = value
+                .as_str()
+                .ok_or_else(|| vec![validation_diagnostic("options.dialect must be a string.")])?;
+            Some(resolve_dialect(dialect_str).ok_or_else(|| {
+                let known: Vec<String> = Dialect::ALL.iter().map(|d| d.to_string()).collect();
+                vec![validation_diagnostic(&format!(
+                    "Unknown dialect '{}'. Known dialects: {}",
+                    dialect_str,
+                    known.join(", ")
+                ))]
+            })?)
+        }
+    };
+    if profile.is_none() && dialect.is_none() {
+        return Err(vec![validation_diagnostic(
+            "options must contain profile or dialect, as a string.",
+        )]);
+    }
 
-    let dialect = resolve_dialect(dialect_str).ok_or_else(|| {
-        let known: Vec<String> = Dialect::ALL.iter().map(|d| d.to_string()).collect();
-        vec![validation_diagnostic(&format!(
-            "Unknown dialect '{}'. Known dialects: {}",
-            dialect_str,
-            known.join(", ")
-        ))]
-    })?;
-
-    let mut options = CompilerOptions::from_dialect(dialect);
+    let mut options = CompilerOptions::from_selection(profile.unwrap_or_default(), dialect);
+    if let Some(value) = obj.get("base_set") {
+        let name = value
+            .as_str()
+            .ok_or_else(|| vec![validation_diagnostic("options.base_set must be a string.")])?;
+        options.base_set = name
+            .parse::<BaseSetName>()
+            .map_err(|e| vec![validation_diagnostic(&format!("{e}."))])?;
+    }
     let mut errors = Vec::new();
 
     for (key, val) in obj {
-        if key == "dialect" {
+        if matches!(key.as_str(), "profile" | "dialect" | "base_set") {
             continue;
         }
         let is_policy = CompilerOptions::POLICY_DESCRIPTORS
@@ -430,10 +459,54 @@ mod tests {
     // -- parse_options tests --
 
     #[test]
-    fn parse_options_when_missing_dialect_then_error() {
+    fn parse_options_when_no_profile_or_dialect_then_error() {
         let val = serde_json::json!({});
         let result = parse_options(&val);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn parse_options_when_profile_then_selects_its_options() {
+        let val = serde_json::json!({"profile": "twincat"});
+        let opts = parse_options(&val).unwrap();
+        assert_eq!(opts.base_set, BaseSetName::TwinCat);
+        assert!(opts.allow_pointer_to);
+    }
+
+    #[test]
+    fn parse_options_when_profile_and_dialect_then_dialect_replaces_profile() {
+        let val = serde_json::json!({"profile": "twincat", "dialect": "iec61131-3-ed2"});
+        let opts = parse_options(&val).unwrap();
+        assert_eq!(opts.base_set, BaseSetName::Iec61131_3Ed2);
+        assert!(!opts.allow_pointer_to);
+    }
+
+    #[test]
+    fn parse_options_when_unknown_profile_then_error_lists_profiles() {
+        let val = serde_json::json!({"profile": "beckhoff"});
+        let errors = parse_options(&val).unwrap_err();
+        let message = &errors[0].primary.message;
+        assert!(message.contains("twincat"), "{message}");
+    }
+
+    // REQ-BSD-mcp-001
+    #[test]
+    fn parse_options_when_base_set_then_replaces_profile_selection() {
+        let val = serde_json::json!({"profile": "twincat", "base_set": "codesys"});
+        let opts = parse_options(&val).unwrap();
+        assert_eq!(opts.base_set, BaseSetName::Codesys);
+    }
+
+    // REQ-BSD-mcp-001
+    #[test]
+    fn parse_options_when_unknown_base_set_then_error_lists_base_sets() {
+        let val = serde_json::json!({"dialect": "twincat", "base_set": "Tc2_Standard"});
+        let errors = parse_options(&val).unwrap_err();
+        let message = &errors[0].primary.message;
+        assert!(
+            message.contains("iec61131-3-ed2, iec61131-3-ed3, codesys, twincat"),
+            "{message}"
+        );
     }
 
     #[test]

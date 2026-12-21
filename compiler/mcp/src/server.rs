@@ -44,10 +44,10 @@ impl IronPlcMcp {
 
 #[tool_router]
 impl IronPlcMcp {
-    /// Enumerates dialects and feature flags accepted in the `options` object.
+    /// Enumerates profiles, dialects, base sets and feature flags accepted in the `options` object.
     #[tool(
         name = "list_options",
-        description = "Enumerates dialects and feature flags accepted in the options object of analysis and execution tools."
+        description = "Enumerates profiles, dialects, base sets and feature flags accepted in the options object of analysis and execution tools."
     )]
     fn list_options(&self) -> Result<ContentBlock, rmcp::ErrorData> {
         let response = tools::list_options::build_response();

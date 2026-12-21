@@ -15,11 +15,14 @@
 use std::fmt;
 use std::str::FromStr;
 
-pub use ironplc_base_sets::BaseSetName;
+pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
+
+mod profile;
 pub use ironplc_container::policy::{
     BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
     StringToNumNonNumeric, UnknownAlternative,
 };
+pub use profile::{describe_profiles, ParseProfileError, Profile};
 
 /// A named configuration preset that sets the IEC edition and
 /// dialect-extension flags in one shot.
@@ -702,7 +705,7 @@ define_compiler_options! {
 /// Format a human-readable summary of all dialects and which features each
 /// enables.  Used by the `dialects` CLI subcommand.
 pub fn describe_dialects() -> String {
-    let mut out = String::from("Dialects:\n");
+    let mut out = String::from("Dialects (--dialect):\n");
     for dialect in Dialect::ALL {
         out.push_str(&format!("  {:<20} {}\n", dialect, dialect.description()));
     }

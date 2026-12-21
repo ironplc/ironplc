@@ -81,7 +81,7 @@ Under the default ``edge`` alternative, ``CLK`` starting ``FALSE`` is a
 falling edge on the first scan.
 
 .. playground::
-   :dialect: iec61131-3-ed2
+   :profile: iec61131-3-ed2
 
    PROGRAM main
       VAR
@@ -97,7 +97,7 @@ Under ``no-edge``, selected here by the ``codesys`` dialect, the same
 program detects nothing, because ``CLK`` never was ``TRUE``.
 
 .. playground::
-   :dialect: codesys
+   :profile: codesys
 
    PROGRAM main
       VAR

@@ -39,11 +39,11 @@ playground (no iframe, no tabs)::
        END_PROGRAM
 
 Options (all directives):
-    :dialect: Force the playground dialect (e.g. ``iec61131-3-ed3`` for
-              IEC 61131-3 Edition 3, or ``rusty`` / ``codesys`` for the
-              vendor-compatible dialects).
+    :profile: Select the playground profile (e.g. ``iec61131-3-ed3`` for
+              IEC 61131-3 Edition 3, or ``rusty`` / ``codesys`` for those
+              platforms). Run ``ironplcc profiles`` for the names.
     :allows:  Comma-separated list of ``--allow-*`` feature flags to enable on
-              top of the dialect (e.g. ``sizeof,c-style-comments``). The short
+              top of the profile (e.g. ``sizeof,c-style-comments``). The short
               name is the part after ``--allow-``.
 
 Options (both embed directives):
@@ -129,7 +129,7 @@ def _build_playground_url(
     scaffold=False,
     vars_decl="",
     embed=False,
-    dialect="",
+    profile="",
     allows="",
 ):
     """Build a playground URL with encoded parameters.
@@ -146,8 +146,8 @@ def _build_playground_url(
     if scaffold:
         params.append("scaffold=true")
 
-    if dialect:
-        params.append("dialect=" + quote(dialect, safe=""))
+    if profile:
+        params.append("profile=" + quote(profile, safe=""))
 
     if allows:
         params.append("allows=" + quote(allows, safe=","))
@@ -164,7 +164,7 @@ def _build_playground_url(
 
 
 def _build_iframe(
-    code, height, host, scaffold=False, vars_decl="", dialect="", allows=""
+    code, height, host, scaffold=False, vars_decl="", profile="", allows=""
 ):
     src = _build_playground_url(
         code,
@@ -172,7 +172,7 @@ def _build_iframe(
         scaffold=scaffold,
         vars_decl=vars_decl,
         embed=True,
-        dialect=dialect,
+        profile=profile,
         allows=allows,
     )
 
@@ -223,7 +223,7 @@ class PlaygroundDirective(Directive):
     has_content = True
     option_spec = {
         "height": directives.unchanged,
-        "dialect": directives.unchanged,
+        "profile": directives.unchanged,
         "allows": directives.unchanged,
     }
 
@@ -231,11 +231,11 @@ class PlaygroundDirective(Directive):
         code = "\n".join(self.content)
         code_lines = len(self.content)
         height = self.options.get("height") or _auto_height(code_lines)
-        dialect = self.options.get("dialect", "")
+        profile = self.options.get("profile", "")
         allows = self.options.get("allows", "")
         host = self.state.document.settings.env.docname
         iframe = _build_iframe(
-            code, height, dialect=dialect, allows=allows, host=host
+            code, height, profile=profile, allows=allows, host=host
         )
         return _wrap_in_tabs(iframe, code)
 
@@ -245,7 +245,7 @@ class PlaygroundWithProgramDirective(Directive):
     option_spec = {
         "vars": directives.unchanged,
         "height": directives.unchanged,
-        "dialect": directives.unchanged,
+        "profile": directives.unchanged,
         "allows": directives.unchanged,
     }
 
@@ -253,7 +253,7 @@ class PlaygroundWithProgramDirective(Directive):
         code = "\n".join(self.content)
         code_lines = len(self.content)
         vars_decl = self.options.get("vars", "")
-        dialect = self.options.get("dialect", "")
+        profile = self.options.get("profile", "")
         allows = self.options.get("allows", "")
         height = self.options.get("height") or _auto_height(
             code_lines, scaffold=True, vars_decl=vars_decl
@@ -264,7 +264,7 @@ class PlaygroundWithProgramDirective(Directive):
             height,
             scaffold=True,
             vars_decl=vars_decl,
-            dialect=dialect,
+            profile=profile,
             allows=allows,
             host=host,
         )
@@ -280,18 +280,18 @@ class PlaygroundLinkDirective(Directive):
     has_content = True
     option_spec = {
         "text": directives.unchanged,
-        "dialect": directives.unchanged,
+        "profile": directives.unchanged,
         "allows": directives.unchanged,
     }
 
     def run(self):
         code = "\n".join(self.content)
         link_text = self.options.get("text", _DEFAULT_LINK_TEXT)
-        dialect = self.options.get("dialect", "")
+        profile = self.options.get("profile", "")
         allows = self.options.get("allows", "")
         host = self.state.document.settings.env.docname
         href = _build_playground_url(
-            code, dialect=dialect, allows=allows, host=host
+            code, profile=profile, allows=allows, host=host
         )
 
         ref_node = nodes.reference("", link_text, refuri=href, internal=False)

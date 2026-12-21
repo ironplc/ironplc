@@ -90,8 +90,12 @@ Diagnostic Commands
 Informational Commands
 ----------------------
 
+:program:`ironplcc profiles`
+   Show the profiles, the dialect and base set each selects, and the base
+   sets. Use this to find the value for ``--profile`` or ``--base-set``.
+
 :program:`ironplcc dialects`
-   Show available dialects and which features each enables. Use this to
+   Show the dialects and which features each enables. Use this to
    discover which ``--allow-*`` flags a dialect includes and which
    behavior policy alternatives it selects.
 
@@ -110,12 +114,26 @@ Options
 
 .. include:: /includes/logging-options.rst
 
-``--dialect`` *DIALECT*
-   Select the language dialect. A dialect sets the IEC 61131-3 edition and a
-   default set of extensions. Individual ``--allow-*`` flags can
-   override the dialect's defaults. Available values: ``iec61131-3-ed2``
-   (default), ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``. See
+``--profile`` *PROFILE*
+   Select the platform the code was written for. A profile selects a
+   dialect, the behavior policies and a base set. Defaults to
+   ``iec61131-3-ed2``, strict IEC 61131-3:2003. Run
+   :program:`ironplcc profiles` for the values. See
    :doc:`/explanation/enabling-dialects-and-features` for details.
+
+``--dialect`` *DIALECT*
+   Replace the profile's dialect: the IEC 61131-3 edition and the
+   extensions the code may use. A dialect also selects its own behavior
+   policies and base set, replacing the profile's. Applied after
+   ``--profile`` and before the options below. Available values:
+   ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``,
+   ``twincat``; run :program:`ironplcc dialects` for what each enables.
+
+``--base-set`` *BASE_SET*
+   Replace the base set that the profile or ``--dialect`` selects: the
+   standard functions and function blocks a program has without naming a
+   library. Run :program:`ironplcc profiles` for the values. Names match
+   exactly; an unknown name is an error that lists the base sets.
 
 ``--library`` *NAME*
    Activate a :doc:`compatibility library </reference/compatibility-libraries/index>`
@@ -143,7 +161,7 @@ Options
    has non-numeric characters: ``reject`` (the whole string must be a
    literal; the default), ``ignore-trailing`` (convert the leading literal
    and ignore the rest), or ``ignore-surrounding`` (skip to the first
-   literal, convert it, ignore the rest). A behavior policy: the dialect
+   literal, convert it, ignore the rest). A behavior policy: the profile
    selects an alternative and this flag replaces it. See
    :doc:`/reference/standard-library/functions/type-conversions`.
 
@@ -151,7 +169,7 @@ Options
    Select what ``STRING_TO_<numeric>`` does when the string is not
    convertible: ``trap`` (halt with
    :doc:`V4006 </reference/runtime/problems/V4006>`; the default) or ``zero``
-   (produce zero and continue). A behavior policy: the dialect selects an
+   (produce zero and continue). A behavior policy: the profile selects an
    alternative and this flag replaces it. See
    :doc:`/reference/standard-library/functions/type-conversions`.
 
@@ -160,23 +178,23 @@ Options
    ``CLK`` is ``FALSE``: ``edge`` (``Q`` is ``TRUE`` after that call, as
    IEC 61131-3 Edition 2 and 3 declare the block; the default) or
    ``no-edge`` (``Q`` stays ``FALSE`` until ``CLK`` has been ``TRUE``). A
-   behavior policy: the dialect selects an alternative and this flag
+   behavior policy: the profile selects an alternative and this flag
    replaces it. See :doc:`/reference/standard-library/function-blocks/f-trig`.
 
 ``--policy-bcd-invalid-digit`` *ALTERNATIVE*
    Select what ``BCD_TO_INT`` does when a nibble of the bit string is above
    9: ``trap`` (halt with :doc:`V4008 </reference/runtime/problems/V4008>`;
-   the default in every dialect), ``zero`` (the result is 0), or
+   the default in every profile), ``zero`` (the result is 0), or
    ``digit-value`` (the nibble counts at its value, so ``16#1A`` is 20). A
-   behavior policy: the dialect selects an alternative and this flag
+   behavior policy: the profile selects an alternative and this flag
    replaces it. See :doc:`/reference/standard-library/functions/bcd`.
 
 ``--policy-bcd-overflow`` *ALTERNATIVE*
    Select what ``INT_TO_BCD`` does when the value has more digits than the
    bit string holds: ``trap`` (halt with
    :doc:`V4009 </reference/runtime/problems/V4009>`; the default in every
-   dialect) or ``low-digits`` (keep the digits that fit, so 123 to a
-   ``BYTE`` is ``16#23``). A behavior policy: the dialect selects an
+   profile) or ``low-digits`` (keep the digits that fit, so 123 to a
+   ``BYTE`` is ``16#23``). A behavior policy: the profile selects an
    alternative and this flag replaces it. See
    :doc:`/reference/standard-library/functions/bcd`.
 
@@ -223,13 +241,19 @@ Examples
 
    .. code-block:: shell
 
-      ironplcc check --dialect iec61131-3-ed3 main.st
+      ironplcc check --profile iec61131-3-ed3 main.st
 
-8. Show available dialects and their features:
+8. Check a source file with the TwinCAT profile:
 
    .. code-block:: shell
 
-      ironplcc dialects
+      ironplcc check --profile twincat main.st
+
+9. Show the profiles and base sets:
+
+   .. code-block:: shell
+
+      ironplcc profiles
 
 See Also
 ========

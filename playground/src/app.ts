@@ -2,7 +2,7 @@ import uPlot from "./uPlot.esm.js";
 import type { UplotData } from "./uPlot.esm.js";
 import type {
   Diagnostic,
-  DialectOption,
+  PickerOption,
   RunError,
   RunResult,
   Variable,
@@ -22,8 +22,9 @@ const statusEl = document.getElementById("status") as HTMLElement;
 const variablesPanel = document.getElementById("variables-panel") as HTMLElement;
 const diagnosticsPanel = document.getElementById("diagnostics-panel") as HTMLElement;
 const examplesSelect = document.getElementById("examples-select") as HTMLSelectElement;
-const dialectSelect = document.getElementById("dialect-select") as HTMLSelectElement;
-const dialectBadge = document.getElementById("dialect-badge") as HTMLElement;
+const profileSelect = document.getElementById("profile-select") as HTMLSelectElement;
+const baseSetSelect = document.getElementById("base-set-select") as HTMLSelectElement;
+const profileBadge = document.getElementById("profile-badge") as HTMLElement;
 
 // --- Example programs ---
 
@@ -335,7 +336,8 @@ function initAnalytics(): void {
   const allowsSorted = [...allowsParam].sort().join(",");
   registerSuper({
     embed: isEmbed,
-    dialect: getDialect(),
+    profile: getProfile(),
+    base_set: getBaseSet(),
     allows: allowsSorted,
     program_origin,
     example_name: null,
@@ -474,63 +476,101 @@ function getLibraries(): string {
     : "";
 }
 
-// Populate the dialect picker from the compiler-provided list (via the WASM
-// `dialects()` export), then apply the URL dialect parameter and dialect badge.
-// Called once the worker reports the WASM module is ready.
-function initDialects(options: DialectOption[]): void {
-  dialectSelect.replaceChildren();
-  for (const d of options) {
+// Populate the profile and base set pickers from the compiler-provided lists
+// (via the WASM `profiles()` and `base_sets()` exports), then apply the URL
+// parameters and the profile badge. Called once the worker reports the WASM
+// module is ready.
+function initPickers(profiles: PickerOption[], baseSets: PickerOption[]): void {
+  profileSelect.replaceChildren();
+  for (const p of profiles) {
     const opt = document.createElement("option");
-    opt.value = d.value;
-    opt.textContent = d.label;
-    opt.selected = d.is_default;
-    dialectSelect.appendChild(opt);
+    opt.value = p.value;
+    opt.textContent = p.label;
+    opt.selected = p.is_default;
+    profileSelect.appendChild(opt);
   }
 
-  // A URL dialect parameter (used by embed/Sphinx directives) overrides the
-  // default. The value is a canonical dialect name (Dialect::cli_name).
-  const dialectParam = params.get("dialect");
-  if (dialectParam && options.some((d) => d.value === dialectParam)) {
-    dialectSelect.value = dialectParam;
-    dialectBadge.textContent =
-      dialectSelect.options[dialectSelect.selectedIndex]?.textContent ??
-      dialectParam;
-    dialectBadge.classList.add("visible");
+  // A URL profile parameter (used by embed/Sphinx directives) overrides the
+  // default. A dialect parameter, which embeds wrote before profiles existed,
+  // selects the profile of the same name: each profile selects what its
+  // dialect does.
+  const profileParam = params.get("profile") ?? params.get("dialect");
+  if (profileParam && profiles.some((p) => p.value === profileParam)) {
+    profileSelect.value = profileParam;
+    profileBadge.textContent =
+      profileSelect.options[profileSelect.selectedIndex]?.textContent ??
+      profileParam;
+    profileBadge.classList.add("visible");
+  }
+
+  // The base set picker starts with the profile's own, then each base set.
+  baseSetSelect.replaceChildren();
+  const profilesOwn = document.createElement("option");
+  profilesOwn.value = "";
+  profilesOwn.textContent = "Profile's base set";
+  baseSetSelect.appendChild(profilesOwn);
+  for (const b of baseSets) {
+    const opt = document.createElement("option");
+    opt.value = b.value;
+    opt.textContent = b.label;
+    baseSetSelect.appendChild(opt);
+  }
+  const baseSetParam = params.get("base_set");
+  if (baseSetParam && baseSets.some((b) => b.value === baseSetParam)) {
+    baseSetSelect.value = baseSetParam;
   }
 
   // When feature flags are set, override the badge to "Custom" with a hover
-  // listing the flags on top of the selected dialect.
+  // listing the flags on top of the selected profile.
   if (allowsParam.length > 0) {
-    dialectBadge.textContent = "Custom";
+    profileBadge.textContent = "Custom";
     const flagList = allowsParam.map((s) => `--allow-${s}`).join(", ");
-    const dialectLabel =
-      dialectSelect.options[dialectSelect.selectedIndex]?.textContent ??
+    const profileLabel =
+      profileSelect.options[profileSelect.selectedIndex]?.textContent ??
       "default";
-    dialectBadge.title = `${dialectLabel} + ${flagList}`;
-    dialectBadge.classList.add("visible");
+    profileBadge.title = `${profileLabel} + ${flagList}`;
+    profileBadge.classList.add("visible");
   }
 
-  registerSuper({ dialect: getDialect() });
+  registerSuper({ profile: getProfile(), base_set: getBaseSet() });
 }
 
-function getDialect(): string {
-  return dialectSelect.value;
+function getProfile(): string {
+  return profileSelect.value;
+}
+
+function getBaseSet(): string {
+  return baseSetSelect.value;
+}
+
+// The selection the WASM compile entry points take: the profile, the base set
+// and the activated libraries' names. A library definition such as
+// `Tc2_Standard` has no served files, so the compiler activates it by name.
+function getSelection(): string {
+  return JSON.stringify({
+    profile: getProfile(),
+    base_set: getBaseSet(),
+    libraries: librariesParam,
+  });
 }
 
 function getAllows(): string {
   return allowsParam.join(",");
 }
 
-// Stop execution when dialect changes (same as source change)
-dialectSelect.addEventListener("change", () => {
-  registerSuper({ dialect: getDialect() });
+// Stop execution when the profile or the base set changes (same as source
+// change).
+function onSelectionChanged(): void {
+  registerSuper({ profile: getProfile(), base_set: getBaseSet() });
   if (isRunning) {
     captureRunStopped("user");
     stopExecution();
     postCommand({ command: "reset" });
-    statusEl.textContent = "Dialect changed — stopped. Click Start to recompile.";
+    statusEl.textContent = "Profile changed — stopped. Click Start to recompile.";
   }
-});
+}
+profileSelect.addEventListener("change", onSelectionChanged);
+baseSetSelect.addEventListener("change", onSelectionChanged);
 
 // --- Populate examples dropdown ---
 
@@ -637,7 +677,7 @@ worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
   if (msg.type === "ready") {
     compilerVersion = msg.version || "";
     docSections = msg.docSections ?? {};
-    initDialects(msg.dialects);
+    initPickers(msg.profiles, msg.baseSets);
     initAnalytics();
     // Fetch any activated compatibility libraries' served files before enabling
     // Start, so the first compile already has them. The load is best-effort and
@@ -831,7 +871,7 @@ startBtn.addEventListener("click", async () => {
 
   statusEl.textContent = "Compiling…";
 
-  const dialect = getDialect();
+  const selection = getSelection();
   const allows = getAllows();
   const compileStart = performance.now();
   capture("compile_attempted", { trigger: "manual" });
@@ -840,7 +880,7 @@ startBtn.addEventListener("click", async () => {
     command: "load_program",
     source,
     cycleTimeUs,
-    dialect,
+    selection,
     allows,
     libraries,
   });
@@ -1296,7 +1336,8 @@ function submitCodeReport(reportable: Diagnostic[]): void {
     // Structured compiler `file#Lline` of each reportable site.
     error_locations: extractErrorLocations(reportable),
     diagnostic_labels: reportable.map((d) => d.label || ""),
-    dialect: getDialect(),
+    profile: getProfile(),
+    base_set: getBaseSet(),
     allows: getAllows(),
     compiler_version: compilerVersion,
   };
@@ -1319,7 +1360,8 @@ function buildGithubIssueUrl(reportable: Diagnostic[]): string {
   const codes = extractErrorCodes(reportable);
   const config =
     `**Compiler version:** ${compilerVersion || "unknown"}\n` +
-    `**Dialect:** ${getDialect() || "default"}\n` +
+    `**Profile:** ${getProfile() || "default"}\n` +
+    (getBaseSet() ? `**Base set:** ${getBaseSet()}\n` : "") +
     (getAllows() ? `**Allows:** ${getAllows()}\n` : "");
 
   let header: string;

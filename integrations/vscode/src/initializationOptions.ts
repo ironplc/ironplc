@@ -8,8 +8,15 @@ export type SettingReader = <T>(key: string, defaultValue: T) => T;
 
 /** The options the language server reads at initialization. */
 export interface InitializationOptions {
-  /** The `ironplc.dialect` setting. */
+  /** The `ironplc.profile` setting. */
+  profile: string;
+  /**
+   * The `ironplc.dialect` setting. Empty means the profile's dialect; a
+   * dialect replaces what the profile selects.
+   */
   dialect: string;
+  /** The `ironplc.baseSet` setting. Empty means the profile's base set. */
+  baseSet: string;
   /** The `ironplc.ignoredLibraries` setting: library references to ignore. */
   ignoredLibraries: string[];
 }
@@ -17,7 +24,9 @@ export interface InitializationOptions {
 export function buildInitializationOptions(getSetting: SettingReader): InitializationOptions {
   const ignored = getSetting<unknown>('ignoredLibraries', []);
   return {
-    dialect: getSetting<string>('dialect', 'iec61131-3-ed2'),
+    profile: getSetting<string>('profile', 'iec61131-3-ed2'),
+    dialect: getSetting<string>('dialect', ''),
+    baseSet: getSetting<string>('baseSet', ''),
     // A hand-edited settings.json can hold anything; send only the strings.
     ignoredLibraries: Array.isArray(ignored)
       ? ignored.filter((name): name is string => typeof name === 'string')

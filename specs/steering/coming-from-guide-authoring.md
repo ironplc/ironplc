@@ -95,10 +95,12 @@ Each task page follows this shape:
 
 ## Content rules
 
-- **Do not enumerate syntax support.** The product's dialect preset
-  (`--dialect <name>`) makes vendor syntax work by default; that is one
-  sentence and a link to
-  `docs/explanation/enabling-dialects-and-features.rst`. Per-feature
+- **Do not enumerate syntax support.** The product's profile
+  (`--profile <name>`, or the `ironplc.profile` setting in the editor)
+  makes vendor syntax, behavior and standard functions work by default;
+  that is one sentence and a link to
+  `docs/explanation/enabling-dialects-and-features.rst`. Commands use
+  `--profile`, not `--dialect`. Per-feature
   syntax lists live in the reference section and go stale in how-to prose.
 - **Every command must be verified before it ships.** Run each documented
   command against a checked-in fixture (prefer the end-to-end fixtures

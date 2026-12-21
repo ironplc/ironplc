@@ -115,7 +115,7 @@ Example
 -------
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
      VAR

@@ -64,7 +64,7 @@ name it with ``--ignore-library``:
 
 .. code-block:: shell
 
-   ironplcc check --dialect twincat --ignore-library Tc3_Module MySolution
+   ironplcc check --profile twincat --ignore-library Tc3_Module MySolution
 
 The option is repeatable: pass ``--ignore-library`` once per library. Every
 reference you do not name is handled as before. In the editor, list the
@@ -83,7 +83,7 @@ option to activate a library explicitly:
 
 .. code-block:: shell
 
-   ironplcc check --dialect twincat --library Tc2_System MyFunction.st
+   ironplcc check --profile twincat --library Tc2_System MyFunction.st
 
 The option is repeatable: pass ``--library`` once per library.
 

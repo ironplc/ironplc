@@ -15,11 +15,11 @@ Compile the Solution
 
 Compile your solution into a bytecode container: point
 :program:`ironplcc` at the directory that holds your :file:`.sln` file and
-select the ``twincat`` dialect:
+select the ``twincat`` profile:
 
 .. code-block:: shell
 
-   ironplcc compile --dialect twincat path/to/my-solution --output main.iplc
+   ironplcc compile --profile twincat path/to/my-solution --output main.iplc
 
 IronPLC reads the :file:`.sln`, follows it through the :file:`.tsproj`
 files to each :file:`.plcproj` project, and takes the sources from there.
@@ -65,8 +65,8 @@ work as a pipeline gate. Run them from the directory that holds your
 
 .. code-block:: shell
 
-   ironplcc check --dialect twincat . || exit 1
-   ironplcc compile --dialect twincat . --output main.iplc || exit 1
+   ironplcc check --profile twincat . || exit 1
+   ironplcc compile --profile twincat . --output main.iplc || exit 1
    ironplcvm run main.iplc --scans 10 || exit 1
 
 This catches problems on every commit — before the code ever reaches a

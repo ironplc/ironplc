@@ -2,7 +2,7 @@
 //! as Visual Studio Code.
 
 use crossbeam_channel::{Receiver, Sender};
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use log::{debug, trace};
 use lsp_server::{Connection, ExtractError, Message, RequestId};
 use lsp_types::{
@@ -59,23 +59,36 @@ fn to_lower_camel_case(snake: &str) -> String {
 
 /// Extract parse options from LSP initialization options.
 ///
-/// Reads `"dialect"` to select the base preset, then overlays individual
-/// `--allow-*` flags and `--policy-*` selections.  Recognised dialect values
-/// come from [`Dialect::ALL`] via `FromStr`; unknown or missing values fall
-/// back to the default ([`Dialect::Iec61131_3Ed2`]).
+/// Reads `"profile"` to select the target, then `"dialect"`, which when
+/// present replaces what the profile selected. Then overlays individual
+/// `--allow-*` flags, `--policy-*` selections and `"baseSet"`. An unknown or
+/// missing profile falls back to the default ([`Profile::Iec61131_3Ed2`]);
+/// an unknown or empty dialect or base set is ignored.
 fn extract_compiler_options(initialize_params: &InitializeParams) -> CompilerOptions {
     if let Some(ref opts) = initialize_params.initialization_options {
-        let dialect = opts
-            .get("dialect")
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse::<Dialect>().ok())
+        let named = |key: &str| {
+            opts.get(key)
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+        };
+        let profile = named("profile")
+            .and_then(|s| s.parse::<Profile>().ok())
             .unwrap_or_default();
+        let dialect = named("dialect").and_then(|s| s.parse::<Dialect>().ok());
         debug!(
-            "Using {} dialect from initializationOptions",
-            dialect.display_name()
+            "Using {} profile and {} dialect from initializationOptions",
+            profile.display_name(),
+            dialect.map_or("its", |d| d.display_name())
         );
 
-        let mut options = CompilerOptions::from_dialect(dialect);
+        let mut options = CompilerOptions::from_selection(profile, dialect);
+
+        if let Some(name) = named("baseSet") {
+            match name.parse::<BaseSetName>() {
+                Ok(base_set) => options.base_set = base_set,
+                Err(error) => debug!("Ignoring baseSet in initializationOptions: {error}"),
+            }
+        }
 
         // Overlay individual dialect flags (can only enable, never disable). The
         // LSP option key is the lowerCamelCase form of each descriptor's
@@ -532,6 +545,9 @@ fn uri_to_file_path(uri: &lsp_types::Uri) -> String {
     }
     path.to_string()
 }
+
+#[cfg(test)]
+mod profile_tests;
 
 #[cfg(test)]
 mod test {
