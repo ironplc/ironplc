@@ -50,6 +50,20 @@ impl BaseSetName {
         }
     }
 
+    /// A one-line description of what the base set holds.
+    pub fn description(&self) -> &'static str {
+        match self {
+            BaseSetName::Iec61131_3Ed2 => {
+                "IEC 61131-3:2003 (Edition 2): every standard function and function block."
+            }
+            BaseSetName::Iec61131_3Ed3 => {
+                "IEC 61131-3:2013 (Edition 3): every standard function and function block."
+            }
+            BaseSetName::Codesys => "What a CODESYS project has with no library reference.",
+            BaseSetName::TwinCat => "What a TwinCAT project has with no library reference.",
+        }
+    }
+
     /// The text of the base set's `base-set.toml`.
     fn file(&self) -> &'static str {
         match self {

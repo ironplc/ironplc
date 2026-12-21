@@ -73,7 +73,7 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : LTIME_OF_DAY;
 
    result := ADD_LTOD_LTIME(LTOD#10:00:00, LTIME#1h);   (* result = LTOD#11:00:00 *)

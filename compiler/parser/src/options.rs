@@ -22,7 +22,7 @@ pub use ironplc_container::policy::{
     BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
     StringToNumNonNumeric, UnknownAlternative,
 };
-pub use profile::{ParseProfileError, Profile};
+pub use profile::{describe_profiles, ParseProfileError, Profile};
 
 /// A named configuration preset that sets the IEC edition and
 /// dialect-extension flags in one shot.
@@ -705,17 +705,7 @@ define_compiler_options! {
 /// Format a human-readable summary of all dialects and which features each
 /// enables.  Used by the `dialects` CLI subcommand.
 pub fn describe_dialects() -> String {
-    let mut out = String::from("Profiles (--profile):\n");
-    for profile in Profile::ALL {
-        out.push_str(&format!(
-            "  {:<20} base set {:<16} {}\n",
-            profile,
-            CompilerOptions::from_profile(*profile).base_set,
-            profile.description()
-        ));
-    }
-
-    out.push_str("\nDialects:\n");
+    let mut out = String::from("Dialects (--dialect):\n");
     for dialect in Dialect::ALL {
         out.push_str(&format!("  {:<20} {}\n", dialect, dialect.description()));
     }

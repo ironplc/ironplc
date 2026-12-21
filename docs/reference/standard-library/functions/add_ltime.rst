@@ -73,7 +73,7 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : LTIME;
 
    result := ADD_LTIME(LTIME#30d, LTIME#30d);   (* result = LTIME#60d *)

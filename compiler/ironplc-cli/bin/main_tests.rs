@@ -274,3 +274,9 @@ fn file_args_when_base_set_differs_in_case_then_rejected() {
 fn file_args_when_unknown_profile_then_rejected() {
     assert!(options_from(&["--profile", "beckhoff"]).is_err());
 }
+
+#[test]
+fn args_when_profiles_command_then_parses_profiles_action() {
+    let args = Args::try_parse_from(["ironplcc", "profiles"]).unwrap();
+    assert!(matches!(args.action, Action::Profiles));
+}

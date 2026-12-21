@@ -646,12 +646,49 @@ fn from_dialect_when_dialect_then_library_flags_agree_with_base_set() {
 }
 
 #[test]
-fn describe_dialects_when_called_then_lists_profiles_and_their_base_sets() {
+fn describe_dialects_when_called_then_does_not_list_profiles() {
     let output = describe_dialects();
-    assert!(output.contains("Profiles (--profile):"), "{output}");
-    let twincat = output
+    assert!(!output.contains("--profile"), "{output}");
+}
+
+#[test]
+fn describe_profiles_when_called_then_lists_each_profile_with_its_selection() {
+    let output = describe_profiles();
+    let lines: Vec<&str> = output.lines().collect();
+    for profile in Profile::ALL {
+        let at = lines
+            .iter()
+            .position(|line| line.trim_start().starts_with(&format!("{profile} ")))
+            .unwrap_or_else(|| panic!("no line for profile {profile}: {output}"));
+        let options = CompilerOptions::from_profile(*profile);
+        assert_eq!(
+            lines[at + 1].split_whitespace().collect::<Vec<_>>(),
+            ["dialect", profile.dialect().cli_name()]
+        );
+        assert_eq!(
+            lines[at + 2].split_whitespace().collect::<Vec<_>>(),
+            ["base", "set", options.base_set.as_str()]
+        );
+    }
+}
+
+#[test]
+fn describe_profiles_when_called_then_lists_every_base_set() {
+    let output = describe_profiles();
+    let base_sets = output
+        .split("Base sets (--base-set):")
+        .nth(1)
+        .expect("base sets section");
+    for base_set in BaseSetName::ALL {
+        assert!(
+            base_set_line(base_sets, base_set.as_str()),
+            "{base_set} missing: {output}"
+        );
+    }
+}
+
+fn base_set_line(section: &str, name: &str) -> bool {
+    section
         .lines()
-        .find(|line| line.trim_start().starts_with("twincat "))
-        .expect("twincat profile line");
-    assert!(twincat.contains("base set twincat"), "{twincat}");
+        .any(|line| line.split_whitespace().next() == Some(name))
 }

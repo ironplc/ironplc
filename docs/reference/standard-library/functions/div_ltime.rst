@@ -75,7 +75,7 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : LTIME;
 
    result := DIV_LTIME(LTIME#2h, 3);   (* result = LTIME#40m *)

@@ -6,8 +6,9 @@ use ironplc_cli::cli;
 use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
-    describe_dialects, BaseSetName, BcdInvalidDigit, BcdOverflow, BehaviorPolicy, CompilerOptions,
-    Dialect, FTrigFirstCall, Profile, StringToNumFailure, StringToNumNonNumeric,
+    describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
+    BehaviorPolicy, CompilerOptions, Dialect, FTrigFirstCall, Profile, StringToNumFailure,
+    StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
 
@@ -701,7 +702,9 @@ enum Action {
         #[arg(long)]
         stdio: bool,
     },
-    /// Show available profiles, dialects and which features each enables.
+    /// Show the profiles, the dialect and base set each selects, and the base sets.
+    Profiles,
+    /// Show the dialects and which features and behavior policies each selects.
     Dialects,
     /// Prints the version number of the compiler.
     Version,
@@ -754,6 +757,10 @@ pub fn main() -> Result<(), String> {
         }
         Action::Tokenize { file_args } => {
             cli::tokenize(&file_args.files, file_args.compiler_options(), false)
+        }
+        Action::Profiles => {
+            print!("{}", describe_profiles());
+            Ok(())
         }
         Action::Dialects => {
             print!("{}", describe_dialects());

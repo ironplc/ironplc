@@ -108,8 +108,10 @@ ironplc.profile
 :Default: ``iec61131-3-ed2``
 :Values: ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``
 
-Selects the profile. A profile selects a dialect, the behavior policies and
-a base set; each profile selects what the dialect of the same name selects.
+Selects the platform your code was written for. A profile selects a dialect,
+the behavior policies and a base set. Set this first; the two settings below
+change one part of what it selects. Run ``ironplcc profiles`` to see what
+each profile selects.
 
 This setting corresponds to the ``--profile`` command-line option documented
 in :doc:`/reference/compiler/ironplcc`.
@@ -121,8 +123,10 @@ ironplc.dialect
 :Default: Empty (the profile's dialect)
 :Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``
 
-Selects the language dialect preset. A dialect controls the IEC 61131-3 edition
-and a default set of extensions. A dialect replaces what the profile selects.
+Replaces the profile's dialect: the IEC 61131-3 edition and the extensions
+the code may use. Leave it empty unless your code is written in a different
+language from the one the profile selects. A dialect also selects its own
+behavior policies and base set, replacing the profile's.
 
 * ``iec61131-3-ed2``: Strict IEC 61131-3:2003 (Edition 2). No extensions.
 * ``iec61131-3-ed3``: IEC 61131-3:2013 (Edition 3) with ``LTIME``, ``REF_TO``, etc.
@@ -150,9 +154,10 @@ ironplc.baseSet
 :Default: Empty (the profile's base set)
 :Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``codesys``, ``twincat``
 
-Selects the base set: the standard functions and function blocks that are
-visible without naming a library. Replaces the base set that the profile or
-dialect selects.
+Replaces the base set that the profile or dialect selects: the standard
+functions and function blocks a program has without naming a library. Leave
+it empty unless your code needs a different set of them. Run
+``ironplcc profiles`` to see the base sets.
 
 This setting corresponds to the ``--base-set`` command-line option documented
 in :doc:`/reference/compiler/ironplcc`.

@@ -1,17 +1,94 @@
-==============================
-Enabling Dialects and Features
-==============================
+===============================
+Profiles, Dialects and Features
+===============================
 
 IronPLC lets you take code from another PLC environment and use it
-without changes. To support this, IronPLC uses **dialects** — named presets
-that select the IEC 61131-3 edition, a default set of extensions, and the
-behavior policies the platform documents. Individual ``--allow-*`` flags and
-``--policy-*`` selections provide fine-grained control on top of the
-selected dialect.
+without changes. To do that, it needs to know which platform the code was
+written for. You tell it by choosing a **profile**.
+
+A profile is one choice that selects three things for the platform it
+names:
+
+- a **dialect**: the language the code is written in, as the edition of
+  IEC 61131-3 and the extensions (``--allow-*`` flags) the platform
+  accepts;
+- the **behavior policies**: what a standard operation does where
+  platforms disagree, such as what ``STRING_TO_INT('12abc')`` returns;
+- a **base set**: the standard functions and function blocks a program
+  has without naming a library.
+
+Choose the profile for your platform first. You only need the other
+options when your code needs something the profile does not select.
+
+---------------------------------
+Choose a Profile
+---------------------------------
+
+Run ``ironplcc profiles`` to list the profiles, with the dialect and base
+set each selects. If you do not choose one, IronPLC uses
+``iec61131-3-ed2``, strict IEC 61131-3:2003.
+
+Command Line
+^^^^^^^^^^^^
+
+Pass ``--profile`` when running :program:`ironplcc`:
+
+.. code-block:: shell
+
+   ironplcc check --profile twincat main.st
+
+See :doc:`/reference/compiler/ironplcc` for all compiler options.
+
+Visual Studio Code
+^^^^^^^^^^^^^^^^^^
+
+Set the :code:`ironplc.profile` setting:
+
+1. Open :menuselection:`File --> Preferences --> Settings`
+   (or :menuselection:`Code --> Preferences --> Settings` on macOS).
+2. Search for ``ironplc``.
+3. Change :guilabel:`Profile` to the platform your code was written for.
+
+Or add it directly to your :file:`settings.json`:
+
+.. code-block:: json
+
+   {
+     "ironplc.profile": "twincat"
+   }
+
+See :doc:`/reference/editor/settings` for all extension settings.
+
+---------------------------------
+Change What a Profile Selects
+---------------------------------
+
+When your code needs something the profile does not select, change that
+one thing:
+
+- to accept one more language feature, add its ``--allow-*`` flag
+  (`Enabling Specific Features`_);
+- to change what a standard operation does, add a ``--policy-*``
+  selection (`Selecting Behavior Policies`_);
+- to change which standard functions and function blocks exist, pass
+  ``--base-set`` (`Choosing a Base Set`_);
+- to use a different language altogether, pass ``--dialect``
+  (`Supported Dialects`_). A dialect also selects its own behavior
+  policies and base set, replacing the profile's.
+
+IronPLC applies the options in this order: the profile, then
+``--dialect``, then the ``--allow-*`` flags, the ``--policy-*``
+selections and ``--base-set``. Each later option changes only what it
+names.
 
 ---------------------------------
 Supported Dialects
 ---------------------------------
+
+A dialect is the language part of a profile. Each one below lists the
+``--allow-*`` flags it enables and, under **Selects**, the behavior
+policies it selects. Run ``ironplcc dialects`` for the same information
+from your build of :program:`ironplcc`.
 
 **iec61131-3-ed2** *(default)*
    Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
@@ -205,78 +282,14 @@ features that require a specific edition.
    Run ``ironplcc dialects`` to see which features each dialect enables.
 
 ---------------------------------
-Profiles and Base Sets
----------------------------------
-
-A **profile** names a whole platform: it selects a dialect, the behavior
-policies and a **base set**, the standard functions and function blocks
-that are visible without naming a library. Each profile has the same
-name as the dialect it selects, and selects what that dialect selects.
-
-You can change a profile's choices. IronPLC applies them in this order:
-
-1. the profile (``--profile``);
-2. a dialect (``--dialect``), which replaces what the profile selects;
-3. ``--allow-*`` flags, ``--policy-*`` selections and the base set
-   (``--base-set``).
-
-The base sets are ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``codesys``
-and ``twincat``.
-
----------------------------------
-How to Select a Dialect
----------------------------------
-
-Command Line
-^^^^^^^^^^^^
-
-Pass the ``--profile`` or ``--dialect`` flag when running
-:program:`ironplcc`:
-
-.. code-block:: shell
-
-   ironplcc check --profile twincat main.st
-
-.. code-block:: shell
-
-   ironplcc check --dialect rusty main.st
-
-.. code-block:: shell
-
-   ironplcc check --dialect iec61131-3-ed3 main.st
-
-See :doc:`/reference/compiler/ironplcc` for all compiler options.
-
-Visual Studio Code
-^^^^^^^^^^^^^^^^^^
-
-Set the :code:`ironplc.profile` setting, and the :code:`ironplc.dialect`
-or :code:`ironplc.baseSet` setting to change what the profile selects:
-
-1. Open :menuselection:`File --> Preferences --> Settings`
-   (or :menuselection:`Code --> Preferences --> Settings` on macOS).
-2. Search for ``ironplc``.
-3. Change :guilabel:`Profile` to the desired value
-   (e.g., ``twincat`` or ``iec61131-3-ed3``).
-
-Or add it directly to your :file:`settings.json`:
-
-.. code-block:: json
-
-   {
-     "ironplc.profile": "twincat"
-   }
-
-See :doc:`/reference/editor/settings` for all extension settings.
-
----------------------------------
 Enabling Specific Features
 ---------------------------------
 
-Individual ``--allow-*`` flags can be combined with any dialect to enable
-additional features on top of the dialect's defaults. Flags can only enable
-features — they never disable features that a dialect already includes. To see
-which flags a dialect already enables by default, see `Supported Dialects`_.
+Individual ``--allow-*`` flags can be combined with any profile to enable
+additional features on top of the ones its dialect enables. Flags can only
+enable features — they never disable features that a dialect already
+includes. To see which flags a dialect already enables, see
+`Supported Dialects`_.
 
 .. include:: /includes/allow-flags.rst
 
@@ -287,11 +300,11 @@ Pass the flag when running :program:`ironplcc`:
 
    ironplcc check --allow-c-style-comments --allow-empty-var-blocks main.st
 
-Or combine with a dialect:
+Or combine with a profile:
 
 .. code-block:: shell
 
-   ironplcc check --dialect iec61131-3-ed3 --allow-c-style-comments main.st
+   ironplcc check --profile iec61131-3-ed3 --allow-c-style-comments main.st
 
 See :doc:`/reference/compiler/ironplcc` for all compiler options.
 
@@ -306,12 +319,12 @@ implementer or because platforms keep a result the standard has since
 changed. Each policy has a small set of alternatives, each one what a real
 platform documents or is observed to do. The strict default is the
 standard's result (or a runtime error where the standard says "error" or
-says nothing), and each dialect selects the alternative its platform
+says nothing), and each profile selects the alternative its platform
 documents or is observed to do.
 
 Unlike a flag, which can only enable, a ``--policy-*`` selection replaces
-the dialect's. Policies compose freely with each other and with any
-dialect, and the selected alternative is compiled into the program, so a
+the profile's. Policies compose freely with each other and with any
+profile, and the selected alternative is compiled into the program, so a
 :file:`.iplc` file behaves the same on every runtime that runs it.
 
 ``--policy-string-to-num-non-numeric``
@@ -349,4 +362,24 @@ CODESYS program with the strict failure behavior:
 
 .. code-block:: shell
 
-   ironplcc compile --dialect codesys --policy-string-to-num-failure trap -o main.iplc main.st
+   ironplcc compile --profile codesys --policy-string-to-num-failure trap -o main.iplc main.st
+
+---------------------------------
+Choosing a Base Set
+---------------------------------
+
+The base set decides which standard functions and function blocks a
+program has without naming a library. Platforms differ here: TwinCAT, for
+example, declares the string functions and the standard function blocks
+in its ``Tc2_Standard`` library, not in the language. A program for such
+a platform names the library, and IronPLC reads the reference from the
+project file (see :doc:`/reference/compatibility-libraries/index`).
+
+The profile selects the base set of its platform. To compile against a
+different one, pass ``--base-set``; it replaces the profile's selection:
+
+.. code-block:: shell
+
+   ironplcc check --profile codesys --base-set iec61131-3-ed2 main.st
+
+Run ``ironplcc profiles`` to list the base sets.

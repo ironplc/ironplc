@@ -87,7 +87,7 @@ Without the flag, ``RETURN(condition)`` is an error
 (:doc:`P4098 </reference/compiler/problems/P4098>`).
 
 .. playground::
-   :dialect: twincat
+   :profile: twincat
 
    FUNCTION Divide : DINT
        VAR_INPUT

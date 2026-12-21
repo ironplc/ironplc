@@ -78,7 +78,7 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : REAL; value : LREAL;
 
    result := ATAN2(REAL#1.0, REAL#1.0);      (* result ~ 0.7853982 *)

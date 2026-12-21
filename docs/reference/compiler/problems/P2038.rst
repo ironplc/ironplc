@@ -87,7 +87,7 @@ even in an ``LDATE`` variable, the same way ``INT#40000`` is not an ``INT``
 whatever it is assigned to:
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
        VAR
@@ -99,7 +99,7 @@ Write the prefix of the type you mean, and the 64-bit types reach well past
 2106:
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
        VAR

@@ -1,18 +1,21 @@
 //! The profile: one selection of a real target's dialect, behavior policies
 //! and base set (ADR-0075).
 //!
-//! Each profile selects what the dialect of the same name selects: its
-//! `--allow-*` flags, its behavior policies and its base set. The other
-//! options then change what the profile selected, one axis at a time
+//! Each profile selects what its dialect preset selects: its `--allow-*`
+//! flags, its behavior policies and its base set. The other options then
+//! change what the profile selected, one axis at a time
 //! ([`CompilerOptions::from_selection`]).
+//!
+//! A profile's name is its own: nothing promises that it matches the name of
+//! the dialect it selects.
 
 use std::fmt;
 use std::str::FromStr;
 
-use super::{CompilerOptions, Dialect};
+use super::{BaseSetName, CompilerOptions, Dialect};
 
 /// A real target: the dialect, the behavior policies and the base set a
-/// compilation for it uses. The profiles have the dialects' names.
+/// compilation for it uses.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Profile {
     /// Strict IEC 61131-3:2003 (Edition 2).
@@ -38,7 +41,7 @@ impl Profile {
         Profile::TwinCat,
     ];
 
-    /// The dialect the profile selects, which has the profile's name.
+    /// The dialect the profile selects.
     pub fn dialect(&self) -> Dialect {
         match self {
             Profile::Iec61131_3Ed2 => Dialect::Iec61131_3Ed2,
@@ -51,12 +54,24 @@ impl Profile {
 
     /// The name `--profile` takes (also produced by `Display`).
     pub fn cli_name(&self) -> &'static str {
-        self.dialect().cli_name()
+        match self {
+            Profile::Iec61131_3Ed2 => "iec61131-3-ed2",
+            Profile::Iec61131_3Ed3 => "iec61131-3-ed3",
+            Profile::Rusty => "rusty",
+            Profile::Codesys => "codesys",
+            Profile::TwinCat => "twincat",
+        }
     }
 
     /// A short human-readable name suitable for display in UIs.
     pub fn display_name(&self) -> &'static str {
-        self.dialect().display_name()
+        match self {
+            Profile::Iec61131_3Ed2 => "IEC 61131-3:2003 (Edition 2)",
+            Profile::Iec61131_3Ed3 => "IEC 61131-3:2013 (Edition 3)",
+            Profile::Rusty => "RuSTy",
+            Profile::Codesys => "CODESYS",
+            Profile::TwinCat => "Beckhoff TwinCAT 3",
+        }
     }
 
     /// A one-line description of the target the profile selects.
@@ -69,6 +84,32 @@ impl Profile {
             Profile::TwinCat => "Beckhoff TwinCAT 3: its language, behavior and standard library.",
         }
     }
+}
+
+/// Describes the profiles, with the dialect and base set each selects, and
+/// the base sets, for `ironplcc profiles`.
+pub fn describe_profiles() -> String {
+    let mut out = String::from("Profiles (--profile):\n");
+    for profile in Profile::ALL {
+        out.push_str(&format!("  {:<20} {}\n", profile, profile.description()));
+        out.push_str(&format!("  {:<20}   dialect  {}\n", "", profile.dialect()));
+        out.push_str(&format!(
+            "  {:<20}   base set {}\n",
+            "",
+            CompilerOptions::from_profile(*profile).base_set
+        ));
+    }
+
+    out.push_str("\nBase sets (--base-set):\n");
+    for base_set in BaseSetName::ALL {
+        out.push_str(&format!("  {:<20} {}\n", base_set, base_set.description()));
+    }
+    out.push_str(
+        "\nA profile selects a dialect, behavior policies and a base set. --dialect,\n\
+         --allow-*, --policy-* and --base-set change what it selects. Run\n\
+         `ironplcc dialects` for what each dialect enables.\n",
+    );
+    out
 }
 
 impl fmt::Display for Profile {
