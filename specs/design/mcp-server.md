@@ -50,7 +50,7 @@ The agent is the sole owner of project state. It holds the files (in its own con
 
 **REQ-STL-mcp-001** Every analysis, context, and execution tool accepts a required `sources` parameter: an array of `{ name: string, content: string }` objects. The tool operates on exactly the supplied sources for that single call. Subsequent calls that want the same inputs must re-send them.
 
-**REQ-STL-mcp-002** Every analysis, context, and execution tool accepts a required `options` object that specifies the compiler dialect and any feature-flag overrides. The tool uses those options for exactly that single call. The server does not carry options across calls and does not apply implicit defaults; callers that want the standard IEC 61131-3 Edition 2 profile must pass `{ "profile": "iec61131-3-ed2" }` (or the dialect of the same name) explicitly. The set of valid keys is the set returned by `list_options`; any other key is rejected with a diagnostic and the tool does not run.
+**REQ-STL-mcp-002** Every analysis, context, and execution tool accepts a required `options` object that specifies the compiler dialect and any feature-flag overrides. The tool uses those options for exactly that single call. The server does not carry options across calls and does not apply implicit defaults; callers that want the standard IEC 61131-3 Edition 2 profile must pass `{ "profile": "iec61131-3-ed2" }` explicitly. The set of valid keys is the set returned by `list_options`; any other key is rejected with a diagnostic and the tool does not run.
 
 **REQ-STL-mcp-003** The server holds no per-client state across tool calls other than the process-level container cache (see Container Cache under Architecture). Two successive calls from the same MCP client that supply identical `sources` and `options` produce identical responses up to non-determinism in wall-clock fields such as log timestamps.
 
@@ -113,8 +113,8 @@ This is the highest-value tool. AI assistants use it to validate code they gener
 - `sources`: required array of `{ name: string, content: string }`
 - `options`: required object with:
   - `profile: string` — one of the profile ids returned by `list_options`, such as `"iec61131-3-ed2"` or `"twincat"`. Selects a target's dialect, behavior policies and base set in one shot.
-  - `dialect: string` — one of the dialect ids returned by `list_options`. Selects a preset that enables the appropriate flags in one shot, replacing what `profile` selected. At least one of `profile` and `dialect` is required.
-  - `base_set: string` — one of the base set ids returned by `list_options`. Replaces the base set the profile or the dialect selected ([base-sets-and-library-definitions.md](base-sets-and-library-definitions.md)).
+  - `dialect: string` — one of the dialect ids returned by `list_options`. Selects a preset that enables the appropriate flags in one shot, replacing the flags of the dialect `profile` selected; the profile's behavior policies and base set stay. With no `profile`, the default profile's apply. At least one of `profile` and `dialect` is required.
+  - `base_set: string` — one of the base set ids returned by `list_options`. Replaces the base set the profile selected ([base-sets-and-library-definitions.md](base-sets-and-library-definitions.md)).
   - individual feature flags (e.g. `allow_c_style_comments: bool`) — override specific flags on top of the profile or dialect. The full list of flags and their descriptions is returned by `list_options`.
 
 **REQ-TOL-mcp-020** The `check` tool runs the parse stage and the full semantic analysis stage on the provided sources.

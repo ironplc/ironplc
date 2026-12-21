@@ -125,7 +125,7 @@ fn check_when_bit_string_arithmetic_and_codesys_dialect_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("codesys")
         .arg(shared_resource_path("bit_string_arithmetic.st"));
     cmd.assert().success();
@@ -416,7 +416,7 @@ fn check_when_twincat_solution_references_tc2_system_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_tc2_system_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -461,7 +461,7 @@ fn check_when_twincat_solution_library_reference_removed_then_pi_undefined(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(temp.path());
     cmd.assert()
@@ -483,7 +483,7 @@ fn check_when_twincat_solution_has_no_references_then_builtins_resolve(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_builtins_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -529,7 +529,7 @@ fn check_when_twincat_initializer_names_gvl_constant_through_gvl_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_gvl_constant_project/PlcGvl"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -549,7 +549,7 @@ fn check_when_twincat_solution_references_tc2_math_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_tc2_math_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -592,7 +592,7 @@ fn check_when_twincat_solution_tc2_math_reference_removed_then_undefined(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(temp.path());
     cmd.assert().failure();
@@ -611,7 +611,7 @@ fn check_when_twincat_solution_declares_pou_methods_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_method_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -675,7 +675,7 @@ fn check_when_twincat_solution_program_declares_members_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(temp.path());
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -693,7 +693,7 @@ fn compile_when_twincat_solution_program_declares_members_then_creates_output(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("compile")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(temp.path())
         .arg("--output")
@@ -746,7 +746,7 @@ fn check_when_codesys_plcopen_members_and_codesys_dialect_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("codesys")
         .arg(path_to_test_resource("codesys_members.xml"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -778,7 +778,7 @@ fn check_when_codesys_plcopen_members_and_ed3_dialect_then_p4108(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("iec61131-3-ed3")
         .arg(path_to_test_resource("codesys_members.xml"));
     cmd.assert()
@@ -802,7 +802,7 @@ fn check_when_twincat_solution_declares_interface_then_ok() -> Result<(), Box<dy
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_interface_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -821,7 +821,7 @@ fn check_when_twincat_solution_references_tc2_utilities_then_ok(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("twincat_tc2_utilities_solution"));
     cmd.assert().success().stdout(predicate::str::is_empty());
@@ -864,7 +864,7 @@ fn check_when_twincat_solution_tc2_utilities_reference_removed_then_undefined(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(temp.path());
     cmd.assert().failure();
@@ -904,7 +904,7 @@ fn check_when_twincat_pointer_target_undeclared_then_p2011(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("check")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("undeclared_pointer_target_type.st"));
     cmd.assert()
@@ -921,7 +921,7 @@ fn compile_when_twincat_array_element_type_undeclared_then_p2013(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
 
     cmd.arg("compile")
-        .arg("--dialect")
+        .arg("--profile")
         .arg("twincat")
         .arg(path_to_test_resource("undeclared_array_element_type.st"))
         .arg("--output")

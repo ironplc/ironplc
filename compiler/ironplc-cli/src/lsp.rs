@@ -60,7 +60,7 @@ fn to_lower_camel_case(snake: &str) -> String {
 /// Extract parse options from LSP initialization options.
 ///
 /// Reads `"profile"` to select the target, then `"dialect"`, which when
-/// present replaces what the profile selected. Then overlays individual
+/// present replaces the profile's dialect flags. Then overlays individual
 /// `--allow-*` flags, `--policy-*` selections and `"baseSet"`. An unknown or
 /// missing profile falls back to the default ([`Profile::Iec61131_3Ed2`]);
 /// an unknown or empty dialect or base set is ignored.
@@ -103,7 +103,7 @@ fn extract_compiler_options(initialize_params: &InitializeParams) -> CompilerOpt
         }
 
         // Overlay behavior policies (ADR-0049): a string naming one of the
-        // policy's alternatives replaces the dialect's selection. An unknown
+        // policy's alternatives replaces the profile's selection. An unknown
         // alternative is logged and ignored, like an unknown dialect.
         for pd in CompilerOptions::POLICY_DESCRIPTORS {
             let key = to_lower_camel_case(pd.option_key);
@@ -844,9 +844,9 @@ mod test {
     }
 
     #[test]
-    fn extract_compiler_options_when_policy_value_unknown_then_dialect_selection_kept() {
+    fn extract_compiler_options_when_policy_value_unknown_then_profile_selection_kept() {
         let params = params_with_init_options(
-            serde_json::json!({ "dialect": "codesys", "policyStringToNumFailure": "wrap" }),
+            serde_json::json!({ "profile": "codesys", "policyStringToNumFailure": "wrap" }),
         );
         let options = super::extract_compiler_options(&params);
         assert_eq!(

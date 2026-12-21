@@ -3,7 +3,7 @@
 
 use ironplc_dsl::common::Library;
 use ironplc_dsl::core::FileId;
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Profile};
 use ironplc_problems::Problem;
 
 use crate::stages::analyze;
@@ -25,7 +25,7 @@ END_PROGRAM"
 }
 
 fn twincat() -> CompilerOptions {
-    CompilerOptions::from_dialect(Dialect::TwinCat)
+    CompilerOptions::from_profile(Profile::TwinCat)
 }
 
 /// The problem codes of `source` under `options`, with `Tc2_Standard`

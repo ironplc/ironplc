@@ -153,8 +153,9 @@ pub fn parse_options(value: &serde_json::Value) -> Result<CompilerOptions, Vec<D
         .ok_or_else(|| vec![validation_diagnostic("options must be a JSON object.")])?;
 
     // A profile, a dialect or both select the options; with no implicit
-    // default, at least one is required. A dialect replaces what the profile
-    // selected.
+    // default, at least one is required. A dialect replaces only the
+    // profile's dialect flags; with no profile, the default profile's
+    // policies and base set apply.
     let profile = match obj.get("profile") {
         None => None,
         Some(value) => {
@@ -474,11 +475,15 @@ mod tests {
     }
 
     #[test]
-    fn parse_options_when_profile_and_dialect_then_dialect_replaces_profile() {
+    fn parse_options_when_profile_and_dialect_then_dialect_replaces_only_flags() {
         let val = serde_json::json!({"profile": "twincat", "dialect": "iec61131-3-ed2"});
         let opts = parse_options(&val).unwrap();
-        assert_eq!(opts.base_set, BaseSetName::Iec61131_3Ed2);
         assert!(!opts.allow_pointer_to);
+        assert_eq!(opts.base_set, BaseSetName::TwinCat);
+        assert_eq!(
+            opts.get_policy_by_key("policy_string_to_num_non_numeric"),
+            Some("ignore-trailing")
+        );
     }
 
     #[test]
@@ -557,9 +562,9 @@ mod tests {
     }
 
     #[test]
-    fn parse_options_when_policy_override_then_replaces_dialect_selection() {
+    fn parse_options_when_policy_override_then_replaces_profile_selection() {
         let val = serde_json::json!({
-            "dialect": "codesys",
+            "profile": "codesys",
             "policy_string_to_num_failure": "trap",
         });
         let opts = parse_options(&val).unwrap();
@@ -567,7 +572,7 @@ mod tests {
             opts.get_policy_by_key("policy_string_to_num_failure"),
             Some("trap")
         );
-        // The other policy keeps the dialect's selection.
+        // The other policy keeps the profile's selection.
         assert_eq!(
             opts.get_policy_by_key("policy_string_to_num_non_numeric"),
             Some("ignore-trailing")

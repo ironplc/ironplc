@@ -2,7 +2,7 @@
 //! outcomes are those of TwinCAT XAE 3.1.4024.66.
 
 use ironplc_dsl::core::FileId;
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Profile};
 use rstest::rstest;
 
 use crate::test_helpers::{analyze_with_tc2_standard, diagnostic_codes};
@@ -31,7 +31,7 @@ END_PROGRAM"
 }
 
 fn assert_codes(source: &str, expected: &[&str]) {
-    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let options = CompilerOptions::from_profile(Profile::TwinCat);
     let library =
         ironplc_parser::parse_program(source, &FileId::default(), &options).expect("parses");
     let (_, context) = analyze_with_tc2_standard(&[&library], &options).expect("analyzes");

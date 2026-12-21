@@ -9,7 +9,7 @@
 
 use ironplc_container::FunctionId;
 use ironplc_parser::options::{
-    BehaviorPolicy, CompilerOptions, Dialect, StringToNumFailure, StringToNumNonNumeric,
+    BehaviorPolicy, CompilerOptions, Profile, StringToNumFailure, StringToNumNonNumeric,
 };
 use ironplc_vm::error::Trap;
 use ironplc_vm::StringPreview;
@@ -160,12 +160,12 @@ fn string_to_udint_when_default_options_then_reject_and_trap() {
 }
 
 #[rstest]
-#[case::codesys(Dialect::Codesys)]
-#[case::twincat(Dialect::TwinCat)]
-fn string_to_udint_when_codesys_family_dialect_then_prefix_and_zero(#[case] dialect: Dialect) {
+#[case::codesys(Profile::Codesys)]
+#[case::twincat(Profile::TwinCat)]
+fn string_to_udint_when_codesys_family_profile_then_prefix_and_zero(#[case] profile: Profile) {
     // TwinCAT (observed) stops at the first invalid character, and documents
     // 0 for a string that is not valid in the target type.
-    let options = CompilerOptions::from_dialect(dialect);
+    let options = CompilerOptions::from_profile(profile);
     let snapshot = Snapshot::run(&program("12abc"), &options);
     assert_eq!(snapshot.read_as::<u32>("x"), 12);
     let snapshot = Snapshot::run(&program("abc"), &options);
@@ -177,11 +177,11 @@ fn string_to_udint_when_codesys_family_dialect_then_prefix_and_zero(#[case] dial
 }
 
 #[test]
-fn string_to_udint_when_rusty_dialect_then_reject_and_zero() {
-    // RuSTy rejects trailing characters and never faults. The dialect binds
+fn string_to_udint_when_rusty_profile_then_reject_and_zero() {
+    // RuSTy rejects trailing characters and never faults. The profile's dialect binds
     // the two uptime globals ahead of the program's variables, so `x` is
     // variable 3 here.
-    let options = CompilerOptions::from_dialect(Dialect::Rusty);
+    let options = CompilerOptions::from_profile(Profile::Rusty);
     let snapshot = Snapshot::run(&program("12abc"), &options);
     assert_eq!(snapshot.read_as::<u32>("x"), 0);
     let snapshot = Snapshot::run(&program("4294967295"), &options);

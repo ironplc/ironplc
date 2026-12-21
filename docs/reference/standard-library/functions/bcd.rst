@@ -162,7 +162,7 @@ Input That Is Not BCD or Does Not Fit
 IEC 61131-3 does not say what ``BCD_TO_INT`` does with a nibble above 9, or
 what ``INT_TO_BCD`` does with a value above the maximum for its width, and
 the platforms that implement them disagree. Two behavior policies select
-the behavior at compile time. Every dialect selects ``trap`` for both; a
+the behavior at compile time. Every profile selects ``trap`` for both; a
 program written for matiec or 4diac selects its platform's alternatives
 with the flags. A platform marked *observed* behaves this way in its source
 code, which does not document the behavior.
