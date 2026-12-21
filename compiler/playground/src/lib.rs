@@ -34,6 +34,22 @@ use wasm_bindgen::prelude::*;
 /// as 0 µs. This keeps that behavior rather than wiring a browser clock in.
 struct ZeroClock;
 
+/// The fuel the playground allows initialization and each scan: an allowance
+/// of taken jumps and calls (`specs/design/vm-instruction-budget.md`).
+///
+/// The playground runs without a watchdog (see [`ZeroClock`]), so fuel is
+/// what stops a program that never finishes a scan. Without it the web worker
+/// that runs the VM would spin forever, and every later compile or run would
+/// queue behind it. Ten million is a hundred times what a scan of a
+/// 100,000-pass loop spends, and an endless loop spends it in about half a
+/// second in WASM. It counts jumps and calls rather than time, so a program
+/// stops at the same point on every visitor's machine.
+///
+/// The allowance is set again before each scan rather than pooled across the
+/// scans of a call: pooled, a call of many scans whose first one never ends
+/// would spin through every scan's share before stopping.
+const FUEL_PER_SCAN: u64 = 10_000_000;
+
 impl Clock for ZeroClock {
     fn now(&mut self) -> Duration {
         Duration::ZERO
@@ -572,7 +588,8 @@ fn run_bytes(bytes: &[u8], scans: u32) -> RunResult {
     let running = Vm::new()
         .load(&container, &mut bufs)
         .map_err(|trap| vm_trap_error(INIT_TRAP, &trap, None))
-        .and_then(|ready| {
+        .and_then(|mut ready| {
+            ready.set_fuel(Some(FUEL_PER_SCAN));
             ready.start().map_err(|ctx| {
                 vm_trap_error(INIT_TRAP, &ctx.trap, Some((ctx.task_id, ctx.instance_id)))
             })
@@ -593,6 +610,7 @@ fn run_bytes(bytes: &[u8], scans: u32) -> RunResult {
 
     for round in 0..scans {
         let uptime = Duration::from_micros((round as u64) * 1000);
+        running.set_fuel(Some(FUEL_PER_SCAN));
         if let Err(ctx) = running.run_round(uptime, &mut ZeroClock) {
             let faulted = running.fault(ctx);
             let variables = read_all_variables(&faulted, &renderer);
@@ -766,11 +784,14 @@ fn load_program_inner(
     let mut bufs = VmBuffers::from_container(&container);
 
     let trap = match Vm::new().load(&container, &mut bufs) {
-        Ok(ready) => ready
-            .start()
-            .map(|running| running.stop())
-            .err()
-            .map(|ctx| ctx.trap),
+        Ok(mut ready) => {
+            ready.set_fuel(Some(FUEL_PER_SCAN));
+            ready
+                .start()
+                .map(|running| running.stop())
+                .err()
+                .map(|ctx| ctx.trap)
+        }
         Err(trap) => Some(trap),
     };
     if let Some(trap) = trap {
@@ -933,6 +954,7 @@ fn run_vm_scans(
 
     for _ in 0..scans {
         let uptime = Duration::from_micros(running.scan_count() * cycle_time_us);
+        running.set_fuel(Some(FUEL_PER_SCAN));
         if let Err(ctx) = running.run_round(uptime, &mut ZeroClock) {
             let total_scans = running.scan_count();
             let faulted = running.fault(ctx);
@@ -968,6 +990,8 @@ pub fn reset_session() -> String {
 mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
+#[cfg(test)]
+mod fuel_tests;
 #[cfg(test)]
 mod library_files_tests;
 #[cfg(test)]
