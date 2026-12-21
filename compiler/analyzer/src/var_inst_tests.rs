@@ -5,8 +5,7 @@ use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use rstest::rstest;
 
-use crate::stages::analyze;
-use crate::test_helpers::diagnostic_codes;
+use crate::test_helpers::{analyze_with_tc2_standard, diagnostic_codes};
 
 /// A block whose method `Advance` counts in the `VAR_INST` `nStage`, with
 /// `block` as the block's own declarations, `members` after `Advance` and
@@ -35,7 +34,7 @@ fn assert_codes(source: &str, expected: &[&str]) {
     let options = CompilerOptions::from_dialect(Dialect::TwinCat);
     let library =
         ironplc_parser::parse_program(source, &FileId::default(), &options).expect("parses");
-    let (_, context) = analyze(&[&library], &options).expect("analyzes");
+    let (_, context) = analyze_with_tc2_standard(&[&library], &options).expect("analyzes");
     assert_eq!(diagnostic_codes(context.diagnostics()), expected);
 }
 

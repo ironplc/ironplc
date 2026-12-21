@@ -93,7 +93,7 @@ pub fn analyze_with_library_files(
             Label::span(span, "First location"),
         )]);
     }
-    let (library, context) = resolve_types(sources, options)?;
+    let (library, context) = resolve_types_with_library_files(sources, library_files, options)?;
     let mut context = context.with_library_files(library_files.clone());
 
     if let Err(diagnostics) = semantic(&library, &context, options) {
@@ -180,6 +180,16 @@ pub fn resolve_types(
     sources: &[&Library],
     options: &CompilerOptions,
 ) -> Result<(Library, SemanticContext), Vec<Diagnostic>> {
+    resolve_types_with_library_files(sources, &LibraryFiles::default(), options)
+}
+
+/// As [`resolve_types`], with the library definitions `library_files`
+/// records as activated declaring their entries beside the standard names.
+pub(crate) fn resolve_types_with_library_files(
+    sources: &[&Library],
+    library_files: &LibraryFiles,
+    options: &CompilerOptions,
+) -> Result<(Library, SemanticContext), Vec<Diagnostic>> {
     let mut diagnostics: Vec<Diagnostic> = vec![];
 
     // We want to analyze this as a complete set, so we need to join the items together
@@ -199,8 +209,13 @@ pub fn resolve_types(
     // steps depend on them. The selected base set decides which the
     // compilation has (ADR-0074), before any declaration, so that one named
     // like them is a duplicate (P4013, P4016).
-    let (mut type_environment, mut function_environment) =
-        crate::base_set::standard_environments(options).map_err(|err| vec![err])?;
+    // The activated library definitions declare their entries beside them
+    // (REQ-BSD-analyzer-001); one that repeats a name of the base set is a
+    // duplicate (REQ-BSD-analyzer-016).
+    let (mut type_environment, mut function_environment, mut duplicates) =
+        crate::base_set::standard_environments(options, library_files.definitions())
+            .map_err(|err| vec![err])?;
+    diagnostics.append(&mut duplicates);
 
     let mut symbol_environment =
         SymbolEnvironment::new().with_bare_globals(options.allow_top_level_var_global);

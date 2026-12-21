@@ -236,7 +236,7 @@ to rederive them.
 | Members | IronPLC operation |
 |---|---|
 | `RS`, `SR`, `TON`, `TOF`, `TP`, `R_TRIG`, `F_TRIG` | the standard block of the same name; the bistables' fields map by position (`SET` to `S`, `RESET1` to `R1`; `SET1` to `S1`, `RESET` to `R`) |
-| `CTU`, `CTD`, `CTUD` | none: IronPLC's counters count in `INT`, `DINT`, `LINT` or `UDINT`, not `WORD`. Under ADR-0074 decision 18 each is declared with no operation, so declaring an instance is P9001 until a `WORD` counter exists |
+| `CTU`, `CTD`, `CTUD` | the standard block of the same name, counting in `WORD` (ADR-0074 decision 20); the fields map by position (`RESET` to `R`, `LOAD` to `LD`) |
 | the nine string functions | the string operation of the same name, at `STRING(255)` |
 | the nine `W` functions | the string operation of the name without `W`, at `WSTRING(255)` |
 
@@ -268,7 +268,7 @@ And from the declarations:
 | `LEFT(STR := s, SIZE := 3)` | binds |
 | `x : RS; x(SET := a, RESET1 := b);` | binds; `x.Q1` is `NOT b AND (x.Q1 OR a)` |
 | `LEN(s)`, where `s` holds 300 characters | `255`: the argument is converted to `STRING(255)` first |
-| `c : CTU;` | P9001 until a `WORD` counter exists |
+| `c : CTD; c(CD := TRUE, LOAD := TRUE, PV := 50000);` | `c.CV` is `50000`: the counter counts in `WORD` |
 
 ## Open questions
 

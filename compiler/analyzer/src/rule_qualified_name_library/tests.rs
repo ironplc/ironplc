@@ -105,7 +105,7 @@ fn apply_when_prefix_names_declaring_library_then_ok(#[case] main: String) {
 // `Tc2_Math` is a library, but `E_Blink` is not one of its types.
 #[case::other_library(in_variable("mode : Tc2_Math.E_Blink;"))]
 // IronPLC provides `TON` itself; no library declares it.
-#[case::type_ironplc_provides(in_variable("t : Tc2_Standard.TON;"))]
+#[case::type_ironplc_provides(in_variable("t : Tc2_Standard.CTU_DINT;"))]
 // `E_Own` is declared by a source in no library.
 #[case::type_in_no_library(in_variable("e : Main.E_Own;"))]
 #[case::dotted_value_of_other_library(in_variable("mode : E_Blink := Tc2_Math.E_Blink.slow;"))]

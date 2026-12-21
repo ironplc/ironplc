@@ -7,7 +7,7 @@ use ironplc_parser::options::CompilerOptions;
 use log::{debug, info, trace};
 
 use crate::file_type::FileType;
-use crate::libraries::{CompatLibrary, LibraryName, LibraryRegistry};
+use crate::libraries::{is_definition, CompatLibrary, LibraryName, LibraryRegistry};
 use crate::source::Source;
 use crate::task_configuration::ProjectTaskFiles;
 
@@ -155,13 +155,27 @@ impl SourceProject {
         let registry = LibraryRegistry::bundled();
         let mut libraries = Vec::new();
         let mut diagnostics = Vec::new();
-        for name in &self.activated_libraries {
+        // A library definition has no sources to load: the analyzer declares
+        // its entries (see `activated_definitions`).
+        for name in self
+            .activated_libraries
+            .iter()
+            .filter(|name| !is_definition(name))
+        {
             match registry.load(name) {
                 Ok(loaded) => libraries.push(loaded),
                 Err(diagnostic) => diagnostics.push(diagnostic),
             }
         }
         (libraries, diagnostics)
+    }
+
+    /// The activated libraries that are library definitions, which the
+    /// analyzer declares rather than loading sources for.
+    pub fn activated_definitions(&self) -> impl Iterator<Item = &LibraryName> {
+        self.activated_libraries
+            .iter()
+            .filter(|name| is_definition(name))
     }
 
     /// Add a source file to the project by file ID

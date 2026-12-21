@@ -23,6 +23,7 @@ log = "0.4.29"
 petgraph = { version = "0.8" }
 fixedbitset = { version = "0.5" }
 indexmap = "2"
+toml = "1.1"
 
 [build-dependencies]
 ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }

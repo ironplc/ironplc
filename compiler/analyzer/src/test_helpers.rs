@@ -115,6 +115,22 @@ pub fn rule_diagnostics_with(
         .unwrap_or_default()
 }
 
+/// As [`rule_diagnostics`], with `Tc2_Standard` activated (see
+/// [`analyze_with_tc2_standard`]).
+#[cfg(test)]
+pub fn rule_diagnostics_with_tc2_standard(
+    rule: Rule,
+    program: &str,
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
+    let library = ironplc_parser::parse_program(program, &FileId::default(), options).unwrap();
+    let mut files = crate::library_files::LibraryFiles::new();
+    files.activate_definition("Tc2_Standard");
+    let (library, context) =
+        crate::stages::resolve_types_with_library_files(&[&library], &files, options).unwrap();
+    rule(&library, &context, options).err().unwrap_or_default()
+}
+
 /// As [`rule_diagnostics`], returning only the problem codes, in order.
 #[cfg(test)]
 pub fn rule_codes(
@@ -275,6 +291,19 @@ PROGRAM main
 END_PROGRAM
 "
     )
+}
+
+/// Analyzes `sources` with `Tc2_Standard` activated, as a TwinCAT project
+/// that references it is: under the `twincat` base set, its counters,
+/// timers, edge detectors and string functions are declared only so.
+#[cfg(test)]
+pub fn analyze_with_tc2_standard(
+    sources: &[&Library],
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Result<(Library, SemanticContext), Vec<ironplc_dsl::diagnostic::Diagnostic>> {
+    let mut files = crate::library_files::LibraryFiles::new();
+    files.activate_definition("Tc2_Standard");
+    crate::stages::analyze_with_library_files(sources, &files, options)
 }
 
 #[cfg(test)]

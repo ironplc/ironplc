@@ -29,15 +29,26 @@ use crate::{
         },
         stdlib_function_block::{get_all_stdlib_function_blocks, get_int_counter_names},
     },
+    library_definition::{self, DefinitionError, LibraryDefinition},
     type_environment::{TypeEnvironment, TypeEnvironmentBuilder},
 };
 
+/// The environments [`standard_environments`] builds, and the duplicates
+/// it found.
+type StandardEnvironments = (TypeEnvironment, FunctionEnvironment, Vec<Diagnostic>);
+
 /// Builds the type environment, with the elementary types and the standard
 /// function blocks, and the function environment, with the standard
-/// functions, that the selected base set gives a compilation.
+/// functions, that the selected base set and the activated library
+/// definitions `definitions` give a compilation.
+///
+/// A definition that does not load, or whose entry does not fit its
+/// operation, fails the compilation with an internal error. An entry whose
+/// name the base set keeps is returned as a duplicate and not declared.
 pub(crate) fn standard_environments(
     options: &CompilerOptions,
-) -> Result<(TypeEnvironment, FunctionEnvironment), Diagnostic> {
+    definitions: &[String],
+) -> Result<StandardEnvironments, Diagnostic> {
     let base_set = BaseSet::bundled(options.base_set).map_err(|err| {
         Diagnostic::internal_error_at(Label::file(FileId::default(), err.to_string()))
     })?;
@@ -87,7 +98,26 @@ pub(crate) fn standard_environments(
         }
     }
 
-    Ok((types, functions))
+    let mut duplicates = Vec::new();
+    for name in definitions {
+        let definition = LibraryDefinition::bundled(name)
+            .unwrap_or_else(|| {
+                Err(DefinitionError {
+                    definition: name.clone(),
+                    message: "no bundled definition has this name".to_string(),
+                })
+            })
+            .map_err(|err| {
+                Diagnostic::internal_error_at(Label::file(FileId::default(), err.to_string()))
+            })?;
+        duplicates.extend(library_definition::declare(
+            &definition,
+            &mut types,
+            &mut functions,
+        )?);
+    }
+
+    Ok((types, functions, duplicates))
 }
 
 /// Whether the base set keeps a name only Edition 3's tables declare.

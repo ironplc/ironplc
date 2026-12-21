@@ -920,6 +920,7 @@ dependencies = [
  "rstest",
  "spec_test_macro",
  "time",
+ "toml",
 ]
 
 [[package]]

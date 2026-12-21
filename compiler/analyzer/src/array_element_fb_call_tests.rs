@@ -8,8 +8,7 @@ use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use rstest::rstest;
 
-use crate::stages::analyze;
-use crate::test_helpers::diagnostic_codes;
+use crate::test_helpers::{analyze_with_tc2_standard, diagnostic_codes};
 
 /// A block `CNT` with an `INT` input and output, and a program with arrays
 /// of it, of `INT` and of `TON`, whose body is `body`.
@@ -41,7 +40,7 @@ fn assert_codes(body: &str, expected: &[&str]) {
     let source = source(body);
     let library =
         ironplc_parser::parse_program(&source, &FileId::default(), &options).expect("parses");
-    let (_, context) = analyze(&[&library], &options).expect("analyzes");
+    let (_, context) = analyze_with_tc2_standard(&[&library], &options).expect("analyzes");
     assert_eq!(diagnostic_codes(context.diagnostics()), expected);
 }
 

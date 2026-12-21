@@ -420,10 +420,10 @@ Two kinds of member are left out for now, so they are undeclared even with
 - `LTOF`, `LTON` and `LTP`, which count `LTIME`, and for which IronPLC has no
   operation.
 
-A member whose declaration matches no operation, such as a counter that counts
-in a type IronPLC has no counter for, is declared with no operation (*Entries
-IronPLC cannot run yet*), even where IronPLC compiles a use of the IEC name
-today. Its content comes from `library-interfaces/tc2-standard.md`, a
+A member whose declaration matches no operation is declared with no operation
+(*Entries IronPLC cannot run yet*), even where IronPLC compiles a use of the
+IEC name today. The counters count in `WORD`, which IronPLC's counters do
+(ADR-0074 decision 20), so each runs its counter. Its content comes from `library-interfaces/tc2-standard.md`, a
 clean-room interface spec authored under Tier B. That spec is merged before
 the definition, and the definition's `references` are the pages it cites.
 

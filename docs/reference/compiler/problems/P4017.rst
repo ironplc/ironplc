@@ -56,3 +56,9 @@ To fix this error, either:
        result := INT_TO_REAL(value);  (* Using stdlib function *)
    END_FUNCTION_BLOCK
 
+Under ``--dialect twincat``, the string functions such as ``LEN``,
+``CONCAT`` and ``MID`` are declared by the
+:doc:`Tc2_Standard </reference/compatibility-libraries/tc2-standard>`
+library, as they are in TwinCAT. Calling one in a project that does not
+reference ``Tc2_Standard`` is this error. Add the reference to the project,
+or pass ``--library Tc2_Standard``.

@@ -74,6 +74,21 @@ impl FromStr for LibraryName {
     }
 }
 
+/// The libraries IronPLC bundles as library definitions: data the analyzer
+/// declares the functions and function blocks of, each running one of the
+/// compiler's operations, rather than ST sources read from disk
+/// (`specs/design/base-sets-and-library-definitions.md`). A reference to one
+/// activates it as a reference to any bundled library does
+/// (REQ-BSD-sources-002). The analyzer holds the definitions themselves; a
+/// test holds this list to them.
+pub const BUNDLED_DEFINITIONS: &[&str] = &["Tc2_Standard"];
+
+/// Whether `name` is a bundled library definition's, compared
+/// case-sensitively (`REQ-CL-sources-003`).
+pub fn is_definition(name: &LibraryName) -> bool {
+    BUNDLED_DEFINITIONS.contains(&name.as_str())
+}
+
 /// A compatibility-library reference declared by a project file.
 ///
 /// This is the *statement of intent* read from a discovered `.plcproj` — the
@@ -154,9 +169,10 @@ impl LibraryRegistry {
         LibraryRegistry { root: root.into() }
     }
 
-    /// Whether a library with this exact, case-sensitive name is available.
+    /// Whether a library with this exact, case-sensitive name is available:
+    /// a library definition, or a library package under the root.
     pub fn contains(&self, name: &LibraryName) -> bool {
-        self.has_exact_dir(name) && self.manifest_path(name).is_file()
+        is_definition(name) || (self.has_exact_dir(name) && self.manifest_path(name).is_file())
     }
 
     /// Every bundled library available under the registry root.
@@ -642,6 +658,23 @@ mod tests {
         let (activated, diagnostics) = registry.resolve_references(&[reference("Tc2_System")]);
         assert_eq!(activated, [LibraryName::from("Tc2_System")]);
         assert!(diagnostics.is_empty());
+    }
+
+    // REQ-BSD-sources-002
+    #[test]
+    fn resolve_references_when_tc2_standard_then_activates_with_no_diagnostic() {
+        let registry = LibraryRegistry::bundled();
+        let (activated, diagnostics) = registry.resolve_references(&[reference("Tc2_Standard")]);
+        assert_eq!(activated, [LibraryName::from("Tc2_Standard")]);
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn resolve_references_when_definition_case_differs_then_not_found() {
+        let registry = LibraryRegistry::bundled();
+        let (activated, diagnostics) = registry.resolve_references(&[reference("tc2_standard")]);
+        assert!(activated.is_empty());
+        assert_eq!(diagnostics[0].code, Problem::LibraryNotFound.code());
     }
 
     #[test]
