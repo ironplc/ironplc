@@ -1690,8 +1690,9 @@ VM copies the instance's fields in and out around the body for every
 statement of it (see "One field model per body" under
 [Delivery Constraints](#delivery-constraints)). The backend calls an
 instance its layout keeps as a variable, an element of an array of instances
-its layout keeps as a variable (REQ-LOW-codegen-231), and an instance that a
-field of a function block holds, in the block's body and its methods. A call
+its layout keeps as a variable (REQ-LOW-codegen-231), and an instance, or an
+element of an array of instances, that a field of a function block holds, in
+the block's body and its methods (REQ-LOW-codegen-232). A call
 of any other instance, such as one reached through `VAR_EXTERNAL`
 ([issue 1858](https://github.com/ironplc/ironplc/issues/1858)), is not
 supported yet (P9999).
@@ -1708,8 +1709,22 @@ stride, the position checked against the array first (REQ-LOW-codegen-099);
 a call of the element, a read or write of one of its fields and a call of
 one of its methods push that offset where they push an instance variable's.
 An array in `VAR_TEMP` starts again on every scan, as an instance there does
-(REQ-LOW-codegen-202). An array of instances that a function, a method or a
-function block declares is not laid out yet (P9999).
+(REQ-LOW-codegen-202). An array of instances that a function or a method
+declares, or that a function block declares in `VAR_TEMP`, is not laid out
+yet (P9999).
+
+**REQ-LOW-codegen-232** An array of function block instances that a field
+of a function block holds is laid out in each instance of the block, as an
+instance a field holds is (REQ-LOW-codegen-196): its elements follow the
+instance's fields, one after another at the stride of REQ-LOW-codegen-231,
+and the setup stores the offset of the first element in the field, and what
+each element's fields hold in those fields. The block's body and methods
+reach an element through the field's copy slot, which holds that offset
+while they run (REQ-LOW-codegen-221), as REQ-LOW-codegen-231 reaches one
+through an array variable's slot; `init` fills in the copy slot to reach an
+element's fields (REQ-LOW-codegen-227). A copy of an instance of such a
+block is not compiled yet (P9999): copying the field's slot would make the
+destination's array the source's.
 
 **REQ-LOW-codegen-221** The bytecode backend calls an instance that a field
 of a user-defined function block holds, calls its methods, and reads and

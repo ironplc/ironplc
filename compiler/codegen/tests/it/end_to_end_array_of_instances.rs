@@ -4,9 +4,12 @@
 //! call of the element (`arr[i](...)`), a read or write of one of its fields
 //! (`arr[i].q`) and a call of one of its methods (`arr[i].M()`) act on
 //! (REQ-LOW-codegen-231). A subscript outside the array traps before the
-//! element is touched (REQ-LOW-codegen-099). An array of instances in a
-//! function, a method or a function block is not laid out yet, and a copy of
-//! a whole array or of one element is not compiled yet (P9999).
+//! element is touched (REQ-LOW-codegen-099). An array of instances that a
+//! function block's fields hold is tested in
+//! `end_to_end_array_of_instances_held.rs`. An array of instances in a
+//! function's or a method's variables or a function block's `VAR_TEMP` is
+//! not laid out yet, and a copy of a whole array or of one element is not
+//! compiled yet (P9999).
 
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use rstest::rstest;
@@ -240,11 +243,11 @@ fn end_to_end_when_subscript_out_of_bounds_then_traps_before_call() {
 }
 
 #[test]
-fn end_to_end_when_array_of_instances_in_function_block_then_p9999() {
+fn end_to_end_when_array_of_instances_in_function_block_var_temp_then_p9999() {
     let source = format!(
         "{CNT}
 FUNCTION_BLOCK HOLDER
-VAR arr : ARRAY[1..2] OF CNT; END_VAR
+VAR_TEMP arr : ARRAY[1..2] OF CNT; END_VAR
     arr[1]();
 END_FUNCTION_BLOCK
 PROGRAM main

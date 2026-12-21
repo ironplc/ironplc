@@ -193,6 +193,19 @@ impl<'a> Region<'a> {
                     held.insert(next, HeldInstance::new(start, index, data_offset));
                 }
             }
+            // An array of instances a field holds, its elements one after
+            // another, as an array variable's are (REQ-LOW-codegen-232).
+            for (index, field) in fields.iter().enumerate() {
+                let Some(shape) = instance_array_shape(self.types(), field.ty) else {
+                    continue;
+                };
+                let index = FbFieldIndex::try_from(index).ok()?;
+                let (next, data_offset) = (held.len(), self.next);
+                if self.instances(shape.element, shape.elements()?, held)? {
+                    // The array precedes what its elements hold.
+                    held.insert(next, HeldInstance::new(start, index, data_offset));
+                }
+            }
             return Some(Some(start));
         }
         let Some(block) = self.standard_blocks.get(&body) else {
@@ -228,6 +241,20 @@ impl<'a> Region<'a> {
             self.reserve(stride - bytes)?;
         }
         Some(true)
+    }
+
+    /// The stride of an array of instances of the function block type `ty`:
+    /// the bytes an instance takes with what its fields hold, padded as
+    /// [`Self::instances`] pads each element. `None` when the block has no
+    /// layout. Nothing is reserved.
+    pub(super) fn instance_stride(&mut self, ty: TypeId) -> Option<u32> {
+        let start = self.next;
+        let mut held = Vec::new();
+        let reserved = self.instances(ty, 1, &mut held);
+        let bytes = self.next.checked_sub(start);
+        self.next = start;
+        reserved?.then_some(())?;
+        bytes
     }
 
     /// Reserves `bytes` and returns where they start; `None` when the
@@ -343,6 +370,12 @@ pub(crate) fn held_strings(
         | TypeKind::Reference { .. } => {}
     }
     Some(())
+}
+
+/// The shape of `ty` when it is an array of function block instances.
+pub(crate) fn instance_array_shape(types: &TypeTable, ty: TypeId) -> Option<ArrayShape> {
+    let shape = ArrayShape::of(types, ty)?;
+    matches!(types.kind(shape.element)?, TypeKind::FunctionBlock { .. }).then_some(shape)
 }
 
 /// Whether a field of a function block instance of the type `ty` has a run

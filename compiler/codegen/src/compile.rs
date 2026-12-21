@@ -803,6 +803,9 @@ pub(crate) struct UserFbTypeInfo {
     /// The fields that hold a structure or an array in a run of the data
     /// region of their own (`held_instances.rs`).
     pub(crate) region_fields: Vec<RegionField>,
+    /// The fields that hold an array of function block instances
+    /// (`instance_arrays.rs`).
+    pub(crate) array_fields: Vec<FbFieldIndex>,
     /// What a call of each of the block's methods needs, by the method's
     /// lowered POU (OOP extension, ADR-0041 Phase 1).
     pub(crate) methods: HashMap<PouId, UserMethodInfo>,

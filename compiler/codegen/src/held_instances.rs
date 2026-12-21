@@ -231,6 +231,9 @@ pub(crate) struct BlockLayout<'c> {
     /// The fields that hold a string, a structure or an array in a run of
     /// their own. A standard block's hold none.
     pub(crate) regions: &'c [RegionField],
+    /// The fields that hold an array of function block instances. A
+    /// standard block's hold none.
+    pub(crate) arrays: &'c [FbFieldIndex],
 }
 
 /// A byte offset into the data region: where the fields of an instance
@@ -297,6 +300,7 @@ pub(crate) fn layout<'c>(ctx: &'c CompileContext, block: PouId) -> Option<BlockL
             fields: user_fb.num_fields,
             held: &user_fb.held_fields,
             regions: &user_fb.region_fields,
+            arrays: &user_fb.array_fields,
         });
     }
     let (type_id, fields, _) = standard_fb_layout(*ctx.standard_blocks.get(&block)?);
@@ -305,6 +309,7 @@ pub(crate) fn layout<'c>(ctx: &'c CompileContext, block: PouId) -> Option<BlockL
         fields,
         held: &[],
         regions: &[],
+        arrays: &[],
     })
 }
 
@@ -323,6 +328,7 @@ pub(crate) fn layout_of_type<'c>(
             fields: user_fb.num_fields,
             held: &user_fb.held_fields,
             regions: &user_fb.region_fields,
+            arrays: &user_fb.array_fields,
         });
     }
     ctx.standard_blocks
@@ -334,6 +340,7 @@ pub(crate) fn layout_of_type<'c>(
             fields,
             held: &[],
             regions: &[],
+            arrays: &[],
         })
 }
 

@@ -173,6 +173,11 @@ pub(super) fn holds_instance(
 /// `FB_LOAD_PARAM` and `FB_STORE_PARAM` name it by.
 fn plan(ctx: &CompileContext, block: FbTypeId, steps: &mut Vec<Step>) -> Option<()> {
     let instances = layout_of_type(ctx, block)?;
+    // An array of instances a field holds is not copied yet: copying the
+    // field's slot would make the destination's array the source's.
+    if !instances.arrays.is_empty() {
+        return None;
+    }
     for field in 0..instances.fields {
         let field = FbFieldIndex::try_from(field).ok()?;
         let region = instances

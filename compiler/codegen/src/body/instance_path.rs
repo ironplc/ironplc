@@ -2,7 +2,8 @@
 //! holds, as `init` reaches it, running in no body: a field of an instance
 //! that another instance holds, `f.i.x`, and an element or field of a
 //! structure or array field of an instance, `f.a[k]` or `f.i.s.x`
-//! (REQ-LOW-codegen-227).
+//! (REQ-LOW-codegen-227), and an element of an array of instances that a
+//! field of an instance holds, `f.arr[k].x` (REQ-LOW-codegen-232).
 //!
 //! The layout keeps the fields of each instance a field holds, and the run of
 //! each structure or array field, at a data offset it knows when it compiles
@@ -77,15 +78,22 @@ pub(super) fn through_instances<'p>(
         let block = layout_of_type(ctx, holder.type_id)?;
         // A scalar field is reached through the instance that holds it.
         // A whole structure or array field is reached through the instance
-        // that holds it, as a copy into or out of it is.
+        // that holds it, as a copy into or out of it is. An element of an
+        // array of instances a field holds is reached through the array, as
+        // the block's body reaches it (REQ-LOW-codegen-232).
+        let name = stored_field(lowering, ctx, path.ty, *inner);
         let holds = block.held.iter().any(|held| held.field == *inner)
-            || (!after.is_empty() && block.regions.iter().any(|region| region.field == *inner));
+            || (!after.is_empty() && block.regions.iter().any(|region| region.field == *inner))
+            || (!after.is_empty()
+                && name
+                    .as_ref()
+                    .is_some_and(|name| ctx.fb_array(name).is_some()));
         if !holds {
             break;
         }
+        let name = name?;
         let index = *holder.field_indices.get(inner)?;
         offset = held_at(held, offset, index)?;
-        let name = stored_field(lowering, ctx, path.ty, *inner)?;
         // The slot an instance is reached through, or that holds the
         // offset of the structure or array.
         let slot = match slot_of(ctx, &name) {

@@ -23,6 +23,43 @@ use crate::compile_call::standard_fb_layout;
 use crate::held_instances::{HeldField, HeldSlot, RegionField};
 use crate::instance_arrays::FbArrayInfo;
 
+/// How the body of a user function block, and its methods, reach the array
+/// of function block instances of the type `ty` that a field of the block
+/// holds, through the field's copy slot `var_index`, which holds the offset
+/// of the first element while the body runs (REQ-LOW-codegen-232); `None`
+/// within when `ty` is no array of instances, or their block has no layout.
+/// Each instance of the block holds the array in its own run, which its
+/// setup stores the offset of (`Region::instance`), so the entry has no data
+/// offset of its own and nothing to set up.
+pub(super) fn field_array(
+    storage: &mut Storage,
+    ty: TypeId,
+    var_index: VarIndex,
+) -> Option<Option<FbArrayInfo>> {
+    let types = storage.region.lowering().types();
+    let Some(shape) = super::region::instance_array_shape(types, ty) else {
+        return Some(None);
+    };
+    let Some(stride) = storage.region.instance_stride(shape.element) else {
+        return Some(None);
+    };
+    let first = Run {
+        start: 0,
+        bytes: stride,
+        held: Vec::new(),
+    };
+    let Some(first) = storage.blocks.instance(shape.element, var_index, first)? else {
+        return Some(None);
+    };
+    let elements = shape.elements()?;
+    Some(Some(FbArrayInfo {
+        first,
+        elements,
+        dimensions: dimensions_of_bounds(&shape.dimensions),
+        desc_index: storage.descriptors.instance_array(elements),
+    }))
+}
+
 /// How the array of function block instances of the type `ty` in the slot
 /// `var_index`, whose elements take `run` (`Region::instances`), is reached,
 /// with the descriptor its subscripts are checked through; `None` within
@@ -154,7 +191,11 @@ impl<'a> Blocks<'a> {
         let types = self.lowering.types();
         let copy_slots = copy_slots(self.lowering, block)?;
         let mut held_fields = Vec::new();
+        let mut array_fields = Vec::new();
         for (index, (idx, field)) in copy_slots.iter().enumerate() {
+            if super::region::instance_array_shape(types, field.ty).is_some() {
+                array_fields.push(FbFieldIndex::try_from(index).ok()?);
+            }
             if let TypeKind::FunctionBlock { body, .. } = types.kind(field.ty)? {
                 held_fields.push(HeldField {
                     field: *idx,
@@ -172,6 +213,7 @@ impl<'a> Blocks<'a> {
             field_types: fields.types,
             held_fields,
             region_fields,
+            array_fields,
             methods,
         })
     }
