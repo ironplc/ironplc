@@ -274,7 +274,8 @@ And from the declarations:
 
 - **Does TwinCAT accept the IEC 61131-3 input names**, as in `LEN(IN := s)`,
   when `Tc2_Standard` is referenced? The documentation does not say. ADR-0074
-  fact 1; a two-line test in TwinCAT XAE settles it.
+  fact 1; a two-line test in TwinCAT XAE settles it. Until then, IronPLC
+  assumes TwinCAT rejects them (the maintainer, 2026-12-21).
 - **`WDELETE`'s first input**: `STR1`, as declared, or `STR`, as described?
   The same test settles it.
 

@@ -455,8 +455,9 @@ The requirements below hold with the `twincat` base set selected and
   holding 300 characters, is 255, and `CONCAT` of two 200-character strings
   is the first 255 characters of their concatenation.
 
-REQ-BSD-analyzer-014 holds only if TwinCAT rejects the IEC names when
-`Tc2_Standard` is referenced (*Open questions*, fact 1).
+REQ-BSD-analyzer-014 rests on the assumption that TwinCAT rejects the IEC
+names when `Tc2_Standard` is referenced, which the maintainer adopted on
+2026-12-21 until a test in TwinCAT settles it (*Open questions*, fact 1).
 
 ## Activating a library definition
 
@@ -654,7 +655,9 @@ ADR-0074's *Facts*, which says where to find each.
 
 - **Fact 1.** Does TwinCAT accept the IEC names, as in `LEN(IN := s)`, when
   `Tc2_Standard` is referenced? If it does, REQ-BSD-analyzer-014 is wrong, and
-  an input needs two names, which is the overloads under *Non-goals*.
+  an input needs two names, which is the overloads under *Non-goals*. Until
+  it is settled, IronPLC assumes TwinCAT rejects them (the maintainer,
+  2026-12-21).
 - **Fact 2.** `Tc2_Standard`'s declarations: each member's input names and
   their order, its types and its return type, or its outputs. Its members are
   known, and its strings are `STRING(255)`.
