@@ -606,3 +606,41 @@ fn from_dialect_when_dialect_then_bit_type_only_in_codesys_and_twincat(
         CompilerOptions::from_dialect(dialect).allow_bit_type
     );
 }
+
+#[test]
+fn from_dialect_when_dialect_then_selects_base_set_of_same_name_and_ed2_for_rusty() {
+    for dialect in Dialect::ALL {
+        let expected = match dialect {
+            Dialect::Rusty => "iec61131-3-ed2",
+            other => other.cli_name(),
+        };
+        assert_eq!(
+            CompilerOptions::from_dialect(*dialect).base_set.as_str(),
+            expected
+        );
+    }
+}
+
+/// Until the four library flags are removed, a dialect's flags and its base
+/// set's keys say the same thing, so selecting the base set changes nothing.
+#[test]
+fn from_dialect_when_dialect_then_library_flags_agree_with_base_set() {
+    use ironplc_base_sets::{BaseSet, Edition};
+    for dialect in Dialect::ALL {
+        let options = CompilerOptions::from_dialect(*dialect);
+        let base_set = BaseSet::bundled(options.base_set).unwrap();
+        let ed3 = base_set.edition() == Edition::Ed3;
+        assert_eq!(
+            base_set.extensible_concat(),
+            options.allow_extensible_concat,
+            "{dialect}"
+        );
+        assert_eq!(
+            base_set.extensible_compare(),
+            options.allow_extensible_compare,
+            "{dialect}"
+        );
+        assert_eq!(ed3, options.allow_atan2, "{dialect}");
+        assert_eq!(ed3, options.allow_int_counter_names, "{dialect}");
+    }
+}

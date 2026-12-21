@@ -11,7 +11,6 @@
 //! and do not need to be declared by the user.
 
 use ironplc_dsl::core::Id;
-use ironplc_parser::options::CompilerOptions;
 
 use crate::semantic_type::{ByteSized, FunctionBlockVarType, SemanticType};
 use crate::standard_function_block::{CounterWidth, FirstCall, StandardFunctionBlock};
@@ -259,7 +258,7 @@ fn get_all_counter_variants() -> Vec<(&'static str, StandardBlock)> {
 /// The counters `CTU_INT`, `CTD_INT` and `CTUD_INT`: IEC 61131-3:2013's
 /// names for the `INT` counters `CTU`, `CTD` and `CTUD`. Each is the same
 /// standard block as the counter it names, so it runs as that counter does.
-fn get_int_counter_names() -> Vec<(&'static str, StandardBlock)> {
+pub(crate) fn get_int_counter_names() -> Vec<(&'static str, StandardBlock)> {
     vec![
         (
             "ctu_int",
@@ -363,22 +362,6 @@ pub fn get_all_stdlib_function_blocks() -> Vec<(&'static str, StandardBlock)> {
     // Counters (all integer type variants)
     fbs.extend(get_all_counter_variants());
     fbs
-}
-
-/// Returns the standard library function blocks that `options` adds to
-/// those [`get_all_stdlib_function_blocks`] returns, which every dialect
-/// has: with `allow_int_counter_names`, the `_INT` names of the `INT`
-/// counters, which Edition 2 does not name.
-///
-/// Each tuple contains (lowercase_name, StandardBlock), as there.
-pub fn get_optional_stdlib_function_blocks(
-    options: &CompilerOptions,
-) -> Vec<(&'static str, StandardBlock)> {
-    if options.allow_int_counter_names {
-        get_int_counter_names()
-    } else {
-        Vec::new()
-    }
 }
 
 #[cfg(test)]

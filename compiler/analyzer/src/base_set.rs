@@ -1,0 +1,136 @@
+//! The standard functions and function blocks a compilation has.
+//!
+//! They are the names of the analyzer's tables that the selected base set
+//! keeps (ADR-0074, `specs/design/base-sets-and-library-definitions.md`),
+//! plus the names every base set has: the `__` compiler intrinsics, and
+//! `SIZEOF` with `allow_sizeof`.
+//!
+//! Until the four library flags are removed, they still apply on top of the
+//! base set: `allow_atan2` and `allow_int_counter_names` add Edition 3's
+//! names, and `allow_extensible_concat` and `allow_extensible_compare` decide
+//! whether `CONCAT` and the comparisons are extensible. Each dialect preset
+//! selects a base set whose keys agree with its flags, so the base set
+//! changes nothing a dialect gives.
+
+use ironplc_base_sets::{BaseSet, Edition};
+use ironplc_dsl::{
+    core::FileId,
+    diagnostic::{Diagnostic, Label},
+};
+use ironplc_parser::options::CompilerOptions;
+
+use crate::{
+    function_environment::{FunctionEnvironment, FunctionEnvironmentBuilder},
+    intermediates::{
+        operator_function_form::two_input_comparison_signatures,
+        stdlib_function::{
+            get_all_stdlib_functions, get_atan2_function, get_compiler_intrinsic_functions,
+            get_sizeof_function, get_two_input_concat_function,
+        },
+        stdlib_function_block::{get_all_stdlib_function_blocks, get_int_counter_names},
+    },
+    type_environment::{TypeEnvironment, TypeEnvironmentBuilder},
+};
+
+/// Builds the type environment, with the elementary types and the standard
+/// function blocks, and the function environment, with the standard
+/// functions, that the selected base set gives a compilation.
+pub(crate) fn standard_environments(
+    options: &CompilerOptions,
+) -> Result<(TypeEnvironment, FunctionEnvironment), Diagnostic> {
+    let base_set = BaseSet::bundled(options.base_set).map_err(|err| {
+        Diagnostic::internal_error_at(Label::file(FileId::default(), err.to_string()))
+    })?;
+
+    let mut types = TypeEnvironmentBuilder::new()
+        .with_elementary_types()
+        .with_bit_type(options.allow_bit_type)
+        .build()?;
+    for (name, block) in get_all_stdlib_function_blocks() {
+        if base_set.keeps(name) {
+            types.insert_standard_block(name, block);
+        }
+    }
+    for (name, block) in get_int_counter_names() {
+        if keeps_edition_3_name(&base_set, name) || options.allow_int_counter_names {
+            types.insert_standard_block(name, block);
+        }
+    }
+
+    let mut functions = FunctionEnvironmentBuilder::new().build();
+    let intrinsics = get_compiler_intrinsic_functions();
+    for signature in get_all_stdlib_functions() {
+        let kept = base_set.keeps(signature.name.original())
+            || intrinsics.iter().any(|i| i.name == signature.name);
+        if kept {
+            functions.insert(signature)?;
+        }
+    }
+    let atan2 = get_atan2_function();
+    if keeps_edition_3_name(&base_set, atan2.name.original()) || options.allow_atan2 {
+        functions.insert(atan2)?;
+    }
+    if options.allow_sizeof {
+        functions.insert(get_sizeof_function())?;
+    }
+
+    // CODESYS and TwinCAT declare CONCAT with two inputs, where IEC 61131-3
+    // declares it extensible (REQ-CB-analyzer-056).
+    if !options.allow_extensible_concat {
+        replace_if_kept(&mut functions, get_two_input_concat_function());
+    }
+    // GT, GE, EQ, LE and LT take two inputs where the extensible comparisons
+    // are off (REQ-KF-analyzer-012).
+    if !options.allow_extensible_compare {
+        for signature in two_input_comparison_signatures() {
+            replace_if_kept(&mut functions, signature);
+        }
+    }
+
+    Ok((types, functions))
+}
+
+/// Whether the base set keeps a name only Edition 3's tables declare.
+fn keeps_edition_3_name(base_set: &BaseSet, name: &str) -> bool {
+    base_set.edition() == Edition::Ed3 && base_set.keeps(name)
+}
+
+/// Replaces a function's declaration, if the compilation has the function.
+fn replace_if_kept(
+    functions: &mut FunctionEnvironment,
+    signature: crate::function_environment::FunctionSignature,
+) {
+    if functions.get(&signature.name).is_some() {
+        functions.replace(signature);
+    }
+}
+
+/// The names of the functions and function blocks an edition's tables
+/// declare, upper case, outside the `__` intrinsics. A base set keeps only
+/// these (REQ-BSD-analyzer-006).
+#[cfg(test)]
+pub(crate) fn edition_names(edition: Edition) -> Vec<String> {
+    let intrinsics = get_compiler_intrinsic_functions();
+    let mut names: Vec<String> = get_all_stdlib_functions()
+        .iter()
+        .filter(|signature| !intrinsics.iter().any(|i| i.name == signature.name))
+        .map(|signature| signature.name.original().to_uppercase())
+        .chain(
+            get_all_stdlib_function_blocks()
+                .iter()
+                .map(|(name, _)| name.to_uppercase()),
+        )
+        .collect();
+    if edition == Edition::Ed3 {
+        names.push(get_atan2_function().name.original().to_uppercase());
+        names.extend(
+            get_int_counter_names()
+                .iter()
+                .map(|(name, _)| name.to_uppercase()),
+        );
+    }
+    names
+}
+
+#[cfg(test)]
+mod tests;
