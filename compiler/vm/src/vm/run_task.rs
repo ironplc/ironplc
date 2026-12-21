@@ -92,19 +92,6 @@ impl fmt::Display for RunTaskError {
     }
 }
 
-/// The name `container` records for the task at `index`. The first entry
-/// for an index wins; an entry for an index past the task table names no
-/// task.
-fn task_name(container: &Container, index: usize) -> Option<&str> {
-    container
-        .debug_section
-        .as_ref()?
-        .task_names
-        .iter()
-        .find(|entry| usize::from(entry.task_index) == index)
-        .map(|entry| entry.name.as_str())
-}
-
 /// The description of every task in `task_states`, in task-table order.
 /// The names borrow from the container, not from `task_states`, so a
 /// listing outlives the VM state it was read from.
@@ -114,7 +101,10 @@ fn task_infos<'a: 's, 's>(
 ) -> impl Iterator<Item = TaskInfo<'a>> + 's {
     task_states.iter().enumerate().map(|(index, t)| TaskInfo {
         index,
-        name: task_name(container, index),
+        name: container
+            .debug_section
+            .as_ref()
+            .and_then(|debug| debug.task_name(index)),
         task_id: t.task_id,
         priority: t.priority,
         kind: t.task_type,

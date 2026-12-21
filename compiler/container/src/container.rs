@@ -5,6 +5,7 @@ use crate::code_section::CodeSection;
 use crate::constant_pool::ConstantPool;
 use crate::debug_section::DebugSection;
 use crate::header::{FileHeader, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_TYPE_SECTION, HEADER_SIZE};
+use crate::id_types::TaskId;
 use crate::integrity;
 use crate::task_table::TaskTable;
 use crate::type_section::TypeSection;
@@ -24,6 +25,19 @@ pub struct Container {
 }
 
 impl Container {
+    /// The name the debug section records for the task `task_id`, or `None`
+    /// when the task table has no such task or the debug section records no
+    /// name for it. Hosts use this to name a task in a fault report, where
+    /// they have the trap's `task_id` but no longer a running VM.
+    pub fn task_name(&self, task_id: TaskId) -> Option<&str> {
+        let index = self
+            .task_table
+            .tasks
+            .iter()
+            .position(|task| task.task_id == task_id)?;
+        self.debug_section.as_ref()?.task_name(index)
+    }
+
     /// Writes the container to the given writer.
     ///
     /// Each section is serialized to a buffer first, so the header is

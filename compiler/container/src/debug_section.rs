@@ -443,6 +443,17 @@ impl DebugSection {
         Ok(section)
     }
 
+    /// The name the TASK_NAME sub-table (Tag 13) records for the task at
+    /// `task_index` in the task table, or `None` when it records none. When
+    /// the sub-table holds more than one entry for an index, the first one
+    /// wins.
+    pub fn task_name(&self, task_index: usize) -> Option<&str> {
+        self.task_names
+            .iter()
+            .find(|entry| usize::from(entry.task_index) == task_index)
+            .map(|entry| entry.name.as_str())
+    }
+
     /// Looks up the source location for a given function and bytecode offset.
     ///
     /// Returns the entry whose `bytecode_offset` is the largest value
