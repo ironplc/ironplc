@@ -21,7 +21,7 @@ use super::{instance_field, stored_field};
 use crate::access::Named;
 use crate::compile::CompileContext;
 use crate::emit::Emitter;
-use crate::held_instances::{held_at, layout_of_type, reached, DataOffset, InstanceAt};
+use crate::held_instances::{block_of, held_at, layout_of_type, slot_of, DataOffset};
 
 /// The variable a place inside a field of the program instance starts at, as
 /// the block's body would reach it, and the copy slots `init` fills in first
@@ -71,7 +71,7 @@ pub(super) fn through_instances<'p>(
     let (held, mut offset) = (&instance.held, instance.data_offset);
     while let [Projection::Field(inner), after @ ..] = path.rest {
         // Only an instance's fields are reached through it.
-        let Some(holder) = reached(ctx, &path.name) else {
+        let Some(holder) = block_of(ctx, &path.name) else {
             break;
         };
         let block = layout_of_type(ctx, holder.type_id)?;
@@ -88,8 +88,8 @@ pub(super) fn through_instances<'p>(
         let name = stored_field(lowering, ctx, path.ty, *inner)?;
         // The slot an instance is reached through, or that holds the
         // offset of the structure or array.
-        let slot = match reached(ctx, &name).map(|instance| instance.at) {
-            Some(InstanceAt::Slot(slot)) => slot,
+        let slot = match slot_of(ctx, &name) {
+            Some((slot, _)) => slot,
             None => ctx.var_index(&name).ok()?,
         };
         path.steps.push(Step {

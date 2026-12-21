@@ -28,20 +28,20 @@ use ironplc_ir::{Diagnostic, Label};
 use super::aggregate::{emit_copy, emit_source, has_region};
 use super::expr::emit_expr;
 use super::instance_copy::{emit_instance_copy, instance_copy};
-use super::place::variable_name;
+use super::place::{instance_access, LoweredAccess};
 use super::same_span;
 use super::string::emit_assign_str;
-use crate::access::Named;
 use crate::compile::CompileContext;
 use crate::compile_fb_call::FbCallSite;
 use crate::emit::Emitter;
-use crate::held_instances::{layout, reached};
+use crate::held_instances::{layout, reached_access};
 
 /// The stores of a call's inputs and the call, at the head of a list of
 /// lowered statements.
 pub(super) struct CallSite<'s> {
-    /// The instance, as this backend's layout keeps it.
-    instance: Named,
+    /// The instance, as this backend's layout reaches it: a variable, or an
+    /// element of an array of instances.
+    instance: LoweredAccess<'s>,
     /// Each input's field, of the instance's lowered type, and what is
     /// stored in it, in order.
     inputs: Vec<(FieldIdx, Input<'s>)>,
@@ -76,7 +76,7 @@ impl CallSite<'_> {
 /// `stmts` does not start with one, as when a source assignment to a field
 /// comes before a separate call.
 pub(super) fn call_site<'s>(
-    lowering: &Program,
+    lowering: &'s Program,
     ctx: &CompileContext,
     stmts: &'s [Stmt],
 ) -> Option<CallSite<'s>> {
@@ -99,19 +99,19 @@ pub(super) fn call_site<'s>(
         .map(|stmt| input(instance, stmt))
         .collect::<Option<Vec<_>>>()?;
     Some(CallSite {
-        instance: variable_name(lowering, ctx, instance)?,
+        instance: instance_access(lowering, ctx, instance)?,
         inputs,
     })
 }
 
 /// The call site of `instance` with no inputs: a lone `FbCall`.
 pub(super) fn bare_call<'s>(
-    lowering: &Program,
+    lowering: &'s Program,
     ctx: &CompileContext,
-    instance: &LoweredPlace,
+    instance: &'s LoweredPlace,
 ) -> Option<CallSite<'s>> {
     Some(CallSite {
-        instance: variable_name(lowering, ctx, instance)?,
+        instance: instance_access(lowering, ctx, instance)?,
         inputs: Vec::new(),
     })
 }
@@ -132,8 +132,8 @@ pub(super) fn emit_call_site(
                 // type of, so the narrowing lowering made
                 // (REQ-LOW-lowering-046) is left to it rather than emitted
                 // twice.
-                let narrowed_by_site = reached(ctx, &call.instance)
-                    .is_some_and(|info| info.field_types.contains_key(field));
+                let narrowed_by_site = reached_access(ctx, &call.instance)
+                    .is_some_and(|info| info.block.field_types.contains_key(field));
                 let value = match untruncated(value) {
                     Some(inner) if narrowed_by_site => inner,
                     Some(_) | None => value,
@@ -181,11 +181,12 @@ pub(super) fn reaches_block(
     instance: &LoweredPlace,
     block: PouId,
 ) -> bool {
-    let Some(called) = variable_name(lowering, ctx, instance).and_then(|name| reached(ctx, &name))
+    let Some(called) = instance_access(lowering, ctx, instance)
+        .and_then(|instance| reached_access(ctx, &instance))
     else {
         return false;
     };
-    layout(ctx, block).is_some_and(|layout| layout.type_id == called.type_id)
+    layout(ctx, block).is_some_and(|layout| layout.type_id == called.block.type_id)
 }
 
 /// The internal error for a call `can_emit` should have rejected.
@@ -226,13 +227,38 @@ fn input<'s>(instance: &LoweredPlace, stmt: &'s Stmt) -> Option<(FieldIdx, Input
     of_instance.then_some((*field, input))
 }
 
-/// Whether two steps of a path to an instance are the same step. An instance
-/// is never an element of an array: a call names its instance by a variable.
+/// Whether two steps of a path to an instance are the same step. Lowering
+/// gives the instance of a call of an element of an array of instances
+/// subscripts that are constants or reads of temporaries
+/// (REQ-LOW-lowering-230), so an index is the same when each subscript is
+/// the same constant or a read of the same whole variable.
 fn same_projection(step: &Projection, other: &Projection) -> bool {
     match step {
         Projection::Field(field) => matches!(other, Projection::Field(f) if f == field),
         Projection::Deref => matches!(other, Projection::Deref),
-        Projection::Index(_) => false,
+        Projection::Index(index) => {
+            let Projection::Index(other) = other else {
+                return false;
+            };
+            index.subscripts().len() == other.subscripts().len()
+                && index
+                    .subscripts()
+                    .iter()
+                    .zip(other.subscripts())
+                    .all(|(subscript, other)| same_subscript(subscript, other))
+        }
+    }
+}
+
+/// Whether two subscripts are the same constant, or reads of the same whole
+/// variable.
+fn same_subscript(subscript: &Expr, other: &Expr) -> bool {
+    match (subscript.kind(), other.kind()) {
+        (ExprKind::Const(value), ExprKind::Const(other)) => value == other,
+        (ExprKind::Read(place), ExprKind::Read(other)) => {
+            place.root() == other.root() && place.path().is_empty() && other.path().is_empty()
+        }
+        _ => false,
     }
 }
 

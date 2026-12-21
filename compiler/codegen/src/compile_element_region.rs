@@ -102,24 +102,39 @@ impl<S: Subscript> ElementRegion<S> {
         emitter: &mut Emitter,
         ctx: &mut CompileContext,
     ) -> Result<(), Diagnostic> {
-        for (position, array) in self.arrays.iter().enumerate() {
-            array.emit_checked_position(emitter, ctx, self.var_index)?;
-            let unit_bytes = ctx.add_i64_constant(i64::from(array.unit_bytes));
-            emitter.emit_load_const_i64(unit_bytes);
-            emitter.emit_mul_i64();
-            if position > 0 {
-                emitter.emit_add_i64();
-            }
-        }
-        emitter.emit_load_var_i64(self.var_index);
-        emitter.emit_add_i64();
-        if self.byte_offset != 0 {
-            let offset = ctx.add_i64_constant(i64::from(self.byte_offset));
-            emitter.emit_load_const_i64(offset);
+        emit_offset_in(emitter, ctx, self.var_index, &self.arrays, self.byte_offset)
+    }
+}
+
+/// Pushes the data offset of what the region of the variable in the slot
+/// `var_index` holds through `arrays`, `byte_offset` bytes on from where
+/// their first elements are, in 64-bit arithmetic: the position each array's
+/// subscripts give, checked against the array and scaled to bytes, plus the
+/// variable's data offset and `byte_offset`.
+pub(crate) fn emit_offset_in<S: Subscript>(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    var_index: VarIndex,
+    arrays: &[IndexedArray<S>],
+    byte_offset: u32,
+) -> Result<(), Diagnostic> {
+    for (position, array) in arrays.iter().enumerate() {
+        array.emit_checked_position(emitter, ctx, var_index)?;
+        let unit_bytes = ctx.add_i64_constant(i64::from(array.unit_bytes));
+        emitter.emit_load_const_i64(unit_bytes);
+        emitter.emit_mul_i64();
+        if position > 0 {
             emitter.emit_add_i64();
         }
-        Ok(())
     }
+    emitter.emit_load_var_i64(var_index);
+    emitter.emit_add_i64();
+    if byte_offset != 0 {
+        let offset = ctx.add_i64_constant(i64::from(byte_offset));
+        emitter.emit_load_const_i64(offset);
+        emitter.emit_add_i64();
+    }
+    Ok(())
 }
 
 impl<S> IndexedArray<S> {
@@ -137,6 +152,30 @@ impl<S> IndexedArray<S> {
             dimensions,
             subscripts,
             unit_bytes: SLOT_BYTES,
+            desc_index,
+            check: Check::Load,
+            span,
+        }
+    }
+}
+
+impl<S> IndexedArray<S> {
+    /// An array of function block instances, each `stride` bytes on from
+    /// the last, held in a variable's region, that `subscripts` select from
+    /// over `dimensions`, whose strides count elements. `desc_index` sizes
+    /// it in slots, one for each element, which its region holds
+    /// (`Region::instances`). It is named at `span`.
+    pub(crate) fn of_instances(
+        dimensions: Vec<DimensionInfo>,
+        subscripts: Vec<S>,
+        stride: u32,
+        desc_index: u16,
+        span: SourceSpan,
+    ) -> Self {
+        Self {
+            dimensions,
+            subscripts,
+            unit_bytes: stride,
             desc_index,
             check: Check::Load,
             span,

@@ -24,7 +24,7 @@ use super::compile_subscript::Subscript;
 use crate::access::{Access, Field, Named};
 use crate::compile_element_region::IndexedArray;
 use crate::emit::Emitter;
-use crate::held_instances::InstanceAt;
+use crate::held_instances::{reached_access, InstanceAt};
 
 /// A place that holds one value in a single slot, with subscripts of type `S`.
 pub(crate) struct Place<S> {
@@ -56,7 +56,18 @@ enum Address<S> {
     },
     /// A field of the function block instance at `instance`:
     /// `FB_LOAD_PARAM` and `FB_STORE_PARAM` on the instance it pushes.
-    FbField { instance: InstanceAt, field: u8 },
+    FbField { instance: InstanceAt<S>, field: u8 },
+}
+
+/// The name of the instance `record` is, for a diagnostic: the variable,
+/// or for an element of an array of instances (`timers[i]`) the array.
+fn instance_name<S>(record: &Access<S>) -> String {
+    match record {
+        Access::Index(index) => instance_name(&index.array),
+        Access::Named(name) => name.to_string(),
+        Access::Field(field) => field.field.to_string(),
+        Access::Deref(reference) => instance_name(reference),
+    }
 }
 
 /// The index of an [`Address::Element`] within its slot array.
@@ -116,21 +127,19 @@ impl<S: Clone> Place<S> {
     }
 
     /// The field of a function block instance that `structured` names
-    /// (`timer.Q`), or `None` when its record is not an instance. A field is
-    /// operated at its declared type, and a store narrows to it as a store
-    /// to a variable of that type does.
+    /// (`timer.Q`, `timers[i].Q`), or `None` when its record is not an
+    /// instance. A field is operated at its declared type, and a store
+    /// narrows to it as a store to a variable of that type does.
     pub(crate) fn fb_field(
         ctx: &CompileContext,
         structured: &Field<S>,
     ) -> Result<Option<Self>, Diagnostic> {
-        let Access::Named(name) = structured.record.as_ref() else {
-            return Ok(None);
-        };
         let field = &structured.field;
-        let Some(instance) = crate::held_instances::reached(ctx, name) else {
+        let Some(instance) = reached_access(ctx, &structured.record) else {
             return Ok(None);
         };
-        let index = instance
+        let block = instance.block;
+        let index = block
             .field_indices
             .get(&structured.idx)
             .copied()
@@ -138,12 +147,13 @@ impl<S: Clone> Place<S> {
                 Diagnostic::not_implemented(Label::span(
                     field.span(),
                     format!(
-                        "Unknown field '{field}' on function block '{name}' \
-                     (a PROPERTY is not supported yet)"
+                        "Unknown field '{field}' on function block '{}' \
+                     (a PROPERTY is not supported yet)",
+                        instance_name(&structured.record)
                     ),
                 ))
             })?;
-        let type_info = instance.field_types.get(&structured.idx).copied();
+        let type_info = block.field_types.get(&structured.idx).copied();
         Ok(Some(Place {
             address: Address::FbField {
                 instance: instance.at,
@@ -266,7 +276,7 @@ impl<S: Subscript> Place<S> {
             Address::Variable(var_index) => emit_load_var(emitter, *var_index, self.op_type()),
             Address::Indirect(ref_slot) => emit_load_in_out(emitter, *ref_slot),
             Address::FbField { instance, field } => {
-                instance.emit_load(emitter);
+                instance.emit_load(emitter, ctx)?;
                 emitter.emit_fb_load_param(*field);
                 emitter.emit_swap();
                 emitter.emit_pop();
@@ -301,7 +311,7 @@ impl<S: Subscript> Place<S> {
     ) -> Result<(), Diagnostic> {
         match &self.address {
             Address::FbField { instance, field } => {
-                instance.emit_load(emitter);
+                instance.emit_load(emitter, ctx)?;
                 push(emitter, ctx)?;
                 emitter.emit_fb_store_param(*field);
                 emitter.emit_pop();
@@ -352,7 +362,7 @@ impl<S: Subscript> Place<S> {
             // `FB_LOAD_PARAM` leaves the instance below the value, where
             // `FB_STORE_PARAM` takes it.
             Address::FbField { instance, field } => {
-                instance.emit_load(emitter);
+                instance.emit_load(emitter, ctx)?;
                 emitter.emit_fb_load_param(*field);
                 modify(emitter, ctx)?;
                 truncate(emitter);
@@ -400,7 +410,7 @@ impl<S: Subscript> Place<S> {
                 emitter.emit_store_indirect();
             }
             Address::FbField { instance, field } => {
-                instance.emit_load(emitter);
+                instance.emit_load(emitter, ctx)?;
                 emitter.emit_swap();
                 emitter.emit_fb_store_param(*field);
                 emitter.emit_pop();

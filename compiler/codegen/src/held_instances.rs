@@ -37,11 +37,14 @@ use std::collections::HashMap;
 
 use ironplc_container::{CharWidth, FbTypeId, VarIndex};
 use ironplc_ir::lowered::{FieldIdx, PouId};
+use ironplc_ir::Diagnostic;
 
-use crate::access::Named;
+use crate::access::{Access, Named};
 use crate::compile::{CompileContext, FbFieldIndex, StringVarInfo, VarTypeInfo};
 use crate::compile_call::standard_fb_layout;
+use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
+use crate::instance_arrays::{element, InstanceElement};
 
 /// A field of a user-defined function block that holds an instance of a
 /// block.
@@ -107,28 +110,45 @@ pub(crate) struct HeldSlot {
 /// fields reaches is: what pushes the data region offset of its fields,
 /// which `FB_CALL`, `METHOD_CALL`, `FB_LOAD_PARAM` and `FB_STORE_PARAM` take
 /// from the stack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InstanceAt {
+pub(crate) enum InstanceAt<S> {
     /// The instance whose offset this slot holds: a variable the layout
     /// keeps, or the copy slot of a field that holds an instance.
     Slot(VarIndex),
+    /// An element of an array of instances (`timers[i]`), whose offset its
+    /// subscripts give (`instance_arrays.rs`).
+    Element(Box<InstanceElement<S>>),
 }
 
-impl InstanceAt {
+impl<S: Subscript> InstanceAt<S> {
     /// Pushes the offset of the instance's fields.
-    pub(crate) fn emit_load(self, emitter: &mut Emitter) {
+    pub(crate) fn emit_load(
+        &self,
+        emitter: &mut Emitter,
+        ctx: &mut CompileContext,
+    ) -> Result<(), Diagnostic> {
         match self {
-            InstanceAt::Slot(slot) => emitter.emit_fb_load_instance(slot),
+            InstanceAt::Slot(slot) => {
+                emitter.emit_fb_load_instance(*slot);
+                Ok(())
+            }
+            InstanceAt::Element(element) => element.emit_load(emitter, ctx),
         }
     }
 }
 
 /// An instance as a call of it, or a read or write of one of its fields,
 /// reaches it: where it is, and its block's fields.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Reached<'c> {
+pub(crate) struct Reached<'c, S> {
     /// Where the instance is.
-    pub(crate) at: InstanceAt,
+    pub(crate) at: InstanceAt<S>,
+    /// The instance's block.
+    pub(crate) block: InstanceBlock<'c>,
+}
+
+/// The block of an instance a call of it, or a read or write of one of its
+/// fields, reaches: what `FB_CALL` dispatches on and its fields.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InstanceBlock<'c> {
     /// The type ID `FB_CALL` dispatches on.
     pub(crate) type_id: FbTypeId,
     /// The index of each field of the instance's block's lowered type.
@@ -141,22 +161,63 @@ pub(crate) struct Reached<'c> {
 /// The instance `name` is: one the layout keeps storage for, or one that a
 /// field of a function block holds, which the block's body and its methods
 /// reach through the field's copy slot; `None` when `name` is neither.
-pub(crate) fn reached<'c>(ctx: &'c CompileContext, name: &Named) -> Option<Reached<'c>> {
+pub(crate) fn reached<'c, S>(ctx: &'c CompileContext, name: &Named) -> Option<Reached<'c, S>> {
+    let (slot, block) = slot_of(ctx, name)?;
+    Some(Reached {
+        at: InstanceAt::Slot(slot),
+        block,
+    })
+}
+
+/// The block of the instance `name` is, as [`reached`] gives it.
+pub(crate) fn block_of<'c>(ctx: &'c CompileContext, name: &Named) -> Option<InstanceBlock<'c>> {
+    slot_of(ctx, name).map(|(_, block)| block)
+}
+
+/// The slot that holds the offset of the instance `name` is, as [`reached`]
+/// gives it, and its block.
+pub(crate) fn slot_of<'c>(
+    ctx: &'c CompileContext,
+    name: &Named,
+) -> Option<(VarIndex, InstanceBlock<'c>)> {
     if let Some(info) = ctx.fb_instance(name) {
-        return Some(Reached {
-            at: InstanceAt::Slot(info.var_index),
-            type_id: info.type_id,
-            field_indices: &info.field_indices,
-            field_types: &info.field_types,
-        });
+        return Some((
+            info.var_index,
+            InstanceBlock {
+                type_id: info.type_id,
+                field_indices: &info.field_indices,
+                field_types: &info.field_types,
+            },
+        ));
     }
     let held = ctx.held_slots.get(&name.stored)?;
-    Some(Reached {
-        at: InstanceAt::Slot(held.var_index),
-        type_id: held.type_id,
-        field_indices: &held.field_indices,
-        field_types: &held.field_types,
-    })
+    Some((
+        held.var_index,
+        InstanceBlock {
+            type_id: held.type_id,
+            field_indices: &held.field_indices,
+            field_types: &held.field_types,
+        },
+    ))
+}
+
+/// The instance `access` is: one [`reached`] gives, or an element of an
+/// array of instances the layout keeps as a variable (`timers[i]`,
+/// [`element`]); `None` for any other access.
+pub(crate) fn reached_access<'c, S: Clone>(
+    ctx: &'c CompileContext,
+    access: &Access<S>,
+) -> Option<Reached<'c, S>> {
+    match access {
+        Access::Named(name) => reached(ctx, name),
+        Access::Index(index) => {
+            let Access::Named(array) = index.array.as_ref() else {
+                return None;
+            };
+            element(ctx, array, index.subscripts.clone(), index.array.span())
+        }
+        Access::Field(_) | Access::Deref(_) => None,
+    }
 }
 
 /// What the layout keeps for each instance of a block.

@@ -1689,11 +1689,27 @@ narrowed and stored in its field, then `FB_CALL` on the instance's slot. The
 VM copies the instance's fields in and out around the body for every
 statement of it (see "One field model per body" under
 [Delivery Constraints](#delivery-constraints)). The backend calls an
-instance its layout keeps as a variable, and an instance that a field of a
-function block holds, in the block's body and its methods. A call of any
-other instance, such as one reached through `VAR_EXTERNAL`
+instance its layout keeps as a variable, an element of an array of instances
+its layout keeps as a variable (REQ-LOW-codegen-231), and an instance that a
+field of a function block holds, in the block's body and its methods. A call
+of any other instance, such as one reached through `VAR_EXTERNAL`
 ([issue 1858](https://github.com/ironplc/ironplc/issues/1858)), is not
 supported yet (P9999).
+
+**REQ-LOW-codegen-231** The bytecode backend keeps an array of function
+block instances that a program declares in `VAR` or `VAR_TEMP`, or that is
+a global, as one run of the data region: each element an instance, its
+fields and then the runs of what they hold, one after another at a fixed
+stride of a whole number of slots, at least one. The array's slot holds the
+data offset of the first element, and the setup stores the offsets each
+element's fields hold, as it does for an instance variable. An element
+(`arr[i]`) is the instance at that offset plus its position times the
+stride, the position checked against the array first (REQ-LOW-codegen-099);
+a call of the element, a read or write of one of its fields and a call of
+one of its methods push that offset where they push an instance variable's.
+An array in `VAR_TEMP` starts again on every scan, as an instance there does
+(REQ-LOW-codegen-202). An array of instances that a function, a method or a
+function block declares is not laid out yet (P9999).
 
 **REQ-LOW-codegen-221** The bytecode backend calls an instance that a field
 of a user-defined function block holds, calls its methods, and reads and
