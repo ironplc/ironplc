@@ -392,6 +392,17 @@
    block produces :doc:`P4120 </reference/compiler/problems/P4120>`. Enabled
    by ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-function-fb-instances``
+   Allow a function block instance declared in a function's ``VAR`` or
+   ``VAR_TEMP``, and calls of it and of its methods. IEC 61131-3 lets a
+   function invoke only functions. The instance starts again in its initial
+   state on every call of the function. An instance in the function's
+   ``VAR_TEMP`` also needs ``--allow-var-temp-fb-instances``, and one passed
+   by value as an input is still
+   :doc:`P4054 </reference/compiler/problems/P4054>`. Without this flag the
+   instance produces :doc:`P4124 </reference/compiler/problems/P4124>`.
+   Enabled by ``--dialect=twincat``.
+
 ``--allow-bit-type``
    Allow the :doc:`BIT </reference/language/data-types/elementary/bit>` data
    type, a one-bit Boolean, as the type of a structure or union member or of a

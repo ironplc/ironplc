@@ -661,6 +661,11 @@ define_compiler_options! {
     [TwinCat],
     allow_array_element_fb_call,
 
+    "Allow a function block instance declared in a function's VAR or VAR_TEMP, which starts again on every call of the function",
+    "--allow-function-fb-instances",
+    [TwinCat],
+    allow_function_fb_instances,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",
