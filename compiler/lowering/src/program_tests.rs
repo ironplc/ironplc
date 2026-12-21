@@ -157,6 +157,55 @@ END_PROGRAM
     assert_eq!(names, ["main"]);
 }
 
+/// REQ-LOW-lowering-025: a function block whose only instance is a global,
+/// and one a global only points to, are reached from the global's type, so
+/// their bodies are lowered; a block nothing names is still not.
+#[test]
+fn lower_program_when_block_only_reached_through_global_then_present() {
+    let options = CompilerOptions {
+        allow_top_level_var_global: true,
+        allow_pointer_to: true,
+        ..options()
+    };
+    let program = lower_whole_with(
+        "
+FUNCTION_BLOCK Counted
+  VAR_INPUT inc : INT; END_VAR
+  VAR_OUTPUT q : INT; END_VAR
+  q := q + inc;
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Pointed
+  VAR n : INT; END_VAR
+  n := n + 1;
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Unused
+  VAR n : INT; END_VAR
+  n := n + 1;
+END_FUNCTION_BLOCK
+VAR_GLOBAL
+  counter : Counted;
+  others : ARRAY[0..1] OF Counted;
+  current : POINTER TO Pointed;
+END_VAR
+PROGRAM main
+  VAR y : INT; END_VAR
+  counter(inc := 1);
+  y := counter.q;
+END_PROGRAM
+",
+        &options,
+    );
+
+    let mut names: Vec<String> = program
+        .pous()
+        .ids()
+        .filter_map(|pou| program.pous().name(pou).map(ToString::to_string))
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Counted", "Pointed", "main"]);
+    assert!(program.into_program().is_ok());
+}
+
 /// REQ-LOW-lowering-193: a declaration no statement names still has its
 /// variable, in declaration order within its POU, and the POUs in the
 /// library's sorted order.

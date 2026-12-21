@@ -821,8 +821,15 @@ prologue copies the argument into the input's own run, so a store into the
 input leaves the caller's variable as it was.
 
 **REQ-LOW-lowering-025** The lowered program contains only POUs reachable from
-a program instance, matching what `SemanticContext::reachable` gives codegen
-today.
+a program instance or from the type of a global, matching what
+`SemanticContext::reachable` gives codegen today. The globals are those of a
+top-level `VAR_GLOBAL`, a named global variable list, a configuration and a
+resource; for an array or a reference spelled in place, the type is its
+element's or the one it refers to.
+
+Every global has its variable (REQ-LOW-lowering-193), so a function block
+whose only instance is a global, or that a global points to, is used as
+surely as one a program declares an instance of, and its body is lowered.
 
 An unreachable POU is never lowered. Analysis still checks every POU, so
 `check` reports a problem in an unreachable POU as it does today. It does not

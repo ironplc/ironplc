@@ -186,10 +186,6 @@ END_VAR
 PROGRAM main
 VAR
     r : INT;
-    (* Lowering lowers a block's body only when a POU declares an
-       instance of it, not a global alone (issue 2936), so `CNT` is
-       declared here too. *)
-    unused : CNT;
 END_VAR
 g[1](inc := 4);
 r := g[1].q + g[0].q * 100;

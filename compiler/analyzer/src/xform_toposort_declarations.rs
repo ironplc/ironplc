@@ -152,9 +152,15 @@ pub fn reachable(lib: &Library) -> Result<HashSet<Id>, Vec<Diagnostic>> {
         .declarations
         .sorted_ids()
         .map_err(|err| vec![err])?;
-    Ok(data_type_visitor
-        .declarations
-        .reachable_from(&data_type_visitor.program_nodes))
+    // Every global has storage, so the types the globals are declared with
+    // are used as surely as the programs are (see `global_types`).
+    let mut roots = data_type_visitor.program_nodes.clone();
+    roots.extend(
+        crate::global_types::global_type_names(lib)
+            .iter()
+            .filter_map(|name| data_type_visitor.declarations.id_to_index.get(name)),
+    );
+    Ok(data_type_visitor.declarations.reachable_from(&roots))
 }
 
 struct DeclarationsGraph {
