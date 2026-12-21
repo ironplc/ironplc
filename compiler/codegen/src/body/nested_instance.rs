@@ -16,13 +16,13 @@ use super::place::field_path;
 use super::slot_copy::is_block_reference;
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
-use crate::held_instances::{layout, layout_of_type, InstanceAt};
+use crate::held_instances::{layout, layout_of_type};
 
-/// An instance this backend reaches: the instance at `at`, or the instance
-/// that its field `fields[0]` holds, then the one that field `fields[1]` of
-/// that instance holds, and so on.
+/// An instance this backend reaches: the instance whose offset the slot
+/// `slot` holds, or the instance that its field `fields[0]` holds, then the
+/// one that field `fields[1]` of that instance holds, and so on.
 pub(super) struct NestedInstance {
-    at: InstanceAt,
+    slot: VarIndex,
     fields: Vec<FbFieldIndex>,
 }
 
@@ -47,13 +47,7 @@ pub(super) fn nested_instance(
         block = layout(ctx, held.block)?.type_id;
         fields.push(held.index);
     }
-    Some((
-        NestedInstance {
-            at: InstanceAt::Slot(slot),
-            fields,
-        },
-        block,
-    ))
+    Some((NestedInstance { slot, fields }, block))
 }
 
 /// The slot of the field `name` of the instance a function block's body or
@@ -92,7 +86,7 @@ pub(super) fn emit_load(
     instance: &NestedInstance,
     entered: &[FbFieldIndex],
 ) {
-    instance.at.emit_load(emitter);
+    emitter.emit_fb_load_instance(instance.slot);
     for field in instance.fields.iter().chain(entered) {
         emitter.emit_fb_load_param(*field);
         emitter.emit_swap();

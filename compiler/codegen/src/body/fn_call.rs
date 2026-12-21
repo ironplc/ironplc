@@ -52,7 +52,7 @@ use crate::emit::Emitter;
 /// A call of a function or method, and the stores of its outputs.
 pub(super) struct Call<'s> {
     /// The callee, as this backend's layout knows it.
-    target: Target,
+    target: Target<'s>,
     /// The call's arguments for the callee's inputs and in-outs, in order.
     inputs: Vec<&'s Arg>,
     /// Where the callee leaves the output each temporary is passed for.
@@ -65,9 +65,9 @@ pub(super) struct Call<'s> {
 }
 
 /// The callee of a call, as this backend's layout knows it.
-enum Target {
+enum Target<'s> {
     Function(UserFunctionInfo),
-    Method(MethodSite),
+    Method(MethodSite<'s>),
 }
 
 /// Where a callee leaves one of its outputs, in this backend's layout.
@@ -79,7 +79,7 @@ enum Output {
     String(StringVarInfo),
 }
 
-impl Target {
+impl Target<'_> {
     /// The slot of each output.
     fn outputs(&self) -> &HashMap<VarId, VarIndex> {
         match self {
@@ -178,7 +178,7 @@ impl Call<'_> {
 /// result is a structure, followed by the copy of the result to its target.
 /// `None` when `stmts` does not start with one.
 pub(super) fn output_call<'s>(
-    lowering: &Program,
+    lowering: &'s Program,
     ctx: &CompileContext,
     stmts: &'s [Stmt],
 ) -> Option<Call<'s>> {
@@ -256,7 +256,7 @@ pub(super) fn str_in_place_can_emit(
 /// `call` as this backend emits it: its callee, its inputs, and its stores,
 /// which are each the store of an output.
 fn in_place<'s>(
-    lowering: &Program,
+    lowering: &'s Program,
     ctx: &CompileContext,
     call: &'s InPlaceCall,
 ) -> Option<Call<'s>> {
@@ -312,7 +312,7 @@ fn outputs_of<'s>(
 /// argument, its receiver, is neither, nor is a function's result
 /// parameter, whose result the call leaves on the stack.
 fn call_target<'s>(
-    lowering: &Program,
+    lowering: &'s Program,
     ctx: &CompileContext,
     pou: PouId,
     args: &'s [Arg],

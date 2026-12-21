@@ -31,7 +31,7 @@ use super::expr::emit_expr;
 use super::{constant, stored_field, stored_variable};
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
-use crate::held_instances::{held_at, layout_of_type, reached, DataOffset};
+use crate::held_instances::{block_of, held_at, layout_of_type, DataOffset};
 use crate::layout::slots;
 
 /// A store of a starting value at a data offset: the offset, and the value.
@@ -143,7 +143,7 @@ fn offset(lowering: &Program, ctx: &CompileContext, place: &Place) -> Option<Dat
         let field_ty = types.fields(ty)?.get(field.index() as usize)?.ty;
         let block = layout_of_type(ctx, type_id)?;
         if block.held.iter().any(|held| held.field == *field) {
-            let nested = reached(ctx, &stored_field(lowering, ctx, ty, *field)?)?;
+            let nested = block_of(ctx, &stored_field(lowering, ctx, ty, *field)?)?;
             offset = held_at(held, offset, index)?;
             (type_id, indices, ty, path) = (nested.type_id, nested.field_indices, field_ty, rest);
             continue;

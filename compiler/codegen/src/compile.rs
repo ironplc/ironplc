@@ -57,6 +57,7 @@ use ironplc_ir::{Diagnostic, Label};
 use crate::access::{Named, Stored};
 use crate::emit::Emitter;
 use crate::held_instances::{HeldField, HeldInstance, HeldSlot, RegionField, StringField};
+use crate::instance_arrays::FbArrayInfo;
 use crate::layout::names::{ScopeId, Scoped};
 
 /// The native operation width used for arithmetic and comparisons.
@@ -855,6 +856,8 @@ pub(crate) struct CompileContext<'p> {
     pub(crate) string_vars: Scoped<StringVarInfo>,
     /// The layout of each FB instance variable.
     pub(crate) fb_instances: Scoped<FbInstanceInfo>,
+    /// The layout of each array of FB instances (`instance_arrays.rs`).
+    pub(crate) fb_arrays: Scoped<FbArrayInfo>,
     /// The copy slot of each field of a user-defined function block that
     /// holds an instance (`held_instances.rs`).
     pub(crate) held_slots: Scoped<HeldSlot>,
@@ -965,6 +968,7 @@ impl<'p> CompileContext<'p> {
             constants: Vec::new(),
             string_vars: Scoped::default(),
             fb_instances: Scoped::default(),
+            fb_arrays: Scoped::default(),
             held_slots: Scoped::default(),
             string_fields: Scoped::default(),
             array_vars: Scoped::default(),
@@ -1129,6 +1133,12 @@ impl<'p> CompileContext<'p> {
     /// no instance.
     pub(crate) fn fb_instance(&self, name: &Named) -> Option<&FbInstanceInfo> {
         self.fb_instances.get(&name.stored)
+    }
+
+    /// The layout of the array of function block instances `name`; `None`
+    /// when it is no such array.
+    pub(crate) fn fb_array(&self, name: &Named) -> Option<&FbArrayInfo> {
+        self.fb_arrays.get(&name.stored)
     }
 
     /// The user-defined function `pou`.

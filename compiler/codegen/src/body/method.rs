@@ -37,18 +37,18 @@ use ironplc_ir::SourceSpan;
 use super::call_args::{emit_passed, passes};
 use super::current_pou;
 use super::nested_instance::{emit_load, nested_instance, NestedInstance};
-use super::place::variable_name;
+use super::place::{instance_access, LoweredSubscript};
 use crate::body_order::block_of;
 use crate::compile::{CompileContext, ParamPassing, StringVarInfo, UserFbTypeInfo};
 use crate::emit::Emitter;
-use crate::held_instances::{reached, InstanceAt};
+use crate::held_instances::{reached_access, InstanceAt};
 
 /// The receiver of a method's call, as this backend's layout knows it.
-enum Receiver {
-    /// An instance the layout keeps as a variable, or one a field of the
-    /// calling block holds, here, whose fields `METHOD_CALL` copies in and
-    /// out.
-    Instance(InstanceAt),
+enum Receiver<'l> {
+    /// An instance the layout keeps as a variable, one a field of the
+    /// calling block holds, or an element of an array of instances, here,
+    /// whose fields `METHOD_CALL` copies in and out.
+    Instance(InstanceAt<LoweredSubscript<'l>>),
     /// An instance that a field holds (`a.drive`, `drive.inner`), reached
     /// through the instance that holds it, whose fields `METHOD_CALL` copies
     /// in and out.
@@ -60,8 +60,8 @@ enum Receiver {
 
 /// A call of a method, as this backend's layout knows it: the receiver's
 /// instance, and the method.
-pub(super) struct MethodSite {
-    receiver: Receiver,
+pub(super) struct MethodSite<'l> {
+    receiver: Receiver<'l>,
     function_id: FunctionId,
     /// Where the method's block's fields start, and how many there are.
     field_var_off: VarIndex,
@@ -78,7 +78,7 @@ pub(super) struct MethodSite {
     pub(super) string_outputs: HashMap<VarId, StringVarInfo>,
 }
 
-impl MethodSite {
+impl MethodSite<'_> {
     /// Whether `inputs` are one for each of the method's inputs, each passed
     /// as its parameter takes it. A call of a method with a `VAR_IN_OUT` is
     /// not supported yet (P9999).
@@ -96,12 +96,12 @@ impl MethodSite {
 /// field of the block whose body it compiles holds, of the block whose
 /// method `pou` is or of a block that extends it. `None` when `pou` is no
 /// method, or this backend does not reach the receiver or the method.
-pub(super) fn method_site(
-    lowering: &Program,
+pub(super) fn method_site<'l>(
+    lowering: &'l Program,
     ctx: &CompileContext,
     pou: PouId,
-    args: &[Arg],
-) -> Option<MethodSite> {
+    args: &'l [Arg],
+) -> Option<MethodSite<'l>> {
     let Some(Arg::Ref(receiver)) = args.first() else {
         return None;
     };
@@ -116,8 +116,8 @@ pub(super) fn method_site(
         // (REQ-LOW-codegen-178).
         None => {
             let block = ctx.user_fb_type(lowering.pous().method_of(pou)?)?;
-            let instance = variable_name(lowering, ctx, receiver)
-                .and_then(|name| reached(ctx, &name))
+            let instance = instance_access(lowering, ctx, receiver)
+                .and_then(|instance| reached_access(ctx, &instance))
                 .map(|instance| Receiver::Instance(instance.at));
             // An instance a field holds. One through a reference is not
             // reached: the instance it refers to may be the one whose body
@@ -157,9 +157,9 @@ pub(super) fn emit_method_call<'s>(
     inputs: impl IntoIterator<Item = &'s Arg>,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    match site.receiver {
-        Receiver::Instance(instance) => instance.emit_load(emitter),
-        Receiver::Nested(ref instance) => emit_load(emitter, instance, &[]),
+    match &site.receiver {
+        Receiver::Instance(instance) => instance.emit_load(emitter, ctx)?,
+        Receiver::Nested(instance) => emit_load(emitter, instance, &[]),
         // `METHOD_CALL` copies no field of the caller's instance, so what
         // stands for the instance is never read.
         Receiver::Body => {

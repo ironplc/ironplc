@@ -9,15 +9,53 @@ use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{FieldIdx, PouId, Section, TypeId, TypeKind, VarId};
 
+use super::declarations::Storage;
 use super::pous::{copy_slots, instance_type};
 use super::region::Run;
+use super::shape::ArrayShape;
 use crate::body::slot_type;
 use crate::compile::{
     FbFieldIndex, FbInstanceInfo, ParamPassing, StringParamInfo, StringVarInfo, UserFbTypeInfo,
     UserMethodInfo, VarTypeInfo, DEFAULT_VAR_TYPE_INFO, FIRST_USER_FB_TYPE_ID,
 };
+use crate::compile_array::dimensions_of_bounds;
 use crate::compile_call::standard_fb_layout;
 use crate::held_instances::{HeldField, HeldSlot, RegionField};
+use crate::instance_arrays::FbArrayInfo;
+
+/// How the array of function block instances of the type `ty` in the slot
+/// `var_index`, whose elements take `run` (`Region::instances`), is reached,
+/// with the descriptor its subscripts are checked through; `None` within
+/// when `ty` is no array of instances, or their block has no layout.
+pub(super) fn instance_array(
+    storage: &mut Storage,
+    ty: TypeId,
+    var_index: VarIndex,
+    run: Run,
+) -> Option<Option<FbArrayInfo>> {
+    let types = storage.region.lowering().types();
+    let shape = ArrayShape::of(types, ty)?;
+    if !matches!(types.kind(shape.element)?, TypeKind::FunctionBlock { .. }) {
+        return Some(None);
+    }
+    let elements = shape.elements()?;
+    // The first element's run, whose bytes are the stride; what it holds is
+    // what every element holds, which the setup stores.
+    let first = Run {
+        start: run.start,
+        bytes: run.bytes.checked_div(elements)?,
+        held: run.held,
+    };
+    let Some(first) = storage.blocks.instance(shape.element, var_index, first)? else {
+        return Some(None);
+    };
+    Some(Some(FbArrayInfo {
+        first,
+        elements,
+        dimensions: dimensions_of_bounds(&shape.dimensions),
+        desc_index: storage.descriptors.instance_array(elements),
+    }))
+}
 
 /// The function blocks an instance can be of.
 pub(super) struct Blocks<'a> {

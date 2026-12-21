@@ -280,6 +280,8 @@ This catches dead code injected after unconditional jumps or returns, which coul
 
 FB_STORE_PARAM and FB_LOAD_PARAM must only appear after an FB_LOAD_INSTANCE (or after another FB_STORE_PARAM/FB_LOAD_PARAM that preserved the fb_ref on the stack). The verifier checks that the top of stack (for FB_LOAD_PARAM) or second-from-top (for FB_STORE_PARAM) is fb_ref.
 
+An element of an array of function block instances is not pushed by FB_LOAD_INSTANCE: its fb_ref is the array's data offset plus the element's checked position times the stride, computed with `MUL_I64` and `ADD_I64` ([REQ-LOW-codegen-231](lowered-program.md)). A verifier that enforces this rule must accept that I64 as an fb_ref, or the code generator must mark it as one.
+
 **Error**: `R0500(offset, opcode, actual_type)`
 
 ### Rule R0510: BUILTIN Function ID Validity

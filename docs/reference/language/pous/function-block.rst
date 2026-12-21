@@ -66,6 +66,37 @@ Function blocks must be instantiated as variables before use:
 
 Outputs are accessed using dot notation on the instance.
 
+Arrays of Instances
+-------------------
+
+An array can hold function block instances, each with state of its own.
+With ``--allow-array-element-fb-call``, a program calls an element by its
+subscripts, and reads its outputs the same way:
+
+.. code-block::
+
+   PROGRAM main
+       VAR
+           counters : ARRAY[1..3] OF Counter;
+           i : INT;
+           total : INT;
+       END_VAR
+
+       FOR i := 1 TO 3 DO
+           counters[i](reset := FALSE);
+       END_FOR;
+       total := counters[1].count + counters[2].count + counters[3].count;
+   END_PROGRAM
+
+A call evaluates the subscripts once, before its inputs, so every part of
+the call acts on the same element. A subscript outside the array stops the
+program with a runtime error. Calling an element is not part of IEC 61131-3:
+without the flag it produces :doc:`P4123 </reference/compiler/problems/P4123>`.
+
+An array of instances can be declared in a program, in either ``VAR`` or
+``VAR_TEMP``, or as a global. An array of instances declared in a function,
+a method or a function block cannot be compiled yet.
+
 .. _function-block-arguments:
 
 Arguments
