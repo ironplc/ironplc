@@ -24,6 +24,7 @@ pub mod debug_hook;
 pub mod error;
 pub(crate) mod frame_stack;
 pub mod freewheeling;
+mod fuel;
 pub(crate) mod intrinsic;
 pub(crate) mod intrinsic_id;
 mod load_check;

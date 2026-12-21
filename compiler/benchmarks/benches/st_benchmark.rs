@@ -333,6 +333,43 @@ fn bench_string_to_num(c: &mut Criterion) {
     group.finish();
 }
 
+/// The counter loop and the diverse-opcode loop with a fuel limit set, to
+/// compare with `st_counter_loop` and `st_diverse_opcodes`, which run without
+/// one. The fuel is enough never to run out, so the difference is the cost of
+/// spending it (`specs/design/vm-instruction-budget.md`).
+fn bench_fuel(c: &mut Criterion) {
+    let mut group = c.benchmark_group("st_fuel");
+    let cases = [
+        ("counter_loop", compile_st(programs::COUNTER_LOOP), 0usize),
+        (
+            "diverse_opcodes",
+            compile_st(programs::DIVERSE_OPCODES),
+            1usize,
+        ),
+    ];
+    for (name, container, limit_var) in &cases {
+        for limit in [100, 10_000] {
+            group.throughput(Throughput::Elements(limit as u64));
+            group.bench_with_input(BenchmarkId::new(*name, limit), &(), |b, _| {
+                b.iter_batched(
+                    || {
+                        let mut bufs = VmBuffers::from_container(container);
+                        bufs.vars[*limit_var] = Slot::from_i32(limit);
+                        bufs
+                    },
+                    |mut bufs| {
+                        let mut vm = load_and_start(container, &mut bufs).unwrap();
+                        vm.set_fuel(Some(u64::MAX / 2));
+                        black_box(vm.run_round(Duration::ZERO)).unwrap();
+                    },
+                    BatchSize::SmallInput,
+                );
+            });
+        }
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
     bench_debug_scan_cost,
@@ -348,5 +385,6 @@ criterion_group!(
     bench_case_state,
     bench_counter_up,
     bench_string_to_num,
+    bench_fuel,
 );
 criterion_main!(benches);

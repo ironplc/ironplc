@@ -55,6 +55,9 @@ Errors caused by the user's program logic.
 | V4005 | ArrayIndexOutOfBounds | Array index out of bounds |
 | V4006 | StringNotConvertible | String not convertible to numeric type |
 | V4007 | SubscriptOutOfRange | Array subscript outside the range of DINT |
+| V4008 | BcdInvalidDigit | Bit string is not BCD |
+| V4009 | BcdOverflow | Value has more digits than the BCD bit string holds |
+| V4010 | OutOfFuel | Out of fuel ([VM Fuel](vm-instruction-budget.md)) |
 
 #### V6xxx — File system / IO errors (exit code 2)
 
