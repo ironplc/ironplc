@@ -94,8 +94,11 @@ program with a runtime error. Calling an element is not part of IEC 61131-3:
 without the flag it produces :doc:`P4123 </reference/compiler/problems/P4123>`.
 
 An array of instances can be declared in a program, in either ``VAR`` or
-``VAR_TEMP``, or as a global. An array of instances declared in a function,
-a method or a function block cannot be compiled yet.
+``VAR_TEMP``, as a global, or in a function block's ``VAR``, where each
+instance of the block has an array of its own. An array of instances
+declared in a function, a method or a function block's ``VAR_TEMP`` cannot
+be compiled yet, and neither can a copy of a whole array, of one element, or
+of an instance of a function block that holds an array of instances.
 
 .. _function-block-arguments:
 

@@ -606,9 +606,10 @@ follows those steps, and `rule_array_element_fb_call_allowed` enforces
 dialect only. CODESYS was not checked. The element is checked as a named
 instance is, and its subscripts as any variable reference's. Lowering
 selects the element once, before the inputs (REQ-LOW-lowering-230). The
-bytecode backend lays out an array of instances that a program declares or
-that is a global (REQ-LOW-codegen-231); one that a function, a method or a
-function block declares is P9999 (issue 2211).
+bytecode backend lays out an array of instances that a program declares,
+that is a global (REQ-LOW-codegen-231), or that a function block's field
+holds (REQ-LOW-codegen-232); one that a function or a method declares, or
+that a function block declares in `VAR_TEMP`, is P9999 (issue 2211).
 
 ## Parser Integration
 

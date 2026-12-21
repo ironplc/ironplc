@@ -399,6 +399,9 @@ impl Layout {
                     if let Some(held) = storage.blocks.held_slot(ty, next)? {
                         layout.held_slots.insert(scope, name.stored, held);
                     }
+                    if let Some(array) = super::calls::field_array(&mut storage, ty, next)? {
+                        layout.fb_arrays.insert(scope, name.stored, array);
+                    }
                 }
                 next = layout.counter.after(next);
             }
