@@ -54,7 +54,7 @@ impl Subscript for LoweredSubscript<'_> {
 }
 
 /// A lowered place, as the layout addresses it.
-type LoweredAccess<'l> = Access<LoweredSubscript<'l>>;
+pub(super) type LoweredAccess<'l> = Access<LoweredSubscript<'l>>;
 
 /// Where codegen's layout stores `place`, as one value in one slot.
 pub(super) fn resolve<'l>(
@@ -189,6 +189,26 @@ fn storage<'l>(
         return Place::through_reference(ctx, deref, target);
     }
     Place::resolve(lowering.types(), ctx, access)
+}
+
+/// The access that names the instance `place` is, when this backend
+/// reaches it as one: a variable ([`variable_name`]), or an element of an
+/// array of instances the layout keeps as a variable (`timers[i]`). `None`
+/// for any other place.
+pub(super) fn instance_access<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<LoweredAccess<'l>> {
+    let access = access(lowering, ctx, place)?;
+    let reached = match &access {
+        Access::Named(_) => true,
+        Access::Index(index) => {
+            matches!(index.array.as_ref(), Access::Named(array) if ctx.fb_array(array).is_some())
+        }
+        Access::Field(_) | Access::Deref(_) => false,
+    };
+    reached.then_some(access)
 }
 
 /// The variable `place` is the whole of, as this backend's layout keeps
@@ -364,7 +384,7 @@ fn instance_string<'l>(
     let Access::Named(name) = field.record.as_ref() else {
         return Ok(None);
     };
-    let Some(instance) = crate::held_instances::reached(ctx, name) else {
+    let Some(instance) = crate::held_instances::block_of(ctx, name) else {
         return Ok(None);
     };
     let Some(desc_index) = layout_of_type(ctx, instance.type_id).and_then(|block| {

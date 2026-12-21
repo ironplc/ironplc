@@ -345,10 +345,12 @@ fn base_tag(types: &TypeTable, base: TypeId) -> u8 {
 
 /// The debug name of an array of the type `ty`, whose elements are of the
 /// type `element`: an array of structures by its own name, an array of
-/// arrays by the name of its inner array, or else by its elements'
-/// (`compile_array.rs`, `compile_array_struct.rs`).
+/// arrays by the name of its inner array, an array of function block
+/// instances by its block's name, or else by its elements'
+/// (`compile_array.rs`, `compile_array_struct.rs`, `instance_arrays.rs`).
 fn array_name(types: &TypeTable, ty: TypeId, element: TypeId) -> String {
     match types.kind(element) {
+        Some(TypeKind::FunctionBlock { .. }) => format!("ARRAY OF {}", upper_name(types, element)),
         Some(TypeKind::Array { element: inner, .. }) => {
             format!("ARRAY OF {}", array_name(types, element, *inner))
         }

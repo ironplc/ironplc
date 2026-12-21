@@ -78,6 +78,7 @@ use crate::compile_array_struct::StructArrayVarInfo;
 use crate::compile_reference::StringRefInfo;
 use crate::compile_struct::StructVarInfo;
 use crate::held_instances::{HeldSlot, StringField};
+use crate::instance_arrays::FbArrayInfo;
 
 /// What the layout built from the lowered declarations knows of each name:
 /// its slot, the type the slot is operated at, a string's run of the data
@@ -97,6 +98,7 @@ pub(crate) struct Layout {
     pub(super) string_refs: Scoped<StringRefInfo>,
     pub(super) region_refs: Scoped<u16>,
     pub(super) fb_instances: Scoped<FbInstanceInfo>,
+    pub(super) fb_arrays: Scoped<FbArrayInfo>,
     pub(super) held_slots: Scoped<HeldSlot>,
     pub(super) string_fields: Scoped<StringField>,
     pub(super) in_out_params: Scoped<()>,
@@ -536,6 +538,7 @@ impl Layout {
         ctx.string_refs = self.string_refs;
         ctx.region_refs = self.region_refs;
         ctx.fb_instances = self.fb_instances;
+        ctx.fb_arrays = self.fb_arrays;
         ctx.held_slots = self.held_slots;
         ctx.string_fields = self.string_fields;
         ctx.in_out_params = self.in_out_params;
@@ -663,10 +666,18 @@ impl Layout {
         if constant {
             self.debug.constant(index);
         }
-        if let (Some(TypeKind::FunctionBlock { .. }), Some(run)) = (types.kind(ty), run) {
-            if let Some(instance) = storage.blocks.instance(ty, index, run)? {
-                self.fb_instances.insert(scope, name.stored, instance);
+        match (types.kind(ty), run) {
+            (Some(TypeKind::FunctionBlock { .. }), Some(run)) => {
+                if let Some(instance) = storage.blocks.instance(ty, index, run)? {
+                    self.fb_instances.insert(scope, name.stored, instance);
+                }
             }
+            (Some(TypeKind::Array { .. }), Some(run)) => {
+                if let Some(array) = super::calls::instance_array(storage, ty, index, run)? {
+                    self.fb_arrays.insert(scope, name.stored, array);
+                }
+            }
+            _ => {}
         }
         let placed = Placed {
             index,

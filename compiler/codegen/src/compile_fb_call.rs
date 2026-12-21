@@ -3,7 +3,7 @@
 //! (`FB_LOAD_INSTANCE`, `FB_STORE_PARAM`, `FB_CALL`, `POP`). A call's
 //! outputs are stored after it, each in its target.
 
-use crate::access::Named;
+use crate::access::Access;
 use std::collections::HashMap;
 
 use ironplc_container::FbTypeId;
@@ -13,8 +13,9 @@ use ironplc_ir::SourceSpan;
 
 use crate::compile::{CompileContext, VarTypeInfo};
 use crate::compile_expr::emit_truncation;
+use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
-use crate::held_instances::reached;
+use crate::held_instances::reached_access;
 
 /// A call of a function block instance, whose instance is on the stack
 /// from [`FbCallSite::open`] until [`FbCallSite::close`].
@@ -29,24 +30,26 @@ pub(crate) struct FbCallSite {
 }
 
 impl FbCallSite {
-    /// Opens a call of the instance named `instance` by pushing it: one the
-    /// layout keeps storage for, or one a field of the block whose body is
-    /// compiled holds ([`reached`]). A name that is no instance is not
+    /// Opens a call of the instance `instance` is by pushing it: one the
+    /// layout keeps storage for, one a field of the block whose body is
+    /// compiled holds, or an element of an array of instances
+    /// ([`reached_access`]). An access that is no instance is not
     /// implemented, at `span`, the call.
-    pub(crate) fn open(
+    pub(crate) fn open<S: Clone + Subscript>(
         emitter: &mut Emitter,
-        ctx: &CompileContext,
-        instance: &Named,
+        ctx: &mut CompileContext,
+        instance: &Access<S>,
         span: &SourceSpan,
     ) -> Result<Self, Diagnostic> {
-        let info =
-            reached(ctx, instance).ok_or_else(|| Diagnostic::todo_with_span(span.clone()))?;
-        info.at.emit_load(emitter);
-        Ok(Self {
-            type_id: info.type_id,
-            field_indices: info.field_indices.clone(),
-            field_types: info.field_types.clone(),
-        })
+        let info = reached_access(ctx, instance)
+            .ok_or_else(|| Diagnostic::todo_with_span(span.clone()))?;
+        let site = Self {
+            type_id: info.block.type_id,
+            field_indices: info.block.field_indices.clone(),
+            field_types: info.block.field_types.clone(),
+        };
+        info.at.emit_load(emitter, ctx)?;
+        Ok(site)
     }
 
     /// Stores the value on the stack in the input `field`, narrowed to the
@@ -92,20 +95,42 @@ mod tests {
     use ironplc_container::{FbTypeId, VarIndex};
     use ironplc_ir::SourceSpan;
 
+    use ironplc_ir::Diagnostic;
+
     use super::FbCallSite;
-    use crate::access::{test_variable, Stored};
+    use crate::access::{test_variable, Access, Stored};
     use crate::compile::{CompileContext, FbInstanceInfo};
+    use crate::compile_subscript::Subscript;
     use crate::emit::Emitter;
+
+    /// A subscript for an access these tests never subscript.
+    #[derive(Clone)]
+    enum NoSubscript {}
+
+    impl Subscript for NoSubscript {
+        fn literal(&self) -> Option<i32> {
+            match *self {}
+        }
+
+        fn emit(&self, _: &mut Emitter, _: &mut CompileContext) -> Result<(), Diagnostic> {
+            match *self {}
+        }
+    }
+
+    /// The variable `name` as an access.
+    fn named(name: &str) -> Access<NoSubscript> {
+        Access::Named(test_variable(name))
+    }
 
     #[test]
     fn open_when_no_instance_has_name_then_not_implemented() {
-        let ctx = CompileContext::new();
+        let mut ctx = CompileContext::new();
         let mut emitter = Emitter::new();
 
         let result = FbCallSite::open(
             &mut emitter,
-            &ctx,
-            &test_variable("missing"),
+            &mut ctx,
+            &named("missing"),
             &SourceSpan::default(),
         );
 
@@ -134,8 +159,13 @@ mod tests {
             },
         );
         let mut emitter = Emitter::new();
-        let call = FbCallSite::open(&mut emitter, &ctx, &f, &SourceSpan::default())
-            .expect("the instance is declared");
+        let call = FbCallSite::open(
+            &mut emitter,
+            &mut ctx,
+            &Access::<NoSubscript>::Named(f),
+            &SourceSpan::default(),
+        )
+        .expect("the instance is declared");
 
         // A field of another type, which the instance does not keep.
         let Stored::Field(_, missing) = test_variable("missing").stored else {

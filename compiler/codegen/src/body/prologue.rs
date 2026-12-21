@@ -155,10 +155,21 @@ fn set_up(
     if super::template::emit_from_template(emitter, ctx, &declared.name)? {
         return Ok(());
     }
-    // An instance with storage of its own starts again from zero, as the
-    // data region starts, then its setup stores the offsets it holds.
-    if let Some(info) = ctx.fb_instance(&declared.name) {
-        let (data_offset, slots) = (info.data_offset, info.slots);
+    // An instance with storage of its own, or an array of them, starts
+    // again from zero, as the data region starts, then its setup stores the
+    // offsets it holds.
+    let instance = match (
+        ctx.fb_instance(&declared.name),
+        ctx.fb_array(&declared.name),
+    ) {
+        (Some(info), _) => Some((info.data_offset, info.slots)),
+        (None, Some(array)) => Some((
+            array.first.data_offset,
+            array.slots().ok_or_else(Diagnostic::internal_error)?,
+        )),
+        (None, None) => None,
+    };
+    if let Some((data_offset, slots)) = instance {
         emit_zeroed(emitter, ctx, data_offset, slots)?;
         return crate::compile_setup::set_up_storage(
             emitter,
@@ -409,6 +420,7 @@ fn unstored(lowering: &Program, ctx: &CompileContext, place: &Place, name: &Name
     );
     aggregate
         && ctx.fb_instance(name).is_none()
+        && ctx.fb_array(name).is_none()
         && ctx.struct_var(name).is_none()
         && ctx.array_var(name).is_none()
         && ctx.struct_array_var(name).is_none()

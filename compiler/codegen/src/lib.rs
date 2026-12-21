@@ -54,6 +54,7 @@ mod emit;
 mod execution;
 mod function_directory;
 mod held_instances;
+mod instance_arrays;
 mod layout;
 mod method_calls;
 mod optimize;

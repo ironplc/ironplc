@@ -52,7 +52,13 @@ pub(crate) fn set_up_storage(
         emitter.emit_str_init(info.data_offset, info.max_length, info.char_width);
         return Ok(());
     }
-    if let Some(info) = ctx.fb_instance(id) {
+    // An array of instances is set up as its first element is: its slot
+    // holds the offset of the first element, and what the first element
+    // holds is what every element holds (`instance_arrays.rs`).
+    let instance = ctx
+        .fb_instance(id)
+        .or_else(|| ctx.fb_array(id).map(|array| &array.first));
+    if let Some(info) = instance {
         let (data_offset, var_index, held) = (info.data_offset, info.var_index, info.held.clone());
         let offset_const = ctx.add_i32_constant(data_offset as i32);
         emitter.emit_load_const_i32(offset_const);

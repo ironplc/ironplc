@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use ironplc_container::CharWidth;
+use ironplc_container::{CharWidth, SLOT_BYTES};
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{Encoding, PouId, StringShape, TypeId, TypeKind, TypeTable};
@@ -85,9 +85,12 @@ impl<'a> Region<'a> {
                 self.structure(ty)?;
                 true
             }
-            TypeKind::Array { .. } => {
+            TypeKind::Array { .. } => 'array: {
                 let shape = ArrayShape::of(types, ty)?;
                 let elements = shape.elements()?;
+                if matches!(types.kind(shape.element)?, TypeKind::FunctionBlock { .. }) {
+                    break 'array self.instances(shape.element, elements, &mut held)?;
+                }
                 let element_bytes = match types.kind(shape.element)? {
                     TypeKind::Structure { .. } => slots(types, shape.element)?.checked_mul(8)?,
                     TypeKind::String(shape) => {
@@ -198,6 +201,33 @@ impl<'a> Region<'a> {
         let (_, fields, _) = standard_fb_layout(*block);
         self.reserve(u32::try_from(fields).ok()?.checked_mul(8)?)
             .map(Some)
+    }
+
+    /// Reserves `elements` instances of the function block type `ty`, the
+    /// elements of an array of instances, one after another, and records
+    /// what the fields of each hold in `held`; `false` when the block has no
+    /// layout, which reserves nothing.
+    ///
+    /// Each element takes the same bytes, so an element is found from the
+    /// first at a fixed stride, which is a whole number of slots and at
+    /// least one: the run then holds a slot for each element, which the
+    /// check of a subscript against the array loads (REQ-LOW-codegen-099).
+    fn instances(
+        &mut self,
+        ty: TypeId,
+        elements: u32,
+        held: &mut Vec<HeldInstance>,
+    ) -> Option<bool> {
+        for _ in 0..elements {
+            let start = self.next;
+            if self.instance(ty, held)?.is_none() {
+                return Some(false);
+            }
+            let bytes = self.next - start;
+            let stride = bytes.max(SLOT_BYTES).checked_next_multiple_of(SLOT_BYTES)?;
+            self.reserve(stride - bytes)?;
+        }
+        Some(true)
     }
 
     /// Reserves `bytes` and returns where they start; `None` when the

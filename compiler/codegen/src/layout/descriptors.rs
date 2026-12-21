@@ -126,6 +126,11 @@ impl<'a> Descriptors<'a> {
             }
             TypeKind::Array { .. } => {
                 let element = ArrayShape::of(types, ty)?.element;
+                // An array of instances is reached as its elements are
+                // ([`Self::instance_array`]), never as an array of values.
+                if matches!(types.kind(element)?, TypeKind::FunctionBlock { .. }) {
+                    return Some(Reached::default());
+                }
                 if matches!(types.kind(element)?, TypeKind::Structure { .. }) {
                     let total = elements(types, ty)?.checked_mul(slots(types, element)?)?;
                     let desc_index = self.add(slot_array(total));
@@ -520,6 +525,13 @@ impl<'a> Descriptors<'a> {
 
     /// Adds `descriptor`, unless one equal to it was added before, and
     /// returns its index (`ContainerBuilder::add_array_descriptor`).
+    /// Adds the descriptor that checks a subscript of an array of `elements`
+    /// function block instances: a slot for each element, which its run
+    /// holds (`Region::instances`).
+    pub(super) fn instance_array(&mut self, elements: u32) -> u16 {
+        self.add(slot_array(elements))
+    }
+
     fn add(&mut self, descriptor: ArrayDescriptor) -> u16 {
         if let Some(index) = self.added.iter().position(|added| *added == descriptor) {
             return index as u16;
