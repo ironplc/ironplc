@@ -622,22 +622,22 @@ The limits are configured at server startup and exposed as a `LimitOverrides` ob
 ```json
 {
   "max_duration_ms": 60000,
-  "max_fuel": 50000000,
+  "max_fuel": 5000000,
   "max_wall_clock_ms": 5000,
   "max_samples": 1000,
   "max_variables_per_run": 64
 }
 ```
 
-**REQ-ARC-mcp-030** The server imposes a `max_duration_ms` (simulated time), a `max_fuel` (VM instruction budget), a `max_wall_clock_ms` (real-world execution time), a `max_samples` (trace entry cap), and a `max_variables_per_run` (maximum length of the effective trace set in `run`) on every VM invocation. The defaults are configurable at server startup via command-line arguments (e.g. `--max-duration-ms`, `--max-fuel`, `--max-wall-clock-ms`, `--max-samples`, `--max-variables-per-run`) and have sane defaults for an interactive agent session: 60000 ms simulated, 50000000 fuel, 5000 ms wall-clock, 1000 samples, 64 variables per run.
+**REQ-ARC-mcp-030** The server imposes a `max_duration_ms` (simulated time), a `max_fuel` (the VM's fuel: one unit per taken jump or call, see [VM Fuel](vm-instruction-budget.md)), a `max_wall_clock_ms` (real-world execution time), a `max_samples` (trace entry cap), and a `max_variables_per_run` (maximum length of the effective trace set in `run`) on every VM invocation. The defaults are configurable at server startup via command-line arguments (e.g. `--max-duration-ms`, `--max-fuel`, `--max-wall-clock-ms`, `--max-samples`, `--max-variables-per-run`) and have sane defaults for an interactive agent session: 60000 ms simulated, 5000000 fuel, 5000 ms wall-clock, 1000 samples, 64 variables per run.
 
 **REQ-ARC-mcp-031** The server rejects any `limits` override in `run.limits` whose field exceeds the server-configured default for that field, returning a diagnostic that names the offending field and does not start the VM.
 
 **REQ-ARC-mcp-032** When a VM invocation would exceed a limit, the VM terminates cleanly at the end of the most recent completed task cycle. The `run` response includes a diagnostic identifying the exceeded limit and sets `terminated_reason` to `"duration"`, `"fuel"`, `"wall_clock"`, or `"sample_cap"` as appropriate.
 
-**REQ-ARC-mcp-033** The `max_fuel` budget is shared across all tasks for a single VM invocation; fuel consumed by any task counts against the same budget. Stimulus application is billed against fuel.
+**REQ-ARC-mcp-033** The `max_fuel` budget is shared across all tasks for a single VM invocation, the program's initialization included; fuel consumed by any task counts against the same budget. The VM checks fuel at each taken jump and call, so it ends a task cycle that never finishes; the run then reports the trace and final values of the most recent completed cycle (REQ-ARC-mcp-032).
 
-**REQ-ARC-mcp-034** When a VM invocation completes without exceeding any limit, `terminated_reason` is `"completed"`. When the VM traps (type error, division by zero, array bounds violation, etc.) it is `"error"`.
+**REQ-ARC-mcp-034** When a VM invocation completes without exceeding any limit, `terminated_reason` is `"completed"`. When the VM traps (type error, division by zero, array bounds violation, etc.) it is `"error"`, except that running out of fuel (V4010) is `"fuel"`.
 
 **REQ-ARC-mcp-035** The server is not required to enforce wall-clock limits with hard real-time precision. The implementation is permitted to check the wall-clock between task cycle ends, so the actual termination time may exceed `max_wall_clock_ms` by up to one task cycle's worth of VM work.
 

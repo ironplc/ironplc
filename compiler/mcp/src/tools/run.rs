@@ -292,9 +292,11 @@ fn build_success_response(
                  the run stopped at the limit.",
                 requested_duration_ms, limits.max_duration_ms
             ),
-            TerminatedReason::Fuel => {
-                "VM fuel budget exhausted (checked between task cycles).".to_string()
-            }
+            TerminatedReason::Fuel => format!(
+                "The run used all its fuel (max_fuel = {}); each taken jump and call \
+                 spends one unit. The trace ends at the last completed task cycle.",
+                limits.max_fuel
+            ),
             TerminatedReason::WallClock => {
                 "Wall-clock limit exceeded before the run completed.".to_string()
             }
