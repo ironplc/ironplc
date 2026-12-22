@@ -1,7 +1,7 @@
 [package]
 name = "ironplc-vm-variables"
 description = "Reads and writes the variables of a program running in the IronPLC VM by value"
-version = "0.261.0"
+version = "0.262.0"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -11,8 +11,8 @@ repository.workspace = true
 maintenance = { status = "experimental" }
 
 [dependencies]
-ironplc-container = { path = "../container", version = "0.261.0" }
-ironplc-vm = { path = "../vm", version = "0.261.0" }
+ironplc-container = { path = "../container", version = "0.262.0" }
+ironplc-vm = { path = "../vm", version = "0.262.0" }
 # Re-exported: the calendar values are `time` types, so a caller builds them
 # with the version this crate uses.
 time = { version = "0.3.47", default-features = false }
@@ -21,11 +21,11 @@ time = { version = "0.3.47", default-features = false }
 ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
 
 [dev-dependencies]
-ironplc-codegen = { path = "../codegen", version = "0.261.0" }
-ironplc-dsl = { path = "../dsl", version = "0.261.0" }
-ironplc-parser = { path = "../parser", version = "0.261.0" }
-ironplc-project = { path = "../project", version = "0.261.0" }
-ironplc-vm = { path = "../vm", version = "0.261.0", features = ["test-support"] }
+ironplc-codegen = { path = "../codegen", version = "0.262.0" }
+ironplc-dsl = { path = "../dsl", version = "0.262.0" }
+ironplc-parser = { path = "../parser", version = "0.262.0" }
+ironplc-project = { path = "../project", version = "0.262.0" }
+ironplc-vm = { path = "../vm", version = "0.262.0", features = ["test-support"] }
 spec_test_macro = { path = "../spec_test_macro" }
 time = { version = "0.3.47", default-features = false, features = ["macros"] }
 
