@@ -61,6 +61,9 @@ impl From<SymbolicVariableKind> for Variable {
             SymbolicVariableKind::SelfRef(self_ref) => {
                 Variable::Symbolic(SymbolicVariableKind::SelfRef(self_ref))
             }
+            SymbolicVariableKind::InList(in_list) => {
+                Variable::Symbolic(SymbolicVariableKind::InList(in_list))
+            }
         }
     }
 }
@@ -83,6 +86,9 @@ pub enum SymbolicVariableKind {
     PartialAccess(PartialAccessVariable),
     Deref(DerefVariable),
     SelfRef(SelfRefVariable),
+    /// A variable of a named global variable list, reached through the
+    /// list's name (extension).
+    InList(Box<ListVariable>),
 }
 
 impl fmt::Display for SymbolicVariableKind {
@@ -99,6 +105,7 @@ impl fmt::Display for SymbolicVariableKind {
             SymbolicVariableKind::PartialAccess(partial) => f.write_fmt(format_args!("{partial}")),
             SymbolicVariableKind::Deref(deref) => f.write_fmt(format_args!("{deref}")),
             SymbolicVariableKind::SelfRef(self_ref) => f.write_fmt(format_args!("{self_ref}")),
+            SymbolicVariableKind::InList(in_list) => f.write_fmt(format_args!("{in_list}")),
         }
     }
 }
@@ -113,6 +120,7 @@ impl Located for SymbolicVariableKind {
             SymbolicVariableKind::PartialAccess(partial) => partial.span(),
             SymbolicVariableKind::Deref(deref) => deref.span(),
             SymbolicVariableKind::SelfRef(self_ref) => self_ref.span(),
+            SymbolicVariableKind::InList(in_list) => in_list.span(),
         }
     }
 }
@@ -208,6 +216,36 @@ impl fmt::Display for StructuredVariable {
 impl Located for StructuredVariable {
     fn span(&self) -> SourceSpan {
         SourceSpan::join2(self.record.as_ref(), &self.field)
+    }
+}
+
+/// A variable that a named global variable list declares, reached through
+/// the list's name: `GVL.nCount`, where `GVL` is a TwinCAT `.TcGVL`
+/// (extension; see [`GlobalVariableList`](crate::common::GlobalVariableList)).
+///
+/// The parser reads `GVL.nCount` as the field `nCount` of a variable named
+/// `GVL`, because it cannot tell a list's name from a variable's.
+/// `xform_resolve_late_bound_expr_kind` decides which it is once the
+/// symbol environment exists, and records a list's variable in this form,
+/// as a constant reached through a list in a bound is a
+/// [`ConstantRef`](crate::common::ConstantRef) with its list.
+#[derive(Debug, PartialEq, Clone, Recurse)]
+pub struct ListVariable {
+    /// The name of the list that declares the variable.
+    pub list: Id,
+    /// The variable's name.
+    pub name: Id,
+}
+
+impl fmt::Display for ListVariable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}", self.list, self.name)
+    }
+}
+
+impl Located for ListVariable {
+    fn span(&self) -> SourceSpan {
+        SourceSpan::join2(&self.list, &self.name)
     }
 }
 

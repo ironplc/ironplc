@@ -361,12 +361,20 @@ impl<'a> Lowering<'a> {
         let mut incomplete = Vec::new();
         for (id, global) in execution.globals() {
             let span = global.name.span();
-            let place = match (declarations.static_scope(id), declarations.global(id)) {
-                (Some(scope), Some(decl)) => match decl.identifier.symbolic_id() {
-                    Some(name) => self.static_place(scope, name, &span),
-                    None => Err(Unlowered::NotYet),
-                },
-                _ => self.global_place(&Id::from(&global.name.to_string()), &span),
+            let name = declarations
+                .global(id)
+                .and_then(|decl| decl.identifier.symbolic_id());
+            let place = match (
+                declarations.static_scope(id),
+                declarations.variable_list(id),
+            ) {
+                (Some(scope), _) => name.map_or(Err(Unlowered::NotYet), |name| {
+                    self.static_place(scope, name, &span)
+                }),
+                (None, Some(list)) => name.map_or(Err(Unlowered::NotYet), |name| {
+                    self.list_place(list, name, &span)
+                }),
+                (None, None) => self.global_place(&Id::from(&global.name.to_string()), &span),
             };
             match place {
                 Ok(place) => bindings.bind_global(id, place.root()),

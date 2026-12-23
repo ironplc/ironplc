@@ -4,7 +4,9 @@
 use ironplc_dsl::common::{ConstantKind, VariableType};
 use ironplc_dsl::core::Id;
 
-use super::{is_named_as_variable, is_variable, ScopeKind, SymbolEnvironment, SymbolInfo};
+use super::{
+    is_named_as_variable, is_variable, ScopeKind, ScopePath, SymbolEnvironment, SymbolInfo,
+};
 
 /// A variable declaration, named by the scope it is declared in and its
 /// name.
@@ -114,6 +116,47 @@ impl SymbolEnvironment {
             Resolution::Variable { decl, info }
         } else {
             Resolution::GlobalNotVisible { decl, info }
+        }
+    }
+
+    /// Records that `list` is the name of a named global variable list,
+    /// whose variables are declared in the list's own scope.
+    pub(crate) fn insert_variable_list(&mut self, list: &Id) {
+        self.variable_lists.insert(list.clone());
+    }
+
+    /// Whether `name` is the name of a named global variable list.
+    pub fn is_variable_list(&self, name: &Id) -> bool {
+        self.variable_lists.contains(name)
+    }
+
+    /// The variable `name` that the named global variable list `list`
+    /// declares, reached through the list's name (`GVL.nCount`).
+    ///
+    /// The answer does not depend on where the reference is: a list's
+    /// variable is reached the same way from every body. Whether a
+    /// variable with the list's name hides the list is decided before
+    /// this is asked, when `xform_resolve_late_bound_expr_kind` records the
+    /// reference as a list's variable. `Undeclared` when `list` is not a
+    /// list or declares no variable `name`.
+    pub fn resolve_list_variable(&self, list: &Id, name: &Id) -> Resolution<'_> {
+        if !self.is_variable_list(list) {
+            return Resolution::Undeclared;
+        }
+        let scope = ScopeKind::Named(ScopePath::from(list.clone()));
+        let Some((declared, info)) = self
+            .symbols_in(&scope)
+            .and_then(|symbols| symbols.get_key_value(name))
+            .filter(|(_, info)| is_variable(&info.kind))
+        else {
+            return Resolution::Undeclared;
+        };
+        Resolution::Variable {
+            decl: DeclRef {
+                scope,
+                name: declared.clone(),
+            },
+            info,
         }
     }
 

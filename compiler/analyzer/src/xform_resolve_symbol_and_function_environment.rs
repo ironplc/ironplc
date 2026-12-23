@@ -167,6 +167,9 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
     /// stack, so the variables it declares are recorded against its own
     /// path rather than the enclosing declaration's.
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Infallible> {
+        if let ScopeNode::GlobalVariableList(list) = &node {
+            self.symbol_env.insert_variable_list(&list.name);
+        }
         self.scope.enter(&node);
         Ok(())
     }

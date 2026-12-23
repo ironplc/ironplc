@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use indexmap::IndexMap;
 use ironplc_dsl::common::{
     Accessor, AddressAssignment, ConstantKind, DeclarationQualifier, TypeName, VariableType,
@@ -394,6 +396,10 @@ pub struct SymbolEnvironment {
     /// in top-level lists (`--allow-top-level-var-global`) allow it; IEC
     /// 61131-3 reaches a global only through `VAR_EXTERNAL`.
     bare_globals: bool,
+    /// The names of the named global variable lists (TwinCAT `.TcGVL`).
+    /// A list's variables are declared in the list's own scope; this tells
+    /// that scope from a POU's.
+    variable_lists: HashSet<Id>,
 }
 
 impl SymbolEnvironment {
@@ -402,6 +408,7 @@ impl SymbolEnvironment {
             global_symbols: IndexMap::new(),
             scoped_symbols: IndexMap::new(),
             bare_globals: false,
+            variable_lists: HashSet::new(),
         }
     }
 

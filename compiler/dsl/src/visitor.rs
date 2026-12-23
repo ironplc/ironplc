@@ -488,6 +488,8 @@ pub trait Visitor<E> {
     dispatch!(DerefVariable);
 
     dispatch!(SelfRefVariable);
+
+    dispatch!(ListVariable);
 }
 
 #[cfg(test)]

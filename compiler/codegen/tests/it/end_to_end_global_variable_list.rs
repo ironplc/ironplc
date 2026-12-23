@@ -261,3 +261,117 @@ END_VAR
 </TcPlcObject>"#;
     ("FB_Suite.TcPOU".to_owned(), content.to_owned())
 }
+
+/// A `.TcPOU` object, the POU `name` with `declaration` and `body`.
+fn pou(name: &str, declaration: &str, body: &str) -> (String, String) {
+    let content = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="{name}" Id="{{7d3e9a14-2c6b-4f85-b0a7-3e1f9c4d6b28}}" SpecialFunc="None">
+    <Declaration><![CDATA[{declaration}
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[{body}]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>"#
+    );
+    (format!("{name}.TcPOU"), content)
+}
+
+/// The list `GVL_A` of issue 2710: a variable and a constant, reached
+/// only through the list's name.
+fn counter_list() -> (String, String) {
+    gvl(
+        "GVL_A",
+        "{attribute 'qualified_only'}
+VAR_GLOBAL
+\tCounter : INT := 5;
+END_VAR
+VAR_GLOBAL CONSTANT
+\tLimit : INT := 10;
+END_VAR",
+    )
+}
+
+/// REQ-LOW-lowering-231: a statement reads and writes a list's variable
+/// through the list's name, and the variable starts at its initial value.
+#[test]
+fn end_to_end_when_statement_names_list_variable_then_reads_and_writes_it() {
+    let snapshot = run(&[
+        counter_list(),
+        main_program(
+            "\tr : INT;",
+            "GVL_A.Counter := GVL_A.Counter + 1;\nr := GVL_A.Counter + GVL_A.Limit;",
+        ),
+    ]);
+
+    assert_eq!(6, snapshot.read_as::<i32>("GVL_A.Counter"));
+    assert_eq!(16, snapshot.read_as::<i32>("r"));
+}
+
+/// Two lists may declare one name, and each is its own variable.
+#[test]
+fn end_to_end_when_two_lists_declare_one_name_then_each_is_its_own_variable() {
+    let snapshot = run(&[
+        gvl("GVL_IO", "VAR_GLOBAL\n\tnValue : INT := 1;\nEND_VAR"),
+        gvl("GVL_HMI", "VAR_GLOBAL\n\tnValue : INT := 2;\nEND_VAR"),
+        main_program(
+            "\tr : INT;",
+            "GVL_IO.nValue := GVL_IO.nValue + 10;\nr := GVL_IO.nValue * 100 + GVL_HMI.nValue;",
+        ),
+    ]);
+
+    assert_eq!(1102, snapshot.read_as::<i32>("r"));
+}
+
+/// A function reaches the same variable through the list's name as the
+/// program does.
+#[test]
+fn end_to_end_when_function_names_list_variable_then_same_variable_as_program() {
+    let snapshot = run(&[
+        counter_list(),
+        pou(
+            "F_Next",
+            "FUNCTION F_Next : INT",
+            "GVL_A.Counter := GVL_A.Counter + 1;\nF_Next := GVL_A.Counter;",
+        ),
+        main_program("\tr : INT;", "r := F_Next();\nr := r + GVL_A.Counter;"),
+    ]);
+
+    assert_eq!(12, snapshot.read_as::<i32>("r"));
+}
+
+/// A list's function block instance is called through the list's name, and
+/// keeps its state from one call to the next.
+#[test]
+fn end_to_end_when_call_goes_through_list_instance_then_runs_on_it() {
+    let snapshot = run(&[
+        gvl(
+            "GVL_A",
+            "{attribute 'qualified_only'}
+VAR_GLOBAL
+\tAcc : FB_Acc;
+\tSuite : FB_Acc;
+END_VAR",
+        ),
+        pou(
+            "FB_Acc",
+            "FUNCTION_BLOCK FB_Acc
+VAR_INPUT
+\tStep : INT;
+END_VAR
+VAR_OUTPUT
+\tTotal : INT;
+END_VAR",
+            "Total := Total + Step;",
+        ),
+        main_program(
+            "\ta : INT;\n\tc : INT;",
+            "GVL_A.Acc(Step := 2);\na := GVL_A.Acc.Total;\nGVL_A.Suite(Step := 3);\nGVL_A.Suite(Step := 4);\nc := GVL_A.Suite.Total;",
+        ),
+    ]);
+
+    assert_eq!(2, snapshot.read_as::<i32>("a"));
+    assert_eq!(7, snapshot.read_as::<i32>("c"));
+}

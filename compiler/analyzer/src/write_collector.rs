@@ -258,6 +258,19 @@ impl WriteCollector<'_> {
                 self.mark_symbolic(&structured.record);
             }
             SymbolicVariableKind::SelfRef(_) => {}
+            // A list's variable is declared in the list's scope, whichever
+            // body writes it.
+            SymbolicVariableKind::InList(in_list) => {
+                match self
+                    .symbol_environment
+                    .resolve_list_variable(&in_list.list, &in_list.name)
+                {
+                    Resolution::Variable { decl, .. } => self.mark_resolved(decl.scope, &decl.name),
+                    Resolution::GlobalNotVisible { .. }
+                    | Resolution::NotAVariable
+                    | Resolution::Undeclared => {}
+                }
+            }
         }
     }
 
