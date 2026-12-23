@@ -10,7 +10,7 @@
 use core::fmt;
 use core::time::Duration;
 
-use ironplc_container::{TaskId, TaskType};
+use ironplc_container::{Container, TaskId, TaskType};
 
 use super::{FaultContext, Phase, VmReady, VmRunning};
 use crate::clock::{whole_micros, Clock};
@@ -21,10 +21,16 @@ use crate::scheduler::{TaskScheduler, TaskState};
 /// None of these values changes while the VM runs; how the task has run so
 /// far is a [`TaskStatus`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TaskInfo {
+pub struct TaskInfo<'a> {
     /// The task's position in the task table, counting from 0. This is the
     /// index [`VmRunning::run_task`] takes.
     pub index: usize,
+    /// The task's name as the source declares it, from the debug section's
+    /// TASK_NAME sub-table; `None` when the container records no name for
+    /// it (no debug section, a container written before the sub-table
+    /// existed, or the implicit task of a program without a
+    /// `CONFIGURATION`).
+    pub name: Option<&'a str>,
     /// The task's identifier in the task table, which fault contexts and
     /// `Trap::WatchdogTimeout` carry.
     pub task_id: TaskId,
@@ -87,9 +93,18 @@ impl fmt::Display for RunTaskError {
 }
 
 /// The description of every task in `task_states`, in task-table order.
-fn task_infos(task_states: &[TaskState]) -> impl Iterator<Item = TaskInfo> + '_ {
+/// The names borrow from the container, not from `task_states`, so a
+/// listing outlives the VM state it was read from.
+fn task_infos<'a: 's, 's>(
+    container: &'a Container,
+    task_states: &'s [TaskState],
+) -> impl Iterator<Item = TaskInfo<'a>> + 's {
     task_states.iter().enumerate().map(|(index, t)| TaskInfo {
         index,
+        name: container
+            .debug_section
+            .as_ref()
+            .and_then(|debug| debug.task_name(index)),
         task_id: t.task_id,
         priority: t.priority,
         kind: t.task_type,
@@ -99,17 +114,17 @@ fn task_infos(task_states: &[TaskState]) -> impl Iterator<Item = TaskInfo> + '_ 
     })
 }
 
-impl VmReady<'_> {
+impl<'a> VmReady<'a> {
     /// The loaded program's tasks, in task-table order.
-    pub fn tasks(&self) -> impl Iterator<Item = TaskInfo> + '_ {
-        task_infos(self.task_states)
+    pub fn tasks(&self) -> impl Iterator<Item = TaskInfo<'a>> + '_ {
+        task_infos(self.container, self.task_states)
     }
 }
 
-impl VmRunning<'_> {
+impl<'a> VmRunning<'a> {
     /// The loaded program's tasks, in task-table order.
-    pub fn tasks(&self) -> impl Iterator<Item = TaskInfo> + '_ {
-        task_infos(self.task_states)
+    pub fn tasks(&self) -> impl Iterator<Item = TaskInfo<'a>> + '_ {
+        task_infos(self.container, self.task_states)
     }
 
     /// How the task at `index` has run so far, or `None` when `index` is not

@@ -101,3 +101,47 @@ fn build_when_task_name_added_then_debug_section_records_it() {
     let debug = container.debug_section.unwrap();
     assert_eq!(debug.task_names, vec![task_name(0, "fast")]);
 }
+
+#[test]
+fn task_name_when_entries_repeat_an_index_then_first_wins() {
+    let section = section_with(vec![
+        task_name(1, "Slow"),
+        task_name(0, "Fast"),
+        task_name(0, "Shadowed"),
+    ]);
+
+    assert_eq!(section.task_name(0), Some("Fast"));
+    assert_eq!(section.task_name(1), Some("Slow"));
+    assert_eq!(section.task_name(2), None);
+}
+
+#[test]
+fn container_task_name_when_task_id_named_then_finds_it_by_task_table_position() {
+    use crate::id_types::TaskId;
+    use crate::test_support::freewheeling_task;
+
+    // Task ids differ from positions, so a lookup by id that skipped the
+    // task table would find the wrong entry.
+    let container = crate::builder::ContainerBuilder::new()
+        .add_task(freewheeling_task(7, 0, 0))
+        .add_task(freewheeling_task(3, 1, 0))
+        .add_task_name(task_name(1, "Second"))
+        .build();
+
+    assert_eq!(container.task_name(TaskId::new(3)), Some("Second"));
+    assert_eq!(container.task_name(TaskId::new(7)), None);
+    assert_eq!(container.task_name(TaskId::new(1)), None);
+}
+
+#[test]
+fn container_task_name_when_no_debug_section_then_none() {
+    use crate::id_types::TaskId;
+    use crate::test_support::freewheeling_task;
+
+    let container = crate::builder::ContainerBuilder::new()
+        .add_task(freewheeling_task(0, 0, 0))
+        .build();
+
+    assert!(container.debug_section.is_none());
+    assert_eq!(container.task_name(TaskId::new(0)), None);
+}

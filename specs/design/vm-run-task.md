@@ -1,6 +1,6 @@
 # Design: Running One Task at a Host-Given Time
 
-status: proposed
+status: implemented
 date: 2026-12-12
 
 ## Overview
@@ -81,17 +81,17 @@ while the VM runs.
 
 ### Task names
 
-Task names are not part of this API yet. A task-table entry has no name
-field ([Task Table Format](61131-task-support.md#task-table-format)). The
-compiler knows the names, so MCP reports them from its own compile cache, and
-a host whose manifest the compiler writes (such as the planned OIP target)
-takes them from the compiler too. A host that reads only a container cannot:
-`ironplcvm`, the debugger, and MCP when it runs a container it did not
-compile.
+A task-table entry has no name field
+([Task Table Format](61131-task-support.md#task-table-format)), so the name
+comes from the debug section's TASK_NAME sub-table
+([Tag 13](bytecode-container-format.md#sub-table-payload-formats)). A host
+that reads only a container, such as `ironplcvm` or the debugger, gets the
+names this way. A host whose manifest the compiler writes (such as the
+planned OIP target) can take them from the compiler instead.
 
-The container will record them in an optional `TASK_NAME` sub-table of the
-debug section, which holds each task's index and name. Once it does,
-`TaskInfo` gains the name, as `None` for a container without the sub-table.
+**REQ-RTK-vm-007** A `TaskInfo`'s `name` is the name the container's TASK_NAME sub-table records for the task's index; when the sub-table holds more than one entry for an index, the first one.
+
+**REQ-RTK-vm-008** A `TaskInfo`'s `name` is `None` when the container records no name for the task: it has no debug section, its debug section has no TASK_NAME sub-table, or the sub-table has no entry for the task's index.
 
 ## Running one task
 
