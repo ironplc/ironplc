@@ -13,6 +13,8 @@ pub mod direct_address;
 pub mod extension;
 pub mod fold;
 pub mod global_variable_list;
+#[cfg(test)]
+mod global_variables_tests;
 pub mod member_qualifier;
 pub mod oop;
 pub mod scope;

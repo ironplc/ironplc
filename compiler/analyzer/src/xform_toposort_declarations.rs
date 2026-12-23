@@ -152,13 +152,16 @@ pub fn reachable(lib: &Library) -> Result<HashSet<Id>, Vec<Diagnostic>> {
         .declarations
         .sorted_ids()
         .map_err(|err| vec![err])?;
-    // Every global has storage, so the types the globals are declared with
-    // are used as surely as the programs are (see `global_types`).
+    // Every global has storage, whether or not a body names it, so the
+    // type a global is declared with is used as surely as a program is: a
+    // function block whose only instance is a global still runs, and one a
+    // global points to is needed to lay the pointer out.
     let mut roots = data_type_visitor.program_nodes.clone();
     roots.extend(
-        crate::global_types::global_type_names(lib)
+        lib.global_variables()
             .iter()
-            .filter_map(|name| data_type_visitor.declarations.id_to_index.get(name)),
+            .filter_map(|decl| decl.initializer.innermost_type_name())
+            .filter_map(|name| data_type_visitor.declarations.id_to_index.get(&name.id)),
     );
     Ok(data_type_visitor.declarations.reachable_from(&roots))
 }

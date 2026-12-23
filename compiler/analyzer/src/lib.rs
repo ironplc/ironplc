@@ -30,7 +30,6 @@ mod constant_reference;
 mod enumerated_value_type;
 pub mod enumeration_members;
 mod function_environment;
-mod global_types;
 mod initializer_walk;
 pub mod library_definition;
 mod library_files;

@@ -2885,6 +2885,27 @@ impl InitialValueAssignmentKind {
         }
     }
 
+    /// The named type a variable this initializer declares is spelled
+    /// from: the type it names, the element type of an array spelled in
+    /// place, or the type a reference spelled in place refers to (see
+    /// [`ReferenceTarget::innermost_type_name`]). `None` when that type has
+    /// no name, such as an inline subrange or enumeration.
+    pub fn innermost_type_name(&self) -> Option<TypeName> {
+        match self {
+            InitialValueAssignmentKind::Array(array) => match &array.spec {
+                SpecificationKind::Named(name) => Some(name.clone()),
+                SpecificationKind::Inline(subranges) => subranges.type_name.named_type(),
+            },
+            InitialValueAssignmentKind::Reference(reference) => {
+                reference.target.innermost_type_name()
+            }
+            other => match other.type_reference() {
+                TypeReference::Named(name) => Some(name),
+                TypeReference::Inline | TypeReference::Unspecified => None,
+            },
+        }
+    }
+
     /// Returns whether the declaration states an initial value: a literal,
     /// enumerated or string value, at least one array element, at least one
     /// structure member, or a reference target. A function-block instance
@@ -3562,6 +3583,31 @@ impl Library {
     pub fn extend(mut self, other: Library) -> Self {
         self.elements.extend(other.elements);
         self
+    }
+
+    /// Every global variable the library declares, in library order: those
+    /// of a top-level `VAR_GLOBAL` block, of a named global variable list,
+    /// and of a configuration followed by each of its resources.
+    pub fn global_variables(&self) -> Vec<&VarDecl> {
+        let mut globals = Vec::new();
+        for element in &self.elements {
+            match element {
+                LibraryElementKind::GlobalVarDeclarations(decls) => globals.extend(decls),
+                LibraryElementKind::GlobalVariableList(list) => globals.extend(&list.variables),
+                LibraryElementKind::ConfigurationDeclaration(config) => {
+                    globals.extend(&config.global_var);
+                    for resource in &config.resource_decl {
+                        globals.extend(&resource.global_vars);
+                    }
+                }
+                LibraryElementKind::DataTypeDeclaration(_)
+                | LibraryElementKind::FunctionDeclaration(_)
+                | LibraryElementKind::FunctionBlockDeclaration(_)
+                | LibraryElementKind::ProgramDeclaration(_)
+                | LibraryElementKind::InterfaceDeclaration(_) => {}
+            }
+        }
+        globals
     }
 }
 
