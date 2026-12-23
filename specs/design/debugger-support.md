@@ -1109,7 +1109,7 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 | `setBreakpoints` | READY, PausedAt | Resolve source lines via line map; replace the `BreakpointTable`. Logpoints (entries with `logMessage`) and breakpoints share this request. **Queued while RUNNING** and applied at the next natural stop point (see §Single-threaded DAP loop). |
 | `setExceptionBreakpoints` | READY, PausedAt | Toggle `traps` filter for trap pauses |
 | `configurationDone` | READY | Start VM: transition READY → RUNNING, call `run_round_debug` |
-| `threads` | RUNNING, PausedAt | One DAP thread for the single program instance (v1 hard limit: one instance, enforced at launch) |
+| `threads` | RUNNING, PausedAt | One DAP thread for the single program instance (v1 hard limit: one instance, enforced at launch), named after the instance's task from the container's TASK_NAME debug sub-table (tag 13), or `plc` when the container records no name for it |
 | `stackTrace` | PausedAt | Walk `frames` top-to-bottom; for each frame produce `name = func_names[function_id]`, `line/column = line_map.lookup(function_id, pc)` |
 | `scopes` | PausedAt | IEC-specific scopes, filtered by `var_section` of the topmost frame's `function_id`, plus the `Runtime` scope (see §Scopes) |
 | `variables` | PausedAt | Dispatch on `variablesReference`: program scopes read from `VariableTable` and format per `iec_type_tag`; the `Runtime` scope reports VM state — scan count and uptime (see §Scopes) |
