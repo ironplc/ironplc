@@ -4,8 +4,8 @@
 use ironplc_analyzer::stages::analyze;
 use ironplc_analyzer::xform_resolve_initial_values;
 use ironplc_analyzer::CleanAnalysis;
-use ironplc_dsl::common::{FunctionBlockBodyKind, Library, LibraryElementKind};
-use ironplc_dsl::core::FileId;
+use ironplc_dsl::common::{FunctionBlockBodyKind, GlobalVariableList, Library, LibraryElementKind};
+use ironplc_dsl::core::{FileId, Id};
 use ironplc_dsl::textual::StmtKind;
 use ironplc_parser::options::CompilerOptions;
 
@@ -105,6 +105,38 @@ pub(crate) fn lower_whole_with(source: &str, options: &CompilerOptions) -> Parti
     Lowering::new(&analysis, parse_policy())
         .lower_program()
         .unwrap_or_else(|diagnostics| panic!("lowering reported {diagnostics:?}"))
+}
+
+/// The `VAR_GLOBAL` blocks of `declarations` as the named global variable
+/// list `name`, the way `ironplc-sources` reads a TwinCAT `.TcGVL`: a
+/// library element source text alone cannot spell.
+pub(crate) fn global_variable_list(
+    name: &str,
+    declarations: &str,
+    options: &CompilerOptions,
+) -> LibraryElementKind {
+    let parsed = ironplc_parser::parse_program(declarations, &FileId::default(), options)
+        .expect("the declarations parse");
+    let variables = parsed
+        .elements
+        .into_iter()
+        .flat_map(|element| match element {
+            LibraryElementKind::GlobalVarDeclarations(decls) => decls,
+            other @ (LibraryElementKind::DataTypeDeclaration(_)
+            | LibraryElementKind::FunctionDeclaration(_)
+            | LibraryElementKind::FunctionBlockDeclaration(_)
+            | LibraryElementKind::ProgramDeclaration(_)
+            | LibraryElementKind::ConfigurationDeclaration(_)
+            | LibraryElementKind::GlobalVariableList(_)
+            | LibraryElementKind::InterfaceDeclaration(_)) => {
+                panic!("a list holds VAR_GLOBAL blocks, not {other:?}")
+            }
+        })
+        .collect();
+    LibraryElementKind::GlobalVariableList(GlobalVariableList {
+        name: Id::from(name),
+        variables,
+    })
 }
 
 /// The options the source of a test is parsed and analyzed with.

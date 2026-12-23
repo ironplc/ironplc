@@ -369,10 +369,10 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
                 };
                 StmtKind::FbCall(FbCall {
                     instance: InstancePath {
-                        head: PathHead::InList(ListVariable {
+                        head: PathHead::InList(Box::new(ListVariable {
                             list,
                             name: call.method,
-                        }),
+                        })),
                         steps: vec![],
                     },
                     params: call.params,
@@ -399,7 +399,7 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
         node: SymbolicVariableKind,
     ) -> Result<SymbolicVariableKind, Diagnostic> {
         match self.list_variable(&node) {
-            Some(in_list) => Ok(SymbolicVariableKind::InList(in_list)),
+            Some(in_list) => Ok(SymbolicVariableKind::InList(Box::new(in_list))),
             None => node.recurse_fold(self),
         }
     }
@@ -412,10 +412,10 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
                 if self.is_variable_list_in_scope(&list) =>
             {
                 InstancePath {
-                    head: PathHead::InList(ListVariable {
+                    head: PathHead::InList(Box::new(ListVariable {
                         list,
                         name: name.clone(),
-                    }),
+                    })),
                     steps: rest.to_vec(),
                 }
             }

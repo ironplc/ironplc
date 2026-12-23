@@ -1,34 +1,17 @@
 //! Tests of the globals that hold the variables of a named global variable
 //! list (a TwinCAT `.TcGVL`).
 
-use ironplc_dsl::common::{GlobalVariableList, Library, LibraryElementKind};
-use ironplc_dsl::core::{FileId, Id};
+use ironplc_dsl::common::Library;
+use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_parser::parse_program;
 use spec_test_macro::spec_test;
 
 use super::tests::{analyze_clean, globals, resolve};
+use crate::test_support::global_variable_list;
 
 fn twincat() -> CompilerOptions {
     CompilerOptions::from_dialect(Dialect::TwinCat)
-}
-
-/// The `VAR_GLOBAL` blocks of `declarations` as the list `name`, the way
-/// `ironplc-sources` reads a `.TcGVL`.
-fn list(name: &str, declarations: &str) -> LibraryElementKind {
-    let parsed = parse_program(declarations, &FileId::default(), &twincat()).unwrap();
-    let variables = parsed
-        .elements
-        .into_iter()
-        .flat_map(|element| match element {
-            LibraryElementKind::GlobalVarDeclarations(decls) => decls,
-            other => panic!("a list holds VAR_GLOBAL blocks, not {other:?}"),
-        })
-        .collect();
-    LibraryElementKind::GlobalVariableList(GlobalVariableList {
-        name: Id::from(name),
-        variables,
-    })
 }
 
 #[spec_test(REQ_EM_lowering_055)]
@@ -51,13 +34,16 @@ CONFIGURATION config
 END_CONFIGURATION
 ";
     let mut library: Library = parse_program(source, &FileId::default(), &twincat()).unwrap();
-    library.elements.push(list(
+    library.elements.push(global_variable_list(
         "GVL_A",
         "VAR_GLOBAL n : INT; END_VAR VAR_GLOBAL CONSTANT c : INT := 1; END_VAR",
+        &twincat(),
     ));
-    library
-        .elements
-        .push(list("GVL_B", "VAR_GLOBAL n : INT; END_VAR"));
+    library.elements.push(global_variable_list(
+        "GVL_B",
+        "VAR_GLOBAL n : INT; END_VAR",
+        &twincat(),
+    ));
     let (library, _) = analyze_clean(&library, &twincat());
 
     let model = resolve(&library, &twincat());

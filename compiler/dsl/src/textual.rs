@@ -88,7 +88,7 @@ pub enum SymbolicVariableKind {
     SelfRef(SelfRefVariable),
     /// A variable of a named global variable list, reached through the
     /// list's name (extension).
-    InList(ListVariable),
+    InList(Box<ListVariable>),
 }
 
 impl fmt::Display for SymbolicVariableKind {

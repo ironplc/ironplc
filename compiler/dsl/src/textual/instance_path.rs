@@ -40,7 +40,7 @@ pub enum PathHead {
     SelfRef(SelfRefVariable),
     /// A variable of a named global variable list, reached through the
     /// list's name: `GVL.queue` in `GVL.queue.M()` (extension).
-    InList(ListVariable),
+    InList(Box<ListVariable>),
 }
 
 /// One step a [`InstancePath`] follows from its head.

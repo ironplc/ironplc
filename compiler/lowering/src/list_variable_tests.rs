@@ -4,13 +4,13 @@
 //! Each test that checks a requirement of `specs/design/lowered-program.md`
 //! names it.
 
-use ironplc_dsl::common::{GlobalVariableList, Library, LibraryElementKind};
-use ironplc_dsl::core::{FileId, Id};
+use ironplc_dsl::common::Library;
+use ironplc_dsl::core::FileId;
 use ironplc_ir::lowered::{Owner, Section};
 use ironplc_parser::options::CompilerOptions;
 use ironplc_parser::parse_program;
 
-use crate::test_support::{lower_library_bodies, options};
+use crate::test_support::{global_variable_list, lower_library_bodies, options};
 
 fn with_lists() -> CompilerOptions {
     CompilerOptions {
@@ -22,26 +22,11 @@ fn with_lists() -> CompilerOptions {
 /// `source`, with the list `GVL_A` that declares `Counter`.
 fn library(source: &str) -> Library {
     let mut library = parse_program(source, &FileId::default(), &with_lists()).unwrap();
-    let list = parse_program(
+    library.elements.push(global_variable_list(
+        "GVL_A",
         "VAR_GLOBAL Counter : DINT := 5; END_VAR",
-        &FileId::default(),
         &with_lists(),
-    )
-    .unwrap();
-    let variables = list
-        .elements
-        .into_iter()
-        .flat_map(|element| match element {
-            LibraryElementKind::GlobalVarDeclarations(decls) => decls,
-            other => panic!("a list holds VAR_GLOBAL blocks, not {other:?}"),
-        })
-        .collect();
-    library
-        .elements
-        .push(LibraryElementKind::GlobalVariableList(GlobalVariableList {
-            name: Id::from("GVL_A"),
-            variables,
-        }));
+    ));
     library
 }
 
