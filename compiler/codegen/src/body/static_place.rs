@@ -11,6 +11,11 @@
 //! when the prologue compiles. The prologue stores a starting value there
 //! with `FB_STORE_PARAM` at that offset, as it zeroes the instance.
 //!
+//! `init` stores a starting value inside an element of an array of
+//! instances the same way (REQ-LOW-codegen-231, REQ-LOW-codegen-232): it
+//! runs in no body, and the element's subscripts are constants, so the
+//! place is at a data offset known when it compiles too.
+//!
 //! A body other than the instance's own reaches the instances it holds only
 //! through the copy slots of their holders' blocks, which belong to those
 //! blocks' frames: the VM lets a body address its own frame's slots and no
@@ -21,17 +26,23 @@
 //! string is not reached this way, since a string's run is not a whole
 //! number of slots.
 
+use std::collections::HashMap;
+
+use ironplc_container::FbTypeId;
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
-    ArrayIndex, Const, Expr, Place, Projection, Stmt, StmtKind, TypeId, TypeKind, TypeTable,
+    ArrayIndex, Const, Expr, FieldIdx, Place, Projection, Stmt, StmtKind, TypeId, TypeKind,
+    TypeTable,
 };
 use ironplc_ir::Diagnostic;
 
 use super::expr::emit_expr;
-use super::{constant, stored_field, stored_variable};
+use super::{constant, instance_field, stored_field, stored_variable};
+use crate::access::Named;
 use crate::compile::{CompileContext, FbFieldIndex};
 use crate::emit::Emitter;
 use crate::held_instances::{block_of, held_at, layout_of_type, DataOffset};
+use crate::instance_arrays::FbArrayInfo;
 use crate::layout::slots;
 
 /// A store of a starting value at a data offset: the offset, and the value.
@@ -128,37 +139,167 @@ fn field_index(base: DataOffset, offset: DataOffset) -> Option<FbFieldIndex> {
 /// The data offset of the scalar `place`, inside the instance its root
 /// variable is, which has a run of its own: through the instances its
 /// fields hold, then the structure or array field that ends that run, if
-/// any. `None` for any other place.
+/// any. An array of instances (REQ-LOW-codegen-231) and one a field holds
+/// (REQ-LOW-codegen-232) are gone through too, at an element its constant
+/// subscripts select. `None` for any other place.
 fn offset(lowering: &Program, ctx: &CompileContext, place: &Place) -> Option<DataOffset> {
-    let types = lowering.types();
     let name = stored_variable(lowering, ctx, place.root())?;
-    let instance = ctx.fb_instance(&name)?;
-    let held = &instance.held;
-    let (mut offset, mut type_id) = (instance.data_offset, instance.type_id);
-    let mut indices = &instance.field_indices;
-    let mut ty = lowering.variables().get(place.root())?.ty();
-    let mut path = place.path();
-    while let [Projection::Field(field), rest @ ..] = path {
-        let index = *indices.get(field)?;
-        let field_ty = types.fields(ty)?.get(field.index() as usize)?.ty;
-        let block = layout_of_type(ctx, type_id)?;
-        if block.held.iter().any(|held| held.field == *field) {
-            let nested = block_of(ctx, &stored_field(lowering, ctx, ty, *field)?)?;
-            offset = held_at(held, offset, index)?;
-            (type_id, indices, ty, path) = (nested.type_id, nested.field_indices, field_ty, rest);
-            continue;
-        }
-        if block
-            .regions
-            .iter()
-            .any(|region| region.field == *field && !region.string)
+    let ty = lowering.variables().get(place.root())?.ty();
+    walk(lowering, ctx, &name, ty, place.path()).map(|(offset, _)| offset)
+}
+
+/// The store `stmt` of `init` is, when it stores a value into a place
+/// inside an element of an array of instances (`arr[k].t.PT`,
+/// `h.arr[k].x`), at the data offset the layout gives it: `init` runs in no
+/// body, and the element's subscripts are constants, so the place's offset
+/// is known when it compiles. `None` for any other statement, which `init`
+/// reaches through the copy slots of the instances it goes through
+/// (`instance_path.rs`).
+pub(super) fn element_init_store<'s>(
+    lowering: &Program,
+    ctx: &CompileContext,
+    stmt: &'s Stmt,
+) -> Option<StaticStore<'s>> {
+    let StmtKind::Assign { place, value } = stmt.kind() else {
+        return None;
+    };
+    let root = lowering.variables().get(place.root())?.ty();
+    // A place `init` stores into is a global, or a field of the program
+    // instance, which it reaches through the instance itself.
+    let (name, ty, rest) = match instance_field(lowering, root, place.path()) {
+        Some((program, field, rest))
+            if matches!(
+                lowering.types().kind(program),
+                Some(TypeKind::Program { .. })
+            ) =>
         {
-            return within(types, held_at(held, offset, index)?, field_ty, rest);
+            let ty = lowering
+                .types()
+                .fields(program)?
+                .get(field.index() as usize)?
+                .ty;
+            (stored_field(lowering, ctx, program, field)?, ty, rest)
         }
-        let slot = offset.checked_add(u32::from(index).checked_mul(8)?)?;
-        return (rest.is_empty() && is_scalar(types, field_ty)).then_some(slot);
+        Some(_) => return None,
+        None => (
+            stored_variable(lowering, ctx, place.root())?,
+            root,
+            place.path(),
+        ),
+    };
+    let (offset, through_element) = walk(lowering, ctx, &name, ty, rest)?;
+    through_element.then_some(StaticStore { offset, value })
+}
+
+/// Where a walk to a place inside a run of its own is.
+enum Holder<'c> {
+    /// In an instance whose fields start at `offset`, of the block whose
+    /// type ID is `type_id`, whose fields have the indices `indices`.
+    Instance {
+        offset: DataOffset,
+        type_id: FbTypeId,
+        indices: &'c HashMap<FieldIdx, FbFieldIndex>,
+    },
+    /// In an array of instances whose first element starts at `offset`.
+    Array {
+        offset: DataOffset,
+        array: &'c FbArrayInfo,
+    },
+}
+
+/// The data offset of the scalar the projections `path` reach in the
+/// variable `name` of the type `ty`, an instance or an array of instances
+/// with a run of its own, and whether they go through an element of an
+/// array of instances; `None` when they reach no scalar at a data offset
+/// known when it compiles.
+fn walk(
+    lowering: &Program,
+    ctx: &CompileContext,
+    name: &Named,
+    mut ty: TypeId,
+    mut path: &[Projection],
+) -> Option<(DataOffset, bool)> {
+    let types = lowering.types();
+    let (held, mut holder) = match (ctx.fb_instance(name), ctx.fb_array(name)) {
+        (Some(instance), _) => (
+            &instance.held,
+            Holder::Instance {
+                offset: instance.data_offset,
+                type_id: instance.type_id,
+                indices: &instance.field_indices,
+            },
+        ),
+        (None, Some(array)) => (
+            &array.first.held,
+            Holder::Array {
+                offset: array.first.data_offset,
+                array,
+            },
+        ),
+        (None, None) => return None,
+    };
+    let mut through_element = false;
+    loop {
+        match holder {
+            // Every element takes the stride, so the one constant subscripts
+            // select starts that many strides after the first.
+            Holder::Array { offset, array } => {
+                let [Projection::Index(index), rest @ ..] = path else {
+                    return None;
+                };
+                let position = position(&constant_subscripts(index)?, index.dimensions())?;
+                let first = &array.first;
+                holder = Holder::Instance {
+                    offset: offset.checked_add(position.checked_mul(first.bytes)?)?,
+                    type_id: first.type_id,
+                    indices: &first.field_indices,
+                };
+                (ty, path, through_element) = (index.element(), rest, true);
+            }
+            Holder::Instance {
+                offset,
+                type_id,
+                indices,
+            } => {
+                let [Projection::Field(field), rest @ ..] = path else {
+                    return None;
+                };
+                let index = *indices.get(field)?;
+                let field_ty = types.fields(ty)?.get(field.index() as usize)?.ty;
+                let block = layout_of_type(ctx, type_id)?;
+                if block.held.iter().any(|held| held.field == *field) {
+                    let nested = block_of(ctx, &stored_field(lowering, ctx, ty, *field)?)?;
+                    holder = Holder::Instance {
+                        offset: held_at(held, offset, index)?,
+                        type_id: nested.type_id,
+                        indices: nested.field_indices,
+                    };
+                    (ty, path) = (field_ty, rest);
+                    continue;
+                }
+                if block.arrays.contains(&index) {
+                    let array = ctx.fb_array(&stored_field(lowering, ctx, ty, *field)?)?;
+                    holder = Holder::Array {
+                        offset: held_at(held, offset, index)?,
+                        array,
+                    };
+                    (ty, path) = (field_ty, rest);
+                    continue;
+                }
+                if block
+                    .regions
+                    .iter()
+                    .any(|region| region.field == *field && !region.string)
+                {
+                    let at = within(types, held_at(held, offset, index)?, field_ty, rest)?;
+                    return Some((at, through_element));
+                }
+                let slot = offset.checked_add(u32::from(index).checked_mul(8)?)?;
+                return (rest.is_empty() && is_scalar(types, field_ty))
+                    .then_some((slot, through_element));
+            }
+        }
     }
-    None
 }
 
 /// The data offset of the scalar the projections `path` reach in the

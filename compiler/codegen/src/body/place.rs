@@ -370,7 +370,7 @@ pub(super) fn resolve_string<'l>(
 }
 
 /// The string field of an instance this backend reaches, other than the
-/// current instance, that `access` is (`f.t`): at the offset the field's
+/// current instance, that `access` is (`f.t`, `arr[i].t`): at the offset the field's
 /// slot holds, which a load or store takes in the scope's region scratch
 /// slot first (REQ-LOW-codegen-229). `None` for any other access.
 fn instance_string<'l>(
@@ -381,13 +381,12 @@ fn instance_string<'l>(
     let Access::Field(field) = access else {
         return Ok(None);
     };
-    let Access::Named(name) = field.record.as_ref() else {
+    // The instance a variable is, one a field holds, or an element of an
+    // array of instances (`arr[i].t`, REQ-LOW-codegen-231).
+    let Some(instance) = crate::held_instances::reached_access(ctx, &field.record) else {
         return Ok(None);
     };
-    let Some(instance) = crate::held_instances::block_of(ctx, name) else {
-        return Ok(None);
-    };
-    let Some(desc_index) = layout_of_type(ctx, instance.type_id).and_then(|block| {
+    let Some(desc_index) = layout_of_type(ctx, instance.block.type_id).and_then(|block| {
         block
             .regions
             .iter()

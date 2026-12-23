@@ -27,6 +27,7 @@ use crate::compile::CompileContext;
 use crate::emit::Emitter;
 
 use super::instance_path;
+use super::static_place::{element_init_store, emit_static_stores};
 use crate::layout::pous::{globals, instance_type, named, named_field};
 
 /// Emits `init`, the declared globals and then the program's own
@@ -101,6 +102,15 @@ fn emit_stores(
 ) -> Result<(), Diagnostic> {
     let mut filled = Vec::new();
     for stmt in stores {
+        // A store inside an element of an array of instances is at an
+        // offset known when it compiles, and fills in no copy slot.
+        if let Some(store) = element_init_store(lowering, ctx, stmt) {
+            emit_static_stores(emitter, ctx, lowering, std::slice::from_ref(&store))?;
+            if computes(stmt) {
+                filled = Vec::new();
+            }
+            continue;
+        }
         let steps = match stmt.kind() {
             StmtKind::Assign { place, .. } | StmtKind::AssignStr { place, .. } => {
                 instance_path::steps(lowering, ctx, place)
@@ -208,7 +218,9 @@ fn declarations<'l>(
         if !kept(lowering, ty, stmt) {
             continue;
         }
-        if !super::can_emit(lowering, ctx, stmt) {
+        if !super::can_emit(lowering, ctx, stmt)
+            && element_init_store(lowering, ctx, stmt).is_none()
+        {
             return Err(super::unsupported_store(stmt));
         }
         match declared
