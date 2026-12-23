@@ -2,8 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ironplc_container::debug_section::{read_only_reason, DebugSection};
-use ironplc_container::Container;
+use ironplc_container::debug_section::{read_only_reason, var_section, DebugSection, VarNameEntry};
+use ironplc_container::{Container, ProgramInstanceEntry, VarIndex};
 
 use crate::error::{AccessError, ReadOnlyReason};
 use crate::variable::Variable;
@@ -12,10 +12,14 @@ use crate::variable::Variable;
 ///
 /// Built once from the container's debug section; each [`find`](Self::find)
 /// returns an owned [`Variable`] handle, and [`iter`](Self::iter) lists them
-/// all.
+/// all. [`find_in`](Self::find_in) and [`iter_in`](Self::iter_in) do the same
+/// for the program variables of one program instance.
 #[derive(Clone, Debug)]
 pub struct Variables {
     variables: Vec<Variable>,
+    /// The program variables of each program instance, by the instance's
+    /// position in the task table.
+    instances: Vec<Vec<Variable>>,
 }
 
 impl Variables {
@@ -37,23 +41,35 @@ impl Variables {
             .iter()
             .map(|def| (def.type_name.as_str(), def))
             .collect();
-        let mut names = HashSet::new();
-        let mut variables = Vec::new();
-        for entry in debug.program_variables() {
-            // `find` matches without regard to case and returns the first
-            // match, so a later name equal to an earlier one is one `find`
-            // never returns, and is not listed (REQ-VA-vm-variables-006).
-            if !names.insert(entry.name.to_ascii_lowercase()) {
-                continue;
-            }
-            variables.push(Variable::new(
+        let handle = |entry: &VarNameEntry| {
+            Variable::new(
                 entry,
                 strings.get(&entry.var_index.raw()).copied(),
                 enumerations.get(entry.type_name.as_str()).copied(),
                 read_only(debug, entry.var_index.raw()),
-            ));
-        }
-        Ok(Variables { variables })
+            )
+        };
+        let variables = first_of_each_name(debug.program_variables())
+            .map(handle)
+            .collect();
+        let instances = container
+            .task_table
+            .programs
+            .iter()
+            .map(|instance| {
+                // A global's slot can be in an instance's range: a container
+                // with one program instance gives it every slot, globals
+                // included (REQ-VA-vm-variables-062).
+                let own = debug.program_variables().filter(|entry| {
+                    entry.var_section != var_section::VAR_GLOBAL && holds(instance, entry.var_index)
+                });
+                first_of_each_name(own).map(handle).collect()
+            })
+            .collect();
+        Ok(Variables {
+            variables,
+            instances,
+        })
     }
 
     /// The program variable or global called `name`, matched without regard
@@ -61,13 +77,7 @@ impl Variables {
     /// [`AccessError::NotFound`] (REQ-VA-vm-variables-003). The variables of
     /// functions and function blocks are not among them.
     pub fn find(&self, name: &str) -> Result<Variable, AccessError> {
-        self.variables
-            .iter()
-            .find(|variable| variable.name().eq_ignore_ascii_case(name))
-            .cloned()
-            .ok_or_else(|| AccessError::NotFound {
-                name: name.to_string(),
-            })
+        find_named(&self.variables, name)
     }
 
     /// Every variable [`find`](Self::find) can return, once each
@@ -76,6 +86,35 @@ impl Variables {
     /// (REQ-VA-vm-variables-007).
     pub fn iter(&self) -> impl Iterator<Item = &Variable> {
         self.variables.iter()
+    }
+
+    /// The program variable called `name` of the program instance at
+    /// position `instance` in the container's task table, counting from 0:
+    /// one the debug section records for the program, whose slot is in the
+    /// instance's variable range, matched without regard to case
+    /// (REQ-VA-vm-variables-061).
+    ///
+    /// It never returns a global (REQ-VA-vm-variables-062); those are found
+    /// with [`find`](Self::find). For an instance the task table does not
+    /// have, or a name none of the instance's program variables has, it
+    /// returns [`AccessError::NotFound`] (REQ-VA-vm-variables-063).
+    pub fn find_in(&self, instance: usize, name: &str) -> Result<Variable, AccessError> {
+        find_named(self.of_instance(instance), name)
+    }
+
+    /// Every variable [`find_in`](Self::find_in) can return for the program
+    /// instance at position `instance`, once each (REQ-VA-vm-variables-064),
+    /// in the order the container's debug section records them
+    /// (REQ-VA-vm-variables-065). Nothing for an instance the task table does
+    /// not have (REQ-VA-vm-variables-066).
+    pub fn iter_in(&self, instance: usize) -> impl Iterator<Item = &Variable> {
+        self.of_instance(instance).iter()
+    }
+
+    /// The program variables of the program instance at position `instance`,
+    /// or none for an instance the task table does not have.
+    fn of_instance(&self, instance: usize) -> &[Variable] {
+        self.instances.get(instance).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -86,6 +125,43 @@ impl<'a> IntoIterator for &'a Variables {
     fn into_iter(self) -> Self::IntoIter {
         self.variables.iter()
     }
+}
+
+/// The first of `variables` called `name`, matched without regard to case,
+/// or [`AccessError::NotFound`].
+fn find_named(variables: &[Variable], name: &str) -> Result<Variable, AccessError> {
+    variables
+        .iter()
+        .find(|variable| variable.name().eq_ignore_ascii_case(name))
+        .cloned()
+        .ok_or_else(|| AccessError::NotFound {
+            name: name.to_string(),
+        })
+}
+
+/// `entries` without each entry whose name, without regard to case, an
+/// earlier one already has.
+///
+/// A lookup matches without regard to case and returns the first match, so a
+/// later name equal to an earlier one is one it never returns, and is not
+/// listed (REQ-VA-vm-variables-006, REQ-VA-vm-variables-064).
+fn first_of_each_name<'a>(
+    entries: impl Iterator<Item = &'a VarNameEntry>,
+) -> impl Iterator<Item = &'a VarNameEntry> {
+    let mut names = HashSet::new();
+    entries.filter(move |entry| names.insert(entry.name.to_ascii_lowercase()))
+}
+
+/// Whether the slot `var_index` is in `instance`'s variable range, the
+/// `var_table_count` slots from `var_table_offset`.
+///
+/// Tested by the slot's distance from the offset, as the VM tests access, so
+/// a range ending at the last slot does not overflow `u16`.
+fn holds(instance: &ProgramInstanceEntry, var_index: VarIndex) -> bool {
+    var_index
+        .raw()
+        .checked_sub(instance.var_table_offset)
+        .is_some_and(|distance| distance < instance.var_table_count)
 }
 
 /// Why nothing outside the program may write the variable in slot
