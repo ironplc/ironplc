@@ -367,7 +367,9 @@ fn planned<'l>(
         // The setup has just zeroed an instance with storage of its own, so
         // a store that leaves its storage cleared is left out, as `init`
         // leaves it out.
-        if ctx.fb_instance(&declared.name).is_some() && clears(stmt) {
+        let zeroed =
+            ctx.fb_instance(&declared.name).is_some() || ctx.fb_array(&declared.name).is_some();
+        if zeroed && clears(stmt) {
             continue;
         }
         // A store the instance's template holds is copied with it.

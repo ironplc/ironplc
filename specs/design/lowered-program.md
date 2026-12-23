@@ -1716,7 +1716,12 @@ stride, the position checked against the array first (REQ-LOW-codegen-099);
 a call of the element, a read or write of one of its fields and a call of
 one of its methods push that offset where they push an instance variable's.
 An array in `VAR_TEMP` starts again on every scan, as an instance there does
-(REQ-LOW-codegen-202). An array of instances that a function or a method
+(REQ-LOW-codegen-202). A starting value of a field of an instance an element
+holds is stored at the data offset the element's constant subscripts give,
+by `init` and by a prologue, as a starting value of an instance of a body's
+own is; a string field of an element is reached through the element, as a
+string field of an instance variable is (REQ-LOW-codegen-229). An array of
+instances that a function or a method
 declares, or that a function block declares in `VAR_TEMP`, is not laid out
 yet (P9999).
 
