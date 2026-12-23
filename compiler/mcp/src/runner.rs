@@ -23,7 +23,7 @@ use ironplc_container::debug_format::temporal_literal;
 use ironplc_container::debug_section::{DebugSection, VarNameEntry};
 use ironplc_container::Container;
 use ironplc_vm::error::Trap;
-use ironplc_vm::{resolve_cycle_time, VariableView, Vm, VmBuffers};
+use ironplc_vm::{resolve_cycle_time, VariableView, Vm, VmBuffers, VmRunning};
 use ironplc_vm_variables::{self as variables, ValueType, Variable, Variables};
 use serde_json::Value;
 
@@ -305,7 +305,6 @@ pub fn execute(
     let interval = resolve_cycle_time(&mut container, freewheeling_interval)
         .ok_or("container has a freewheeling task but no cycle time to run it at")?;
 
-    let task_names: Vec<String> = cached.tasks.iter().map(|t| t.name.clone()).collect();
     let traced = find_traced(&container, trace_set);
 
     let mut bufs = VmBuffers::from_container(&container);
@@ -347,11 +346,26 @@ pub fn execute(
     // (REQ-ARC-mcp-032).
     let mut last_completed = read_traced(&traced, &running);
 
+    // Each task's name, in task-table order: the name `compile` reported,
+    // which also names the implicit task after its program (REQ-TOL-mcp-032),
+    // else the name the container records, else a positional one.
+    let task_names: Vec<String> = running
+        .tasks()
+        .map(|task| {
+            cached
+                .tasks
+                .get(task.index)
+                .map(|meta| meta.name.clone())
+                .or_else(|| task.name.map(str::to_string))
+                .unwrap_or_else(|| format!("task_{}", task.index))
+        })
+        .collect();
+    let priorities: Vec<u16> = running.tasks().map(|task| task.priority).collect();
+
     let wall_start = std::time::Instant::now();
     let mut execution_clock = InstantClock::new();
     let mut simulated = Duration::ZERO;
     let mut trace: Vec<TraceSample> = Vec::new();
-    let mut prev_scan_counts: Vec<u64> = vec![0; task_names.len()];
     let mut truncated = false;
 
     // The run stops at whichever comes first: the simulated duration the agent
@@ -388,31 +402,14 @@ pub fn execute(
             break duration_stop;
         }
 
-        // Snapshot scan counts before the round so we can tell which tasks
-        // ran (TaskState.scan_count is the VM's source of truth).
-        //
-        // Borrow gymnastics: bufs is borrowed by `running`, so we read
-        // scan_count via the running VM's internal state indirectly by
-        // re-running this step after observing the delta. The cleanest
-        // path here is to rely on `scan_count()` (which currently returns
-        // an aggregate) — the VM does not expose per-task scan_count while
-        // running. We work around it with a pre/post diff on a reference
-        // we hold via `running.next_due()` changes.
-        //
-        // Simpler: just read from `running.scan_count()` (total) and
-        // attribute the delta to the task the scheduler ran. The scheduler
-        // runs at most one task per round at the chosen `uptime`, so
-        // this attribution is accurate.
-        let before_total = running.scan_count();
+        // The tasks that complete a cycle in this round are the ones whose
+        // scan count it raises.
+        let before = scan_counts(&running);
 
         if let Err(ctx) = running.run_round(uptime, &mut execution_clock) {
-            // Per-task scan_count is not reachable from VmFaulted; report
-            // totals that we tracked outside.
-            let completed_cycles = task_names
-                .iter()
-                .cloned()
-                .zip(prev_scan_counts.iter().copied())
-                .collect();
+            // A trapping round records no scan for the task that trapped, so
+            // the counts read here are the cycles that completed.
+            let completed_cycles = named_counts(&task_names, &running);
             // Running out of fuel is a limit, not a fault in the program: the
             // run ends at the last completed cycle (REQ-ARC-mcp-032).
             if ctx.trap == Trap::OutOfFuel {
@@ -440,31 +437,30 @@ pub fn execute(
             });
         }
 
-        let after_total = running.scan_count();
-        // Attribute each executed round to task 0. Single-task programs
-        // (the common MVP shape — `compile` synthesizes a single task
-        // when no CONFIGURATION is declared) are unambiguous. Phase 11
-        // will add per-task attribution by tracking each TaskState's
-        // scan_count delta; the VM API does not currently expose that
-        // per-task snapshot from VmRunning.
-        if after_total > before_total {
-            let task_idx = 0;
-            let task_name = task_names
-                .get(task_idx)
-                .cloned()
-                .unwrap_or_else(|| format!("task_{task_idx}"));
-
-            if let Some(slot) = prev_scan_counts.get_mut(task_idx) {
-                *slot += 1;
-            }
-
+        let after = scan_counts(&running);
+        let mut ended: Vec<usize> = (0..after.len())
+            .filter(|&index| after[index] > before.get(index).copied().unwrap_or(0))
+            .collect();
+        if !ended.is_empty() {
+            // One entry per task whose cycle ended, ties at one time broken by
+            // priority and then by name (REQ-TOL-mcp-041). The round's tasks
+            // all ran before the values are read, so the entries share them.
+            ended.sort_by(|&a, &b| {
+                (priorities[a], &task_names[a]).cmp(&(priorities[b], &task_names[b]))
+            });
             let variables = read_traced(&traced, &running);
             last_completed = variables.clone();
-            trace.push(TraceSample {
-                time_ms: whole_millis(uptime),
-                task: task_name,
-                variables,
-            });
+            for index in ended {
+                if trace.len() >= limits.max_samples {
+                    truncated = true;
+                    break;
+                }
+                trace.push(TraceSample {
+                    time_ms: whole_millis(uptime),
+                    task: task_names[index].clone(),
+                    variables: variables.clone(),
+                });
+            }
         }
 
         // Advance simulated time past this cycle. Every task has a cycle time
@@ -477,13 +473,9 @@ pub fn execute(
         }
     };
 
+    let completed_cycles = named_counts(&task_names, &running);
     let stopped = running.stop();
     let final_values = read_traced(&traced, &stopped);
-    let completed_cycles = task_names
-        .iter()
-        .cloned()
-        .zip(prev_scan_counts.iter().copied())
-        .collect();
 
     Ok(RunOutcome {
         trace,
@@ -494,6 +486,24 @@ pub fn execute(
         error_message: None,
         interval,
     })
+}
+
+/// Each task's completed cycles so far, in task-table order.
+fn scan_counts(running: &VmRunning<'_>) -> Vec<u64> {
+    running
+        .tasks()
+        .map(|task| running.task_status(task.index).map_or(0, |s| s.scan_count))
+        .collect()
+}
+
+/// Each task's name with its completed cycles, for `completed_cycles`
+/// (REQ-TOL-mcp-048).
+fn named_counts(task_names: &[String], running: &VmRunning<'_>) -> Vec<(String, u64)> {
+    task_names
+        .iter()
+        .cloned()
+        .zip(scan_counts(running))
+        .collect()
 }
 
 /// `t` in whole milliseconds, the unit the trace and the duration limit use,
@@ -512,6 +522,134 @@ mod tests {
     /// is an elementary one.
     fn json(value_type: ValueType, value: V) -> Value {
         json_value(value_type, "", value)
+    }
+
+    /// A cached container with two cyclic tasks, each running a program
+    /// instance that does nothing. Task-table order is the reverse of
+    /// priority order: `Slow` (20 ms, priority 1) comes before `Fast`
+    /// (10 ms, priority 0). The container records a name for `Fast` only;
+    /// `with_meta` says whether the compile metadata names both.
+    fn two_task_cached(with_meta: bool) -> CachedContainer {
+        use crate::cache::{TaskKind, TaskMeta};
+        use ironplc_container::{
+            ContainerBuilder, FunctionId, InstanceId, ProgramInstanceEntry, TaskEntry, TaskId,
+            TaskNameEntry, TaskType, VarIndex,
+        };
+
+        let task = |id: u16, priority: u16, interval_us: u64| TaskEntry {
+            task_id: TaskId::new(id),
+            priority,
+            task_type: TaskType::Cyclic,
+            flags: 0x01,
+            interval_us,
+            single_var_index: VarIndex::NO_SINGLE_VAR,
+            watchdog_us: 0,
+            input_image_offset: 0,
+            output_image_offset: 0,
+            reserved: [0; 4],
+        };
+        let instance = |id: u16| ProgramInstanceEntry {
+            instance_id: InstanceId::new(id),
+            task_id: TaskId::new(id),
+            entry_function_id: FunctionId::SCAN,
+            var_table_offset: 0,
+            var_table_count: 0,
+            fb_instance_offset: 0,
+            fb_instance_count: 0,
+            init_function_id: FunctionId::INIT,
+        };
+        let container = ContainerBuilder::new()
+            .add_function(FunctionId::INIT, &[0x8C], 0, 0, 0)
+            .add_function(FunctionId::SCAN, &[0x8C], 0, 0, 0)
+            .add_task(task(0, 1, 20_000))
+            .add_task(task(1, 0, 10_000))
+            .add_program_instance(instance(0))
+            .add_program_instance(instance(1))
+            .add_task_name(TaskNameEntry {
+                task_index: 1,
+                name: "Fast".into(),
+            })
+            .max_call_depth(1)
+            .build();
+        let mut bytes = Vec::new();
+        container.write_to(&mut bytes).unwrap();
+
+        let meta = |name: &str, priority: u32, interval_ms: f64| TaskMeta {
+            name: name.into(),
+            priority,
+            kind: TaskKind::Cyclic,
+            interval_ms: Some(interval_ms),
+        };
+        let tasks = if with_meta {
+            vec![meta("Slow", 1, 20.0), meta("Fast", 0, 10.0)]
+        } else {
+            vec![]
+        };
+        CachedContainer::new(bytes, tasks, vec![], Default::default())
+    }
+
+    #[test]
+    fn execute_when_two_tasks_then_each_cycle_credited_to_its_own_task() {
+        let outcome = execute(
+            &two_task_cached(true),
+            &[],
+            40,
+            None,
+            EffectiveLimits::DEFAULTS,
+        )
+        .unwrap();
+
+        assert_eq!(
+            outcome.completed_cycles,
+            vec![("Slow".to_string(), 2), ("Fast".to_string(), 4)]
+        );
+        let entries: Vec<(u64, &str)> = outcome
+            .trace
+            .iter()
+            .map(|sample| (sample.time_ms, sample.task.as_str()))
+            .collect();
+        assert_eq!(
+            entries,
+            vec![
+                (0, "Fast"),
+                (0, "Slow"),
+                (10, "Fast"),
+                (20, "Fast"),
+                (20, "Slow"),
+                (30, "Fast"),
+            ]
+        );
+    }
+
+    #[test]
+    fn execute_when_compile_named_no_task_then_uses_container_name_or_position() {
+        let outcome = execute(
+            &two_task_cached(false),
+            &[],
+            40,
+            None,
+            EffectiveLimits::DEFAULTS,
+        )
+        .unwrap();
+
+        assert_eq!(
+            outcome.completed_cycles,
+            vec![("task_0".to_string(), 2), ("Fast".to_string(), 4)]
+        );
+    }
+
+    #[test]
+    fn execute_when_sample_cap_reached_within_a_round_then_truncates() {
+        let limits = EffectiveLimits {
+            max_samples: 1,
+            ..EffectiveLimits::DEFAULTS
+        };
+
+        let outcome = execute(&two_task_cached(true), &[], 40, None, limits).unwrap();
+
+        assert_eq!(outcome.trace.len(), 1);
+        assert_eq!(outcome.trace[0].task, "Fast");
+        assert!(outcome.truncated);
     }
 
     #[test]
