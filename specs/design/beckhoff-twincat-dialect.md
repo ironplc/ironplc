@@ -611,6 +611,23 @@ that is a global (REQ-LOW-codegen-231), or that a function block's field
 holds (REQ-LOW-codegen-232); one that a function or a method declares, or
 that a function block declares in `VAR_TEMP`, is P9999 (issue 2211).
 
+#### 3.14 A Variable Reached Through a GVL's Name
+
+```
+GVL_TcUnit.AdsMessageQueue.WriteLog(MsgCtrlMask := ADSLOG_MSGTYPE_HINT, ...);
+nCount := GVL_A.Counter + 1;
+```
+
+TwinCAT reaches a variable that a global variable list (`.TcGVL`) declares
+through the list's name, and requires it for a list with
+`{attribute 'qualified_only'}`; TcUnit 1.3.1 does so throughout. The parser
+reads `GVL.x` as a field of a variable, and the analyzer decides when the
+name before the period is a list ([Variable Binding](variable-binding.md),
+section 6). No `--allow` flag gates the reference: the list itself is the
+extension, which `--allow-top-level-var-global` enables. Each of a list's
+variables is a global of the lowered program (REQ-EM-lowering-055,
+REQ-LOW-lowering-231).
+
 ## Parser Integration
 
 ### Dialect Gating: Token Transforms as the Gate

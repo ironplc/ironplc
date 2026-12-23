@@ -256,6 +256,43 @@ implicit input that holds the assigned value.
 name of a property one of the blocks it `EXTENDS` declares is P4044, as one
 with the name of an inherited field is.
 
+## 6. Variables of a Global Variable List
+
+A TwinCAT `.TcGVL` is a named global variable list (`GlobalVariableList`).
+Its variables are declared in the list's own scope, `<list>`, so two lists
+may declare one name, and a body reaches them through the list's name:
+`GVL.nCount`. The parser reads `GVL.nCount` as the field `nCount` of a
+variable `GVL`, because it cannot tell a list's name from a variable's.
+`xform_resolve_late_bound_expr_kind` decides which it is, once the symbol
+environment exists, and records a list's variable as a `ListVariable`, as it
+records a library prefix on a function call. `resolve_list_variable` gives
+its declaration.
+
+**REQ-VB-analyzer-070** `L.x`, where `L` is the name of a list and no
+variable the scope may use is named `L`, resolves to the `DeclRef` of the
+variable `x` in the scope of `L`, with the name as the list's declaration
+spells it. This holds in an expression, as the target of an assignment, as
+the start of a method call's receiver (`L.fb.M()`) and as the instance of a
+function block call (`L.fb(...)`), from every POU.
+
+**REQ-VB-analyzer-071** A variable the scope may use whose name is the
+list's hides the list: `L.x` is then the field `x` of that variable. This is
+the rule the passes that fold a list's constant into an initializer or a
+bound apply.
+
+**REQ-VB-analyzer-072** `L.x`, where the list `L` declares no variable `x`,
+is P4007, naming `L.x`.
+
+**REQ-VB-analyzer-073** `L.x` has the type the list declares `x` with, and
+a write to `x` that the list declares `CONSTANT` is P4064.
+
+**REQ-VB-analyzer-074** A body does not reach a list's variable by its name
+alone: `x` is P4007 unless something else declares it.
+
+That is TwinCAT's rule for a list with `{attribute 'qualified_only'}`. For a
+list without it, TwinCAT also accepts the bare name, which IronPLC does not
+yet (issue 2718).
+
 ## Readers
 
 **The semantic rules.** Each of these asks `resolve_variable` which variable
@@ -270,6 +307,9 @@ a name is:
 - `rule_constant_not_written`;
 - `write_collector`, for the variable a write through a `VAR_EXTERNAL`
   changes.
+
+The same readers ask `resolve_list_variable` which variable a list's
+variable is.
 
 Code that asks about another kind of symbol calls `SymbolEnvironment::find`.
 

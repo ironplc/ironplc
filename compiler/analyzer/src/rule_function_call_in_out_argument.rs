@@ -167,6 +167,10 @@ impl RuleFunctionCallInOutArgument<'_> {
     fn is_symbolic_writable(&self, kind: &SymbolicVariableKind) -> bool {
         match kind {
             SymbolicVariableKind::Named(named) => self.is_name_writable(&named.name),
+            SymbolicVariableKind::InList(in_list) => {
+                variable_type::list_member(in_list, self.context.symbols())
+                    .is_some_and(is_declared_writable)
+            }
             SymbolicVariableKind::Array(array) => {
                 self.is_symbolic_writable(&array.subscripted_variable)
             }
@@ -244,6 +248,10 @@ impl RuleFunctionCallInOutArgument<'_> {
     fn is_symbolic_passable(&self, kind: &SymbolicVariableKind) -> bool {
         match kind {
             SymbolicVariableKind::Named(named) => self.is_name_passable(&named.name),
+            SymbolicVariableKind::InList(in_list) => {
+                variable_type::list_member(in_list, self.context.symbols())
+                    .is_some_and(is_declared_passable)
+            }
             SymbolicVariableKind::Array(array) => {
                 self.is_symbolic_passable(&array.subscripted_variable)
             }

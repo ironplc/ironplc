@@ -41,6 +41,7 @@ mod in_out_constant;
 mod inline_subrange;
 mod interfaces;
 mod keyword_names;
+mod list_variables;
 mod method_call_expression;
 mod method_call_receiver;
 mod methods;

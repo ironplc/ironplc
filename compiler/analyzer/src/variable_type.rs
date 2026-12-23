@@ -91,6 +91,7 @@ pub(crate) fn type_id(
 ) -> Option<TypeId> {
     match kind {
         SymbolicVariableKind::Named(named) => declared_type_id(&named.name, symbols, scope),
+        SymbolicVariableKind::InList(in_list) => list_member(in_list, symbols)?.type_id,
         SymbolicVariableKind::Structured(structured) => {
             // A member of `THIS^` or `SUPER^` is found from the function
             // block's own scope, with its declared type.
@@ -218,6 +219,18 @@ pub(crate) fn member_of_block<'a>(
     let block_scope = ScopeKind::Named(ScopePath::from(block.id.clone()));
     let member = symbols.find(field, &block_scope)?;
     (member.scope != ScopeKind::Global && !member.is_external).then_some(member)
+}
+
+/// The declaration of the variable a named global variable list declares,
+/// reached through the list's name (`GVL.nCount`). `None` when the list
+/// declares no such variable.
+pub(crate) fn list_member<'a>(
+    in_list: &ListVariable,
+    symbols: &'a SymbolEnvironment,
+) -> Option<&'a SymbolInfo> {
+    symbols
+        .resolve_list_variable(&in_list.list, &in_list.name)
+        .declared()
 }
 
 /// The declared type of the variable `name` names from `scope`: a variable,

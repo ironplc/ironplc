@@ -410,7 +410,9 @@ impl ImplicitConversions<'_> {
                 self.type_symbolic_literals(&mut access.variable)
             }
             SymbolicVariableKind::Deref(deref) => self.type_symbolic_literals(&mut deref.variable),
-            SymbolicVariableKind::Named(_) | SymbolicVariableKind::SelfRef(_) => {}
+            SymbolicVariableKind::Named(_)
+            | SymbolicVariableKind::SelfRef(_)
+            | SymbolicVariableKind::InList(_) => {}
         }
     }
 

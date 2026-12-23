@@ -348,7 +348,9 @@ impl<'a> Lowering<'a> {
             (PathHead::SelfRef(self_ref), []) => {
                 return self.self_method_call(frame, call, self_ref)
             }
-            (_, [_, ..]) => return self.variable_receiver_method_call(frame, call),
+            (PathHead::InList(_), _) | (_, [_, ..]) => {
+                return self.variable_receiver_method_call(frame, call)
+            }
         };
         let context = self.analysis.context();
         let Resolution::Variable { info, .. } =

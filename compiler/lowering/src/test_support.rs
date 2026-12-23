@@ -41,10 +41,22 @@ pub(crate) fn lower(source: &str, pou: &str) -> Outcome {
 /// statement, a function without a return type and a call of an element of
 /// an array of function block instances.
 pub(crate) fn lower_bodies(source: &str, pous: &[&str]) -> Outcome {
-    let options = options();
-    let library = ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options)
-        .expect("the source parses");
-    let (library, context) = analyze(&[&library], &options).expect("the source analyzes");
+    let library =
+        ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options())
+            .expect("the source parses");
+    lower_library_bodies(&library, pous, &options())
+}
+
+/// Lowers the top-level statements of each POU of `pous` in `library`,
+/// analyzed with `options`, as [`lower_bodies`] does for source: for a
+/// library source text cannot spell, such as one holding a named global
+/// variable list.
+pub(crate) fn lower_library_bodies(
+    library: &Library,
+    pous: &[&str],
+    options: &CompilerOptions,
+) -> Outcome {
+    let (library, context) = analyze(&[library], options).expect("the source analyzes");
     let analysis = CleanAnalysis::new(&library, &context).expect("analysis reports nothing");
     let mut lowering = Lowering::new(&analysis, parse_policy());
     let mut statements = Vec::new();

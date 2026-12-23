@@ -46,6 +46,15 @@ the GVL's ``Name`` attribute. Code reaches a variable of the list through
 that name, such as ``GVL.cLimit``. Two lists may declare variables with
 the same name.
 
+Statements read and write a variable of a list through the list's name,
+and call a function block instance or a method of one the list holds:
+
+.. code-block:: text
+
+   GVL.nCount := GVL.nCount + 1;
+   nTotal := GVL.nCount + GVL.cLimit;
+   GVL.fbQueue.Clear();
+
 A variable initializer can use a constant of a list through the list's
 name, alone or in a constant expression:
 
@@ -57,19 +66,21 @@ name, alone or in a constant expression:
        nNext : INT := GVL.cLimit + 1;
    END_VAR
 
+Inside a POU that declares a variable with the list's name, that variable
+hides the list: ``GVL.nCount`` is then a field of the variable. A name the
+list does not declare reports
+:doc:`P4007 </reference/compiler/problems/P4007>`.
+
 The declaration of a GVL holds only ``VAR_GLOBAL`` blocks. A GVL with no
 ``Name`` attribute, or whose declaration holds anything else, reports
 :doc:`P0009 </reference/compiler/problems/P0009>`.
 
 Not yet supported:
 
-- A variable of a list used in a statement, such as ``a := GVL.nVar;``.
 - A variable of a list reached by its name alone, such as ``cLimit``,
   which TwinCAT accepts for a list without
   ``{attribute 'qualified_only'}``.
 - A variable of a list that is not a constant, used as an initializer.
-- A constant of a list used in a type, such as
-  ``ARRAY[0..GVL.cLimit] OF INT``.
 
 -----
 Tasks

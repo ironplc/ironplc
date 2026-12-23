@@ -403,6 +403,14 @@ declares it may be called from a program of any resource. No identifier can
 spell its name, so it never collides with a declared global or a `SINGLE`
 name. It takes its initial value in `init`, as every other global does.
 
+**REQ-EM-lowering-055** Each variable of a named global variable list (a TwinCAT `.TcGVL`) is a global of kind `GlobalKind::Declared(GlobalScope::TopLevel)`, named `<list>.<variable>`, listed after the top-level globals and before the configurations' globals: the lists in source order, each list's variables in declaration order; no resource lists one, and no `SINGLE` names one.
+
+A list's variable is a `VAR_GLOBAL` outside any configuration, as a top-level
+one is, so it has the same kind. A body reaches it only through the list's
+name ([Variable Binding](variable-binding.md), section 6), so it is in no
+scope a `SINGLE` names a global from, and two lists may declare one name. It
+takes its initial value in `init`, as every other global does.
+
 ### Instances of a type the library does not declare as a program
 
 **REQ-EM-lowering-054** A program instance whose type is not a `PROGRAM` declaration of the library, such as a function block or a name declared nowhere, is in the model as `InstanceOf::Unresolved`, with its type name as written.

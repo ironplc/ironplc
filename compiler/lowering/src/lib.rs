@@ -80,6 +80,8 @@ mod in_place_tests;
 #[cfg(test)]
 mod init_tests;
 #[cfg(test)]
+mod list_variable_tests;
+#[cfg(test)]
 mod method_tests;
 #[cfg(test)]
 mod place_tests;

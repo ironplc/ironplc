@@ -494,6 +494,12 @@ own: every access through it names the `VarId` of the global it refers to.
 (REQ-EM-lowering-044): every body that names it, its own POU's or a method of
 its function block, names that `VarId`, and no frame or instance holds it.
 
+**REQ-LOW-lowering-231** A variable of a named global variable list is one
+variable with `Owner::Global` and `Section::Global`, named as its execution
+model global (REQ-EM-lowering-055): every body that names it through the
+list's name names that `VarId`, and it starts with its declared initial
+value.
+
 ### 3.2 Program, POUs and variables
 
 ```rust
