@@ -17,7 +17,7 @@ use ironplc_container::Container;
 use ironplc_dsl::core::FileId;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_sources::{parse_source, FileType};
-use ironplc_vm::{Slot, VariableView, Vm, VmBuffers};
+use ironplc_vm::{FaultLocation, Slot, VariableView, Vm, VmBuffers};
 use serde::{Deserialize, Serialize};
 
 /// A variable value read from the VM after execution.
@@ -200,10 +200,9 @@ fn run_step_scans(
                 variables,
                 total_scans,
                 error: Some(format!(
-                    "VM trap: {} (task {}, instance {})",
+                    "VM trap: {} ({})",
                     faulted.trap(),
-                    faulted.task_id(),
-                    faulted.instance_id()
+                    FaultLocation::new(container, faulted.task_id(), faulted.instance_id())
                 )),
             };
         }

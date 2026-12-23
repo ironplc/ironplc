@@ -22,6 +22,7 @@ mod clock;
 pub mod debug;
 pub mod debug_hook;
 pub mod error;
+mod fault_location;
 pub(crate) mod frame_stack;
 pub mod freewheeling;
 mod fuel;
@@ -47,6 +48,7 @@ pub use clock::Clock;
 pub use debug::{BreakpointId, BreakpointTable, DebuggerHook, PauseReason, StepMode};
 pub use debug_hook::{DebugHook, HookAction, NoopDebugHook};
 pub use error::StringPreview;
+pub use fault_location::FaultLocation;
 pub use frame_stack::{FbCallReturn, Frame, FrameStack};
 pub use freewheeling::{
     has_freewheeling_task, interval_from_ms, interval_us, resolve_cycle_time, IntervalError,
