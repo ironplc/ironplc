@@ -1,5 +1,5 @@
 //! Spec conformance tests for behavior policies (parser-owned requirements):
-//! the option surface and the dialect presets.
+//! the option surface and the profiles.
 //!
 //! Each test is annotated with `#[spec_test(REQ_BP_parser_NNN)]`, which adds
 //! `#[test]` and references a build-script-generated constant so the test
@@ -13,7 +13,7 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::options::{
-    BcdInvalidDigit, BcdOverflow, CompilerOptions, Dialect, FTrigFirstCall, SetPolicyError,
+    BcdInvalidDigit, BcdOverflow, CompilerOptions, FTrigFirstCall, Profile, SetPolicyError,
     StringToNumFailure, StringToNumNonNumeric,
 };
 
@@ -24,13 +24,13 @@ fn selected(options: &CompilerOptions) -> (StringToNumNonNumeric, StringToNumFai
     )
 }
 
-/// REQ-BP-parser-001: the default options and the strict dialects select
+/// REQ-BP-parser-001: the default options and the strict profiles select
 /// `reject` and `trap`.
 #[spec_test(REQ_BP_parser_001)]
 #[rstest]
 #[case::default_options(CompilerOptions::default())]
-#[case::ed2(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed2))]
-#[case::ed3(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3))]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
 fn parser_spec_req_bp_001_strict_selects_reject_and_trap(#[case] options: CompilerOptions) {
     assert_eq!(
         selected(&options),
@@ -42,27 +42,27 @@ fn parser_spec_req_bp_001_strict_selects_reject_and_trap(#[case] options: Compil
 #[spec_test(REQ_BP_parser_002)]
 #[rstest]
 #[case::rusty(
-    Dialect::Rusty,
+    Profile::Rusty,
     StringToNumNonNumeric::Reject,
     StringToNumFailure::Zero
 )]
 #[case::codesys(
-    Dialect::Codesys,
+    Profile::Codesys,
     StringToNumNonNumeric::IgnoreTrailing,
     StringToNumFailure::Zero
 )]
 #[case::twincat(
-    Dialect::TwinCat,
+    Profile::TwinCat,
     StringToNumNonNumeric::IgnoreTrailing,
     StringToNumFailure::Zero
 )]
-fn parser_spec_req_bp_002_vendor_presets_select_surveyed_behavior(
-    #[case] dialect: Dialect,
+fn parser_spec_req_bp_002_vendor_profiles_select_surveyed_behavior(
+    #[case] profile: Profile,
     #[case] non_numeric: StringToNumNonNumeric,
     #[case] failure: StringToNumFailure,
 ) {
     assert_eq!(
-        selected(&CompilerOptions::from_dialect(dialect)),
+        selected(&CompilerOptions::from_profile(profile)),
         (non_numeric, failure)
     );
 }
@@ -71,7 +71,7 @@ fn parser_spec_req_bp_002_vendor_presets_select_surveyed_behavior(
 /// rejects an unknown key or alternative without changing anything.
 #[spec_test(REQ_BP_parser_003)]
 fn parser_spec_req_bp_003_set_policy_by_key_selects_or_rejects() {
-    let mut options = CompilerOptions::from_dialect(Dialect::Codesys);
+    let mut options = CompilerOptions::from_profile(Profile::Codesys);
     for pd in CompilerOptions::POLICY_DESCRIPTORS {
         for alt in pd.alternatives {
             assert_eq!(options.set_policy_by_key(pd.option_key, alt), Ok(()));
@@ -136,13 +136,13 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
     assert_eq!(bcd_overflow.alternatives, &["trap", "low-digits"]);
 }
 
-/// REQ-BP-parser-005: the default options and the strict dialects select
+/// REQ-BP-parser-005: the default options and the strict profiles select
 /// `edge`, table 45's F_TRIG.
 #[spec_test(REQ_BP_parser_005)]
 #[rstest]
 #[case::default_options(CompilerOptions::default())]
-#[case::ed2(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed2))]
-#[case::ed3(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3))]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
 fn parser_spec_req_bp_005_strict_selects_f_trig_first_call_edge(#[case] options: CompilerOptions) {
     assert_eq!(options.policy_f_trig_first_call, FTrigFirstCall::Edge);
 }
@@ -150,29 +150,29 @@ fn parser_spec_req_bp_005_strict_selects_f_trig_first_call_edge(#[case] options:
 /// REQ-BP-parser-006: the vendor presets select `no-edge`.
 #[spec_test(REQ_BP_parser_006)]
 #[rstest]
-#[case::rusty(Dialect::Rusty)]
-#[case::codesys(Dialect::Codesys)]
-#[case::twincat(Dialect::TwinCat)]
-fn parser_spec_req_bp_006_vendor_presets_select_f_trig_first_call_no_edge(
-    #[case] dialect: Dialect,
+#[case::rusty(Profile::Rusty)]
+#[case::codesys(Profile::Codesys)]
+#[case::twincat(Profile::TwinCat)]
+fn parser_spec_req_bp_006_vendor_profiles_select_f_trig_first_call_no_edge(
+    #[case] profile: Profile,
 ) {
     assert_eq!(
-        CompilerOptions::from_dialect(dialect).policy_f_trig_first_call,
+        CompilerOptions::from_profile(profile).policy_f_trig_first_call,
         FTrigFirstCall::NoEdge
     );
 }
 
-/// REQ-BP-parser-007: every dialect, and the default options, select `trap`
+/// REQ-BP-parser-007: every profile, and the default options, select `trap`
 /// for both BCD policies.
 #[spec_test(REQ_BP_parser_007)]
 #[rstest]
 #[case::default_options(CompilerOptions::default())]
-#[case::ed2(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed2))]
-#[case::ed3(CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3))]
-#[case::rusty(CompilerOptions::from_dialect(Dialect::Rusty))]
-#[case::codesys(CompilerOptions::from_dialect(Dialect::Codesys))]
-#[case::twincat(CompilerOptions::from_dialect(Dialect::TwinCat))]
-fn parser_spec_req_bp_007_every_dialect_selects_bcd_trap(#[case] options: CompilerOptions) {
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
+#[case::rusty(CompilerOptions::from_profile(Profile::Rusty))]
+#[case::codesys(CompilerOptions::from_profile(Profile::Codesys))]
+#[case::twincat(CompilerOptions::from_profile(Profile::TwinCat))]
+fn parser_spec_req_bp_007_every_profile_selects_bcd_trap(#[case] options: CompilerOptions) {
     assert_eq!(
         (
             options.policy_bcd_invalid_digit,

@@ -42,10 +42,12 @@ fn extract_compiler_options_when_profile_and_empty_dialect_then_profile() {
 }
 
 #[test]
-fn extract_compiler_options_when_profile_and_dialect_then_dialect_replaces_profile() {
+fn extract_compiler_options_when_profile_and_dialect_then_dialect_replaces_only_flags() {
     let options = options_from(serde_json::json!({"profile": "twincat", "dialect": "codesys"}));
 
-    assert_eq!(options.base_set, BaseSetName::Codesys);
+    assert!(options.allow_ref_to);
+    assert_eq!(options.base_set, BaseSetName::TwinCat);
+    assert_eq!(options.policy_f_trig_first_call, FTrigFirstCall::NoEdge);
 }
 
 #[test]

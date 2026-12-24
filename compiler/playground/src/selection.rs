@@ -9,10 +9,11 @@
 //! {"profile": "twincat", "base_set": "codesys", "libraries": ["Tc2_Standard"]}
 //! ```
 //!
-//! Any other string names a dialect, as the playground's entry points have
-//! always taken it. An empty or unknown value selects nothing, and an empty
-//! selection gives the lenient RuSTy profile, which the many documentation
-//! embeds that name no dialect rely on.
+//! Any other string names a profile: the playground's entry points once took
+//! a bare dialect name, which selected everything for that platform, as a
+//! profile now does. An empty or unknown value selects nothing. A selection
+//! that names no profile gets the lenient RuSTy profile, which the many
+//! documentation embeds that name none rely on.
 
 use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use ironplc_sources::libraries::is_definition;
@@ -50,19 +51,14 @@ impl Selection {
             serde_json::from_str(selection).unwrap_or_default()
         } else {
             SelectionFields {
-                dialect: selection.to_string(),
+                profile: selection.to_string(),
                 ..SelectionFields::default()
             }
         };
 
-        let profile = fields.profile.parse::<Profile>().ok();
+        let profile = fields.profile.parse::<Profile>().unwrap_or(Profile::Rusty);
         let dialect = fields.dialect.parse::<Dialect>().ok();
-        let mut options = match (profile, dialect) {
-            (None, None) => CompilerOptions::from_profile(Profile::Rusty),
-            (profile, dialect) => {
-                CompilerOptions::from_selection(profile.unwrap_or_default(), dialect)
-            }
-        };
+        let mut options = CompilerOptions::from_selection(profile, dialect);
         if let Ok(base_set) = fields.base_set.parse::<BaseSetName>() {
             options.base_set = base_set;
         }
@@ -84,6 +80,7 @@ impl Selection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ironplc_parser::options::{FTrigFirstCall, StringToNumNonNumeric};
 
     #[test]
     fn parse_when_empty_then_rusty_profile() {
@@ -95,15 +92,19 @@ mod tests {
     }
 
     #[test]
-    fn parse_when_dialect_name_then_that_dialect() {
+    fn parse_when_bare_name_then_that_profile() {
         let selection = Selection::parse("codesys");
 
         assert_eq!(selection.options.base_set, BaseSetName::Codesys);
+        assert_eq!(
+            selection.options.policy_string_to_num_non_numeric,
+            StringToNumNonNumeric::IgnoreTrailing
+        );
     }
 
     #[test]
-    fn parse_when_unknown_dialect_name_then_rusty_profile() {
-        let selection = Selection::parse("not-a-dialect");
+    fn parse_when_unknown_bare_name_then_rusty_profile() {
+        let selection = Selection::parse("not-a-profile");
 
         assert!(selection.options.allow_ref_to);
     }
@@ -117,10 +118,23 @@ mod tests {
     }
 
     #[test]
-    fn parse_when_profile_and_dialect_then_dialect_replaces_profile() {
+    fn parse_when_profile_and_dialect_then_dialect_replaces_only_flags() {
         let selection = Selection::parse(r#"{"profile": "twincat", "dialect": "iec61131-3-ed2"}"#);
 
+        assert!(!selection.options.allow_pointer_to);
+        assert_eq!(selection.options.base_set, BaseSetName::TwinCat);
+    }
+
+    #[test]
+    fn parse_when_dialect_without_profile_then_rusty_profile_with_that_dialect() {
+        let selection = Selection::parse(r#"{"dialect": "twincat"}"#);
+
+        assert!(selection.options.allow_pointer_to);
         assert_eq!(selection.options.base_set, BaseSetName::Iec61131_3Ed2);
+        assert_eq!(
+            selection.options.policy_f_trig_first_call,
+            FTrigFirstCall::NoEdge
+        );
     }
 
     #[test]

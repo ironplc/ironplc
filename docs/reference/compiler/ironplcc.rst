@@ -123,14 +123,13 @@ Options
 
 ``--dialect`` *DIALECT*
    Replace the profile's dialect: the IEC 61131-3 edition and the
-   extensions the code may use. A dialect also selects its own behavior
-   policies and base set, replacing the profile's. Applied after
-   ``--profile`` and before the options below. Available values:
+   extensions the code may use. The profile's behavior policies and base
+   set stay. Applied after ``--profile`` and before the options below. Available values:
    ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``,
    ``twincat``; run :program:`ironplcc dialects` for what each enables.
 
 ``--base-set`` *BASE_SET*
-   Replace the base set that the profile or ``--dialect`` selects: the
+   Replace the base set that the profile selects: the
    standard functions and function blocks a program has without naming a
    library. Run :program:`ironplcc profiles` for the values. Names match
    exactly; an unknown name is an error that lists the base sets.

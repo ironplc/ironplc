@@ -299,12 +299,12 @@ fn options_spec_req_pab_141_vendor_dialects_enable_partial_access_syntax(#[case]
     assert!(options.allow_partial_access_syntax);
 }
 
-/// Assert that a dialect selects exactly the given policy alternatives,
+/// Assert that a profile selects exactly the given policy alternatives,
 /// keyed by `option_key`. Like `assert_enabled_flags`, this is the guard
 /// against a preset silently changing: every policy is listed for every
-/// dialect, so a new policy forces a matching update here.
-fn assert_selected_policies(dialect: Dialect, expected: &[(&str, &str)]) {
-    let options = CompilerOptions::from_dialect(dialect);
+/// profile, so a new policy forces a matching update here.
+fn assert_selected_policies(profile: Profile, expected: &[(&str, &str)]) {
+    let options = CompilerOptions::from_profile(profile);
     let mut selected: Vec<(&str, &str)> = CompilerOptions::POLICY_DESCRIPTORS
         .iter()
         .map(|p| {
@@ -319,19 +319,19 @@ fn assert_selected_policies(dialect: Dialect, expected: &[(&str, &str)]) {
     expected_sorted.sort_unstable();
     assert_eq!(
         selected, expected_sorted,
-        "dialect {dialect} does not select exactly the expected policy alternatives"
+        "profile {profile} does not select exactly the expected policy alternatives"
     );
 }
 
-/// The strict dialects select every policy's default: reject anything
+/// The strict profiles select every policy's default: reject anything
 /// that is not a whole literal, trap on failure and on a bad BCD conversion,
 /// and the first-call falling edge of table 45 (ADR-0049 rule 4).
 #[rstest]
-#[case::ed2(Dialect::Iec61131_3Ed2)]
-#[case::ed3(Dialect::Iec61131_3Ed3)]
-fn strict_dialects_select_default_policies(#[case] dialect: Dialect) {
+#[case::ed2(Profile::Iec61131_3Ed2)]
+#[case::ed3(Profile::Iec61131_3Ed3)]
+fn strict_profiles_select_default_policies(#[case] profile: Profile) {
     assert_selected_policies(
-        dialect,
+        profile,
         &[
             ("policy_string_to_num_non_numeric", "reject"),
             ("policy_string_to_num_failure", "trap"),
@@ -344,12 +344,12 @@ fn strict_dialects_select_default_policies(#[case] dialect: Dialect) {
 
 /// RuSTy rejects a string with trailing characters, but its documented
 /// "never fault" contract makes the failure result 0 rather than a trap. Its
-/// F_TRIG starts as though CLK had been FALSE. No vendor preset selects a BCD
-/// alternative: every dialect traps a bad BCD conversion.
+/// F_TRIG starts as though CLK had been FALSE. No vendor profile selects a BCD
+/// alternative: every profile traps a bad BCD conversion.
 #[test]
-fn rusty_dialect_selects_reject_and_zero() {
+fn rusty_profile_selects_reject_and_zero() {
     assert_selected_policies(
-        Dialect::Rusty,
+        Profile::Rusty,
         &[
             ("policy_string_to_num_non_numeric", "reject"),
             ("policy_string_to_num_failure", "zero"),
@@ -363,13 +363,13 @@ fn rusty_dialect_selects_reject_and_zero() {
 /// CODESYS and TwinCAT (observed) stop parsing at the first invalid
 /// character and document 0 as the result for a string that is not valid
 /// in the target type. Their F_TRIG follows Edition 1: no edge on the
-/// first call. A bad BCD conversion traps, as in every dialect.
+/// first call. A bad BCD conversion traps, as in every profile.
 #[rstest]
-#[case::codesys(Dialect::Codesys)]
-#[case::twincat(Dialect::TwinCat)]
-fn codesys_family_dialects_select_ignore_trailing_and_zero(#[case] dialect: Dialect) {
+#[case::codesys(Profile::Codesys)]
+#[case::twincat(Profile::TwinCat)]
+fn codesys_family_profiles_select_ignore_trailing_and_zero(#[case] profile: Profile) {
     assert_selected_policies(
-        dialect,
+        profile,
         &[
             ("policy_string_to_num_non_numeric", "ignore-trailing"),
             ("policy_string_to_num_failure", "zero"),
@@ -449,11 +449,24 @@ fn policy_descriptors_when_called_then_default_is_first_alternative_and_keys_sta
 }
 
 #[test]
-fn describe_dialects_when_called_then_lists_policy_selections() {
+fn describe_dialects_when_called_then_lists_no_policy() {
     let output = describe_dialects();
-    assert!(output.contains("Behavior policies selected by \"codesys\":"));
-    assert!(output.contains("--policy-string-to-num-non-numeric"));
-    assert!(output.contains("ignore-trailing"));
+    assert!(!output.contains("--policy-"), "{output}");
+}
+
+#[test]
+fn describe_profiles_when_called_then_lists_policy_selections() {
+    let output = describe_profiles();
+    let codesys = output
+        .split("\n  codesys ")
+        .nth(1)
+        .and_then(|rest| rest.split("\n  twincat ").next())
+        .expect("codesys profile entry");
+    assert!(
+        codesys.contains("--policy-string-to-num-non-numeric")
+            && codesys.contains("ignore-trailing"),
+        "{output}"
+    );
 }
 
 #[test]
@@ -607,41 +620,47 @@ fn from_dialect_when_dialect_then_bit_type_only_in_codesys_and_twincat(
     );
 }
 
+/// A dialect selects flags only: the behavior policies and the base set are
+/// the profile's (ADR-0075).
 #[test]
-fn from_dialect_when_dialect_then_selects_base_set_of_same_name_and_ed2_for_rusty() {
+fn from_dialect_when_dialect_then_default_policies_and_base_set() {
+    let defaults = CompilerOptions::default();
     for dialect in Dialect::ALL {
-        let expected = match dialect {
-            Dialect::Rusty => "iec61131-3-ed2",
-            other => other.cli_name(),
-        };
-        assert_eq!(
-            CompilerOptions::from_dialect(*dialect).base_set.as_str(),
-            expected
-        );
+        let options = CompilerOptions::from_dialect(*dialect);
+        assert_eq!(options.base_set, BaseSetName::default(), "{dialect}");
+        for policy in CompilerOptions::POLICY_DESCRIPTORS {
+            assert_eq!(
+                options.get_policy_by_key(policy.option_key),
+                defaults.get_policy_by_key(policy.option_key),
+                "{dialect} {}",
+                policy.option_key
+            );
+        }
     }
 }
 
-/// Until the four library flags are removed, a dialect's flags and its base
-/// set's keys say the same thing, so selecting the base set changes nothing.
+/// Until the four library flags are removed, a profile's dialect flags and
+/// its base set's keys say the same thing, so selecting the base set changes
+/// nothing.
 #[test]
-fn from_dialect_when_dialect_then_library_flags_agree_with_base_set() {
+fn from_profile_when_profile_then_library_flags_agree_with_base_set() {
     use ironplc_base_sets::{BaseSet, Edition};
-    for dialect in Dialect::ALL {
-        let options = CompilerOptions::from_dialect(*dialect);
+    for profile in Profile::ALL {
+        let options = CompilerOptions::from_profile(*profile);
         let base_set = BaseSet::bundled(options.base_set).unwrap();
         let ed3 = base_set.edition() == Edition::Ed3;
         assert_eq!(
             base_set.extensible_concat(),
             options.allow_extensible_concat,
-            "{dialect}"
+            "{profile}"
         );
         assert_eq!(
             base_set.extensible_compare(),
             options.allow_extensible_compare,
-            "{dialect}"
+            "{profile}"
         );
-        assert_eq!(ed3, options.allow_atan2, "{dialect}");
-        assert_eq!(ed3, options.allow_int_counter_names, "{dialect}");
+        assert_eq!(ed3, options.allow_atan2, "{profile}");
+        assert_eq!(ed3, options.allow_int_counter_names, "{profile}");
     }
 }
 

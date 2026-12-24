@@ -1,10 +1,10 @@
 //! Options affecting compilation (parsing, analysis, and code generation).
 //!
-//! Use [`Dialect`] to select a preset configuration, then optionally
-//! override individual flags and behavior policies.  Use the
+//! Use [`Profile`] to select a platform's preset, then optionally override
+//! its dialect, individual flags, behavior policies and base set. Use the
 //! [`define_compiler_options`] macro to declare dialect-extension fields and
-//! policy fields so that [`CompilerOptions::from_dialect`] is the single place
-//! that maps dialects to flags and policies.
+//! policy fields, so that its invocation is the single place that maps
+//! dialects to flags and profiles to policies.
 //!
 //! A flag enables one syntax extension; a behavior policy (ADR-0049) selects
 //! one of several documented alternatives for an operation's runtime
@@ -107,19 +107,6 @@ impl Dialect {
     }
 }
 
-impl Dialect {
-    /// The base set this dialect's preset selects: the one of the same name,
-    /// and IEC 61131-3 Edition 2's for RuSTy.
-    pub fn base_set(&self) -> BaseSetName {
-        match self {
-            Dialect::Iec61131_3Ed2 | Dialect::Rusty => BaseSetName::Iec61131_3Ed2,
-            Dialect::Iec61131_3Ed3 => BaseSetName::Iec61131_3Ed3,
-            Dialect::Codesys => BaseSetName::Codesys,
-            Dialect::TwinCat => BaseSetName::TwinCat,
-        }
-    }
-}
-
 impl fmt::Display for Dialect {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // `pad` rather than `write_str`: the latter bypasses the formatter's
@@ -206,11 +193,13 @@ pub enum SetPolicyError {
 ///
 /// Each flag carries a description string and a list of [`Dialect`] variants
 /// that enable it. Each policy carries a description, its enum type, and the
-/// alternative each non-default dialect selects (a dialect not listed keeps
-/// the policy's default). The macro auto-generates the struct, its `Default`
-/// impl, [`CompilerOptions::from_dialect`], [`CompilerOptions::FEATURE_DESCRIPTORS`],
+/// alternative each non-default [`Profile`] selects (a profile not listed
+/// keeps the policy's default). A dialect selects flags only: the policies
+/// and the base set are the profile's (ADR-0075). The macro auto-generates
+/// the struct, its `Default` impl, [`CompilerOptions::from_dialect`],
+/// [`CompilerOptions::set_dialect`], [`CompilerOptions::FEATURE_DESCRIPTORS`],
 /// and [`CompilerOptions::POLICY_DESCRIPTORS`], so this invocation is the single
-/// place that maps dialects to flags and policies.
+/// place that maps dialects to flags and profiles to policies.
 macro_rules! define_compiler_options {
     (
         $(
@@ -224,7 +213,7 @@ macro_rules! define_compiler_options {
                 $policy_desc:literal,
                 $policy_cli_flag:literal,
                 $policy_type:ident,
-                [$($policy_dialect:ident => $policy_alt:ident),* $(,)?],
+                [$($policy_profile:ident => $policy_alt:ident),* $(,)?],
                 $policy_field:ident
             ),* $(,)?
         }
@@ -238,19 +227,22 @@ macro_rules! define_compiler_options {
             pub base_set: BaseSetName,
         }
 
-        /// The options of the default dialect, strict Edition 2. They are
+        /// The options of the default profile, strict Edition 2. They are
         /// its preset rather than every flag off: a flag that names a
         /// standard feature, such as `allow_extensible_concat`, is on in
         /// Edition 2 so that a vendor dialect lacking the feature can
         /// leave it off.
         impl Default for CompilerOptions {
             fn default() -> Self {
-                Self::from_dialect(Dialect::default())
+                Self::from_profile(Profile::default())
             }
         }
 
         impl CompilerOptions {
-            /// Build a [`CompilerOptions`] from a [`Dialect`] preset.
+            /// Build a [`CompilerOptions`] from a [`Dialect`] preset: its
+            /// flags, with every behavior policy at its default and the
+            /// default base set. A dialect selects the language only; to
+            /// compile for a platform, use [`CompilerOptions::from_profile`].
             ///
             /// Individual flags can be set to `true` afterwards to layer
             /// additional extensions on top of the dialect, and individual
@@ -259,21 +251,31 @@ macro_rules! define_compiler_options {
                 let mut opts = Self {
                     $($flag_field: false,)*
                     $($policy_field: $policy_type::default(),)*
-                    base_set: dialect.base_set(),
+                    base_set: BaseSetName::default(),
                 };
+                opts.set_dialect(dialect);
+                opts
+            }
+
+            /// Replace the flags with the dialect's, leaving the behavior
+            /// policies and the base set as they are.
+            pub fn set_dialect(&mut self, dialect: Dialect) {
                 $(
-                    if [$(Dialect::$dialect),*].contains(&dialect) {
-                        opts.$flag_field = true;
-                    }
+                    self.$flag_field = [$(Dialect::$dialect),*].contains(&dialect);
                 )*
+            }
+
+            /// Select the behavior policies the profile selects, replacing
+            /// every policy's alternative.
+            pub(crate) fn select_profile_policies(&mut self, profile: Profile) {
                 $(
+                    self.$policy_field = $policy_type::default();
                     $(
-                        if dialect == Dialect::$policy_dialect {
-                            opts.$policy_field = $policy_type::$policy_alt;
+                        if profile == Profile::$policy_profile {
+                            self.$policy_field = $policy_type::$policy_alt;
                         }
                     )*
                 )*
-                opts
             }
 
             /// Metadata for every dialect-extension feature flag.
@@ -703,7 +705,8 @@ define_compiler_options! {
 }
 
 /// Format a human-readable summary of all dialects and which features each
-/// enables.  Used by the `dialects` CLI subcommand.
+/// enables. Used by the `dialects` CLI subcommand. A dialect selects no
+/// behavior policy: `describe_profiles` lists the policies.
 pub fn describe_dialects() -> String {
     let mut out = String::from("Dialects (--dialect):\n");
     for dialect in Dialect::ALL {
@@ -725,20 +728,6 @@ pub fn describe_dialects() -> String {
         }
     }
 
-    for dialect in Dialect::ALL {
-        let options = CompilerOptions::from_dialect(*dialect);
-        out.push_str(&format!(
-            "\nBehavior policies selected by \"{}\":\n",
-            dialect
-        ));
-        for p in CompilerOptions::POLICY_DESCRIPTORS {
-            let selected = options.get_policy_by_key(p.option_key).unwrap_or("?");
-            out.push_str(&format!(
-                "  {:<34} {:<20} {}\n",
-                p.cli_flag, selected, p.description
-            ));
-        }
-    }
     out
 }
 

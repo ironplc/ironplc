@@ -3,7 +3,7 @@
 //! compiles (`specs/design/base-sets-and-library-definitions.md`).
 
 use ironplc_dsl::core::FileId;
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Profile};
 use ironplc_sources::LibraryName;
 
 use super::{MemoryBackedProject, Project};
@@ -21,7 +21,7 @@ END_PROGRAM";
 /// Analyzes `SOURCE` under the `twincat` dialect with `libraries` activated,
 /// and returns the problem codes.
 fn semantic_codes(libraries: &[&str]) -> Vec<String> {
-    let mut project = MemoryBackedProject::new(CompilerOptions::from_dialect(Dialect::TwinCat));
+    let mut project = MemoryBackedProject::new(CompilerOptions::from_profile(Profile::TwinCat));
     project.set_activated_libraries(
         libraries
             .iter()

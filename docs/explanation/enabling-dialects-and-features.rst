@@ -73,8 +73,8 @@ one thing:
 - to change which standard functions and function blocks exist, pass
   ``--base-set`` (`Choosing a Base Set`_);
 - to use a different language altogether, pass ``--dialect``
-  (`Supported Dialects`_). A dialect also selects its own behavior
-  policies and base set, replacing the profile's.
+  (`Supported Dialects`_). It replaces only the language: the profile's
+  behavior policies and base set stay.
 
 IronPLC applies the options in this order: the profile, then
 ``--dialect``, then the ``--allow-*`` flags, the ``--policy-*``
@@ -86,25 +86,19 @@ Supported Dialects
 ---------------------------------
 
 A dialect is the language part of a profile. Each one below lists the
-``--allow-*`` flags it enables and, under **Selects**, the behavior
-policies it selects. Run ``ironplcc dialects`` for the same information
-from your build of :program:`ironplcc`.
+``--allow-*`` flags it enables. A dialect selects no behavior policy and
+no base set: the profile does. Run ``ironplcc dialects`` for the same
+information from your build of :program:`ironplcc`.
 
 **iec61131-3-ed2** *(default)*
    Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
-   This is the default when no dialect is specified.
+   This is the dialect of the default profile.
 
    **Enables:** nothing beyond strict IEC 61131-3 (no extensions). Its two
    flags, ``--allow-extensible-concat`` and ``--allow-extensible-compare``,
    name standard features that the ``codesys`` and ``twincat`` dialects
    leave off.
 
-   **Selects:** the default of every behavior policy
-   (``--policy-string-to-num-non-numeric reject``,
-   ``--policy-string-to-num-failure trap``,
-   ``--policy-f-trig-first-call edge``,
-   ``--policy-bcd-invalid-digit trap``,
-   ``--policy-bcd-overflow trap``).
 
 **iec61131-3-ed3**
    Strict IEC 61131-3:2013 (Edition 3). Enables Edition 3 keywords
@@ -126,12 +120,6 @@ from your build of :program:`ironplcc`.
    and, as in Edition 2,
    ``--allow-extensible-concat`` and ``--allow-extensible-compare``.
 
-   **Selects:** the default of every behavior policy
-   (``--policy-string-to-num-non-numeric reject``,
-   ``--policy-string-to-num-failure trap``,
-   ``--policy-f-trig-first-call edge``,
-   ``--policy-bcd-invalid-digit trap``,
-   ``--policy-bcd-overflow trap``).
 
 **rusty**
    RuSTy-compatible dialect. Uses Edition 2 as a base (so Edition 3 type
@@ -159,12 +147,6 @@ from your build of :program:`ironplcc`.
    ``--allow-extensible-concat``, ``--allow-extensible-compare``,
    ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric reject``,
-   ``--policy-string-to-num-failure zero`` and
-   ``--policy-f-trig-first-call no-edge`` — RuSTy rejects a string with
-   trailing characters and never faults, and its ``F_TRIG`` reports no edge
-   on its first call. The BCD policies keep their default, ``trap``, as in
-   every dialect.
 
 **codesys**
    CODESYS-compatible dialect. Uses Edition 2 as a base and enables the
@@ -208,14 +190,6 @@ from your build of :program:`ironplcc`.
    ``--allow-subrange-return-type``, ``--allow-in-out-constant``, and
    ``--allow-bit-type``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
-   ``--policy-string-to-num-failure zero`` and
-   ``--policy-f-trig-first-call no-edge`` — CODESYS stops parsing at the
-   first invalid character and returns 0 for a string that is not valid in
-   the target type, and its ``F_TRIG`` follows IEC 61131-3 Edition 1,
-   reporting no edge on its first call. The BCD policies keep their default,
-   ``trap``, until what CODESYS does with input that is not BCD has been
-   checked.
 
 **twincat**
    Beckhoff TwinCAT-compatible dialect. TwinCAT 3 is built on the CODESYS V3
@@ -266,10 +240,6 @@ from your build of :program:`ironplcc`.
    ``--allow-in-out-constant``, ``--allow-bit-type``,
    ``--allow-array-element-fb-call``, and ``--allow-function-fb-instances``.
 
-   **Selects:** ``--policy-string-to-num-non-numeric ignore-trailing``,
-   ``--policy-string-to-num-failure zero``,
-   ``--policy-f-trig-first-call no-edge`` and the BCD policies' ``trap``, as
-   ``codesys``.
 
 Editions are additive — enabling a later edition includes all features from
 earlier editions.
@@ -354,7 +324,7 @@ profile, and the selected alternative is compiled into the program, so a
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
 
-The alternatives, their results, and the dialects' selections are on
+The alternatives, their results, and the profiles' selections are on
 :doc:`/reference/standard-library/functions/type-conversions`,
 :doc:`/reference/standard-library/function-blocks/f-trig` and
 :doc:`/reference/standard-library/functions/bcd`. To compile a

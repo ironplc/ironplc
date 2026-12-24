@@ -59,8 +59,8 @@ as though ``CLK`` had been ``TRUE`` before the first call, so a first call
 with ``CLK`` ``FALSE`` is a falling edge. Edition 1 declared it as though
 ``CLK`` had been ``FALSE``, and CODESYS, TwinCAT and RuSTy still behave that
 way. The ``--policy-f-trig-first-call`` behavior policy selects which, at
-compile time. A dialect selects the alternative its platform uses, and the
-flag replaces the dialect's selection.
+compile time. A profile selects the alternative its platform uses, and the
+flag replaces the profile's selection.
 
 ``edge`` *(default)*
    A first call with ``CLK`` ``FALSE`` sets ``Q`` to ``TRUE``; ``Q`` is
@@ -93,7 +93,7 @@ falling edge on the first scan.
       (* detected is TRUE on the first scan only *)
    END_PROGRAM
 
-Under ``no-edge``, selected here by the ``codesys`` dialect, the same
+Under ``no-edge``, selected here by the ``codesys`` profile, the same
 program detects nothing, because ``CLK`` never was ``TRUE``.
 
 .. playground::

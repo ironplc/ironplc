@@ -42,7 +42,7 @@ fn file_args_when_each_dialect_flag_cli_form_passed_then_option_enabled() {
 
 /// Guards the hand-maintained `FileArgs` policy list the same way: every
 /// behavior policy must be settable to each of its alternatives via its
-/// `--policy-*` CLI form, and a policy flag replaces the dialect's own
+/// `--policy-*` CLI form, and a policy flag replaces the profile's own
 /// selection rather than merely enabling.
 #[test]
 fn file_args_when_each_policy_alternative_passed_then_option_selected() {
@@ -77,13 +77,13 @@ fn file_args_when_each_policy_alternative_passed_then_option_selected() {
 }
 
 #[test]
-fn file_args_when_no_policy_flag_then_dialect_selection_kept() {
+fn file_args_when_no_policy_flag_then_profile_selection_kept() {
     #[derive(Parser)]
     struct TestCli {
         #[command(flatten)]
         file_args: FileArgs,
     }
-    let cli = TestCli::try_parse_from(["ironplcc", "--dialect", "twincat"]).unwrap();
+    let cli = TestCli::try_parse_from(["ironplcc", "--profile", "twincat"]).unwrap();
     let options = cli.file_args.compiler_options();
     assert_eq!(
         options.policy_string_to_num_non_numeric,
@@ -237,11 +237,21 @@ fn file_args_when_profile_then_selects_its_dialect_policies_and_base_set() {
 }
 
 #[test]
-fn file_args_when_profile_and_dialect_then_dialect_replaces_profile() {
+fn file_args_when_profile_and_dialect_then_dialect_replaces_only_flags() {
     let options = options_from(&["--profile", "twincat", "--dialect", "iec61131-3-ed3"]).unwrap();
 
-    assert_eq!(options.base_set, BaseSetName::Iec61131_3Ed3);
     assert!(!options.allow_pointer_to);
+    assert_eq!(options.base_set, BaseSetName::TwinCat);
+    assert_eq!(options.policy_f_trig_first_call, FTrigFirstCall::NoEdge);
+}
+
+#[test]
+fn file_args_when_dialect_without_profile_then_default_policies_and_base_set() {
+    let options = options_from(&["--dialect", "twincat"]).unwrap();
+
+    assert!(options.allow_pointer_to);
+    assert_eq!(options.base_set, BaseSetName::Iec61131_3Ed2);
+    assert_eq!(options.policy_f_trig_first_call, FTrigFirstCall::Edge);
 }
 
 #[test]

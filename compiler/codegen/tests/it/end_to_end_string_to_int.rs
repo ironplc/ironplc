@@ -12,7 +12,7 @@
 
 use ironplc_container::builtin::str_to_num::Target;
 use ironplc_parser::options::{
-    BehaviorPolicy, CompilerOptions, Dialect, StringToNumFailure, StringToNumNonNumeric,
+    BehaviorPolicy, CompilerOptions, Profile, StringToNumFailure, StringToNumNonNumeric,
 };
 use ironplc_vm::error::Trap;
 use ironplc_vm::StringPreview;
@@ -334,10 +334,10 @@ fn string_to_sint_when_minus_zero_then_zero() {
 }
 
 #[rstest]
-#[case::codesys(Dialect::Codesys)]
-#[case::twincat(Dialect::TwinCat)]
-fn string_to_sint_when_codesys_family_dialect_then_prefix_and_zero(#[case] dialect: Dialect) {
-    let options = CompilerOptions::from_dialect(dialect);
+#[case::codesys(Profile::Codesys)]
+#[case::twincat(Profile::TwinCat)]
+fn string_to_sint_when_codesys_family_profile_then_prefix_and_zero(#[case] profile: Profile) {
+    let options = CompilerOptions::from_profile(profile);
     let snapshot = Snapshot::run(&program("SINT", "12abc"), &options);
     assert_eq!(snapshot.read_as::<i32>("x"), 12);
     // Out of range is documented as processor-dependent by CODESYS; the
@@ -347,10 +347,10 @@ fn string_to_sint_when_codesys_family_dialect_then_prefix_and_zero(#[case] diale
 }
 
 #[test]
-fn string_to_int_when_rusty_dialect_then_reject_and_zero() {
-    // The dialect binds the two uptime globals ahead of the program's
+fn string_to_int_when_rusty_profile_then_reject_and_zero() {
+    // The profile's dialect binds the two uptime globals ahead of the program's
     // variables, which must not change what `x` reads.
-    let options = CompilerOptions::from_dialect(Dialect::Rusty);
+    let options = CompilerOptions::from_profile(Profile::Rusty);
     let snapshot = Snapshot::run(&program("INT", "12abc"), &options);
     assert_eq!(snapshot.read_as::<i32>("x"), 0);
     let snapshot = Snapshot::run(&program("INT", "-32768"), &options);
