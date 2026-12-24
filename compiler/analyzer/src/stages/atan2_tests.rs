@@ -1,12 +1,9 @@
-//! `ATAN2` is a standard function only with `allow_atan2`, as IEC 61131-3
-//! Edition 3 adds it and Edition 2 does not (REQ-AT-analyzer-001 and
+//! `ATAN2` is a standard function only with a base set of Edition 3, as
+//! IEC 61131-3 Edition 3 adds it and Edition 2 does not (REQ-AT-analyzer-001 and
 //! REQ-AT-analyzer-002).
 
-use crate::stages::analyze;
-use crate::test_helpers::{diagnostic_codes, with_edition_3_names};
-use ironplc_dsl::core::FileId;
+use crate::test_helpers::{analysis_codes, with_edition_3_names};
 use ironplc_parser::options::CompilerOptions;
-use ironplc_parser::parse_program;
 use ironplc_problems::Problem;
 use spec_test_macro::spec_test;
 
@@ -34,32 +31,19 @@ fn atan2() -> CompilerOptions {
     with_edition_3_names(CompilerOptions::default())
 }
 
-/// The codes of the problems analyzing `program` under `options` reports.
-fn analysis_codes(program: &str, options: &CompilerOptions) -> Vec<String> {
-    let library = parse_program(program, &FileId::default(), options).unwrap();
-    let diagnostics = match analyze(&[&library], options) {
-        Ok((_, context)) => context.diagnostics().to_vec(),
-        Err(diagnostics) => diagnostics,
-    };
-    diagnostic_codes(&diagnostics)
-        .into_iter()
-        .map(String::from)
-        .collect()
-}
-
 fn code(problem: Problem) -> String {
     problem.code().to_string()
 }
 
 #[spec_test(REQ_AT_analyzer_001)]
 #[test]
-fn analyze_when_declares_atan2_without_flag_then_ok() {
+fn analyze_when_declares_atan2_with_ed2_base_set_then_ok() {
     assert!(analysis_codes(DECLARES_ATAN2, &CompilerOptions::default()).is_empty());
 }
 
 #[spec_test(REQ_AT_analyzer_001)]
 #[test]
-fn analyze_when_calls_atan2_without_flag_then_p4017() {
+fn analyze_when_calls_atan2_with_ed2_base_set_then_p4017() {
     assert_eq!(
         analysis_codes(CALLS_ATAN2, &CompilerOptions::default()),
         vec![code(Problem::FunctionCallUndeclared)]
@@ -68,13 +52,13 @@ fn analyze_when_calls_atan2_without_flag_then_p4017() {
 
 #[spec_test(REQ_AT_analyzer_002)]
 #[test]
-fn analyze_when_calls_atan2_with_flag_then_ok() {
+fn analyze_when_calls_atan2_with_ed3_base_set_then_ok() {
     assert!(analysis_codes(CALLS_ATAN2, &atan2()).is_empty());
 }
 
 #[spec_test(REQ_AT_analyzer_002)]
 #[test]
-fn analyze_when_declares_atan2_with_flag_then_p4016() {
+fn analyze_when_declares_atan2_with_ed3_base_set_then_p4016() {
     assert!(analysis_codes(DECLARES_ATAN2, &atan2())
         .contains(&code(Problem::FunctionDeclNameDuplicated)));
 }

@@ -7,7 +7,7 @@ use ironplc_analyzer::CleanAnalysis;
 use ironplc_dsl::common::{FunctionBlockBodyKind, GlobalVariableList, Library, LibraryElementKind};
 use ironplc_dsl::core::{FileId, Id};
 use ironplc_dsl::textual::StmtKind;
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{BaseSetName, CompilerOptions};
 
 use ironplc_ir::lowered::{
     Declaration, NonNumeric, ParseFailure, ParsePolicy, PouId, TypeTable, Variable,
@@ -155,10 +155,10 @@ pub(crate) fn options() -> CompilerOptions {
         allow_persistent_var: true,
         allow_var_inst: true,
         allow_var_stat: true,
-        allow_atan2: true,
         allow_function_call_statement: true,
         allow_function_without_return_type: true,
         allow_array_element_fb_call: true,
+        base_set: BaseSetName::Iec61131_3Ed3,
         ..CompilerOptions::default()
     }
 }

@@ -77,8 +77,7 @@ pub fn build_response() -> ListOptionsResponse {
     );
 
     // All dialect-extension flags from the macro-generated descriptors, each
-    // with its value in the default dialect: off, but for a flag naming a
-    // standard feature, such as `allow_extensible_concat`.
+    // with its value in the default dialect.
     let defaults = CompilerOptions::default();
     for fd in CompilerOptions::FEATURE_DESCRIPTORS {
         let default = defaults.get_flag_by_key(fd.option_key).unwrap_or(false);
@@ -198,14 +197,11 @@ mod tests {
     }
 
     #[test]
-    fn build_response_when_extensible_concat_then_default_on() {
+    fn build_response_when_called_then_every_flag_default_off() {
         let resp = build_response();
-        let flag = resp
-            .flags
-            .iter()
-            .find(|f| f.id == "allow_extensible_concat")
-            .unwrap();
-        assert_eq!(flag.default, serde_json::Value::Bool(true));
+        for flag in resp.flags.iter().filter(|f| f.flag_type == "bool") {
+            assert_eq!(flag.default, serde_json::Value::Bool(false), "{}", flag.id);
+        }
     }
 
     #[test]

@@ -114,12 +114,14 @@ not extensible. A conformance test of the standard reported the missing form.
 
 Their rows say `Arity::Extensible`, so they bind and check their inputs as
 `ADD` does. CODESYS and TwinCAT may not take three inputs, and their
-documentation could not be checked when this was written, so the form is a
-dialect flag, `--allow-extensible-compare`, as the extensible `CONCAT` is: on
-in the `iec61131-3-ed2`, `iec61131-3-ed3` and `rusty` dialects and off in
-`codesys` and `twincat`. With the flag off, `stages::analyze` registers the
-two-input signatures in place of the extensible ones, and a third input is
-P4018 with help on writing the call as comparisons joined by `AND`.
+documentation could not be checked when this was written, so the base set
+decides the form, as it decides the extensible `CONCAT`
+([ADR-0074](../adrs/0074-a-vendor-library-of-standard-operations-is-a-bundled-definition.md)):
+the `iec61131-3-ed2` and `iec61131-3-ed3` base sets declare the comparisons
+extensible, and the `codesys` and `twincat` base sets do not. Where they are
+not extensible, the analyzer registers the two-input signatures in place of
+the extensible ones, and a third input is P4018 with help on writing the call
+as comparisons joined by `AND`.
 
 Every input compares at one type, the type all of them widen to, as
 `MAX(a, b, c)` computes at it (see
@@ -131,7 +133,7 @@ first time and read from it the second (see
 [Lowered Program](lowered-program.md), REQ-LOW-lowering-218). So a function
 called as a middle input runs once.
 
-**REQ-KF-analyzer-012** With `allow_extensible_compare` on, `GT`, `GE`, `EQ`, `LE` and `LT` accept any number of inputs, two or more; with it off, as in the `codesys` and `twincat` dialects, they accept exactly two, and a call with more is reported as P4018 with help on writing it as comparisons joined by `AND`.
+**REQ-KF-analyzer-012** With a base set that declares the comparisons extensible, as the `iec61131-3-ed2` and `iec61131-3-ed3` base sets do, `GT`, `GE`, `EQ`, `LE` and `LT` accept any number of inputs, two or more; with one that does not, as the `codesys` and `twincat` base sets, they accept exactly two, and a call with more is reported as P4018 with help on writing it as comparisons joined by `AND`.
 
 **REQ-KF-codegen-003** A call to `GT`, `GE`, `EQ`, `LE` or `LT` with `n` inputs that are variables or constants compiles to the same bytecode as each input compared with the next and the comparisons joined by `AND` from the left: `GT(a, b, c)` as `(a > b) AND (b > c)`.
 

@@ -328,21 +328,22 @@ const UNTYPED_OMITTED_INPUT_HELP: &str = "An omitted input takes the default of 
 and no input the call supplies gives it one. Supply the input, or an input of the same type.";
 
 /// The help for a call of the two-input `CONCAT` with more inputs: how to
-/// write the call in this dialect, and the dialects that take it as written
-/// (REQ-CB-analyzer-056).
-const TWO_INPUT_CONCAT_HELP: &str = "This dialect's CONCAT takes two inputs, as CODESYS \
-and TwinCAT declare it. Nest the calls, as in CONCAT(CONCAT(a, b), c). IEC 61131-3 and \
-RuSTy declare CONCAT extensible (--allow-extensible-concat).";
+/// write the call with this base set, and the base sets that take it as
+/// written (REQ-CB-analyzer-056).
+const TWO_INPUT_CONCAT_HELP: &str = "This base set's CONCAT takes two inputs, as CODESYS \
+and TwinCAT declare it. Nest the calls, as in CONCAT(CONCAT(a, b), c). The IEC 61131-3 \
+base sets declare CONCAT extensible (--base-set iec61131-3-ed2).";
 
 /// The help for a call of `GT`, `GE`, `EQ`, `LE` or `LT` with more than two
-/// inputs where they take two: how to write the call in this dialect, and the
-/// flag that takes it as written (REQ-KF-analyzer-012).
-const TWO_INPUT_COMPARISON_HELP: &str = "This dialect's GT, GE, EQ, LE and LT take two \
+/// inputs where they take two: how to write the call with this base set, and
+/// the base sets that take it as written (REQ-KF-analyzer-012).
+const TWO_INPUT_COMPARISON_HELP: &str = "This base set's GT, GE, EQ, LE and LT take two \
 inputs. Compare each input with the next and join the results with AND, as in \
-GT(a, b) AND GT(b, c). IEC 61131-3 declares them extensible (--allow-extensible-compare).";
+GT(a, b) AND GT(b, c). The IEC 61131-3 base sets declare them extensible \
+(--base-set iec61131-3-ed2).";
 
 /// The help for a call with more inputs than `signature` takes, when it is a
-/// standard function IEC 61131-3 declares extensible that this dialect
+/// standard function IEC 61131-3 declares extensible that this base set
 /// narrows to two inputs.
 fn two_input_help(signature: &FunctionSignature) -> Option<&'static str> {
     if is_two_input_comparison(signature) {

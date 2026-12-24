@@ -44,22 +44,6 @@
    (``LDT``). Without this flag those words remain available as ordinary
    identifiers, so Edition 2 code may use them as names.
 
-``--allow-int-counter-names``
-   Allow ``CTU_INT``, ``CTD_INT`` and ``CTUD_INT``, the names IEC 61131-3:2013
-   gives the ``INT`` counters
-   :doc:`CTU </reference/standard-library/function-blocks/ctu>`,
-   :doc:`CTD </reference/standard-library/function-blocks/ctd>` and
-   :doc:`CTUD </reference/standard-library/function-blocks/ctud>`. Each
-   behaves exactly as the counter it names. Without this flag those names
-   remain available as ordinary identifiers, so Edition 2 code may declare a
-   function block of its own with one of them.
-
-``--allow-atan2``
-   Allow :doc:`ATAN2 </reference/standard-library/functions/atan2>`, the
-   two-input arc tangent IEC 61131-3:2013 adds to the numerical functions.
-   Without this flag ``ATAN2`` remains available as an ordinary identifier, so
-   Edition 2 code may declare a function of its own with that name.
-
 ``--allow-ref-to``
    Allow ``REF_TO``, ``REF()``, and ``NULL`` syntax (standardized in
    IEC 61131-3:2013) without enabling the rest of Edition 3. This is useful
@@ -514,28 +498,6 @@
    Allow ``Type.value`` as the spelling of a qualified enumerated value,
    besides the standard ``Type#value``. Without this flag it produces
    :doc:`P4104 </reference/compiler/problems/P4104>`.
-
-``--allow-extensible-concat``
-   Allow :doc:`CONCAT </reference/standard-library/functions/concat>` of more
-   than two strings, as in ``CONCAT(a, b, c)``. IEC 61131-3 declares
-   ``CONCAT`` extensible, so the ``iec61131-3-ed2``, ``iec61131-3-ed3`` and
-   ``rusty`` dialects turn this flag on. CODESYS and TwinCAT declare
-   ``CONCAT`` with two inputs, so the ``codesys`` and ``twincat`` dialects
-   leave it off. Without this flag a third input produces
-   :doc:`P4018 </reference/compiler/problems/P4018>`.
-
-``--allow-extensible-compare``
-   Allow :doc:`GT </reference/standard-library/functions/gt>`,
-   :doc:`GE </reference/standard-library/functions/ge>`,
-   :doc:`EQ </reference/standard-library/functions/eq>`,
-   :doc:`LE </reference/standard-library/functions/le>` and
-   :doc:`LT </reference/standard-library/functions/lt>` of more than two
-   inputs. Each input is compared with the next, so ``GT(a, b, c)`` is
-   ``(a > b) AND (b > c)``. IEC 61131-3 declares these functions extensible,
-   so the ``iec61131-3-ed2``, ``iec61131-3-ed3`` and ``rusty`` dialects turn
-   this flag on, and the ``codesys`` and ``twincat`` dialects leave it off.
-   ``NE`` takes two inputs in every dialect. Without this flag a third input
-   produces :doc:`P4018 </reference/compiler/problems/P4018>`.
 
 ``--allow-qualified-names``
    Allow a library prefix on a type name, as in ``TcUnit.FB_TestSuite`` or

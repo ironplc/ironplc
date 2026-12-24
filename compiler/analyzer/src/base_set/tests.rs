@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use ironplc_base_sets::{BaseSet, BaseSetName, Edition};
 use ironplc_dsl::{common::TypeName, core::Id};
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::CompilerOptions;
 
 use super::{edition_names, standard_environments};
 use crate::library_definition::LibraryDefinition;
@@ -109,14 +109,10 @@ fn standard_environments_when_ed2_base_set_then_has_edition_2_names_only() {
 }
 
 /// REQ-BSD-analyzer-005, by the base set: Edition 3's names come with the
-/// `iec61131-3-ed3` base set, whatever the flags say.
+/// `iec61131-3-ed3` base set.
 #[test]
 fn standard_environments_when_ed3_base_set_then_has_atan2_and_int_counters() {
-    let options = CompilerOptions {
-        allow_atan2: false,
-        allow_int_counter_names: false,
-        ..options_with(BaseSetName::Iec61131_3Ed3)
-    };
+    let options = options_with(BaseSetName::Iec61131_3Ed3);
     let (types, functions, _) = standard_environments(&options, &[]).unwrap();
     assert!(functions.get(&Id::from("ATAN2")).is_some());
     assert!(types.get(&TypeName::from("ctu_int")).is_some());
@@ -141,24 +137,19 @@ fn standard_environments_when_each_base_set_then_has_intrinsics() {
     }
 }
 
-/// Under each dialect preset, `CONCAT` and `GT` take the inputs its flags
-/// say, as before base sets.
+/// Under each base set, `CONCAT` and `GT` take the inputs its
+/// `extensible_concat` and `extensible_compare` keys say
+/// (REQ-CB-analyzer-056, REQ-KF-analyzer-012).
 #[test]
-fn standard_environments_when_each_dialect_then_arity_follows_flags() {
-    for dialect in Dialect::ALL {
-        let options = CompilerOptions::from_dialect(*dialect);
-        let (_, functions, _) = standard_environments(&options, &[]).unwrap();
+fn standard_environments_when_each_base_set_then_arity_follows_its_keys() {
+    for name in BaseSetName::ALL {
+        let base_set = bundled(*name);
+        let (_, functions, _) = standard_environments(&options_with(*name), &[]).unwrap();
         // The twincat base set keeps no CONCAT: Tc2_Standard declares it.
         if let Some(concat) = functions.get(&Id::from("CONCAT")) {
-            assert_eq!(
-                concat.is_extensible, options.allow_extensible_concat,
-                "{dialect}"
-            );
+            assert_eq!(concat.is_extensible, base_set.extensible_concat(), "{name}");
         }
         let gt = functions.get(&Id::from("GT")).unwrap();
-        assert_eq!(
-            gt.is_extensible, options.allow_extensible_compare,
-            "{dialect}"
-        );
+        assert_eq!(gt.is_extensible, base_set.extensible_compare(), "{name}");
     }
 }

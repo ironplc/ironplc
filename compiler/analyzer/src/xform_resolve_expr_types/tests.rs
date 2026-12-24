@@ -52,8 +52,9 @@ fn run_pass_with_options(program: &str, options: &CompilerOptions) -> Resolved {
     let mut function_environment = FunctionEnvironmentBuilder::new()
         .with_stdlib_functions()
         .build();
-    // As the analyzer does, ATAN2 is a standard function only with the flag.
-    if options.allow_atan2 {
+    // As the analyzer does, ATAN2 is a standard function only with a base set
+    // of Edition 3.
+    if options.base_set == ironplc_parser::options::BaseSetName::Iec61131_3Ed3 {
         function_environment
             .insert(crate::intermediates::stdlib_function::get_atan2_function())
             .unwrap();

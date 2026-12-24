@@ -227,11 +227,8 @@ macro_rules! define_compiler_options {
             pub base_set: BaseSetName,
         }
 
-        /// The options of the default profile, strict Edition 2. They are
-        /// its preset rather than every flag off: a flag that names a
-        /// standard feature, such as `allow_extensible_concat`, is on in
-        /// Edition 2 so that a vendor dialect lacking the feature can
-        /// leave it off.
+        /// The options of the default profile, strict Edition 2: no flag,
+        /// the default behavior policies and the default base set.
         impl Default for CompilerOptions {
             fn default() -> Self {
                 Self::from_profile(Profile::default())
@@ -586,16 +583,6 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_dotted_enum_value,
 
-    "Allow CONCAT of more than two strings, as IEC 61131-3 declares it extensible (CODESYS and TwinCAT declare it with two inputs)",
-    "--allow-extensible-concat",
-    [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
-    allow_extensible_concat,
-
-    "Allow GT, GE, EQ, LE and LT of more than two inputs, as IEC 61131-3 declares them extensible: GT(a, b, c) is a > b AND b > c",
-    "--allow-extensible-compare",
-    [Iec61131_3Ed2, Iec61131_3Ed3, Rusty],
-    allow_extensible_compare,
-
     "Allow a library prefix on a type name (TcUnit.FB_TestSuite) or a function call (Tc2_Math.LTRUNC(x))",
     "--allow-qualified-names",
     [Codesys, TwinCat],
@@ -605,16 +592,6 @@ define_compiler_options! {
     "--allow-var-temp-fb-instances",
     [Rusty, Codesys, TwinCat],
     allow_var_temp_fb_instances,
-
-    "Allow CTU_INT, CTD_INT and CTUD_INT, the IEC 61131-3:2013 names of the INT counters CTU, CTD and CTUD",
-    "--allow-int-counter-names",
-    [Iec61131_3Ed3],
-    allow_int_counter_names,
-
-    "Allow ATAN2, the two-input arc tangent IEC 61131-3:2013 adds to the numerical functions",
-    "--allow-atan2",
-    [Iec61131_3Ed3],
-    allow_atan2,
 
     "Allow METHOD and PROPERTY declarations in a PROGRAM, between its variable blocks and its body",
     "--allow-program-methods",
