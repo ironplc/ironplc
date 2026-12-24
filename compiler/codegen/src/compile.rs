@@ -187,8 +187,9 @@ pub(crate) fn emit_string_literal_load(
 /// from a program, so no other is in the container.
 ///
 /// Returns an error if the model asks for more than the VM supports (see
-/// [`crate::execution`]), or if the program holds a construct this backend
-/// does not compile yet (P9999).
+/// [`crate::execution`]), if the program holds a construct this backend
+/// does not compile yet (P9999), or if the debug section would hold a name
+/// too long for it (P9997, [`crate::debug_names`]).
 pub fn compile(
     program: &Program,
     sources: &dyn ironplc_ir::source::SourceLookup,
@@ -203,6 +204,7 @@ pub fn compile(
 
     crate::execution::apply_task_schedule(&mut container, runnable.schedule);
     crate::execution::apply_task_name(&mut container, runnable.task_name);
+    crate::debug_names::check(&container)?;
 
     Ok(container)
 }
