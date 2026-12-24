@@ -9,11 +9,12 @@ use ironplc_vm::error::Trap;
 use rstest::rstest;
 
 use crate::common::{
-    bc, compile_analyzed, parse, parse_and_compile_to_run, run_one_scan, Snapshot,
+    bc, compile_analyzed, parse, parse_and_compile_to_run, run_one_scan, with_edition_3_names,
+    Snapshot,
 };
 
 pub(crate) fn options() -> CompilerOptions {
-    CompilerOptions {
+    with_edition_3_names(CompilerOptions {
         allow_continue: true,
         allow_ref_to: true,
         allow_reference_to: true,
@@ -21,9 +22,8 @@ pub(crate) fn options() -> CompilerOptions {
         allow_sizeof: true,
         allow_fb_inheritance: true,
         allow_short_circuit_operators: true,
-        allow_atan2: true,
         ..CompilerOptions::default()
-    }
+    })
 }
 
 /// Compiles `source` and runs it for one scan.

@@ -24,6 +24,7 @@ pub mod bc;
 #[macro_use]
 mod assert;
 mod backend;
+mod options;
 mod run;
 pub mod scalar;
 mod session;
@@ -35,6 +36,7 @@ mod vm;
 pub use assert::*;
 pub use backend::{assert_backends_agree, Reference};
 pub use ironplc_vm::VmBuffers;
+pub use options::with_edition_3_names;
 pub use run::*;
 pub use snapshot::Snapshot;
 pub use value::{member, FromValue, Value};

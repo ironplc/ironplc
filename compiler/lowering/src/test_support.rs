@@ -155,7 +155,6 @@ pub(crate) fn options() -> CompilerOptions {
         allow_persistent_var: true,
         allow_var_inst: true,
         allow_var_stat: true,
-        allow_extensible_compare: true,
         allow_atan2: true,
         allow_function_call_statement: true,
         allow_function_without_return_type: true,

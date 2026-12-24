@@ -42,6 +42,39 @@ pub fn parse_and_resolve_types_with_options(
     resolve_types(&[&library], options).unwrap()
 }
 
+/// `options` with the names IEC 61131-3 Edition 3 adds to the standard
+/// library: `ATAN2`, and `CTU_INT`, `CTD_INT` and `CTUD_INT`.
+///
+/// Tests that need these names ask for them here rather than naming how the
+/// options select them.
+#[cfg(test)]
+pub fn with_edition_3_names(
+    options: ironplc_parser::options::CompilerOptions,
+) -> ironplc_parser::options::CompilerOptions {
+    ironplc_parser::options::CompilerOptions {
+        allow_atan2: true,
+        allow_int_counter_names: true,
+        ..options
+    }
+}
+
+/// `options` with `CONCAT` and the comparisons `GT`, `GE`, `EQ`, `LE` and
+/// `LT` of exactly two inputs, as CODESYS and TwinCAT declare them, where
+/// IEC 61131-3 declares them extensible.
+///
+/// Tests that need these declarations ask for them here rather than naming
+/// how the options select them.
+#[cfg(test)]
+pub fn with_two_input_library(
+    options: ironplc_parser::options::CompilerOptions,
+) -> ironplc_parser::options::CompilerOptions {
+    ironplc_parser::options::CompilerOptions {
+        allow_extensible_concat: false,
+        allow_extensible_compare: false,
+        ..options
+    }
+}
+
 /// The qualifier of every declaration named `name`, in library order.
 ///
 /// Transforms and rules that add or check `DeclarationQualifier`s assert on

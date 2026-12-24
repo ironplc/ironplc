@@ -1,14 +1,11 @@
 //! End-to-end integration tests for the ATAN2 function, a standard function
-//! with `allow_atan2` (IEC 61131-3 Edition 3).
+//! of IEC 61131-3 Edition 3.
 
-use crate::common::assert_run_near_with;
+use crate::common::{assert_run_near_with, with_edition_3_names};
 use ironplc_parser::options::CompilerOptions;
 
 fn atan2() -> CompilerOptions {
-    CompilerOptions {
-        allow_atan2: true,
-        ..CompilerOptions::default()
-    }
+    with_edition_3_names(CompilerOptions::default())
 }
 
 /// A program that assigns `ATAN2(y, x)` of `y` and `x` of type `ty`.
