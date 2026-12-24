@@ -33,7 +33,7 @@ use crate::type_id::elementary_debug_tag;
 #[derive(Debug, PartialEq)]
 pub(crate) enum ValueType {
     /// A scalar, named as [`are_types_compatible`] understands it: an
-    /// elementary type or a user-defined one it compares by name, a generic
+    /// elementary type, which an alias of one is known by too, a generic
     /// category for an untyped literal, or the base type of a subrange.
     Scalar(TypeName),
     /// A value that is not a scalar: a whole array, a structure, an
@@ -83,7 +83,9 @@ pub fn operand_type_name(types: &TypeEnvironment, expr_type: &ExprType) -> Optio
     }
 }
 
-fn operand_name_of(types: &TypeEnvironment, id: TypeId) -> Option<TypeName> {
+/// The name a value of the type `id` is known by, as [`operand_type_name`]
+/// gives it for an expression of that type.
+pub(crate) fn operand_name_of(types: &TypeEnvironment, id: TypeId) -> Option<TypeName> {
     // `BIT` is stored as a `BOOL` but is a type of its own, so it is known by
     // its own name rather than by its representation's.
     if id == crate::type_id::elementary(&ElementaryTypeName::BIT) {
@@ -131,8 +133,9 @@ pub(crate) fn reference_name(referenced: &TypeName) -> TypeName {
 }
 
 /// The name the value of a parameter of type `param_type` is known by, as
-/// [`operand_type_name`] knows an argument's: a subrange by its base type, a
-/// reference by [`reference_name`], any other type by its own name, a
+/// [`operand_type_name`] knows an argument's: an alias of an elementary or
+/// string type by the type it names (ADR-0077), a subrange by its base type,
+/// a reference by [`reference_name`], any other type by its own name, a
 /// generic category by its own and a type that does not resolve by the name
 /// the declaration wrote. `None` for a type with no name: an anonymous type,
 /// or a reference to one.
@@ -147,12 +150,7 @@ pub(crate) fn parameter_type_name(
     match param_type {
         ParameterType::Generic(generic) => Some(generic.clone().into()),
         ParameterType::Unresolved(name) => Some(name.clone()),
-        ParameterType::Type(id) => match &types.get_by_id(*id)?.representation {
-            SemanticType::Subrange { .. } | SemanticType::Reference { .. } => {
-                operand_name_of(types, *id)
-            }
-            _ => types.name_of(*id).cloned(),
-        },
+        ParameterType::Type(id) => operand_name_of(types, *id),
     }
 }
 
@@ -397,7 +395,8 @@ pub(crate) fn check_stored(
 /// `ARRAY[1..2] OF DINT` passes for a parameter declared with a named array
 /// type of that shape. A function block instance or an interface value is
 /// accepted where an interface it converts to is (see [`crate::supertypes`]).
-/// An enumeration is only ever its own type. Every composite is accepted for
+/// An enumeration is accepted where an alias of it is, and the reverse: the
+/// two are one enumeration (ADR-0077). Every composite is accepted for
 /// `ANY`, the category of every data type (`SIZEOF(a)`), and none for a
 /// narrower generic category such as `ANY_NUM`.
 fn composite_accepted(types: &TypeEnvironment, expected: &TypeName, id: TypeId) -> bool {
@@ -419,6 +418,9 @@ fn composite_accepted(types: &TypeEnvironment, expected: &TypeName, id: TypeId) 
                     .name_of(id)
                     .is_some_and(|actual| types.supertypes().is_subtype_of(actual, expected))
         }
+        SemanticType::Enumeration { .. } => types
+            .id_of(expected)
+            .is_some_and(|expected| types.alias_root(expected) == types.alias_root(id)),
         _ => false,
     }
 }
