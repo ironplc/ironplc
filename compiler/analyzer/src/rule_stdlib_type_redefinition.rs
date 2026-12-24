@@ -3,7 +3,7 @@
 //!
 //! Standard library types (TON, TOF, TP, CTU, CTD, CTUD, R_TRIG, F_TRIG, RS, SR)
 //! are built into the language and cannot be redefined by users. With
-//! `allow_int_counter_names`, neither can CTU_INT, CTD_INT and CTUD_INT.
+//! Edition 3's counter names, neither can CTU_INT, CTD_INT and CTUD_INT.
 //!
 //! The type environment says which names are standard function blocks: it
 //! registers them before any declaration and keeps the first type a name is
@@ -185,10 +185,7 @@ VAR_INPUT
 cu : BOOL;
 END_VAR
 END_FUNCTION_BLOCK";
-        let options = CompilerOptions {
-            allow_int_counter_names: true,
-            ..CompilerOptions::default()
-        };
+        let options = crate::test_helpers::with_edition_3_names(CompilerOptions::default());
 
         let err = rule_diagnostics(apply, program, &options);
         assert_eq!(

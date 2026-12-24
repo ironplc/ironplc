@@ -10,7 +10,7 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::common::scalar::{Mismatch, Num, Scalar, DINT, INT, LINT, UDINT, ULINT};
-use crate::common::{Snapshot, Value};
+use crate::common::{with_edition_3_names, Snapshot, Value};
 
 // Loading a CTD_LINT sets CV to a preset beyond 32 bits, read back as a
 // field and as an output.
@@ -118,10 +118,7 @@ e2e_i32!(
 /// The options that name the `INT` counters `CTU_INT`, `CTD_INT` and
 /// `CTUD_INT`.
 fn int_counter_names() -> CompilerOptions {
-    CompilerOptions {
-        allow_int_counter_names: true,
-        ..CompilerOptions::default()
-    }
+    with_edition_3_names(CompilerOptions::default())
 }
 
 /// The values each of the counters `ctu`, `ctd` and `ctud` leaves after the

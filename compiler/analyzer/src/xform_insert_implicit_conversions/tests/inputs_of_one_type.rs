@@ -36,15 +36,12 @@ fn apply_when_input_of_another_operation_type_then_converted_to_result_type(
     assert_eq!(inputs("LREAL", value, name), strings(expected));
 }
 
-/// `ATAN2`, a standard function with `allow_atan2`, converts its narrower
+/// `ATAN2`, a standard function of Edition 3, converts its narrower
 /// input to the type of its result.
 #[spec_test(REQ_IC_analyzer_073)]
 #[test]
 fn apply_when_atan2_of_real_and_lreal_then_real_converted_to_lreal() {
-    let options = CompilerOptions {
-        allow_atan2: true,
-        ..CompilerOptions::default()
-    };
+    let options = crate::test_helpers::with_edition_3_names(CompilerOptions::default());
     assert_eq!(
         call_arguments_with(
             &arithmetic_program("LREAL", VARS, "ATAN2(r, lr)"),

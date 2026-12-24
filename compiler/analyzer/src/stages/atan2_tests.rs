@@ -3,7 +3,7 @@
 //! REQ-AT-analyzer-002).
 
 use crate::stages::analyze;
-use crate::test_helpers::diagnostic_codes;
+use crate::test_helpers::{diagnostic_codes, with_edition_3_names};
 use ironplc_dsl::core::FileId;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_parser::parse_program;
@@ -31,10 +31,7 @@ r := ATAN2(a, b);
 END_PROGRAM";
 
 fn atan2() -> CompilerOptions {
-    CompilerOptions {
-        allow_atan2: true,
-        ..CompilerOptions::default()
-    }
+    with_edition_3_names(CompilerOptions::default())
 }
 
 /// The codes of the problems analyzing `program` under `options` reports.

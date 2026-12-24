@@ -19,15 +19,14 @@ mod tests {
 
     use super::*;
     use crate::stages::analyze;
-    use crate::test_helpers::{diagnostic_codes, parse_and_resolve_types_with_options};
+    use crate::test_helpers::{
+        diagnostic_codes, parse_and_resolve_types_with_options, with_edition_3_names,
+    };
 
     /// The options that name the `INT` counters `CTU_INT`, `CTD_INT` and
     /// `CTUD_INT`.
     fn int_counter_names() -> CompilerOptions {
-        CompilerOptions {
-            allow_int_counter_names: true,
-            ..CompilerOptions::default()
-        }
+        with_edition_3_names(CompilerOptions::default())
     }
 
     /// The standard block identity the type environment records under

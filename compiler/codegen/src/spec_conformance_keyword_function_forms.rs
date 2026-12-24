@@ -144,11 +144,9 @@ fn codegen_spec_req_kf_003_comparison_of_n_compiles_as_joined_comparisons(
     #[case] call: &str,
     #[case] joined: &str,
 ) {
-    let options = CompilerOptions {
-        allow_extensible_compare: true,
-        ..CompilerOptions::default()
-    };
-    let compiled = |expr| program_bytecode_with(&program3(operand_type, "BOOL", expr), &options);
+    // The default options declare the comparisons extensible, as IEC 61131-3
+    // does.
+    let compiled = |expr| program_bytecode(&program3(operand_type, "BOOL", expr));
     assert_eq!(
         compiled(call),
         compiled(joined),

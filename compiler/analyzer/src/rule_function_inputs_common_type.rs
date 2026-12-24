@@ -450,12 +450,9 @@ END_PROGRAM"
         assert!(codes_for(value, &CompilerOptions::default()).is_empty());
     }
 
-    /// `ATAN2` is a standard function with `allow_atan2`.
+    /// Options under which `ATAN2` is a standard function.
     fn atan2() -> CompilerOptions {
-        CompilerOptions {
-            allow_atan2: true,
-            ..CompilerOptions::default()
-        }
+        crate::test_helpers::with_edition_3_names(CompilerOptions::default())
     }
 
     #[spec_test(REQ_IC_analyzer_125)]

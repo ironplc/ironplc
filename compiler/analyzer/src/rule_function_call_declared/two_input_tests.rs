@@ -6,6 +6,7 @@
 use super::*;
 use crate::test_helpers::{
     codes, diagnostic_codes, rule_diagnostics, rule_diagnostics_with_tc2_standard,
+    with_two_input_library,
 };
 use ironplc_parser::options::Dialect;
 use rstest::rstest;
@@ -65,10 +66,7 @@ fn apply_when_two_input_concat_then_counts_as_two_input_function(
     #[case] call: &str,
     #[case] expected: &[Problem],
 ) {
-    let options = CompilerOptions {
-        allow_extensible_concat: false,
-        ..CompilerOptions::default()
-    };
+    let options = with_two_input_library(CompilerOptions::default());
     let diagnostics = rule_diagnostics(apply, &concat_program(call), &options);
 
     assert_eq!(diagnostic_codes(&diagnostics), codes(expected));
@@ -164,10 +162,7 @@ fn apply_when_ne_of_three_then_p4018_without_help_in_every_dialect() {
 /// so it has no help.
 #[test]
 fn apply_when_two_input_comparison_of_one_then_p4018_without_help() {
-    let options = CompilerOptions {
-        allow_extensible_compare: false,
-        ..CompilerOptions::default()
-    };
+    let options = with_two_input_library(CompilerOptions::default());
     let diagnostics = rule_diagnostics(apply, &compare_program("GT(a)"), &options);
     assert_eq!(
         diagnostic_codes(&diagnostics),
