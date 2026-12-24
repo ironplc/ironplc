@@ -205,8 +205,8 @@ fn get_numeric_functions() -> Vec<FunctionSignature> {
 ///
 /// IEC 61131-3 Edition 3 adds `ATAN2` to the numerical functions; Edition 2
 /// has only `ATAN`. So it is not among [`get_all_stdlib_functions`]: the
-/// analyzer registers it only with `allow_atan2`, and without the flag
-/// `ATAN2` is an ordinary name a program may declare (REQ-AT-analyzer-001).
+/// analyzer registers it only with a base set of Edition 3, and with one of
+/// Edition 2 `ATAN2` is an ordinary name a program may declare (REQ-AT-analyzer-001).
 pub fn get_atan2_function() -> FunctionSignature {
     FunctionSignature::stdlib(
         "ATAN2",
@@ -459,7 +459,7 @@ fn get_concat_function() -> FunctionSignature {
 
 /// Returns `CONCAT` as CODESYS and TwinCAT declare it: exactly `IN1` and
 /// `IN2`. The analyzer registers it in place of the extensible `CONCAT`
-/// when the `allow_extensible_concat` compiler option is off
+/// when the base set does not declare `CONCAT` extensible
 /// (REQ-CB-analyzer-056).
 pub fn get_two_input_concat_function() -> FunctionSignature {
     FunctionSignature {

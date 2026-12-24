@@ -45,15 +45,13 @@ pub fn parse_and_resolve_types_with_options(
 /// `options` with the names IEC 61131-3 Edition 3 adds to the standard
 /// library: `ATAN2`, and `CTU_INT`, `CTD_INT` and `CTUD_INT`.
 ///
-/// Tests that need these names ask for them here rather than naming how the
-/// options select them.
+/// They are the `iec61131-3-ed3` base set's.
 #[cfg(test)]
 pub fn with_edition_3_names(
     options: ironplc_parser::options::CompilerOptions,
 ) -> ironplc_parser::options::CompilerOptions {
     ironplc_parser::options::CompilerOptions {
-        allow_atan2: true,
-        allow_int_counter_names: true,
+        base_set: ironplc_parser::options::BaseSetName::Iec61131_3Ed3,
         ..options
     }
 }
@@ -62,17 +60,33 @@ pub fn with_edition_3_names(
 /// `LT` of exactly two inputs, as CODESYS and TwinCAT declare them, where
 /// IEC 61131-3 declares them extensible.
 ///
-/// Tests that need these declarations ask for them here rather than naming
-/// how the options select them.
+/// They are the `codesys` base set's.
 #[cfg(test)]
 pub fn with_two_input_library(
     options: ironplc_parser::options::CompilerOptions,
 ) -> ironplc_parser::options::CompilerOptions {
     ironplc_parser::options::CompilerOptions {
-        allow_extensible_concat: false,
-        allow_extensible_compare: false,
+        base_set: ironplc_parser::options::BaseSetName::Codesys,
         ..options
     }
+}
+
+/// The codes of the problems analyzing `program` under `options` reports,
+/// whether analysis fails or finishes.
+#[cfg(test)]
+pub fn analysis_codes(
+    program: &str,
+    options: &ironplc_parser::options::CompilerOptions,
+) -> Vec<String> {
+    let library = ironplc_parser::parse_program(program, &FileId::default(), options).unwrap();
+    let diagnostics = match crate::stages::analyze(&[&library], options) {
+        Ok((_, context)) => context.diagnostics().to_vec(),
+        Err(diagnostics) => diagnostics,
+    };
+    diagnostic_codes(&diagnostics)
+        .into_iter()
+        .map(String::from)
+        .collect()
 }
 
 /// The qualifier of every declaration named `name`, in library order.

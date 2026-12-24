@@ -331,7 +331,7 @@ pub(super) fn signatures() -> Vec<FunctionSignature> {
 
 /// Returns the signatures of `GT`, `GE`, `EQ`, `LE` and `LT` with exactly
 /// the two inputs they declare. The analyzer registers them in place of the
-/// extensible ones when the `allow_extensible_compare` compiler option is off
+/// extensible ones when the base set does not declare them extensible
 /// (REQ-KF-analyzer-012).
 pub fn two_input_comparison_signatures() -> Vec<FunctionSignature> {
     OPERATOR_FUNCTION_FORMS

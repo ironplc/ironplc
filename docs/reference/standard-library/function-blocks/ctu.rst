@@ -67,8 +67,8 @@ use the corresponding integer type for ``PV`` and ``CV``.
 ``CTU_INT`` is the name IEC 61131-3 Edition 3 also gives ``CTU``, and it
 behaves exactly as ``CTU`` does. Edition 2 does not have this name.
 
-.. |flag| replace:: ``--allow-int-counter-names``
-.. include:: /includes/enabled-by-flag.rst
+.. |base_set| replace:: ``iec61131-3-ed3``
+.. include:: /includes/in-base-set.rst
 
 Example
 -------

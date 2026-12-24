@@ -71,8 +71,8 @@ whatever the signs of the inputs, and *IN2* may be zero.
 have it, so there ``ATAN2`` is an ordinary name a program may give a function
 of its own.
 
-.. |flag| replace:: ``--allow-atan2``
-.. include:: /includes/enabled-by-flag.rst
+.. |base_set| replace:: ``iec61131-3-ed3``
+.. include:: /includes/in-base-set.rst
 
 Example
 -------

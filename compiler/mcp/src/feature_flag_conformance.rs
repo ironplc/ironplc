@@ -454,22 +454,6 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK FB_X\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR_TEMP\nf : FB_X;\nEND_VAR\nf();\nEND_PROGRAM",
         project_files: &[],
     },
-    // `CTU_INT`: an undeclared type (P2008) when the flag is off, as Edition
-    // 2 names the `INT` counter only `CTU`.
-    FlagFixture {
-        key: "allow_int_counter_names",
-        prereqs: &[],
-        source: "PROGRAM main\nVAR\nc : CTU_INT;\nEND_VAR\nc(CU := TRUE, PV := 1);\nEND_PROGRAM",
-        project_files: &[],
-    },
-    // A call to `ATAN2`: an undeclared function (P4017) when the flag is
-    // off, as Edition 2 has only `ATAN`.
-    FlagFixture {
-        key: "allow_atan2",
-        prereqs: &[],
-        source: "PROGRAM main\nVAR\nr : LREAL;\nEND_VAR\nr := ATAN2(LREAL#1.0, LREAL#2.0);\nEND_PROGRAM",
-        project_files: &[],
-    },
     // A METHOD in a PROGRAM: rejected (P4108) when the flag is off.
     // `allow_fb_inheritance` is what recognizes METHOD at all.
     FlagFixture {
@@ -562,24 +546,6 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "TYPE E_Blink : (off, slow); END_TYPE\nPROGRAM main\nVAR\ns : E_Blink;\nEND_VAR\nCASE s OF\nE_Blink.slow: ;\nEND_CASE;\nEND_PROGRAM",
         project_files: &[],
     },
-    // `CONCAT` of three strings: P4018 when the flag is off, as CODESYS and
-    // TwinCAT declare `CONCAT` with two inputs. The ed2 preset turns this
-    // flag on, so the off run turns it off explicitly.
-    FlagFixture {
-        key: "allow_extensible_concat",
-        prereqs: &[],
-        source: "PROGRAM main\nVAR\ns : STRING;\nEND_VAR\ns := CONCAT('a', 'b', 'c');\nEND_PROGRAM",
-        project_files: &[],
-    },
-    // `GT` of three inputs: P4018 when the flag is off, as for `CONCAT`.
-    // The ed2 preset turns this flag on, so the off run turns it off
-    // explicitly.
-    FlagFixture {
-        key: "allow_extensible_compare",
-        prereqs: &[],
-        source: "PROGRAM main\nVAR\nb : BOOL;\nEND_VAR\nb := GT(3, 2, 1);\nEND_PROGRAM",
-        project_files: &[],
-    },
 ];
 
 /// The sources a fixture checks: its own, then its project files.
@@ -659,10 +625,7 @@ fn each_feature_flag_gates_its_example_source_off_then_on() {
         on_flags.push(fx.key);
 
         let sources = fixture_sources(fx);
-        // The flag is off even where the ed2 preset turns it on.
-        let mut off_options = ed2_with(fx.prereqs);
-        off_options[fx.key] = serde_json::Value::Bool(false);
-        let off = tools::check::build_response(&sources, &off_options);
+        let off = tools::check::build_response(&sources, &ed2_with(fx.prereqs));
         assert!(
             !off.ok,
             "flag `{}`: source expected to be REJECTED with the flag off (prereqs {:?}) but it \

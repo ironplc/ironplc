@@ -5,12 +5,8 @@
 //! plus the names every base set has: the `__` compiler intrinsics, and
 //! `SIZEOF` with `allow_sizeof`.
 //!
-//! Until the four library flags are removed, they still apply on top of the
-//! base set: `allow_atan2` and `allow_int_counter_names` add Edition 3's
-//! names, and `allow_extensible_concat` and `allow_extensible_compare` decide
-//! whether `CONCAT` and the comparisons are extensible. Each dialect preset
-//! selects a base set whose keys agree with its flags, so the base set
-//! changes nothing a dialect gives.
+//! The base set also decides whether `CONCAT` and the comparisons are
+//! extensible.
 
 use ironplc_base_sets::{BaseSet, Edition};
 use ironplc_dsl::{
@@ -63,7 +59,7 @@ pub(crate) fn standard_environments(
         }
     }
     for (name, block) in get_int_counter_names() {
-        if keeps_edition_3_name(&base_set, name) || options.allow_int_counter_names {
+        if keeps_edition_3_name(&base_set, name) {
             types.insert_standard_block(name, block);
         }
     }
@@ -78,7 +74,7 @@ pub(crate) fn standard_environments(
         }
     }
     let atan2 = get_atan2_function();
-    if keeps_edition_3_name(&base_set, atan2.name.original()) || options.allow_atan2 {
+    if keeps_edition_3_name(&base_set, atan2.name.original()) {
         functions.insert(atan2)?;
     }
     if options.allow_sizeof {
@@ -87,12 +83,12 @@ pub(crate) fn standard_environments(
 
     // CODESYS and TwinCAT declare CONCAT with two inputs, where IEC 61131-3
     // declares it extensible (REQ-CB-analyzer-056).
-    if !options.allow_extensible_concat {
+    if !base_set.extensible_concat() {
         replace_if_kept(&mut functions, get_two_input_concat_function());
     }
-    // GT, GE, EQ, LE and LT take two inputs where the extensible comparisons
-    // are off (REQ-KF-analyzer-012).
-    if !options.allow_extensible_compare {
+    // GT, GE, EQ, LE and LT take two inputs where the base set's comparisons
+    // are not extensible (REQ-KF-analyzer-012).
+    if !base_set.extensible_compare() {
         for signature in two_input_comparison_signatures() {
             replace_if_kept(&mut functions, signature);
         }

@@ -559,6 +559,9 @@ mod tests;
 mod atan2_tests;
 
 #[cfg(test)]
+mod base_set_tests;
+
+#[cfg(test)]
 mod bit_type_tests;
 
 #[cfg(test)]

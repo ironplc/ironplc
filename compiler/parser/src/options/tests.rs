@@ -32,20 +32,14 @@ fn assert_enabled_flags(dialect: Dialect, expected: &[&str]) {
     );
 }
 
-/// IEC 61131-3 Ed. 2 (the default) enables no extensions at all. Its flags
-/// name standard features that vendor dialects leave off: the extensible
-/// `CONCAT` and the extensible comparisons.
+/// IEC 61131-3 Ed. 2 (the default) enables no flag at all.
 #[test]
-fn ed2_dialect_enables_only_standard_feature_flags() {
-    assert_enabled_flags(
-        Dialect::Iec61131_3Ed2,
-        &["allow_extensible_concat", "allow_extensible_compare"],
-    );
+fn ed2_dialect_enables_no_flags() {
+    assert_enabled_flags(Dialect::Iec61131_3Ed2, &[]);
 }
 
 /// The default options are the default dialect's preset, so code that builds
-/// options without naming a dialect gets strict Edition 2, standard features
-/// included.
+/// options without naming a dialect gets strict Edition 2.
 #[test]
 fn default_when_called_then_ed2_preset() {
     let defaults = CompilerOptions::default();
@@ -65,8 +59,7 @@ fn default_when_called_then_ed2_preset() {
 /// reference keywords, partial-access syntax, explicit enumeration member
 /// values, the `CONTINUE` statement, and the object-oriented syntax
 /// (`allow_fb_inheritance`) that is the headline addition of the 2013
-/// edition, the `_INT` names of the `INT` counters, `ATAN2`; and, as in Edition 2,
-/// the extensible `CONCAT` and comparisons.
+/// edition.
 #[test]
 fn ed3_dialect_enables_edition3_descriptors() {
     assert_enabled_flags(
@@ -78,10 +71,6 @@ fn ed3_dialect_enables_edition3_descriptors() {
             "allow_fb_inheritance",
             "allow_enum_explicit_values",
             "allow_continue",
-            "allow_extensible_concat",
-            "allow_extensible_compare",
-            "allow_int_counter_names",
-            "allow_atan2",
         ],
     );
 }
@@ -125,8 +114,6 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_continue",
             "allow_keywords_as_names",
             "allow_radix_subrange_bounds",
-            "allow_extensible_concat",
-            "allow_extensible_compare",
             "allow_var_temp_fb_instances",
             "allow_program_methods",
         ],
@@ -572,35 +559,40 @@ fn dialect_description_when_ed2_then_contains_edition_2() {
     assert!(Dialect::Iec61131_3Ed2.description().contains("Edition 2"));
 }
 
+/// Whether the base set `profile` selects is of Edition 3, which has `ATAN2`
+/// and the `_INT` names of the `INT` counters.
+fn selects_edition_3_base_set(profile: Profile) -> bool {
+    use ironplc_base_sets::{BaseSet, Edition};
+    let options = CompilerOptions::from_profile(profile);
+    BaseSet::bundled(options.base_set).unwrap().edition() == Edition::Ed3
+}
+
 #[spec_test(REQ_CW_parser_001)]
 #[rstest]
-#[case::ed2(Dialect::Iec61131_3Ed2, false)]
-#[case::ed3(Dialect::Iec61131_3Ed3, true)]
-#[case::rusty(Dialect::Rusty, false)]
-#[case::codesys(Dialect::Codesys, false)]
-#[case::twincat(Dialect::TwinCat, false)]
-fn from_dialect_when_dialect_then_int_counter_names_only_in_ed3(
-    #[case] dialect: Dialect,
+#[case::ed2(Profile::Iec61131_3Ed2, false)]
+#[case::ed3(Profile::Iec61131_3Ed3, true)]
+#[case::rusty(Profile::Rusty, false)]
+#[case::codesys(Profile::Codesys, false)]
+#[case::twincat(Profile::TwinCat, false)]
+fn from_profile_when_profile_then_int_counter_names_only_in_ed3(
+    #[case] profile: Profile,
     #[case] expected: bool,
 ) {
-    assert_eq!(
-        expected,
-        CompilerOptions::from_dialect(dialect).allow_int_counter_names
-    );
+    assert_eq!(expected, selects_edition_3_base_set(profile));
 }
 
 #[spec_test(REQ_AT_parser_001)]
 #[rstest]
-#[case::ed2(Dialect::Iec61131_3Ed2, false)]
-#[case::ed3(Dialect::Iec61131_3Ed3, true)]
-#[case::rusty(Dialect::Rusty, false)]
-#[case::codesys(Dialect::Codesys, false)]
-#[case::twincat(Dialect::TwinCat, false)]
-fn from_dialect_when_dialect_then_atan2_only_in_ed3(
-    #[case] dialect: Dialect,
+#[case::ed2(Profile::Iec61131_3Ed2, false)]
+#[case::ed3(Profile::Iec61131_3Ed3, true)]
+#[case::rusty(Profile::Rusty, false)]
+#[case::codesys(Profile::Codesys, false)]
+#[case::twincat(Profile::TwinCat, false)]
+fn from_profile_when_profile_then_atan2_only_in_ed3(
+    #[case] profile: Profile,
     #[case] expected: bool,
 ) {
-    assert_eq!(expected, CompilerOptions::from_dialect(dialect).allow_atan2);
+    assert_eq!(expected, selects_edition_3_base_set(profile));
 }
 
 #[spec_test(REQ_BIT_parser_001)]
@@ -636,31 +628,6 @@ fn from_dialect_when_dialect_then_default_policies_and_base_set() {
                 policy.option_key
             );
         }
-    }
-}
-
-/// Until the four library flags are removed, a profile's dialect flags and
-/// its base set's keys say the same thing, so selecting the base set changes
-/// nothing.
-#[test]
-fn from_profile_when_profile_then_library_flags_agree_with_base_set() {
-    use ironplc_base_sets::{BaseSet, Edition};
-    for profile in Profile::ALL {
-        let options = CompilerOptions::from_profile(*profile);
-        let base_set = BaseSet::bundled(options.base_set).unwrap();
-        let ed3 = base_set.edition() == Edition::Ed3;
-        assert_eq!(
-            base_set.extensible_concat(),
-            options.allow_extensible_concat,
-            "{profile}"
-        );
-        assert_eq!(
-            base_set.extensible_compare(),
-            options.allow_extensible_compare,
-            "{profile}"
-        );
-        assert_eq!(ed3, options.allow_atan2, "{profile}");
-        assert_eq!(ed3, options.allow_int_counter_names, "{profile}");
     }
 }
 

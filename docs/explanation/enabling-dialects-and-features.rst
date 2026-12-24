@@ -94,10 +94,7 @@ information from your build of :program:`ironplcc`.
    Strict IEC 61131-3:2003 (Edition 2). No extensions are enabled.
    This is the dialect of the default profile.
 
-   **Enables:** nothing beyond strict IEC 61131-3 (no extensions). Its two
-   flags, ``--allow-extensible-concat`` and ``--allow-extensible-compare``,
-   name standard features that the ``codesys`` and ``twincat`` dialects
-   leave off.
+   **Enables:** nothing beyond strict IEC 61131-3 (no extensions).
 
 
 **iec61131-3-ed3**
@@ -116,9 +113,7 @@ information from your build of :program:`ironplcc`.
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-continue``, ``--allow-int-counter-names``, ``--allow-atan2``,
-   and, as in Edition 2,
-   ``--allow-extensible-concat`` and ``--allow-extensible-compare``.
+   and ``--allow-continue``.
 
 
 **rusty**
@@ -144,7 +139,6 @@ information from your build of :program:`ironplcc`.
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
-   ``--allow-extensible-concat``, ``--allow-extensible-compare``,
    ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
 
 
