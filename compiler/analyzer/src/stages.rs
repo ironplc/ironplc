@@ -194,7 +194,12 @@ pub(crate) fn resolve_types_with_library_files(
 
     // We want to analyze this as a complete set, so we need to join the items together
     // into a single library. Extend owns the item so after this we are free to modify
+    // The selected base set's ST sources come first, so that a program's
+    // declaration of one of their names is the duplicate.
     let mut library = Library::new();
+    for base_set_source in crate::base_set::base_set_sources(options).map_err(|err| vec![err])? {
+        library = library.extend(base_set_source);
+    }
     for x in sources {
         library = library.extend((*x).clone());
     }

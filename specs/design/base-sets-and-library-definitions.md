@@ -220,9 +220,9 @@ operators, such as `ABS`, `MUX` and the conversions. It does not keep `LEN`,
 
 Its ST sources hold TwinCAT's operators whose names are not IEC names, and
 the data types TwinCAT's PLC introduction documents outside any library:
-today, `BOOL_TO_STRING` and `ST_LibVersion`. They are what the `Tc2_BuiltIns`
-compatibility library holds now, and the `twincat` base set replaces that
-library:
+today, `BOOL_TO_STRING` and `ST_LibVersion`. They are what the
+`Tc2_BuiltIns` compatibility library held, and the `twincat` base set
+replaces that library:
 
 - `Tc2_BuiltIns` is removed from the bundled libraries, and with it the
   implicit activation of a library when a `.plcproj` is discovered
@@ -231,8 +231,7 @@ library:
   `--library Tc2_BuiltIns` is P6011, as for any library IronPLC does not
   bundle.
 - Under the `twincat` profile, `BOOL_TO_STRING` and `ST_LibVersion` exist
-  whether or not a project file is discovered, as they do in TwinCAT. Today a
-  single file checked with no project does not have them.
+  whether or not a project file is discovered, as they do in TwinCAT.
 - Under another profile, they do not exist, even when a `.plcproj` is
   discovered.
 
@@ -240,12 +239,20 @@ Its content comes from clean-room interface specs authored under Tier B from
 Beckhoff's public documentation
 ([authoring policy](../steering/compatibility-library-authoring.md)):
 [tc2-builtins.md](library-interfaces/tc2-builtins.md), which already
-specifies `BOOL_TO_STRING` and `ST_LibVersion`, and a spec of TwinCAT's
-IEC-named operators for the `keep` list. Its `references` are the pages those
-specs cite. If a spec shows that TwinCAT declares an IEC-named operator
+specifies `BOOL_TO_STRING` and `ST_LibVersion`, and
+[twincat-operators.md](library-interfaces/twincat-operators.md), TwinCAT's
+IEC-named operators, for the `keep` list. Its `references` are the pages those
+specs cite. The `keep` list leaves out the names of the Edition 2 tables that
+TwinCAT does not document as operators: the counters of other widths, the
+time functions with `CONCAT_DATE_TOD`, and the BCD conversions. TwinCAT also
+documents conversions the tables do not have, such as
+`TIME_OF_DAY_TO_STRING`; a base set keeps only names of its tables
+(REQ-BSD-analyzer-006), so those are not declared. If a spec shows that TwinCAT declares an IEC-named operator
 differently from IEC 61131-3, such as with other input names, a base set
 cannot express it, and that operator needs a design of its own (*Open
-questions*, fact 3).
+questions*, fact 3). TwinCAT declares `TRUNC` and `EXPT` differently; until
+that design, the `twincat` base set keeps both with IEC 61131-3's
+declarations.
 
 - **REQ-BSD-analyzer-007** With `twincat` selected and `Tc2_Standard` not
   activated, `LEN(STR := s)` is P4017, and a variable of type `TON` is

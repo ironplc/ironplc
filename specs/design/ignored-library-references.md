@@ -75,9 +75,8 @@ problems. With no other problem, `compile` writes its container.
 - **Explicit activation.** `--library <name>` (`REQ-CL-sources-006`) still
   activates the named library, and still reports P6011 when it is not bundled.
   `--ignore-library` applies only to references read from project files.
-- **Implicit libraries.** `Tc2_BuiltIns` is activated by discovering a TwinCAT
-  project, not by a reference (`REQ-CL-sources-008`), so ignoring its name does
-  not deactivate it.
+- **The base set.** What the selected base set declares is not a library, so
+  no name `--ignore-library` gives removes it.
 - **The playground.** It has no project files, so it has no references to
   ignore.
 

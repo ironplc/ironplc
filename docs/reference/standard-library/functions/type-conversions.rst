@@ -731,6 +731,8 @@ Example
    real_val := INT_TO_REAL(42);            (* real_val = 42.0 *)
    big_val := INT_TO_DINT(1000);           (* big_val = 1000, widening *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -32,10 +32,10 @@ Here ``PI`` comes from the ``Tc2_System`` reference in the project file.
 A library is only activated when your project references it, matching
 TwinCAT's own behavior.
 
-The built-in conversion operators that TwinCAT provides to every project
-without any reference — for example ``BOOL_TO_STRING`` — are always
-available in TwinCAT projects through the implicit ``Tc2_BuiltIns``
-compatibility library.
+The operators that TwinCAT provides to every project without any reference,
+for example ``BOOL_TO_STRING``, come with the ``twincat`` profile, which
+selects the :doc:`twincat base set </reference/base-sets/twincat>`. Pass
+``--profile twincat``.
 
 -------------------------------------------
 Which Libraries Are Bundled
@@ -43,7 +43,7 @@ Which Libraries Are Bundled
 
 Library support is early, and coverage grows release by release. IronPLC
 currently bundles compatibility libraries for ``Tc2_System``,
-``Tc2_Math``, ``Tc2_Utilities``, and the implicit ``Tc2_BuiltIns``. See
+``Tc2_Math``, ``Tc2_Standard`` and ``Tc2_Utilities``. See
 :doc:`/reference/compatibility-libraries/index` for exactly which
 functions and constants each one provides.
 

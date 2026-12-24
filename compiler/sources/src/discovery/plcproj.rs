@@ -21,18 +21,6 @@ use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_problems::Problem;
 
-/// Bundled libraries TwinCAT provides to every PLC project without a
-/// reference anywhere in the `.plcproj` — the built-in (compiler-operator)
-/// surface. Discovering a TwinCAT project always activates these
-/// (`REQ-CL-sources-008`); there is no way to opt out, because there is no
-/// TwinCAT project without them.
-///
-/// Deliberately a hard-coded list for now: a manifest-driven "implicit"
-/// marker would need to express *which vendor's* project format implies the
-/// library, and that mechanism does not exist yet. When a second vendor
-/// project discovery arrives, replace this with the real mechanism.
-const TWINCAT_IMPLICIT_LIBRARIES: &[&str] = &["Tc2_BuiltIns"];
-
 /// Parse and merge a resolved, non-empty list of `.plcproj` paths into
 /// one compilation unit.
 ///
@@ -101,17 +89,6 @@ pub(super) fn merge_plcproj_projects(
         merged_errors.extend(project.errors);
     }
 
-    // Implicit (vendor built-in) libraries: TwinCAT provides these names to
-    // every project with no reference anywhere in the .plcproj, so discovering
-    // a TwinCAT project activates them (`REQ-CL-sources-008`). The synthetic
-    // reference joins the merged list before downstream resolution and is
-    // deduped against any real reference of the same name.
-    append_implicit_references(
-        &mut merged_library_references,
-        &mut seen_libraries,
-        &plcproj_paths[0],
-    );
-
     Ok(DiscoveredProject {
         project_type: ProjectType::TwinCat,
         root_dir: merged_root_dir,
@@ -120,39 +97,6 @@ pub(super) fn merge_plcproj_projects(
         projects: merged_projects,
         errors: merged_errors,
     })
-}
-
-/// Append a synthetic reference for every library in
-/// [`TWINCAT_IMPLICIT_LIBRARIES`] the project does not already reference
-/// (`REQ-CL-sources-008`).
-///
-/// TwinCAT provides implicit libraries to every project, so the discovered
-/// project file itself is the activation signal; `declared_in` anchors any
-/// downstream diagnostic on that project file. A reference the project file
-/// makes to an implicit library is marked implicit as well, so ignoring
-/// references never deactivates one.
-fn append_implicit_references(
-    references: &mut Vec<LibraryReference>,
-    seen: &mut HashSet<LibraryName>,
-    declared_in: &Path,
-) {
-    for name in TWINCAT_IMPLICIT_LIBRARIES {
-        let name = LibraryName::from(*name);
-        // A project may also name an implicit library; that reference
-        // activates it whether or not it is there, so it is implicit too.
-        for existing in references.iter_mut().filter(|r| r.name == name) {
-            existing.implicit = true;
-        }
-        if seen.insert(name.clone()) {
-            references.push(LibraryReference {
-                name,
-                version: None,
-                namespace: None,
-                declared_in: FileId::from_path(declared_in),
-                implicit: true,
-            });
-        }
-    }
 }
 
 /// Parse a `.plcproj` file and extract `<Compile Include="...">` paths.
@@ -343,7 +287,6 @@ fn parse_library_references(
             version,
             namespace,
             declared_in: declared_in.clone(),
-            implicit: false,
         });
     }
 
@@ -378,19 +321,6 @@ mod tests {
 
     // Every case points at a checked-in tree under
     // `resources/test/discovery`; see `fixtures.rs`.
-
-    #[test]
-    fn append_implicit_references_when_already_seen_then_appends_nothing() {
-        let mut references = Vec::new();
-        let mut seen: HashSet<LibraryName> = TWINCAT_IMPLICIT_LIBRARIES
-            .iter()
-            .map(|name| LibraryName::from(*name))
-            .collect();
-
-        append_implicit_references(&mut references, &mut seen, Path::new("project.plcproj"));
-
-        assert!(references.is_empty());
-    }
 
     // -- <Compile> entries --
 
@@ -469,9 +399,21 @@ mod tests {
 
     // -- Library references --
 
+    /// REQ-BSD-sources-005: discovering a `.plcproj` activates no library
+    /// its references do not name.
     #[test]
-    fn discover_when_plcproj_has_no_references_then_implicit_libraries_added() {
+    fn discover_when_plcproj_has_no_references_then_no_library_references() {
         let result = discover(&tree("plcproj_only")).unwrap();
+
+        assert!(result.library_references.is_empty());
+    }
+
+    /// A project that names `Tc2_BuiltIns` references it as it would any
+    /// library; IronPLC no longer bundles it, so resolving the reference
+    /// reports it.
+    #[test]
+    fn discover_when_plcproj_references_tc2_builtins_then_read_as_any_reference() {
+        let result = discover(&tree("plcproj_tc2_builtins_declared")).unwrap();
 
         let names: Vec<&str> = result
             .library_references
@@ -482,44 +424,17 @@ mod tests {
     }
 
     #[test]
-    fn discover_when_plcproj_already_references_implicit_library_then_not_duplicated() {
-        let result = discover(&tree("plcproj_implicit_library_declared")).unwrap();
-
-        let count = result
-            .library_references
-            .iter()
-            .filter(|reference| reference.name.as_str() == "Tc2_BuiltIns")
-            .count();
-        assert_eq!(count, 1);
-    }
-
-    #[test]
-    fn discover_when_plcproj_already_references_implicit_library_then_marked_implicit() {
-        let result = discover(&tree("plcproj_implicit_library_declared")).unwrap();
-
-        let reference = result
-            .library_references
-            .iter()
-            .find(|reference| reference.name.as_str() == "Tc2_BuiltIns")
-            .unwrap();
-        assert!(reference.implicit);
-    }
-
-    #[test]
     fn discover_when_plcproj_has_library_references_then_reads_them() {
         let result = discover(&tree("plcproj_library_references")).unwrap();
 
-        // The two declared references in declaration order, then the
-        // implicit Tc2_BuiltIns every TwinCAT project gets.
+        // The two declared references in declaration order.
         let references = &result.library_references;
-        assert_eq!(references.len(), 3);
+        assert_eq!(references.len(), 2);
         assert_eq!(references[0].name.as_str(), "Tc2_System");
         assert_eq!(references[0].version.as_deref(), Some("*"));
         assert_eq!(references[0].namespace.as_deref(), Some("Tc2_System"));
         assert_eq!(references[1].name.as_str(), "Tc2_Utilities");
         assert_eq!(references[1].version.as_deref(), Some("3.3.7.0"));
-        assert_eq!(references[2].name.as_str(), "Tc2_BuiltIns");
-        assert_eq!(references[2].version, None);
     }
 
     #[test]
@@ -552,28 +467,21 @@ mod tests {
     fn discover_when_plcproj_reference_is_system_library_then_skipped() {
         let result = discover(&tree("plcproj_system_library")).unwrap();
 
-        // The system library is skipped; only the implicit Tc2_BuiltIns
-        // every TwinCAT project gets remains.
-        let names: Vec<&str> = result
-            .library_references
-            .iter()
-            .map(|reference| reference.name.as_str())
-            .collect();
-        assert_eq!(names, ["Tc2_BuiltIns"]);
+        // The system library is skipped, so no reference remains.
+        assert!(result.library_references.is_empty());
     }
 
     #[test]
     fn discover_when_multiple_plcproj_reference_same_library_then_deduplicated() {
         let result = discover(&tree("two_plcproj_same_library")).unwrap();
 
-        // The shared reference is deduplicated to one entry, followed by
-        // the implicit Tc2_BuiltIns.
+        // The shared reference is deduplicated to one entry.
         let names: Vec<&str> = result
             .library_references
             .iter()
             .map(|reference| reference.name.as_str())
             .collect();
-        assert_eq!(names, ["Tc2_System", "Tc2_BuiltIns"]);
+        assert_eq!(names, ["Tc2_System"]);
     }
 
     // -- Merging sub-projects --

@@ -212,6 +212,8 @@ Example
    int_val := BYTE_BCD_TO_USINT(BYTE#16#25);  (* int_val = 25 *)
    bcd_val := USINT_TO_BCD_BYTE(USINT#25);    (* bcd_val = 16#25 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

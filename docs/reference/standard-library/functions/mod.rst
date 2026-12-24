@@ -79,6 +79,8 @@ Example
    result := 7 MOD 3;      (* result = 1, operator form *)
    result := -7 MOD 3;     (* result = -1 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

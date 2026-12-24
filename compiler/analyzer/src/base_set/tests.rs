@@ -80,21 +80,85 @@ fn tc2_standard_names() -> Vec<String> {
         .collect()
 }
 
+/// Whether TwinCAT documents no operator of this Edition 2 name, per
+/// `specs/design/library-interfaces/twincat-operators.md`: the typed
+/// counters, the time functions with `CONCAT_DATE_TOD`, and the BCD
+/// conversions.
+fn twincat_lacks(name: &str) -> bool {
+    name.starts_with("CTU_")
+        || name.starts_with("CTD_")
+        || name.starts_with("CTUD_")
+        || name.contains("_BCD_TO_")
+        || name.contains("_TO_BCD_")
+        || name == "BCD_TO_INT"
+        || name == "INT_TO_BCD"
+        || name == "CONCAT_DATE_TOD"
+        || ["ADD_", "SUB_", "MUL_", "DIV_"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+}
+
 /// REQ-BSD-analyzer-018: no name the `twincat` base set keeps is declared
-/// by `Tc2_Standard`. Until the rest of what TwinCAT has with no library
-/// reference is established, it keeps every other Edition 2 name.
+/// by `Tc2_Standard`. It keeps every other Edition 2 name that TwinCAT
+/// documents as an operator.
 #[test]
-fn bundled_when_twincat_then_keeps_every_edition_2_name_but_tc2_standards() {
+fn bundled_when_twincat_then_keeps_edition_2_names_twincat_documents_but_tc2_standards() {
     let base_set = bundled(BaseSetName::TwinCat);
     let tc2_standard = tc2_standard_names();
     assert_eq!(base_set.edition(), Edition::Ed2);
+    assert!(!base_set.extensible_compare());
     for declared in edition_names(Edition::Ed2) {
         assert_eq!(
             base_set.keeps(&declared),
-            !tc2_standard.contains(&declared),
+            !tc2_standard.contains(&declared) && !twincat_lacks(&declared),
             "twincat and {declared}"
         );
     }
+    for kept in ["TRUNC", "EXPT", "MUX", "DATE_AND_TIME_TO_DATE"] {
+        assert!(base_set.keeps(kept), "twincat does not keep {kept}");
+    }
+}
+
+/// The names of the functions and function blocks a library declares,
+/// upper case.
+fn declared_pou_names(library: &ironplc_dsl::common::Library) -> Vec<String> {
+    use ironplc_dsl::common::LibraryElementKind;
+    library
+        .elements
+        .iter()
+        .filter_map(|element| match element {
+            LibraryElementKind::FunctionDeclaration(decl) => Some(decl.name.to_string()),
+            LibraryElementKind::FunctionBlockDeclaration(decl) => Some(decl.name.to_string()),
+            _ => None,
+        })
+        .map(|name| name.to_uppercase())
+        .collect()
+}
+
+/// REQ-BSD-analyzer-020: no declaration in a bundled base set's ST sources
+/// has the name of a function or function block of its edition's tables.
+#[test]
+fn base_set_sources_when_each_base_set_then_no_name_of_its_edition() {
+    for name in BaseSetName::ALL {
+        let options = options_with(*name);
+        let declared: HashSet<String> = edition_names(bundled(*name).edition())
+            .into_iter()
+            .collect();
+        let sources = super::base_set_sources(&options).unwrap();
+        assert_eq!(sources.len(), bundled(*name).sources().len(), "{name}");
+        for source in &sources {
+            for pou in declared_pou_names(source) {
+                assert!(!declared.contains(&pou), "{name} declares {pou}");
+            }
+        }
+    }
+}
+
+#[test]
+fn base_set_sources_when_twincat_then_declares_bool_to_string() {
+    let sources = super::base_set_sources(&options_with(BaseSetName::TwinCat)).unwrap();
+    let names: Vec<String> = sources.iter().flat_map(declared_pou_names).collect();
+    assert_eq!(names, ["BOOL_TO_STRING"]);
 }
 
 /// REQ-BSD-analyzer-001: the standard functions and function blocks are the

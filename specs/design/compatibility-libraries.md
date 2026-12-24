@@ -194,19 +194,11 @@ A dormant library is activated **only** out of band, through one of:
    new.
 2. **Explicit command-line activation.** `--library <name>[@<version>]`
    (repeatable) for source that has no project context.
-3. **Implicit (vendor built-in) libraries.** Some names are available in a
-   vendor environment in *every* project, with no library reference anywhere —
-   TwinCAT's built-in conversion operators are the motivating case. Discovering
-   a TwinCAT project (`.plcproj`) automatically activates the bundled
-   `Tc2_BuiltIns` library; there is no way to opt out, because there is no
-   TwinCAT project without these names. The trigger is the *project file's
-   presence* — the same explicit, out-of-band artifact channel 1 reads — never
-   the POU source. This is the vendor's own statement too: by choosing the
-   project format, the project states it compiles in an environment where
-   these names always exist. Which libraries a project format implies is a
-   hard-coded list in the discovery module for now; a manifest-driven,
-   per-vendor mechanism is deferred (see
-   [Compatibility Library Format §Future](compatibility-library-format.md)).
+What a vendor environment has in *every* project, with no library reference
+anywhere (TwinCAT's conversion operators are the motivating case), is not a
+library: the selected base set declares it (see
+[Base Sets and Library Definitions](base-sets-and-library-definitions.md)).
+Discovering a project file activates only the libraries it references.
 
 In the playground, the same libraries are served as plain-text files and loaded
 as additional sources, so a library can be activated in the browser too.
@@ -221,25 +213,19 @@ Neither channel modifies POU source, preserving the portability invariant.
   that has no project context.
 - **REQ-CL-playground-001** The playground activates a library by loading it from
   the plain-text library files served alongside the app.
-- **REQ-CL-sources-008** The bundled `Tc2_BuiltIns` library is activated
-  automatically when a TwinCAT project (`.plcproj`) is discovered, without a
-  project-file library reference; it is not activated for bare, context-free
-  source.
 
-[Base Sets and Library Definitions](base-sets-and-library-definitions.md)
-proposes replacing `Tc2_BuiltIns` with the `twincat` base set, which removes
-this implicit activation.
+`REQ-CL-sources-008`, which activated a bundled `Tc2_BuiltIns` library on
+discovering a TwinCAT project, is withdrawn: the `twincat` base set declares
+what that library held. The number is not reused.
 
 **Never sniff, never guess.** The active library set comes *only* from
-out-of-band signals: a project-file reference, explicit CLI/playground
-activation, or a discovered vendor project file activating its implicit
-libraries. Guessing wrong would silently change behavior, which the
+out-of-band signals: a project-file reference or explicit CLI/playground
+activation. Guessing wrong would silently change behavior, which the
 portability promise forbids.
 
 - **REQ-CL-sources-005** The active library set derives only from out-of-band
-  activation (a project-file reference, explicit CLI/playground activation, or
-  implicit activation keyed on a discovered vendor project file); the compiler
-  never infers a library from POU source content.
+  activation (a project-file reference or explicit CLI/playground activation);
+  the compiler never infers a library from POU source content.
 
 **"Dormant by default" and "just works by default" are not in tension.**
 Libraries are off for *bare, context-free source*, but on *automatically when a

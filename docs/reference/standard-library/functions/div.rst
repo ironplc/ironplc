@@ -111,6 +111,8 @@ Example
    result := 42 / 6;       (* result = 7, operator form *)
    result := 7 / 2;        (* result = 3, truncates toward zero *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

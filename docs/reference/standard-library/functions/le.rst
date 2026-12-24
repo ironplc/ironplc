@@ -87,6 +87,8 @@ Example
    result := 5 <= 10;      (* result = TRUE, operator form *)
    result := 5 <= 5;       (* result = TRUE *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

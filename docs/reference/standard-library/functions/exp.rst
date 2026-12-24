@@ -67,6 +67,8 @@ Example
    result := EXP(REAL#1.0);   (* result ~ 2.718282 *)
    value := EXP(LREAL#0.0);   (* value = 1.0 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

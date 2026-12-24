@@ -72,6 +72,8 @@ Example
 
    result := ROR(WORD#16#000F, 4);        (* result = 16#F000 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -586,6 +586,39 @@ mod tests {
         assert_eq!(project.len(), 1);
     }
 
+    // REQ-BSD-sources-003
+    #[test]
+    fn activated_libraries_when_twincat_and_no_project_file_then_only_named_definitions() {
+        use ironplc_parser::options::{CompilerOptions, Profile};
+
+        let mut project =
+            SourceProject::with_options(CompilerOptions::from_profile(Profile::TwinCat));
+        project.add_source(
+            FileId::from_string("main.st"),
+            "PROGRAM main END_PROGRAM".to_string(),
+        );
+        assert!(project.activated_libraries().is_empty());
+
+        project.set_activated_libraries(vec![LibraryName::from("Tc2_Standard")]);
+        assert_eq!(
+            project.activated_libraries(),
+            [LibraryName::from("Tc2_Standard")]
+        );
+    }
+
+    // REQ-BSD-sources-005
+    #[test]
+    fn initialize_from_directory_when_plcproj_has_no_references_then_activates_nothing() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/test/discovery/plcproj_only");
+
+        let mut project = SourceProject::new();
+        let errors = project.initialize_from_directory(&dir);
+
+        assert!(errors.is_empty(), "unexpected: {errors:?}");
+        assert!(project.activated_libraries().is_empty());
+    }
+
     // REQ-BSD-sources-001
     #[test]
     fn initialize_from_directory_when_plcproj_then_base_set_unchanged() {

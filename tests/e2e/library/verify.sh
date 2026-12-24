@@ -74,11 +74,3 @@ grep -q "62.8318" "$work/pi.out" \
   || fail "VM did not compute 2 * PI * 10.0 from the library PI"
 echo "PASS: installed compiler + VM computed 2 * PI * 10.0 using the library PI"
 
-# Tc2_BuiltIns: BOOL_TO_STRING is a library function. --dump-vars does not render
-# STRING contents, so the fixture folds the comparisons into BOOLs.
-compile_and_run Tc2_BuiltIns tests/e2e/library/uses_bool_to_string.st builtins
-grep -q "okTrue: TRUE" "$work/builtins.out" \
-  || fail "BOOL_TO_STRING(TRUE) did not return 'TRUE' from the library"
-grep -q "okFalse: TRUE" "$work/builtins.out" \
-  || fail "BOOL_TO_STRING(FALSE) did not return 'FALSE' from the library"
-echo "PASS: installed compiler + VM computed BOOL_TO_STRING using the library"

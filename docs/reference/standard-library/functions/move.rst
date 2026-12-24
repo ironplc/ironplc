@@ -70,6 +70,8 @@ Example
 
    result := MOVE(42);       (* result = 42 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

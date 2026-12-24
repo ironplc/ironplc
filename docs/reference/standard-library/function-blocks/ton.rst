@@ -71,6 +71,8 @@ Example
       myTimer(IN := start, PT := T#5s, Q => done, ET => elapsed);
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 
