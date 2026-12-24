@@ -10,7 +10,7 @@ use std::time::Instant;
 use ironplc_cli_support::clock::InstantClock;
 use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::Container;
-use ironplc_vm::{VariableView, Vm, VmBuffers};
+use ironplc_vm::{FaultLocation, VariableView, Vm, VmBuffers};
 use serde_json::json;
 
 use crate::error::{self, VmError};
@@ -44,7 +44,12 @@ pub fn run(path: &Path, dump_vars: Option<&Path>, scans: Option<u64>) -> Result<
         .load(&container, &mut bufs)
         .map_err(|trap| VmError::from_load_trap(&trap))?
         .start()
-        .map_err(|ctx| VmError::from_trap(&ctx.trap, ctx.task_id, ctx.instance_id))?;
+        .map_err(|ctx| {
+            VmError::from_trap(
+                &ctx.trap,
+                FaultLocation::new(&container, ctx.task_id, ctx.instance_id),
+            )
+        })?;
 
     // Install signal handler for clean shutdown
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -74,7 +79,10 @@ pub fn run(path: &Path, dump_vars: Option<&Path>, scans: Option<u64>) -> Result<
 
         if let Err(ctx) = running.run_round(start.elapsed(), &mut execution_clock) {
             let faulted = running.fault(ctx);
-            let err = VmError::from_trap(faulted.trap(), faulted.task_id(), faulted.instance_id());
+            let err = VmError::from_trap(
+                faulted.trap(),
+                FaultLocation::new(&container, faulted.task_id(), faulted.instance_id()),
+            );
             if let Some(dump_path) = dump_vars {
                 dump_variables(&faulted, &container, dump_path)?;
             }
@@ -124,7 +132,12 @@ pub fn benchmark(path: &Path, cycles: u64, warmup: u64) -> Result<(), VmError> {
         .load(&container, &mut bufs)
         .map_err(|trap| VmError::from_load_trap(&trap))?
         .start()
-        .map_err(|ctx| VmError::from_trap(&ctx.trap, ctx.task_id, ctx.instance_id))?;
+        .map_err(|ctx| {
+            VmError::from_trap(
+                &ctx.trap,
+                FaultLocation::new(&container, ctx.task_id, ctx.instance_id),
+            )
+        })?;
 
     let clock = Instant::now();
     let mut execution_clock = InstantClock::new();
@@ -135,8 +148,7 @@ pub fn benchmark(path: &Path, cycles: u64, warmup: u64) -> Result<(), VmError> {
             let faulted = running.fault(ctx);
             return Err(VmError::from_trap(
                 faulted.trap(),
-                faulted.task_id(),
-                faulted.instance_id(),
+                FaultLocation::new(&container, faulted.task_id(), faulted.instance_id()),
             ));
         }
     }
@@ -149,8 +161,7 @@ pub fn benchmark(path: &Path, cycles: u64, warmup: u64) -> Result<(), VmError> {
             let faulted = running.fault(ctx);
             return Err(VmError::from_trap(
                 faulted.trap(),
-                faulted.task_id(),
-                faulted.instance_id(),
+                FaultLocation::new(&container, faulted.task_id(), faulted.instance_id()),
             ));
         }
         let elapsed = round_start.elapsed().as_nanos() as f64 / 1000.0;

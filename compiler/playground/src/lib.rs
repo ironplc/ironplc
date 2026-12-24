@@ -15,14 +15,14 @@ use std::time::Duration;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use ironplc_container::debug_format::VariableRenderer;
-use ironplc_container::{Container, InstanceId, TaskId};
+use ironplc_container::Container;
 use ironplc_dsl::core::FileId;
 use ironplc_dsl::diagnostic::{Diagnostic, LineColumn, DOCS_SECTIONS};
 use ironplc_parser::options::{BaseSetName, CompilerOptions, FeatureDescriptor, Profile};
 use ironplc_project::{MemoryBackedProject, PreparsedLibrary};
 use ironplc_sources::{parse_source, FileType, LibraryName};
 use ironplc_vm::error::Trap;
-use ironplc_vm::{Clock, Slot, VariableView, Vm, VmBuffers};
+use ironplc_vm::{Clock, FaultLocation, Slot, VariableView, Vm, VmBuffers};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -293,11 +293,9 @@ fn internal_run_error(message: String) -> RunError {
 ///
 /// `location` is the faulting task and program instance, or `None` for a trap
 /// raised while loading the container, which belongs to no task.
-fn vm_trap_error(context: &str, trap: &Trap, location: Option<(TaskId, InstanceId)>) -> RunError {
+fn vm_trap_error(context: &str, trap: &Trap, location: Option<FaultLocation<'_>>) -> RunError {
     let message = match location {
-        Some((task_id, instance_id)) => {
-            format!("{context}: {trap} (task {task_id}, instance {instance_id})")
-        }
+        Some(location) => format!("{context}: {trap} ({location})"),
         None => format!("{context}: {trap}"),
     };
     RunError {
@@ -597,7 +595,11 @@ fn run_bytes(bytes: &[u8], scans: u32) -> RunResult {
         .and_then(|mut ready| {
             ready.set_fuel(Some(FUEL_PER_SCAN));
             ready.start().map_err(|ctx| {
-                vm_trap_error(INIT_TRAP, &ctx.trap, Some((ctx.task_id, ctx.instance_id)))
+                vm_trap_error(
+                    INIT_TRAP,
+                    &ctx.trap,
+                    Some(FaultLocation::new(&container, ctx.task_id, ctx.instance_id)),
+                )
             })
         });
     let mut running = match running {
@@ -627,7 +629,11 @@ fn run_bytes(bytes: &[u8], scans: u32) -> RunResult {
                 error: Some(vm_trap_error(
                     "VM trap",
                     faulted.trap(),
-                    Some((faulted.task_id(), faulted.instance_id())),
+                    Some(FaultLocation::new(
+                        &container,
+                        faulted.task_id(),
+                        faulted.instance_id(),
+                    )),
                 )),
             };
         }
@@ -968,7 +974,11 @@ fn run_vm_scans(
             let error = vm_trap_error(
                 "VM trap",
                 faulted.trap(),
-                Some((faulted.task_id(), faulted.instance_id())),
+                Some(FaultLocation::new(
+                    container,
+                    faulted.task_id(),
+                    faulted.instance_id(),
+                )),
             );
             return (variables, total_scans, Some(error));
         }
