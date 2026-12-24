@@ -50,6 +50,9 @@ impl Lowering<'_> {
                 self.refuse_edge_input_place(frame, &named.name)?;
                 self.named_place(frame, &named.name, &named.name.span())
             }
+            SymbolicVariableKind::InList(in_list) => {
+                self.list_place(&in_list.list, &in_list.name, &in_list.span())
+            }
             SymbolicVariableKind::Structured(structured) => {
                 let record = self.place_with(frame, &structured.record, pins)?;
                 self.field_of(record, &structured.field, &structured.field.span())

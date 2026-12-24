@@ -827,3 +827,5 @@ END_FUNCTION_BLOCK";
         codes(&[Problem::ExtendsFieldNameDuplicated])
     );
 }
+
+mod list_variables;

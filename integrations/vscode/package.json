@@ -160,7 +160,7 @@
           ]
         },
         "ironplc.dialect": {
-          "markdownDescription": "Language dialect preset, replacing what `ironplc.profile` selects. Leave empty to use the profile's. Controls IEC edition and extensions.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)",
+          "markdownDescription": "Language dialect, replacing the dialect `ironplc.profile` selects: the IEC edition and extensions. The profile's behavior policies and base set stay. Leave empty to use the profile's.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)",
           "type": "string",
           "default": "",
           "enum": [

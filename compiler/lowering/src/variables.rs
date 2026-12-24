@@ -436,6 +436,18 @@ impl<'a> Lowering<'a> {
         }
     }
 
+    /// The global that holds the variable `name` of the named global
+    /// variable list `list`, reached through the list's name (`GVL.nCount`).
+    /// Its debug name is the reference as written.
+    pub(crate) fn list_place(&mut self, list: &Id, name: &Id, span: &SourceSpan) -> Lowered<Place> {
+        let symbols = self.analysis.context().symbols();
+        let Resolution::Variable { decl, info } = symbols.resolve_list_variable(list, name) else {
+            return Err(Unlowered::NotYet);
+        };
+        let debug = static_name(std::slice::from_ref(list), &decl.name);
+        self.named_variable(decl, info, Owner::Global, false, debug, span)
+    }
+
     /// The variable of the global `decl` declares, which `info` describes.
     fn global_variable(
         &mut self,

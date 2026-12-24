@@ -15,12 +15,15 @@ use ironplc_analyzer::SemanticContext;
 use super::*;
 
 /// The execution model of `library`.
-fn resolve(library: &Library, options: &CompilerOptions) -> ExecutionModel {
+pub(super) fn resolve(library: &Library, options: &CompilerOptions) -> ExecutionModel {
     resolve_with_declarations(library, options).0
 }
 
 /// Analyzes `library`, and asserts analysis reported nothing.
-fn analyze_clean(library: &Library, options: &CompilerOptions) -> (Library, SemanticContext) {
+pub(super) fn analyze_clean(
+    library: &Library,
+    options: &CompilerOptions,
+) -> (Library, SemanticContext) {
     let (library, context) = analyze(&[library], options).unwrap();
     assert!(
         context.diagnostics().is_empty(),

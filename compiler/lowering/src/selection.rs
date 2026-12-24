@@ -503,7 +503,7 @@ fn numeric_selection(function: NumericFunction) -> Option<Selection> {
 /// subscripts only.
 fn reached_through_constants(kind: &SymbolicVariableKind) -> bool {
     match kind {
-        SymbolicVariableKind::Named(_) => true,
+        SymbolicVariableKind::Named(_) | SymbolicVariableKind::InList(_) => true,
         SymbolicVariableKind::Structured(structured) => {
             reached_through_constants(&structured.record)
         }

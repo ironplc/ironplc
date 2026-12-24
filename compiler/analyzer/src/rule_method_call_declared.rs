@@ -227,7 +227,9 @@ impl RuleMethodCallDeclared<'_> {
         // `rule_self_reference_context` reports the receiver.
         let instance = match (&call.receiver.head, call.receiver.steps.as_slice()) {
             (PathHead::Named(id), []) => id,
-            (_, [_, ..]) => return self.check_variable_receiver_call(call, in_expression),
+            (PathHead::InList(_), _) | (_, [_, ..]) => {
+                return self.check_variable_receiver_call(call, in_expression)
+            }
             (PathHead::SelfRef(self_ref), []) => {
                 let scope = self.scope.current();
                 if let Some(fb_type) = self.context.symbols().self_type(&scope, self_ref.kind) {

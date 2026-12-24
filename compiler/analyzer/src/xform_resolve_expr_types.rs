@@ -260,7 +260,9 @@ impl ExprTypeResolver<'_> {
             ExprKind::MethodCall(call) => {
                 let block = match (&call.receiver.head, call.receiver.steps.as_slice()) {
                     (PathHead::Named(instance), []) => self.declared_type_id(instance)?,
-                    (_, [_, ..]) => self.symbolic_type_id(&call.receiver.to_variable())?,
+                    (PathHead::InList(_), _) | (_, [_, ..]) => {
+                        self.symbolic_type_id(&call.receiver.to_variable())?
+                    }
                     (PathHead::SelfRef(self_ref), []) => {
                         let block = self
                             .symbols

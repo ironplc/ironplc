@@ -47,6 +47,11 @@ use super::types::{
 /// The id of the single synthetic thread the v1 server exposes.
 const THREAD_ID: i64 = 1;
 
+/// The thread's name when the container records no name for the debuggee's
+/// task: an older container, or the implicit task of a program declared
+/// without a `CONFIGURATION`.
+const UNNAMED_THREAD: &str = "plc";
+
 /// The `variablesReference` handle for the `Program` scope: the program's ST
 /// variables. Non-zero so DAP treats it as expandable; the (flat) list of
 /// program variables is returned for it. Structured expansion (nested FB fields)
@@ -153,6 +158,19 @@ pub fn serve<R: BufRead, W: Write>(reader: &mut R, writer: &mut W) -> io::Result
     }
 }
 
+/// The name of the one DAP thread: the name the container records for the
+/// task the debuggee's program instance runs under (the launch preconditions
+/// allow exactly one instance), or [`UNNAMED_THREAD`] when it records none.
+fn thread_name(container: &Container) -> String {
+    container
+        .task_table
+        .programs
+        .first()
+        .and_then(|program| container.task_name(program.task_id))
+        .unwrap_or(UNNAMED_THREAD)
+        .to_string()
+}
+
 /// Parses the `launch` arguments, loads the container, and checks the launch
 /// preconditions. Returns the loaded container, the parsed arguments, and the
 /// validated scan bound on success, or the DAP error message to report on
@@ -239,6 +257,7 @@ fn launched_session<R: BufRead, W: Write>(
     .unwrap_or(DEFAULT_FREEWHEELING_INTERVAL);
 
     let mut bufs = VmBuffers::from_container(&container);
+    let thread_name = thread_name(&container);
 
     // Construct + start the VM. Buffer sizing (operand stack, variable table,
     // data region, and the frame stack from `header.max_call_depth`) is done by
@@ -417,7 +436,7 @@ fn launched_session<R: BufRead, W: Write>(
                 let body = serde_json::to_value(ThreadsResponseBody {
                     threads: vec![Thread {
                         id: THREAD_ID,
-                        name: "plc".to_string(),
+                        name: thread_name.clone(),
                     }],
                 })
                 .ok();
@@ -712,7 +731,7 @@ mod tests {
     use ironplc_container::{
         ContainerBuilder, FuncNameEntry, FunctionId, InstanceId, LineMapEntry,
         ProgramInstanceEntry, SourceColumn, SourceFileEntry, SourceFileId, SourceLine, TaskEntry,
-        TaskId, TaskType, VarIndex,
+        TaskId, TaskNameEntry, TaskType, VarIndex,
     };
     use serde_json::{json, Value};
     use std::io::Cursor;
@@ -1062,6 +1081,36 @@ mod tests {
         assert_eq!(pause["message"], "requestNotApplicable");
     }
 
+    /// A container whose one program instance runs under task 4, which is
+    /// second in the task table, and which records `names` as task names.
+    fn container_with_task_names(names: &[(u16, &str)]) -> Container {
+        let mut builder = ContainerBuilder::new()
+            .add_task(a_task(TaskId::new(9)))
+            .add_task(a_task(TaskId::new(4)))
+            .add_program_instance(a_program(InstanceId::new(0), TaskId::new(4)));
+        for (task_index, name) in names {
+            builder = builder.add_task_name(TaskNameEntry {
+                task_index: *task_index,
+                name: name.to_string(),
+            });
+        }
+        builder.build()
+    }
+
+    #[test]
+    fn thread_name_when_instance_task_named_then_uses_task_name() {
+        let container = container_with_task_names(&[(0, "Other"), (1, "Fast_Task")]);
+
+        assert_eq!(thread_name(&container), "Fast_Task");
+    }
+
+    #[test]
+    fn thread_name_when_instance_task_unnamed_then_plc() {
+        let container = container_with_task_names(&[(0, "Other")]);
+
+        assert_eq!(thread_name(&container), UNNAMED_THREAD);
+    }
+
     #[test]
     fn serve_when_unknown_command_then_request_not_applicable() {
         // A custom request in IronPLC's namespace that the server does not
@@ -1390,6 +1439,11 @@ mod tests {
 
         // One synthetic thread.
         assert_eq!(responses(&out, "threads")[0]["body"]["threads"][0]["id"], 1);
+        // The fixture records no task name, so the thread keeps the fallback.
+        assert_eq!(
+            responses(&out, "threads")[0]["body"]["threads"][0]["name"],
+            UNNAMED_THREAD
+        );
 
         // The stack has the single scan frame, resolved to its POU name and
         // source location.

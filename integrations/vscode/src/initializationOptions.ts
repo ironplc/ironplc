@@ -12,7 +12,7 @@ export interface InitializationOptions {
   profile: string;
   /**
    * The `ironplc.dialect` setting. Empty means the profile's dialect; a
-   * dialect replaces what the profile selects.
+   * dialect replaces only the profile's language flags.
    */
   dialect: string;
   /** The `ironplc.baseSet` setting. Empty means the profile's base set. */

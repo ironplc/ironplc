@@ -4,14 +4,14 @@
 //! (`specs/design/base-sets-and-library-definitions.md`, and the test
 //! vectors of `specs/design/library-interfaces/tc2-standard.md`).
 
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Profile};
 
 use crate::common::{Snapshot, Value};
 
 /// Runs one scan of `source` under the `twincat` dialect, whose programs the
 /// test helpers analyze with `Tc2_Standard` activated.
 fn run(source: &str) -> Snapshot {
-    Snapshot::run(source, &CompilerOptions::from_dialect(Dialect::TwinCat))
+    Snapshot::run(source, &CompilerOptions::from_profile(Profile::TwinCat))
 }
 
 fn text(s: &str) -> Value {

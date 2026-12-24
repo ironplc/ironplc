@@ -428,4 +428,6 @@ pub trait Fold<E> {
     dispatch!(DerefVariable);
 
     dispatch!(SelfRefVariable);
+
+    dispatch!(ListVariable);
 }

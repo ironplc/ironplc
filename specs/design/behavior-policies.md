@@ -45,17 +45,19 @@ or a trap where the standard says "error", is always offset 0.
 
 A policy is a field on `CompilerOptions`, declared in the `policies` section
 of `define_compiler_options!` next to the `--allow-*` flags. The declaration
-names the policy's enum, the alternative each non-default dialect selects, and
-the option key. From that one row the macro generates the field, the preset
-mapping in `from_dialect`, and the `POLICY_DESCRIPTORS` table the CLI, LSP,
-MCP server and `ironplcc dialects` derive their surface from.
+names the policy's enum, the alternative each non-default profile selects, and
+the option key. From that one row the macro generates the field, the profile's
+selection that `from_profile` applies, and the `POLICY_DESCRIPTORS` table the
+CLI, LSP, MCP server and `ironplcc profiles` derive their surface from. A
+dialect selects no policy
+([ADR-0075](../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-base-set.md)).
 
 **REQ-BP-parser-004** `CompilerOptions::POLICY_DESCRIPTORS` names every behavior policy with its `--policy-*` CLI flag, its `policy_*` option key, its alternatives in encoding order, and its default, which is the first alternative.
 
 **REQ-BP-parser-003** `CompilerOptions::set_policy_by_key` selects an alternative by option key and CLI name, and rejects an unknown key or an alternative the policy does not have without changing the options.
 
 Unlike a flag, which can only enable, a policy selection *replaces* the
-preset's: `--dialect codesys --policy-string-to-num-failure trap` compiles
+profile's: `--profile codesys --policy-string-to-num-failure trap` compiles
 CODESYS syntax with the strict failure behavior. The three front ends apply
 the same rule: the CLI flag takes the alternative's CLI name, the LSP
 `initializationOptions` take it as a string under the lowerCamelCase key
@@ -88,14 +90,14 @@ and nothing else changes.
 | Non-numeric: what counts as convertible when the string has characters that are not part of a literal | `policy_string_to_num_non_numeric` | `reject`, `ignore-trailing`, `ignore-surrounding` | `reject` |
 | Failure: what happens when the string is not convertible | `policy_string_to_num_failure` | `trap`, `zero` | `trap` |
 
-**REQ-BP-parser-001** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` dialects, select `reject` and `trap`.
+**REQ-BP-parser-001** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `reject` and `trap`.
 
-**REQ-BP-parser-002** The `rusty` dialect selects `reject` and `zero`; the `codesys` and `twincat` dialects select `ignore-trailing` and `zero`.
+**REQ-BP-parser-002** The `rusty` profile selects `reject` and `zero`; the `codesys` and `twincat` profiles select `ignore-trailing` and `zero`.
 
-The presets are the surveyed behaviors in ADR-0049: RuSTy rejects trailing
+The profiles select the surveyed behaviors in ADR-0049: RuSTy rejects trailing
 characters and never faults; CODESYS and TwinCAT (observed) stop at the first
 invalid character and document 0 for a string that is not valid in the target
-type. No preset selects `ignore-surrounding`; it exists because Rockwell
+type. No profile selects `ignore-surrounding`; it exists because Rockwell
 documents it for `STOD`, and a program ported from Logix can ask for it.
 
 ### The block
@@ -240,9 +242,9 @@ and RuSTy's `F_TRIG` does the same (its edge memory starts `FALSE` and
 holds the previous `CLK`). Before the policy, IronPLC did `no-edge` in
 every dialect.
 
-**REQ-BP-parser-005** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` dialects, select `edge`.
+**REQ-BP-parser-005** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `edge`.
 
-**REQ-BP-parser-006** The `rusty`, `codesys` and `twincat` dialects select `no-edge`.
+**REQ-BP-parser-006** The `rusty`, `codesys` and `twincat` profiles select `no-edge`.
 
 ### The encoding
 
@@ -303,9 +305,9 @@ alternatives are what those runtimes are observed to do
 | overflow `trap` | halt with `V4009 BcdOverflow` | truST (observed) |
 | overflow `low-digits` | keep the digits that fit, so 123 to a `BYTE` is `16#23` | matiec (observed) and 4diac FORTE (observed, `func_TO_BCD.h`) |
 
-**REQ-BP-parser-007** The default `CompilerOptions`, and every dialect, select `trap` for both BCD policies.
+**REQ-BP-parser-007** The default `CompilerOptions`, and every profile, select `trap` for both BCD policies.
 
-No dialect preset selects another alternative; a preset selects one once
+No profile selects another alternative; a profile selects one once
 its target's behavior is documented or observed. A program ported from matiec or 4diac asks for its runtime's
 alternatives with the `--policy-bcd-*` flags.
 
@@ -378,8 +380,8 @@ fits the slot of its width.
    ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md),
    its wire-format stability driver).
 3. Add the row to the `policies` section of `define_compiler_options!` with
-   the alternative each vendor preset selects. The CLI, LSP, MCP and
-   `dialects` surfaces follow from `POLICY_DESCRIPTORS`; the CLI needs one
+   the alternative each vendor profile selects. The CLI, LSP, MCP and
+   `profiles` surfaces follow from `POLICY_DESCRIPTORS`; the CLI needs one
    `clap_policy!` newtype and one `Option` field, which its drift test
    enforces.
 4. Lower the field into the operation's `Intrinsic` (or standard function

@@ -37,7 +37,7 @@ impl Clock for ZeroClock {
 #[test]
 fn check_when_project_lists_task_file_then_ok() {
     Command::new(cargo::cargo_bin!("ironplcc"))
-        .args(["check", "--dialect", "twincat"])
+        .args(["check", "--profile", "twincat"])
         .arg(project())
         .assert()
         .success()
@@ -47,7 +47,7 @@ fn check_when_project_lists_task_file_then_ok() {
 #[test]
 fn check_when_task_file_named_directly_then_p6013() {
     Command::new(cargo::cargo_bin!("ironplcc"))
-        .args(["check", "--dialect", "twincat"])
+        .args(["check", "--profile", "twincat"])
         .arg(project().join("PlcTask.TcTTO"))
         .assert()
         .failure()
@@ -60,7 +60,7 @@ fn compile_when_project_lists_task_file_then_runs_main_at_task_cycle_time(
     let output = tempfile::tempdir()?;
     let container_path = output.path().join("plc.iplc");
     Command::new(cargo::cargo_bin!("ironplcc"))
-        .args(["compile", "--dialect", "twincat"])
+        .args(["compile", "--profile", "twincat"])
         .arg(project())
         .arg("-o")
         .arg(&container_path)

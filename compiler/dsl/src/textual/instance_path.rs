@@ -6,8 +6,8 @@ use std::fmt;
 use dsl_macro_derive::Recurse;
 
 use super::{
-    ArrayVariable, DerefVariable, Expr, NamedVariable, SelfRefVariable, StructuredVariable,
-    SymbolicVariableKind,
+    ArrayVariable, DerefVariable, Expr, ListVariable, NamedVariable, SelfRefVariable,
+    StructuredVariable, SymbolicVariableKind,
 };
 use crate::core::{Id, Located, SourceSpan};
 use crate::fold::Fold;
@@ -38,6 +38,9 @@ pub enum PathHead {
     Named(Id),
     /// The enclosing instance itself: `THIS^` or `SUPER^`.
     SelfRef(SelfRefVariable),
+    /// A variable of a named global variable list, reached through the
+    /// list's name: `GVL.queue` in `GVL.queue.M()` (extension).
+    InList(Box<ListVariable>),
 }
 
 /// One step a [`InstancePath`] follows from its head.
@@ -97,6 +100,7 @@ impl InstancePath {
             match current {
                 SymbolicVariableKind::Named(named) => break PathHead::Named(named.name),
                 SymbolicVariableKind::SelfRef(self_ref) => break PathHead::SelfRef(self_ref),
+                SymbolicVariableKind::InList(in_list) => break PathHead::InList(in_list),
                 SymbolicVariableKind::Structured(structured) => {
                     steps.push(PathStep::Field(structured.field));
                     current = *structured.record;
@@ -150,6 +154,7 @@ impl InstancePath {
                 SymbolicVariableKind::Named(NamedVariable { name: name.clone() })
             }
             PathHead::SelfRef(self_ref) => SymbolicVariableKind::SelfRef(self_ref.clone()),
+            PathHead::InList(in_list) => SymbolicVariableKind::InList(in_list.clone()),
         };
         self.steps.iter().fold(head, |variable, step| match step {
             PathStep::Field(field) => SymbolicVariableKind::Structured(StructuredVariable {

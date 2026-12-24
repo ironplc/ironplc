@@ -122,14 +122,15 @@ struct FileArgs {
     #[arg(long, default_value = "iec61131-3-ed2")]
     profile: ClapProfile,
 
-    /// Select the language dialect, replacing what --profile selected.
-    /// Individual --allow-* flags can override the dialect's defaults.
+    /// Replace the profile's language dialect: its edition and extensions.
+    /// The profile's behavior policies and base set stay. Individual
+    /// --allow-* flags can override the dialect's defaults.
     #[arg(long)]
     dialect: Option<ClapDialect>,
 
     /// Select the base set: the standard functions and function blocks the
     /// compilation has with no library reference. Replaces the base set
-    /// --profile or --dialect selected.
+    /// --profile selected.
     #[arg(long, value_parser = |s: &str| s.parse::<BaseSetName>())]
     base_set: Option<BaseSetName>,
 
@@ -498,31 +499,31 @@ struct FileArgs {
     allow_keywords_as_names: bool,
 
     /// What STRING_TO_<numeric> treats as convertible when the string has
-    /// non-numeric characters. A behavior policy: the dialect selects an
+    /// non-numeric characters. A behavior policy: the profile selects an
     /// alternative and this flag replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_string_to_num_non_numeric: Option<ClapStringToNumNonNumeric>,
 
     /// What STRING_TO_<numeric> does when the string is not convertible. A
-    /// behavior policy: the dialect selects an alternative and this flag
+    /// behavior policy: the profile selects an alternative and this flag
     /// replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_string_to_num_failure: Option<ClapStringToNumFailure>,
 
     /// Whether F_TRIG reports a falling edge on its first call when CLK is
-    /// FALSE. A behavior policy: the dialect selects an alternative and this
+    /// FALSE. A behavior policy: the profile selects an alternative and this
     /// flag replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_f_trig_first_call: Option<ClapFTrigFirstCall>,
 
     /// What BCD_TO_INT does when a nibble of the bit string is above 9. A
-    /// behavior policy: the dialect selects an alternative and this flag
+    /// behavior policy: the profile selects an alternative and this flag
     /// replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_bcd_invalid_digit: Option<ClapBcdInvalidDigit>,
 
     /// What INT_TO_BCD does when the value has more digits than the bit
-    /// string holds. A behavior policy: the dialect selects an alternative
+    /// string holds. A behavior policy: the profile selects an alternative
     /// and this flag replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_bcd_overflow: Option<ClapBcdOverflow>,
@@ -535,7 +536,7 @@ impl FileArgs {
         if let Some(base_set) = self.base_set {
             options.base_set = base_set;
         }
-        // A policy flag replaces the dialect's selection (unlike an
+        // A policy flag replaces the profile's selection (unlike an
         // `--allow-*` flag, which can only enable).
         if let Some(policy) = self.policy_string_to_num_non_numeric {
             options.policy_string_to_num_non_numeric = policy.0;

@@ -183,7 +183,7 @@ pub fn receiver_block(
     match (&receiver.head, receiver.steps.as_slice()) {
         (PathHead::Named(instance), []) => instance_type(instance, scope, symbols, types),
         (PathHead::SelfRef(self_ref), []) => symbols.self_type(scope, self_ref.kind),
-        (_, [_, ..]) => {
+        (PathHead::InList(_), _) | (_, [_, ..]) => {
             let type_id = variable_type::type_id(&receiver.to_variable(), symbols, types, scope)?;
             function_block_name(type_id, types)
         }

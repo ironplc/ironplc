@@ -2056,6 +2056,18 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    /// A list's variable, which the analyzer recorded from `GVL.nCount`,
+    /// is written as it was: the list's name, a period and the variable's.
+    fn visit_list_variable(
+        &mut self,
+        node: &dsl::textual::ListVariable,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.visit_id(&node.list)?;
+        self.write(".");
+        self.write(node.name.original().as_str());
+        Ok(())
+    }
+
     fn visit_instance_path(
         &mut self,
         node: &dsl::textual::InstancePath,

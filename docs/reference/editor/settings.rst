@@ -125,8 +125,8 @@ ironplc.dialect
 
 Replaces the profile's dialect: the IEC 61131-3 edition and the extensions
 the code may use. Leave it empty unless your code is written in a different
-language from the one the profile selects. A dialect also selects its own
-behavior policies and base set, replacing the profile's.
+language from the one the profile selects. The profile's behavior policies
+and base set stay.
 
 * ``iec61131-3-ed2``: Strict IEC 61131-3:2003 (Edition 2). No extensions.
 * ``iec61131-3-ed3``: IEC 61131-3:2013 (Edition 3) with ``LTIME``, ``REF_TO``, etc.
@@ -154,9 +154,8 @@ ironplc.baseSet
 :Default: Empty (the profile's base set)
 :Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``codesys``, ``twincat``
 
-Replaces the base set that the profile or dialect selects: the standard
-functions and function blocks a program has without naming a library. Leave
-it empty unless your code needs a different set of them. Run
+Replaces the base set that the profile selects: the standard functions and
+function blocks a program has without naming a library. Leave it empty unless your code needs a different set of them. Run
 ``ironplcc profiles`` to see the base sets.
 
 This setting corresponds to the ``--base-set`` command-line option documented

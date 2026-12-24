@@ -2,9 +2,9 @@
 //!
 //! Whether its first call with CLK FALSE is an edge is the behavior policy
 //! `--policy-f-trig-first-call` (ADR-0049): `edge`, IEC 61131-3 table 45, is
-//! the default, and the vendor dialects select `no-edge`.
+//! the default, and the vendor profiles select `no-edge`.
 
-use ironplc_parser::options::{CompilerOptions, Dialect, FTrigFirstCall};
+use ironplc_parser::options::{CompilerOptions, FTrigFirstCall, Profile};
 use rstest::rstest;
 
 use crate::common::{drive_fb, expect, run, write, FbStep};
@@ -77,18 +77,18 @@ fn end_to_end_fb_f_trig_when_first_call_clk_false_then_as_policy_says(
 }
 
 #[rstest]
-#[case::ed2(Dialect::Iec61131_3Ed2, 1)]
-#[case::ed3(Dialect::Iec61131_3Ed3, 1)]
-#[case::rusty(Dialect::Rusty, 0)]
-#[case::codesys(Dialect::Codesys, 0)]
-#[case::twincat(Dialect::TwinCat, 0)]
-fn end_to_end_fb_f_trig_when_dialect_then_first_call_as_its_preset_says(
-    #[case] dialect: Dialect,
+#[case::ed2(Profile::Iec61131_3Ed2, 1)]
+#[case::ed3(Profile::Iec61131_3Ed3, 1)]
+#[case::rusty(Profile::Rusty, 0)]
+#[case::codesys(Profile::Codesys, 0)]
+#[case::twincat(Profile::TwinCat, 0)]
+fn end_to_end_fb_f_trig_when_profile_then_first_call_as_it_selects(
+    #[case] profile: Profile,
     #[case] first_q: i64,
 ) {
     drive_fb(
         PROGRAM,
-        &CompilerOptions::from_dialect(dialect),
+        &CompilerOptions::from_profile(profile),
         &[run(0), expect("result", first_q)],
     );
 }

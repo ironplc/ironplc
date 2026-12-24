@@ -1,10 +1,10 @@
 //! The profile: one selection of a real target's dialect, behavior policies
 //! and base set (ADR-0075).
 //!
-//! Each profile selects what its dialect preset selects: its `--allow-*`
-//! flags, its behavior policies and its base set. The other options then
-//! change what the profile selected, one axis at a time
-//! ([`CompilerOptions::from_selection`]).
+//! A profile selects a dialect (whose preset is a bundle of `--allow-*`
+//! flags), the behavior policies and a base set. A dialect selects flags
+//! only. The other options then change what the profile selected, one axis
+//! at a time ([`CompilerOptions::from_selection`]).
 //!
 //! A profile's name is its own: nothing promises that it matches the name of
 //! the dialect it selects.
@@ -52,6 +52,16 @@ impl Profile {
         }
     }
 
+    /// The base set the profile selects.
+    pub fn base_set(&self) -> BaseSetName {
+        match self {
+            Profile::Iec61131_3Ed2 | Profile::Rusty => BaseSetName::Iec61131_3Ed2,
+            Profile::Iec61131_3Ed3 => BaseSetName::Iec61131_3Ed3,
+            Profile::Codesys => BaseSetName::Codesys,
+            Profile::TwinCat => BaseSetName::TwinCat,
+        }
+    }
+
     /// The name `--profile` takes (also produced by `Display`).
     pub fn cli_name(&self) -> &'static str {
         match self {
@@ -86,18 +96,22 @@ impl Profile {
     }
 }
 
-/// Describes the profiles, with the dialect and base set each selects, and
-/// the base sets, for `ironplcc profiles`.
+/// Describes the profiles, with the dialect, base set and behavior policies
+/// each selects, and the base sets, for `ironplcc profiles`.
 pub fn describe_profiles() -> String {
     let mut out = String::from("Profiles (--profile):\n");
     for profile in Profile::ALL {
+        let options = CompilerOptions::from_profile(*profile);
         out.push_str(&format!("  {:<20} {}\n", profile, profile.description()));
         out.push_str(&format!("  {:<20}   dialect  {}\n", "", profile.dialect()));
-        out.push_str(&format!(
-            "  {:<20}   base set {}\n",
-            "",
-            CompilerOptions::from_profile(*profile).base_set
-        ));
+        out.push_str(&format!("  {:<20}   base set {}\n", "", options.base_set));
+        for policy in CompilerOptions::POLICY_DESCRIPTORS {
+            let selected = options.get_policy_by_key(policy.option_key).unwrap_or("?");
+            out.push_str(&format!(
+                "  {:<20}   {:<34} {}\n",
+                "", policy.cli_flag, selected
+            ));
+        }
     }
 
     out.push_str("\nBase sets (--base-set):\n");
@@ -156,31 +170,32 @@ impl fmt::Display for ParseProfileError {
 impl std::error::Error for ParseProfileError {}
 
 impl CompilerOptions {
-    /// The options a [`Profile`] selects: its dialect's flags, behavior
-    /// policies and base set.
+    /// The options a [`Profile`] selects: its dialect's flags, its behavior
+    /// policies and its base set.
     pub fn from_profile(profile: Profile) -> Self {
-        Self::from_dialect(profile.dialect())
+        let mut options = Self::from_dialect(profile.dialect());
+        options.select_profile_policies(profile);
+        options.base_set = profile.base_set();
+        options
     }
 
     /// The options a surface selects with a profile and, optionally, a
-    /// dialect: the profile first, then the dialect.
-    ///
-    /// A dialect preset still selects behavior policies and a base set as
-    /// well as its flags, so a dialect given here replaces everything the
-    /// profile selected. The caller then applies `--allow-*`, `--policy-*`
-    /// and `--base-set`, which each change one selection.
+    /// dialect: the profile first, then the dialect, which replaces only the
+    /// flags. The caller then applies `--allow-*`, `--policy-*` and
+    /// `--base-set`, which each change one selection.
     pub fn from_selection(profile: Profile, dialect: Option<Dialect>) -> Self {
-        match dialect {
-            Some(dialect) => Self::from_dialect(dialect),
-            None => Self::from_profile(profile),
+        let mut options = Self::from_profile(profile);
+        if let Some(dialect) = dialect {
+            options.set_dialect(dialect);
         }
+        options
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::options::BaseSetName;
+    use crate::options::{BaseSetName, StringToNumNonNumeric};
 
     // REQ-BSD-parser-001
     #[test]
@@ -211,7 +226,7 @@ mod tests {
     }
 
     #[test]
-    fn from_profile_when_each_profile_then_selects_what_its_dialect_selects() {
+    fn from_profile_when_each_profile_then_has_its_dialects_flags() {
         for profile in Profile::ALL {
             let from_profile = CompilerOptions::from_profile(*profile);
             let from_dialect = CompilerOptions::from_dialect(profile.dialect());
@@ -221,14 +236,6 @@ mod tests {
                     from_dialect.get_flag_by_key(fd.option_key),
                     "{profile}: {}",
                     fd.option_key
-                );
-            }
-            for pd in CompilerOptions::POLICY_DESCRIPTORS {
-                assert_eq!(
-                    from_profile.get_policy_by_key(pd.option_key),
-                    from_dialect.get_policy_by_key(pd.option_key),
-                    "{profile}: {}",
-                    pd.option_key
                 );
             }
         }
@@ -243,12 +250,28 @@ mod tests {
     }
 
     #[test]
-    fn from_selection_when_dialect_then_dialect_replaces_profile() {
+    fn from_selection_when_dialect_then_dialect_replaces_only_flags() {
         let options =
             CompilerOptions::from_selection(Profile::TwinCat, Some(Dialect::Iec61131_3Ed2));
 
-        assert_eq!(options.base_set, BaseSetName::Iec61131_3Ed2);
         assert!(!options.allow_pointer_to);
+        assert_eq!(options.base_set, BaseSetName::TwinCat);
+        assert_eq!(
+            options.policy_string_to_num_non_numeric,
+            StringToNumNonNumeric::IgnoreTrailing
+        );
+    }
+
+    #[test]
+    fn from_selection_when_dialect_without_profile_then_default_policies_and_base_set() {
+        let options = CompilerOptions::from_selection(Profile::default(), Some(Dialect::TwinCat));
+
+        assert!(options.allow_pointer_to);
+        assert_eq!(options.base_set, BaseSetName::Iec61131_3Ed2);
+        assert_eq!(
+            options.policy_string_to_num_non_numeric,
+            StringToNumNonNumeric::Reject
+        );
     }
 
     #[test]

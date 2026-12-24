@@ -5,7 +5,7 @@
 //! `rule_array_element_fb_call_allowed`.
 
 use ironplc_dsl::core::FileId;
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Profile};
 use rstest::rstest;
 
 use crate::test_helpers::{analyze_with_tc2_standard, diagnostic_codes};
@@ -36,7 +36,7 @@ END_PROGRAM"
 }
 
 fn assert_codes(body: &str, expected: &[&str]) {
-    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let options = CompilerOptions::from_profile(Profile::TwinCat);
     let source = source(body);
     let library =
         ironplc_parser::parse_program(&source, &FileId::default(), &options).expect("parses");

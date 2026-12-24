@@ -19,8 +19,8 @@ use std::collections::HashMap;
 
 use ironplc_analyzer::CompilerOptions;
 use ironplc_dsl::common::{
-    FunctionBlockDeclaration, FunctionDeclaration, Library, LibraryElementKind, ProgramDeclaration,
-    VarDecl, VariableType,
+    FunctionBlockDeclaration, FunctionDeclaration, GlobalVariableList, Library, LibraryElementKind,
+    ProgramDeclaration, VarDecl, VariableType,
 };
 use ironplc_dsl::configuration::{
     ConfigurationDeclaration, DataSourceKind, ResourceDeclaration, TaskConfiguration,
@@ -61,6 +61,9 @@ pub(crate) struct Declarations<'a> {
     /// The scope of the POU that declares each `VAR_STAT` global: the
     /// function or block, then the method for a method's.
     statics: HashMap<GlobalId, Vec<Id>>,
+    /// The named global variable list that declares each of a list's
+    /// globals.
+    lists: HashMap<GlobalId, Id>,
 }
 
 impl<'a> Declarations<'a> {
@@ -79,6 +82,12 @@ impl<'a> Declarations<'a> {
     /// `None` for any other global.
     pub(crate) fn static_scope(&self, id: GlobalId) -> Option<&[Id]> {
         self.statics.get(&id).map(Vec::as_slice)
+    }
+
+    /// The named global variable list that declares the global `id` names;
+    /// `None` for any other global.
+    pub(crate) fn variable_list(&self, id: GlobalId) -> Option<&Id> {
+        self.lists.get(&id)
     }
 }
 
@@ -110,6 +119,7 @@ impl<'a> Walk<'a> {
         let mut programs = Vec::new();
         let mut configurations = Vec::new();
         let mut top_level = Vec::new();
+        let mut lists = Vec::new();
         let mut functions = Vec::new();
         let mut blocks = Vec::new();
         for kind in &self.library.elements {
@@ -117,11 +127,7 @@ impl<'a> Walk<'a> {
                 LibraryElementKind::ProgramDeclaration(program) => programs.push(program),
                 LibraryElementKind::ConfigurationDeclaration(config) => configurations.push(config),
                 LibraryElementKind::GlobalVarDeclarations(decls) => top_level.push(decls),
-                // A variable of a named list is reached only through the
-                // list's name, which no body can use yet: analysis reports
-                // such a reference as undefined. So the list has no storage
-                // until one can.
-                LibraryElementKind::GlobalVariableList(_) => {}
+                LibraryElementKind::GlobalVariableList(list) => lists.push(list),
                 LibraryElementKind::FunctionDeclaration(function) => functions.push(function),
                 LibraryElementKind::FunctionBlockDeclaration(block) => blocks.push(block),
                 LibraryElementKind::DataTypeDeclaration(_)
@@ -136,6 +142,7 @@ impl<'a> Walk<'a> {
         sort_by_source_position(&mut configurations, |config| &config.name);
         sort_by_source_position(&mut functions, |function| &function.name);
         sort_by_source_position(&mut blocks, |block| &block.name.id);
+        sort_by_source_position(&mut lists, |list| &list.name);
 
         for program in programs {
             let id = self.builder.add_program(ProgramType {
@@ -161,6 +168,11 @@ impl<'a> Walk<'a> {
             self.add_global(decl, GlobalScope::TopLevel, &mut top_level_scope);
         }
         self.outer_scopes = vec![top_level_scope, system];
+        // A list's variable is reached only through the list's name, so it
+        // is in no scope a `SINGLE` names a global from.
+        for list in lists {
+            self.add_list_globals(list);
+        }
 
         let mut resolved: Vec<Configuration> = configurations
             .into_iter()
@@ -372,6 +384,23 @@ impl<'a> Walk<'a> {
         }
     }
 
+    /// Adds a global for each variable of the named global variable list
+    /// `list`, in declaration order, named as a body reaches it
+    /// (`GVL.nCount`).
+    fn add_list_globals(&mut self, list: &'a GlobalVariableList) {
+        for decl in &list.variables {
+            let Some(name) = decl.identifier.symbolic_id() else {
+                continue;
+            };
+            let id = self.builder.add_global(Global {
+                name: static_name(std::slice::from_ref(&list.name), name),
+                kind: GlobalKind::Declared(GlobalScope::TopLevel),
+            });
+            self.declarations.globals.insert(id, decl);
+            self.declarations.lists.insert(id, list.name.clone());
+        }
+    }
+
     /// Adds a global for each `VAR_STAT` of `variables`, the declarations
     /// of the POU whose scope is `scope`.
     fn add_statics_of(&mut self, scope: Vec<Id>, variables: &'a [VarDecl]) {
@@ -450,5 +479,8 @@ fn sort_by_source_position<T>(items: &mut [T], id: impl Fn(&T) -> &Id) {
 
 #[cfg(test)]
 mod static_tests;
+
+#[cfg(test)]
+mod list_tests;
 #[cfg(test)]
 mod tests;

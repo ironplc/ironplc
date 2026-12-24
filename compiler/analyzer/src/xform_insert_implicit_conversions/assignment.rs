@@ -235,7 +235,8 @@ impl ImplicitConversions<'_> {
             | SymbolicVariableKind::Array(_)
             | SymbolicVariableKind::Structured(_)
             | SymbolicVariableKind::Deref(_)
-            | SymbolicVariableKind::SelfRef(_) => self.type_of(kind)?,
+            | SymbolicVariableKind::SelfRef(_)
+            | SymbolicVariableKind::InList(_) => self.type_of(kind)?,
         };
         let types = self.context.types();
         let id = types.id_of(&types.elementary_type_name_for(representation.operated_as())?)?;

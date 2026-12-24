@@ -54,6 +54,17 @@
 //! reports without `--allow-function-call-statement`. Otherwise it stays an
 //! `FbCall`, which the function block invocation rule reports.
 //!
+//! TwinCAT also writes a variable that a named global variable list (a
+//! `.TcGVL`) declares through the list's name, `GVL.nCount`. The parser
+//! reads it as a field of a variable, as it reads `fb.output`. It is the
+//! list's variable when the name before the period is not a variable the
+//! current scope may use and is the name of a list; the reference is then
+//! recorded as a `ListVariable`, wherever it is written: in an expression,
+//! as the target of an assignment, as the receiver of a method call
+//! (`GVL.queue.M()`) and as the instance of a call (`GVL.timer(...)`). So a
+//! variable with the list's name hides the list, as it does where a list's
+//! constant is folded into an initializer or a bound.
+//!
 //! A call statement written with a library prefix, `Lib.F(args);`, is
 //! written as a method call statement is, so the parser reads it as a
 //! `StmtKind::MethodCall`. It is decided as `Lib.F(args)` in an expression
@@ -162,6 +173,29 @@ impl LateBoundResolver<'_> {
             self.symbols.resolve_variable(name, &self.scope.current()),
             Resolution::Variable { .. }
         )
+    }
+
+    /// Whether `name`, the first name of a dotted name, is a named global
+    /// variable list: the name of a list, which no variable the current
+    /// scope may use hides.
+    fn is_variable_list_in_scope(&self, name: &Id) -> bool {
+        self.symbols.is_variable_list(name) && !self.is_variable_in_scope(name)
+    }
+
+    /// `variable` as a list's variable when it is a field of a name that is
+    /// a list in scope (`GVL.nCount`).
+    fn list_variable(&self, variable: &SymbolicVariableKind) -> Option<ListVariable> {
+        let SymbolicVariableKind::Structured(StructuredVariable { record, field }) = variable
+        else {
+            return None;
+        };
+        let SymbolicVariableKind::Named(NamedVariable { name: list }) = record.as_ref() else {
+            return None;
+        };
+        self.is_variable_list_in_scope(list).then(|| ListVariable {
+            list: list.clone(),
+            name: field.clone(),
+        })
     }
 
     /// Resolves a late-bound identifier as either an enum value or variable.
@@ -323,6 +357,29 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
                 })
                 .recurse_fold(self)
             }
+            // `GVL.timer(...)` calls the instance `timer` of the list `GVL`.
+            StmtKind::MethodCall(call)
+                if call
+                    .receiver
+                    .as_named()
+                    .is_some_and(|list| self.is_variable_list_in_scope(list)) =>
+            {
+                let PathHead::Named(list) = call.receiver.head else {
+                    unreachable!("as_named holds only for a named head");
+                };
+                StmtKind::FbCall(FbCall {
+                    instance: InstancePath {
+                        head: PathHead::InList(Box::new(ListVariable {
+                            list,
+                            name: call.method,
+                        })),
+                        steps: vec![],
+                    },
+                    params: call.params,
+                    position: call.position,
+                })
+                .recurse_fold(self)
+            }
             // The arguments may hold calls of their own, so they are
             // resolved first.
             StmtKind::MethodCall(call) => {
@@ -335,6 +392,39 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
             }
             other => other.recurse_fold(self),
         }
+    }
+
+    fn fold_symbolic_variable_kind(
+        &mut self,
+        node: SymbolicVariableKind,
+    ) -> Result<SymbolicVariableKind, Diagnostic> {
+        match self.list_variable(&node) {
+            Some(in_list) => Ok(SymbolicVariableKind::InList(Box::new(in_list))),
+            None => node.recurse_fold(self),
+        }
+    }
+
+    /// A path that starts with a list's name and a field of it
+    /// (`GVL.queue.M()`) starts at the list's variable.
+    fn fold_instance_path(&mut self, node: InstancePath) -> Result<InstancePath, Diagnostic> {
+        let node = match (node.head, node.steps.split_first()) {
+            (PathHead::Named(list), Some((PathStep::Field(name), rest)))
+                if self.is_variable_list_in_scope(&list) =>
+            {
+                InstancePath {
+                    head: PathHead::InList(Box::new(ListVariable {
+                        list,
+                        name: name.clone(),
+                    })),
+                    steps: rest.to_vec(),
+                }
+            }
+            (head, _) => InstancePath {
+                head,
+                steps: node.steps,
+            },
+        };
+        node.recurse_fold(self)
     }
 
     fn fold_expr_kind(&mut self, node: ExprKind) -> Result<ExprKind, Diagnostic> {
