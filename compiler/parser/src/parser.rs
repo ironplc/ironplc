@@ -2515,7 +2515,7 @@ parser! {
     // CODESYS / TwinCAT extension: `SIZEOF(BOOL)` names a type rather than a
     // value. `SIZEOF` is not a keyword, so it is matched as the function call
     // it otherwise is. The closing parenthesis has to follow the type, so
-    // `SIZEOF(BOOL#1)` is still a call on a typed literal, and a type name is
+    // `SIZEOF(INT#5)` is still a call on a typed literal, and a type name is
     // still a syntax error everywhere else.
     // See `specs/design/adr-and-pointer-to.md`.
     rule sizeof_type_name() -> Expr = name:contextual_keyword("SIZEOF") _ tok(TokenType::LeftParen) _ type_name:sized_type_name() _ end:tok(TokenType::RightParen) {
@@ -2527,7 +2527,7 @@ parser! {
     // The elementary types `SIZEOF` takes by name. `STRING` and `WSTRING` are
     // not here because the length one has when none is written, and so its
     // size, is 80 in TwinCAT and another in IronPLC. `BIT` is not here because
-    // no target documents its size.
+    // no documentation of its size was found.
     rule sized_type_name() -> TypeName = !(tok(TokenType::String) / tok(TokenType::WString) / tok(TokenType::Bit)) type_name:elementary_type_name() { type_name }
 
     // B.3.2 Statements

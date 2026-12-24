@@ -243,7 +243,7 @@ in [lowered-program.md](lowered-program.md)).
 
 `STRING`, `WSTRING` and `BIT` are left out. A `STRING` written without a
 length holds 80 characters in TwinCAT and 254 in IronPLC, so its size would
-not be TwinCAT's, and no size of a `BIT` is documented.
+not be TwinCAT's, and no documentation of a `BIT`'s size was found.
 
 - **REQ-PTR-parser-420** `SIZEOF(T)`, where `T` is the keyword of an elementary type other than `STRING`, `WSTRING` and `BIT`, is a call of `SIZEOF` with one positional argument, an `ExprKind::TypeName` naming `T`.
 - **REQ-PTR-parser-421** `SIZEOF` of a typed literal (`SIZEOF(INT#5)`) is a call whose argument is the literal.
