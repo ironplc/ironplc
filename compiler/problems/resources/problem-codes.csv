@@ -127,6 +127,7 @@ P4057,MethodCallWithoutReturnValue,Method has no return value and cannot be used
 P4058,FunctionCallInOutArgNotVariable,Function call passes an expression that is not a variable to a VAR_IN_OUT parameter
 P4059,FunctionCallInOutArgTypeMismatch,Function call VAR_IN_OUT argument type is not the parameter type
 P4060,InOutArgNotWritable,VAR_IN_OUT argument cannot be proved writable
+P4061,InOutNotBound,Function block invocation does not bind a VAR_IN_OUT of the instance
 P4062,MemberQualifierNotAllowed,Function block qualifier requires choosing a dialect or --allow-fb-inheritance flag
 P4063,MemberQualifierInvalid,Member qualifiers are repeated or conflict or are out of order or not allowed here
 P4064,ConstantVariableWritten,Variable declared CONSTANT is written
@@ -200,3 +201,4 @@ P4121,InOutConstantArgNotPassable,VAR_IN_OUT CONSTANT argument is a constant or 
 P4122,InOutConstantInAccessor,VAR_IN_OUT CONSTANT is not allowed in a property accessor
 P4123,ArrayElementFbCallNotAllowed,Calling an element of an array of function block instances requires choosing a dialect or --allow-array-element-fb-call flag
 P4124,FunctionBlockInFunctionNotAllowed,Function block instance in a function requires choosing a dialect or --allow-function-fb-instances flag
+P4125,InOutAccessedOutside,VAR_IN_OUT of a function block instance is named from outside the instance

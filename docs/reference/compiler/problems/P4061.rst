@@ -1,0 +1,58 @@
+=====
+P4061
+=====
+
+.. problem-summary:: P4061
+
+This error occurs when an invocation of a function block instance does not
+bind one of the instance's ``VAR_IN_OUT`` variables.
+
+A function block's ``VAR_IN_OUT`` refers to a variable of the caller, which
+the invocation names. The reference is not kept for the next invocation: each
+invocation names the variable again, so an instance never reads or writes a
+variable an earlier invocation named.
+
+Example
+-------
+
+The following code will generate error P4061:
+
+.. code-block::
+
+   FUNCTION_BLOCK Accumulate
+       VAR_IN_OUT
+           total : INT;
+       END_VAR
+       VAR_INPUT
+           step : INT;
+       END_VAR
+       total := total + step;
+   END_FUNCTION_BLOCK
+
+   PROGRAM main
+       VAR
+           acc : Accumulate;
+           sum : INT;
+       END_VAR
+       acc(total := sum, step := 1);
+       acc(step := 2);   (* Error: total is not bound *)
+   END_PROGRAM
+
+To fix this error, bind every ``VAR_IN_OUT`` in every invocation:
+
+.. code-block::
+
+   PROGRAM main
+       VAR
+           acc : Accumulate;
+           sum : INT;
+       END_VAR
+       acc(total := sum, step := 1);
+       acc(total := sum, step := 2);
+   END_PROGRAM
+
+See Also
+--------
+
+- :doc:`P4125` — a ``VAR_IN_OUT`` of an instance named from outside it
+- :doc:`P4058` — a ``VAR_IN_OUT`` argument that is not a variable

@@ -4,8 +4,9 @@ P4060
 
 .. problem-summary:: P4060
 
-This error occurs when a function call passes a variable to a ``VAR_IN_OUT``
-parameter and the compiler cannot prove the variable is writable.
+This error occurs when a function call, or a function block invocation, passes
+a variable to a ``VAR_IN_OUT`` parameter and the compiler cannot prove the
+variable is writable.
 
 A ``VAR_IN_OUT`` parameter is passed by reference, so the function can write
 to the argument. The argument therefore must not be a constant, and the

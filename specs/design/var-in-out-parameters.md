@@ -11,7 +11,7 @@ than compiled with by-value semantics.
 
 | Section | Status |
 |---|---|
-| [Writable arguments](#writable-arguments), [Argument list](#argument-list), [Rules](#rules) | Implemented for function calls: P4058, P4059, P4060. P4061 and P4062 (function blocks) are not. A function block or method call passes a `VAR_IN_OUT` by name only ([Call Binding](call-binding.md)). |
+| [Writable arguments](#writable-arguments), [Argument list](#argument-list), [Rules](#rules) | Implemented for function calls and function block invocations: P4058, P4059, P4060, and for function blocks P4061 and P4125. A function block or method call passes a `VAR_IN_OUT` by name only ([Call Binding](call-binding.md)). |
 | [Constant arguments](#constant-arguments) | Implemented behind `--allow-in-out-constant` for every parameter type but `STRING` and `WSTRING`: P4120, P4121, P4122, and the write rules P4064 and P4119. A `STRING` or `WSTRING` parameter takes only a variable, as any other type does: the literal and any-length string arguments are not implemented, because a string `VAR_IN_OUT` does not compile yet. |
 | [References](#references) | Variable references and their instance-scope check are implemented. The data-region reference encoding is defined once for code generation and the VM (`ironplc_container::reference`). `REF` of a string makes a data-region reference to its header; `REF` of an array or a structure still makes a variable reference. `LOAD_INDIRECT`, `STORE_INDIRECT`, `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` and `COPY_REGION_DEREF` accept both forms; `LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF` accept only a variable reference. `REF_ELEM` is implemented; `REF_BASE` is not. |
 | [Call site](#call-site), [Parameter slots](#parameter-slots) | Implemented for functions with an elementary parameter, when the argument is a named variable, a forwarded `VAR_IN_OUT`, or an element of an array or a field of a structure that a variable of the caller holds (`arr[i]`, `s.x`, `pa[i].x`), passed with `REF_ELEM`. An element of the array a reference refers to (`p^[i]`) is not. |
@@ -230,8 +230,9 @@ passed by name ([Call Binding](call-binding.md)).
 ### Rules
 
 A `VAR_IN_OUT` argument of a function, function block or method call is
-checked by `rule_function_call_in_out_argument` and its function block/method
-counterparts in `call_assignment_check`, with these codes:
+checked by `rule_function_call_in_out_argument` (P4058, P4059, P4060,
+P4121), and the binding and access rules of a function block's `VAR_IN_OUT`
+by `rule_function_block_in_out` (P4061, P4125), with these codes:
 
 | Code | Condition |
 |---|---|
@@ -239,7 +240,7 @@ counterparts in `call_assignment_check`, with these codes:
 | P4059 `FunctionCallInOutArgTypeMismatch` | The argument's type is not the parameter's type. Both are resolved through aliases and subranges. Otherwise types match only by identity: the same string kind and capacity, the same array bounds and element type, the same structure or function block type. |
 | P4060 `InOutArgNotWritable` | The argument cannot be proved writable (see [Writable arguments](#writable-arguments)). |
 | P4061 `InOutNotBound` | A function block invocation does not bind one of the instance's `VAR_IN_OUT` parameters. |
-| P4062 `InOutAccessedOutside` | `fb.IO` names an instance's `VAR_IN_OUT` from outside the instance. |
+| P4125 `InOutAccessedOutside` | `fb.IO` names an instance's `VAR_IN_OUT` from outside the instance. |
 | P4121 `InOutConstantArgNotPassable` | The argument of a `VAR_IN_OUT CONSTANT` parameter is a variable declared `CONSTANT` or a property (see [Constant arguments](#constant-arguments)). For such a parameter P4060 does not apply. |
 
 P4026 (`FunctionCallArgTypeMismatch`), which allows implicit widening, skips
@@ -464,7 +465,7 @@ bound it:
 - **Every invocation binds every `VAR_IN_OUT`** (P4061). An instance
   never runs with a reference left over from an earlier call, and a body never
   sees the null initial value.
-- **The field is not accessible from outside** (P4062).
+- **The field is not accessible from outside** (P4125).
   `fb.IO` would read or write through a reference whose target the reader
   cannot see.
 

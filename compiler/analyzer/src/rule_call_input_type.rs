@@ -68,7 +68,7 @@ use crate::{
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
-    semantic_type::{ParameterType, SemanticType},
+    semantic_type::{FunctionBlockVarType, ParameterType, SemanticType},
     symbol_environment::ScopeTracker,
     value_type::{self, StoredMismatch},
     variable_type,
@@ -223,10 +223,20 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
                 },
             };
             for param in &node.params {
-                if let ParamAssignmentKind::NamedInput(input) = param {
-                    if let Some(field_type) = self.context.types().field_type(block, &input.name) {
-                        self.check_input(&callee, &input.name, field_type, &input.expr);
-                    }
+                let ParamAssignmentKind::NamedInput(input) = param else {
+                    continue;
+                };
+                // A `VAR_IN_OUT` takes a variable of its type exactly, which
+                // `rule_function_call_in_out_argument` checks (P4059).
+                let types = self.context.types();
+                let in_out = types
+                    .block_field(block, &input.name)
+                    .is_some_and(|field| field.var_type == FunctionBlockVarType::InOut);
+                if in_out {
+                    continue;
+                }
+                if let Some(field_type) = types.field_type(block, &input.name) {
+                    self.check_input(&callee, &input.name, field_type, &input.expr);
                 }
             }
         }

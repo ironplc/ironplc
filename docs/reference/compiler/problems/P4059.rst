@@ -4,8 +4,9 @@ P4059
 
 .. problem-summary:: P4059
 
-This error occurs when a function call passes a variable to a ``VAR_IN_OUT``
-parameter and the variable's type is not the parameter's type.
+This error occurs when a function call, or a function block invocation, passes
+a variable to a ``VAR_IN_OUT`` parameter and the variable's type is not the
+parameter's type.
 
 A ``VAR_IN_OUT`` parameter is passed by reference, so the function writes
 values of the parameter's type directly into the caller's variable. Unlike a

@@ -1,0 +1,60 @@
+=====
+P4125
+=====
+
+.. problem-summary:: P4125
+
+This error occurs when ``instance.name`` names a ``VAR_IN_OUT`` of a function
+block instance from outside the instance.
+
+A function block's ``VAR_IN_OUT`` refers to the variable that the invocation
+binds it to, and only for that invocation (see :doc:`P4061`). From outside the
+instance there is no variable for it to refer to, so it can be neither read
+nor written there. Inside the function block it is named by its own name, or
+as ``THIS^.name``.
+
+Example
+-------
+
+The following code will generate error P4125:
+
+.. code-block::
+
+   FUNCTION_BLOCK Accumulate
+       VAR_IN_OUT
+           total : INT;
+       END_VAR
+       VAR_INPUT
+           step : INT;
+       END_VAR
+       total := total + step;
+   END_FUNCTION_BLOCK
+
+   PROGRAM main
+       VAR
+           acc : Accumulate;
+           sum : INT;
+           seen : INT;
+       END_VAR
+       acc(total := sum, step := 1);
+       seen := acc.total;   (* Error: total is a VAR_IN_OUT of acc *)
+   END_PROGRAM
+
+To fix this error, read the variable the invocation bound instead:
+
+.. code-block::
+
+   PROGRAM main
+       VAR
+           acc : Accumulate;
+           sum : INT;
+           seen : INT;
+       END_VAR
+       acc(total := sum, step := 1);
+       seen := sum;
+   END_PROGRAM
+
+See Also
+--------
+
+- :doc:`P4061` — an invocation that does not bind a ``VAR_IN_OUT``

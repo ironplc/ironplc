@@ -1,5 +1,5 @@
-//! Semantic rule that validates the arguments a function call passes to
-//! `VAR_IN_OUT` parameters.
+//! Semantic rule that validates the arguments a function call, or a
+//! function block invocation, passes to `VAR_IN_OUT` parameters.
 //!
 //! A `VAR_IN_OUT` parameter is passed by reference: the function reads and
 //! writes the caller's variable. So the argument must be a variable
@@ -10,8 +10,10 @@
 //! value the `INT` cannot hold.
 //!
 //! Argument types for `VAR_INPUT` parameters are checked by
-//! `rule_function_call_type_check` (P4026), which skips `VAR_IN_OUT`
-//! parameters so a mismatch is reported once.
+//! `rule_function_call_type_check` and `rule_call_input_type` (P4026), which
+//! skip `VAR_IN_OUT` parameters so a mismatch is reported once. That a
+//! function block invocation binds every `VAR_IN_OUT` of the instance is
+//! checked by `rule_function_block_in_out` (P4061).
 //!
 //! ## Passes
 //!
@@ -62,6 +64,7 @@ use ironplc_dsl::{
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
     textual::*,
+    type_id::TypeId,
     visitor::Visitor,
 };
 use ironplc_problems::Problem;
@@ -339,6 +342,130 @@ impl RuleFunctionCallInOutArgument<'_> {
     }
 }
 
+/// The POU a call names, as a diagnostic names it.
+struct Callee {
+    /// `function` or `function_block`.
+    kind: &'static str,
+    /// The function's name, or the instance's.
+    name: String,
+}
+
+/// What the rule needs of a `VAR_IN_OUT` parameter: a function's, or a
+/// function block's field.
+struct InOutParam<'p> {
+    name: &'p Id,
+    param_type: &'p ParameterType,
+    /// Whether the parameter is declared `VAR_IN_OUT CONSTANT`.
+    is_read_only: bool,
+    /// Whether the parameter is declared `REF_TO`.
+    is_reference: bool,
+}
+
+impl RuleFunctionCallInOutArgument<'_> {
+    /// The function block type of the instance `instance` names, when it is
+    /// one.
+    fn block_of(&self, instance: &InstancePath) -> Option<TypeId> {
+        let block = variable_type::type_id(
+            &instance.to_variable(),
+            self.context.symbols(),
+            self.context.types(),
+            &self.scope.current(),
+        )?;
+        self.context
+            .types()
+            .get_by_id(block)
+            .is_some_and(|ty| ty.representation.is_function_block())
+            .then_some(block)
+    }
+
+    /// Reports each problem with `arg`, the argument a call of `callee`
+    /// passes to its `VAR_IN_OUT` parameter `param`.
+    fn check_argument(&mut self, callee: &Callee, param: &InOutParam<'_>, arg: &Expr) {
+        // A bit or partial access selects part of a variable, which
+        // no reference can name.
+        let is_variable = match &arg.kind {
+            ExprKind::Variable(Variable::Symbolic(
+                SymbolicVariableKind::BitAccess(_) | SymbolicVariableKind::PartialAccess(_),
+            )) => false,
+            ExprKind::Variable(_) | ExprKind::LateBound(_) => true,
+            _ => false,
+        };
+        if !is_variable {
+            self.diagnostics.push(
+                Diagnostic::problem(
+                    Problem::FunctionCallInOutArgNotVariable,
+                    Label::span(arg.span(), "Argument"),
+                )
+                .with_context(callee.kind, &callee.name)
+                .with_context("parameter", &param.name.original().to_string()),
+            );
+            return;
+        }
+
+        // A VAR_IN_OUT CONSTANT parameter takes any variable the
+        // caller may read, except a constant and a property.
+        if param.is_read_only {
+            let passable = match &arg.kind {
+                ExprKind::Variable(variable) => self.is_passable(variable),
+                ExprKind::LateBound(late_bound) => self.is_name_passable(&late_bound.value),
+                _ => false,
+            };
+            if !passable {
+                self.diagnostics.push(
+                    Diagnostic::problem(
+                        Problem::InOutConstantArgNotPassable,
+                        Label::span(arg.span(), "Argument"),
+                    )
+                    .with_context(callee.kind, &callee.name)
+                    .with_context("parameter", &param.name.original().to_string()),
+                );
+            }
+        }
+
+        let writable = param.is_read_only
+            || match &arg.kind {
+                ExprKind::Variable(variable) => self.is_writable(variable),
+                ExprKind::LateBound(late_bound) => self.is_name_writable(&late_bound.value),
+                _ => false,
+            };
+        if !writable {
+            self.diagnostics.push(
+                Diagnostic::problem(
+                    Problem::InOutArgNotWritable,
+                    Label::span(arg.span(), "Argument"),
+                )
+                .with_context(callee.kind, &callee.name)
+                .with_context("parameter", &param.name.original().to_string()),
+            );
+        }
+
+        // A REF_TO parameter's type is its target's; leave it to the
+        // reference rules. A parameter of another non-elementary type
+        // is not compared.
+        if param.is_reference {
+            return;
+        }
+        let Some(expected) = self.elementary(param.param_type) else {
+            return;
+        };
+        let Some(actual) = self.argument_type(arg) else {
+            return;
+        };
+        if expected != actual {
+            self.diagnostics.push(
+                Diagnostic::problem(
+                    Problem::FunctionCallInOutArgTypeMismatch,
+                    Label::span(arg.span(), "Argument"),
+                )
+                .with_context(callee.kind, &callee.name)
+                .with_context("parameter", &param.name.original().to_string())
+                .with_context("expected", &expected.to_string())
+                .with_context("actual", &actual.to_string()),
+            );
+        }
+    }
+}
+
 impl Visitor<Infallible> for RuleFunctionCallInOutArgument<'_> {
     type Value = ();
 
@@ -353,99 +480,70 @@ impl Visitor<Infallible> for RuleFunctionCallInOutArgument<'_> {
 
     fn visit_function(&mut self, node: &Function) -> Result<Self::Value, Infallible> {
         if let Some(signature) = self.context.functions.get(&node.name) {
+            let callee = Callee {
+                kind: "function",
+                name: node.name.original().to_string(),
+            };
             for (param, arg) in signature.inputs_of(&node.param_assignment) {
                 if !param.is_inout {
                     continue;
                 }
-
-                // A bit or partial access selects part of a variable, which
-                // no reference can name.
-                let is_variable = match &arg.kind {
-                    ExprKind::Variable(Variable::Symbolic(
-                        SymbolicVariableKind::BitAccess(_) | SymbolicVariableKind::PartialAccess(_),
-                    )) => false,
-                    ExprKind::Variable(_) | ExprKind::LateBound(_) => true,
-                    _ => false,
+                let param = InOutParam {
+                    name: &param.name,
+                    param_type: &param.param_type,
+                    is_read_only: param.is_read_only,
+                    is_reference: param.is_reference,
                 };
-                if !is_variable {
-                    self.diagnostics.push(
-                        Diagnostic::problem(
-                            Problem::FunctionCallInOutArgNotVariable,
-                            Label::span(arg.span(), "Argument"),
-                        )
-                        .with_context("function", &node.name.original().to_string())
-                        .with_context("parameter", &param.name.original().to_string()),
-                    );
-                    continue;
-                }
-
-                // A VAR_IN_OUT CONSTANT parameter takes any variable the
-                // caller may read, except a constant and a property.
-                if param.is_read_only {
-                    let passable = match &arg.kind {
-                        ExprKind::Variable(variable) => self.is_passable(variable),
-                        ExprKind::LateBound(late_bound) => self.is_name_passable(&late_bound.value),
-                        _ => false,
-                    };
-                    if !passable {
-                        self.diagnostics.push(
-                            Diagnostic::problem(
-                                Problem::InOutConstantArgNotPassable,
-                                Label::span(arg.span(), "Argument"),
-                            )
-                            .with_context("function", &node.name.original().to_string())
-                            .with_context("parameter", &param.name.original().to_string()),
-                        );
-                    }
-                }
-
-                let writable = param.is_read_only
-                    || match &arg.kind {
-                        ExprKind::Variable(variable) => self.is_writable(variable),
-                        ExprKind::LateBound(late_bound) => self.is_name_writable(&late_bound.value),
-                        _ => false,
-                    };
-                if !writable {
-                    self.diagnostics.push(
-                        Diagnostic::problem(
-                            Problem::InOutArgNotWritable,
-                            Label::span(arg.span(), "Argument"),
-                        )
-                        .with_context("function", &node.name.original().to_string())
-                        .with_context("parameter", &param.name.original().to_string()),
-                    );
-                }
-
-                // A REF_TO parameter's type is its target's; leave it to the
-                // reference rules. A parameter of another non-elementary type
-                // is not compared.
-                if param.is_reference {
-                    continue;
-                }
-                let Some(expected) = self.elementary(&param.param_type) else {
-                    continue;
-                };
-                let Some(actual) = self.argument_type(arg) else {
-                    continue;
-                };
-                if expected != actual {
-                    self.diagnostics.push(
-                        Diagnostic::problem(
-                            Problem::FunctionCallInOutArgTypeMismatch,
-                            Label::span(arg.span(), "Argument"),
-                        )
-                        .with_context("function", &node.name.original().to_string())
-                        .with_context("parameter", &param.name.original().to_string())
-                        .with_context("expected", &expected.to_string())
-                        .with_context("actual", &actual.to_string()),
-                    );
-                }
+                self.check_argument(&callee, &param, arg);
             }
         }
 
         node.recurse_visit(self)
     }
+
+    fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
+        if let Some(block) = self.block_of(&node.instance) {
+            let callee = Callee {
+                kind: "function_block",
+                name: match node.instance.as_named() {
+                    Some(name) => name.original().to_string(),
+                    None => node.instance.to_string(),
+                },
+            };
+            let types = self.context.types();
+            for param in &node.params {
+                let ParamAssignmentKind::NamedInput(input) = param else {
+                    continue;
+                };
+                let Some(field) = types
+                    .block_field(block, &input.name)
+                    .filter(|field| field.var_type == FunctionBlockVarType::InOut)
+                else {
+                    continue;
+                };
+                let param_type = match field.field_type {
+                    Some(id) => ParameterType::Type(id),
+                    None => continue,
+                };
+                let is_reference = field
+                    .field_type
+                    .and_then(|id| types.get_by_id(id))
+                    .is_some_and(|ty| ty.representation.is_reference());
+                let param = InOutParam {
+                    name: &field.name,
+                    param_type: &param_type,
+                    is_read_only: field.qualifier == DeclarationQualifier::Constant,
+                    is_reference,
+                };
+                self.check_argument(&callee, &param, &input.expr);
+            }
+        }
+        node.recurse_visit(self)
+    }
 }
+
+#[cfg(test)]
+mod fb_call_tests;
 
 #[cfg(test)]
 mod in_out_constant_tests;

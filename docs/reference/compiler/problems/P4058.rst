@@ -4,8 +4,8 @@ P4058
 
 .. problem-summary:: P4058
 
-This error occurs when a function call passes something other than a variable
-to a ``VAR_IN_OUT`` parameter. A ``VAR_IN_OUT`` parameter is passed by
+This error occurs when a function call, or a function block invocation, passes
+something other than a variable to a ``VAR_IN_OUT`` parameter. A ``VAR_IN_OUT`` parameter is passed by
 reference: the function reads and writes the caller's variable, so the
 argument must be a variable. A literal or an expression has no storage the
 function could write to.
