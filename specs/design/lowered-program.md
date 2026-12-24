@@ -1682,9 +1682,23 @@ a subscript reads (`arr[i](q => i)`).
 **REQ-LOW-ir-171** The instance of an `FbCall` is a place whose type is a
 function block, and its block is that type's body.
 
+A function block's `VAR_IN_OUT` is a field of its instance that holds a
+reference to the variable the call binds it to
+([VAR_IN_OUT Parameters](var-in-out-parameters.md#function-blocks)). Unlike a
+function's, the reference is nullable: the field is null until the first
+call binds it, and each call assigns it, which REQ-LOW-lowering-036 rules out
+for a non-null reference. The analyzer has every call bind every
+`VAR_IN_OUT` of the instance (P4061) and refuses one named from outside it
+(P4125), so the body never follows a null or an earlier call's reference.
+
+**REQ-LOW-lowering-232** A function block's `VAR_IN_OUT` field has a
+nullable reference type to the type it is declared with, every access to it
+in the block's body or methods carries a `Deref`, the starting value of an
+instance stores `Null` in it, and a call that binds it assigns it a `RefTo`
+of the variable the call names, with the call's other inputs.
+
 Not lowered yet, and so reported as P9999:
 
-- a call that binds a `VAR_IN_OUT` of the block;
 - a call whose input or output lowering does not store yet, such as a
   structure output.
 

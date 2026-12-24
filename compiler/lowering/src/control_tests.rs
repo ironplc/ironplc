@@ -214,15 +214,15 @@ fn lower_statement_when_return_then_return() {
     assert_eq!(outcome.statements, ["assign v0 (read i32s v1)", "return"]);
 }
 
-/// A function block's `VAR_IN_OUT` is a field its call binds, which lowering
-/// does not express yet.
+/// REQ-LOW-lowering-232: a function block's `VAR_IN_OUT` is a field that
+/// holds a reference, which its body reaches through `^`.
 #[test]
-fn lower_statement_when_block_var_in_out_then_unsupported() {
+fn lower_statement_when_block_var_in_out_then_through_field_reference() {
     let outcome = lower(
         "FUNCTION_BLOCK fb VAR_IN_OUT a : DINT; END_VAR
             a := 1;
          END_FUNCTION_BLOCK",
         "fb",
     );
-    assert_eq!(outcome.statements, ["unsupported"]);
+    assert_eq!(outcome.statements, ["assign v0^.f0^ (const i32s 1)"]);
 }

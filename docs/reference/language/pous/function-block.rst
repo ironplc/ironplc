@@ -152,6 +152,49 @@ stores its outputs in declaration order.
      value := counter.count;
    END_PROGRAM
 
+In/Out Variables
+----------------
+
+A ``VAR_IN_OUT`` of a function block refers to a variable of the caller, which
+each call names by name. The function block reads and writes that variable
+itself, so a change inside the function block is in the caller's variable
+when the call returns, and one call can name another variable than the last.
+
+.. playground::
+
+   FUNCTION_BLOCK Accumulate
+     VAR_IN_OUT
+       total : INT;
+     END_VAR
+     VAR_INPUT
+       step : INT;
+     END_VAR
+     total := total + step;
+   END_FUNCTION_BLOCK
+
+   PROGRAM main
+     VAR
+       acc : Accumulate;
+       apples : INT;
+       pears : INT;
+     END_VAR
+     acc(total := apples, step := 2);   (* apples grows by 2 every cycle *)
+     acc(total := pears, step := 5);    (* pears grows by 5 every cycle *)
+   END_PROGRAM
+
+The rules for the variable a call names are those of a function's
+``VAR_IN_OUT`` (see :doc:`function`): a variable, an element of an array or a
+field of a structure (:doc:`P4058 </reference/compiler/problems/P4058>`), of
+exactly the declared type (:doc:`P4059 </reference/compiler/problems/P4059>`),
+that the compiler can prove is writable
+(:doc:`P4060 </reference/compiler/problems/P4060>`). Because the function block
+keeps no variable from one call to the next, every call names every
+``VAR_IN_OUT``, and from outside the instance ``acc.total`` names nothing.
+
+A ``VAR_IN_OUT`` of an elementary type, a ``STRING`` or an array compiles. One
+of a structure type, whose fields the function block reads or writes, and
+one of a function block type do not compile yet.
+
 See Also
 --------
 
