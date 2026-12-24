@@ -2,6 +2,7 @@
 
 status: accepted
 date: 2026-04-02
+amended: 2026-12-24 (ADR-0077 says how the exact-matching remainder treats an alias)
 
 ## Context and Problem Statement
 
@@ -64,3 +65,14 @@ This decision supersedes ADR-0047's exact-matching rule **for integer types only
 * Integer ↔ bit-string type mismatches
 * Narrowing conversions
 * User-defined type mismatches
+
+## More Information
+
+### Aliases are not user-defined type mismatches (2026-12-24)
+
+"User-defined type mismatches" above did not say whether an alias of an
+elementary type (`TYPE MyInt : INT`) differs from the type it names, and the
+compiler answered differently for a function argument and for an assignment.
+[ADR-0077](0077-an-alias-is-compatible-wherever-the-type-it-names-is.md)
+decides that it does not. The decision above is unchanged for types that are
+different, such as two enumerations.

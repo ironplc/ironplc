@@ -14,6 +14,10 @@ signed argument for an unsigned parameter.
 For the full set of allowed implicit conversions, see
 :doc:`/explanation/type-conversions`.
 
+A parameter declared with an alias of another type (``TYPE Speed : INT; END_TYPE``)
+accepts what a parameter of that type does, so an ``INT`` matches a ``Speed`` and a
+``DINT`` does not.
+
 An input of a function block call and an argument of a method call are checked in the
 same way, against the declared type of the input or parameter that receives them:
 ``counter(step := u)`` with ``step : DINT`` and ``u : UDINT`` is this error, as
@@ -26,8 +30,8 @@ to another type is this error: ``counter(rr := REF(d))`` with ``rr : REF_TO INT`
 ``d : DINT`` is, as ``F(rd)`` is with ``rd : REF_TO DINT`` for a function's ``REF_TO INT``
 parameter, because a ``REF_TO DINT`` is not a ``REF_TO INT``.
 
-A whole array, a structure, an enumeration or a function block instance is only ever
-its own type, and no conversion applies to it. Passing one for a parameter of any other
+A whole array, a structure, an enumeration (or an alias of it) or a function block
+instance is only ever its own type, and no conversion applies to it. Passing one for a parameter of any other
 type, including a generic category such as ``ANY_NUM`` or ``ANY_STRING``, is this error.
 An array or structure *is* accepted for a parameter whose type has the same shape, such
 as an inline ``ARRAY[1..2] OF DINT`` for a parameter declared with a named array type of

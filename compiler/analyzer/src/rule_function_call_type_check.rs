@@ -146,17 +146,24 @@ impl RuleFunctionCallTypeCheck<'_> {
             return;
         };
         let types = self.context.types();
-        let Some(target_type) = self
-            .assigned_type(target, deref)
-            .and_then(|(_, id)| types.name_of(id))
-        else {
+        let Some((_, target_id)) = self.assigned_type(target, deref) else {
+            return;
+        };
+        // A target of a type with no name, such as an array spelled out in
+        // its declaration, is not judged.
+        let Some(target_type) = types.name_of(target_id) else {
+            return;
+        };
+        // An alias or a subrange takes the result as the type it is operated
+        // as, as it takes any other value (ADR-0077).
+        let Some(expected) = value_type::operand_name_of(types, target_id) else {
             return;
         };
         if self.generic_return_bound_to_mismatched_argument(func_call) {
             return;
         }
 
-        if let Err(mismatch) = value_type::check(types, target_type, value, self.options) {
+        if let Err(mismatch) = value_type::check(types, &expected, value, self.options) {
             self.diagnostics.push(
                 Diagnostic::problem(
                     Problem::FunctionCallReturnTypeMismatch,
@@ -359,6 +366,9 @@ impl Visitor<Infallible> for RuleFunctionCallTypeCheck<'_> {
         node.recurse_visit(self)
     }
 }
+
+#[cfg(test)]
+mod alias_tests;
 
 #[cfg(test)]
 mod any_input_tests;

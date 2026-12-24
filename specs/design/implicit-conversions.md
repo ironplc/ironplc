@@ -318,6 +318,14 @@ A call to a user-defined function passes each input by value at the operation ty
 
 **REQ-IC-analyzer-043** A parameter of an alias or a subrange type is passed at the type it is operated as: the type the alias names, or the subrange's base type. An argument of the parameter's own type is not converted: in `f(p)` with `p` and the parameter both of an alias of `LREAL`, `p` is not wrapped.
 
+An argument and a result are judged against an alias as an assigned value is: at the type the alias names ([ADR-0077](../adrs/0077-an-alias-is-compatible-wherever-the-type-it-names-is.md)).
+
+**REQ-IC-analyzer-138** An argument is accepted for a parameter of an alias type when it is for one of the type the alias names, in every dialect: `f(5)`, `f(i)` and `f(t)` on a parameter of an alias of `INT`, an `INT` `i` and a `t` of another alias of `INT`, and `g('abc')` on a parameter of an alias of `STRING[255]`. `f(d)` on a `DINT` reports P4026.
+
+**REQ-IC-analyzer-139** An enumeration and its aliases are one enumeration: a value of either is accepted for a parameter of the other, and a value of another enumeration reports P4026.
+
+**REQ-IC-analyzer-140** The result of a call assigned to a variable of an alias or a subrange type is checked at the type the variable is operated as: `m := f()` with `f` returning an `INT` and `m` of an alias or a subrange of `INT` is accepted, and with `f` returning a `DINT` reports P4027.
+
 **REQ-IC-analyzer-044** A named argument is converted as a positional one is.
 
 **REQ-IC-analyzer-045** The arguments of a standard function, and of a `VAR_IN_OUT` parameter, are not converted.
@@ -476,6 +484,8 @@ structures used to compile.
 A parameter of a user-defined function is passed at its declared type the same way, whatever kind of declaration declares it.
 
 **REQ-IC-codegen-006** A function's parameter of an alias or a subrange type receives the value of the type it is operated as: `pass(p)` with `p = 2.5` and a parameter of an alias of `LREAL` passes 2.5, and `pass(b)` with `b = 5000000000` and a parameter of an alias or a subrange of `LINT` passes 5000000000.
+
+**REQ-IC-codegen-028** An argument and a result of another type than an alias arrive converted to the type the alias names: the `INT` 7 of `half(i)` and the literal `3` of `half(3)` on a parameter of an alias of `LREAL` are 7.0 and 3.0, a `STRING[30]` passed to a parameter of an alias of `STRING[10]` keeps its first 10 characters, and an `INT` result stored in a variable of an alias of `LINT` keeps its value.
 
 **REQ-IC-codegen-016** A function or method whose return type is an alias or a subrange returns the value of the type it is operated as: `keep(x)` and `k.Half()` with a return type that is an alias of `LREAL` return 2.5 and 1.25, and a function returning a subrange or an alias of `LINT` returns 4294967298 and 4294967297.
 

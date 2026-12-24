@@ -13,6 +13,9 @@ The target may be a variable, a structure field or an array element. A function
 returning ``REAL`` assigned to an ``INT`` field (``t.f := GET_VALUE(x)``) is this error
 too.
 
+A target declared with an alias of another type (``TYPE Speed : INT; END_TYPE``)
+accepts the results a variable of that type does.
+
 For the full set of allowed implicit conversions, see
 :doc:`/explanation/type-conversions`.
 

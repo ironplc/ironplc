@@ -294,6 +294,45 @@ result to an ``INT`` needs an explicit conversion:
        i := DINT_TO_INT(i + d); (* narrowing needs a conversion *)
 
 ----------------------------
+Aliases
+----------------------------
+
+A type declared as another name for an existing type, such as
+``TYPE Speed : INT; END_TYPE``, is compatible wherever the type it names is.
+No conversion is needed in either direction, or between two aliases of the
+same type. This applies to assignments, to the inputs and results of functions
+and to the inputs of function blocks and methods, in every dialect:
+
+.. code-block::
+
+   TYPE
+       Speed : INT;
+       Name : STRING[80];
+   END_TYPE
+
+   FUNCTION SET_SPEED : BOOL
+   VAR_INPUT
+       target : Speed;
+       label : Name;
+   END_VAR
+       SET_SPEED := target > 0;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR
+       i : INT := 5;
+       ok : BOOL;
+   END_VAR
+       (* Accepted: an INT for a Speed, a string literal for a Name *)
+       ok := SET_SPEED(target := i, label := 'conveyor');
+   END_PROGRAM
+
+The implicit conversions described above apply through the alias too, and so do
+their limits: a ``DINT`` does not fit a ``Speed``, because it does not fit an
+``INT``. An alias of an enumeration is the same enumeration, while two
+enumerations declared separately are different types.
+
+----------------------------
 Narrowing Conversions
 ----------------------------
 
