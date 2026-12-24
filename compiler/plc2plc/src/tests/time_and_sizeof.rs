@@ -1,6 +1,7 @@
 //! TIME function declarations and SIZEOF rendering.
 
 use super::common::*;
+use spec_test_macro::spec_test;
 
 #[test]
 fn write_to_string_when_time_function_decl_then_round_trips() {
@@ -22,6 +23,19 @@ fn write_to_string_sizeof() {
         ..CompilerOptions::default()
     };
     assert_resource_renders_to("sizeof.st", "sizeof_rendered.st", &options);
+}
+
+/// REQ-PTR-plc2plc-610
+#[spec_test(REQ_PTR_plc2plc_610)]
+fn write_to_string_when_sizeof_type_name_then_round_trips() {
+    let options = CompilerOptions {
+        allow_sizeof: true,
+        ..CompilerOptions::default()
+    };
+    assert_round_trips(
+        "PROGRAM main VAR n : DINT; END_VAR n := SIZEOF(BOOL) + SIZEOF(LREAL); END_PROGRAM",
+        &options,
+    );
 }
 
 /// A 64-bit temporal literal keeps its own prefix on round trip. Writing the

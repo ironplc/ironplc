@@ -2507,10 +2507,28 @@ parser! {
         let span = call.span();
         Expr::new(ExprKind::MethodCall(call)).with_span(span)
       }
-    rule function_expression() -> Expr = name:function_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
+    rule function_expression() -> Expr = sizeof_type_name() / name:function_name() _ tok(TokenType::LeftParen) _ params:param_assignments() _ end:tok(TokenType::RightParen) {
       let span = SourceSpan::join(&name.span, &end.span);
       Expr::new(ExprKind::Function(Function::new(name, params))).with_span(span)
     }
+
+    // CODESYS / TwinCAT extension: `SIZEOF(BOOL)` names a type rather than a
+    // value. `SIZEOF` is not a keyword, so it is matched as the function call
+    // it otherwise is. The closing parenthesis has to follow the type, so
+    // `SIZEOF(BOOL#1)` is still a call on a typed literal, and a type name is
+    // still a syntax error everywhere else.
+    // See `specs/design/adr-and-pointer-to.md`.
+    rule sizeof_type_name() -> Expr = name:contextual_keyword("SIZEOF") _ tok(TokenType::LeftParen) _ type_name:sized_type_name() _ end:tok(TokenType::RightParen) {
+      let span = SourceSpan::join(&name.span, &end.span);
+      let function_name = Id::from(name.text.as_str()).with_position(name.span.clone());
+      let operand = ParamAssignmentKind::positional(ExprKind::TypeName(type_name));
+      Expr::new(ExprKind::Function(Function::new(function_name, vec![operand]))).with_span(span)
+    }
+    // The elementary types `SIZEOF` takes by name. `STRING` and `WSTRING` are
+    // not here because the length one has when none is written, and so its
+    // size, is 80 in TwinCAT and another in IronPLC. `BIT` is not here because
+    // no target documents its size.
+    rule sized_type_name() -> TypeName = !(tok(TokenType::String) / tok(TokenType::WString) / tok(TokenType::Bit)) type_name:elementary_type_name() { type_name }
 
     // B.3.2 Statements
     pub rule statement_list() -> Vec<StmtKind> = items:statements_or_empty()+ {

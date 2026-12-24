@@ -224,6 +224,7 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
             | ExprKind::ImplicitConversion(_)
             | ExprKind::CallOutput(_)
             | ExprKind::OmittedInput(_)
+            | ExprKind::TypeName(_)
             | ExprKind::Null(_) => {}
         }
         Ok(node)
