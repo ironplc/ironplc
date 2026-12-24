@@ -338,7 +338,22 @@ impl Lowering<'_> {
         let mut fields = Vec::with_capacity(recorded.len());
         for field in recorded {
             let field_type = field.field_type.ok_or(Unlowered::NotYet)?;
-            let ty = self.lowered_type(field_type)?;
+            let mut ty = self.lowered_type(field_type)?;
+            // A `VAR_IN_OUT` holds a reference to the variable each call
+            // binds it to, null until the first call
+            // (REQ-LOW-lowering-232).
+            if field.var_type == FunctionBlockVarType::InOut {
+                ty = self.program.push_type(
+                    TypeEntry {
+                        name: None,
+                        kind: TypeKind::Reference {
+                            target: ty,
+                            nullability: Nullability::Nullable,
+                        },
+                    },
+                    &field.name.span(),
+                )?;
+            }
             let declared = Field::new(
                 &field.name.to_string(),
                 field.name.span(),

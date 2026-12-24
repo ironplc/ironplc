@@ -37,8 +37,8 @@ use ironplc_dsl::textual::{SymbolicVariableKind, Variable};
 use ironplc_dsl::type_id::TypeId as AstTypeId;
 use ironplc_ir::execution::{ExecutionModel, InstanceOf};
 use ironplc_ir::lowered::{
-    Arg, ExecutionBindings, Expr, Owner, Param, Place, ScalarType, Signedness, Stmt, StrExpr,
-    TypeId, TypeKind, VarId,
+    Arg, ExecutionBindings, Expr, Owner, Param, Place, ScalarType, Section, Signedness, Stmt,
+    StrExpr, TypeId, TypeKind, VarId,
 };
 
 use crate::execution_model::Declarations;
@@ -233,6 +233,28 @@ impl<'a> Lowering<'a> {
         Ok(())
     }
 
+    /// The `VAR_IN_OUT` fields of the function block instance at `place`,
+    /// its inherited ones included; none for any other place.
+    fn in_out_fields(&self, place: &Place, span: &SourceSpan) -> Lowered<Vec<Place>> {
+        let types = self.program.types();
+        if !matches!(types.kind(place.ty()), Some(TypeKind::FunctionBlock { .. })) {
+            return Ok(Vec::new());
+        }
+        let fields = types.fields(place.ty()).ok_or(Unlowered::NotYet)?;
+        let mut in_outs = Vec::new();
+        for (position, field) in fields.iter().enumerate() {
+            if field.section != Some(Section::InOut) {
+                continue;
+            }
+            let idx = self
+                .program
+                .field_idx(place.ty(), position)
+                .ok_or(Unlowered::NotYet)?;
+            in_outs.push(self.program.field(place.clone(), idx, span)?);
+        }
+        Ok(in_outs)
+    }
+
     /// Adds the stores of `value` at `place` to `statements`.
     fn store_value(
         &mut self,
@@ -295,6 +317,15 @@ impl<'a> Lowering<'a> {
                 for FieldValue { name, value } in fields {
                     let field = self.field_of(place.clone(), name, span)?;
                     self.store_value(reach, field, value, span, statements)?;
+                }
+                // A function block's `VAR_IN_OUT` names no variable until a
+                // call binds it, and starts `NULL` (REQ-LOW-lowering-232).
+                for field in self.in_out_fields(&place, span)? {
+                    statements.push(self.program.assign(
+                        field,
+                        Expr::null(span.clone()),
+                        span.clone(),
+                    )?);
                 }
             }
             // A member initializer that is an expression is lowered in the

@@ -27,12 +27,16 @@
 //! An output of a structure, array or function block type is copied to its
 //! target, as `p := f.o` copies it.
 //!
-//! Not lowered yet: a call that binds a `VAR_IN_OUT`, and a call with an
-//! input or output lowering does not store yet.
+//! A `VAR_IN_OUT` the call binds is assigned a reference to the variable
+//! the call names, which the block's body reaches through it
+//! (REQ-LOW-lowering-232).
+//!
+//! Not lowered yet: a call with an input or output lowering does not store
+//! yet.
 
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
-use ironplc_dsl::textual::{FbCall, ParamAssignmentKind};
+use ironplc_dsl::textual::{ExprKind as AstExprKind, FbCall, ParamAssignmentKind};
 use ironplc_ir::lowered::{Expr, Place, Section, Stmt};
 
 use crate::variables::{BodyFrame, CallOutputs};
@@ -67,6 +71,17 @@ impl Lowering<'_> {
                 }
                 ParamAssignmentKind::Output(_) => continue,
             };
+            // A `VAR_IN_OUT` is bound to a reference to the variable the
+            // call names (REQ-LOW-lowering-232).
+            if let Ok(field) = self.block_field(&instance, &input.name, Section::InOut) {
+                let AstExprKind::Variable(variable) = &input.expr.kind else {
+                    return Err(Unlowered::NotYet);
+                };
+                let target = self.variable_place(frame, variable)?;
+                let value = Expr::ref_to(target, input.expr.span());
+                stmts.push(self.program.assign(field, value, span.clone())?);
+                continue;
+            }
             let field = self.block_field(&instance, &input.name, Section::Input)?;
             stmts.extend(self.store_at(frame, field, &input.expr, span.clone())?);
         }

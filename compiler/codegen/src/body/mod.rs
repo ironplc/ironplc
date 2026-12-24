@@ -184,7 +184,9 @@ pub(super) fn expr_can_emit(lowering: &Program, ctx: &CompileContext, expr: &Exp
         ExprKind::Read(place) => reads(lowering, ctx, place, expr.ty()),
         // A reference to a variable, or to what a `VAR_IN_OUT` parameter
         // refers to.
-        ExprKind::RefTo(place) => place::variable_name(lowering, ctx, place).is_some(),
+        ExprKind::RefTo(place) => {
+            place::variable_name(lowering, ctx, place).is_some() || referable(lowering, ctx, place)
+        }
         ExprKind::Truncate { value, .. }
         | ExprKind::Convert(value)
         | ExprKind::ConvertChecked(value)
@@ -262,14 +264,9 @@ fn args_can_emit<'s>(
         Arg::Str(value) => string::str_can_emit(lowering, ctx, value),
         Arg::Ref(place) => match place::variable_name(lowering, ctx, place) {
             Some(name) => passes_by_reference(ctx, &name),
-            // An element or a field, whose reference names it in place.
-            None => {
-                place::element(lowering, ctx, place).is_some()
-                    && lowering
-                        .types()
-                        .operation_type(place.ty())
-                        .is_some_and(|ty| reaches(lowering, ctx, place, ty))
-            }
+            // An element, a field, or what a reference refers to, whose
+            // reference names it in place.
+            None => referable(lowering, ctx, place),
         },
         Arg::Copy(place) => aggregate::reaches_argument(lowering, ctx, place),
     })
@@ -288,6 +285,12 @@ pub(super) fn user_function(ctx: &CompileContext, pou: PouId) -> Option<UserFunc
 pub(super) fn callee_function(ctx: &CompileContext, pou: PouId) -> Option<UserFunctionInfo> {
     // A method is called by `METHOD_CALL` (`method.rs`).
     ctx.user_function(pou).cloned()
+}
+
+/// Whether this backend pushes a reference to `place`, which names no
+/// variable, with its subscripts.
+fn referable(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace) -> bool {
+    subscripts_can_emit(lowering, ctx, place) && place::referable(lowering, ctx, place).is_some()
 }
 
 /// Whether `place` has storage this backend reaches as one value of type

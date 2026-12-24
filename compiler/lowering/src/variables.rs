@@ -372,9 +372,19 @@ impl<'a> Lowering<'a> {
                     let owner = Owner::Pou(frame.pou);
                     return self.declared_variable(decl, info, owner, false, span);
                 }
-                // A `VAR_IN_OUT` of a program or function block is a field
-                // its call binds, which lowering does not express yet.
-                Some(VariableType::VarTemp | VariableType::InOut) => return Err(Unlowered::NotYet),
+                // A `VAR_TEMP` of a block, named in a method, is not
+                // lowered yet.
+                Some(VariableType::VarTemp) => return Err(Unlowered::NotYet),
+                // A `VAR_IN_OUT` of a function block is a field that holds a
+                // reference to the variable the call binds, reached through
+                // `^` (REQ-LOW-lowering-232). A program's is not lowered yet.
+                Some(VariableType::InOut) => {
+                    let field = self.field_of(instance.root.clone(), &decl.name, span)?;
+                    if self.program.types().reference(field.ty()).is_none() {
+                        return Err(Unlowered::NotYet);
+                    }
+                    return Ok(self.program.deref(field, span)?);
+                }
                 Some(_) | None => {}
             }
             let root = instance.root.clone();

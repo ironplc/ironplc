@@ -211,18 +211,20 @@ pub(super) fn instance_access<'l>(
     reached.then_some(access)
 }
 
-/// Where codegen's layout stores `place` when it is an element of an
-/// array or a field of a structure that a variable holds (`arr[i]`, `s.x`,
-/// `pa[i].x`), which a reference names in place ([`Place::is_element`]).
-/// `None` for any other place.
-pub(super) fn element<'l>(
+/// Where codegen's layout stores `place` when a reference names it in
+/// place without naming a variable ([`Place::is_referable`]): an element of
+/// an array or a field of a structure that a variable holds (`arr[i]`,
+/// `s.x`, `pa[i].x`), or what the reference in a slot refers to (`p^`, a
+/// function block's `VAR_IN_OUT` in its body), one value of the type
+/// the lowered program gives it. `None` for any other place.
+pub(super) fn referable<'l>(
     lowering: &'l Program,
     ctx: &CompileContext,
     place: &'l LoweredPlace,
 ) -> Option<Place<LoweredSubscript<'l>>> {
-    resolve(lowering, ctx, place, &SourceSpan::default())
-        .ok()
-        .filter(Place::is_element)
+    let storage = resolve(lowering, ctx, place, &SourceSpan::default()).ok()?;
+    let ty = lowering.types().operation_type(place.ty())?;
+    (storage.is_referable() && super::op_type(ty) == Some(storage.op_type())).then_some(storage)
 }
 
 /// The variable `place` is the whole of, as this backend's layout keeps

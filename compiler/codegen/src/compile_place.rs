@@ -298,43 +298,51 @@ impl<S: Subscript> Place<S> {
         Ok(())
     }
 
-    /// Whether the place is an element of the slot array a variable holds,
-    /// an array element or a structure field, which
-    /// [`Place::emit_element_reference`] pushes a reference to.
-    pub(crate) fn is_element(&self) -> bool {
+    /// Whether [`Place::emit_reference`] pushes a reference to the place: an
+    /// element of the slot array a variable holds, an array element or a
+    /// structure field, or what the reference in a slot refers to.
+    pub(crate) fn is_referable(&self) -> bool {
         matches!(
             self.address,
             Address::Element {
                 through_ref: false,
                 ..
-            }
+            } | Address::Indirect(_)
         )
     }
 
-    /// Pushes a data-region reference to the place, which
-    /// [`Place::is_element`]: its index, checked as a load checks it, then
-    /// `REF_ELEM`. A `VAR_IN_OUT` parameter bound to it then reads and
-    /// writes the element in place.
-    pub(crate) fn emit_element_reference(
+    /// Pushes a reference to the place, which [`Place::is_referable`]: for
+    /// an element, a data-region reference, its index checked as a load
+    /// checks it, then `REF_ELEM`; for what a slot refers to, the reference
+    /// the slot holds. A `VAR_IN_OUT` parameter bound to it then reads and
+    /// writes the place itself.
+    pub(crate) fn emit_reference(
         &self,
         emitter: &mut Emitter,
         ctx: &mut CompileContext,
     ) -> Result<(), Diagnostic> {
-        let Address::Element {
-            var_index,
-            desc_index,
-            through_ref: false,
-            index,
-        } = &self.address
-        else {
-            return Err(Diagnostic::internal_error_at(Label::span(
-                self.span.clone(),
-                "A reference to a place that is not an element",
-            )));
-        };
-        index.emit(emitter, ctx, *var_index, &self.span)?;
-        emitter.emit_ref_elem(*var_index, *desc_index);
-        Ok(())
+        match &self.address {
+            Address::Element {
+                var_index,
+                desc_index,
+                through_ref: false,
+                index,
+            } => {
+                index.emit(emitter, ctx, *var_index, &self.span)?;
+                emitter.emit_ref_elem(*var_index, *desc_index);
+                Ok(())
+            }
+            Address::Indirect(ref_slot) => {
+                emitter.emit_load_var_i64(*ref_slot);
+                Ok(())
+            }
+            Address::Variable(_) | Address::Element { .. } | Address::FbField { .. } => {
+                Err(Diagnostic::internal_error_at(Label::span(
+                    self.span.clone(),
+                    "A reference to a place this backend has no reference to",
+                )))
+            }
+        }
     }
 
     /// Compiles the value `push` leaves on the stack and stores it in the
