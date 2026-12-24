@@ -69,6 +69,7 @@ impl ImplicitConversions<'_> {
             | ExprKind::Ref(_)
             | ExprKind::CallOutput(_)
             | ExprKind::OmittedInput(_)
+            | ExprKind::TypeName(_)
             | ExprKind::Null(_) => {}
             // A negation or `NOT` computes at its own numeric type, as an
             // arithmetic operation does.
@@ -599,6 +600,7 @@ impl ImplicitConversions<'_> {
             | ExprKind::ImplicitConversion(_)
             | ExprKind::CallOutput(_)
             | ExprKind::OmittedInput(_)
+            | ExprKind::TypeName(_)
             | ExprKind::Null(_) => self.own_or_default(condition),
         }
     }

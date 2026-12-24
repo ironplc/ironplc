@@ -274,6 +274,7 @@ mod end_to_end_self_method_calls;
 mod end_to_end_shift;
 mod end_to_end_short_circuit;
 mod end_to_end_sizeof;
+mod end_to_end_sizeof_type_name;
 mod end_to_end_sqrt;
 mod end_to_end_store_matrix;
 mod end_to_end_stored_conversions;

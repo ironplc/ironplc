@@ -194,6 +194,9 @@ impl Lowering<'_> {
             // function omits with its type's default; one of an array, a
             // structure or a function block type is not lowered yet.
             AstExprKind::OmittedInput(_) => Err(Unlowered::NotYet),
+            // A type's name has no value. `SIZEOF`, the one operator that
+            // takes one, reads its type and does not lower it.
+            AstExprKind::TypeName(_) => Err(Unlowered::NotYet),
         }
     }
 
@@ -241,7 +244,8 @@ impl Lowering<'_> {
             | AstExprKind::Null(_)
             | AstExprKind::ImplicitConversion(_)
             | AstExprKind::CallOutput(_)
-            | AstExprKind::OmittedInput(_) => return Err(Unlowered::NotYet),
+            | AstExprKind::OmittedInput(_)
+            | AstExprKind::TypeName(_) => return Err(Unlowered::NotYet),
         };
         Ok(self.program.deref(reference, span)?)
     }

@@ -175,8 +175,8 @@ not treat `PointerTo` as auto-dereferencing.
 ## The `ADR()` operator (Phase 2)
 
 `ADR` needs no parser change: `ADR(x)` parses as an ordinary function call,
-exactly like `SIZEOF` (which is not a token), and plc2plc round-trips it for
-free. `ADR`'s return type depends on its argument (`POINTER TO typeof(x)`),
+exactly like `SIZEOF` of a variable (neither is a token), and plc2plc
+round-trips it for free. `ADR`'s return type depends on its argument (`POINTER TO typeof(x)`),
 which a stdlib `FunctionSignature` cannot express, so instead of registering
 a signature the analyzer rewrites the call early: when `allow_adr` is on, a
 transform rewrites `Function("ADR", [expr])` → `ExprKind::Ref(variable)`.
@@ -225,6 +225,34 @@ behavior.
 - **REQ-PTR-codegen-520** A global `POINTER TO` variable bound with `ADR` by a program reads and writes the addressed global through `^`.
 - **REQ-PTR-codegen-530** A method returning `POINTER TO INT` that returns `ADR` of its instance's field gives the caller a pointer that reads the field through `^`.
 - **REQ-PTR-codegen-531** A function returning `POINTER TO INT` that returns `ADR` of its `VAR_IN_OUT` gives the caller a pointer that reads and writes the caller's variable through `^`.
+
+## `SIZEOF` of an elementary type's name
+
+TwinCAT and CODESYS take a type's name as the operand of `SIZEOF`, as well as
+a variable: `SIZEOF(BOOL)`. An elementary type's name is a keyword that also
+starts a typed literal (`BOOL#TRUE`), so unlike `SIZEOF(x)` it does not parse
+as an ordinary argument.
+
+The parser matches `SIZEOF`, `(`, an elementary type's keyword and `)` as a
+call whose one positional argument is `ExprKind::TypeName`. The node is
+general, a type's name where a value is written, but the grammar produces it
+nowhere else: no target takes a type's name as a value (ADR-0036), so
+`x := BOOL` stays a syntax error. Its expression type is the type it names,
+so `SIZEOF` is lowered as it is for a variable of that type (REQ-LOW-lowering-103
+in [lowered-program.md](lowered-program.md)).
+
+`STRING`, `WSTRING` and `BIT` are left out. A `STRING` written without a
+length holds 80 characters in TwinCAT and 254 in IronPLC, so its size would
+not be TwinCAT's, and no documentation of a `BIT`'s size was found.
+
+- **REQ-PTR-parser-420** `SIZEOF(T)`, where `T` is the keyword of an elementary type other than `STRING`, `WSTRING` and `BIT`, is a call of `SIZEOF` with one positional argument, an `ExprKind::TypeName` naming `T`.
+- **REQ-PTR-parser-421** `SIZEOF` of a typed literal (`SIZEOF(INT#5)`) is a call whose argument is the literal.
+- **REQ-PTR-parser-422** An elementary type's name is a syntax error (P0002) as the argument of any other function and as a value.
+- **REQ-PTR-parser-423** `SIZEOF(STRING)`, `SIZEOF(WSTRING)` and `SIZEOF(BIT)` are syntax errors (P0002).
+- **REQ-PTR-analyzer-420** With `allow_sizeof` on, `SIZEOF` of an elementary type's name has no problem.
+- **REQ-PTR-analyzer-421** With `allow_sizeof` off, `SIZEOF` of a type's name is an undeclared function (P4017), as `SIZEOF` of a variable is.
+- **REQ-PTR-analyzer-422** A type's name passed to a function a program declares as `SIZEOF` is an argument of the wrong type (P4026).
+- **REQ-PTR-plc2plc-610** `SIZEOF(BOOL)` round-trips as `SIZEOF` of the type's name.
 
 ## Rendering (plc2plc)
 

@@ -58,6 +58,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
+    builtin_function::BuiltinFunction,
     intermediates::operator_function_form::operator_function_form,
     result::SemanticResult,
     rule_string_encoding_compat,
@@ -345,9 +346,23 @@ impl Visitor<Infallible> for RuleFunctionCallTypeCheck<'_> {
                     continue;
                 }
                 let types = self.context.types();
-                if let Err(mismatch) =
-                    value_type::check_parameter(types, &param.param_type, arg_expr, self.options)
-                {
+                // A type's name (`BOOL`) is an argument of the `SIZEOF`
+                // operator only. A function a program declares under that
+                // name takes values, and a type's name is not one.
+                let mismatch = match &arg_expr.kind {
+                    ExprKind::TypeName(type_name) => (signature.builtin_function
+                        != Some(BuiltinFunction::Sizeof))
+                    .then(|| format!("the type name {type_name}")),
+                    _ => value_type::check_parameter(
+                        types,
+                        &param.param_type,
+                        arg_expr,
+                        self.options,
+                    )
+                    .err()
+                    .map(|mismatch| mismatch.actual),
+                };
+                if let Some(actual) = mismatch {
                     let expected = value_type::describe_parameter(types, &param.param_type);
                     self.diagnostics.push(
                         Diagnostic::problem(
@@ -357,7 +372,7 @@ impl Visitor<Infallible> for RuleFunctionCallTypeCheck<'_> {
                         .with_context("function", &node.name.original().to_string())
                         .with_context("parameter", &param.name.original().to_string())
                         .with_context("expected", &expected)
-                        .with_context("actual", &mismatch.actual),
+                        .with_context("actual", &actual),
                     );
                 }
             }

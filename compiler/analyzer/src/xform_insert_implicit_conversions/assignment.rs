@@ -314,8 +314,12 @@ impl ImplicitConversions<'_> {
             // A late-bound name is read at its context's type, and an input
             // a call omits is the value of the type the call passes it as.
             ExprKind::LateBound(_) | ExprKind::OmittedInput(_) => false,
-            // Not a number: an enumeration's ordinal, or a reference.
-            ExprKind::EnumeratedValue(_) | ExprKind::Ref(_) | ExprKind::Null(_) => false,
+            // Not a number: an enumeration's ordinal, a reference, or the
+            // name of a type.
+            ExprKind::EnumeratedValue(_)
+            | ExprKind::Ref(_)
+            | ExprKind::Null(_)
+            | ExprKind::TypeName(_) => false,
         }
     }
 

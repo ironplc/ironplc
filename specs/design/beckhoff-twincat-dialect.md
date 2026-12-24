@@ -470,9 +470,10 @@ This is unambiguous because in IEC 61131-3, `:=` is the assignment operator and 
 ```
 pAddr := ADR(myVariable);      // get pointer to variable
 nSize := SIZEOF(myStruct);     // get size in bytes
+nSize := SIZEOF(BOOL);         // the size of a type
 ```
 
-**Design:** `ADR`, `SIZEOF`, `BITADR`, and `INDEXOF` are function-like operators. Since they look syntactically identical to function calls (identifier followed by parenthesized arguments), the parser already handles them as function call expressions. They only need special handling during semantic analysis, not parsing. No parser changes needed.
+**Design:** `ADR`, `SIZEOF`, `BITADR`, and `INDEXOF` are function-like operators. Since they look syntactically identical to function calls (identifier followed by parenthesized arguments), the parser already handles them as function call expressions. They only need special handling during semantic analysis, not parsing. The exception is `SIZEOF` of an elementary type's name, whose keyword otherwise starts a typed literal; see [adr-and-pointer-to.md](adr-and-pointer-to.md).
 
 #### 3.8 Diagnostic Pseudo-Variables
 

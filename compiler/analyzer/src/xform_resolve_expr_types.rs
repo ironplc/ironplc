@@ -307,6 +307,8 @@ impl ExprTypeResolver<'_> {
             // An input a call omits has the type its parameter has in the
             // call, which the call gives it (`omitted_input`).
             ExprKind::OmittedInput(_) => None,
+            // The type it names, which is what `SIZEOF` sizes.
+            ExprKind::TypeName(type_name) => self.expr_type_named(type_name.clone()),
         }
     }
 

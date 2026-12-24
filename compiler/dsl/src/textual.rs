@@ -3,7 +3,7 @@
 //! See section 3.
 use crate::common::{
     AddressAssignment, BitStringLiteral, ConstantKind, EnumeratedValue, GenericTypeName, Integer,
-    IntegerLiteral, SignedInteger, Subrange, VarDecl,
+    IntegerLiteral, SignedInteger, Subrange, TypeName, VarDecl,
 };
 use crate::core::{Id, Located, SourceSpan};
 use crate::type_id::TypeId;
@@ -790,6 +790,7 @@ impl Located for ExprKind {
             ExprKind::ImplicitConversion(conversion) => conversion.value.span(),
             ExprKind::CallOutput(output) => output.span(),
             ExprKind::OmittedInput(omitted) => omitted.span.clone(),
+            ExprKind::TypeName(type_name) => type_name.span(),
             ExprKind::Null(span) => span.clone(),
         }
     }
@@ -835,6 +836,12 @@ pub enum ExprKind {
     /// writes in its place before lowering. The span is synthesized: the
     /// program did not write it.
     OmittedInput(Box<OmittedInput>),
+    /// The name of a type written where a value is, `SIZEOF(BOOL)`.
+    ///
+    /// It has no value: it names the type an operator works on. The parser
+    /// produces one only as the argument of `SIZEOF`, so a type name in any
+    /// other expression is a syntax error.
+    TypeName(TypeName),
     Null(SourceSpan),
 }
 
@@ -914,6 +921,7 @@ impl fmt::Display for ExprKind {
             ExprKind::CallOutput(output) => write!(f, "{output}"),
             // Not source syntax, and the program wrote nothing for it.
             ExprKind::OmittedInput(_) => write!(f, "<omitted>"),
+            ExprKind::TypeName(type_name) => write!(f, "{type_name}"),
             ExprKind::Null(_) => write!(f, "NULL"),
         }
     }

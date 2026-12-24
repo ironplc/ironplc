@@ -40,10 +40,20 @@ and RuSTy. It is commonly used in buffer management functions that work with
 For elementary types, ``SIZEOF`` returns the number of bytes the type
 occupies:
 
-- ``BOOL`` → 1
-- ``INT`` → 2
-- ``DINT`` / ``DWORD`` / ``REAL`` → 4
-- ``LINT`` / ``LREAL`` → 8
+- ``BOOL`` / ``BYTE`` / ``SINT`` / ``USINT`` → 1
+- ``WORD`` / ``INT`` / ``UINT`` → 2
+- ``DWORD`` / ``DINT`` / ``UDINT`` / ``REAL`` → 4
+- ``LWORD`` / ``LINT`` / ``ULINT`` / ``LREAL`` → 8
+- ``TIME`` / ``DATE`` / ``TIME_OF_DAY`` / ``DATE_AND_TIME`` → 4
+- ``LTIME`` / ``LDATE`` / ``LTIME_OF_DAY`` / ``LDATE_AND_TIME`` → 8
+
+The argument may be a variable or the name of an elementary type:
+``SIZEOF(LREAL)`` is the size of any ``LREAL``. The names ``STRING``,
+``WSTRING`` and ``BIT`` are not accepted; use a variable of the type instead.
+A typed literal, such as ``SIZEOF(INT#5)``, gives the size of its type.
+
+The size is the one the language gives the type, not the memory IronPLC uses
+to store it.
 
 For arrays, ``SIZEOF`` returns the total number of bytes occupied by all
 elements (element count × element size).
@@ -69,6 +79,7 @@ Example
 
    s := SIZEOF(x);     (* s = 2 *)
    s := SIZEOF(arr);   (* s = 20 *)
+   s := SIZEOF(LREAL); (* s = 8 *)
 
 See Also
 --------
