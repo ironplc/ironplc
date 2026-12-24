@@ -327,8 +327,9 @@ fn emit_args<'s>(
     Ok(strings)
 }
 
-/// Pushes a reference to `place`, a variable or what a `VAR_IN_OUT`
-/// parameter refers to. `can_emit` rejects any other place.
+/// Pushes a reference to `place`: a variable, what a `VAR_IN_OUT`
+/// parameter refers to, or an element of an array or a field of a
+/// structure a variable holds. `can_emit` rejects any other place.
 pub(super) fn emit_ref(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,
@@ -336,13 +337,16 @@ pub(super) fn emit_ref(
     place: &Place,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
-    let name = variable_name(lowering, ctx, place).ok_or_else(|| {
+    if let Some(name) = variable_name(lowering, ctx, place) {
+        return emit_reference(emitter, ctx, &name);
+    }
+    let element = super::place::element(lowering, ctx, place).ok_or_else(|| {
         Diagnostic::internal_error_at(Label::span(
             span.clone(),
             "A place this backend has no reference to",
         ))
     })?;
-    emit_reference(emitter, ctx, &name)
+    element.emit_element_reference(emitter, ctx)
 }
 
 /// The internal error for a call whose strings are not the ones its

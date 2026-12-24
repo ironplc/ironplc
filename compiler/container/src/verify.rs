@@ -551,6 +551,10 @@ fn effect_of(
         // A string element loaded through a reference, as `STR_LOAD_ARRAY_ELEM`.
         STR_LOAD_ARRAY_DEREF => Effect::new(1, 1),
 
+        // An element's index replaced by a reference to it, as `LOAD_ARRAY`
+        // replaces it by its value.
+        REF_ELEM => Effect::new(1, 1),
+
         // --- Pop two, push one (net pop one) ---
         ADD_I32 | SUB_I32 | MUL_I32 | DIV_I32 | MOD_I32 | ADD_I64 | SUB_I64 | MUL_I64 | DIV_I64
         | MOD_I64 | DIV_U32 | MOD_U32 | DIV_U64 | MOD_U64 | ADD_F32 | SUB_F32 | MUL_F32

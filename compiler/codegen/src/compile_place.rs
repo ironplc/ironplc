@@ -298,6 +298,45 @@ impl<S: Subscript> Place<S> {
         Ok(())
     }
 
+    /// Whether the place is an element of the slot array a variable holds,
+    /// an array element or a structure field, which
+    /// [`Place::emit_element_reference`] pushes a reference to.
+    pub(crate) fn is_element(&self) -> bool {
+        matches!(
+            self.address,
+            Address::Element {
+                through_ref: false,
+                ..
+            }
+        )
+    }
+
+    /// Pushes a data-region reference to the place, which
+    /// [`Place::is_element`]: its index, checked as a load checks it, then
+    /// `REF_ELEM`. A `VAR_IN_OUT` parameter bound to it then reads and
+    /// writes the element in place.
+    pub(crate) fn emit_element_reference(
+        &self,
+        emitter: &mut Emitter,
+        ctx: &mut CompileContext,
+    ) -> Result<(), Diagnostic> {
+        let Address::Element {
+            var_index,
+            desc_index,
+            through_ref: false,
+            index,
+        } = &self.address
+        else {
+            return Err(Diagnostic::internal_error_at(Label::span(
+                self.span.clone(),
+                "A reference to a place that is not an element",
+            )));
+        };
+        index.emit(emitter, ctx, *var_index, &self.span)?;
+        emitter.emit_ref_elem(*var_index, *desc_index);
+        Ok(())
+    }
+
     /// Compiles the value `push` leaves on the stack and stores it in the
     /// place, for a value that already fits the place's type, as every value
     /// the lowered program stores does (REQ-LOW-lowering-046).

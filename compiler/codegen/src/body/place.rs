@@ -211,6 +211,20 @@ pub(super) fn instance_access<'l>(
     reached.then_some(access)
 }
 
+/// Where codegen's layout stores `place` when it is an element of an
+/// array or a field of a structure that a variable holds (`arr[i]`, `s.x`,
+/// `pa[i].x`), which a reference names in place ([`Place::is_element`]).
+/// `None` for any other place.
+pub(super) fn element<'l>(
+    lowering: &'l Program,
+    ctx: &CompileContext,
+    place: &'l LoweredPlace,
+) -> Option<Place<LoweredSubscript<'l>>> {
+    resolve(lowering, ctx, place, &SourceSpan::default())
+        .ok()
+        .filter(Place::is_element)
+}
+
 /// The variable `place` is the whole of, as this backend's layout keeps
 /// it: a variable, a field of the current instance, or what a `VAR_IN_OUT`
 /// parameter refers to. `None` for any other place.

@@ -104,7 +104,8 @@ The full op-class table (63 of 64 slots used; 0x3F free):
 | `STACK_OP` | 0x24 | tags 0=POP, 1=DUP, 2=SWAP | type tag selects op |
 | `BUILTIN` | 0x25 | only tag 0 | u16 builtin func_id operand |
 | `FB_LOAD_INSTANCE`, `FB_STORE_PARAM`, `FB_LOAD_PARAM`, `FB_CALL` | 0x26–0x29 | only tag 0 | |
-| `LOAD_ARRAY`, `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF` | 0x2A, 0x2C–0x2D | only tag 0 | |
+| `LOAD_ARRAY` | 0x2A | tags 0=element's value, 1=`REF_ELEM` | type tag selects whether the element's value or a reference to it is pushed |
+| `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF` | 0x2C–0x2D | only tag 0 | |
 | `STORE_ARRAY` | 0x2B | tags 0=element, 1=`COPY_REGION`, 2=`COPY_REGION_DEREF` | type tag selects the granularity of the store, and how the whole region is reached |
 | `STR_INIT`, `STR_LOAD_VAR`, `STR_STORE_VAR`, `LEN_STR`, `FIND_STR`, `REPLACE_STR`, `INSERT_STR`, `DELETE_STR`, `LEFT_STR`, `RIGHT_STR`, `MID_STR`, `CONCAT_STR`, `STR_INIT_ARRAY` | 0x2E–0x3A | only tag 0 | one slot each |
 | `STR_LOAD_ARRAY_ELEM`, `STR_STORE_ARRAY_ELEM` | 0x3B–0x3C | tags 0=through a variable, 1=through a reference (`STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF`) | type tag selects how the array is reached |
@@ -196,10 +197,10 @@ Because a slot is 8 bytes and untyped, the I32/I64/F32/F64 variants differ only 
 
 | Byte | Opcode | Operands | Stack effect | Description |
 |---|--------|----------|-------------|-------------|
-| 0x14 | LOAD_INDIRECT | — | [ref] → [value] | Pop a reference (variable index), load that variable, push its value |
-| 0x18 | STORE_INDIRECT | — | [value, ref] → [] | Pop a reference and a value, store the value into the referenced variable |
+| 0x14 | LOAD_INDIRECT | — | [ref] → [value] | Pop a reference, load the value it names, push it |
+| 0x18 | STORE_INDIRECT | — | [value, ref] → [] | Pop a reference and a value, store the value in what the reference names |
 
-Both trap `V4004 NullDereference` when the reference is the NULL sentinel (`u64::MAX`), and `V9005 InvalidVariableIndex` when the target index is out of scope.
+The reference is a variable reference or a data-region reference to an 8-byte slot, an element or a field ([var-in-out-parameters.md](var-in-out-parameters.md#references)). Both trap `V4004 NullDereference` when the reference is the NULL sentinel (`u64::MAX`), `V9005 InvalidVariableIndex` when a variable reference's index is out of scope or the value is of neither form, and `V9008 DataRegionOutOfBounds` when a data-region reference's slot does not fit in the data region.
 
 #### Process image (I/O)
 
@@ -214,6 +215,7 @@ The array's variable-table slot holds the base `data_offset` into the unified da
 | Byte | Opcode | Operands | Stack effect | Description |
 |---|--------|----------|-------------|-------------|
 | 0xA8 | LOAD_ARRAY | var: u16, desc: u16 | [I32] → [value] | Load element; flat index on stack |
+| 0xA9 | REF_ELEM | var: u16, desc: u16 | [I32] → [ref] | Push a data-region reference to the element `LOAD_ARRAY` would load, checked the same way, at the descriptor's stride. A `VAR_IN_OUT` argument `arr[i]` or `s.x` is passed this way |
 | 0xAC | STORE_ARRAY | var: u16, desc: u16 | [value, I32] → [] | Store element; flat index on top |
 | 0xB0 | LOAD_ARRAY_DEREF | ref_var: u16, desc: u16 | [I32] → [value] | As `LOAD_ARRAY`, but `ref_var` holds a reference to the target array's variable index (double indirection) |
 | 0xB4 | STORE_ARRAY_DEREF | ref_var: u16, desc: u16 | [value, I32] → [] | As `STORE_ARRAY`, through a reference |
@@ -1009,7 +1011,7 @@ The encoding allocates 63 of 64 op-class slots and 130 opcode bytes. Within each
 | `FB_STORE_PARAM` (0x27) | 0x9C | 1 | Store an FB parameter field |
 | `FB_LOAD_PARAM` (0x28) | 0xA0 | 1 | Load an FB parameter field |
 | `FB_CALL` (0x29) | 0xA4 | 1 | Invoke an FB (intrinsic or bytecode body) |
-| `LOAD_ARRAY` (0x2A) | 0xA8 | 1 | Load array element |
+| `LOAD_ARRAY` (0x2A) | 0xA8–0xA9 | 2 | Reach an array element (tag: 0=load its value, 1=`REF_ELEM`) |
 | `STORE_ARRAY` (0x2B) | 0xAC–0xAE | 3 | Store into array storage (tag: 0=one element, 1=`COPY_REGION`, 2=`COPY_REGION_DEREF`) |
 | `LOAD_ARRAY_DEREF` (0x2C) | 0xB0 | 1 | Load array element via reference |
 | `STORE_ARRAY_DEREF` (0x2D) | 0xB4 | 1 | Store array element via reference |
@@ -1042,7 +1044,7 @@ Every byte not listed above is unassigned; executing one traps `V9003 InvalidIns
 | 1 byte | All arithmetic, comparison, boolean, bitwise, `TRUNC_*`, `LOAD_TRUE`/`LOAD_FALSE`, `LOAD_INDIRECT`/`STORE_INDIRECT`, `POP`/`DUP`/`SWAP`, `RET`/`RET_VOID` |
 | 2 bytes | `FB_STORE_PARAM`, `FB_LOAD_PARAM` (u8 field index) |
 | 3 bytes | `LOAD_CONST_*`, `LOAD_CONST_STR`, `LOAD_VAR_*`, `STORE_VAR_*`, `FB_LOAD_INSTANCE`, `FB_CALL`, `JMP`, `JMP_IF_NOT`, `BUILTIN` (u16) |
-| 5 bytes | `CALL`, `LOAD_ARRAY`, `STORE_ARRAY`, `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF`, `STR_INIT_ARRAY`, `STR_LOAD_ARRAY_ELEM`, `STR_STORE_ARRAY_ELEM`, `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` (u16 + u16); `STR_LOAD_VAR`, `STR_STORE_VAR`, `LEN_STR`, `DELETE_STR`, `LEFT_STR`, `RIGHT_STR`, `MID_STR` (u32) |
+| 5 bytes | `CALL`, `LOAD_ARRAY`, `REF_ELEM`, `STORE_ARRAY`, `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF`, `STR_INIT_ARRAY`, `STR_LOAD_ARRAY_ELEM`, `STR_STORE_ARRAY_ELEM`, `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` (u16 + u16); `STR_LOAD_VAR`, `STR_STORE_VAR`, `LEN_STR`, `DELETE_STR`, `LEFT_STR`, `RIGHT_STR`, `MID_STR` (u32) |
 | 7 bytes | `COPY_REGION`, `COPY_REGION_DEREF` (u16 + u16 + u16) |
 | 8 bytes | `STR_INIT` (u32 + u16 + u8); `CMP_BR_I32`, `CMP_BR_I64` (u8 + u16 + u16 + i16); `METHOD_CALL` (u16 + u16 + u8 + u16) |
 | 9 bytes | `FIND_STR`, `REPLACE_STR`, `INSERT_STR`, `CONCAT_STR` (u32 + u32) |
