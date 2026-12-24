@@ -58,9 +58,12 @@ Not in scope:
   takes from this API and what it keeps; each extends the API when it is built.
 - Structures, arrays, function block instances and references (§1.2). `Value`
   is `#[non_exhaustive]`, so adding them later does not break a caller.
-- Variables of functions and function blocks, and names qualified by program
-  instance: a configuration runs one program instance today
-  ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)).
+- Variables of functions and function blocks.
+- Names qualified by program instance in the container itself, such as
+  `find("Line.Eye")`: the container records no instance names. A host that
+  knows them finds a program variable within one program instance instead
+  (§1.1.2). Qualified names in the container come with running more than one
+  program instance ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)).
 - Values as text. `VariableRenderer` stays the one text renderer
   ([Variable Value Rendering](variable-value-rendering.md)).
 
@@ -105,6 +108,8 @@ impl Variables {
     pub fn new(container: &Container) -> Result<Variables, AccessError>;
     pub fn find(&self, name: &str) -> Result<Variable, AccessError>;
     pub fn iter(&self) -> impl Iterator<Item = &Variable>;
+    pub fn find_in(&self, instance: usize, name: &str) -> Result<Variable, AccessError>;
+    pub fn iter_in(&self, instance: usize) -> impl Iterator<Item = &Variable>;
 }
 
 #[derive(Clone, Debug)]
@@ -225,6 +230,61 @@ the one `find` returns.
 
 The debug section does not record a variable's direct address (`AT %IX0.0`);
 see §2.1.
+
+### 1.1.2 Within one program instance
+
+A host that knows the name of a program instance finds a program variable
+among that instance's variables only. OIP's manifest names a program variable
+`Instance.Variable`, such as `Line.Eye`. ironplcc knows the instance names from
+the lowered program, maps each to the instance's position in the container's
+task table (`Line` to 0), and finds `Eye` within that instance. The container
+records no instance names.
+
+**REQ-VA-vm-variables-061** `find_in(instance, name)` returns the program
+variable of the program instance at position `instance` in the container's
+task table, counting from 0, whose name matches `name` without regard to case.
+A program variable is the instance's when the debug section records it for the
+program, not for a function or function block, and its slot is in the
+instance's variable range: the `var_table_count` slots from `var_table_offset`
+of the instance's `ProgramInstanceEntry`.
+
+**REQ-VA-vm-variables-062** `find_in` never returns a global (`VAR_GLOBAL`),
+even one whose slot is in the instance's variable range: of a name only a
+global has, it returns `AccessError::NotFound`.
+
+**REQ-VA-vm-variables-063** `find_in` returns `AccessError::NotFound` naming
+`name` when the task table has no program instance at `instance`, and when no
+program variable of the instance has the name, including a name only a
+function, a function block or another program instance declares.
+
+**REQ-VA-vm-variables-064** `iter_in(instance)` yields every variable
+`find_in(instance, ..)` can return, once each: a name `find_in` accepts for the
+instance is the name of exactly one listed variable, and `find_in` of a listed
+variable's name returns that variable.
+
+**REQ-VA-vm-variables-065** `iter_in` yields an instance's variables in the
+order the container's debug section records them.
+
+**REQ-VA-vm-variables-066** `iter_in` of an instance the task table does not
+have yields nothing.
+
+`find_in` and `iter_in` return the same handles `find` and `iter` do, which
+read and write the same way. Globals are found with `find`. A global's slot
+can be in an instance's range, because a container with one program instance
+gives that instance every slot, globals included; the section the debug section
+records, not the slot, tells a global apart. ironplcc runs one program instance
+today ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)), so
+instance 0 is the only one, and its program variables are the variables `find`
+returns other than the globals.
+
+Two program instances may each record a variable of the same name, and each is
+found within its own instance. `find` and `iter` still return the first
+variable of a name in the whole container (§1.1, §1.1.1). Should a container
+record two program variables of one instance whose names differ only in case,
+`find_in` returns, and `iter_in` lists, the first.
+
+`find_in` reports a name it does not find with the same `NotFound` as `find`,
+whose text names the variable but not the instance.
 
 ### 1.2 Values
 
@@ -449,9 +509,14 @@ is extracted when its second or third caller arrives
   recording it changes the container's contents. The surface that first needs
   it adds it, most likely through the I/O metadata FMI finds variables by
   (above), and `Variable` gains an accessor for it.
-- **Names qualified by program instance**, once more than one program instance
-  can run ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)). MCP's
-  names are qualified.
+- **Names qualified by program instance.** A host that knows the instance
+  names from the compiler, as ironplcc does when it writes OIP's manifest,
+  finds a program variable within one program instance (§1.1.2). Names
+  qualified by instance in the container itself, for a host that holds only a
+  container (`ironplcvm`, the debugger, MCP running a container it did not
+  compile), come with running more than one program instance
+  ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)). MCP's names
+  are qualified by program type, not by instance.
 
 ### 2.2 Raw storage stays
 
@@ -691,6 +756,22 @@ business.
   declared in, which the debug section already records, and that recording
   direct addresses waits for the surface that needs them (§2.1), so the
   listing (§1.1.1) changes nothing in the container.
+- **Program variables found within an instance, not by a qualified name.** The
+  project maintainer decided on 2026-12-23 that OIP's manifest names a program
+  variable `Instance.Variable`, that ironplcc maps each instance name to the
+  instance's position in the task table, and that this API finds the variable
+  among that instance's variables (§1.1.2), with no change to the container or
+  to what any surface shows. Mapping `Line.Eye` to the bare name `Eye` instead
+  would reach the wrong variable once two instances declare `Eye`
+  ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)), because
+  `find` returns the first variable of a name. Recording instance names in the
+  container waits for that issue.
+- **An instance by its position in the task table, not its `instance_id`.**
+  The VM loads and runs program instances by position, the debug section's
+  TASK_NAME sub-table names a task by its position rather than its `task_id`,
+  and a position names exactly one instance. Nothing checks that two entries
+  hold different `instance_id`s, so a lookup by id would need a rule for two
+  that hold the same one.
 - **FMI writes through this API.** The project maintainer decided on
   2026-12-05 that FMI reads and writes values through this API. Phase 1 of the
   [FMI design](fmi-co-simulation-support.md) had proposed a typed setter on

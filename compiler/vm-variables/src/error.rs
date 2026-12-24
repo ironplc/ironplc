@@ -46,7 +46,9 @@ pub enum AccessError {
     /// The container has no debug section, so no variable can be found by
     /// name.
     NoDebugSection,
-    /// No program variable or global is called `name`.
+    /// No program variable or global is called `name`; from
+    /// [`find_in`](crate::Variables::find_in), no program variable of that
+    /// program instance is, or the task table has no such instance.
     NotFound { name: String },
     /// The variable's type is not one this API reads and writes.
     Unsupported {
