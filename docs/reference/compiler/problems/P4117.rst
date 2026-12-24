@@ -8,8 +8,10 @@ This error occurs when an array bound written as an expression (enabled by
 ``--allow-constant-type-params``) is not an integer constant expression
 that a bound accepts. A bound expression may use integer literals, integer
 constants, the operators ``+``, ``-`` and ``*``, unary minus and
-parentheses. Division (``/``), ``MOD`` and ``**`` are not accepted in a
-bound, nor are function calls or real values.
+parentheses, and, with ``--allow-sizeof``, ``SIZEOF`` of the name of a type
+the program declares (see :doc:`/reference/extension-library/functions/sizeof`).
+Division (``/``), ``MOD`` and ``**`` are not accepted in a bound, nor are
+other function calls, ``SIZEOF`` of a variable, or real values.
 
 Example
 -------

@@ -1,0 +1,337 @@
+//! The size in bytes that `SIZEOF` gives a type named in a constant
+//! expression: an array bound (`ARRAY[0..SIZEOF(ST_Rec) - 1] OF BYTE`) or a
+//! `VAR CONSTANT` initializer (`K : UDINT := SIZEOF(ST_Rec);`).
+//!
+//! The size is the one TwinCAT gives, so that an array sized from it
+//! matches TwinCAT's (ADR-0036). It is computed from the type declarations
+//! themselves, because a bound is resolved before the type environment
+//! exists. IronPLC's own storage (an 8-byte slot per structure field,
+//! ADR-0026) plays no part.
+//!
+//! A structure is sized only when its layout needs no padding: every
+//! member starts at a multiple of its natural alignment (its size, for an
+//! elementary type; one byte for a `STRING`, two for a `WSTRING`; the
+//! element's, for an array; the largest member's, for a structure), and
+//! the size is a multiple of the structure's alignment. Such a layout is
+//! the same under every `{attribute 'pack_mode'}`, since each packing
+//! aligns to a divisor of the natural alignment, so the attribute, which
+//! IronPLC does not read, cannot change the size. A structure that would
+//! need padding is not sized; neither is a type whose TwinCAT size IronPLC
+//! does not know for certain: a `BIT`, a `STRING` without a length (TwinCAT
+//! defaults to 80 characters, IronPLC to 254), a `UNION`, a reference, a
+//! function block. Each is reported as not supported rather than given a
+//! size that might differ from TwinCAT's.
+
+use std::collections::HashMap;
+
+use ironplc_dsl::common::*;
+use ironplc_dsl::core::Id;
+use ironplc_dsl::textual::*;
+
+use crate::constant_reference::ConstantReference;
+
+/// How deeply type declarations may name one another before the sizing
+/// gives up, as a guard against a cycle the toposort reports later.
+const MAX_DEPTH: usize = 32;
+
+/// The type that `kind` asks the size of, when `kind` is exactly `SIZEOF`
+/// of a bare name (`SIZEOF(ST_Rec)`), written without a library prefix.
+pub(crate) fn sizeof_operand(kind: &ExprKind) -> Option<&Id> {
+    let ExprKind::Function(function) = kind else {
+        return None;
+    };
+    if function.qualifier.is_some() || function.name != Id::from("SIZEOF") {
+        return None;
+    }
+    match function.param_assignment.as_slice() {
+        [ParamAssignmentKind::PositionalInput(input)] => {
+            match ConstantReference::of(&input.expr.kind)? {
+                ConstantReference::Bare(id) => Some(id),
+                ConstantReference::InList { .. } => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The value of a string length or an array bound that is not yet a
+/// literal, as the pass that asks for a size knows it.
+pub(crate) trait ConstantValues {
+    /// The value of a string length written as a constant's name.
+    fn length(&self, length: &IntegerRef) -> Option<u128>;
+    /// The value of an array bound written as a constant or an expression.
+    fn bound(&self, bound: &SignedIntegerRef) -> Option<i128>;
+}
+
+/// Why a type has no size here.
+#[derive(Debug, PartialEq)]
+pub(crate) enum SizeError {
+    /// The name is not a type the program declares.
+    NotAType,
+    /// The type's TwinCAT size is not one IronPLC computes; the reason says
+    /// which part of the type it is.
+    Unsupported(String),
+}
+
+/// A type's size and the alignment its natural layout gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Layout {
+    size: u128,
+    align: u128,
+}
+
+impl Layout {
+    fn scalar(size: u128) -> Self {
+        Layout { size, align: size }
+    }
+}
+
+fn unsupported<T>(reason: impl Into<String>) -> Result<T, SizeError> {
+    Err(SizeError::Unsupported(reason.into()))
+}
+
+/// The type declarations of a library, by name, for sizing.
+pub(crate) struct DeclaredSizes {
+    types: HashMap<Id, DataTypeDeclarationKind>,
+}
+
+impl DeclaredSizes {
+    /// The type declarations `lib` holds.
+    pub(crate) fn of(lib: &Library) -> Self {
+        let types = lib
+            .elements
+            .iter()
+            .filter_map(|element| match element {
+                LibraryElementKind::DataTypeDeclaration(decl) => {
+                    Some((decl.type_name().id.clone(), decl.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        DeclaredSizes { types }
+    }
+
+    /// The size in bytes TwinCAT gives the type `name`.
+    pub(crate) fn size_of(
+        &self,
+        name: &Id,
+        constants: &dyn ConstantValues,
+    ) -> Result<u128, SizeError> {
+        let decl = self.types.get(name).ok_or(SizeError::NotAType)?;
+        Sizer {
+            types: &self.types,
+            constants,
+        }
+        .declaration(decl, 0)
+        .map(|layout| layout.size)
+    }
+}
+
+struct Sizer<'a> {
+    types: &'a HashMap<Id, DataTypeDeclarationKind>,
+    constants: &'a dyn ConstantValues,
+}
+
+impl Sizer<'_> {
+    fn named(&self, type_name: &TypeName, depth: usize) -> Result<Layout, SizeError> {
+        if let Ok(elementary) = ElementaryTypeName::try_from(&type_name.id) {
+            return elementary_layout(&elementary);
+        }
+        match self.types.get(&type_name.id) {
+            Some(decl) => self.declaration(decl, depth + 1),
+            // A function block, an interface or a type IronPLC provides.
+            None => unsupported(format!("'{}', which IronPLC does not size", type_name.id)),
+        }
+    }
+
+    fn declaration(
+        &self,
+        decl: &DataTypeDeclarationKind,
+        depth: usize,
+    ) -> Result<Layout, SizeError> {
+        if depth > MAX_DEPTH {
+            return unsupported("types that name one another too deeply");
+        }
+        match decl {
+            DataTypeDeclarationKind::Enumeration(decl) => {
+                match (&decl.spec_init.underlying_type, &decl.spec_init.spec) {
+                    (Some(underlying), _) => elementary_layout(underlying),
+                    (None, SpecificationKind::Named(other)) => self.named(other, depth),
+                    (None, SpecificationKind::Inline(_)) => Ok(default_enumeration()),
+                }
+            }
+            DataTypeDeclarationKind::Subrange(decl) => match &decl.spec {
+                SpecificationKind::Inline(spec) => elementary_layout(&spec.type_name),
+                SpecificationKind::Named(other) => self.named(other, depth),
+            },
+            DataTypeDeclarationKind::Simple(decl) => self.initializer(&decl.spec_and_init, depth),
+            DataTypeDeclarationKind::Array(decl) => self.array(&decl.spec, depth),
+            DataTypeDeclarationKind::Structure(decl) => match decl.layout {
+                MemberLayout::Sequential => self.structure(decl, depth),
+                MemberLayout::Overlapping => {
+                    unsupported(format!("the union '{}'", decl.type_name.id))
+                }
+            },
+            DataTypeDeclarationKind::StructureInitialization(decl) => {
+                self.named(&decl.init.type_name, depth)
+            }
+            DataTypeDeclarationKind::String(decl) => self.string(&decl.width, Some(&decl.length)),
+            DataTypeDeclarationKind::Reference(decl) => {
+                unsupported(format!("the reference type '{}'", decl.type_name.id))
+            }
+            DataTypeDeclarationKind::LateBound(decl) => self.named(&decl.base_type_name, depth),
+        }
+    }
+
+    /// The layout of the type a declaration's initializer gives it.
+    fn initializer(
+        &self,
+        init: &InitialValueAssignmentKind,
+        depth: usize,
+    ) -> Result<Layout, SizeError> {
+        match init {
+            InitialValueAssignmentKind::Simple(init) => self.named(&init.type_name, depth),
+            InitialValueAssignmentKind::SimpleExpr(init) => self.named(&init.type_name, depth),
+            InitialValueAssignmentKind::String(init) => {
+                self.string(&init.width, init.length.as_ref())
+            }
+            InitialValueAssignmentKind::StringExpr(init) => {
+                self.string(&init.width, init.length.as_ref())
+            }
+            InitialValueAssignmentKind::EnumeratedValues(_) => Ok(default_enumeration()),
+            InitialValueAssignmentKind::EnumeratedType(init) => self.named(&init.type_name, depth),
+            InitialValueAssignmentKind::Subrange(init) => match &init.spec {
+                SpecificationKind::Inline(spec) => elementary_layout(&spec.type_name),
+                SpecificationKind::Named(other) => self.named(other, depth),
+            },
+            InitialValueAssignmentKind::Structure(init) => self.named(&init.type_name, depth),
+            InitialValueAssignmentKind::Array(init) => self.array(&init.spec, depth),
+            InitialValueAssignmentKind::LateResolvedType(init) => {
+                self.named(&init.type_name, depth)
+            }
+            InitialValueAssignmentKind::FunctionBlock(_)
+            | InitialValueAssignmentKind::FunctionBlockCall(_) => unsupported("a function block"),
+            InitialValueAssignmentKind::Interface(_) => unsupported("an interface"),
+            InitialValueAssignmentKind::Reference(_) => unsupported("a reference"),
+            InitialValueAssignmentKind::None(_) => unsupported("a member without a type"),
+        }
+    }
+
+    fn array(&self, spec: &ArraySpecificationKind, depth: usize) -> Result<Layout, SizeError> {
+        let subranges = match spec {
+            SpecificationKind::Named(other) => return self.named(other, depth),
+            SpecificationKind::Inline(subranges) => subranges,
+        };
+        if subranges.ref_to.is_some() {
+            return unsupported("a reference");
+        }
+        let element = match &subranges.type_name {
+            ArrayElementType::Named(name) => self.named(name, depth)?,
+            ArrayElementType::String(spec) => self.string(&spec.width, spec.length.as_ref())?,
+            ArrayElementType::WString(spec) => self.string(&spec.width, spec.length.as_ref())?,
+            ArrayElementType::Subrange(spec) => elementary_layout(&spec.type_name)?,
+        };
+        let mut size = element.size;
+        for range in &subranges.ranges {
+            let count = self.bound(&range.end)? - self.bound(&range.start)? + 1;
+            let count = u128::try_from(count)
+                .map_err(|_| SizeError::Unsupported("an array with no elements".into()))?;
+            size = size
+                .checked_mul(count)
+                .ok_or_else(|| SizeError::Unsupported("an array too large to size".into()))?;
+        }
+        Ok(Layout {
+            size,
+            align: element.align,
+        })
+    }
+
+    fn bound(&self, bound: &SignedIntegerRef) -> Result<i128, SizeError> {
+        match bound {
+            SignedIntegerRef::Literal(literal) => {
+                let value = literal.value.value as i128;
+                Ok(if literal.is_neg { -value } else { value })
+            }
+            other => self
+                .constants
+                .bound(other)
+                .ok_or_else(|| SizeError::Unsupported("an array bound that is not known".into())),
+        }
+    }
+
+    fn string(&self, width: &StringType, length: Option<&IntegerRef>) -> Result<Layout, SizeError> {
+        let length = match length {
+            Some(IntegerRef::Literal(literal)) => literal.value,
+            Some(constant) => self.constants.length(constant).ok_or_else(|| {
+                SizeError::Unsupported("a string length that is not known".into())
+            })?,
+            None => {
+                return unsupported(format!(
+                "a {} without a length, whose default length differs between TwinCAT and IronPLC",
+                width.keyword()
+            ))
+            }
+        };
+        let unit = match width {
+            StringType::String => 1,
+            StringType::WString => 2,
+        };
+        Ok(Layout {
+            size: unit * (length + 1),
+            align: unit,
+        })
+    }
+
+    fn structure(&self, decl: &StructureDeclaration, depth: usize) -> Result<Layout, SizeError> {
+        let mut size: u128 = 0;
+        let mut align: u128 = 1;
+        for element in &decl.elements {
+            let member = self.initializer(&element.init, depth)?;
+            if !size.is_multiple_of(member.align) {
+                return unsupported(format!(
+                    "the structure '{}', whose member '{}' needs padding before it",
+                    decl.type_name.id, element.name
+                ));
+            }
+            size += member.size;
+            align = align.max(member.align);
+        }
+        if !size.is_multiple_of(align) {
+            return unsupported(format!(
+                "the structure '{}', which needs padding at its end",
+                decl.type_name.id
+            ));
+        }
+        Ok(Layout { size, align })
+    }
+}
+
+/// An enumeration that names no underlying type is an `INT`, in TwinCAT
+/// and in IronPLC (REQ-LOW-lowering-190).
+fn default_enumeration() -> Layout {
+    Layout::scalar(2)
+}
+
+/// The layout of an elementary type, as TwinCAT stores it: a time or date
+/// of the short family in 4 bytes and one of the long family in 8.
+fn elementary_layout(elementary: &ElementaryTypeName) -> Result<Layout, SizeError> {
+    use ElementaryTypeName::*;
+    match elementary {
+        BOOL | SINT | USINT | BYTE => Ok(Layout::scalar(1)),
+        INT | UINT | WORD => Ok(Layout::scalar(2)),
+        DINT | UDINT | DWORD | REAL | TIME | DATE | TimeOfDay | DateAndTime => {
+            Ok(Layout::scalar(4))
+        }
+        LINT | ULINT | LWORD | LREAL | LTIME | LDATE | LTimeOfDay | LDateAndTime => {
+            Ok(Layout::scalar(8))
+        }
+        STRING | WSTRING => unsupported(format!(
+            "a {} without a length, whose default length differs between TwinCAT and IronPLC",
+            elementary.as_id()
+        )),
+        BIT => unsupported("a BIT member"),
+    }
+}
+
+#[cfg(test)]
+mod tests;

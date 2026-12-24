@@ -48,6 +48,54 @@ occupies:
 For arrays, ``SIZEOF`` returns the total number of bytes occupied by all
 elements (element count × element size).
 
+In a Constant Expression
+------------------------
+
+``SIZEOF`` of a type's name is a constant. It may size an array, in a bound
+(with ``--allow-constant-type-params``), or initialize a ``VAR CONSTANT``
+(with ``--allow-constant-initializer-expressions``):
+
+.. playground::
+   :allows: sizeof,constant-type-params,constant-initializer-expressions
+
+   TYPE Record :
+   STRUCT
+       mask : DWORD;
+       text : STRING[255];
+   END_STRUCT;
+   END_TYPE
+
+   PROGRAM main
+     VAR CONSTANT
+       RECORD_SIZE : UDINT := SIZEOF(Record);   (* 260 *)
+     END_VAR
+     VAR
+       buffer : ARRAY[0..(4 * SIZEOF(Record)) - 1] OF BYTE;
+       size : UDINT;
+     END_VAR
+     size := RECORD_SIZE;
+   END_PROGRAM
+
+The size is the one TwinCAT gives the type, so that a buffer sized from it
+matches TwinCAT's. A ``STRING[n]`` takes ``n + 1`` bytes, a ``WSTRING[n]``
+``2 * (n + 1)``, and an enumeration its base type's size (an ``INT`` when it
+names none).
+
+A structure is sized only when its members need no padding: each member
+starts at a multiple of its alignment (its size for an elementary type, one
+byte for a ``STRING``, two for a ``WSTRING``), and the structure's size is a
+multiple of its largest member's alignment. Such a size is the same whatever
+``pack_mode`` the structure has. For a structure that needs padding, such as
+``STRUCT a : DINT; b : BYTE; END_STRUCT``, and for a type that holds a
+``BIT``, a ``STRING`` without a length, a ``UNION``, a pointer or a function
+block, the constant is error :doc:`P9997 </reference/compiler/problems/P9997>`
+rather than a size that might differ from TwinCAT's.
+
+Only the name of a type the program declares is a constant. ``SIZEOF`` of a
+variable or of an elementary type name such as ``DINT`` is not: in a bound it
+is error :doc:`P4117 </reference/compiler/problems/P4117>`, and in an
+initializer error :doc:`P4038 </reference/compiler/problems/P4038>`.
+
 Enabling
 --------
 

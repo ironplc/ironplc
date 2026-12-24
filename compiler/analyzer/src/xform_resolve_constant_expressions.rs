@@ -32,6 +32,7 @@ use crate::constant_folding::{
     fold_error_to_diagnostic, fold_integer_binary, integer_value, FoldError,
 };
 use crate::constant_reference::ConstantReference;
+use crate::declared_size::{sizeof_operand, ConstantValues, DeclaredSizes, SizeError};
 
 /// Stored information about an integer constant.
 #[derive(Debug, Clone)]
@@ -68,10 +69,14 @@ pub fn apply(
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let constants = collect_constants(&lib);
     let in_gvls = collect_gvl_constants(&lib);
+    let sizes = DeclaredSizes::of(&lib);
 
     let mut resolver = ConstantResolver {
+        globals: constants.clone(),
         constants,
         in_gvls,
+        sizes,
+        allow_sizeof: options.allow_sizeof,
         declared: HashSet::new(),
         scopes: vec![],
         allow_constant_type_params: options.allow_constant_type_params,
@@ -194,6 +199,13 @@ struct Scope {
 
 struct ConstantResolver {
     constants: HashMap<String, ConstantInfo>,
+    /// The constants declared outside every POU, which a type declaration
+    /// names.
+    globals: HashMap<String, ConstantInfo>,
+    /// The type declarations, for `SIZEOF` of a type name.
+    sizes: DeclaredSizes,
+    /// Whether the `--allow-sizeof` extension is enabled.
+    allow_sizeof: bool,
     /// The constants of each global variable list (GVL), by the GVL's name.
     in_gvls: HashMap<String, HashMap<String, ConstantInfo>>,
     /// The names of the variables the POU being folded declares. A GVL
@@ -279,6 +291,8 @@ impl ConstantResolver {
     /// Those are the operators TwinCAT (XAE 4024.66) has been confirmed to
     /// accept in a bound; `/`, `MOD` and `**` have not been, so they are
     /// rejected rather than accepted on IronPLC's own authority (ADR-0036).
+    /// With `--allow-sizeof`, `SIZEOF` of a type's name is the type's size
+    /// (see `declared_size`), as TcUnit sizes a buffer from a record.
     /// Anything else does not reduce to a constant.
     fn evaluate_bound(&self, expr: &Expr) -> Result<i128, Diagnostic> {
         if let Some(reference) = ConstantReference::of(&expr.kind) {
@@ -308,7 +322,41 @@ impl ConstantResolver {
                     ),
                 )),
             },
+            ExprKind::Function(_) => match sizeof_operand(&expr.kind) {
+                Some(name) if self.allow_sizeof && !self.is_declared(name) => {
+                    self.type_size(name, expr)
+                }
+                _ => Err(not_constant_bound(expr)),
+            },
             _ => Err(not_constant_bound(expr)),
+        }
+    }
+
+    /// Whether the POU being folded declares a variable named `name`.
+    fn is_declared(&self, name: &Id) -> bool {
+        self.declared.contains(&name.to_string().to_uppercase())
+    }
+
+    /// The size of the type `name`, as `SIZEOF(name)`, the whole of
+    /// `expr`, gives it (see `declared_size`). A name that is not a type
+    /// is no constant (P4117); a type whose size IronPLC does not compute
+    /// is not supported.
+    fn type_size(&self, name: &Id, expr: &Expr) -> Result<i128, Diagnostic> {
+        let globals = GlobalConstants {
+            constants: &self.globals,
+            in_gvls: &self.in_gvls,
+        };
+        match self.sizes.size_of(name, &globals) {
+            Ok(size) => i128::try_from(size)
+                .map_err(|_| fold_error_to_diagnostic(FoldError::Overflow, expr.span())),
+            Err(SizeError::NotAType) => Err(Diagnostic::problem(
+                Problem::ArrayBoundNotConstantExpression,
+                Label::span(expr.span(), format!("'{name}' is not a type")),
+            )),
+            Err(SizeError::Unsupported(reason)) => Err(Diagnostic::not_supported(Label::span(
+                expr.span(),
+                format!("SIZEOF of {reason}"),
+            ))),
         }
     }
 
@@ -345,6 +393,42 @@ impl ConstantResolver {
                 Problem::UndefinedConstantReference,
                 Label::span(id.span(), format!("Constant '{id}' is not defined")),
             )),
+        }
+    }
+}
+
+/// The constants a type declaration can name: those declared outside every
+/// POU, by name, and those of a global variable list, through its name.
+struct GlobalConstants<'a> {
+    constants: &'a HashMap<String, ConstantInfo>,
+    in_gvls: &'a HashMap<String, HashMap<String, ConstantInfo>>,
+}
+
+impl GlobalConstants<'_> {
+    fn find(&self, constant: &ConstantRef) -> Option<&ConstantInfo> {
+        let name = constant.name.to_string().to_uppercase();
+        match &constant.list {
+            None => self.constants.get(&name),
+            Some(list) => self
+                .in_gvls
+                .get(&list.to_string().to_uppercase())?
+                .get(&name),
+        }
+    }
+}
+
+impl ConstantValues for GlobalConstants<'_> {
+    fn length(&self, length: &IntegerRef) -> Option<u128> {
+        match length {
+            IntegerRef::Literal(literal) => Some(literal.value),
+            IntegerRef::Constant(id) => self.find(&ConstantRef::bare(id.clone())).map(|c| c.value),
+        }
+    }
+
+    fn bound(&self, bound: &SignedIntegerRef) -> Option<i128> {
+        match bound {
+            SignedIntegerRef::Constant(constant) => self.find(constant).map(|c| c.value as i128),
+            _ => None,
         }
     }
 }
@@ -483,6 +567,9 @@ impl<E> Fold<E> for ConstantResolver {
 
 #[cfg(test)]
 mod bound_expression_tests;
+
+#[cfg(test)]
+mod sizeof_bound_tests;
 
 #[cfg(test)]
 mod tests;
