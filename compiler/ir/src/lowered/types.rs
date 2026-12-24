@@ -9,6 +9,8 @@
 //! An entry is added only through [`TypeTable::push`], which checks it, and
 //! is never changed afterwards, so a place built against a type stays right.
 
+use std::fmt;
+
 use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::diagnostic::Diagnostic;
 
@@ -44,6 +46,31 @@ pub struct DirectAddress {
     pub size: AddressSize,
     /// The numbers of the address, `[0, 1]` for `%IX0.1`.
     pub path: Vec<u32>,
+}
+
+/// The address as IEC 61131-3 writes it: `%IX0.1`, `%QW4`, `%M*`.
+///
+/// A bit address always has its `X`, because [`AddressSize::Bit`] does not
+/// record whether the source wrote `%IX0.1` or `%I0.1`. An
+/// [`AddressSize::Unspecified`] address is written without its path.
+impl fmt::Display for DirectAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let area = match self.area {
+            AddressArea::Input => "I",
+            AddressArea::Output => "Q",
+            AddressArea::Memory => "M",
+        };
+        let size = match self.size {
+            AddressSize::Bit => "X",
+            AddressSize::Byte => "B",
+            AddressSize::Word => "W",
+            AddressSize::DoubleWord => "D",
+            AddressSize::LongWord => "L",
+            AddressSize::Unspecified => return write!(f, "%{area}*"),
+        };
+        let path: Vec<String> = self.path.iter().map(ToString::to_string).collect();
+        write!(f, "%{area}{size}{}", path.join("."))
+    }
 }
 
 /// The area a direct address is in: `%I`, `%Q` or `%M`.
