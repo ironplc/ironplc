@@ -28,6 +28,10 @@ const LINE_MAP_ENTRY_SIZE: usize = 10;
 /// + reserved(1) = 4 bytes.
 const READ_ONLY_VAR_ENTRY_SIZE: usize = 4;
 
+/// The most bytes of UTF-8 a name in the debug section holds. Each name is
+/// written after a one-byte length (REQ-CF-container-045).
+pub const MAX_NAME_BYTES: usize = u8::MAX as usize;
+
 /// BLAKE3 digest size in bytes (32, default output length).
 pub const SOURCE_FILE_HASH_LEN: usize = 32;
 
@@ -454,6 +458,31 @@ impl DebugSection {
             .map(|entry| entry.name.as_str())
     }
 
+    /// Each name the section holds that is longer than [`MAX_NAME_BYTES`]
+    /// bytes of UTF-8, in the order the section writes them: a variable's
+    /// name and type name, a function's name, an enumeration's type name and
+    /// member names, and a task's name (REQ-CF-container-045).
+    ///
+    /// Each is written after a one-byte length, so a section that holds one
+    /// does not read back as it was written.
+    pub fn long_names(&self) -> impl Iterator<Item = &str> {
+        let variables = self
+            .var_names
+            .iter()
+            .flat_map(|entry| [entry.name.as_str(), entry.type_name.as_str()]);
+        let functions = self.func_names.iter().map(|entry| entry.name.as_str());
+        let enumerations = self.enum_defs.iter().flat_map(|entry| {
+            core::iter::once(entry.type_name.as_str())
+                .chain(entry.values.iter().map(String::as_str))
+        });
+        let tasks = self.task_names.iter().map(|entry| entry.name.as_str());
+        variables
+            .chain(functions)
+            .chain(enumerations)
+            .chain(tasks)
+            .filter(|name| name.len() > MAX_NAME_BYTES)
+    }
+
     /// Looks up the source location for a given function and bytecode offset.
     ///
     /// Returns the entry whose `bytecode_offset` is the largest value
@@ -524,7 +553,10 @@ fn read_u16(r: &mut impl Read) -> Result<u16, ContainerError> {
     Ok(u16::from_le_bytes(buf2))
 }
 
-/// Writes a name as a one-byte length and its UTF-8 bytes.
+/// Writes a name as a one-byte length and its UTF-8 bytes. A name longer
+/// than [`MAX_NAME_BYTES`] does not fit; [`DebugSection::long_names`] finds
+/// one, and the compiler refuses a program that needs one
+/// (REQ-CF-codegen-046).
 fn encode_short_string(text: &str, out: &mut Vec<u8>) {
     out.push(text.len() as u8);
     out.extend_from_slice(text.as_bytes());

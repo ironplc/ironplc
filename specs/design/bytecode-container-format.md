@@ -386,6 +386,14 @@ payload_offset = 2 + (8 × sub_table_count) + sum(directory[0..i].size)
 
 Each sub-table payload starts with its own item count, followed by the items. This is self-contained — the payload is parseable without the directory (the directory provides the size for skip-ability, but the count provides the item count for parsing).
 
+Each name in the payloads below is written as a one-byte length followed by the name's UTF-8 bytes, so a name holds at most 255 bytes. These are a variable's name and type name (Tag 2), a function's name (Tag 3), an enumeration's type name and member names (Tags 9 and 12) and a task's name (Tag 13). A source file's path (Tag 6) has a two-byte length.
+
+**REQ-CF-container-045** `DebugSection::long_names` yields each name of a variable, a type, a function, an enumeration, an enumeration member or a task that the section holds and that is longer than 255 bytes of UTF-8, in the order the section writes them.
+
+**REQ-CF-codegen-046** The compiler refuses with P9997 a program for which it would write a name longer than 255 bytes into the debug section, so that it never writes a debug section that does not read back.
+
+Garret decided on 2026-12-24 that such a program is refused rather than the length growing, and that the length grows only if TcUnit needs longer names. None of TcUnit 1.3.1's names comes close: the longest is 73 bytes, a function block's name in TcUnit's own tests, and the longest in the library is 54. Growing the length changes the format version.
+
 **Tag 0 — SOURCE_TEXT:**
 
 | Offset | Field | Type | Description |

@@ -12,6 +12,7 @@ use std::io::Cursor;
 use ironplc_container::{integrity, FileHeader, HEADER_SIZE};
 use ironplc_ir::FileId;
 use ironplc_parser::options::CompilerOptions;
+use rstest::rstest;
 use spec_test_macro::spec_test;
 
 /// Compiles `source` and returns the serialized bytes with the header parsed
@@ -304,4 +305,129 @@ fn container_spec_req_cf_043_when_task_named_then_name_recorded_as_written() {
 #[spec_test(REQ_CF_codegen_044)]
 fn container_spec_req_cf_044_when_implicit_task_then_no_name_recorded() {
     assert_eq!(task_names(ASSIGNMENT_PROGRAM), vec![]);
+}
+
+/// An identifier of `bytes` bytes.
+fn identifier(bytes: usize) -> String {
+    format!("N{}", "x".repeat(bytes - 1))
+}
+
+/// A program that declares and assigns a variable called `name`.
+fn variable_named(name: &str) -> String {
+    format!("PROGRAM main VAR {name} : DINT; END_VAR {name} := 1; END_PROGRAM")
+}
+
+/// A program called `name`.
+fn program_named(name: &str) -> String {
+    format!("PROGRAM {name} VAR x : DINT; END_VAR x := 1; END_PROGRAM")
+}
+
+/// A program that calls a function called `name`.
+fn function_named(name: &str) -> String {
+    format!(
+        "FUNCTION {name} : DINT VAR_INPUT a : DINT; END_VAR {name} := a; END_FUNCTION
+         PROGRAM main VAR x : DINT; END_VAR x := {name}(a := 1); END_PROGRAM"
+    )
+}
+
+/// A program with a variable of an enumeration type called `name`.
+fn type_named(name: &str) -> String {
+    format!(
+        "TYPE {name} : (Red, Green); END_TYPE
+         PROGRAM main VAR c : {name}; END_VAR c := Green; END_PROGRAM"
+    )
+}
+
+/// A program with a variable of an enumeration that has a member called
+/// `name`.
+fn member_named(name: &str) -> String {
+    format!(
+        "TYPE Colour : (Red, {name}); END_TYPE
+         PROGRAM main VAR c : Colour; END_VAR c := Red; END_PROGRAM"
+    )
+}
+
+/// A program run by a task called `name`.
+fn task_named(name: &str) -> String {
+    format!(
+        "CONFIGURATION config
+           RESOURCE res ON PLC
+             TASK {name} (INTERVAL := T#10ms, PRIORITY := 1);
+             PROGRAM p1 WITH {name} : main;
+           END_RESOURCE
+         END_CONFIGURATION
+         PROGRAM main VAR x : DINT; END_VAR x := 1; END_PROGRAM"
+    )
+}
+
+/// REQ-CF-codegen-046: each name the debug section records holds at most
+/// 255 bytes. Before, a longer one compiled, and its one-byte length cut
+/// it, so the whole debug section did not read back.
+#[spec_test(REQ_CF_codegen_046)]
+#[rstest]
+#[case::variable(variable_named)]
+#[case::function(function_named)]
+#[case::type_name(type_named)]
+#[case::member(member_named)]
+#[case::task(task_named)]
+fn container_spec_req_cf_046_when_name_longer_than_255_bytes_then_p9997(
+    #[case] source: fn(&str) -> String,
+) {
+    let result = try_compiled(&source(&identifier(256)), &CompilerOptions::default());
+
+    assert_eq!(result.err().as_deref(), Some("P9997"));
+}
+
+/// REQ-CF-codegen-046: a name of 255 bytes fits, and the debug section
+/// that holds it reads back.
+#[spec_test(REQ_CF_codegen_046)]
+#[rstest]
+#[case::variable(variable_named)]
+#[case::function(function_named)]
+#[case::type_name(type_named)]
+#[case::member(member_named)]
+#[case::task(task_named)]
+fn container_spec_req_cf_046_when_name_of_255_bytes_then_debug_section_reads_back(
+    #[case] source: fn(&str) -> String,
+) {
+    let (buf, _) = compiled(&source(&identifier(255)));
+
+    let container = ironplc_container::Container::read_from(&mut Cursor::new(&buf)).unwrap();
+    assert!(container.debug_section.is_some());
+}
+
+/// REQ-CF-codegen-046: a name the compiler forms from one in the source
+/// counts too: a program of 251 bytes has an initialization function
+/// `<name>_init` of 256.
+#[spec_test(REQ_CF_codegen_046)]
+fn container_spec_req_cf_046_when_formed_name_longer_than_255_bytes_then_p9997() {
+    let options = CompilerOptions::default();
+
+    assert!(try_compiled(&program_named(&identifier(250)), &options).is_ok());
+    assert_eq!(
+        try_compiled(&program_named(&identifier(251)), &options)
+            .err()
+            .as_deref(),
+        Some("P9997")
+    );
+}
+
+/// REQ-CF-codegen-046: the container holds no source location, so the
+/// problem names the name, by its start, and its length.
+#[spec_test(REQ_CF_codegen_046)]
+fn container_spec_req_cf_046_when_name_too_long_then_problem_names_it_and_its_length() {
+    let options = CompilerOptions::default();
+    let source = variable_named(&identifier(300));
+    let library = ironplc_parser::parse_program(&source, &FileId::default(), &options).unwrap();
+    let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+
+    let diagnostic = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap_err();
+
+    let described = diagnostic.described.join(", ");
+    assert_eq!(diagnostic.code, "P9997");
+    assert!(
+        described.contains(&format!("name={}…", identifier(32))),
+        "{described}"
+    );
+    assert!(described.contains("bytes=300"), "{described}");
 }

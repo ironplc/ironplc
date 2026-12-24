@@ -50,6 +50,7 @@ mod compile_struct;
 mod compile_struct_init;
 mod compile_subscript;
 mod compile_user_call;
+mod debug_names;
 mod emit;
 mod execution;
 mod function_directory;
