@@ -260,8 +260,17 @@ fn args_can_emit<'s>(
     args.into_iter().all(|arg| match arg {
         Arg::Value(value) => expr_can_emit(lowering, ctx, value),
         Arg::Str(value) => string::str_can_emit(lowering, ctx, value),
-        Arg::Ref(place) => place::variable_name(lowering, ctx, place)
-            .is_some_and(|name| passes_by_reference(ctx, &name)),
+        Arg::Ref(place) => match place::variable_name(lowering, ctx, place) {
+            Some(name) => passes_by_reference(ctx, &name),
+            // An element or a field, whose reference names it in place.
+            None => {
+                place::element(lowering, ctx, place).is_some()
+                    && lowering
+                        .types()
+                        .operation_type(place.ty())
+                        .is_some_and(|ty| reaches(lowering, ctx, place, ty))
+            }
+        },
         Arg::Copy(place) => aggregate::reaches_argument(lowering, ctx, place),
     })
 }

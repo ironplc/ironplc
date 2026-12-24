@@ -444,19 +444,12 @@ The range check (`self.0 > u16::MAX`) is a defense-in-depth measure. The compile
 
 ### Opcode Handlers — `compiler/vm/src/vm.rs`
 
-**`LOAD_INDIRECT`**:
-1. Pop slot from stack
-2. Call `as_var_index()` — traps if null sentinel or out-of-range index
-3. `scope.check_access(index)` — bounds check (existing mechanism)
-4. `variables.load(index)` — load value (existing mechanism)
-5. Push value onto stack
-
-**`STORE_INDIRECT`**:
-1. Pop ref slot from stack
-2. Call `as_var_index()` — traps if null sentinel or out-of-range index
-3. Pop value slot from stack
-4. `scope.check_access(index)` — bounds check
-5. `variables.store(index, value)` — store value
+**`LOAD_INDIRECT`** and **`STORE_INDIRECT`** (`compiler/vm/src/indirect.rs`):
+1. Pop the reference slot (and, for a store, then the value)
+2. Trap on the null sentinel
+3. A variable reference: `entry_scope.check_access(index)`, then `variables.load(index)` or `variables.store(index, value)`
+4. A data-region reference, which a `VAR_IN_OUT` argument `arr[i]` or `s.x` passes ([var-in-out-parameters.md](var-in-out-parameters.md#references)): check that the 8-byte slot fits in the data region, then read or write it
+5. Any other value traps as an invalid variable index
 
 Both follow the exact same safety pattern as existing `LOAD_VAR`/`STORE_VAR` (scope check + variable table access), plus the null and range checks.
 

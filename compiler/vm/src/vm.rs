@@ -12,6 +12,7 @@ use crate::debug_hook::{DebugHook, HookAction, NoopDebugHook};
 use crate::error::Trap;
 use crate::frame_stack::{FbCallReturn, Frame, FrameStack};
 use crate::fuel::FuelTank;
+use crate::indirect;
 use crate::intrinsic;
 use crate::intrinsic_id::Intrinsic;
 use crate::load_check;
@@ -1409,40 +1410,24 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             }
             // --- Indirect load/store (reference dereference) ---
             //
-            // The target is checked against the program instance's scope,
-            // not the current frame's: a reference (a VAR_IN_OUT argument,
-            // or a REF_TO passed down) names a variable in a caller's frame,
-            // which the callee's own scope does not cover. Another program
-            // instance's partition is still out of reach. `as_var_index`
-            // rejects any value that is not a variable index (a data-region
-            // reference, or bits a punned program wrote), so a forged
-            // reference traps instead of naming the variable at
-            // `value & 0xFFFF`. Every path that follows a reference applies
-            // these same checks: `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF` and
-            // `referenced_data_offset` below.
+            // A variable reference is checked against the program
+            // instance's scope, not the current frame's: a reference (a
+            // VAR_IN_OUT argument, or a REF_TO passed down) names a variable
+            // in a caller's frame, which the callee's own scope does not
+            // cover. Another program instance's partition is still out of
+            // reach. A data-region reference, to an element or a field, is
+            // checked against the data region. Any value of neither form (bits
+            // a punned program wrote) traps instead of naming the variable at
+            // `value & 0xFFFF` (`indirect.rs`).
             opcode::LOAD_INDIRECT => {
                 let ref_slot = stack.pop()?;
-                if ref_slot.is_null_ref() {
-                    return Err(Trap::NullDereference);
-                }
-                let target_index = ref_slot
-                    .as_var_index()
-                    .ok_or(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))?;
-                entry_scope.check_access(target_index)?;
-                let value = variables.load(target_index)?;
+                let value = indirect::load(entry_scope, variables, data_region, ref_slot)?;
                 stack.push(value)?;
             }
             opcode::STORE_INDIRECT => {
                 let ref_slot = stack.pop()?;
-                if ref_slot.is_null_ref() {
-                    return Err(Trap::NullDereference);
-                }
-                let target_index = ref_slot
-                    .as_var_index()
-                    .ok_or(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))?;
-                entry_scope.check_access(target_index)?;
                 let value = stack.pop()?;
-                variables.store(target_index, value)?;
+                indirect::store(entry_scope, variables, data_region, ref_slot, value)?;
             }
             // --- Integer arithmetic (wrapping) ---
             opcode::ADD_I32 => binop!(stack, as_i32, from_i32, a, b, a.wrapping_add(b)),
@@ -2821,6 +2806,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let raw = i64::from_le_bytes(buf);
                 stack.push(Slot::from_i64(raw))?;
             }
+            opcode::REF_ELEM => {
+                let var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
+                let desc_index = read_u16_le(bytecode, &mut pc)?;
+                let index = stack.pop()?.as_i64();
+                let descriptor = array_descriptor(container, desc_index, var_index)?;
+                let reference = indirect::element(&scope, variables, var_index, descriptor, index)?;
+                stack.push(reference)?;
+            }
             opcode::STORE_ARRAY => {
                 let var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
@@ -2889,7 +2882,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let index_i64 = index_slot.as_i64();
 
                 // Resolve the reference to the target array's variable with
-                // the checks `LOAD_INDIRECT` applies: null, a value that is
+                // the checks `LOAD_INDIRECT` applies to a variable reference: null, a value that is
                 // not a variable index, and the program instance's scope
                 // (not the frame's: the array lives in a caller's frame).
                 scope.check_access(ref_var_index)?;
@@ -2941,7 +2934,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let index_i64 = index_slot.as_i64();
 
                 // Resolve the reference to the target array's variable with
-                // the checks `LOAD_INDIRECT` applies: null, a value that is
+                // the checks `LOAD_INDIRECT` applies to a variable reference: null, a value that is
                 // not a variable index, and the program instance's scope
                 // (not the frame's: the array lives in a caller's frame).
                 scope.check_access(ref_var_index)?;

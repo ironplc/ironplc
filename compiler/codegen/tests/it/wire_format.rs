@@ -352,6 +352,9 @@ fn opcode_constants_when_method_call_then_pinned_byte() {
 #[test]
 fn opcode_constants_when_array_family_then_pinned_bytes() {
     assert_eq!(opcode::LOAD_ARRAY, 0xA8);
+    // REF_ELEM is LOAD_ARRAY at type tag 1: the element's reference rather
+    // than its value.
+    assert_eq!(opcode::REF_ELEM, 0xA9);
     assert_eq!(opcode::STORE_ARRAY, 0xAC);
     assert_eq!(opcode::LOAD_ARRAY_DEREF, 0xB0);
     assert_eq!(opcode::STORE_ARRAY_DEREF, 0xB4);
@@ -1031,6 +1034,7 @@ fn opcode_pins_when_compared_to_assigned_set_then_complete() {
         opcode::BUILTIN,
         opcode::CALL,
         opcode::LOAD_ARRAY,
+        opcode::REF_ELEM,
         opcode::STORE_ARRAY,
         opcode::LOAD_ARRAY_DEREF,
         opcode::STORE_ARRAY_DEREF,

@@ -515,6 +515,16 @@ impl Emitter {
         self.push_stack(1);
     }
 
+    /// Emits REF_ELEM with var_index and desc_index operands.
+    /// Pops 1 (flat index), pushes 1 (the element's reference). Net: 0.
+    pub fn emit_ref_elem(&mut self, var_index: VarIndex, desc_index: u16) {
+        self.emit_opcode(opcode::REF_ELEM);
+        self.bytecode.extend_from_slice(&var_index.to_le_bytes());
+        self.bytecode.extend_from_slice(&desc_index.to_le_bytes());
+        self.pop_stack(1);
+        self.push_stack(1);
+    }
+
     /// Emits STORE_ARRAY with var_index and desc_index operands.
     /// Pops 2 (value and flat index). Net: -2.
     #[allow(dead_code)]

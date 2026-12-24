@@ -26,6 +26,7 @@ mod fault_location;
 pub(crate) mod frame_stack;
 pub mod freewheeling;
 mod fuel;
+pub(crate) mod indirect;
 pub(crate) mod intrinsic;
 pub(crate) mod intrinsic_id;
 mod load_check;
