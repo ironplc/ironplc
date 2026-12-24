@@ -27,20 +27,31 @@ impl EnumDefEntry {
             .ok_or(DecodeError::NoValue)
     }
 
-    /// Encodes the member `value` names, matched without regard to case as
-    /// IEC identifiers are, as a variable of this enumeration holds it.
+    /// Encodes a member, as a variable of this enumeration holds it: the
+    /// member `value` names, matched without regard to case as IEC
+    /// identifiers are, or the member whose number `value` is
+    /// (REQ-VA-vm-variables-069).
     ///
-    /// [`EncodeError::OutOfRange`] for a name that is not one of its members,
-    /// and [`EncodeError::TypeMismatch`] for a value that is not a name.
+    /// [`EncodeError::OutOfRange`] for a name that is not one of its members
+    /// or a number none of them holds, and [`EncodeError::TypeMismatch`] for
+    /// a value that is neither a name nor a number.
     pub fn encode(&self, value: &Value) -> Result<Encoded, EncodeError> {
-        let Value::Enumerated(name) = value else {
-            return Err(EncodeError::TypeMismatch);
+        let ordinal = match value {
+            Value::Enumerated(name) => self
+                .values
+                .iter()
+                .zip(&self.ordinals)
+                .find(|(member, _)| member.eq_ignore_ascii_case(name))
+                .map(|(_, ordinal)| *ordinal),
+            Value::Int(number) => self
+                .ordinals
+                .iter()
+                .copied()
+                .find(|ordinal| i128::from(*ordinal) == *number),
+            _ => return Err(EncodeError::TypeMismatch),
         };
-        self.values
-            .iter()
-            .zip(&self.ordinals)
-            .find(|(member, _)| member.eq_ignore_ascii_case(name))
-            .map(|(_, ordinal)| Encoded::Slot(Slot::from_i32(*ordinal)))
+        ordinal
+            .map(|ordinal| Encoded::Slot(Slot::from_i32(ordinal)))
             .ok_or(EncodeError::OutOfRange)
     }
 }
@@ -114,9 +125,30 @@ mod tests {
     }
 
     #[test]
-    fn encode_when_value_is_not_a_name_then_type_mismatch() {
+    fn encode_when_number_a_member_holds_then_that_number() {
         assert_eq!(
             colour().encode(&Value::Int(1)),
+            Ok(Encoded::Slot(Slot::from_i32(1)))
+        );
+        assert_eq!(
+            level().encode(&Value::Int(5)),
+            Ok(Encoded::Slot(Slot::from_i32(5)))
+        );
+    }
+
+    #[test]
+    fn encode_when_number_no_member_holds_then_out_of_range() {
+        assert_eq!(
+            colour().encode(&Value::Int(3)),
+            Err(EncodeError::OutOfRange)
+        );
+        assert_eq!(level().encode(&Value::Int(2)), Err(EncodeError::OutOfRange));
+    }
+
+    #[test]
+    fn encode_when_value_is_neither_name_nor_number_then_type_mismatch() {
+        assert_eq!(
+            colour().encode(&Value::Bool(true)),
             Err(EncodeError::TypeMismatch)
         );
         assert_eq!(
