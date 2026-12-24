@@ -123,3 +123,38 @@ fn field_declared_when_constant_then_field_is_constant() {
     assert!(!plain.constant);
     assert!(constant.constant);
 }
+
+#[test]
+fn direct_address_to_string_when_bit_then_writes_area_x_and_path() {
+    assert_eq!(input_bit().to_string(), "%IX0.1");
+}
+
+#[test]
+fn direct_address_to_string_when_sized_then_writes_area_size_letter_and_path() {
+    let cases = [
+        (AddressArea::Memory, AddressSize::Byte, "%MB4"),
+        (AddressArea::Output, AddressSize::Word, "%QW4"),
+        (AddressArea::Memory, AddressSize::DoubleWord, "%MD4"),
+        (AddressArea::Input, AddressSize::LongWord, "%IL4"),
+    ];
+
+    for (area, size, expected) in cases {
+        let path = vec![4];
+        assert_eq!(DirectAddress { area, size, path }.to_string(), expected);
+    }
+}
+
+/// An address of unspecified size is written without its path, even when it
+/// has one.
+#[test]
+fn direct_address_to_string_when_size_unspecified_then_writes_area_and_star() {
+    for path in [vec![], vec![4]] {
+        let address = DirectAddress {
+            area: AddressArea::Memory,
+            size: AddressSize::Unspecified,
+            path,
+        };
+
+        assert_eq!(address.to_string(), "%M*");
+    }
+}
