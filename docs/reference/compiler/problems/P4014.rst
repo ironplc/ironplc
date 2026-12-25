@@ -48,9 +48,12 @@ To fix this error, remove one declaration or rename the variable:
 Compiler-provided globals
 -------------------------
 
-When ``--allow-system-uptime-global`` is on, the compiler declares the
-globals ``__SYSTEM_UP_TIME`` and ``__SYSTEM_UP_LTIME`` itself. A
-``VAR_GLOBAL`` that declares either name is reported with this error:
+When ``--allow-system-uptime-global`` is on, or the ``codesys`` or
+``twincat`` base set is selected, the compiler declares the globals
+``__SYSTEM_UP_TIME`` and ``__SYSTEM_UP_LTIME`` itself. With
+``--allow-system-time-of-day-global`` or the ``rusty`` base set, it declares
+``__SYSTEM_TIME_OF_DAY``. A ``VAR_GLOBAL`` that declares one of these names is
+reported with this error:
 
 .. code-block::
 

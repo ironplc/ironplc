@@ -162,14 +162,15 @@ compilation until an activated library declares it.
 | `keep` | The tables' names the compilation has, each written out. There are no patterns, so the file is the complete list a reviewer checks against the target's documentation. |
 | `[[function]]` | A function entry, in the format of a library definition's (*Format*, below): the declaration of a function the base set keeps, which replaces the tables' declaration of it. Absent for none. |
 | `sources` | ST files in the base set's directory, declaring the vendor functions, function blocks and data types the target has with no library reference whose names are not the tables'. Absent for none. |
+| `system_globals` | The globals the compiler provides that the ST sources read: `uptime` (`__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME`) and `time-of-day` (`__SYSTEM_TIME_OF_DAY`). A compilation that selects the base set has them, whether or not its `--allow-system-*` flags are on. Absent for none. |
 
 | Base set | `edition` | `extensible_concat` | `extensible_compare` | `keep` | `sources` |
 |---|---|---|---|---|---|
 | `iec61131-3-ed2` | 2 | true | true | every name of the Edition 2 tables | none |
 | `iec61131-3-ed3` | 3 | true | true | every name of the Edition 3 tables | none |
-| `rusty` | 3 | true | true | the names RuSTy provides, with an entry for `TRUNC` | none |
-| `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | none |
-| `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT` | `BOOL_TO_STRING` and `ST_LibVersion` |
+| `rusty` | 3 | true | true | the names RuSTy provides, with an entry for `TRUNC` | `TIME` |
+| `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | `TIME` |
+| `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT` | `BOOL_TO_STRING`, `ST_LibVersion` and `TIME` |
 
 For example, the `twincat` base set's `base-set.toml` might start:
 
@@ -239,7 +240,7 @@ operators, such as `ABS`, `MUX` and the conversions. It does not keep `LEN`,
 
 Its ST sources hold TwinCAT's operators whose names are not IEC names, and
 the data types TwinCAT's PLC introduction documents outside any library:
-today, `BOOL_TO_STRING` and `ST_LibVersion`. They are what the
+today, `BOOL_TO_STRING`, `ST_LibVersion` and `TIME`. The first two are what the
 `Tc2_BuiltIns` compatibility library held, and the `twincat` base set
 replaces that library:
 
@@ -308,6 +309,47 @@ string arguments, which do not convert to `LREAL` implicitly, so under the
 - **REQ-BSD-sources-005** Discovering a `.plcproj` activates no library its
   references do not name. With `iec61131-3-ed2` selected, `BOOL_TO_STRING` is
   undeclared in a discovered TwinCAT project.
+
+### The vendor function `TIME`
+
+CODESYS, TwinCAT and RuSTy each have a function `TIME()` with no input, which
+IEC 61131-3 does not. The base set of each declares it in an ST source, from
+the clean-room spec [time-function.md](library-interfaces/time-function.md).
+`codesys` and `twincat` return the uptime, which is what CODESYS documents and
+which serves TwinCAT's documented use, the difference of two results. `rusty`
+returns the time since midnight, as RuSTy documents.
+[ADR-0081](../adrs/0081-the-host-gives-the-time-of-day-a-program-starts-at.md)
+records where the time of day comes from.
+
+A source reads the value from a global the compiler provides, which the base
+set asks for with `system_globals`. The base set asks because `--base-set`
+selects it under any dialect, and its sources must compile there. For the same
+reason a base set's sources parse with `TIME` allowed as a function name; the
+program's own files still parse under the program's options.
+
+- **REQ-BSD-analyzer-025** With `codesys`, `twincat` or `rusty` selected,
+  `TIME()` is declared, and a program's own `FUNCTION TIME` is P4016. With an
+  IEC base set selected it is undeclared, and a program may declare it.
+- **REQ-BSD-analyzer-026** A compilation has the globals its base set's
+  `system_globals` names under every dialect, and the globals its flags allow.
+- **REQ-BSD-base-sets-004** `system_globals` takes `uptime` and `time-of-day`,
+  and a file with any other name in it does not parse.
+- **REQ-BSD-codegen-006** With `codesys` or `twincat` selected, `TIME()` is
+  the uptime of the scan.
+- **REQ-BSD-codegen-007** With `rusty` selected, `TIME()` is the time since
+  midnight at the scan, and starts again at zero at midnight.
+- **REQ-BSD-codegen-008** Every call of `TIME()` in one scan returns the same
+  value.
+
+A loop that waits for `TIME()` to change therefore never ends. An input of a
+scan does not change during the scan, and the time is such an input.
+
+`TIME` is signed, 32 bits of milliseconds, where the three products' is
+unsigned. The uptime passes the largest positive value after about 24.8 days
+and continues from the most negative one. The difference of two results is
+still the time between them, when that is under about 24.8 days. Two results
+compared with each other, or converted to a real, differ from the vendor's
+from then on. Under `rusty`, the difference across midnight is negative.
 
 ### The `rusty` base set
 

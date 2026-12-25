@@ -223,11 +223,12 @@ impl Layout {
         let program_declarations = lowering.declarations(pous.program)?;
         for (var, system) in globals(lowering) {
             if system {
-                // The runtime writes a compiler-provided global, which no
-                // body operates on through the layout's type.
+                // The runtime writes a compiler-provided global, which a
+                // body reads at its type.
                 let name = named(lowering, var)?;
-                let index = layout.insert_counted(ScopeId::Global, name.stored, None);
                 let ty = lowering.variables().get(var)?.ty();
+                let held = slot_type(types, ty);
+                let index = layout.insert_counted(ScopeId::Global, name.stored, held);
                 layout.debug.system(types, index, &name.name, ty);
             } else if !program_declarations.contains(&Declaration::Variable(var)) {
                 // A global the program declares is laid out with its

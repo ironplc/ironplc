@@ -41,6 +41,8 @@ Variables
      - Description
    * - :doc:`__SYSTEM_UP_TIME / __SYSTEM_UP_LTIME <variables/system-uptime>`
      - Monotonic uptime since VM start (requires ``--allow-system-uptime-global``)
+   * - :doc:`__SYSTEM_TIME_OF_DAY <variables/system-time-of-day>`
+     - Time since midnight, UTC (requires ``--allow-system-time-of-day-global``)
 
 .. toctree::
    :maxdepth: 1

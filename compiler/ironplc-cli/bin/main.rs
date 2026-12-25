@@ -247,6 +247,11 @@ struct FileArgs {
     #[arg(long)]
     allow_system_uptime_global: bool,
 
+    /// Expose __SYSTEM_TIME_OF_DAY (TIME_OF_DAY) as an implicit VAR_GLOBAL
+    /// containing the time since midnight, UTC.
+    #[arg(long)]
+    allow_system_time_of_day_global: bool,
+
     /// Allow implicit widening from a bit-string type to a strictly wider
     /// integer type (e.g. BYTE→INT). This is an extension.
     #[arg(long)]
@@ -586,6 +591,7 @@ impl FileArgs {
         options.allow_int_to_bool_initializer |= self.allow_int_to_bool_initializer;
         options.allow_sizeof |= self.allow_sizeof;
         options.allow_system_uptime_global |= self.allow_system_uptime_global;
+        options.allow_system_time_of_day_global |= self.allow_system_time_of_day_global;
         options.allow_cross_family_widening |= self.allow_cross_family_widening;
         options.allow_cross_family_conversion |= self.allow_cross_family_conversion;
         options.allow_implicit_integer_conversion |= self.allow_implicit_integer_conversion;

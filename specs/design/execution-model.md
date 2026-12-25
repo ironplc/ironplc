@@ -151,7 +151,7 @@ pub enum GlobalKind {
     Static,                               // a VAR_STAT of a function, block or method
 }
 
-pub enum SystemGlobal { UpTime, UpLTime }
+pub enum SystemGlobal { UpTime, UpLTime, TimeOfDay }
 
 pub enum GlobalScope { TopLevel, Configuration, Resource }
 
@@ -375,9 +375,9 @@ PLCopen XML front end gives a configuration as many as it declares.
 
 **REQ-EM-lowering-040** The globals in scope are listed system first, then top-level `VAR_GLOBAL` in the order the files were given, then the configuration's, then each resource's in declaration order; a global's `GlobalId` is its position in that list.
 
-**REQ-EM-lowering-041** With `allow_system_uptime_global`, the first globals are the system globals `SystemGlobal::UpTime` and `SystemGlobal::UpLTime` (`__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME`); without it there are none.
+**REQ-EM-lowering-041** With `allow_system_uptime_global`, the first globals are the system globals `SystemGlobal::UpTime` and `SystemGlobal::UpLTime` (`__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME`); with `allow_system_time_of_day_global`, `SystemGlobal::TimeOfDay` (`__SYSTEM_TIME_OF_DAY`) is next. A base set that names one of them in `system_globals` has the same effect as its flag. With neither there are none.
 
-The VM writes the uptime globals by slot, which is why they come first.
+The VM writes the system globals by slot, which is why they come first.
 
 With several configurations, each configuration's globals, then its
 resources', follow the top-level ones, configurations in source order.
@@ -460,7 +460,7 @@ of a function block or of an undeclared program; such a library now reports
 P4080 instead of compiling. Codegen also used to build the last of several
 configurations without a word; that now reports P4081.
 
-**REQ-EM-codegen-006** The container header's system-uptime flag is set exactly when the model lists `SystemGlobal::UpTime`.
+**REQ-EM-codegen-006** The container header's system-uptime flag is set exactly when the model lists `SystemGlobal::UpTime`, and its time-of-day flag exactly when the model lists `SystemGlobal::TimeOfDay`.
 
 **REQ-EM-codegen-009** The variable table starts with the system, top-level and configuration globals, then the globals of the resource that runs the program instance, in the model's order, before the program's own variables; the globals of any other resource have no storage.
 

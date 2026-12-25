@@ -203,7 +203,7 @@ fn base_set_sources_when_each_base_set_then_no_name_of_its_edition() {
 fn base_set_sources_when_twincat_then_declares_bool_to_string() {
     let sources = super::base_set_sources(&options_with(BaseSetName::TwinCat)).unwrap();
     let names: Vec<String> = sources.iter().flat_map(declared_pou_names).collect();
-    assert_eq!(names, ["BOOL_TO_STRING"]);
+    assert_eq!(names, ["BOOL_TO_STRING", "TIME"]);
 }
 
 /// REQ-BSD-analyzer-001: the standard functions and function blocks are the

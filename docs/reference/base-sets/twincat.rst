@@ -65,6 +65,16 @@ Besides the standard functions, the base set declares these.
      - ``BOOL_TO_STRING(IN : BOOL) : STRING``
      - Converts a boolean to its text form: ``TRUE`` returns
        ``'TRUE'``, ``FALSE`` returns ``'FALSE'``.
+   * - ``TIME``
+     - ``TIME() : TIME``
+     - A time for measuring intervals: subtract one result from a later
+       one. IronPLC returns the time since the runtime started.
+
+.. include:: ../../includes/vendor-time-function.rst
+
+``TIME`` reads the
+:doc:`system uptime variables </reference/extension-library/variables/system-uptime>`,
+so a program that selects this base set has them.
 
 Data Types
 ----------
@@ -120,3 +130,5 @@ See Also
   — the vendor documentation this interface reproduces
 * `Beckhoff TwinCAT 3: ST_LibVersion <https://infosys.beckhoff.com/english.php?content=../content/1033/tc3_plc_intro/714823819.html&id=>`_
   — the vendor documentation of the version structure
+* `Beckhoff TwinCAT 3: functions <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529365899.html>`_
+  — the vendor documentation of ``TIME()``

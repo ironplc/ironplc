@@ -77,7 +77,8 @@ Here is what the runtime does in each scheduling round, step by step:
 2. **Update system variables.** If the program uses system uptime
    variables, the runtime writes the current time into
    ``__SYSTEM_UP_TIME`` and ``__SYSTEM_UP_LTIME`` before any task
-   executes.
+   executes. It writes the time since midnight into
+   ``__SYSTEM_TIME_OF_DAY`` in the same way.
 
 3. **Collect and sort ready tasks.** The runtime checks every enabled task
    and collects those that are due. It then sorts the ready list by

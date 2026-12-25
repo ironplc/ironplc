@@ -91,3 +91,25 @@ END_PROGRAM
         assert_eq!(session.read("__SYSTEM_UP_LTIME"), uptime);
     });
 }
+
+#[test]
+fn vm_when_ltime_uptime_read_by_program_then_value_is_64_bits() {
+    let source = "
+PROGRAM main
+VAR
+    t : LTIME;
+END_VAR
+    t := __SYSTEM_UP_LTIME;
+END_PROGRAM
+";
+    let options = CompilerOptions {
+        allow_long_time_types: true,
+        allow_system_uptime_global: true,
+        ..CompilerOptions::default()
+    };
+    run_scans(source, &options, |session| {
+        let uptime = Duration::days(25);
+        session.scan(uptime.whole_microseconds() as u64).unwrap();
+        assert_eq!(session.read("t"), uptime);
+    });
+}
