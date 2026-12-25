@@ -23,6 +23,7 @@ ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
 
 [dev-dependencies]
 ironplc-test = { path = "../test", version = "0.263.0" }
+rstest = "0.29"
 tempfile = "3.27"
 ctor = "1.0"
 env_logger = "0.11"

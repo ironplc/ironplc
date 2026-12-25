@@ -18,7 +18,9 @@
 //!
 //! Since the ST parser produces byte positions relative to the concatenated
 //! text, this module adjusts all positions to point to the correct locations
-//! in the original XML file using the CDATA byte offsets from roxmltree.
+//! in the original XML file. roxmltree hands over decoded text, whose bytes are
+//! not the file's (a CRLF is one `\n`, for one), so [`cdata_text`] records
+//! where each run of it stands in the file.
 
 use ironplc_dsl::{
     common::{GlobalVariableList, Library, LibraryElementKind},
@@ -33,8 +35,8 @@ use log::debug;
 use super::find_child_element;
 use crate::parsers::st_parser;
 
-/// A run of bytes copied verbatim out of one CDATA section of the XML
-/// document into the combined ST text.
+/// A run of bytes that the combined ST text and the XML document both hold,
+/// byte for byte. It may be empty, which maps a single position.
 struct CdataSegment {
     /// Byte offset where this run starts in the combined ST text.
     combined_start: usize,
@@ -46,11 +48,12 @@ struct CdataSegment {
 
 /// Byte offset information for CDATA sections in the original XML document.
 ///
-/// The combined ST text handed to the parser is a sequence of segments — one
-/// per CDATA section copied out of the XML — joined by synthetic text that
-/// exists only in the reconstruction (the separating newlines, `END_METHOD`,
-/// and the POU's closing keyword). Segments appear in combined-text order and
-/// do not overlap.
+/// The combined ST text handed to the parser is a sequence of segments joined
+/// by text the XML does not hold as such. That is a character the XML writes
+/// another way (see [`cdata_text`]), or synthetic text that exists only in the
+/// reconstruction (the separating newlines, `END_METHOD`, and the POU's closing
+/// keyword). Segments appear in combined-text order and do not overlap, but
+/// where one CDATA section continues another, one ends where the next starts.
 struct CdataOffsets {
     segments: Vec<CdataSegment>,
 }
@@ -60,8 +63,8 @@ struct CdataOffsets {
 ///
 /// Keeping the text and the offsets in one place is what makes the mapping
 /// back to XML positions reliable: text can only be added through
-/// `push_cdata` (copied, and therefore mapped) or `push_synthetic`
-/// (reconstructed, and therefore unmapped).
+/// `push_cdata` (read by [`cdata_text`], and therefore mapped) or
+/// `push_synthetic` (reconstructed, and therefore unmapped).
 struct CombinedText {
     text: String,
     segments: Vec<CdataSegment>,
@@ -75,15 +78,34 @@ impl CombinedText {
         }
     }
 
-    /// Append text copied from a CDATA section starting at `xml_start` in the
-    /// XML document.
-    fn push_cdata(&mut self, text: &str, xml_start: usize) {
+    /// Append the text of an XML element, as [`cdata_text`] read it.
+    fn push_cdata(&mut self, cdata: CombinedText) {
+        let shift = self.text.len();
+        self.segments
+            .extend(cdata.segments.into_iter().map(|segment| CdataSegment {
+                combined_start: segment.combined_start + shift,
+                ..segment
+            }));
+        self.text.push_str(&cdata.text);
+    }
+
+    /// Start a segment at the end of the text, for the bytes at `xml_start` in
+    /// the XML document.
+    fn start_segment(&mut self, xml_start: usize) {
         self.segments.push(CdataSegment {
             combined_start: self.text.len(),
-            len: text.len(),
+            len: 0,
             xml_start,
         });
-        self.text.push_str(text);
+    }
+
+    /// Append a character that the XML document holds as itself, right after
+    /// the last segment.
+    fn extend_segment(&mut self, character: char) {
+        self.text.push(character);
+        if let Some(segment) = self.segments.last_mut() {
+            segment.len += character.len_utf8();
+        }
     }
 
     /// Append reconstructed text that has no counterpart in the XML document.
@@ -110,7 +132,6 @@ pub(super) fn parse(
 ) -> Result<Library, Diagnostic> {
     let object_type = object.tag_name().name();
 
-    // Extract Declaration CDATA with byte offset
     let declaration = find_child_element(object, "Declaration").ok_or_else(|| {
         Diagnostic::problem(
             Problem::TwinCatMalformed,
@@ -121,33 +142,17 @@ pub(super) fn parse(
         )
     })?;
 
-    let (declaration_text, declaration_byte_offset) = cdata_text_with_offset(&declaration);
+    let declaration = cdata_text(&declaration);
 
     match object_type {
         // An interface's Declaration is just the header line (e.g.
         // `INTERFACE I_Drivable EXTENDS I_Base`) with no Implementation —
         // structurally identical to how parse_pou already handles a POU
         // with an absent Implementation element.
-        "POU" | "Itf" => parse_pou(
-            declaration_text,
-            declaration_byte_offset,
-            object,
-            file_id,
-            compiler_options,
-        ),
-        "DUT" => parse_declaration(
-            declaration_text,
-            declaration_byte_offset,
-            file_id,
-            compiler_options,
-        ),
-        "GVL" => parse_declaration(
-            declaration_text,
-            declaration_byte_offset,
-            file_id,
-            compiler_options,
-        )
-        .and_then(|library| global_variable_list(object, library, file_id)),
+        "POU" | "Itf" => parse_pou(declaration, object, file_id, compiler_options),
+        "DUT" => parse_combined(declaration, file_id, compiler_options),
+        "GVL" => parse_combined(declaration, file_id, compiler_options)
+            .and_then(|library| global_variable_list(object, library, file_id)),
         _ => unreachable!(),
     }
 }
@@ -159,17 +164,15 @@ pub(super) fn parse(
 /// but omit the closing keyword. We detect the POU type from the declaration
 /// text and append the appropriate `END_xxx` keyword.
 fn parse_pou(
-    declaration_text: String,
-    declaration_byte_offset: usize,
+    declaration: CombinedText,
     object: &roxmltree::Node,
     file_id: &FileId,
     compiler_options: &CompilerOptions,
 ) -> Result<Library, Diagnostic> {
-    let (impl_text, impl_byte_offset) = extract_implementation(object, file_id)?;
-    let closing = closing_keyword(&declaration_text);
+    let implementation = extract_implementation(object, file_id)?;
+    let closing = closing_keyword(&declaration.text);
 
-    let mut builder = CombinedText::new();
-    builder.push_cdata(&declaration_text, declaration_byte_offset);
+    let mut builder = declaration;
 
     match closing {
         // Methods and properties follow the function block's or program's
@@ -187,48 +190,28 @@ fn parse_pou(
     }
 
     builder.push_synthetic("\n");
-    match impl_byte_offset {
-        Some(offset) => builder.push_cdata(&impl_text, offset),
-        None => builder.push_synthetic(&impl_text),
-    }
+    builder.push_cdata(implementation);
 
     builder.push_synthetic("\n");
     builder.push_synthetic(closing);
 
-    let (combined, offsets) = builder.finish();
-    debug!("POU combined ST ({} bytes)", combined.len());
-
-    let result = st_parser::parse(&combined, file_id, compiler_options);
-
-    match result {
-        Ok(library) => {
-            let mut adjuster = PositionAdjuster { offsets: &offsets };
-            adjuster.fold_library(library)
-        }
-        Err(diag) => Err(adjust_diagnostic(&offsets, diag)),
-    }
+    parse_combined(builder, file_id, compiler_options)
 }
 
-/// Parse a declaration that is complete Structured Text on its own, with
-/// nothing to reconstruct: a DUT's `TYPE...END_TYPE` block, or a GVL's
-/// `VAR_GLOBAL...END_VAR` blocks.
-fn parse_declaration(
-    declaration_text: String,
-    declaration_byte_offset: usize,
+/// Parse combined ST text, and point the positions in the result into the XML.
+///
+/// A DUT's `TYPE...END_TYPE` block and a GVL's `VAR_GLOBAL...END_VAR` blocks
+/// are complete Structured Text on their own, so their declaration comes here
+/// with nothing to reconstruct.
+fn parse_combined(
+    combined: CombinedText,
     file_id: &FileId,
     compiler_options: &CompilerOptions,
 ) -> Result<Library, Diagnostic> {
-    debug!("Declaration ST ({} bytes)", declaration_text.len());
+    let (text, offsets) = combined.finish();
+    debug!("Combined ST ({} bytes)", text.len());
 
-    let offsets = CdataOffsets {
-        segments: vec![CdataSegment {
-            combined_start: 0,
-            len: declaration_text.len(),
-            xml_start: declaration_byte_offset,
-        }],
-    };
-
-    let result = st_parser::parse(&declaration_text, file_id, compiler_options);
+    let result = st_parser::parse(&text, file_id, compiler_options);
 
     match result {
         Ok(library) => {
@@ -296,43 +279,59 @@ fn global_variable_list(
 /// Adjust a diagnostic's source positions from concatenated-text-relative
 /// to original-XML-relative using the CDATA byte offsets.
 fn adjust_diagnostic(offsets: &CdataOffsets, mut diag: Diagnostic) -> Diagnostic {
-    diag.primary.location.start = adjust_byte_offset(offsets, diag.primary.location.start);
-    diag.primary.location.end = adjust_byte_offset(offsets, diag.primary.location.end);
-    for label in &mut diag.secondary {
-        label.location.start = adjust_byte_offset(offsets, label.location.start);
-        label.location.end = adjust_byte_offset(offsets, label.location.end);
+    for label in std::iter::once(&mut diag.primary).chain(&mut diag.secondary) {
+        let location = &mut label.location;
+        (location.start, location.end) = adjust_span(offsets, location.start, location.end);
     }
     diag
+}
+
+/// Map a span in the combined ST text to the original XML document.
+///
+/// Where one CDATA section continues another, a single offset in the text is
+/// two in the document: where the first section closes and where the second one
+/// opens. The text that starts there is in the second and the text that ends
+/// there is in the first, so a span takes in the markers between them only if
+/// it has text on both sides. An empty span has no text on either side; it
+/// stays empty, where a start maps.
+fn adjust_span(offsets: &CdataOffsets, start: usize, end: usize) -> (usize, usize) {
+    let following = offsets
+        .segments
+        .partition_point(|segment| segment.combined_start <= start);
+    let xml_start = offsets.segments[..following]
+        .last()
+        .filter(|segment| segment.combined_start == start)
+        .map_or_else(
+            || adjust_byte_offset(offsets, start),
+            |segment| segment.xml_start,
+        );
+    (xml_start, adjust_byte_offset(offsets, end).max(xml_start))
 }
 
 /// Map a byte offset in the combined ST text to a byte offset in the
 /// original XML document.
 ///
-/// A position inside a segment is shifted by that segment's CDATA offset. A
-/// position in the synthetic text between or after segments (the joining
-/// newlines, `END_METHOD`, the POU's closing keyword) has no counterpart in
-/// the XML, so it maps to the end of the nearest preceding segment — the
-/// closest real location the reader can be pointed at.
+/// A position inside a segment, or at either end of it, is shifted by that
+/// segment's offset. A position in the synthetic text between or after segments
+/// (the joining newlines, `END_METHOD`, the POU's closing keyword) has no
+/// counterpart in the XML, so it maps to the end of the nearest preceding
+/// segment — the closest real location the reader can be pointed at.
+///
+/// A file with CRLF line endings has a segment for every line, so this searches
+/// for the segment rather than walking all of them for every span.
 fn adjust_byte_offset(offsets: &CdataOffsets, pos: usize) -> usize {
-    let mut preceding_end = None;
+    let segments = &offsets.segments;
+    let index = segments.partition_point(|segment| segment.combined_start + segment.len < pos);
+    let (before, from_pos) = segments.split_at(index);
 
-    for segment in &offsets.segments {
-        if pos < segment.combined_start {
-            break;
+    match (before.last(), from_pos.first()) {
+        (_, Some(segment)) if segment.combined_start <= pos => {
+            segment.xml_start + (pos - segment.combined_start)
         }
-        if pos <= segment.combined_start + segment.len {
-            return segment.xml_start + (pos - segment.combined_start);
-        }
-        preceding_end = Some(segment.xml_start + segment.len);
+        (Some(preceding), _) => preceding.xml_start + preceding.len,
+        (None, Some(first)) => first.xml_start,
+        (None, None) => 0,
     }
-
-    // Position is past the end of a segment and before the next one starts.
-    preceding_end.unwrap_or_else(|| {
-        offsets
-            .segments
-            .first()
-            .map_or(0, |segment| segment.xml_start)
-    })
 }
 
 /// Fold transform that adjusts all SourceSpan positions in a Library.
@@ -342,9 +341,10 @@ struct PositionAdjuster<'a> {
 
 impl Fold<Diagnostic> for PositionAdjuster<'_> {
     fn fold_source_span(&mut self, node: SourceSpan) -> Result<SourceSpan, Diagnostic> {
+        let (start, end) = adjust_span(self.offsets, node.start, node.end);
         Ok(SourceSpan {
-            start: adjust_byte_offset(self.offsets, node.start),
-            end: adjust_byte_offset(self.offsets, node.end),
+            start,
+            end,
             file_id: node.file_id,
         })
     }
@@ -457,9 +457,8 @@ fn append_property(
     file_id: &FileId,
 ) -> Result<(), Diagnostic> {
     let declaration = required_declaration(property, "Property", file_id)?;
-    let (declaration_text, declaration_byte_offset) = cdata_text_with_offset(&declaration);
     builder.push_synthetic("\n");
-    builder.push_cdata(&declaration_text, declaration_byte_offset);
+    builder.push_cdata(cdata_text(&declaration));
 
     for (tag, opening, closing) in [("Get", "GET", "END_GET"), ("Set", "SET", "END_SET")] {
         if let Some(accessor) = find_child_element(property, tag) {
@@ -488,22 +487,18 @@ fn append_member_block(
     file_id: &FileId,
 ) -> Result<(), Diagnostic> {
     let declaration = required_declaration(element, kind, file_id)?;
-    let (declaration_text, declaration_byte_offset) = cdata_text_with_offset(&declaration);
-    let (impl_text, impl_byte_offset) = extract_implementation(element, file_id)?;
+    let implementation = extract_implementation(element, file_id)?;
 
     builder.push_synthetic("\n");
-    builder.push_cdata(&declaration_text, declaration_byte_offset);
+    builder.push_cdata(cdata_text(&declaration));
 
     match form {
         MemberForm::Declaration => {
             builder.push_synthetic("\n");
-            match impl_byte_offset {
-                Some(offset) => builder.push_cdata(&impl_text, offset),
-                None => builder.push_synthetic(&impl_text),
-            }
+            builder.push_cdata(implementation);
         }
         MemberForm::Prototype => {
-            if !impl_text.trim().is_empty() {
+            if !implementation.text.trim().is_empty() {
                 return Err(Diagnostic::problem(
                     Problem::TwinCatMalformed,
                     Label::file(
@@ -545,20 +540,19 @@ fn required_declaration<'a>(
     })
 }
 
-/// Extract the ST implementation text and its byte offset from an element
-/// that has an `<Implementation>` child — a POU or one of its methods.
+/// Read the ST implementation of an element that has an `<Implementation>`
+/// child — a POU or one of its methods. It is empty if there is none.
 fn extract_implementation(
     pou: &roxmltree::Node,
     file_id: &FileId,
-) -> Result<(String, Option<usize>), Diagnostic> {
+) -> Result<CombinedText, Diagnostic> {
     let implementation = match find_child_element(pou, "Implementation") {
         Some(elem) => elem,
-        None => return Ok((String::new(), None)),
+        None => return Ok(CombinedText::new()),
     };
 
     if let Some(st) = find_child_element(&implementation, "ST") {
-        let (text, offset) = cdata_text_with_offset(&st);
-        return Ok((text, Some(offset)));
+        return Ok(cdata_text(&st));
     }
 
     // Check for unsupported implementation languages
@@ -577,33 +571,100 @@ fn extract_implementation(
         }
     }
 
-    Ok((String::new(), None))
+    Ok(CombinedText::new())
 }
 
-/// Extract text content from a node and its byte offset in the original document.
+/// Read the text of `node`, mapped to where the XML document holds it. It is
+/// empty if the node has no text.
 ///
-/// Uses roxmltree's positions feature to get the byte offset of the text node
-/// (CDATA or regular text) in the original XML. If no text child is found,
-/// returns offset 0.
+/// roxmltree decodes the text, so its bytes are not the document's:
 ///
-/// For CDATA sections, roxmltree includes the `<![CDATA[` and `]]>` markers
-/// in the node range, so we skip past the 9-byte prefix to get the actual
-/// text content offset.
-fn cdata_text_with_offset(node: &roxmltree::Node) -> (String, usize) {
-    if let Some(text_node) = node.children().find(|n| n.is_text()) {
-        let text = text_node.text().unwrap_or("").to_string();
-        let range = text_node.range();
-        // roxmltree includes CDATA markers in the range. When the range
-        // is larger than the text, the node is a CDATA section and we
-        // need to skip past the <![CDATA[ prefix (9 bytes).
-        let byte_offset = if range.len() > text.len() {
-            range.start + "<![CDATA[".len()
+/// - a CRLF is one `\n`
+/// - outside a CDATA section, a reference such as `&lt;` is the character it
+///   stands for
+/// - text and CDATA sections that follow each other are one text, without the
+///   markers. ST that contains `]]>`, such as `a[b[1]]>5`, needs two sections
+///
+/// This walks the decoded text and the document together, and starts a new
+/// segment wherever they stop matching byte for byte.
+///
+/// The parser still gets the decoded text. The document's own bytes cannot take
+/// its place: the node's range covers only the first of the sections it joins,
+/// so the ST in the others would be lost.
+fn cdata_text(node: &roxmltree::Node) -> CombinedText {
+    let mut combined = CombinedText::new();
+    let Some(text_node) = node.children().find(|n| n.is_text()) else {
+        return combined;
+    };
+
+    let mut cursor = XmlTextCursor {
+        document: node.document().input_text(),
+        pos: text_node.range().start,
+        in_cdata: false,
+    };
+    // Enter the first section even if it is empty, so that a position in an
+    // empty body is between its markers.
+    cursor.skip_marker();
+    combined.start_segment(cursor.pos);
+
+    for character in text_node.text().unwrap_or("").chars() {
+        while cursor.skip_marker() {
+            combined.start_segment(cursor.pos);
+        }
+        if cursor.skip_encoded() {
+            combined.text.push(character);
+            combined.start_segment(cursor.pos);
         } else {
-            range.start
+            cursor.pos += character.len_utf8();
+            combined.extend_segment(character);
+        }
+    }
+
+    combined
+}
+
+/// A position in the XML document, within the text of one element.
+struct XmlTextCursor<'a> {
+    document: &'a str,
+    pos: usize,
+    /// Whether `pos` is inside a CDATA section, where `&` is only itself.
+    in_cdata: bool,
+}
+
+impl XmlTextCursor<'_> {
+    fn rest(&self) -> &str {
+        self.document.get(self.pos..).unwrap_or("")
+    }
+
+    /// Step over the marker that opens or closes a CDATA section, if one is
+    /// next. Returns whether it was.
+    fn skip_marker(&mut self) -> bool {
+        let marker = if self.in_cdata { "]]>" } else { "<![CDATA[" };
+        let found = self.rest().starts_with(marker);
+        if found {
+            self.pos += marker.len();
+            self.in_cdata = !self.in_cdata;
+        }
+        found
+    }
+
+    /// Step over a sequence that decodes to one character of another length: a
+    /// CRLF or a reference. Returns whether one was next.
+    ///
+    /// A reference is always one character, because roxmltree rejects a
+    /// document that declares entities of its own. A lone CR also decodes to
+    /// `\n`, but is as long as it.
+    fn skip_encoded(&mut self) -> bool {
+        let rest = self.rest();
+        let len = if rest.starts_with("\r\n") {
+            2
+        } else if !self.in_cdata && rest.starts_with('&') {
+            rest.find(';').map_or(0, |end| end + 1)
+        } else {
+            0
         };
-        (text, byte_offset)
-    } else {
-        (String::new(), 0)
+        self.pos += len;
+        len > 0
     }
 }
 
