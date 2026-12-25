@@ -61,7 +61,7 @@ FUNCTION_BLOCK Count
 END_FUNCTION_BLOCK
 ";
 
-/// REQ-LOW-lowering-233, REQ-LOW-lowering-234: the body begins with the
+/// REQ-LOW-lowering-234, REQ-LOW-lowering-235: the body begins with the
 /// `If` on `EN` that sets `ENO` to `FALSE` and returns, then sets `ENO` to
 /// `TRUE`, before its own statements.
 #[test]
@@ -78,7 +78,7 @@ fn statements_when_execution_control_and_en_and_eno_then_check_then_set_then_bod
     );
 }
 
-/// REQ-LOW-lowering-233: a block that declares `EN` but no `ENO` returns
+/// REQ-LOW-lowering-234: a block that declares `EN` but no `ENO` returns
 /// when `EN` is `FALSE` and assigns nothing.
 #[test]
 fn statements_when_execution_control_and_only_en_then_check_returns() {
@@ -99,7 +99,7 @@ END_FUNCTION_BLOCK
     );
 }
 
-/// REQ-LOW-lowering-234: a block that declares `ENO` but no `EN` sets it to
+/// REQ-LOW-lowering-235: a block that declares `ENO` but no `EN` sets it to
 /// `TRUE` before its own statements.
 #[test]
 fn statements_when_execution_control_and_only_eno_then_set_true_first() {
@@ -117,7 +117,7 @@ END_FUNCTION_BLOCK
     assert_eq!(statements(&program)[0], ["assign v0^.f1 (const bool true)"]);
 }
 
-/// REQ-LOW-lowering-235: under `ordinary` the body begins with its own
+/// REQ-LOW-lowering-236: under `ordinary` the body begins with its own
 /// statements.
 #[test]
 fn statements_when_ordinary_then_body_only() {
@@ -131,7 +131,7 @@ fn statements_when_ordinary_then_body_only() {
     );
 }
 
-/// REQ-LOW-lowering-234: the enable statements come before the trigger of
+/// REQ-LOW-lowering-235: the enable statements come before the trigger of
 /// an edge input, which a call that `EN` skips does not run.
 #[test]
 fn statements_when_execution_control_and_edge_input_then_enable_before_trigger() {

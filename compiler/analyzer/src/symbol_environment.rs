@@ -283,9 +283,11 @@ impl SymbolInfo {
     }
 
     /// Whether the variable is `CONSTANT`, declared so or inferred to be
-    /// (REQ-CVI-analyzer-062).
+    /// (REQ-CVI-analyzer-062). A `VAR_INPUT CONSTANT` is not: only the POU
+    /// that declares it may not change it, and its caller sets it.
     pub fn is_constant_after_inference(&self) -> bool {
-        self.is_constant() || self.inferred_constant
+        let set_by_caller = self.variable_type == Some(VariableType::Input);
+        (self.is_constant() && !set_by_caller) || self.inferred_constant
     }
 }
 

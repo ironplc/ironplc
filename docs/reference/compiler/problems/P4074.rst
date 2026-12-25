@@ -4,14 +4,14 @@ P4074
 
 .. problem-summary:: P4074
 
-This error occurs when ``THIS^`` is used outside a function block, or
-``SUPER^`` is used in a function block that has no base type.
+This error occurs when ``THIS^`` or ``THIS`` is used outside a function block,
+or ``SUPER^`` is used in a function block that has no base type.
 
-``THIS^`` names the function block instance that the code is running on, so
-it only has a meaning inside a function block: in its body, its methods and
-its property accessors. A program or a function has no such instance.
-``SUPER^`` names the same instance seen as its base type, so it also needs a
-function block that ``EXTENDS`` another.
+``THIS^`` names the function block instance that the code is running on, and
+``THIS`` is a pointer to it, so either only has a meaning inside a function
+block: in its body, its methods and its property accessors. A program or a
+function has no such instance. ``SUPER^`` names the same instance seen as its
+base type, so it also needs a function block that ``EXTENDS`` another.
 
 Example
 -------

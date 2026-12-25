@@ -379,9 +379,9 @@ impl SelfRefKind {
 /// for free, in both read and write position.
 ///
 /// The dereference caret is part of this node rather than a wrapping
-/// [`DerefVariable`]: `THIS`/`SUPER` have no pointer type to be given,
-/// so an un-dereferenced form would be a node nothing could type, and
-/// folding the caret in makes "the caret is mandatory" structural.
+/// [`DerefVariable`], which makes "a variable reference needs the caret"
+/// structural: `THIS.count` has no node. `THIS` alone is a value rather than
+/// a variable, and is a [`ThisPointer`].
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct SelfRefVariable {
     #[recurse(ignore)]
@@ -406,6 +406,24 @@ impl crate::extension::LanguageExtension for SelfRefVariable {
 
     fn extension_span(&self) -> SourceSpan {
         self.position.clone()
+    }
+}
+
+/// `THIS` used as a value (OOP extension): a pointer to the function block
+/// instance currently executing, of type `POINTER TO` the enclosing block.
+///
+/// `THIS^`, the instance itself, is a [`SelfRefVariable`] instead: that one is
+/// a variable, which can be written and has members, and this one is only
+/// ever read. `SUPER` as a value is not supported.
+#[derive(Debug, PartialEq, Clone, Recurse, Located)]
+pub struct ThisPointer {
+    /// Spans the keyword.
+    pub position: SourceSpan,
+}
+
+impl fmt::Display for ThisPointer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("THIS")
     }
 }
 
@@ -790,6 +808,7 @@ impl Located for ExprKind {
             ExprKind::ImplicitConversion(conversion) => conversion.value.span(),
             ExprKind::CallOutput(output) => output.span(),
             ExprKind::OmittedInput(omitted) => omitted.span.clone(),
+            ExprKind::This(this) => this.span(),
             ExprKind::TypeName(type_name) => type_name.span(),
             ExprKind::Null(span) => span.clone(),
         }
@@ -811,6 +830,8 @@ pub enum ExprKind {
     LateBound(LateBound),
     Ref(Box<Variable>),
     Deref(Box<Expr>),
+    /// `THIS`, a pointer to the function block instance the body runs on.
+    This(ThisPointer),
     /// A conversion the language makes without the program spelling it.
     ///
     /// The parser never produces one: the analyzer inserts it after the
@@ -921,6 +942,7 @@ impl fmt::Display for ExprKind {
             ExprKind::CallOutput(output) => write!(f, "{output}"),
             // Not source syntax, and the program wrote nothing for it.
             ExprKind::OmittedInput(_) => write!(f, "<omitted>"),
+            ExprKind::This(this) => write!(f, "{this}"),
             ExprKind::TypeName(type_name) => write!(f, "{type_name}"),
             ExprKind::Null(_) => write!(f, "NULL"),
         }

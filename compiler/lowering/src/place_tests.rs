@@ -380,3 +380,25 @@ fn lower_statement_when_fields_and_arrays_of_arrays_then_projections_compose() {
         ]
     );
 }
+
+/// REQ-LOW-lowering-233: `THIS` is a reference to the instance the body runs
+/// on, in the block's body and in a method.
+#[test]
+fn lower_statement_when_this_is_value_then_ref_to_instance() {
+    let source = "
+        FUNCTION_BLOCK FB_Suite
+        VAR same : BOOL; suite : REF_TO FB_Suite; END_VAR
+        METHOD Register
+          suite := THIS;
+        END_METHOD
+        same := suite = THIS;
+        END_FUNCTION_BLOCK";
+    assert_eq!(
+        lower(source, "FB_Suite.Register").statements,
+        ["assign v0^.f1 (ref_to v0^)"]
+    );
+    assert_eq!(
+        lower(source, "FB_Suite").statements,
+        ["assign v0^.f0 (eq (read ref v0^.f1) (ref_to v0^))"]
+    );
+}

@@ -9,7 +9,7 @@
 //! `execution-control`, lowering gives a function block's `EN` and `ENO`
 //! that meaning, so this rule:
 //!
-//! * reports P4125 for an `EN` input or `ENO` output of a function block
+//! * reports P4127 for an `EN` input or `ENO` output of a function block
 //!   that is not `BOOL`, or a derived type of it;
 //! * reports P9999 (`NotImplemented`) for an `EN` input or `ENO` output of a
 //!   function or a method, which lowering does not give that meaning yet,
@@ -39,7 +39,7 @@
 //! ```ignore
 //! FUNCTION_BLOCK Count
 //! VAR_INPUT
-//!     EN : INT;            (* P4125 *)
+//!     EN : INT;            (* P4127 *)
 //! END_VAR
 //! END_FUNCTION_BLOCK
 //!

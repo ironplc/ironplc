@@ -12,8 +12,10 @@ The VM holds no policy state and exposes no policy setting.
 
 This document is the design for that machinery, for its first application,
 the two policies of `STRING_TO_<numeric>`, for its second, the first call
-of `F_TRIG`, for its third, the BCD conversions, and for its fourth, the
-`EN` and `ENO` a function block declares. It builds on:
+of `F_TRIG`, for its third, the BCD conversions, for its fourth, the
+length of a string declared without one, the one policy that is a value
+analysis uses rather than an encoding, and for its fifth, the `EN` and
+`ENO` a function block declares. It builds on:
 
 - **[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)**: the decision and its rules
 - **[Bytecode Instruction Set](bytecode-instruction-set.md)**: the `BUILTIN` opcode and func_id ranges
@@ -363,7 +365,55 @@ Under `digit-value` the largest results are 166 666 665 for a `DWORD` and
 16 666 666 666 666 665 for an `LWORD`, every nibble 15, so a decoded value
 fits the slot of its width.
 
-## Fourth application: a function block's `EN` and `ENO`
+## Fourth application: the default string length
+
+### The policy
+
+IEC 61131-3 leaves the length of a `STRING` or `WSTRING` declared without one
+(`s : STRING;`) to the implementer. The default string length is a policy
+whose value is that length, in characters, for both types: no target found
+gives the two different defaults. Unlike the policies above, it changes the
+type of a declaration rather than what an operation does, so it is a value
+analysis uses, not an encoding
+([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)
+rule 7).
+
+| Profile | Length | Emulates |
+|---|---|---|
+| `iec61131-3-ed2`, `iec61131-3-ed3` | 254 | IronPLC's length before the policy; the standard leaves it to the implementer |
+| `rusty` | 80 | RuSTy (observed, `DEFAULT_STRING_LEN` in `src/typesystem.rs`) |
+| `codesys` | 80 | CODESYS (documented: "If a size is not defined, then 80 characters are reserved by default") |
+| `twincat` | 80 | TwinCAT 3 (documented) |
+
+**REQ-BP-parser-008** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select a default string length of 254; the `rusty`, `codesys` and `twincat` profiles select 80.
+
+The policy is not one of `POLICY_DESCRIPTORS`, whose alternatives are
+names. Its own descriptor gives the same surface: a `--policy-*` flag that
+takes the length and replaces the profile's selection, the LSP
+`initializationOptions` key `policyDefaultStringLength` and the MCP option
+`policy_default_string_length`, both a number. Any length a string can
+declare, 0 to 65535, may be selected, not only the profiles' lengths: the
+maintainer decided this, as a departure from ADR-0049 rule 5.
+
+**REQ-BP-parser-009** `CompilerOptions::DEFAULT_STRING_LENGTH_POLICY` names the default string length's CLI flag, `--policy-default-string-length`, and its option key, `policy_default_string_length`, the `CompilerOptions` field that holds the selected length.
+
+### Where the length is applied
+
+Analysis applies the length wherever it reads a string type declared
+without one, as
+[ADR-0064](../adrs/0064-every-string-has-an-explicit-capacity.md) decides:
+the slots the string takes, and the cut of an initial value longer than the
+string. Lowering gives the string type that capacity, so the storage a
+backend lays out, the value a store cuts to, and `SIZEOF` all follow from
+it; a `*_TO_STRING` result, which has no declared length, takes it as well.
+
+**REQ-BP-codegen-005** A `STRING` or `WSTRING` declared without a length is laid out with the selected default string length as its `max_length` in the debug section's string layout.
+
+The container needs no record of the selection: each string's length is
+already in its header and its debug string layout, so no VM reads a default
+of its own.
+
+## Fifth application: a function block's `EN` and `ENO`
 
 ### The policy
 
@@ -384,9 +434,9 @@ last execution left them.
 | `execution-control` | `EN` and `ENO` have the meaning above | IEC 61131-3 Edition 2, 2.5.2.1a; matiec and truST (observed, conformance suite `pou/fb_en_eno`) |
 | `ordinary` | `EN` and `ENO` are variables like any other: the body runs whatever `EN` is, and `ENO` holds what the body assigns it | RuSTy (observed, conformance suite `pou/fb_en_eno`); TwinCAT, which provides no `EN` and `ENO` of its own and lets a block declare variables of those names (observed) |
 
-**REQ-BP-parser-008** The default `CompilerOptions`, and the `iec61131-3-ed2`, `iec61131-3-ed3` and `codesys` profiles, select `execution-control`.
+**REQ-BP-parser-010** The default `CompilerOptions`, and the `iec61131-3-ed2`, `iec61131-3-ed3` and `codesys` profiles, select `execution-control`.
 
-**REQ-BP-parser-009** The `rusty` and `twincat` profiles select `ordinary`.
+**REQ-BP-parser-011** The `rusty` and `twincat` profiles select `ordinary`.
 
 No CODESYS behavior is documented or observed, so its profile keeps the
 default, as every profile does for the BCD policies.
@@ -402,8 +452,8 @@ turn that flag on.
 The policy selects no func_id or type id. Lowering writes the alternative
 into the program: under `execution-control` the body of a block that
 declares `EN` or `ENO` begins with the statements that give them their
-meaning (REQ-LOW-lowering-233, REQ-LOW-lowering-234), and under `ordinary`
-it begins with nothing of theirs (REQ-LOW-lowering-235). The bytecode carries
+meaning (REQ-LOW-lowering-234, REQ-LOW-lowering-235), and under `ordinary`
+it begins with nothing of theirs (REQ-LOW-lowering-236). The bytecode carries
 the alternative as the instructions of those statements, so the VM needs
 nothing new, and a block that declares neither costs nothing under either
 alternative. The alternatives' encoding offsets still follow

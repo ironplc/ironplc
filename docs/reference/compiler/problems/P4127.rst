@@ -1,8 +1,8 @@
 =====
-P4125
+P4127
 =====
 
-.. problem-summary:: P4125
+.. problem-summary:: P4127
 
 This error occurs when a function block declares an ``EN`` input or an
 ``ENO`` output with a type other than ``BOOL``, under the default
@@ -16,7 +16,7 @@ whether it ran, so IEC 61131-3 declares both ``BOOL``. A derived type of
 Example
 -------
 
-The following code will generate error P4125:
+The following code will generate error P4127:
 
 .. playground::
 

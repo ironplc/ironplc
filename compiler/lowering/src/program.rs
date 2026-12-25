@@ -624,8 +624,8 @@ impl<'a> Lowering<'a> {
         self.omitted_inputs = Some(Vec::new());
         self.kept = Some(Vec::new());
         // A function block's own `EN` and `ENO` come first, so that a call
-        // `EN` skips runs nothing of the body (REQ-LOW-lowering-233,
-        // REQ-LOW-lowering-234).
+        // `EN` skips runs nothing of the body (REQ-LOW-lowering-234,
+        // REQ-LOW-lowering-235).
         if let Body::FunctionBlock(block) = body {
             for (at, lowered) in self.enable_statements(&frame, block) {
                 let lowered = match lowered {

@@ -152,7 +152,7 @@ ironplc.baseSet
 
 :Type: Enum
 :Default: Empty (the profile's base set)
-:Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``codesys``, ``twincat``
+:Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``
 
 Replaces the base set that the profile selects: the standard functions and
 function blocks a program has without naming a library. Leave it empty unless your code needs a different set of them. Run

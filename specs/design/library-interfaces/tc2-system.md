@@ -1,0 +1,159 @@
+# Library Interface Spec: Tc2_System
+
+Clean-room interface spec for members of IronPLC's `Tc2_System` library,
+authored per the
+[Compatibility Library Authoring policy](../../steering/compatibility-library-authoring.md)
+from the public Beckhoff documentation listed under *Allowed inputs used*.
+This commit is the durable record of *what was authored from what*: it is
+merged as its own non-squashed git entry before the library change that cites
+it, and that change is written from this document alone.
+
+## What this spec models
+
+Beckhoff's TwinCAT 3 PLC library `Tc2_System` declares the TwinCAT system
+functions and function blocks that IEC 61131-3 does not: ADS communication,
+file access, the event logger, memory functions, CPU and task information,
+and the constants and data types they use. A TwinCAT project has these names
+only when it references the library. The manual describes version 1.17.3 of
+the library (2026-04-10).
+
+IronPLC's bundled `Tc2_System` declares only the constant `PI` today. This
+spec adds the members that [TcUnit](https://github.com/tcunit/TcUnit) 1.3.1
+uses, found by searching TcUnit's and the TcUnit-Verifier's source for every
+name the manual lists. No other `Tc2_System` name occurs in either. The
+library has many more members; each is specified when it is added.
+
+## Allowed inputs used
+
+Public Beckhoff Information System pages only (names, declarations and the
+described behavior; no vendor implementation source, no exported `.library`
+files, no IEC standard text). Each page was fetched from
+`https://infosys.beckhoff.com/content/1033/tcplclib_tc2_system/` on
+2026-12-25:
+
+| Member | Page |
+|---|---|
+| Manual title page | `index.html` |
+| Overview (list of function blocks and functions) | `30862219.html` |
+| Constants (`ADSLOG_MSGTYPE_*`, `MAX_STRING_LENGTH`, `PI`) | `31084171.html` |
+| `T_MaxString` | `31062795.html` |
+| `MEMCPY` | `31041163.html` |
+| `MEMSET` | `31042699.html` |
+| `ADSLOGSTR` | `31033611.html` |
+| `GETCPUCOUNTER` | `30963979.html` |
+| `GETCURTASKINDEX` | `30957963.html` |
+
+## Interface
+
+The documentation writes a string's length in parentheses, `STRING(255)`;
+this spec does too. It is the same type as IEC 61131-3's `STRING[255]`.
+
+### Data types
+
+```
+TYPE T_MaxString : STRING(MAX_STRING_LENGTH); END_TYPE
+```
+
+A string of the largest length the library's string functions handle. The
+page says longer strings are allowed elsewhere, but the string functions are
+limited to 255 characters.
+
+### Global constants
+
+| Name | Type | Value |
+|---|---|---|
+| `MAX_STRING_LENGTH` | `UDINT` | `255` |
+| `ADSLOG_MSGTYPE_HINT` | not documented | `16#01` |
+| `ADSLOG_MSGTYPE_WARN` | not documented | `16#02` |
+| `ADSLOG_MSGTYPE_ERROR` | not documented | `16#04` |
+| `ADSLOG_MSGTYPE_LOG` | not documented | `16#10` |
+| `ADSLOG_MSGTYPE_MSGBOX` | not documented | `16#20` |
+| `ADSLOG_MSGTYPE_RESOURCE` | not documented | `16#40` |
+| `ADSLOG_MSGTYPE_STRING` | not documented | `16#80` |
+
+`MAX_STRING_LENGTH`'s type is given on the `T_MaxString` page. The constants
+page gives the `ADSLOG_MSGTYPE_*` values but not their type. They are masks
+that a program ORs together and passes as `ADSLOGSTR`'s `msgCtrlMask`, which
+is a `DWORD`; see *Open questions*.
+
+### Functions
+
+| Function | Inputs, in order | Returns |
+|---|---|---|
+| `MEMCPY` | `destAddr : PVOID`, `srcAddr : PVOID`, `n : UDINT` | `UDINT` |
+| `MEMSET` | `destAddr : PVOID`, `fillByte : USINT`, `n : UDINT` | `UDINT` |
+| `ADSLOGSTR` | `msgCtrlMask : DWORD`, `msgFmtStr : T_MaxString`, `strArg : T_MaxString` | `DINT` |
+
+What each does, in this spec's words:
+
+- `MEMCPY`: copies `n` bytes from the memory that starts at `srcAddr` to the
+  memory that starts at `destAddr`. It returns 0 when `destAddr` or `srcAddr`
+  is 0 or `n` is 0, and otherwise `n`. What it does when the two areas overlap
+  is undefined.
+- `MEMSET`: sets `n` bytes, starting at `destAddr`, to `fillByte`. It returns
+  0 when `destAddr` is 0 or `n` is 0, and otherwise `n`.
+- `ADSLOGSTR`: logs a message. `msgFmtStr` is the message, and `strArg` is
+  inserted where the message holds `%s`. `msgCtrlMask` says the message's
+  type (hint, warning or error) and where it goes (the log, a message box).
+  The message is limited to 253 characters. The result is 0 on success and an
+  error code otherwise. The page says to call it on an edge, not every cycle.
+
+Both memory functions take byte addresses: `ADR(x)` in TwinCAT is the byte
+address of `x`, as a `PVOID`.
+
+### Function blocks
+
+| Block | Inputs | Outputs, in order |
+|---|---|---|
+| `GETCPUCOUNTER` | none | `cpuCntLoDW : UDINT`, `cpuCntHiDW : UDINT` |
+| `GETCURTASKINDEX` | none | `index : BYTE` |
+
+What each does, in this spec's words:
+
+- `GETCPUCOUNTER`: reads a counter in units of 100 ns, as a relative 64-bit
+  integer. `cpuCntLoDW` holds its least significant 4 bytes and `cpuCntHiDW`
+  its most significant 4 bytes. The value is refreshed on each call.
+- `GETCURTASKINDEX`: `index` is the index of the task the block is called
+  from, 1 to 4 according to the page. The page marks the block as outdated in
+  favor of the function `GETCURTASKINDEXEX`, which is not specified here.
+
+## How TcUnit uses them
+
+Recorded so the library change does not have to re-derive it. Counts are
+uses in TcUnit 1.3.1 and its Verifier together.
+
+| Member | Uses | How |
+|---|---|---|
+| `T_MaxString` | 263 | Variables, inputs and results, including `TEST`'s input |
+| `MEMCPY` | 82 | `MEMCPY(ADR(a), ADR(b), SIZEOF(a))` between byte buffers; from an `ANY` input's `pValue` into a string or scalar; into the members of a union |
+| `MEMSET` | 2 | `MEMSET(ADR(Buffer), 0, SIZEOF(Buffer))` |
+| `ADSLOG_MSGTYPE_ERROR`, `_HINT`, `_WARN` | 37 | `msgCtrlMask` values |
+| `ADSLOGSTR` | 5 | Called from TcUnit's message queue, its result kept |
+| `GETCPUCOUNTER` | 4 | Durations of tests and suites |
+| `GETCURTASKINDEX` | 4 | An index into `TwinCAT_SystemInfoVarList._TaskInfo`, which TwinCAT generates and is not part of `Tc2_System` |
+
+## Inconsistencies in the documentation
+
+- **`MEMSET`'s declaration** is written `MEMSET FUNCTION: UDINT` on its
+  page. This spec reads it as `FUNCTION MEMSET : UDINT`, as `MEMCPY`'s page
+  writes it.
+- **`T_MaxString`'s page** closes the constant list with `ENd_VAR`. The case
+  does not matter in IEC 61131-3.
+
+## Open questions
+
+- **The type of the `ADSLOG_MSGTYPE_*` constants.** The documentation does
+  not give it. `DWORD` matches `msgCtrlMask`, the only input they are passed
+  to. A declaration in TwinCAT XAE settles it.
+
+## Non-affiliation
+
+IronPLC is an independent open-source project. It is not affiliated with,
+endorsed by, or sponsored by any third party. The name `Tc2_System` is used
+nominatively: it records whose interface the library mirrors.
+
+## Clearance
+
+No licensed copy of a vendor implementation was available or consulted. The
+declarations above come only from the public documentation listed under
+*Allowed inputs used*.

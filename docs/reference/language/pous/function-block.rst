@@ -228,7 +228,7 @@ IEC 61131-3 gives them a meaning: when ``EN`` is ``FALSE`` the body does not
 run, the outputs keep the values the last call left them, and ``ENO`` is
 ``FALSE``; otherwise ``ENO`` is ``TRUE`` and the body runs, and may set
 ``ENO`` itself. ``EN`` and ``ENO`` must be ``BOOL``
-(:doc:`P4125 </reference/compiler/problems/P4125>`). Some platforms instead
+(:doc:`P4127 </reference/compiler/problems/P4127>`). Some platforms instead
 treat them as variables like any other. The ``--policy-en-eno`` behavior
 policy selects which, at compile time. A profile selects the alternative its
 platform uses, and the flag replaces the profile's selection.

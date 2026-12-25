@@ -314,6 +314,27 @@ END_FUNCTION",
         }
     );
 
+    // The caller gives a VAR_INPUT CONSTANT input its value, so it needs no
+    // initializer, whatever its type.
+    rule_ok!(
+        apply_when_input_constant_has_no_initializer_then_ok,
+        "
+TYPE Point : STRUCT x : INT; END_STRUCT; END_TYPE
+FUNCTION_BLOCK F
+VAR_INPUT CONSTANT
+i : INT;
+s : STRING[8];
+e : (RED, GREEN);
+a : ARRAY[1..2] OF INT;
+p : Point;
+END_VAR
+END_FUNCTION_BLOCK",
+        CompilerOptions {
+            allow_input_constant: true,
+            ..CompilerOptions::default()
+        }
+    );
+
     rule_err!(
         apply_when_const_simple_type_missing_initializer_then_error,
         "

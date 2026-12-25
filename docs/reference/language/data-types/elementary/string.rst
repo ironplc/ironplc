@@ -8,7 +8,7 @@ Single-byte character string with a maximum length.
    :widths: 30 70
 
    * - **Size**
-     - Variable (default max 254 characters)
+     - Variable (default max length selected by the profile)
    * - **Default**
      - ``''`` (empty string)
    * - **IEC 61131-3**
@@ -36,6 +36,10 @@ The maximum length can be specified in the declaration:
        name : STRING[50];   (* max 50 characters *)
        msg  : STRING;       (* default max length *)
    END_VAR
+
+.. |string_type| replace:: ``STRING``
+
+.. include:: ../../../../includes/default-string-length.rst
 
 Example
 -------

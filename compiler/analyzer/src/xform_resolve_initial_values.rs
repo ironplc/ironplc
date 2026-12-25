@@ -105,7 +105,11 @@ use value::{Shape, Value};
 /// function and method, and marks the declarations that start again on
 /// every call.
 pub fn apply(library: Library, context: &SemanticContext) -> Library {
-    let resolver = Resolver::new(context.types(), context.type_defaults());
+    let resolver = Resolver::new(
+        context.types(),
+        context.type_defaults(),
+        context.compiler_options().policy_default_string_length,
+    );
     let mut folder = InitialValueFolder {
         types: context.types(),
         resolver,

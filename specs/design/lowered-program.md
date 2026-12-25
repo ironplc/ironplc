@@ -262,8 +262,6 @@ sequential function charts and the graphical languages can be lowered later.
   function block diagram, while the program runs.
 - Reporting an error in `ENO` rather than trapping (see
   [EN and ENO](#en-and-eno)).
-- Making the default string capacity a compiler option that a dialect sets.
-  This design keeps it possible (see [String capacity](#string-capacity)).
 - How the bytecode VM dispatches a call through an interface, which
   [pull request 1870](https://github.com/ironplc/ironplc/pull/1870) designs, and
   `__QUERYINTERFACE` and `__QUERYPOINTER`.
@@ -710,7 +708,8 @@ the program change it
 
 **REQ-LOW-lowering-214** A variable or field is `CONSTANT` when its declaration
 is, or when the analyzer inferred it to be (REQ-CVI-analyzer-001,
-REQ-CVI-analyzer-030); otherwise it is not.
+REQ-CVI-analyzer-030); otherwise it is not. A `VAR_INPUT CONSTANT` is not: its
+caller sets it ([Constant inputs](constant-variable-inference.md#constant-inputs)).
 
 Initial values are statements because that is how the bytecode VM applies
 them: an init function runs once (ADR-0045), and a function re-initializes its
@@ -1056,6 +1055,11 @@ from one copy of the code, as both targets do, receives the instance it needs
 to address. `this^` is the instance itself, not a copy of it (see
 [Instance fields](#instance-fields)).
 
+**REQ-LOW-lowering-233** `THIS` used as a value in the body of a function
+block or a method is a `RefTo` of the instance the body runs on, `this^`. It
+is the reference `ADR(inst)` gives for the same instance, so the two compare
+equal.
+
 **REQ-LOW-lowering-030** A `Field` projection applies only to a place whose
 type is a structure, function block or program, and its index is within that
 type's field list.
@@ -1345,14 +1349,14 @@ program has no string of unknown capacity.
   `STRING[80]`. If the declaration gives none, it has the default capacity.
   The analyzer applies the default when it resolves the type, so every string
   type it records has a capacity, and lowering copies it into the type table.
-- **The default capacity** is a compile-time choice. Today it is 254
-  (`DEFAULT_STRING_MAX_LENGTH`); CODESYS and TwinCAT use 80, so a dialect
-  would set it. A different default changes only the capacities the analyzer
-  records. No backend assumes a value: a backend sizes storage from the
-  capacities in the lowered program, and the bytecode VM learns from the
-  container at load time how much memory to allocate. Making the default a
-  compiler option is out of scope (see [Scope](#scope)); this design keeps it
-  possible.
+- **The default capacity** is a compile-time choice: the default string
+  length policy, which the profile selects (254 for the IEC profiles, 80 for
+  `rusty`, `codesys` and `twincat`; see
+  [Behavior Policies](behavior-policies.md#fourth-application-the-default-string-length)).
+  A different default changes only the capacities the analyzer records. No
+  backend assumes a value: a backend sizes storage from the capacities in
+  the lowered program, and the bytecode VM learns from the container at load
+  time how much memory to allocate.
 - **An intermediate result** has the capacity lowering gives it. This covers
   every `StrExpr` that is not a `Read` of a place: a literal, or the result of
   `CONCAT` or a conversion. A backend sizes the storage it evaluates the
@@ -2805,7 +2809,7 @@ today.
 | Operand type of a comparison | The analyzer ([Comparison Operand Type](comparison-operand-type.md)) | Its operands' conversions | A `Compare` at that type |
 | Argument order and count | `xform_bind_call_arguments` for every call ([Call Binding](call-binding.md)) | The call's normal form: named, in declaration order | `Vec<Arg>` matched to parameters |
 | Whether an interface value can hold only one concrete type | Not made; calls through an interface are not compiled | The concrete types the value can hold (REQ-LOW-analyzer-107) | A direct method call, or a `Callee::Interface` |
-| Capacity of a string declared without one | Codegen and `slot_count`, from `DEFAULT_STRING_MAX_LENGTH` | The string type's capacity (REQ-LOW-analyzer-053) | The capacity of its `StringShape` |
+| Capacity of a string declared without one | Codegen and `slot_count`, from the default string length policy | The string type's capacity (REQ-LOW-analyzer-053) | The capacity of its `StringShape` |
 | Enumeration ordinal | The analyzer, when the type enters the type environment (`EnumerationMembers`); codegen looks the ordinal up (`compile_enum.rs`) | Each member's ordinal, explicit (`GREEN := 5`) or counted on from the one before, and the type's default member, on `SemanticType::Enumeration` | `Const` |
 | Declaration a variable name refers to | The analyzer's `SymbolEnvironment::resolve_variable` ([Variable Binding](variable-binding.md)); codegen resolves names again, from tables of its own (`layout/names.rs`) | Not in the `Library`: the function answers from the `SemanticContext`, with a `DeclRef` that names the declaration by its scope and its name ([ADR-0066](../adrs/0066-name-resolution-is-an-analyzer-function.md)) | One `VarId` for each `DeclRef` (REQ-LOW-lowering-020, REQ-LOW-lowering-022) |
 
@@ -3587,19 +3591,19 @@ into the block's body, as it writes the meaning of an edge input
 `ordinary` they are fields like any other. The statements are written only
 for a block that declares them, so a block that does not pays nothing.
 
-**REQ-LOW-lowering-233** Under `execution-control`, the statements of the body
+**REQ-LOW-lowering-234** Under `execution-control`, the statements of the body
 of a function block that declares an `EN` input begin with an `If` on `EN`
 whose `otherwise` branch assigns `FALSE` to the block's `ENO` output, when it
 declares one, and returns.
 
-**REQ-LOW-lowering-234** Under `execution-control`, the statements of the body
+**REQ-LOW-lowering-235** Under `execution-control`, the statements of the body
 of a function block that declares an `ENO` output go on, after the statement
-of REQ-LOW-lowering-233 if there is one, with an `Assign` of `TRUE` to `ENO`.
+of REQ-LOW-lowering-234 if there is one, with an `Assign` of `TRUE` to `ENO`.
 Both come before the triggers of the block's edge inputs
 (REQ-LOW-lowering-223) and its own statements, so a call that `EN` skips runs
 no trigger, and a statement of the body may assign `ENO` again.
 
-**REQ-LOW-lowering-235** Under `ordinary`, the statements of a function
+**REQ-LOW-lowering-236** Under `ordinary`, the statements of a function
 block's body begin with no statement for its `EN` or `ENO`.
 
 The caller assigns the inputs it names before the body runs, `EN` among them,
@@ -3610,7 +3614,7 @@ outputs, `ENO` aside, keep the values the last execution left them.
 Under `execution-control`, a function block that inherits an `EN` input or an
 `ENO` output through `EXTENDS`, and a function or a method that declares one,
 are not lowered yet (P9999), and an `EN` or `ENO` that is not `BOOL` is an
-error (P4125). A program's `EN` and `ENO` are variables like any other under
+error (P4127). A program's `EN` and `ENO` are variables like any other under
 both alternatives.
 
 ### Debugging

@@ -54,9 +54,9 @@ impl Lowering<'_> {
     /// `frame`, for the `EN` input and the `ENO` output it declares, each
     /// with the span of the declaration it is for. Under `execution-control`:
     /// for `EN`, an `If` on `EN` that, when it is `FALSE`, sets `ENO` to
-    /// `FALSE` and returns (REQ-LOW-lowering-233); then, for `ENO`, an
-    /// `Assign` of `TRUE` to it (REQ-LOW-lowering-234). Under `ordinary`,
-    /// none (REQ-LOW-lowering-235).
+    /// `FALSE` and returns (REQ-LOW-lowering-234); then, for `ENO`, an
+    /// `Assign` of `TRUE` to it (REQ-LOW-lowering-235). Under `ordinary`,
+    /// none (REQ-LOW-lowering-236).
     pub(crate) fn enable_statements(
         &mut self,
         frame: &BodyFrame,
