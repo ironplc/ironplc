@@ -41,7 +41,9 @@ Declared as RuSTy Declares It
    * - ``TRUNC``
      - ``TRUNC(IN : LREAL) : DINT``
      - IEC 61131-3's returns any integer. A ``REAL`` argument converts to
-       ``LREAL``.
+       ``LREAL``. To store the result in a smaller integer, call a conversion
+       function such as ``DINT_TO_INT``, or pass
+       ``--allow-implicit-integer-conversion``.
 
 RuSTy's built-in functions take some operands that IEC 61131-3's do not, such
 as a ``REAL`` operand of ``MOD``. IronPLC declares those functions as IEC

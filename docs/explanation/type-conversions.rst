@@ -347,6 +347,33 @@ lose data, so IronPLC requires an explicit conversion function:
    END_VAR
        small := DINT_TO_INT(big);  (* explicit narrowing *)
 
+Some compilers, RuSTy among them, narrow an integer without a conversion
+function. To compile code that relies on this, pass
+``--allow-implicit-integer-conversion``. Any integer or bit-string type then
+converts to any other where a value is assigned or passed, including between
+signed and unsigned types. The target keeps the low bits of the value:
+
+.. code-block::
+
+   VAR
+       big : DINT := 100000;
+       small : INT;
+       negative : DINT := -1;
+       unsigned : UDINT;
+   END_VAR
+       small := big;          (* -31072, the low 16 bits of 100000 *)
+       unsigned := negative;  (* 4294967295, the same 32 bits *)
+
+.. warning::
+
+   With this flag, IronPLC does not report a value that changes. No profile
+   enables it, not even ``rusty``: RuSTy itself warns about these
+   conversions. Prefer an explicit conversion function in code you can change.
+
+The flag does not apply to ``BOOL``, ``REAL`` or ``LREAL``, to a
+``VAR_IN_OUT``, or to the operands of an operator. A constant that the target
+cannot hold is still :doc:`P2026 </reference/compiler/problems/P2026>`.
+
 ----------------------------
 Bit-String Types
 ----------------------------

@@ -1,7 +1,7 @@
 //! What the type checks compare about a value: the type an expression's
 //! value has, and whether it may be used where a given type is required.
 //!
-//! [`type_compat::are_types_compatible`] states the relation between two
+//! [`type_compat::is_storable_as`] states the relation between two
 //! type *names*: exact matches, the generic categories, literal inference and
 //! implicit widening. That relation is about scalars. A value whose type is
 //! not a scalar -- a whole array, a structure, an enumeration, a function
@@ -25,7 +25,7 @@ use ironplc_dsl::type_id::TypeId;
 use ironplc_parser::options::CompilerOptions;
 
 use crate::semantic_type::{ParameterType, SemanticType};
-use crate::type_compat::{are_types_compatible, is_checkable_type};
+use crate::type_compat::{is_checkable_type, is_storable_as};
 use crate::type_environment::TypeEnvironment;
 use crate::type_id::elementary_debug_tag;
 
@@ -320,7 +320,7 @@ pub(crate) fn check(
     match of(types, expr) {
         None => Ok(()),
         Some(ValueType::Scalar(actual)) => {
-            if are_types_compatible(expected, &actual, options) {
+            if is_storable_as(expected, &actual, options) {
                 Ok(())
             } else {
                 Err(Mismatch {

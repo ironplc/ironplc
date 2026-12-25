@@ -76,3 +76,10 @@ compiler answered differently for a function argument and for an assignment.
 [ADR-0077](0077-an-alias-is-compatible-wherever-the-type-it-names-is.md)
 decides that it does not. The decision above is unchanged for types that are
 different, such as two enumerations.
+
+## Postscript: a flag accepts the conversions this ADR rejects (2026-12-25)
+
+[ADR-0079](0079-implicit-integer-conversion-that-may-change-the-value-is-behind-a-flag.md)
+adds `--allow-implicit-integer-conversion`, which accepts any integer or bit
+string where another is stored. No dialect enables it, so what this ADR
+decides still holds by default.

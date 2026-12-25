@@ -258,6 +258,13 @@ struct FileArgs {
     #[arg(long)]
     allow_cross_family_conversion: bool,
 
+    /// Allow a value of any integer or bit-string type to be assigned or
+    /// passed where another one is expected (e.g. DINT to INT, or DINT to
+    /// UDINT). A value the target cannot hold keeps its low bits and is not
+    /// reported. No profile enables this. This is an extension.
+    #[arg(long)]
+    allow_implicit_integer_conversion: bool,
+
     /// Allow an integer whose width its context decides, such as `TRUNC(r)`,
     /// `ABS(5)` or `16#0F + 1`, where a bit-string type is expected (e.g.
     /// `w := TRUNC(r)` on a WORD). An untyped integer literal is accepted as
@@ -564,6 +571,7 @@ impl FileArgs {
         options.allow_system_uptime_global |= self.allow_system_uptime_global;
         options.allow_cross_family_widening |= self.allow_cross_family_widening;
         options.allow_cross_family_conversion |= self.allow_cross_family_conversion;
+        options.allow_implicit_integer_conversion |= self.allow_implicit_integer_conversion;
         options.allow_untyped_int_to_bit_string |= self.allow_untyped_int_to_bit_string;
         options.allow_bit_string_arithmetic |= self.allow_bit_string_arithmetic;
         options.allow_partial_access_syntax |= self.allow_partial_access_syntax;

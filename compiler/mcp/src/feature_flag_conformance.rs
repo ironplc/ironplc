@@ -222,6 +222,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION TAKES_DWORD : DWORD\nVAR_INPUT\nx : DWORD;\nEND_VAR\nTAKES_DWORD := x;\nEND_FUNCTION\nPROGRAM main\nVAR\nresult : DWORD;\nu : UDINT;\nEND_VAR\nresult := TAKES_DWORD(u);\nEND_PROGRAM",
         project_files: &[],
     },
+    // Conversion of any integer to any other: a DINT arg to an INT parameter
+    // (P4026) is only allowed when the flag is on. No dialect enables it.
+    FlagFixture {
+        key: "allow_implicit_integer_conversion",
+        prereqs: &[],
+        source: "FUNCTION TAKES_INT : INT\nVAR_INPUT\nx : INT;\nEND_VAR\nTAKES_INT := x;\nEND_FUNCTION\nPROGRAM main\nVAR\nresult : INT;\nd : DINT;\nEND_VAR\nresult := TAKES_INT(d);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // An integer whose width its context decides where a bit-string is
     // expected: TRUNC(r) -> BYTE arg (P4026) is only allowed when the flag is
     // on. An untyped literal needs no flag (ADR-0067).
