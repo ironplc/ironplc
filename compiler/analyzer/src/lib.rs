@@ -19,6 +19,7 @@ fn init_test_logger() {
 #[macro_use]
 mod test_macros;
 
+mod bare_names;
 mod base_set;
 mod builtin_function;
 mod call_assignment_check;

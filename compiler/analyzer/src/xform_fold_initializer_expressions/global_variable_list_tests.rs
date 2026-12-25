@@ -17,7 +17,7 @@ fn opts() -> CompilerOptions {
     CompilerOptions::from_dialect(Dialect::TwinCat)
 }
 
-/// The list `GVL` of the issue: one constant, `cLimit`, and one variable
+/// The `qualified_only` list `GVL`: one constant, `cLimit`, and one variable
 /// that is not constant, `nVar`.
 fn gvl() -> Library {
     global_variable_list(
@@ -199,16 +199,31 @@ END_VAR",
     );
 }
 
-/// The bare name does not reach a list's constant yet. TwinCAT resolves it
-/// for a list that is not `{attribute 'qualified_only'}`; when IronPLC
-/// does, this test changes
-/// (<https://github.com/ironplc/ironplc/issues/2718>).
 #[test]
-fn analyze_when_initializer_names_list_constant_by_bare_name_then_p4038() {
+fn analyze_when_initializer_names_qualified_only_constant_by_bare_name_then_p4038() {
     assert_eq!(
         codes(&[Problem::InitializerNotConstantExpression]),
         analyzed_codes(&[&gvl(), &program("a : INT := cLimit;")])
     );
+}
+
+/// A constant of a list may name an earlier one by its bare name.
+#[test]
+fn apply_when_list_constant_names_another_by_bare_name_then_folds() {
+    let list = global_variable_list(
+        "GVL",
+        "VAR_GLOBAL CONSTANT
+    cLimit : INT := 5;
+    cDouble : INT := cLimit * 2;
+END_VAR",
+        &opts(),
+    );
+
+    let (library, codes) = resolved(&[&list, &program("a : INT := cDouble;")]);
+
+    assert!(codes.is_empty(), "{codes:?}");
+    assert_eq!(10, integer_value(&library, "cDouble"));
+    assert_eq!(10, integer_value(&library, "a"));
 }
 
 #[test]

@@ -19,8 +19,8 @@ pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 
 mod profile;
 pub use ironplc_container::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, ShrNegative,
-    StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, LibraryGlobalConflict,
+    ShrNegative, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
 
@@ -746,6 +746,12 @@ define_compiler_options! {
         ShrNegative,
         [Rusty => SignFill, Codesys => SignFill, TwinCat => SignFill],
         policy_shr_negative,
+
+        "What a bare name means when the project and a library it references both declare a global variable of that name",
+        "--policy-library-global-conflict",
+        LibraryGlobalConflict,
+        [Codesys => ProjectFirst, TwinCat => ProjectFirst],
+        policy_library_global_conflict,
     }
 }
 

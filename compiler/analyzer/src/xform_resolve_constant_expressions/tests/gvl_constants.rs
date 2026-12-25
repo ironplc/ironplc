@@ -16,6 +16,13 @@ END_VAR",
     )
 }
 
+/// A program whose array's bound names `cLimit` alone.
+const BARE_BOUND: &str = "PROGRAM main
+VAR
+    arr : ARRAY[0..cLimit] OF INT;
+END_VAR
+END_PROGRAM";
+
 /// `limit_gvl` and the elements of `source`, as one library.
 fn with_limit_gvl(source: &str) -> Library {
     let mut lib = limit_gvl();
@@ -156,17 +163,25 @@ END_PROGRAM",
     );
 }
 
-/// The GVL's constant is not a top-level one: its bare name does not
-/// reach it (<https://github.com/ironplc/ironplc/issues/2718>).
 #[test]
-fn apply_when_array_bound_names_gvl_constant_without_gvl_then_p4030() {
-    let lib = with_limit_gvl(
-        "PROGRAM main
-VAR
-    arr : ARRAY[0..cLimit] OF INT;
-END_VAR
-END_PROGRAM",
-    );
+fn apply_when_array_bound_names_gvl_constant_without_gvl_then_resolves_to_value() {
+    let lib = with_limit_gvl(BARE_BOUND);
+
+    let lib = resolved(lib, &enabled());
+
+    let subranges = get_array_subranges(find_var_decl(&lib, "arr"));
+    assert_eq!(signed_integer_ref_value(&subranges[0].end), (false, 5));
+}
+
+/// A `qualified_only` GVL's constant is reached through the GVL's name only.
+#[test]
+fn apply_when_array_bound_names_qualified_only_constant_without_gvl_then_p4030() {
+    let mut lib = limit_gvl();
+    let LibraryElementKind::GlobalVariableList(gvl) = &mut lib.elements[0] else {
+        panic!("expected the GVL GVL");
+    };
+    gvl.qualified_only = true;
+    lib.elements.extend(parse(BARE_BOUND).elements);
 
     let diagnostics = diagnostics_of(lib, &enabled());
 

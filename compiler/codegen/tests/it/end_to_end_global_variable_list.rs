@@ -1,6 +1,7 @@
 //! End-to-end tests of a TwinCAT global variable list (`.TcGVL`): a
 //! program's initializers name the list's constants through the list's
-//! name (`GVL.cLimit`), and the program runs with the values they name.
+//! name (`GVL.cLimit`) or by their own name (`cLimit`), and the program runs
+//! with the values they name.
 //!
 //! Each object is read from TwinCAT XML the way a project's files are, so
 //! the path is the whole one: read → analyze → compile → run on the VM.
@@ -374,4 +375,101 @@ END_VAR",
 
     assert_eq!(2, snapshot.read_as::<i32>("a"));
     assert_eq!(7, snapshot.read_as::<i32>("c"));
+}
+
+/// The list of issue 2718: constants and a variable, reached by name alone.
+fn plain_list() -> (String, String) {
+    gvl(
+        "Constants",
+        "VAR_GLOBAL CONSTANT
+\tSTRING_LENGTH : INT := 5;
+\tLIST_LENGTH : INT := 3;
+END_VAR
+VAR_GLOBAL
+\tnCount : INT := 10;
+END_VAR",
+    )
+}
+
+/// REQ-VB-analyzer-075: every POU reads and writes the one variable, by its
+/// bare name or through the list's.
+#[test]
+fn end_to_end_when_statements_name_list_variable_alone_then_read_and_write_it() {
+    let snapshot = run(&[
+        plain_list(),
+        pou(
+            "FB_W",
+            "FUNCTION_BLOCK FB_W",
+            "nCount := nCount + LIST_LENGTH;",
+        ),
+        main_program(
+            "\tfbW : FB_W;\n\tr : INT;",
+            "NCOUNT := nCount * 2;\nfbW();\nr := Constants.nCount;",
+        ),
+    ]);
+
+    assert_eq!(23, snapshot.read_as::<i32>("Constants.nCount"));
+    assert_eq!(23, snapshot.read_as::<i32>("r"));
+}
+
+/// REQ-VB-analyzer-076: a string length, a return type, an array bound and
+/// an initializer take the constant's value.
+#[test]
+fn end_to_end_when_declarations_name_list_constant_alone_then_have_its_value() {
+    let snapshot = run(&[
+        plain_list(),
+        pou(
+            "F_Ret",
+            "FUNCTION F_Ret : STRING(STRING_LENGTH)
+VAR
+\ts : STRING[STRING_LENGTH];
+END_VAR",
+            "s := 'abcdefgh';\nF_Ret := s;",
+        ),
+        main_program(
+            "\tn : INT := LIST_LENGTH;\n\ta : ARRAY[1..LIST_LENGTH] OF INT;\n\tnLen : INT;",
+            "a[3] := n + 1;\nn := a[3];\nnLen := LEN(F_Ret());",
+        ),
+    ]);
+
+    assert_eq!(4, snapshot.read_as::<i32>("n"));
+    assert_eq!(5, snapshot.read_as::<i32>("nLen"));
+}
+
+/// REQ-VB-analyzer-075: a list's instance is called by its name alone, and
+/// is the one the list's name reaches.
+#[test]
+fn end_to_end_when_call_names_list_instance_alone_then_runs_on_it() {
+    let snapshot = run(&[
+        gvl("GVL_A", "VAR_GLOBAL\n\tAcc : FB_Acc;\nEND_VAR"),
+        pou(
+            "FB_Acc",
+            "FUNCTION_BLOCK FB_Acc
+VAR_INPUT
+\tStep : INT;
+END_VAR
+VAR_OUTPUT
+\tTotal : INT;
+END_VAR",
+            "Total := Total + Step;",
+        ),
+        main_program(
+            "\tr : INT;",
+            "Acc(Step := 2);\nGVL_A.Acc(Step := 3);\nr := Acc.Total;",
+        ),
+    ]);
+
+    assert_eq!(5, snapshot.read_as::<i32>("r"));
+}
+
+/// REQ-VB-analyzer-077: the local variable is the one the body changes.
+#[test]
+fn end_to_end_when_local_variable_hides_list_variable_then_list_variable_unchanged() {
+    let snapshot = run(&[
+        plain_list(),
+        main_program("\tnCount : INT := 1;", "nCount := nCount + 1;"),
+    ]);
+
+    assert_eq!(2, snapshot.read_as::<i32>("nCount"));
+    assert_eq!(10, snapshot.read_as::<i32>("Constants.nCount"));
 }

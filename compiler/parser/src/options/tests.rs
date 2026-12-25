@@ -337,6 +337,7 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", "execution-control"),
             ("policy_shr_negative", "trap"),
+            ("policy_library_global_conflict", "ambiguous"),
         ],
     );
 }
@@ -358,6 +359,7 @@ fn rusty_profile_selects_reject_and_zero() {
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", "ordinary"),
             ("policy_shr_negative", "sign-fill"),
+            ("policy_library_global_conflict", "ambiguous"),
         ],
     );
 }
@@ -367,7 +369,8 @@ fn rusty_profile_selects_reject_and_zero() {
 /// in the target type. Their F_TRIG follows Edition 1: no edge on the
 /// first call. A bad BCD conversion traps, as in every profile. A TwinCAT
 /// function block's own EN and ENO are variables like any other (observed);
-/// no CODESYS behaviour is known, so CODESYS keeps the standard's.
+/// no CODESYS behaviour is known, so CODESYS keeps the standard's. Both
+/// document that a project's global variables come before a library's.
 #[rstest]
 #[case::codesys(Profile::Codesys, "execution-control")]
 #[case::twincat(Profile::TwinCat, "ordinary")]
@@ -385,6 +388,7 @@ fn codesys_family_profiles_select_ignore_trailing_and_zero(
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", en_eno),
             ("policy_shr_negative", "sign-fill"),
+            ("policy_library_global_conflict", "project-first"),
         ],
     );
 }

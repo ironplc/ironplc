@@ -81,6 +81,8 @@ pub enum Resolution<'a> {
     GlobalNotVisible { decl: DeclRef, info: &'a SymbolInfo },
     /// The name is declared, but not as a variable.
     NotAVariable,
+    /// More than one global variable has the name (section 6.2).
+    Ambiguous(AmbiguousName<'a>),
     /// Nothing visible declares the name.
     Undeclared,
 }
@@ -105,6 +107,9 @@ field names the scope of the block that declares it.
 **REQ-VB-analyzer-012** After those comes the global scope. A variable
 declared in a function, function block or method is found before a global
 variable of the same name.
+
+The variables of a global variable list that a bare name reaches come at the
+same step as the global scope ([section 6.2](#62-reached-by-the-name-alone)).
 
 **REQ-VB-analyzer-013** The own name of a function, or of a method that
 declares a return type, resolves to its result variable, declared in the
@@ -260,8 +265,13 @@ with the name of an inherited field is.
 
 A TwinCAT `.TcGVL` is a named global variable list (`GlobalVariableList`).
 Its variables are declared in the list's own scope, `<list>`, so two lists
-may declare one name, and a body reaches them through the list's name:
-`GVL.nCount`. The parser reads `GVL.nCount` as the field `nCount` of a
+may declare one name. A body reaches one through the list's name,
+`GVL.nCount`, or, for a list that allows it, by the variable's name alone,
+`nCount`.
+
+### 6.1 Reached through the list's name
+
+The parser reads `GVL.nCount` as the field `nCount` of a
 variable `GVL`, because it cannot tell a list's name from a variable's.
 `xform_resolve_late_bound_expr_kind` decides which it is, once the symbol
 environment exists, and records a list's variable as a `ListVariable`, as it
@@ -286,12 +296,82 @@ is P4007, naming `L.x`.
 **REQ-VB-analyzer-073** `L.x` has the type the list declares `x` with, and
 a write to `x` that the list declares `CONSTANT` is P4064.
 
-**REQ-VB-analyzer-074** A body does not reach a list's variable by its name
-alone: `x` is P4007 unless something else declares it.
+### 6.2 Reached by the name alone
 
-That is TwinCAT's rule for a list with `{attribute 'qualified_only'}`. For a
-list without it, TwinCAT also accepts the bare name, which IronPLC does not
-yet (issue 2718).
+TwinCAT and CODESYS let code use a list's variable by its bare name, unless
+the list has `{attribute 'qualified_only'}`. `GlobalVariableList` records the
+attribute (`qualified_only`), which the `.TcGVL` reader takes from the
+pragmas above the first `VAR_GLOBAL`.
+
+Three stages look such a name up, and two of them run before the symbol
+environment exists: `xform_resolve_constant_expressions` for a string length
+or a bound, and `xform_fold_initializer_expressions` for an initializer. The
+table `BareNames` (`bare_names.rs`) is built once, before any of them, from
+the declarations of the library. It is the only place that decides which
+list's variable a bare name is. The two passes ask it directly, and
+`resolve_variable` asks it before it looks anywhere else.
+
+**REQ-VB-analyzer-074** The variable of a `qualified_only` list is not
+reached by its name alone: unless something else declares it, `x` is P4007 in
+a body, P4030 in a string length or a bound, and P4038 in an initializer.
+
+**REQ-VB-analyzer-075** A bare name `x` that a list `L` without
+`qualified_only` declares resolves to the `DeclRef` that `L.x` resolves to,
+whatever case the reference uses, in every position REQ-VB-analyzer-070
+names and as the control variable of a `FOR` loop.
+`xform_resolve_late_bound_expr_kind` records it as the `ListVariable` `L.x`,
+so REQ-VB-analyzer-073 holds for it and no later stage tells the two
+spellings apart.
+
+**REQ-VB-analyzer-076** In the length of a string, a bound of an array or a
+subrange, and an initializer, a bare name `x` that a list without
+`qualified_only` declares `CONSTANT` has the value the list gives it.
+
+**REQ-VB-analyzer-077** What the reference's own scopes declare comes before
+a list's variable and hides it, without an error: a variable of an enclosing
+function, method, function block or program, a variable of a block the
+enclosing block `EXTENDS`, and a method or a property of any of those blocks
+or of the program.
+
+**REQ-VB-analyzer-078** A list's variable comes before the names of lists,
+types and POUs. Where a bare `L` is a list's variable, it hides the list `L`:
+`L.x` is then the field `x` of that variable.
+
+**REQ-VB-analyzer-079** A name that two lists without `qualified_only`
+declare, or such a list and a `VAR_GLOBAL` that no list holds, is ambiguous.
+Each use of the bare name is P4132, in every position, and its declarations
+are no error: `L.x` still names each list's variable.
+
+**REQ-VB-analyzer-080** `policy_library_global_conflict` decides between a
+declaration of the project and one of a library it references. Under
+`project-first` the declarations of the project that the reference is in are
+the only ones considered, if it has any; a reference in a library's own code
+means the library's variable. Under `ambiguous` every declaration is
+considered, so the name is P4132. Two declarations in one project are
+ambiguous under both.
+
+**REQ-VB-analyzer-081** In the declarations of a list without
+`qualified_only`, the list is the nearest scope: a bare name the list
+declares is its own variable, even where another list declares the name too.
+
+The order is the one CODESYS documents: "If a declaration is found, then the
+compiler does not search for any other declarations"
+([Shadowing Rules](https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_shadowing_rules.html)).
+It puts the local scopes first, then the methods of the POU, then the global
+variables of the lists that do not require qualified access, and the names of
+lists and POUs after them. The same page says that a name two such lists
+declare is an error where it is used. Beckhoff documents the same rules for
+TwinCAT
+([Shading rules](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/11951162891.html)),
+which was read only in excerpts.
+
+No documentation read says what a bare name means inside a list
+(REQ-VB-analyzer-081), nor whether the variables of a `qualified_only` list
+may use each other's bare names. IronPLC rejects the latter in a bound and an
+initializer (REQ-VB-analyzer-074).
+
+A `VAR_EXTERNAL` still names a `VAR_GLOBAL` that no list holds
+(REQ-VB-analyzer-040), and does not reach a list's variable.
 
 ## Readers
 
@@ -311,6 +391,11 @@ a name is:
 The same readers ask `resolve_list_variable` which variable a list's
 variable is.
 
+**The passes before the symbol environment.**
+`xform_resolve_constant_expressions` and `xform_fold_initializer_expressions`
+ask `BareNames` which list's constant a bare name is, and look the constant
+up in name tables of their own.
+
 Code that asks about another kind of symbol calls `SymbolEnvironment::find`.
 
 **Lowering** (not built). It allocates one `VarId` for each `DeclRef`.
@@ -326,7 +411,8 @@ REQ-LOW-lowering-020 requires. Lowering reads the function from the
   of their own: `xform_resolve_constant_expressions`,
   `xform_resolve_late_bound_expr_kind` and
   `xform_fold_initializer_expressions`. Moving them onto the environment means
-  building it earlier in `stages::resolve_types`.
+  building it earlier in `stages::resolve_types`. Only what a bare name means
+  among the lists' variables is shared (section 6.2).
 - **Field identity.** Lowering names a field by position (`FieldIdx`).
 - **Function block member visibility**: reading or writing a block's `VAR`
   from outside the block. That needs only the type environment.

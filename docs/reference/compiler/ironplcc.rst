@@ -204,6 +204,15 @@ Options
    behavior policy: the profile selects an alternative and this flag
    replaces it. See :doc:`/reference/standard-library/functions/shr`.
 
+``--policy-library-global-conflict`` *ALTERNATIVE*
+   Select what a bare name means when the project and a library it
+   references both declare a global variable of that name: ``ambiguous``
+   (using the name is
+   :doc:`P4132 </reference/compiler/problems/P4132>`; the default) or
+   ``project-first`` (the name is the project's variable). A behavior
+   policy: the profile selects an alternative and this flag replaces it. See
+   :doc:`/reference/compiler/source-formats/twincat`.
+
 ``--policy-default-string-length`` *LENGTH*
    Set the most characters a ``STRING`` or ``WSTRING`` declared without a
    length holds, from 0 to 65535. A behavior policy: the profile selects a

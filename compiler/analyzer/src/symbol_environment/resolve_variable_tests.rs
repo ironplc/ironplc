@@ -418,7 +418,7 @@ fn resolve_variable_when_reference_spelled_in_other_case_then_declaration_spelli
 fn usable_names(env: &SymbolEnvironment, from: &ScopeKind) -> Vec<String> {
     env.usable_variables(from)
         .iter()
-        .map(|(name, _)| name.to_string())
+        .map(|name| name.to_string())
         .collect()
 }
 

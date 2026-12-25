@@ -327,6 +327,13 @@ profile, and the selected alternative is compiled into the program, so a
    What ``SHR`` of a negative integer does: ``trap`` (default, runtime error
    :doc:`V4011 </reference/runtime/problems/V4011>`) or ``sign-fill``.
 
+``--policy-library-global-conflict``
+   What a bare name means when the project and a library it references both
+   declare a global variable of that name: ``ambiguous`` (default, using the
+   name is :doc:`P4132 </reference/compiler/problems/P4132>`) or
+   ``project-first`` (the project's variable, as CODESYS and TwinCAT
+   document).
+
 ``--policy-default-string-length``
    The most characters a ``STRING`` or ``WSTRING`` declared without a
    length holds. Unlike the others, this policy takes a length, from 0 to

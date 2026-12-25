@@ -103,15 +103,49 @@ impl SymbolScopeChecker<'_> {
             .is_some_and(|info| info.kind == SymbolKind::Property)
     }
 
-    /// Whether `name` is in scope where the traversal is.
-    fn is_in_scope(&self, name: &Id) -> bool {
-        if self.units.iter().flatten().any(|unit| unit == name) {
-            return true;
+    /// Whether `name` is the function block or program the traversal is in.
+    fn is_enclosing_unit(&self, name: &Id) -> bool {
+        self.units.iter().flatten().any(|unit| unit == name)
+    }
+
+    /// Reports `name`, used as a variable, unless it names one in scope.
+    fn check_name(&mut self, name: &Id) {
+        if self.is_enclosing_unit(name) {
+            return;
         }
-        matches!(
-            self.symbols.resolve_variable(name, &self.scope.current()),
-            Resolution::Variable { .. }
+        match self.symbols.resolve_variable(name, &self.scope.current()) {
+            Resolution::Variable { .. } => return,
+            Resolution::Ambiguous(ambiguous) => {
+                self.diagnostics.push(ambiguous.diagnostic(name));
+                return;
+            }
+            Resolution::GlobalNotVisible { .. }
+            | Resolution::NotAVariable
+            | Resolution::Undeclared => {}
+        }
+
+        if self.is_property(name) {
+            self.diagnostics.push(
+                Diagnostic::not_implemented(Label::span(name.span(), "Use of a PROPERTY"))
+                    .with_context_id("property", name),
+            );
+            return;
+        }
+
+        let usable = self.symbols.usable_variables(&self.scope.current());
+        let suggestion = find_closest_match(
+            name.original(),
+            usable.iter().map(|name| name.original().as_str()),
+        );
+        let mut diagnostic = Diagnostic::problem(
+            Problem::VariableUndefined,
+            Label::span(name.span(), "Undefined variable"),
         )
+        .with_context_id("variable", name);
+        if let Some(suggestion) = suggestion {
+            diagnostic = diagnostic.with_context("did you mean", &suggestion);
+        }
+        self.diagnostics.push(diagnostic);
     }
 }
 
@@ -154,33 +188,40 @@ impl Visitor<Infallible> for SymbolScopeChecker<'_> {
         &mut self,
         node: &ironplc_dsl::textual::NamedVariable,
     ) -> Result<(), Infallible> {
-        if self.is_in_scope(&node.name) {
-            // We found the variable being referred to
-            return Ok(());
-        }
+        self.check_name(&node.name);
+        Ok(())
+    }
 
-        if self.is_property(&node.name) {
-            self.diagnostics.push(
-                Diagnostic::not_implemented(Label::span(node.name.span(), "Use of a PROPERTY"))
-                    .with_context_id("property", &node.name),
-            );
-            return Ok(());
-        }
+    /// The control variable of a loop is held as a name, not as a variable
+    /// reference.
+    fn visit_for(&mut self, node: &ironplc_dsl::textual::For) -> Result<(), Infallible> {
+        self.check_name(&node.control);
+        node.recurse_visit(self)
+    }
 
-        let usable = self.symbols.usable_variables(&self.scope.current());
-        let suggestion = find_closest_match(
-            node.name.original(),
-            usable.iter().map(|(name, _)| name.original().as_str()),
-        );
-        let mut diagnostic = Diagnostic::problem(
-            Problem::VariableUndefined,
-            Label::span(node.name.span(), "Undefined variable"),
-        )
-        .with_context_id("variable", &node.name);
-        if let Some(suggestion) = suggestion {
-            diagnostic = diagnostic.with_context("did you mean", &suggestion);
+    /// The instance of a call is held as a name when it is a name alone. The
+    /// rules that check calls report one that is not an instance (P4012), so
+    /// only a name that could be more than one variable is reported here.
+    fn visit_instance_path(
+        &mut self,
+        node: &ironplc_dsl::textual::InstancePath,
+    ) -> Result<(), Infallible> {
+        if let Some(name) = node.as_named() {
+            let resolution = self.symbols.resolve_variable(name, &self.scope.current());
+            if let Resolution::Ambiguous(ambiguous) = resolution {
+                self.diagnostics.push(ambiguous.diagnostic(name));
+            }
         }
-        self.diagnostics.push(diagnostic);
+        node.recurse_visit_as_reference(self)
+    }
+
+    /// An expression left in a bound is one that
+    /// `xform_resolve_constant_expressions` could not reduce, and has
+    /// reported.
+    fn visit_signed_integer_ref(
+        &mut self,
+        _node: &ironplc_dsl::common::SignedIntegerRef,
+    ) -> Result<(), Infallible> {
         Ok(())
     }
 
@@ -926,5 +967,12 @@ END_VAR
   x := g;
 END_PROGRAM",
         top_level_globals()
+    );
+
+    // A loop holds its control variable as a name.
+    rule_err!(
+        apply_when_loop_control_undeclared_then_error,
+        "PROGRAM main FOR i := 0 TO 3 DO ; END_FOR; END_PROGRAM",
+        [Problem::VariableUndefined]
     );
 }

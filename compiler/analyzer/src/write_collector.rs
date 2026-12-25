@@ -203,7 +203,9 @@ impl WriteCollector<'_> {
             Resolution::Variable { decl, .. } | Resolution::GlobalNotVisible { decl, .. } => {
                 decl.scope
             }
-            Resolution::NotAVariable | Resolution::Undeclared => declaration.clone(),
+            Resolution::NotAVariable | Resolution::Ambiguous(_) | Resolution::Undeclared => {
+                declaration.clone()
+            }
         };
         self.record(declaration, written, name);
     }
@@ -268,6 +270,7 @@ impl WriteCollector<'_> {
                     Resolution::Variable { decl, .. } => self.mark_resolved(decl.scope, &decl.name),
                     Resolution::GlobalNotVisible { .. }
                     | Resolution::NotAVariable
+                    | Resolution::Ambiguous(_)
                     | Resolution::Undeclared => {}
                 }
             }

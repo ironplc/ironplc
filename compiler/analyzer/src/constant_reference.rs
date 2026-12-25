@@ -9,6 +9,9 @@
 //! list of the same name, is for the pass that looks the name up: each
 //! pass keeps its own table of the constants it knows.
 
+use std::fmt;
+
+use ironplc_dsl::common::ConstantRef;
 use ironplc_dsl::core::Id;
 use ironplc_dsl::textual::*;
 
@@ -44,6 +47,25 @@ impl<'a> ConstantReference<'a> {
                 _ => None,
             },
             _ => None,
+        }
+    }
+}
+
+impl<'a> From<&'a ConstantRef> for ConstantReference<'a> {
+    fn from(constant: &'a ConstantRef) -> Self {
+        let name = &constant.name;
+        match &constant.list {
+            Some(list) => ConstantReference::InList { list, name },
+            None => ConstantReference::Bare(name),
+        }
+    }
+}
+
+impl fmt::Display for ConstantReference<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ConstantReference::Bare(name) => write!(f, "{name}"),
+            ConstantReference::InList { list, name } => write!(f, "{list}.{name}"),
         }
     }
 }
@@ -86,6 +108,25 @@ mod tests {
                 name: &Id::from("C"),
             })
         );
+    }
+
+    #[test]
+    fn from_when_type_parameter_constant_then_same_reference_as_expression() {
+        let bare = ConstantRef::bare(Id::from("C"));
+        let in_list = ConstantRef {
+            list: Some(Id::from("GVL")),
+            ..bare.clone()
+        };
+
+        let bare = ConstantReference::from(&bare);
+        let in_list = ConstantReference::from(&in_list);
+
+        assert_eq!(
+            Some(&bare),
+            ConstantReference::of(&ExprKind::named_variable("C")).as_ref()
+        );
+        assert_eq!(bare.to_string(), "C");
+        assert_eq!(in_list.to_string(), "GVL.C");
     }
 
     #[test]

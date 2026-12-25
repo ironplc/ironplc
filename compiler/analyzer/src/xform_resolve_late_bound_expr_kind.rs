@@ -65,6 +65,11 @@
 //! variable with the list's name hides the list, as it does where a list's
 //! constant is folded into an initializer or a bound.
 //!
+//! It also uses such a variable by its bare name, `nCount`, unless the list
+//! is `{attribute 'qualified_only'}`. The symbol environment says when a
+//! bare name is a list's variable, and the reference is recorded as the same
+//! `ListVariable`, so that no later pass sees two forms of it.
+//!
 //! A call statement written with a library prefix, `Lib.F(args);`, is
 //! written as a method call statement is, so the parser reads it as a
 //! `StmtKind::MethodCall`. It is decided as `Lib.F(args)` in an expression
@@ -83,6 +88,7 @@ use ironplc_dsl::{
 };
 use std::collections::HashSet;
 
+use crate::bare_names::BareName;
 use crate::function_environment::FunctionEnvironment;
 use crate::symbol_environment::{Resolution, ScopeTracker, SymbolEnvironment};
 use crate::type_environment::TypeEnvironment;
@@ -167,12 +173,31 @@ struct LateBoundResolver<'a> {
 }
 
 impl LateBoundResolver<'_> {
-    /// Whether `name` names a variable the current scope may use.
+    /// Whether `name` names a variable the current scope may use. An
+    /// ambiguous name does: which variable it is, is for the rule that
+    /// reports it.
     fn is_variable_in_scope(&self, name: &Id) -> bool {
         matches!(
             self.symbols.resolve_variable(name, &self.scope.current()),
-            Resolution::Variable { .. }
+            Resolution::Variable { .. } | Resolution::Ambiguous(_)
         )
+    }
+
+    /// `name` as a list's variable, when the bare name is one here. The
+    /// list's name is at the position of the reference, which does not write
+    /// it.
+    fn bare_list_variable(&self, name: &Id) -> Option<ListVariable> {
+        match self
+            .symbols
+            .bare_names()
+            .resolve(name, &self.scope.current())
+        {
+            BareName::InList(list) => Some(ListVariable {
+                list: list.clone().with_position(name.span()),
+                name: name.clone(),
+            }),
+            BareName::NotInList | BareName::Ambiguous(_) => None,
+        }
     }
 
     /// Whether `name`, the first name of a dotted name, is a named global
@@ -183,8 +208,11 @@ impl LateBoundResolver<'_> {
     }
 
     /// `variable` as a list's variable when it is a field of a name that is
-    /// a list in scope (`GVL.nCount`).
+    /// a list in scope (`GVL.nCount`), or a bare name that is one.
     fn list_variable(&self, variable: &SymbolicVariableKind) -> Option<ListVariable> {
+        if let SymbolicVariableKind::Named(named) = variable {
+            return self.bare_list_variable(&named.name);
+        }
         let SymbolicVariableKind::Structured(StructuredVariable { record, field }) = variable
         else {
             return None;
@@ -208,9 +236,10 @@ impl LateBoundResolver<'_> {
                 explicit_value: None,
             })
         } else {
-            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(
-                NamedVariable { name: value },
-            )))
+            ExprKind::Variable(Variable::Symbolic(match self.bare_list_variable(&value) {
+                Some(in_list) => SymbolicVariableKind::InList(Box::new(in_list)),
+                None => SymbolicVariableKind::Named(NamedVariable { name: value }),
+            }))
         }
     }
 
@@ -405,7 +434,8 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
     }
 
     /// A path that starts with a list's name and a field of it
-    /// (`GVL.queue.M()`) starts at the list's variable.
+    /// (`GVL.queue.M()`), or with the bare name of a list's variable
+    /// (`queue.M()`), starts at the list's variable.
     fn fold_instance_path(&mut self, node: InstancePath) -> Result<InstancePath, Diagnostic> {
         let node = match (node.head, node.steps.split_first()) {
             (PathHead::Named(list), Some((PathStep::Field(name), rest)))
@@ -419,6 +449,13 @@ impl Fold<Diagnostic> for LateBoundResolver<'_> {
                     steps: rest.to_vec(),
                 }
             }
+            (PathHead::Named(name), _) => InstancePath {
+                head: match self.bare_list_variable(&name) {
+                    Some(in_list) => PathHead::InList(Box::new(in_list)),
+                    None => PathHead::Named(name),
+                },
+                steps: node.steps,
+            },
             (head, _) => InstancePath {
                 head,
                 steps: node.steps,

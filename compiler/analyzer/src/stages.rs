@@ -12,6 +12,7 @@ use ironplc_problems::Problem;
 use log::debug;
 
 use crate::{
+    bare_names::BareNames,
     ironplc_dsl::common::Library,
     library_files::LibraryFiles,
     result::SemanticResult,
@@ -223,8 +224,17 @@ pub(crate) fn resolve_types_with_library_files(
             .map_err(|err| vec![err])?;
     diagnostics.append(&mut duplicates);
 
-    let mut symbol_environment =
-        SymbolEnvironment::new().with_bare_globals(options.allow_top_level_var_global);
+    // Which global variable list's variable a bare name is. The passes that
+    // look a name up before the symbol environment is populated ask the same
+    // table that the environment does.
+    let bare_names = BareNames::of_library(
+        &library,
+        library_files,
+        options.policy_library_global_conflict,
+    );
+    let mut symbol_environment = SymbolEnvironment::new()
+        .with_bare_globals(options.allow_top_level_var_global)
+        .with_bare_names(bare_names);
 
     // Register implicit system globals when the uptime feature is enabled.
     if options.allow_system_uptime_global {
@@ -245,7 +255,7 @@ pub(crate) fn resolve_types_with_library_files(
     // Best effort: an unresolvable reference is diagnosed and left as a
     // `Constant`, which is the state reverting would leave every reference in.
     library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_resolve_constant_expressions::apply(lib, options)
+        xform_resolve_constant_expressions::apply(lib, symbol_environment.bare_names(), options)
     });
 
     // Hard failure: declaration ordering is required for all subsequent transforms.
@@ -280,7 +290,12 @@ pub(crate) fn resolve_types_with_library_files(
     // transformed library must be kept even when diagnostics are present —
     // reverting would leak `SimpleExpr` nodes to later passes.
     library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_fold_initializer_expressions::apply(lib, &type_environment, options)
+        xform_fold_initializer_expressions::apply(
+            lib,
+            &type_environment,
+            symbol_environment.bare_names(),
+            options,
+        )
     });
 
     // Rewrite integer 0/1 initializers on BOOL variables to boolean literals.
