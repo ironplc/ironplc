@@ -59,15 +59,23 @@ fn parse_when_not_an_empty_super_caret_call_then_err(#[case] body: &str) {
 }
 
 /// Without `allow_fb_inheritance`, `SUPER` is an ordinary identifier, so
-/// `SUPER^();` stays the syntax error it always was.
+/// `SUPER^();` is a call through a dereference of the variable `SUPER`, not
+/// a call of a base body.
 #[test]
-fn parse_when_standard_mode_then_super_caret_call_is_err() {
+fn parse_when_standard_mode_then_super_caret_call_is_call_through_variable() {
     let source = "FUNCTION_BLOCK FB
 VAR
     SUPER : INT;
 END_VAR
     SUPER^();
 END_FUNCTION_BLOCK";
-    let result = parse_program(source, &FileId::default(), &CompilerOptions::default());
-    assert!(result.is_err());
+    let library = parse_program(source, &FileId::default(), &CompilerOptions::default()).unwrap();
+    let block = cast!(
+        &library.elements[0],
+        LibraryElementKind::FunctionBlockDeclaration
+    );
+    let body = &cast!(&block.body, FunctionBlockBodyKind::Statements).body;
+    let call = cast!(&body[0], StmtKind::FbCall);
+    assert_eq!(PathHead::Named(Id::from("SUPER")), call.instance.head);
+    assert_eq!(vec![PathStep::Deref], call.instance.steps);
 }
