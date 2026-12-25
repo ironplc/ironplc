@@ -36,7 +36,9 @@ fn lower_statement_when_signed_integer_shifted_then_converted_there_and_back() {
 }
 
 /// REQ-BS-lowering-001: `SHR` of a signed integer is an intrinsic of its own,
-/// and one of an unsigned integer is that of the bit string of its width.
+/// and one of an unsigned integer is that of the bit string of its width. The
+/// text form does not print the policy the intrinsic carries, which
+/// `codegen`'s REQ-BP-codegen-006 covers.
 #[spec_test(REQ_BS_lowering_001)]
 fn lower_statement_when_integer_shifted_right_then_intrinsic_by_signedness() {
     let outcome = lower(

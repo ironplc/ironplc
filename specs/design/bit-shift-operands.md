@@ -46,7 +46,9 @@ string of that width, and the result is read back as the integer type.
 
 `SHR` differs for a signed integer: which bit fills the vacated position is
 visible only for a negative value, and CODESYS documents that result as
-depending on the processor. It traps, whatever the count (ADR-0049 rule 5).
+depending on the processor. A behavior policy says what it is, trap or fill
+with the sign bit, and names the profiles that select each
+([behavior policies](behavior-policies.md#sixth-application-shr-of-a-negative-integer)).
 
 As for a bit string, the count is taken modulo the operation width, 32 or 64
 bits (REQ-LOW-codegen-089), and for a rotate modulo the width of the type.
@@ -59,8 +61,8 @@ width. An unsigned integer lowers exactly as the bit string of its width does.
 
 **REQ-BS-codegen-001** A shift or rotate of an integer gives the value the same operation gives on the bit string of its width, read as the integer type, unless it is `SHR` of a negative value.
 
-**REQ-BS-codegen-002** `SHR` of a negative integer halts the program with `V4011 NegativeShiftRight`.
+**REQ-BS-codegen-002** `SHR` of a negative integer halts the program with `V4011 NegativeShiftRight` under `trap`, and gives the value with its vacated positions filled with the sign bit under `sign-fill`, so `SHR(-8, 1)` is -4 and `SHR(-1, 1)` is -1 at every width.
 
 **REQ-BS-codegen-003** A bit-string count shifts by the unsigned integer it holds.
 
-**REQ-BS-vm-001** `SHR_SIGNED_I32` and `SHR_SIGNED_I64` shift a value that is zero or more right by the count modulo the operation width, and trap `V4011 NegativeShiftRight` when the value is negative, whatever the count.
+**REQ-BS-vm-001** Every `SHR_SIGNED_*` builtin shifts a value that is zero or more right by the count modulo the operation width. For a negative value, the `_TRAP` ones trap `V4011 NegativeShiftRight` whatever the count, and the `_SIGN_FILL` ones fill the vacated positions with the sign bit.

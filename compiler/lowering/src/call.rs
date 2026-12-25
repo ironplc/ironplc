@@ -11,7 +11,7 @@
 //! has an arm here.
 
 use ironplc_analyzer::{BitShift, BuiltinFunction, FormOf, NumericFunction};
-use ironplc_container::policy::{BcdInvalidDigit, BcdOverflow};
+use ironplc_container::policy::{BcdInvalidDigit, BcdOverflow, ShrNegative};
 use ironplc_dsl::common::ElementaryTypeName;
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::textual::{
@@ -19,8 +19,8 @@ use ironplc_dsl::textual::{
 };
 use ironplc_ir::lowered::{
     Arg, BinaryOp, CompareOp as LoweredCompareOp, DigitOverflow, Encoding, Expr, Intrinsic,
-    InvalidDigit, NarrowWidth, Param, ScalarType, Signedness, StringShape, TypeId, TypeKind,
-    TypeTable,
+    InvalidDigit, NarrowWidth, NegativeShift, Param, ScalarType, Signedness, StringShape, TypeId,
+    TypeKind, TypeTable,
 };
 
 use crate::typed::Arithmetic;
@@ -152,7 +152,8 @@ impl Lowering<'_> {
     /// The shift or rotate `shift` of `value` by `count`, the expression
     /// `expr`, at the type of the value it shifts.
     ///
-    /// `SHR` of a signed integer traps when it is negative. Any other shift
+    /// `SHR` of a signed integer handles a negative one under the alternative
+    /// the compiler's options select (REQ-LOW-lowering-073). Any other shift
     /// or rotate of one moves its bits as those of the unsigned integer of
     /// its width, and the result is read back as the signed one
     /// (REQ-BS-lowering-001).
@@ -173,7 +174,17 @@ impl Lowering<'_> {
             .bit_width(typed.ty)
             .ok_or(Unlowered::NotYet)?;
         let narrowed = self.program.types().narrowed_storage(typed.ty);
-        let intrinsic = shift_intrinsic(shift, operated, width).ok_or(Unlowered::NotYet)?;
+        let negative = match self
+            .analysis
+            .context()
+            .compiler_options()
+            .policy_shr_negative
+        {
+            ShrNegative::Trap => NegativeShift::Trap,
+            ShrNegative::SignFill => NegativeShift::SignFill,
+        };
+        let intrinsic =
+            shift_intrinsic(shift, operated, width, negative).ok_or(Unlowered::NotYet)?;
         let Some(Param::Value(shifts_at)) = intrinsic.signature().param(0) else {
             return Err(Unlowered::NotYet);
         };
@@ -747,16 +758,22 @@ fn compare_op(op: &CompareOp) -> Option<LoweredCompareOp> {
 
 /// The shift or rotate `shift` of a bit string or an integer operated at
 /// `operated` and `width` bits wide. For a signed integer it is the operation
-/// on the unsigned integer of its width, except that `SHR` has its own.
-fn shift_intrinsic(shift: BitShift, operated: ScalarType, width: u8) -> Option<Intrinsic> {
+/// on the unsigned integer of its width, except that `SHR` has its own, which
+/// handles a negative one as `negative` says.
+fn shift_intrinsic(
+    shift: BitShift,
+    operated: ScalarType,
+    width: u8,
+    negative: NegativeShift,
+) -> Option<Intrinsic> {
     // A bit string operates as an unsigned integer. The analyzer rejects a
     // shift of a `BOOL` (P4087).
     let wide = match operated {
         ScalarType::I32(Signedness::Signed) if shift == BitShift::Shr => {
-            return Some(Intrinsic::ShrI32)
+            return Some(Intrinsic::ShrI32(negative))
         }
         ScalarType::I64(Signedness::Signed) if shift == BitShift::Shr => {
-            return Some(Intrinsic::ShrI64)
+            return Some(Intrinsic::ShrI64(negative))
         }
         ScalarType::I32(_) => false,
         ScalarType::I64(_) => true,

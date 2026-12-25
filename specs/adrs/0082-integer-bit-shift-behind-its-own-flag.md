@@ -1,4 +1,4 @@
-# Integer Bit Shifts Behind Their Own Flag, Trapping on a Negative Right Shift
+# Integer Bit Shifts Behind Their Own Flag, With a Policy for a Negative Right Shift
 
 status: accepted
 date: 2026-12-25
@@ -32,6 +32,12 @@ do?
   ([ADR-0036](0036-no-ironplc-dialect.md)).
 * **A result the vendor documents as processor-dependent traps**
   ([ADR-0049](0049-behavior-policies-selected-at-compile-time.md), rule 5).
+* **Programs written for the vendors run.** The OSCAT Basic library, published
+  for CODESYS and TwinCAT and [ported to RuSTy](https://github.com/PLC-lang/oscat),
+  shifts a negative integer right to compute any date in March. Its formula
+  gives the right date when the sign bit fills, and the wrong one when zeros
+  do. With a trap the library stops on those dates, and so do the functions
+  built on it, such as those for daylight saving time and holidays.
 
 ## Considered Options
 
@@ -47,9 +53,11 @@ For the count:
 
 For `SHR` of a negative integer:
 
-* Trap
-* Fill with the sign bit
-* Fill with zeros
+* Trap, in every profile
+* Fill with the sign bit, in every profile
+* Fill with zeros, in every profile
+* A behavior policy: trap by default, and fill with the sign bit in the vendor
+  profiles
 
 ## Decision Outcome
 
@@ -59,20 +67,30 @@ For `SHR` of a negative integer:
 * **`--allow-cross-family-widening` admits a bit string as the count**, when
   it widens to an integer as it does wherever a wider integer is expected.
   An `LWORD` widens to none and stays an error.
-* **`SHR` of a negative integer traps** (V4011), by ADR-0049 rule 5. No policy
-  is added: a policy needs a target observed to do something else.
+* **What `SHR` of a negative integer does is a behavior policy**,
+  `--policy-shr-negative`. The default is `trap` (V4011). The `rusty`,
+  `codesys` and `twincat` profiles select `sign-fill`, so `SHR(-8, 1)` is -4.
+
+The evidence for `sign-fill` is what OSCAT relies on, not a document or an
+observation of a runtime, which ADR-0049 rule 5 asks for. The maintainer
+accepted it on 2026-12-25 as a departure from that rule, so that programs that
+work on the targets keep working from the first release that shifts integers.
+Zero fill is not an alternative, because nothing shows a target that does it.
 
 ### Consequences
 
 * Good, because the strict dialects keep rejecting what the standard does not
   define, and now name the flag that accepts it.
 * Good, because each flag still names one rule.
-* Good, because no program computes a number that would differ on the target
-  it was written for.
+* Good, because OSCAT's date functions compute the dates their authors
+  intended.
+* Good, because a program compiled with no profile stops rather than computing
+  a number no one has said is right.
 * Good, because `SHL`, `ROL` and `ROR` of any integer, and `SHR` of one that
   is not negative, have one result, so nothing else needs a choice.
-* Bad, because a ported program that shifts negative integers right halts at
-  the first one, whatever fill its target used.
+* Bad, because on a target whose processor fills with zeros, a program would
+  compute something else than under its profile here, and nothing says so.
+  `--policy-shr-negative trap` finds such a shift.
 * Neutral, because P4026 becomes P4131 for an integer shifted in a strict
   dialect. The program is rejected either way.
 
@@ -90,19 +108,25 @@ For `SHR` of a negative integer:
 * Bad, because it would gate two rules, a value and a count, of which the
   second is the widening another flag already names.
 
-### Fill with the sign bit
+### Trap, in every profile
 
-* Good, because it is the arithmetic shift, a division by a power of two.
-* Bad, because none of the three targets documents it, and it would be a
-  number a program silently computes with.
+* Good, because it follows ADR-0049 rule 5 to the letter.
+* Bad, because OSCAT stops on every date in March.
 
-### Fill with zeros
+### Fill with the sign bit, in every profile
+
+* Good, because it is the arithmetic shift, which OSCAT needs.
+* Bad, because none of the three targets documents it, and a program compiled
+  for no vendor would silently compute with it.
+
+### Fill with zeros, in every profile
 
 * Good, because it is what `SHR` of a bit string does.
-* Bad, for the reasons of the sign bit.
+* Bad, because OSCAT computes wrong dates with it.
 
 ## More Information
 
-The design is [Bit Shift Operands](../design/bit-shift-operands.md). If a real
-target is observed to give a definite result for `SHR` of a negative integer,
-it becomes an alternative of a behavior policy, with the trap as the default.
+The designs are [Bit Shift Operands](../design/bit-shift-operands.md) and, for
+the policy, [Behavior Policies](../design/behavior-policies.md). A target
+observed to do something else changes what its profile selects, or adds an
+alternative.

@@ -64,8 +64,25 @@ Shifts the bit string *IN* right by *N* positions. Vacated positions
 on the left are filled with zeros. Bits shifted beyond the rightmost
 position are discarded.
 
-When *IN* is an integer (an extension), a negative value stops the program
-with :doc:`/reference/runtime/problems/V4011`.
+Shifting a Negative Integer
+---------------------------
+
+Shifting an integer is an extension. CODESYS documents that the result of
+``SHR`` for a negative integer depends on the processor, so a behavior policy
+selects it at compile time.
+
+``--policy-shr-negative``
+   What ``SHR`` does when *IN* is a negative integer.
+
+   ``trap`` *(default)*
+      Halt with :doc:`/reference/runtime/problems/V4011`.
+
+   ``sign-fill``
+      Fill the vacated positions with the sign bit, so ``SHR(INT#-8, 1)`` is
+      ``-4``. The ``rusty``, ``codesys`` and ``twincat`` profiles select this
+      alternative, because the OSCAT library, written for those platforms,
+      depends on it. A processor that fills with zeros gives another result;
+      select ``trap`` to find each such shift.
 
 Example
 -------

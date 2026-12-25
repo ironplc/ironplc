@@ -19,8 +19,8 @@ pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 
 mod profile;
 pub use ironplc_container::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, StringToNumFailure,
-    StringToNumNonNumeric, UnknownAlternative,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, ShrNegative,
+    StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
 
@@ -735,6 +735,12 @@ define_compiler_options! {
         EnEno,
         [Rusty => Ordinary, TwinCat => Ordinary],
         policy_en_eno,
+
+        "What SHR of a negative integer does",
+        "--policy-shr-negative",
+        ShrNegative,
+        [Rusty => SignFill, Codesys => SignFill, TwinCat => SignFill],
+        policy_shr_negative,
     }
 }
 

@@ -334,6 +334,7 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", "execution-control"),
+            ("policy_shr_negative", "trap"),
         ],
     );
 }
@@ -354,6 +355,7 @@ fn rusty_profile_selects_reject_and_zero() {
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", "ordinary"),
+            ("policy_shr_negative", "sign-fill"),
         ],
     );
 }
@@ -380,6 +382,7 @@ fn codesys_family_profiles_select_ignore_trailing_and_zero(
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", en_eno),
+            ("policy_shr_negative", "sign-fill"),
         ],
     );
 }

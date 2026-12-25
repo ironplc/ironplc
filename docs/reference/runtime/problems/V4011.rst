@@ -4,15 +4,17 @@ V4011
 
 .. problem-summary:: V4011
 
-The program shifted a negative integer right with ``SHR``. Shifting an integer
-is an extension that ``--allow-integer-bit-shift`` enables; see
+The program shifted a negative integer right with ``SHR``, and was compiled
+with the ``trap`` alternative of the ``--policy-shr-negative`` behavior policy,
+the default without a vendor profile. Shifting an integer is an extension that
+``--allow-integer-bit-shift`` enables; see
 :doc:`/reference/compiler/problems/P4131`.
 
 A right shift of a negative integer has no single result. Filling the vacated
 positions with zeros gives a large positive number, and filling them with the
 sign bit gives a negative one. CODESYS documents that the result depends on
-the processor, so IronPLC stops the program rather than computing a number
-that can differ from the one the program was written for.
+the processor, so by default IronPLC stops the program rather than computing a
+number that can differ from the one the program was written for.
 
 Example
 -------
@@ -53,6 +55,13 @@ To move the bits and fill with zeros, shift the bit string of the same width:
    END_VAR
    bits := SHR(INT_TO_WORD(offset), 1);  (* 16#7FFC *)
    END_PROGRAM
+
+For a program written for a platform that fills with the sign bit, select that
+alternative, or a profile that does:
+
+.. code-block:: shell
+
+   ironplcc compile --policy-shr-negative sign-fill --allow-integer-bit-shift -o main.iplc main.st
 
 ``SHL``, ``ROL`` and ``ROR`` of a negative integer, and ``SHR`` of an integer
 that is zero or more, do not cause this error.

@@ -43,5 +43,5 @@ Or enable the extension:
 .. |flag| replace:: ``--allow-integer-bit-shift``
 .. include:: /includes/enabled-by-flag.rst
 
-With the extension enabled, ``SHR`` of a negative integer stops the program
-with :doc:`/reference/runtime/problems/V4011`.
+With the extension enabled, ``--policy-shr-negative`` selects what ``SHR`` of a
+negative integer does. See :doc:`/reference/standard-library/functions/shr`.

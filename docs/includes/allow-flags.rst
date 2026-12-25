@@ -171,9 +171,8 @@
    Allow an integer as the value that ``SHL``, ``SHR``, ``ROL`` and ``ROR``
    shift, such as ``SHR(i, 1)`` where ``i`` is an ``INT``. IEC 61131-3
    defines the four for bit strings only. The bits move within the width of
-   the integer's type. ``SHR`` of a negative integer stops the program with
-   :doc:`V4011 </reference/runtime/problems/V4011>`, because the result
-   depends on the processor on the platforms that allow it. Without this flag
+   the integer's type; ``--policy-shr-negative`` selects what ``SHR`` of a
+   negative integer does. Without this flag
    an integer produces
    :doc:`P4131 </reference/compiler/problems/P4131>`. This is an extension
    supported by CODESYS, TwinCAT, and RuSTy.

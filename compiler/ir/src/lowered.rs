@@ -39,7 +39,9 @@ pub use ids::{FieldIdx, LoopId, PouId, TypeId, VarId};
 pub use in_place::InPlaceCall;
 pub use loops::{counts_down, is_loop_control, ForParts, LoopScope};
 pub use place::{ArrayIndex, Place, Projection};
-pub use policy::{DigitOverflow, FirstCall, InvalidDigit, NonNumeric, ParseFailure, ParsePolicy};
+pub use policy::{
+    DigitOverflow, FirstCall, InvalidDigit, NegativeShift, NonNumeric, ParseFailure, ParsePolicy,
+};
 pub use program::ProgramBuilder;
 pub use scalar::{ScalarType, Signedness};
 pub use standard_block::{CounterWidth, StandardFunctionBlock};

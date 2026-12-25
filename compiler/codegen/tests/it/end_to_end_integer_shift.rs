@@ -3,7 +3,7 @@
 //!
 //! See `specs/design/bit-shift-operands.md`.
 
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Dialect, Profile};
 use rstest::rstest;
 use spec_test_macro::spec_test;
 
@@ -80,19 +80,50 @@ fn end_to_end_req_bs_001_when_integer_shifted_then_moves_bits_in_its_width(
     );
 }
 
-/// REQ-BS-codegen-002: `SHR` of a negative integer of any width stops the
-/// program before it stores a result.
+/// REQ-BS-codegen-002: under `trap`, `SHR` of a negative integer of any width
+/// stops the program before it stores a result.
 #[spec_test(REQ_BS_codegen_002)]
 #[rstest]
-fn end_to_end_req_bs_002_when_negative_integer_shifted_right_then_traps(
+fn end_to_end_req_bs_002_when_negative_shifted_right_under_trap_then_traps(
     #[values("SINT", "INT", "DINT", "LINT")] ty: &str,
     #[values("SHR(a, 1)", "SHR(a, 0)", "SHR(a, n)")] expr: &str,
 ) {
     let source = program(ty, "-8", "INT", expr).replace("x := result;", "");
-    let options = CompilerOptions::from_dialect(Dialect::Codesys);
+    // The strict default is `trap`, whatever turns the extension on.
+    let options = CompilerOptions {
+        allow_integer_bit_shift: true,
+        ..CompilerOptions::default()
+    };
     let (snapshot, fault) = Snapshot::try_run(&source, &options);
     assert_eq!(fault.map(|fault| fault.trap.v_code()), Some("V4011"));
     assert_eq!(snapshot.read_as::<i32>("after"), 0);
+}
+
+/// REQ-BS-codegen-002: the vendor profiles fill with the sign bit, at every
+/// width, so a shift by one of -1 stays -1.
+#[spec_test(REQ_BS_codegen_002)]
+#[rstest]
+#[case::by_one("SHR(a, 1)", "-8", -4.0)]
+#[case::rounds_down("SHR(a, 1)", "-7", -4.0)]
+#[case::minus_one("SHR(a, 1)", "-1", -1.0)]
+#[case::all_bits_shifted_out("SHR(a, 7)", "-128", -1.0)]
+#[case::by_zero("SHR(a, 0)", "-8", -8.0)]
+#[case::not_negative("SHR(a, 1)", "8", 4.0)]
+#[case::of_expression("SHR(a - 4, 1)", "3", -1.0)]
+fn end_to_end_req_bs_002_when_negative_shifted_right_in_vendor_profile_then_sign_fills(
+    #[case] expr: &str,
+    #[case] value: &str,
+    #[case] expected: f64,
+    #[values("SINT", "INT", "DINT", "LINT")] ty: &str,
+    #[values(Profile::Rusty, Profile::Codesys, Profile::TwinCat)] profile: Profile,
+) {
+    let source = program(ty, value, "INT", expr)
+        .replace("x := result;", &format!("x := {ty}_TO_LREAL(result);"));
+    assert_run_with::<f64>(
+        &source,
+        &CompilerOptions::from_profile(profile),
+        &[("x", expected)],
+    );
 }
 
 /// REQ-BS-codegen-003: a bit-string count is the unsigned integer it holds,

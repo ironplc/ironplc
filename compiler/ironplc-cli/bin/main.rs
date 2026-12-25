@@ -7,8 +7,8 @@ use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
-    BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, Profile, StringToNumFailure,
-    StringToNumNonNumeric,
+    BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, Profile, ShrNegative,
+    StringToNumFailure, StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
 
@@ -109,6 +109,7 @@ clap_policy!(ClapFTrigFirstCall, FTrigFirstCall);
 clap_policy!(ClapBcdInvalidDigit, BcdInvalidDigit);
 clap_policy!(ClapBcdOverflow, BcdOverflow);
 clap_policy!(ClapEnEno, EnEno);
+clap_policy!(ClapShrNegative, ShrNegative);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -280,8 +281,8 @@ struct FileArgs {
     allow_bit_string_arithmetic: bool,
 
     /// Allow an integer as the value `SHL`, `SHR`, `ROL` and `ROR` shift
-    /// (e.g. `SHR(i, 1)` on an INT). `SHR` of a negative integer stops the
-    /// program. This is an extension.
+    /// (e.g. `SHR(i, 1)` on an INT). `--policy-shr-negative` says what `SHR`
+    /// of a negative integer does. This is an extension.
     #[arg(long)]
     allow_integer_bit_shift: bool,
 
@@ -529,6 +530,11 @@ struct FileArgs {
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_bcd_overflow: Option<ClapBcdOverflow>,
 
+    /// What SHR of a negative integer does. A behavior policy: the profile
+    /// selects an alternative and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_shr_negative: Option<ClapShrNegative>,
+
     /// The most characters a STRING or WSTRING declared without a length
     /// holds, from 0 to 65535. A behavior policy: the profile selects a
     /// length (80 for rusty, codesys and twincat, 254 for the IEC profiles)
@@ -566,6 +572,9 @@ impl FileArgs {
         }
         if let Some(policy) = self.policy_bcd_overflow {
             options.policy_bcd_overflow = policy.0;
+        }
+        if let Some(policy) = self.policy_shr_negative {
+            options.policy_shr_negative = policy.0;
         }
         if let Some(length) = self.policy_default_string_length {
             options.policy_default_string_length = length;

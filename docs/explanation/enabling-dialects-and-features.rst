@@ -321,6 +321,10 @@ profile, and the selected alternative is compiled into the program, so a
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
 
+``--policy-shr-negative``
+   What ``SHR`` of a negative integer does: ``trap`` (default, runtime error
+   :doc:`V4011 </reference/runtime/problems/V4011>`) or ``sign-fill``.
+
 ``--policy-default-string-length``
    The most characters a ``STRING`` or ``WSTRING`` declared without a
    length holds. Unlike the others, this policy takes a length, from 0 to

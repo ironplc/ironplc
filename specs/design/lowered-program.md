@@ -2402,7 +2402,8 @@ An operation with a policy has one variant for each set of operand types,
 which carries the alternative lowering selected: `StringToI32(ParsePolicy)`
 reads a `DINT` as the `ParsePolicy` it names says, and a backend's match on it
 names every alternative; `BcdToIntU8(InvalidDigit)` and
-`IntToBcdU8(DigitOverflow)` carry the BCD policies the same way. A standard
+`IntToBcdU8(DigitOverflow)` carry the BCD policies the same way, and
+`ShrI32(NegativeShift)` that of a negative right shift. A standard
 function block with a policy carries the
 alternative the same way: `StandardFunctionBlock::FTrig(FirstCall)` says
 whether the block's first execution with `CLK` `FALSE` is an edge.
@@ -2688,7 +2689,8 @@ declaration registers.
 **REQ-LOW-codegen-089** An `Intrinsic` means what the IEC 61131-3 standard
 function means, with these choices where the standard leaves room: the count
 of `SHL` and `SHR` is taken modulo the operation width, `SHR` fills with
-zeros and traps on a negative signed integer (REQ-BS-codegen-002), `EXPT` of a signed integer base by a negative exponent traps while
+zeros, except that of a negative signed integer does what the policy its
+variant names says (REQ-BS-codegen-002), `EXPT` of a signed integer base by a negative exponent traps while
 `EXPT` of unsigned integers reads its exponent as unsigned and never traps,
 `ABS` of the most negative value of its operation type wraps to that value, and
 `LIMIT(MN, IN, MX)` is `MIN(MAX(IN, MN), MX)`, so `MX` when `MN` is greater
