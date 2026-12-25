@@ -85,109 +85,72 @@ fn closing_keyword_when_only_line_comment_then_returns_empty() {
     assert_eq!(closing_keyword("// FUNCTION_BLOCK FB"), "");
 }
 
-/// A declaration of 50 bytes at XML offset 100, then a newline, then an
-/// implementation at XML offset 200 — the layout `parse_pou` builds for a
-/// POU that has an implementation.
-fn declaration_and_implementation_offsets() -> CdataOffsets {
-    CdataOffsets {
-        segments: vec![
-            CdataSegment {
-                combined_start: 0,
-                len: 50,
-                xml_start: 100,
-            },
-            CdataSegment {
-                combined_start: 51,
-                len: 20,
-                xml_start: 200,
-            },
-        ],
-    }
+/// The text of the root element of `xml`.
+fn root_text(xml: &str) -> CombinedText {
+    let document = roxmltree::Document::parse(xml).unwrap();
+    cdata_text(&document.root_element())
 }
 
-#[test]
-fn adjust_byte_offset_when_pos_in_implementation_then_adjusts_correctly() {
-    let offsets = declaration_and_implementation_offsets();
-
-    // Position 0 is in declaration: 0 + 100 = 100
-    assert_eq!(adjust_byte_offset(&offsets, 0), 100);
-
-    // Position 50 (= declaration length) is in declaration: 50 + 100 = 150
-    assert_eq!(adjust_byte_offset(&offsets, 50), 150);
-
-    // Position 52 is in implementation: (52 - 51) + 200 = 201
-    assert_eq!(adjust_byte_offset(&offsets, 52), 201);
-}
-
-#[test]
-fn adjust_byte_offset_when_pos_past_last_segment_then_points_to_its_end() {
-    let offsets = declaration_and_implementation_offsets();
-
-    // Position 90 is in the synthetic closing keyword, past every
-    // segment: it maps to the end of the implementation.
-    assert_eq!(adjust_byte_offset(&offsets, 90), 220);
-}
-
-#[test]
-fn adjust_byte_offset_when_no_implementation_and_pos_past_declaration_then_points_to_end() {
-    let offsets = CdataOffsets {
-        segments: vec![CdataSegment {
-            combined_start: 0,
-            len: 50,
-            xml_start: 100,
-        }],
-    };
-
-    // Position beyond the declaration with no implementation: returns the
-    // end of the declaration.
-    assert_eq!(adjust_byte_offset(&offsets, 60), 150);
-}
-
-#[test]
-fn adjust_byte_offset_when_no_segments_then_returns_zero() {
-    let offsets = CdataOffsets { segments: vec![] };
-
-    assert_eq!(adjust_byte_offset(&offsets, 0), 0);
-    assert_eq!(adjust_byte_offset(&offsets, 42), 0);
-}
-
-/// Text in two CDATA sections, the second of which continues the first: the
-/// markers between them are the 12 bytes at XML offset 107.
-fn split_cdata_offsets() -> CdataOffsets {
-    CdataOffsets {
-        segments: vec![
-            CdataSegment {
-                combined_start: 0,
-                len: 7,
-                xml_start: 100,
-            },
-            CdataSegment {
-                combined_start: 7,
-                len: 5,
-                xml_start: 119,
-            },
-        ],
-    }
+/// `ab` at XML offset 12, a newline, `cd` at XML offset 12 of another document
+/// and a closing keyword — the layout `parse_pou` builds for a POU that has an
+/// implementation. The second document is indented so its text is at 32.
+fn declaration_and_implementation() -> CombinedText {
+    let mut combined = root_text("<D><![CDATA[ab]]></D>");
+    combined.push_synthetic("\n");
+    combined.push_cdata(root_text(&format!(
+        "{}<S><![CDATA[cd]]></S>",
+        " ".repeat(20)
+    )));
+    combined.push_synthetic("\nEND_FUNCTION");
+    combined
 }
 
 #[rstest]
-#[case::ends_at_split(5, 7, (105, 107))]
-#[case::starts_at_split(7, 8, (119, 120))]
-#[case::crosses_split(5, 8, (105, 120))]
-#[case::empty_at_split(7, 7, (119, 119))]
-fn adjust_span_when_cdata_is_split_then_excludes_markers_outside_the_span(
+#[case::in_declaration(0, 2, 12..14)]
+#[case::in_implementation(3, 5, 32..34)]
+#[case::from_declaration_to_implementation(1, 4, 13..33)]
+#[case::newline_between_them(2, 3, 14..14)]
+#[case::closing_keyword(6, 18, 34..34)]
+#[case::from_implementation_to_closing_keyword(4, 18, 33..34)]
+#[case::empty_at_end_of_text(18, 18, 34..34)]
+#[case::past_end_of_text(40, 50, 34..34)]
+fn xml_span_when_text_is_combined_then_synthetic_text_is_at_end_of_text_before_it(
     #[case] start: usize,
     #[case] end: usize,
-    #[case] expected: (usize, usize),
+    #[case] expected: Range<usize>,
 ) {
-    assert_eq!(adjust_span(&split_cdata_offsets(), start, end), expected);
+    let combined = declaration_and_implementation();
+
+    assert_eq!(combined.text, "ab\ncd\nEND_FUNCTION");
+    assert_eq!(combined.xml_span(start, end), expected);
 }
 
 #[test]
-fn adjust_span_when_in_synthetic_text_then_empty_at_end_of_preceding_segment() {
-    let offsets = declaration_and_implementation_offsets();
+fn xml_span_when_no_text_from_xml_then_start_of_document() {
+    let mut combined = root_text("<D/>");
+    combined.push_synthetic("\n");
 
-    assert_eq!(adjust_span(&offsets, 72, 90), (220, 220));
+    assert_eq!(combined.xml_span(0, 0), 0..0);
+    assert_eq!(combined.xml_span(0, 1), 0..0);
+    assert_eq!(combined.xml_span(42, 42), 0..0);
+}
+
+/// The text is `b[1]]>5`. The first section holds `b[1]]` at XML offset 13 and
+/// the second one holds `>5` after the 12 bytes of markers.
+#[rstest]
+#[case::ends_at_split(3, 5, 16..18)]
+#[case::starts_at_split(5, 6, 30..31)]
+#[case::crosses_split(3, 6, 16..31)]
+#[case::empty_at_split(5, 5, 30..30)]
+fn xml_span_when_cdata_is_split_then_excludes_markers_outside_the_span(
+    #[case] start: usize,
+    #[case] end: usize,
+    #[case] expected: Range<usize>,
+) {
+    let combined = root_text("<ST><![CDATA[b[1]]]]><![CDATA[>5]]></ST>");
+
+    assert_eq!(combined.text, "b[1]]>5");
+    assert_eq!(combined.xml_span(start, end), expected);
 }
 
 /// Each case lists, for each character of the decoded text, what the document
@@ -211,14 +174,14 @@ fn cdata_text_when_document_is_encoded_then_maps_each_character_to_its_source(
     #[case] expected: &[&str],
 ) {
     let xml = format!("<ST>{content}</ST>");
-    let document = roxmltree::Document::parse(&xml).unwrap();
 
-    let (text, offsets) = cdata_text(&document.root_element()).finish();
+    let combined = root_text(&xml);
 
-    let sources: Vec<&str> = text
+    let sources: Vec<&str> = combined
+        .text
         .char_indices()
-        .map(|(pos, character)| adjust_span(&offsets, pos, pos + character.len_utf8()))
-        .map(|(start, end)| &xml[start..end])
+        .map(|(pos, character)| combined.xml_span(pos, pos + character.len_utf8()))
+        .map(|source| &xml[source])
         .collect();
     assert_eq!(sources, expected);
 }
