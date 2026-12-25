@@ -22,9 +22,20 @@
 //!
 //! A comparison of two strings, which share an encoding as a string
 //! function's do, compares the order its `Intrinsic` gives them with zero.
+//!
+//! An entry of a library definition or a base set declares its strings at
+//! the vendor's capacity, such as `Tc2_Standard`'s `STRING(255)`. A call of
+//! one passes each string as an assignment to its input would, so a longer
+//! string is cut to the input's capacity before the operation sees it, and
+//! the operation's string is cut to the entry's return capacity
+//! (REQ-BSD-codegen-001, REQ-BSD-codegen-003). The cut is `LEFT` of the
+//! capacity, which changes nothing for a string that already fits.
 
-use ironplc_analyzer::{BuiltinFunction, StringFunction};
-use ironplc_dsl::common::{ConstantKind, ElementaryTypeName, StringType};
+use ironplc_analyzer::semantic_type::ParameterType;
+use ironplc_analyzer::{BuiltinFunction, SemanticType, StringFunction};
+use ironplc_dsl::common::{
+    ConstantKind, ElementaryTypeName, FunctionReturnType, IntegerRef, StringType,
+};
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::textual::{
     Expr as AstExpr, ExprKind as AstExprKind, Function, SymbolicVariableKind, Variable,
@@ -67,12 +78,63 @@ impl Lowering<'_> {
         let Param::Value(ty) = intrinsic.signature().result() else {
             return Err(Unlowered::NotYet);
         };
+        let declared = self.declared_strings(expr);
         if let (StringFunction::Len, [value]) = (function, args) {
             if let Some(length) = self.constant_length(frame, value)? {
+                let length = declared.input(0).map_or(length, |cap| length.min(cap));
                 return Ok(Expr::integer(i128::from(length), ty, expr.span())?);
             }
         }
-        self.intrinsic_call(frame, expr, intrinsic, args)
+        let args = self.intrinsic_args(frame, intrinsic, args)?;
+        let args = declared.cut_inputs(args, 0, &expr.span())?;
+        Ok(Expr::call(intrinsic, args, expr.span())?)
+    }
+
+    /// The capacities the signature of the call `expr` declares for its
+    /// strings, where it is an entry that declares them
+    /// ([`DeclaredStrings`]).
+    fn declared_strings(&self, expr: &AstExpr) -> DeclaredStrings {
+        let AstExprKind::Function(func) = &expr.kind else {
+            return DeclaredStrings::default();
+        };
+        let context = self.analysis.context();
+        let Some(signature) = context.functions().get(&func.name) else {
+            return DeclaredStrings::default();
+        };
+        let capacity = |param_type: &ParameterType| {
+            let ParameterType::Type(id) = param_type else {
+                return None;
+            };
+            let SemanticType::String {
+                max_len: Some(length),
+                ..
+            } = context.types().get_by_id(*id)?.representation
+            else {
+                return None;
+            };
+            u32::try_from(length).ok()
+        };
+        let inputs = signature
+            .parameters
+            .iter()
+            .filter(|parameter| parameter.is_input)
+            .map(|parameter| capacity(&parameter.param_type))
+            .collect();
+        let result = match &signature.return_type {
+            Some(FunctionReturnType::String(spec) | FunctionReturnType::WString(spec)) => {
+                match &spec.length {
+                    Some(IntegerRef::Literal(length)) => u32::try_from(length.value).ok(),
+                    Some(IntegerRef::Constant(_)) | None => None,
+                }
+            }
+            Some(
+                FunctionReturnType::Named(_)
+                | FunctionReturnType::Subrange(_)
+                | FunctionReturnType::Reference(_),
+            )
+            | None => None,
+        };
+        DeclaredStrings { inputs, result }
     }
 
     /// The length, in code units, of the string `expr` whenever it is
@@ -119,14 +181,18 @@ impl Lowering<'_> {
                         Some(BuiltinFunction::String(StringFunction::Concat)),
                         strings @ [_, _, ..],
                     ) => {
+                        let declared = self.declared_strings(expr);
                         let mut total = Some(0u32);
-                        for value in strings {
+                        for (index, value) in strings.iter().enumerate() {
                             let length = self.constant_length(frame, value)?;
+                            let length = length.map(|length| {
+                                declared.input(index).map_or(length, |cap| length.min(cap))
+                            });
                             total = total
                                 .zip(length)
                                 .map(|(total, length)| total.saturating_add(length));
                         }
-                        Ok(total)
+                        Ok(total.map(|total| declared.result.map_or(total, |cap| total.min(cap))))
                     }
                     _ => Ok(None),
                 };
@@ -231,14 +297,21 @@ impl Lowering<'_> {
         } else {
             (args, &[][..])
         };
+        let declared = self.declared_strings(expr);
+        let span = expr.span();
         let args = self.intrinsic_args(frame, intrinsic, args)?;
-        let mut joined = sized_string_call(intrinsic, args, expr.span())?;
-        for arg in rest {
-            let next = self.str_expr(frame, arg)?;
-            let args = vec![Arg::Str(joined), Arg::Str(next)];
-            joined = sized_string_call(intrinsic, args, expr.span())?;
+        let args = declared.cut_inputs(args, 0, &span)?;
+        let mut joined = sized_string_call(intrinsic, args, span.clone())?;
+        for (index, arg) in rest.iter().enumerate() {
+            let next = vec![Arg::Str(self.str_expr(frame, arg)?)];
+            let next = declared.cut_inputs(next, 2 + index, &span)?;
+            let args = std::iter::once(Arg::Str(joined)).chain(next).collect();
+            joined = sized_string_call(intrinsic, args, span.clone())?;
         }
-        Ok(joined)
+        match declared.result {
+            Some(capacity) => cut(joined, capacity, span),
+            None => Ok(joined),
+        }
     }
 
     /// The conversion of `args`, one number, to a `STRING`, the expression
@@ -420,6 +493,61 @@ fn sized_string_call(intrinsic: Intrinsic, args: Vec<Arg>, span: SourceSpan) -> 
         Arg::Value(_) | Arg::Ref(_) | Arg::Copy(_) => sum,
     });
     Ok(StrExpr::call(intrinsic, args, capacity, span)?)
+}
+
+/// The capacities an entry of a library definition or a base set declares
+/// for the strings of a call: each input's, by its position, and the
+/// result's. `None` where the signature declares none, as a generic
+/// category such as `ANY_STRING` or a number does.
+#[derive(Default)]
+struct DeclaredStrings {
+    inputs: Vec<Option<u32>>,
+    result: Option<u32>,
+}
+
+impl DeclaredStrings {
+    /// The capacity of the input at `index`.
+    fn input(&self, index: usize) -> Option<u32> {
+        self.inputs.get(index).copied().flatten()
+    }
+
+    /// `args`, the arguments of the inputs from `first` on, each string cut
+    /// to its input's capacity.
+    fn cut_inputs(&self, args: Vec<Arg>, first: usize, span: &SourceSpan) -> Lowered<Vec<Arg>> {
+        args.into_iter()
+            .enumerate()
+            .map(|(index, arg)| match (arg, self.input(first + index)) {
+                (Arg::Str(value), Some(capacity)) => {
+                    Ok(Arg::Str(cut(value, capacity, span.clone())?))
+                }
+                (arg, _) => Ok(arg),
+            })
+            .collect()
+    }
+}
+
+/// `value` cut to at most `capacity` code units, as an assignment to a
+/// string of that capacity cuts it: `LEFT(value, capacity)`. A string whose
+/// capacity already fits is itself.
+fn cut(value: StrExpr, capacity: u32, span: SourceSpan) -> Lowered<StrExpr> {
+    if value.shape().capacity <= capacity {
+        return Ok(value);
+    }
+    let left = match value.shape().encoding {
+        Encoding::Narrow => Intrinsic::LeftString,
+        Encoding::Wide => Intrinsic::LeftWString,
+    };
+    let count = Expr::integer(
+        i128::from(capacity),
+        ScalarType::I32(Signedness::Signed),
+        span.clone(),
+    )?;
+    Ok(StrExpr::call(
+        left,
+        vec![Arg::Str(value), Arg::Value(count)],
+        capacity,
+        span,
+    )?)
 }
 
 /// The intrinsic that orders two strings of `encoding`.
