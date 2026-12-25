@@ -301,6 +301,10 @@ pub fn global_variable_list(
     Library {
         elements: vec![LibraryElementKind::GlobalVariableList(GlobalVariableList {
             name: Id::from(name),
+            qualified_only: ironplc_parser::attribute::is_qualified_only_list(
+                declarations,
+                options,
+            ),
             variables,
         })],
     }

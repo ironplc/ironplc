@@ -23,8 +23,8 @@ use dsl_macro_derive::Recurse;
 ///
 /// TwinCAT also resolves a variable's bare name (`cLimit`) for a list that
 /// is not `{attribute 'qualified_only'}`. IronPLC does not yet
-/// (<https://github.com/ironplc/ironplc/issues/2718>): that needs the
-/// attribute, and pragmas are not interpreted.
+/// (<https://github.com/ironplc/ironplc/issues/2718>), although the list
+/// records the attribute (`qualified_only`).
 ///
 /// [`LibraryElementKind::GlobalVarDeclarations`]:
 ///     crate::common::LibraryElementKind::GlobalVarDeclarations
@@ -34,6 +34,11 @@ pub struct GlobalVariableList {
     /// The list's name. TwinCAT keeps it outside the declaration text, in
     /// the object's `Name` attribute.
     pub name: Id,
+    /// Whether the list has `{attribute 'qualified_only'}`, which TwinCAT
+    /// gives to a list as a whole: its variables are then reached only
+    /// through the list's name.
+    #[recurse(ignore)]
+    pub qualified_only: bool,
     /// The variables of every `VAR_GLOBAL` block in the list, in order.
     pub variables: Vec<VarDecl>,
 }
