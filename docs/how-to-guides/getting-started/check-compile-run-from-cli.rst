@@ -7,8 +7,6 @@ in the editor. If you prefer the command line — for example, to integrate
 with a CI/CD pipeline or a build script — this guide shows how to use the
 :program:`ironplcc` and :program:`ironplcvm` tools directly.
 
-.. include:: ../../includes/requires-compiler.rst
-
 --------------------------------------
 Open a Terminal
 --------------------------------------
