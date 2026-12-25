@@ -144,12 +144,13 @@ impl RuleRefTo<'_> {
 
     /// The id of the type of the reference `expr` names, when `expr` is a
     /// place that holds one: a variable (`ri`, `refs[0]`, `h.r`) or what a
-    /// reference refers to (`pp^`). `None` for any other expression, and
-    /// for a place that holds a value.
+    /// reference refers to (`pp^`), or is `THIS`, the pointer a block holds
+    /// to its own instance. `None` for any other expression, and for a place
+    /// that holds a value.
     fn held_reference_type_id(&self, expr: &Expr) -> Option<TypeId> {
         let id = match &expr.kind {
             ExprKind::Variable(var) => self.variable_type_id(var)?,
-            ExprKind::Deref(_) => self.value_type_id(expr)?,
+            ExprKind::Deref(_) | ExprKind::This(_) => self.value_type_id(expr)?,
             ExprKind::Expression(inner) => return self.held_reference_type_id(inner),
             _ => return None,
         };
@@ -394,6 +395,7 @@ impl RuleRefTo<'_> {
             | ExprKind::ImplicitConversion(_)
             | ExprKind::CallOutput(_)
             | ExprKind::OmittedInput(_)
+            | ExprKind::This(_)
             | ExprKind::TypeName(_) => self
                 .value_type_id(expr)
                 .is_some_and(|id| !self.is_reference_id(id)),

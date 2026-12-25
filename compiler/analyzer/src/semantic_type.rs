@@ -592,7 +592,10 @@ mod tests {
     use crate::semantic_type::{
         ArrayDimension, ByteSized, SemanticStructField, SemanticType, SlotCountError,
     };
-    use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH, STRING_HEADER_BYTES};
+    use ironplc_container::{CharWidth, STRING_HEADER_BYTES};
+
+    /// The default string length of the IEC profiles.
+    const DEFAULT_STRING_MAX_LENGTH: u16 = 254;
     use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::core::Id;
 

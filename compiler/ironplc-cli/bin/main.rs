@@ -432,6 +432,12 @@ struct FileArgs {
     #[arg(long)]
     allow_in_out_constant: bool,
 
+    /// Allow a `VAR_INPUT CONSTANT` block, whose inputs take a value from the
+    /// caller like other inputs but may only be read in the POU. This is a
+    /// dialect extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_input_constant: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -501,6 +507,13 @@ struct FileArgs {
     /// and this flag replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_bcd_overflow: Option<ClapBcdOverflow>,
+
+    /// The most characters a STRING or WSTRING declared without a length
+    /// holds, from 0 to 65535. A behavior policy: the profile selects a
+    /// length (80 for rusty, codesys and twincat, 254 for the IEC profiles)
+    /// and this flag replaces it.
+    #[arg(long, value_name = "LENGTH")]
+    policy_default_string_length: Option<u16>,
 }
 
 impl FileArgs {
@@ -526,6 +539,9 @@ impl FileArgs {
         }
         if let Some(policy) = self.policy_bcd_overflow {
             options.policy_bcd_overflow = policy.0;
+        }
+        if let Some(length) = self.policy_default_string_length {
+            options.policy_default_string_length = length;
         }
         // Individual flags override (can only enable, never disable).
         options.allow_missing_semicolon |= self.allow_missing_semicolon;
@@ -575,6 +591,7 @@ impl FileArgs {
         options.allow_array_subrange_element |= self.allow_array_subrange_element;
         options.allow_subrange_return_type |= self.allow_subrange_return_type;
         options.allow_in_out_constant |= self.allow_in_out_constant;
+        options.allow_input_constant |= self.allow_input_constant;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;

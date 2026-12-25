@@ -185,6 +185,11 @@ impl Lowering<'_> {
                 let place = self.variable_place(frame, variable)?;
                 Ok(Expr::ref_to(place, span))
             }
+            // `THIS`: a reference to the instance the body runs on.
+            AstExprKind::This(_) => {
+                let instance = Self::own_instance(frame)?;
+                Ok(Expr::ref_to(instance, span))
+            }
             AstExprKind::Null(_) => Ok(Expr::null(span)),
             // The output of the function block call whose outputs are being
             // stored (`fb_call.rs`).
@@ -198,6 +203,13 @@ impl Lowering<'_> {
             // takes one, reads its type and does not lower it.
             AstExprKind::TypeName(_) => Err(Unlowered::NotYet),
         }
+    }
+
+    /// The place of the instance the body of `frame` runs on, `this^`. A
+    /// function has none.
+    pub(crate) fn own_instance(frame: &BodyFrame) -> Lowered<Place> {
+        let instance = frame.instance.as_ref().ok_or(Unlowered::NotYet)?;
+        Ok(instance.root.clone())
     }
 
     /// The place a variable names. A directly represented variable is not
@@ -226,6 +238,8 @@ impl Lowering<'_> {
     ) -> Lowered<Place> {
         let reference = match &reference.kind {
             AstExprKind::Ref(variable) => return self.variable_place(frame, variable),
+            // `(THIS)^` is the instance itself.
+            AstExprKind::This(_) => return Self::own_instance(frame),
             AstExprKind::Variable(variable) => self.variable_place(frame, variable)?,
             AstExprKind::Deref(inner) => self.dereferenced_place(frame, inner, span)?,
             AstExprKind::Expression(inner) => {

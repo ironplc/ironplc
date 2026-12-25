@@ -2,6 +2,7 @@
 
 use super::common::*;
 use rstest::rstest;
+use spec_test_macro::spec_test;
 
 fn inheritance_options() -> CompilerOptions {
     CompilerOptions {
@@ -124,4 +125,25 @@ END_FUNCTION_BLOCK
         rendered.contains("THIS^.count"),
         "Expected THIS^.count in output, got: {rendered}"
     );
+}
+
+/// REQ-PTR-plc2plc-620
+#[spec_test(REQ_PTR_plc2plc_620)]
+fn write_to_string_when_this_is_value_then_round_trips() {
+    let rendered = assert_round_trips(
+        "
+FUNCTION_BLOCK FB_Motor
+VAR
+    same : BOOL;
+END_VAR
+METHOD Run
+    registry[1] := THIS;
+    same := registry[1] = THIS;
+    THIS^.Take(THIS);
+END_METHOD
+END_FUNCTION_BLOCK
+",
+        &inheritance_options(),
+    );
+    assert!(rendered.contains(":= THIS ;"), "{rendered}");
 }

@@ -2324,12 +2324,20 @@ impl PartialEq for VarDecl {
 
 impl VarDecl {
     /// Whether the declaration names a value the program fixes when it is
-    /// compiled: declared `CONSTANT` in any section but `VAR_IN_OUT`. A
-    /// `VAR_IN_OUT CONSTANT` parameter is also read-only, but each call
-    /// supplies its value, so it has no initial value to check, fold or
-    /// substitute.
+    /// compiled: declared `CONSTANT` in any section but `VAR_INPUT` and
+    /// `VAR_IN_OUT`. A `CONSTANT` parameter is also read-only, but the caller
+    /// supplies its value: a `VAR_IN_OUT CONSTANT` has no initial value, and
+    /// that of a `VAR_INPUT CONSTANT` is only its default, so there is none
+    /// to require, fold or substitute.
     pub fn is_compile_time_constant(&self) -> bool {
-        self.qualifier == DeclarationQualifier::Constant && self.var_type != VariableType::InOut
+        self.qualifier == DeclarationQualifier::Constant
+            && !matches!(self.var_type, VariableType::Input | VariableType::InOut)
+    }
+
+    /// Whether the declaration is a `VAR_INPUT CONSTANT` input: passed like
+    /// any `VAR_INPUT`, but read-only in the POU that declares it.
+    pub fn is_input_constant(&self) -> bool {
+        self.qualifier == DeclarationQualifier::Constant && self.var_type == VariableType::Input
     }
 
     /// Whether the declaration is a `VAR_IN_OUT CONSTANT` parameter: passed
@@ -3651,6 +3659,14 @@ mod tests {
     #[test]
     fn is_compile_time_constant_when_unqualified_then_false() {
         assert!(!VarDecl::simple("k", "INT").is_compile_time_constant());
+    }
+
+    #[test]
+    fn is_compile_time_constant_when_input_constant_then_false() {
+        let decl = VarDecl::simple("k", "INT")
+            .with_type(VariableType::Input)
+            .with_qualifier(DeclarationQualifier::Constant);
+        assert!(!decl.is_compile_time_constant());
     }
 
     #[test]

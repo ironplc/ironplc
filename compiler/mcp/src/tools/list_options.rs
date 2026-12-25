@@ -73,7 +73,7 @@ pub fn build_response() -> ListOptionsResponse {
         .collect();
 
     let mut flags = Vec::with_capacity(
-        CompilerOptions::FEATURE_DESCRIPTORS.len() + CompilerOptions::POLICY_DESCRIPTORS.len(),
+        CompilerOptions::FEATURE_DESCRIPTORS.len() + CompilerOptions::POLICY_DESCRIPTORS.len() + 1,
     );
 
     // All dialect-extension flags from the macro-generated descriptors, each
@@ -101,6 +101,16 @@ pub fn build_response() -> ListOptionsResponse {
             allowed_values: Some(pd.alternatives.iter().map(|a| a.to_string()).collect()),
         });
     }
+
+    // The default string length (also a behavior policy) takes a length.
+    let length_policy = &CompilerOptions::DEFAULT_STRING_LENGTH_POLICY;
+    flags.push(FlagInfo {
+        id: length_policy.option_key.to_string(),
+        flag_type: "integer".into(),
+        default: serde_json::Value::from(defaults.policy_default_string_length),
+        description: length_policy.description.to_string(),
+        allowed_values: None,
+    });
 
     ListOptionsResponse {
         profiles,
@@ -176,12 +186,27 @@ mod tests {
         // `POLICY_DESCRIPTORS`) rather than a hard-coded count, so adding a
         // flag or a policy does not force an edit here. That each flag gates
         // real compiler behavior — not just sets a struct field — is proven
-        // behaviorally in the `feature_flag_conformance` suite.
+        // behaviorally in the `feature_flag_conformance` suite. The default
+        // string length is the one more.
         let resp = build_response();
         assert_eq!(
             resp.flags.len(),
-            CompilerOptions::FEATURE_DESCRIPTORS.len() + CompilerOptions::POLICY_DESCRIPTORS.len()
+            CompilerOptions::FEATURE_DESCRIPTORS.len()
+                + CompilerOptions::POLICY_DESCRIPTORS.len()
+                + 1
         );
+    }
+
+    #[test]
+    fn build_response_when_called_then_default_string_length_is_integer_with_ed2_default() {
+        let resp = build_response();
+        let flag = resp
+            .flags
+            .iter()
+            .find(|f| f.id == "policy_default_string_length")
+            .unwrap();
+        assert_eq!(flag.flag_type, "integer");
+        assert_eq!(flag.default, serde_json::json!(254));
     }
 
     #[test]

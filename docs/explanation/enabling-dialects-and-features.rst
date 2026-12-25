@@ -181,8 +181,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-function-call-statement``, ``--allow-union``,
    ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``,
-   ``--allow-subrange-return-type``, ``--allow-in-out-constant``, and
-   ``--allow-bit-type``.
+   ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
+   ``--allow-input-constant``, and ``--allow-bit-type``.
 
 
 **twincat**
@@ -231,7 +231,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-unary-plus``, ``--allow-function-call-statement``,
    ``--allow-union``, ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
-   ``--allow-in-out-constant``, ``--allow-bit-type``,
+   ``--allow-in-out-constant``, ``--allow-input-constant``,
+   ``--allow-bit-type``,
    ``--allow-array-element-fb-call``, and ``--allow-function-fb-instances``.
 
 
@@ -318,10 +319,16 @@ profile, and the selected alternative is compiled into the program, so a
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
 
+``--policy-default-string-length``
+   The most characters a ``STRING`` or ``WSTRING`` declared without a
+   length holds. Unlike the others, this policy takes a length, from 0 to
+   65535, rather than one of a set of alternatives.
+
 The alternatives, their results, and the profiles' selections are on
 :doc:`/reference/standard-library/functions/type-conversions`,
-:doc:`/reference/standard-library/function-blocks/f-trig` and
-:doc:`/reference/standard-library/functions/bcd`. To compile a
+:doc:`/reference/standard-library/function-blocks/f-trig`,
+:doc:`/reference/standard-library/functions/bcd` and
+:doc:`/reference/language/data-types/elementary/string`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell
