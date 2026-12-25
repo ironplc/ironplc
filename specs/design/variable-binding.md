@@ -273,9 +273,10 @@ program used, whether a variable hides the list, or whether the name is
 ambiguous, and `resolve_variable` does not know about lists.
 `resolve_list_variable` gives the declaration.
 
-The pass runs before the symbol environment exists, because a bound has to be
-a number before the types are built, so it has a table of its own (`ListNames`)
-of what each scope declares. It runs a second time once the types are known:
+The pass runs before the types are built, because a bound has to be a number
+by then. It asks a symbol environment that holds the names alone
+(`declared_names`), so a name's nearest declaration is the one the environment
+that later passes use finds. It runs a second time once the types are known:
 the type of a variable says whether the name given as its initial value is an
 enumerated value or an expression, which the second run records.
 
@@ -408,9 +409,9 @@ REQ-LOW-lowering-020 requires. Lowering reads the function from the
   of their own: `xform_resolve_constant_expressions`,
   `xform_resolve_late_bound_expr_kind` and
   `xform_fold_initializer_expressions`. Moving them onto the environment means
-  building it earlier in `stages::resolve_types`. `xform_resolve_list_variables`
-  has one too (section 6), which decides for all of them what a list's variable
-  is.
+  building it earlier in `stages::resolve_types`.
+  `xform_resolve_list_variables` already asks one that has the names alone
+  (section 6).
 - **Field identity.** Lowering names a field by position (`FieldIdx`).
 - **Function block member visibility**: reading or writing a block's `VAR`
   from outside the block. That needs only the type environment.

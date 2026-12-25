@@ -93,6 +93,20 @@ fn resolve_when_other_list_is_qualified_only_then_not_ambiguous() {
     assert_eq!(meaning(&names, &["main"]), "GVL_B");
 }
 
+/// Two lists of one name share a scope, but `qualified_only` is each one's own.
+#[test]
+fn resolve_when_list_of_same_name_is_qualified_only_then_its_variable_not_in_list() {
+    let qualified = "{attribute 'qualified_only'} VAR_GLOBAL x : INT; END_VAR";
+    let names = names_of_project(vec![
+        list("GVL", qualified),
+        list("GVL", "VAR_GLOBAL y : INT; END_VAR"),
+    ]);
+
+    assert_eq!(meaning(&names, &["main"]), "-");
+    let other = names.resolve(&Id::from("y"), &scope(&["main"]));
+    assert_eq!(describe(other), "GVL");
+}
+
 #[test]
 fn resolve_when_no_list_declares_name_then_not_in_list() {
     let names = names_of_project(vec![
@@ -104,14 +118,11 @@ fn resolve_when_no_list_declares_name_then_not_in_list() {
 }
 
 // Each unit declares `x` in one of the places that come before the global
-// variables.
+// variables. The symbol environment's tests cover the order of the scopes.
 #[rstest]
 #[case::variable("PROGRAM P VAR x : INT; END_VAR END_PROGRAM", &["P"])]
 #[case::external("PROGRAM P VAR_EXTERNAL x : INT; END_VAR END_PROGRAM", &["P"])]
 #[case::program_method("PROGRAM P METHOD x END_METHOD END_PROGRAM", &["P"])]
-#[case::parameter("FUNCTION F : INT VAR_INPUT x : INT; END_VAR F := 1; END_FUNCTION", &["F"])]
-#[case::function_result("FUNCTION x : INT x := 1; END_FUNCTION", &["x"])]
-#[case::block_field("FUNCTION_BLOCK B VAR x : INT; END_VAR END_FUNCTION_BLOCK", &["B"])]
 #[case::block_method("FUNCTION_BLOCK B METHOD x END_METHOD END_FUNCTION_BLOCK", &["B"])]
 #[case::block_property(
     "FUNCTION_BLOCK B PROPERTY x : INT GET x := 1; END_GET END_PROPERTY END_FUNCTION_BLOCK",
@@ -121,17 +132,9 @@ fn resolve_when_no_list_declares_name_then_not_in_list() {
     "FUNCTION_BLOCK B VAR x : INT; END_VAR METHOD M END_METHOD END_FUNCTION_BLOCK",
     &["B", "M"]
 )]
-#[case::method_variable(
-    "FUNCTION_BLOCK B METHOD M VAR x : INT; END_VAR END_METHOD END_FUNCTION_BLOCK",
-    &["B", "M"]
-)]
 #[case::method_instance_variable(
     "FUNCTION_BLOCK B METHOD M VAR_INST x : INT; END_VAR END_METHOD END_FUNCTION_BLOCK",
     &["B", "M"]
-)]
-#[case::method_result(
-    "FUNCTION_BLOCK B METHOD x : INT x := 1; END_METHOD END_FUNCTION_BLOCK",
-    &["B", "x"]
 )]
 #[case::inherited_field(
     "FUNCTION_BLOCK A VAR x : INT; END_VAR END_FUNCTION_BLOCK
