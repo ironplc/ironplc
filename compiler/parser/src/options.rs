@@ -699,6 +699,11 @@ define_compiler_options! {
     [Iec61131_3Ed3, Codesys, TwinCat],
     allow_variable_length_arrays,
 
+    "Allow a time-of-day or date-and-time literal that leaves out the seconds, e.g. TOD#12:30 or DT#2000-01-01-00:00",
+    "--allow-time-of-day-without-seconds",
+    [Codesys, TwinCat],
+    allow_time_of_day_without_seconds,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

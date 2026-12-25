@@ -183,8 +183,9 @@ information from your build of :program:`ironplcc`.
    ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``,
    ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
-   ``--allow-input-constant``, ``--allow-bit-type``, and
-   ``--allow-variable-length-arrays``.
+   ``--allow-input-constant``, ``--allow-bit-type``,
+   ``--allow-variable-length-arrays``, and
+   ``--allow-time-of-day-without-seconds``.
 
 
 **twincat**
@@ -235,7 +236,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
    ``--allow-in-out-constant``, ``--allow-input-constant``,
    ``--allow-bit-type``, ``--allow-array-element-fb-call``,
-   ``--allow-function-fb-instances``, and ``--allow-variable-length-arrays``.
+   ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``, and
+   ``--allow-time-of-day-without-seconds``.
 
 
 Editions are additive — enabling a later edition includes all features from

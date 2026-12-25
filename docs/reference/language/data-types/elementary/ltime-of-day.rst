@@ -32,6 +32,8 @@ Literals
    LTIME_OF_DAY#08:00:00
    LTOD#23:59:59.999
 
+.. include:: ../../../../includes/daytime-without-seconds.rst
+
 Example
 -------
 

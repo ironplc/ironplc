@@ -683,12 +683,20 @@ parser! {
     // `TOD#10:00:00.250` is 250 ms past ten. `Time` holds nanoseconds, so a
     // fraction finer than that is truncated; the stored count truncates
     // further, to the type's own unit (ADR-0025).
-    rule daytime() -> Time = h:day_hour() tok(TokenType::Colon) m:day_minute() tok(TokenType::Colon) s:day_second() {?
+    //
+    // The seconds may be left out (`TOD#12:30`), a vendor extension that
+    // `rule_token_no_time_of_day_without_seconds` diagnoses unless its flag
+    // is set (ADR-0040); the value then has no seconds.
+    rule daytime() -> Time = h:day_hour() tok(TokenType::Colon) m:day_minute() s:(tok(TokenType::Colon) s:day_second() { s })? {?
+      let (second, nanosecond) = match s {
+        Some(s) => (u8::try_from(s.whole).map_err(|e| "second")?, s.nanoseconds()),
+        None => (0, 0),
+      };
       Time::from_hms_nano(
         h.try_into().map_err(|e| "hour")?,
         m.try_into().map_err(|e| "min")?,
-        u8::try_from(s.whole).map_err(|e| "second")?,
-        s.nanoseconds(),
+        second,
+        nanosecond,
       ).map_err(|e| "time")
     }
     rule day_hour() -> Integer = integer()

@@ -43,6 +43,8 @@ Literals
    LDATE_AND_TIME#2024-12-31-23:59:59
    LDT#2024-01-15-14:30:00.5
 
+.. include:: ../../../../includes/daytime-without-seconds.rst
+
 Example
 -------
 
