@@ -407,6 +407,13 @@
    free for a program to declare. Enabled by ``--dialect=iec61131-3-ed3``,
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-time-of-day-without-seconds``
+   Allow a time-of-day or date-and-time literal that leaves out the seconds,
+   such as ``TOD#12:30`` or ``DT#2000-01-01-00:00``; its seconds are zero.
+   IEC 61131-3 requires the seconds. Without this flag the literal produces
+   :doc:`P0014 </reference/compiler/problems/P0014>`. Enabled by
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-function-fb-instances``
    Allow a function block instance declared in a function's ``VAR`` or
    ``VAR_TEMP``, and calls of it and of its methods. IEC 61131-3 lets a

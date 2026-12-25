@@ -1,0 +1,42 @@
+=====
+P0014
+=====
+
+.. problem-summary:: P0014
+
+This error occurs when a time-of-day or date-and-time literal leaves out the
+seconds, such as ``TOD#12:30`` or ``DT#2000-01-01-00:00``, without the
+``--allow-time-of-day-without-seconds`` compiler flag.
+
+IEC 61131-3 requires the hours, the minutes and the seconds in the time part
+of a ``TIME_OF_DAY``, ``LTIME_OF_DAY``, ``DATE_AND_TIME`` or
+``LDATE_AND_TIME`` literal. TwinCAT and CODESYS also accept the literal
+without the seconds.
+
+Example
+-------
+
+The following code will generate error P0014:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       start : TOD := TOD#12:30;
+   END_VAR
+   END_PROGRAM
+
+To fix this error, write the seconds:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       start : TOD := TOD#12:30:00;
+   END_VAR
+   END_PROGRAM
+
+Or enable the feature:
+
+.. |flag| replace:: ``--allow-time-of-day-without-seconds``
+.. include:: /includes/enabled-by-flag.rst

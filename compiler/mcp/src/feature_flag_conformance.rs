@@ -561,6 +561,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION F : DINT\nVAR_IN_OUT\na : ARRAY[*] OF INT;\nEND_VAR\nF := LOWER_BOUND(a, 1);\nEND_FUNCTION\nPROGRAM main\nEND_PROGRAM",
         project_files: &[],
     },
+    // `TOD#hh:mm`: rejected (P0014) when the flag is off.
+    FlagFixture {
+        key: "allow_time_of_day_without_seconds",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TOD := TOD#12:30;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

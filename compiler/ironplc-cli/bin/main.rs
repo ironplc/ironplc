@@ -452,6 +452,11 @@ struct FileArgs {
     /// as by the vendor dialects.
     #[arg(long)]
     allow_variable_length_arrays: bool,
+    /// Allow a time-of-day or date-and-time literal that leaves out the
+    /// seconds, such as `TOD#12:30` or `DT#2000-01-01-00:00`.
+    /// This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_time_of_day_without_seconds: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -618,6 +623,7 @@ impl FileArgs {
         options.allow_in_out_constant |= self.allow_in_out_constant;
         options.allow_input_constant |= self.allow_input_constant;
         options.allow_variable_length_arrays |= self.allow_variable_length_arrays;
+        options.allow_time_of_day_without_seconds |= self.allow_time_of_day_without_seconds;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;
