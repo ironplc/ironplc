@@ -122,6 +122,35 @@ pub(crate) fn are_types_compatible(
     false
 }
 
+/// Returns true if a value of type `actual` may be stored where `expected`
+/// is required: assigned to a variable of it, or passed to a parameter of it.
+///
+/// This is [`are_types_compatible`], and also, with
+/// `--allow-implicit-integer-conversion`, the conversion of any integer or bit
+/// string to any other (ADR-0079). An operator asks `are_types_compatible`
+/// instead: which type an operation computes at does not depend on that flag,
+/// so `d + i` on a `DINT` and an `INT` is computed as a `DINT` with it as
+/// without it.
+pub(crate) fn is_storable_as(
+    expected: &TypeName,
+    actual: &TypeName,
+    options: &CompilerOptions,
+) -> bool {
+    are_types_compatible(expected, actual, options)
+        || (options.allow_implicit_integer_conversion && converts_integer(expected, actual))
+}
+
+/// Whether `expected` and `actual` are both integers or bit strings.
+fn converts_integer(expected: &TypeName, actual: &TypeName) -> bool {
+    match (
+        ElementaryTypeName::try_from(&expected.id),
+        ElementaryTypeName::try_from(&actual.id),
+    ) {
+        (Ok(expected), Ok(actual)) => actual.can_convert_integer_to(&expected),
+        _ => false,
+    }
+}
+
 /// The temporal family a type belongs to, and which of its two widths it is.
 ///
 /// `None` for a type that is not temporal.

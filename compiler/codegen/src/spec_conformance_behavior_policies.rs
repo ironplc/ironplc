@@ -294,3 +294,31 @@ fn codegen_spec_req_bp_004_bcd_builtin_selected_by_width_and_policy() {
         }
     }
 }
+
+/// REQ-BP-codegen-005: a `STRING` or `WSTRING` declared without a length is
+/// laid out with the selected default string length as its `max_length` in
+/// the debug section's string layout.
+#[spec_test(REQ_BP_codegen_005)]
+fn codegen_spec_req_bp_005_unsized_string_laid_out_with_default_length() {
+    let source = "PROGRAM main
+VAR
+    s : STRING;
+    w : WSTRING;
+END_VAR
+END_PROGRAM";
+    for length in [254u16, 80, 1000] {
+        let options = CompilerOptions {
+            policy_default_string_length: length,
+            ..CompilerOptions::default()
+        };
+        let library = ironplc_parser::parse_program(source, &FileId::default(), &options).unwrap();
+        let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+        let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
+
+        let layouts = &container.debug_section.as_ref().unwrap().string_layouts;
+        assert_eq!(layouts.len(), 2, "{length}");
+        for layout in layouts {
+            assert_eq!(layout.max_length, length);
+        }
+    }
+}

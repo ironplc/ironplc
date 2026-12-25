@@ -296,7 +296,7 @@ impl<'a> Lowering<'a> {
             fields.push(field.declared(
                 location,
                 retention(&decl.qualifier),
-                decl.qualifier == DeclarationQualifier::Constant,
+                decl.qualifier == DeclarationQualifier::Constant && !decl.is_input_constant(),
             ));
         }
         let edges = variables.iter().filter_map(|decl| {

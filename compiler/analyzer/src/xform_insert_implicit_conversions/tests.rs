@@ -47,6 +47,7 @@ pub(super) fn describe(types: &TypeEnvironment, expr: &Expr) -> String {
             let converted = format!("{}->{}", name(&conversion.value), name(expr));
             match conversion.kind {
                 ConversionKind::Ordinary => converted,
+                ConversionKind::Narrowing => format!("{converted} narrowing"),
                 ConversionKind::Checked => format!("{converted} checked"),
             }
         }

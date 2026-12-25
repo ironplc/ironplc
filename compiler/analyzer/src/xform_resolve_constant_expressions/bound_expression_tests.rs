@@ -53,7 +53,7 @@ fn bounds_of(lib: &Library) -> Vec<(i128, i128)> {
         InitialValueAssignmentKind::Array
     );
     let spec = cast!(&arr.spec, ArraySpecificationKind::Inline);
-    spec.ranges
+    cast!(&spec.bounds, ArrayBounds::Fixed)
         .iter()
         .map(|r| (value(&r.start), value(&r.end)))
         .collect()

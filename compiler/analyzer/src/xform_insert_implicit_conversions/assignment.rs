@@ -152,6 +152,7 @@ impl ImplicitConversions<'_> {
             | SemanticType::String { .. }
             | SemanticType::Structure { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::FunctionBlock { .. }
             | SemanticType::Interface { .. } => None,
         }
@@ -202,6 +203,7 @@ impl ImplicitConversions<'_> {
             | SemanticType::String { .. }
             | SemanticType::Structure { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::FunctionBlock { .. }
             | SemanticType::Interface { .. } => false,
         }
@@ -320,6 +322,7 @@ impl ImplicitConversions<'_> {
             ExprKind::EnumeratedValue(_)
             | ExprKind::Ref(_)
             | ExprKind::Null(_)
+            | ExprKind::This(_)
             | ExprKind::TypeName(_) => false,
         }
     }

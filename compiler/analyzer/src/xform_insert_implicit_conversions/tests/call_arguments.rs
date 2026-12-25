@@ -46,3 +46,51 @@ pub(super) fn call_arguments_with(
     let Ok(()) = visitor.walk(&library);
     visitor.arguments
 }
+
+#[rstest]
+#[case::conversion("F(n := DINT_TO_UDINT(4));", "DINT_TO_UDINT", &["DINT"])]
+#[case::positional_conversion("F(DINT_TO_UDINT(4));", "DINT_TO_UDINT", &["DINT"])]
+#[case::nested_call("F(n := F(n := DINT_TO_UDINT(4)));", "DINT_TO_UDINT", &["DINT"])]
+#[case::one_type_inputs("F(n := MAX(4, 5));", "MAX", &["UDINT", "UDINT"])]
+fn apply_when_function_called_as_statement_then_nested_literals_typed(
+    #[case] statement: &str,
+    #[case] name: &str,
+    #[case] expected: &[&str],
+) {
+    let source = format!(
+        "FUNCTION F : UDINT VAR_INPUT n : UDINT; END_VAR F := n; END_FUNCTION
+PROGRAM main {statement} END_PROGRAM"
+    );
+    let options = CompilerOptions {
+        allow_function_call_statement: true,
+        ..CompilerOptions::default()
+    };
+
+    assert_eq!(call_arguments_with(&source, name, &options), expected);
+}
+
+/// An argument a standard function's input does not hold is narrowed to it,
+/// and one the input holds is not converted.
+#[spec_test(REQ_IC_analyzer_143)]
+#[rstest]
+#[case::wider("DINT", &["DINT->INT narrowing"])]
+#[case::other_width("LINT", &["LINT->INT narrowing"])]
+#[case::other_sign("UINT", &["UINT->INT narrowing"])]
+#[case::same("INT", &["INT"])]
+#[case::narrower("SINT", &["SINT"])]
+fn apply_when_flag_and_standard_function_argument_then_narrowed_unless_held(
+    #[case] argument: &str,
+    #[case] expected: &[&str],
+) {
+    let source = format!(
+        "PROGRAM main VAR x : {argument}; r : REAL; END_VAR r := INT_TO_REAL(x); END_PROGRAM"
+    );
+    let options = CompilerOptions {
+        allow_implicit_integer_conversion: true,
+        ..CompilerOptions::default()
+    };
+    assert_eq!(
+        call_arguments_with(&source, "INT_TO_REAL", &options),
+        expected
+    );
+}

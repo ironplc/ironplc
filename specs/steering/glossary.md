@@ -141,7 +141,12 @@ compatibility library" — a dialect has no runtime to emulate.
 A named choice among enumerated, deterministic alternatives, each what a
 real target documents or is observed to do, for **one semantic of a standard
 operation** that IEC 61131-3 leaves to the implementer — for example, what
-`STRING_TO_INT('12abc')` returns. A policy is
+`STRING_TO_INT('12abc')` returns. One policy instead selects a property of
+a type that the standard leaves to the implementer: the default string
+length, the most characters a `STRING` or `WSTRING` declared without one
+holds, whose value is a length rather than a named alternative (see
+[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)
+rule 7). A policy is
 selected at compile time (by a [profile](#profile), or a `--policy-*` flag that
 replaces the profile's selection) and encoded in the bytecode; the runtime has
 no policy setting (see

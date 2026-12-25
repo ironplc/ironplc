@@ -252,7 +252,9 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
                     InitialValueAssignmentKind::Reference(ref_init) => {
                         (written_reference_target(&ref_init.target), true)
                     }
-                    _ => continue,
+                    // A type spelled in place, such as `ARRAY[*] OF INT`,
+                    // has an id and no name.
+                    _ => (None, false),
                 },
                 _ => continue,
             };

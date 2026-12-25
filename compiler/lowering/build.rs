@@ -7,5 +7,7 @@ fn main() {
         "execution-model.md",
         // UNION (`REQ-UN-lowering-*`): unions are not lowered yet.
         "union-types.md",
+        // Variable-length arrays (`REQ-VLA-lowering-*`): not lowered yet.
+        "variable-length-arrays.md",
     ]);
 }

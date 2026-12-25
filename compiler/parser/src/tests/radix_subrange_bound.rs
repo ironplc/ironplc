@@ -104,8 +104,8 @@ END_PROGRAM",
         InitialValueAssignmentKind::Array
     );
     let subranges = cast!(&arr.spec, SpecificationKind::Inline);
-    assert_eq!(bounds(&subranges.ranges[0]), (0, 15));
-    assert_eq!(bounds(&subranges.ranges[1]), (1, 8));
+    assert_eq!(bounds(&fixed_bounds(subranges)[0]), (0, 15));
+    assert_eq!(bounds(&fixed_bounds(subranges)[1]), (1, 8));
 }
 
 /// A radix literal is unsigned in the grammar, so a sign before one is not

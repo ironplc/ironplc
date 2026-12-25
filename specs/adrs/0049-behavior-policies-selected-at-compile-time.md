@@ -3,7 +3,7 @@
 status: accepted
 date: 2026-09-03
 supersedes: ADR-0002
-amended: 2026-12-08 (rule 5 admits an alternative a real target is observed to do; a func_id is a commitment within one container format version; the BCD conversions landed)
+amended: 2026-12-08 (rule 5 admits an alternative a real target is observed to do; a func_id is a commitment within one container format version; the BCD conversions landed), 2026-12-25 (rule 7: a policy can be a value analysis uses, such as the default string length)
 
 ## Context and Problem Statement
 
@@ -136,6 +136,19 @@ implementer-specific:
    `V9007 InvalidBuiltinFunction` (or `V9003 InvalidInstruction`) exactly as it
    does for any unknown encoding. Build-time subsetting is a size optimization
    layered on this decision, never a selection mechanism.
+7. **A policy can be a value analysis uses.** Where the standard leaves a
+   property of a *type* to the implementer, rather than what an operation
+   does, the policy's value is that property, and analysis applies it when
+   it resolves the type. The default string length — the most characters a
+   `STRING` or `WSTRING` declared without one holds — is the one such policy:
+   each profile selects its target's length, and `--policy-default-string-length`
+   replaces it with any length from 0 to 65535. Rule 3 does not apply: the
+   value reaches the bytecode in the layouts it decides, which the container
+   already records (a string's length is in its header), so no opcode or
+   func_id carries it and no VM reads a default of its own. Rule 5 does not
+   limit the lengths a flag may select: the maintainer decided that any
+   length a string can declare may be selected, while each profile selects
+   its own target's.
 
 ### Consequences
 

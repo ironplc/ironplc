@@ -23,7 +23,7 @@ END_PROGRAM",
         subranges.type_name.named_type().unwrap().to_string(),
         "BYTE"
     );
-    assert_eq!(subranges.ranges.len(), 1);
+    assert_eq!(fixed_bounds(subranges).len(), 1);
 }
 
 #[test]
@@ -73,7 +73,7 @@ END_PROGRAM",
         subranges.type_name.named_type().unwrap().to_string(),
         "STRING"
     );
-    assert_eq!(subranges.ranges.len(), 1);
+    assert_eq!(fixed_bounds(subranges).len(), 1);
     let spec = cast!(&subranges.type_name, ArrayElementType::String);
     assert_eq!(
         spec.length.as_ref().unwrap().as_integer().unwrap().value,
@@ -141,7 +141,7 @@ END_PROGRAM",
         InitialValueAssignmentKind::Array
     );
     let subranges = cast!(&arr.spec, SpecificationKind::Inline);
-    assert_eq!(subranges.ranges.len(), 2);
+    assert_eq!(fixed_bounds(subranges).len(), 2);
     let spec = cast!(&subranges.type_name, ArrayElementType::String);
     assert_eq!(
         spec.length.as_ref().unwrap().as_integer().unwrap().value,

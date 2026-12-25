@@ -67,9 +67,16 @@ pub(crate) fn resolve_initializer(
                     }
                     element => type_env.get(&element.named_type()?)?.representation.clone(),
                 };
-                Some(SemanticType::Array {
-                    element_type: Box::new(element_type),
-                    dimensions: vec![],
+                let element_type = Box::new(element_type);
+                Some(match &subranges.bounds {
+                    ArrayBounds::Fixed(_) => SemanticType::Array {
+                        element_type,
+                        dimensions: vec![],
+                    },
+                    ArrayBounds::Variable(stars) => SemanticType::VariableLengthArray {
+                        element_type,
+                        dimensions: stars.len(),
+                    },
                 })
             }
         },
@@ -106,8 +113,8 @@ pub(crate) fn type_id(
             // A subscript list subscripts one array, with one subscript for
             // each of its dimensions: `m[1]` on a two-dimensional array and
             // `rows[1, 2]` on an array of arrays select no element.
-            if array_dimensions(subscripted, types)
-                .is_some_and(|dimensions| dimensions.len() != array.subscripts.len())
+            if dimension_count(subscripted, types)
+                .is_some_and(|dimensions| dimensions != array.subscripts.len())
             {
                 return None;
             }
@@ -149,9 +156,18 @@ pub(crate) fn subscripted_type_id(
     Some(types.referenced_type(subscripted).unwrap_or(subscripted))
 }
 
-/// The dimensions of the array type `id`, or `None` when `id` is not an
-/// array type or records no dimensions, so that its subscripts cannot be
-/// counted.
+/// How many dimensions the array type `id` has, of stated bounds or not, or
+/// `None` when `id` is not an array type or records no dimensions, so that
+/// its subscripts cannot be counted.
+pub(crate) fn dimension_count(id: TypeId, types: &TypeEnvironment) -> Option<usize> {
+    match &types.get_by_id(id)?.representation {
+        SemanticType::VariableLengthArray { dimensions, .. } => Some(*dimensions),
+        _ => array_dimensions(id, types).map(<[ArrayDimension]>::len),
+    }
+}
+
+/// The bounds of each dimension of the array type `id`, or `None` when `id` is not an
+/// array type of stated bounds, so that its subscripts cannot be bounded.
 pub(crate) fn array_dimensions(id: TypeId, types: &TypeEnvironment) -> Option<&[ArrayDimension]> {
     match &types.get_by_id(id)?.representation {
         SemanticType::Array { dimensions, .. } if !dimensions.is_empty() => Some(dimensions),

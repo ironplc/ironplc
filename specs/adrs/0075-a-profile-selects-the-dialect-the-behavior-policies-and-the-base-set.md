@@ -2,6 +2,7 @@
 
 status: proposed
 date: 2026-12-18
+amended: 2026-12-25 (fact 3 is established)
 
 ## Context and Problem Statement
 
@@ -270,6 +271,14 @@ Answered by the maintainer on 2026-12-20:
    library declares. This is ADR-0074's fact 4.
 3. **RuSTy's standard functions.** Whether they are IEC 61131-3's, with
    extensible `CONCAT` and comparisons, as the `rusty` preset assumes today.
+
+   *Established 2026-12-25* by
+   [rusty-operators.md](../design/library-interfaces/rusty-operators.md), from
+   RuSTy's published manual. `CONCAT` and the comparisons are extensible. The
+   manual lists every name Edition 3 adds, `ATAN2` and the `_INT` counters, but
+   not every name of the tables, and its `TRUNC` returns `DINT`. So the `rusty`
+   profile selects a `rusty` base set of its own. Its dialect stays based on
+   Edition 2: the two axes are independent.
 
 ### Relationship to other records
 

@@ -1,7 +1,7 @@
 //! What the type checks compare about a value: the type an expression's
 //! value has, and whether it may be used where a given type is required.
 //!
-//! [`type_compat::are_types_compatible`] states the relation between two
+//! [`type_compat::is_storable_as`] states the relation between two
 //! type *names*: exact matches, the generic categories, literal inference and
 //! implicit widening. That relation is about scalars. A value whose type is
 //! not a scalar -- a whole array, a structure, an enumeration, a function
@@ -25,9 +25,10 @@ use ironplc_dsl::type_id::TypeId;
 use ironplc_parser::options::CompilerOptions;
 
 use crate::semantic_type::{ParameterType, SemanticType};
-use crate::type_compat::{are_types_compatible, is_checkable_type};
+use crate::type_compat::{is_checkable_type, is_storable_as};
 use crate::type_environment::TypeEnvironment;
 use crate::type_id::elementary_debug_tag;
+use crate::variable_type;
 
 /// The type of a value, as the checks compare it.
 #[derive(Debug, PartialEq)]
@@ -116,6 +117,7 @@ pub(crate) fn operand_name_of(types: &TypeEnvironment, id: TypeId) -> Option<Typ
         SemanticType::Enumeration { .. }
         | SemanticType::Structure { .. }
         | SemanticType::Array { .. }
+        | SemanticType::VariableLengthArray { .. }
         | SemanticType::FunctionBlock { .. }
         | SemanticType::Interface { .. } => types.name_of(id).cloned(),
     }
@@ -217,6 +219,38 @@ pub(crate) fn check_parameter(
     Err(Mismatch { actual })
 }
 
+/// Whether the array `expr` may be passed for a parameter of the type
+/// `expected`, a variable-length array: an array of as many dimensions, of
+/// stated bounds or not, whose elements are of the parameter's element type.
+/// `None` when `expected` is not a variable-length array, or the analyzer
+/// resolved no type for `expr`.
+pub(crate) fn check_variable_length_array(
+    types: &TypeEnvironment,
+    expected: TypeId,
+    expr: &Expr,
+) -> Option<Result<(), Mismatch>> {
+    let SemanticType::VariableLengthArray { dimensions, .. } =
+        types.get_by_id(expected)?.representation
+    else {
+        return None;
+    };
+    let actual = expr.expr_type.as_ref()?.type_id()?;
+    let elements_agree = match (types.element_type(expected), types.element_type(actual)) {
+        (Some(expected), Some(actual)) => {
+            types.alias_root(expected) == types.alias_root(actual)
+                || (types.name_of(expected).is_none() || types.name_of(actual).is_none())
+                    && same_shape(types, expected, actual)
+        }
+        _ => false,
+    };
+    if elements_agree && variable_type::dimension_count(actual, types) == Some(dimensions) {
+        return Some(Ok(()));
+    }
+    Some(Err(Mismatch {
+        actual: describe(types, actual),
+    }))
+}
+
 /// Whether a value of type `actual` is accepted where the type `expected`,
 /// which has no name, is required: it is that type, an array or structure
 /// of its shape, or, for a reference, a reference to a type so accepted.
@@ -266,6 +300,7 @@ pub(crate) fn of(types: &TypeEnvironment, expr: &Expr) -> Option<ValueType> {
     };
     match &attributes.representation {
         SemanticType::Array { .. }
+        | SemanticType::VariableLengthArray { .. }
         | SemanticType::Structure { .. }
         | SemanticType::Enumeration { .. }
         | SemanticType::FunctionBlock { .. }
@@ -320,7 +355,7 @@ pub(crate) fn check(
     match of(types, expr) {
         None => Ok(()),
         Some(ValueType::Scalar(actual)) => {
-            if are_types_compatible(expected, &actual, options) {
+            if is_storable_as(expected, &actual, options) {
                 Ok(())
             } else {
                 Err(Mismatch {
@@ -475,6 +510,14 @@ fn describe_representation(types: &TypeEnvironment, representation: &SemanticTyp
                 .map(|dimension| format!("{}..{}", dimension.lower, dimension.upper))
                 .collect();
             format!("ARRAY[{}] OF {element}", bounds.join(", "))
+        }
+        SemanticType::VariableLengthArray {
+            element_type,
+            dimensions,
+        } => {
+            let element = describe_representation(types, element_type);
+            let stars = vec!["*"; *dimensions].join(", ");
+            format!("ARRAY[{stars}] OF {element}")
         }
         SemanticType::String {
             max_len,

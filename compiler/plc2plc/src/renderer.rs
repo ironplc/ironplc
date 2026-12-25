@@ -793,7 +793,12 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     fn visit_array_subranges(&mut self, node: &ArraySubranges) -> Result<Self::Value, Diagnostic> {
         self.write_ws("ARRAY");
         self.write_ws("[");
-        visit_comma_separated!(self, node.ranges.iter(), Subrange);
+        match &node.bounds {
+            ArrayBounds::Fixed(ranges) => visit_comma_separated!(self, ranges.iter(), Subrange),
+            ArrayBounds::Variable(stars) => {
+                self.write_ws(&vec!["*"; stars.len()].join(", "));
+            }
+        }
         self.write_ws("]");
         self.write_ws("OF");
 
@@ -2053,6 +2058,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &dsl::textual::SelfRefVariable,
     ) -> Result<Self::Value, Diagnostic> {
         self.write_ws(node.kind.spelling());
+        Ok(())
+    }
+
+    // OOP extension: `THIS` used as a value, without the caret.
+    fn visit_this_pointer(
+        &mut self,
+        node: &dsl::textual::ThisPointer,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
         Ok(())
     }
 

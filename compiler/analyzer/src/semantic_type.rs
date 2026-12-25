@@ -124,6 +124,16 @@ pub enum SemanticType {
         /// Per-dimension bounds. Empty for dynamic/unknown-size arrays.
         dimensions: Vec<ArrayDimension>,
     },
+    /// A variable-length array (`ARRAY[*, *] OF INT`): the type of a
+    /// `VAR_IN_OUT` parameter that takes an array of any bounds. It has no
+    /// size, so it is a type of its own rather than an [`Self::Array`] whose
+    /// bounds a use could forget to ask for.
+    VariableLengthArray {
+        /// Type of elements in the array
+        element_type: Box<SemanticType>,
+        /// How many dimensions the array has.
+        dimensions: usize,
+    },
     /// Subrange type with base type and bounds
     Subrange {
         /// The base type this subrange is derived from (must be integer type)
@@ -192,6 +202,16 @@ impl SemanticType {
     /// Returns if the type is an array.
     pub fn is_array(&self) -> bool {
         matches!(self, SemanticType::Array { .. })
+    }
+
+    /// The type of the elements of an array of stated bounds or of a
+    /// variable-length array; `None` for any other type.
+    pub fn array_element(&self) -> Option<&SemanticType> {
+        match self {
+            SemanticType::Array { element_type, .. }
+            | SemanticType::VariableLengthArray { element_type, .. } => Some(element_type),
+            _ => None,
+        }
     }
 
     /// Returns if the type is a subrange.
@@ -305,6 +325,7 @@ impl SemanticType {
             | SemanticType::Enumeration { .. }
             | SemanticType::Structure { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::Subrange { .. }
             | SemanticType::FunctionBlock { .. }
             | SemanticType::Interface { .. }
@@ -517,10 +538,11 @@ impl SemanticType {
                 Ok(total_bytes.div_ceil(8))
             }
 
-            // Not yet supported in data region
-            SemanticType::FunctionBlock { .. } | SemanticType::Interface { .. } => {
-                Err(SlotCountError::UnsupportedFieldType)
-            }
+            // Not yet supported in data region, and a variable-length array
+            // has no size
+            SemanticType::VariableLengthArray { .. }
+            | SemanticType::FunctionBlock { .. }
+            | SemanticType::Interface { .. } => Err(SlotCountError::UnsupportedFieldType),
         }
     }
 }
@@ -592,7 +614,10 @@ mod tests {
     use crate::semantic_type::{
         ArrayDimension, ByteSized, SemanticStructField, SemanticType, SlotCountError,
     };
-    use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH, STRING_HEADER_BYTES};
+    use ironplc_container::{CharWidth, STRING_HEADER_BYTES};
+
+    /// The default string length of the IEC profiles.
+    const DEFAULT_STRING_MAX_LENGTH: u16 = 254;
     use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::core::Id;
 

@@ -379,9 +379,9 @@ impl SelfRefKind {
 /// for free, in both read and write position.
 ///
 /// The dereference caret is part of this node rather than a wrapping
-/// [`DerefVariable`]: `THIS`/`SUPER` have no pointer type to be given,
-/// so an un-dereferenced form would be a node nothing could type, and
-/// folding the caret in makes "the caret is mandatory" structural.
+/// [`DerefVariable`], which makes "a variable reference needs the caret"
+/// structural: `THIS.count` has no node. `THIS` alone is a value rather than
+/// a variable, and is a [`ThisPointer`].
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct SelfRefVariable {
     #[recurse(ignore)]
@@ -406,6 +406,24 @@ impl crate::extension::LanguageExtension for SelfRefVariable {
 
     fn extension_span(&self) -> SourceSpan {
         self.position.clone()
+    }
+}
+
+/// `THIS` used as a value (OOP extension): a pointer to the function block
+/// instance currently executing, of type `POINTER TO` the enclosing block.
+///
+/// `THIS^`, the instance itself, is a [`SelfRefVariable`] instead: that one is
+/// a variable, which can be written and has members, and this one is only
+/// ever read. `SUPER` as a value is not supported.
+#[derive(Debug, PartialEq, Clone, Recurse, Located)]
+pub struct ThisPointer {
+    /// Spans the keyword.
+    pub position: SourceSpan,
+}
+
+impl fmt::Display for ThisPointer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("THIS")
     }
 }
 
@@ -535,8 +553,15 @@ pub struct OmittedInput {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversionKind {
     /// Converts as the language converts a value of one type to another, so
-    /// an integer narrowed to a type that does not hold it wraps.
+    /// an integer narrowed to a type that does not hold it wraps. The value
+    /// is one of the target's operation type, which may be wider than its
+    /// storage: the store narrows it further.
     Ordinary,
+    /// Converts an integer or bit string to one of the target's storage
+    /// width, keeping its low bits. The analyzer records one for an argument
+    /// of a standard function, which nothing stores before the function
+    /// reads it (ADR-0079).
+    Narrowing,
     /// Converts as an ordinary conversion does a value the type holds, and
     /// traps on any other. The analyzer records one for an array subscript
     /// whose type holds values outside the range of `DINT`, so that such a
@@ -746,12 +771,15 @@ impl Expr {
     /// Creates the ordinary implicit conversion of `inner` to the type
     /// `target`, written where `inner` was written.
     pub fn implicit_conversion(inner: Expr, target: TypeId) -> Expr {
+        Expr::conversion_of_kind(inner, target, ConversionKind::Ordinary)
+    }
+
+    /// Creates the implicit conversion of `inner` to the type `target` that
+    /// `kind` describes, written where `inner` was written.
+    pub fn conversion_of_kind(inner: Expr, target: TypeId, kind: ConversionKind) -> Expr {
         let span = inner.span.clone();
         Expr {
-            kind: ExprKind::ImplicitConversion(Box::new(ImplicitConversion {
-                value: inner,
-                kind: ConversionKind::Ordinary,
-            })),
+            kind: ExprKind::ImplicitConversion(Box::new(ImplicitConversion { value: inner, kind })),
             expr_type: Some(ExprType::Concrete(target)),
             span,
         }
@@ -790,6 +818,7 @@ impl Located for ExprKind {
             ExprKind::ImplicitConversion(conversion) => conversion.value.span(),
             ExprKind::CallOutput(output) => output.span(),
             ExprKind::OmittedInput(omitted) => omitted.span.clone(),
+            ExprKind::This(this) => this.span(),
             ExprKind::TypeName(type_name) => type_name.span(),
             ExprKind::Null(span) => span.clone(),
         }
@@ -811,6 +840,8 @@ pub enum ExprKind {
     LateBound(LateBound),
     Ref(Box<Variable>),
     Deref(Box<Expr>),
+    /// `THIS`, a pointer to the function block instance the body runs on.
+    This(ThisPointer),
     /// A conversion the language makes without the program spelling it.
     ///
     /// The parser never produces one: the analyzer inserts it after the
@@ -921,6 +952,7 @@ impl fmt::Display for ExprKind {
             ExprKind::CallOutput(output) => write!(f, "{output}"),
             // Not source syntax, and the program wrote nothing for it.
             ExprKind::OmittedInput(_) => write!(f, "<omitted>"),
+            ExprKind::This(this) => write!(f, "{this}"),
             ExprKind::TypeName(type_name) => write!(f, "{type_name}"),
             ExprKind::Null(_) => write!(f, "NULL"),
         }

@@ -74,7 +74,7 @@ impl DiagnosticVisitor for RuleEdgeInputType<'_> {
 /// Whether `initializer`, an edge input's, declares it `BOOL` or a derived
 /// type of it. A type name the analyzer did not resolve is reported where it
 /// is resolved, so it is not reported again here.
-fn is_bool(types: &TypeEnvironment, initializer: &InitialValueAssignmentKind) -> bool {
+pub(crate) fn is_bool(types: &TypeEnvironment, initializer: &InitialValueAssignmentKind) -> bool {
     match initializer {
         InitialValueAssignmentKind::Simple(simple) => names_bool(types, &simple.type_name),
         InitialValueAssignmentKind::SimpleExpr(simple) => names_bool(types, &simple.type_name),

@@ -59,7 +59,7 @@ mod rule_decl_struct_element_unique_names;
 mod rule_dotted_enum_value_allowed;
 mod rule_edge_input_owner;
 mod rule_edge_input_type;
-mod rule_enable_variable_unsupported;
+mod rule_enable_variable;
 mod rule_enum_base_type_allowed;
 mod rule_enum_explicit_value_allowed;
 mod rule_enumeration_values_unique;
@@ -78,6 +78,7 @@ mod rule_function_inputs_common_type;
 mod rule_function_return_type_allowed;
 mod rule_in_out_constant_allowed;
 mod rule_initializer_field_declared;
+mod rule_input_constant_allowed;
 mod rule_interface_conformance;
 mod rule_interface_conversion;
 mod rule_keyword_name_allowed;
@@ -123,6 +124,8 @@ mod rule_var_decl_global_const_requires_external_const;
 mod rule_var_decl_initializer_type_compat;
 mod rule_var_external_matches_global;
 mod rule_var_temp_fb_instance_allowed;
+mod rule_variable_length_array;
+mod rule_variable_length_array_argument;
 mod scoped_table;
 mod semantic_context;
 pub mod semantic_type;
@@ -214,11 +217,15 @@ mod spec_conformance_constant_inference;
 #[cfg(test)]
 mod spec_conformance_in_out_constant;
 #[cfg(test)]
+mod spec_conformance_input_constant;
+#[cfg(test)]
 mod spec_conformance_keyword_function_forms;
 #[cfg(test)]
 mod spec_conformance_pointer_to;
 #[cfg(test)]
 mod spec_conformance_sizeof_type_name;
+#[cfg(test)]
+mod spec_conformance_this_value;
 #[cfg(test)]
 mod spec_conformance_variable_binding;
 #[cfg(test)]

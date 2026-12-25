@@ -69,6 +69,7 @@ impl ImplicitConversions<'_> {
             | ExprKind::Ref(_)
             | ExprKind::CallOutput(_)
             | ExprKind::OmittedInput(_)
+            | ExprKind::This(_)
             | ExprKind::TypeName(_)
             | ExprKind::Null(_) => {}
             // A negation or `NOT` computes at its own numeric type, as an
@@ -307,6 +308,7 @@ impl ImplicitConversions<'_> {
                 | BuiltinFunction::Time { .. }
                 | BuiltinFunction::DtToDate
                 | BuiltinFunction::DtToTod
+                | BuiltinFunction::ArrayBound(_)
                 | BuiltinFunction::Sizeof => inputs.into_iter().for_each(|arg| self.type_own(arg)),
             },
         }
@@ -563,6 +565,15 @@ impl ImplicitConversions<'_> {
         self.type_method_call_literals(node);
     }
 
+    /// Types the literals of the arguments of a function called as a
+    /// statement, and of the subscripts of its output targets, as those of a
+    /// call in an expression are. No context uses the result, so the call
+    /// has no type to compute at.
+    pub(super) fn type_function_call_statement_literals(&self, node: &mut Function) {
+        self.type_call_literals(node, None, None, None, false);
+        self.type_output_target_literals(&mut node.param_assignment);
+    }
+
     /// Types the literals of a condition by the type the code generator
     /// tests it at: a comparison at its left operand's, a logical operator
     /// at its left operand's condition type, and anything else at its own.
@@ -600,6 +611,7 @@ impl ImplicitConversions<'_> {
             | ExprKind::ImplicitConversion(_)
             | ExprKind::CallOutput(_)
             | ExprKind::OmittedInput(_)
+            | ExprKind::This(_)
             | ExprKind::TypeName(_)
             | ExprKind::Null(_) => self.own_or_default(condition),
         }

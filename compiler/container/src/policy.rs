@@ -233,6 +233,44 @@ impl BehaviorPolicy for BcdOverflow {
     }
 }
 
+/// What an `EN` input and an `ENO` output that a function block declares do.
+///
+/// IEC 61131-3 lets a function block declare them and gives them a meaning
+/// (Edition 2, 2.5.2.1a). Unlike the policies above, this one selects no
+/// func_id or type id: lowering writes the alternative into the block's body,
+/// so its offsets only order the alternatives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum EnEno {
+    /// When `EN` is `FALSE` the body does not run and `ENO` is `FALSE`;
+    /// otherwise `ENO` is `TRUE` and the body runs. The standard (Edition 2,
+    /// 2.5.2.1a); also matiec and truST (observed).
+    #[default]
+    ExecutionControl = 0,
+    /// `EN` and `ENO` are variables like any other: the body runs whatever
+    /// `EN` is, and `ENO` holds what the body assigns it. RuSTy and TwinCAT
+    /// (observed).
+    Ordinary = 1,
+}
+
+impl BehaviorPolicy for EnEno {
+    const ALL: &'static [Self] = &[Self::ExecutionControl, Self::Ordinary];
+    const NAMES: &'static [&'static str] = &["execution-control", "ordinary"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::ExecutionControl => {
+                "the body runs only while EN is TRUE, and ENO says whether it ran"
+            }
+            Self::Ordinary => "EN and ENO are variables like any other",
+        }
+    }
+}
+
 macro_rules! impl_policy_text {
     ($($ty:ident),*) => {
         $(
@@ -259,7 +297,8 @@ impl_policy_text!(
     StringToNumFailure,
     FTrigFirstCall,
     BcdInvalidDigit,
-    BcdOverflow
+    BcdOverflow,
+    EnEno
 );
 
 /// The text named no alternative of the policy it was parsed against.
@@ -297,6 +336,9 @@ mod tests {
         for (position, alt) in BcdOverflow::ALL.iter().enumerate() {
             assert_eq!(alt.index() as usize, position);
         }
+        for (position, alt) in EnEno::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
     }
 
     #[test]
@@ -309,6 +351,7 @@ mod tests {
         assert_eq!(FTrigFirstCall::default(), FTrigFirstCall::ALL[0]);
         assert_eq!(BcdInvalidDigit::default(), BcdInvalidDigit::ALL[0]);
         assert_eq!(BcdOverflow::default(), BcdOverflow::ALL[0]);
+        assert_eq!(EnEno::default(), EnEno::ALL[0]);
     }
 
     #[test]
@@ -333,6 +376,9 @@ mod tests {
         }
         for alt in BcdOverflow::ALL {
             assert_eq!(BcdOverflow::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in EnEno::ALL {
+            assert_eq!(EnEno::from_cli_name(alt.cli_name()), Some(*alt));
         }
     }
 
@@ -383,6 +429,9 @@ mod tests {
             assert!(!alt.description().is_empty());
         }
         for alt in BcdOverflow::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in EnEno::ALL {
             assert!(!alt.description().is_empty());
         }
     }

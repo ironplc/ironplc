@@ -77,5 +77,6 @@ mod union;
 mod var_declarations;
 mod var_inst;
 mod var_stat;
+mod variable_length_array;
 mod variable_spans;
 mod whitespace;

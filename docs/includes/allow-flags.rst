@@ -141,6 +141,13 @@
    one case where an integer converts implicitly to a bit-string. See :doc:`/explanation/type-conversions`. This is an
    extension supported by CODESYS, TwinCAT, and RuSTy.
 
+``--allow-implicit-integer-conversion``
+   Allow a value of any integer or bit-string type to be assigned or passed
+   where another integer or bit-string type is expected, such as a ``DINT``
+   to an ``INT``. A value the target cannot hold keeps its low bits, and
+   IronPLC does not report it. No dialect enables this flag. See
+   :doc:`/explanation/type-conversions`.
+
 ``--allow-untyped-int-to-bit-string``
    Allow an integer whose width its context decides where a bit-string type
    is expected. Such an integer is the result of ``TRUNC``, ``BCD_TO_INT`` or
@@ -375,6 +382,30 @@
    (:doc:`P4121 </reference/compiler/problems/P4121>`). Without this flag the
    block produces :doc:`P4120 </reference/compiler/problems/P4120>`. Enabled
    by ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-input-constant``
+   Allow a ``VAR_INPUT CONSTANT`` block. Its inputs take their values from the
+   caller, by name or by position, like other ``VAR_INPUT`` inputs, and an
+   initial value is only the default, so it is optional. The POU may only read
+   them: writing one or taking its address is an error, as it is for any
+   constant. A function block instance's initializer may set one
+   (``c : Control := (gain := 3.0)``), but a statement may not assign one
+   through the instance (``c.gain := 3.0``, which produces
+   :doc:`P4064 </reference/compiler/problems/P4064>`). Without this flag the
+   block produces :doc:`P4126 </reference/compiler/problems/P4126>`. Enabled
+   by ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-variable-length-arrays``
+   Allow a ``VAR_IN_OUT`` parameter of a function, function block or method to
+   be a :ref:`variable-length array <variable-length-arrays>`, such as
+   ``ARRAY[*] OF INT``, which takes an array of any bounds, and declare the
+   :doc:`LOWER_BOUND </reference/standard-library/functions/array_bounds>` and
+   :doc:`UPPER_BOUND </reference/standard-library/functions/array_bounds>`
+   functions. A call that passes an array for such a parameter is not compiled
+   yet. Without this flag the array produces
+   :doc:`P4128 </reference/compiler/problems/P4128>`, and the two names are
+   free for a program to declare. Enabled by ``--dialect=iec61131-3-ed3``,
+   ``--dialect=codesys`` and ``--dialect=twincat``.
 
 ``--allow-function-fb-instances``
    Allow a function block instance declared in a function's ``VAR`` or

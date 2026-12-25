@@ -18,6 +18,13 @@ IronPLC provides IEC 61131-3 Structured Text language support for VS Code.
 Get real-time error checking, syntax highlighting, and build tools for PLC
 programs — no proprietary IDE required.
 
+IronPLC is built to work with the code you already have. Set
+`ironplc.profile` to `twincat`, `codesys`, `rusty`, or strict IEC 61131-3,
+and IronPLC follows that platform's syntax, standard functions, and behavior
+where they differ. You can check and run that code on Windows, macOS, or
+Linux, with no vendor license or PLC required. Coverage is growing; see
+[what a profile covers](https://www.ironplc.com/explanation/why-profiles.html).
+
 ![](images/quickstart-animation.png)
 
 ## Quick Start
@@ -30,6 +37,7 @@ to write your first PLC program.
 
 ## Capabilities
 
+* [**Platform profiles**](https://www.ironplc.com/explanation/why-profiles.html) — check and run code written for TwinCAT, CODESYS, or RuSTy using that platform's rules
 * [**Real-time diagnostics**](https://www.ironplc.com/reference/editor/overview.html) — syntax and semantic errors reported as you type
 * [**Syntax highlighting**](https://www.ironplc.com/reference/compiler/source-formats/index.html) — Structured Text and PLCopen XML files
 * [**Build and run**](https://www.ironplc.com/reference/editor/build-tasks.html) — compile and execute programs from the editor

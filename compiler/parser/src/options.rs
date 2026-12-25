@@ -15,13 +15,11 @@
 use std::fmt;
 use std::str::FromStr;
 
-use ironplc_container::DEFAULT_STRING_MAX_LENGTH;
-
 pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 
 mod profile;
 pub use ironplc_container::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, StringToNumFailure,
     StringToNumNonNumeric, UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
@@ -181,6 +179,31 @@ pub struct PolicyDescriptor {
     pub default: &'static str,
 }
 
+/// Metadata for a behavior policy whose value is a length, which any
+/// length a string can have (0 to 65535) may select, rather than one of
+/// named alternatives. The default string length is the one such policy.
+pub struct LengthPolicyDescriptor {
+    /// The CLI flag name (`"--policy-default-string-length"`).
+    pub cli_flag: &'static str,
+    /// The option key used in the MCP `options` object and, in lowerCamelCase,
+    /// in the LSP `initializationOptions`. Matches the corresponding
+    /// [`CompilerOptions`] field name.
+    pub option_key: &'static str,
+    /// A short human-readable description of what the policy governs.
+    pub description: &'static str,
+}
+
+impl CompilerOptions {
+    /// The default string length: the most characters a `STRING` or
+    /// `WSTRING` declared without a length holds. Each profile selects the
+    /// length its target uses ([`Profile::default_string_length`]).
+    pub const DEFAULT_STRING_LENGTH_POLICY: LengthPolicyDescriptor = LengthPolicyDescriptor {
+        cli_flag: "--policy-default-string-length",
+        option_key: "policy_default_string_length",
+        description: "The most characters a STRING or WSTRING declared without a length holds",
+    };
+}
+
 /// The outcome of [`CompilerOptions::set_policy_by_key`] when nothing was set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetPolicyError {
@@ -228,7 +251,9 @@ macro_rules! define_compiler_options {
             /// the compilation has with no library reference (ADR-0074).
             pub base_set: BaseSetName,
             /// The most characters a `STRING` or `WSTRING` declared without
-            /// a length holds.
+            /// a length holds: a behavior policy whose value is a length
+            /// rather than one of named alternatives
+            /// ([`CompilerOptions::DEFAULT_STRING_LENGTH_POLICY`]).
             pub policy_default_string_length: u16,
         }
 
@@ -254,7 +279,7 @@ macro_rules! define_compiler_options {
                     $($flag_field: false,)*
                     $($policy_field: $policy_type::default(),)*
                     base_set: BaseSetName::default(),
-                    policy_default_string_length: DEFAULT_STRING_MAX_LENGTH,
+                    policy_default_string_length: Profile::default().default_string_length(),
                 };
                 opts.set_dialect(dialect);
                 opts
@@ -480,6 +505,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_cross_family_conversion,
 
+    "Allow any integer or bit string where another integer or bit-string type is stored, keeping its low bits (DINT->INT)",
+    "--allow-implicit-integer-conversion",
+    [],
+    allow_implicit_integer_conversion,
+
     "Allow an integer whose width its context decides, such as TRUNC(r) or 16#0F + 1, where a bit-string type is expected (TRUNC(r) -> WORD)",
     "--allow-untyped-int-to-bit-string",
     [Rusty, Codesys, TwinCat],
@@ -639,6 +669,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_in_out_constant,
 
+    "Allow a VAR_INPUT CONSTANT block, whose inputs the POU may read but not write",
+    "--allow-input-constant",
+    [Codesys, TwinCat],
+    allow_input_constant,
+
     "Allow the BIT data type for structure and function block members (one-bit Boolean)",
     "--allow-bit-type",
     [Codesys, TwinCat],
@@ -653,6 +688,11 @@ define_compiler_options! {
     "--allow-function-fb-instances",
     [TwinCat],
     allow_function_fb_instances,
+
+    "Allow variable-length array parameters in VAR_IN_OUT, e.g. ARRAY[*] OF INT, and LOWER_BOUND and UPPER_BOUND",
+    "--allow-variable-length-arrays",
+    [Iec61131_3Ed3, Codesys, TwinCat],
+    allow_variable_length_arrays,
 
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
@@ -684,6 +724,12 @@ define_compiler_options! {
         BcdOverflow,
         [],
         policy_bcd_overflow,
+
+        "What an EN input and an ENO output that a function block declares do",
+        "--policy-en-eno",
+        EnEno,
+        [Rusty => Ordinary, TwinCat => Ordinary],
+        policy_en_eno,
     }
 }
 

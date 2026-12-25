@@ -244,6 +244,10 @@ pub trait Visitor<E> {
 
     dispatch!(ArraySubranges);
 
+    dispatch!(ArrayBounds);
+
+    dispatch!(VariableBound);
+
     // 2.4.2.1
     dispatch!(Subrange);
 
@@ -488,6 +492,8 @@ pub trait Visitor<E> {
     dispatch!(DerefVariable);
 
     dispatch!(SelfRefVariable);
+
+    dispatch!(ThisPointer);
 
     dispatch!(ListVariable);
 }

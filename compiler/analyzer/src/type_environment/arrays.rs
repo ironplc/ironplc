@@ -13,7 +13,6 @@ use ironplc_dsl::type_id::TypeId;
 
 use super::TypeEnvironment;
 use crate::intermediates::{string, subrange};
-use crate::semantic_type::SemanticType;
 
 impl TypeEnvironment {
     /// Records that the array type `array` has the element type
@@ -87,10 +86,7 @@ impl TypeEnvironment {
         if let Some(element) = self.array_elements.get(&array) {
             return Some(*element);
         }
-        let SemanticType::Array { element_type, .. } = &self.get_by_id(array)?.representation
-        else {
-            return None;
-        };
+        let element_type = self.get_by_id(array)?.representation.array_element()?;
         self.id_of(&self.elementary_type_name_for(element_type)?)
     }
 
@@ -105,7 +101,7 @@ impl TypeEnvironment {
     pub fn innermost_element_type(&self, id: TypeId) -> Option<TypeId> {
         let mut id = id;
         let mut representation = &self.get_by_id(id)?.representation;
-        while let SemanticType::Array { element_type, .. } = representation {
+        while let Some(element_type) = representation.array_element() {
             id = self.element_type(id)?;
             representation = element_type;
         }

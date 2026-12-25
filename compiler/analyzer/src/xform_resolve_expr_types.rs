@@ -289,6 +289,17 @@ impl ExprTypeResolver<'_> {
                     .reference_to(target)
                     .map(ExprType::Concrete)
             }
+            // `THIS` is a pointer to the enclosing function block. Outside
+            // one it has no type; `rule_self_reference_context` reports it.
+            ExprKind::This(_) => {
+                let block = self
+                    .symbols
+                    .self_type(&self.scope.current(), SelfRefKind::This)?;
+                let target = self.type_environment.id_of(&block)?;
+                self.type_environment
+                    .reference_to(target)
+                    .map(ExprType::Concrete)
+            }
             // Dereferencing a reference gives the type it references.
             ExprKind::Deref(inner) => match &inner.expr_type {
                 Some(ExprType::Concrete(reference) | ExprType::Inferred(reference)) => self

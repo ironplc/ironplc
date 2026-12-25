@@ -7,7 +7,7 @@ use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
-    BehaviorPolicy, CompilerOptions, Dialect, FTrigFirstCall, Profile, StringToNumFailure,
+    BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, Profile, StringToNumFailure,
     StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
@@ -108,6 +108,7 @@ clap_policy!(ClapStringToNumFailure, StringToNumFailure);
 clap_policy!(ClapFTrigFirstCall, FTrigFirstCall);
 clap_policy!(ClapBcdInvalidDigit, BcdInvalidDigit);
 clap_policy!(ClapBcdOverflow, BcdOverflow);
+clap_policy!(ClapEnEno, EnEno);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -257,6 +258,13 @@ struct FileArgs {
     /// This is an extension.
     #[arg(long)]
     allow_cross_family_conversion: bool,
+
+    /// Allow a value of any integer or bit-string type to be assigned or
+    /// passed where another one is expected (e.g. DINT to INT, or DINT to
+    /// UDINT). A value the target cannot hold keeps its low bits and is not
+    /// reported. No profile enables this. This is an extension.
+    #[arg(long)]
+    allow_implicit_integer_conversion: bool,
 
     /// Allow an integer whose width its context decides, such as `TRUNC(r)`,
     /// `ABS(5)` or `16#0F + 1`, where a bit-string type is expected (e.g.
@@ -432,6 +440,19 @@ struct FileArgs {
     #[arg(long)]
     allow_in_out_constant: bool,
 
+    /// Allow a `VAR_INPUT CONSTANT` block, whose inputs take a value from the
+    /// caller like other inputs but may only be read in the POU. This is a
+    /// dialect extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_input_constant: bool,
+    /// Allow a `VAR_IN_OUT` parameter to be a variable-length array
+    /// (`ARRAY[*] OF INT`), which takes an array of any bounds, and declare
+    /// `LOWER_BOUND` and `UPPER_BOUND`, which give those bounds. Standardized
+    /// in IEC 61131-3:2013, so enabled by `--dialect=iec61131-3-ed3` as well
+    /// as by the vendor dialects.
+    #[arg(long)]
+    allow_variable_length_arrays: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -501,6 +522,19 @@ struct FileArgs {
     /// and this flag replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_bcd_overflow: Option<ClapBcdOverflow>,
+
+    /// The most characters a STRING or WSTRING declared without a length
+    /// holds, from 0 to 65535. A behavior policy: the profile selects a
+    /// length (80 for rusty, codesys and twincat, 254 for the IEC profiles)
+    /// and this flag replaces it.
+    #[arg(long, value_name = "LENGTH")]
+    policy_default_string_length: Option<u16>,
+
+    /// What an EN input and an ENO output that a function block declares
+    /// do. A behavior policy: the profile selects an alternative and this
+    /// flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_en_eno: Option<ClapEnEno>,
 }
 
 impl FileArgs {
@@ -527,6 +561,12 @@ impl FileArgs {
         if let Some(policy) = self.policy_bcd_overflow {
             options.policy_bcd_overflow = policy.0;
         }
+        if let Some(length) = self.policy_default_string_length {
+            options.policy_default_string_length = length;
+        }
+        if let Some(policy) = self.policy_en_eno {
+            options.policy_en_eno = policy.0;
+        }
         // Individual flags override (can only enable, never disable).
         options.allow_missing_semicolon |= self.allow_missing_semicolon;
         options.allow_top_level_var_global |= self.allow_top_level_var_global;
@@ -548,6 +588,7 @@ impl FileArgs {
         options.allow_system_uptime_global |= self.allow_system_uptime_global;
         options.allow_cross_family_widening |= self.allow_cross_family_widening;
         options.allow_cross_family_conversion |= self.allow_cross_family_conversion;
+        options.allow_implicit_integer_conversion |= self.allow_implicit_integer_conversion;
         options.allow_untyped_int_to_bit_string |= self.allow_untyped_int_to_bit_string;
         options.allow_bit_string_arithmetic |= self.allow_bit_string_arithmetic;
         options.allow_partial_access_syntax |= self.allow_partial_access_syntax;
@@ -575,6 +616,8 @@ impl FileArgs {
         options.allow_array_subrange_element |= self.allow_array_subrange_element;
         options.allow_subrange_return_type |= self.allow_subrange_return_type;
         options.allow_in_out_constant |= self.allow_in_out_constant;
+        options.allow_input_constant |= self.allow_input_constant;
+        options.allow_variable_length_arrays |= self.allow_variable_length_arrays;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;

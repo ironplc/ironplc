@@ -129,6 +129,7 @@ impl Lowering<'_> {
             | BuiltinFunction::BcdToInt
             | BuiltinFunction::IntToBcd
             | BuiltinFunction::Sizeof
+            | BuiltinFunction::ArrayBound(_)
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
             | BuiltinFunction::BcdToUnsigned { .. }

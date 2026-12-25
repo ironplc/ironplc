@@ -17,7 +17,7 @@ fn ranges(source: &str) -> Vec<dsl::common::Subrange> {
         InitialValueAssignmentKind::Array
     );
     let subranges = cast!(&arr.spec, SpecificationKind::Inline);
-    subranges.ranges.clone()
+    fixed_bounds(subranges).to_vec()
 }
 
 fn program_with_bounds(bounds: &str) -> String {

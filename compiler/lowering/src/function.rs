@@ -71,6 +71,7 @@ use ironplc_ir::lowered::{
     Arg, Expr, Owner, Param, Place, PouId, Projection, Stmt, TypeId, TypeKind, VarId,
 };
 
+use crate::program::takes_variable_length_array;
 use crate::variables::{BodyFrame, CallOutputs};
 use crate::{Body, Lowered, Lowering, Unlowered};
 
@@ -416,12 +417,7 @@ impl<'a> Lowering<'a> {
         call: &'v MethodCall,
         self_ref: &SelfRefVariable,
     ) -> Lowered<UserCall<'v, 'a>> {
-        let receiver = frame
-            .instance
-            .as_ref()
-            .ok_or(Unlowered::NotYet)?
-            .root
-            .clone();
+        let receiver = Self::own_instance(frame)?;
         let block_name = self
             .analysis
             .context()
@@ -483,6 +479,9 @@ impl<'a> Lowering<'a> {
         parameters: &[(&Id, Section)],
         span: &SourceSpan,
     ) -> Lowered<CallArgs> {
+        if takes_variable_length_array(call.body()) {
+            return Err(Unlowered::NotYet);
+        }
         let callee = call.callee().span();
         let pou = self.callee_pou(call.body(), parameters, &callee)?;
         let params = self.program.params(pou).ok_or(Unlowered::NotYet)?;

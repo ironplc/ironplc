@@ -18,7 +18,8 @@ names:
   has without naming a library.
 
 Choose the profile for your platform first. You only need the other
-options when your code needs something the profile does not select.
+options when your code needs something the profile does not select. See
+:doc:`why-profiles` for how platforms differ and why it matters.
 
 ---------------------------------
 Choose a Profile
@@ -113,7 +114,7 @@ information from your build of :program:`ironplcc`.
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   and ``--allow-continue``.
+   ``--allow-continue``, and ``--allow-variable-length-arrays``.
 
 
 **rusty**
@@ -181,8 +182,9 @@ information from your build of :program:`ironplcc`.
    ``--allow-function-call-statement``, ``--allow-union``,
    ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``,
-   ``--allow-subrange-return-type``, ``--allow-in-out-constant``, and
-   ``--allow-bit-type``.
+   ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
+   ``--allow-input-constant``, ``--allow-bit-type``, and
+   ``--allow-variable-length-arrays``.
 
 
 **twincat**
@@ -231,8 +233,9 @@ information from your build of :program:`ironplcc`.
    ``--allow-unary-plus``, ``--allow-function-call-statement``,
    ``--allow-union``, ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
-   ``--allow-in-out-constant``, ``--allow-bit-type``,
-   ``--allow-array-element-fb-call``, and ``--allow-function-fb-instances``.
+   ``--allow-in-out-constant``, ``--allow-input-constant``,
+   ``--allow-bit-type``, ``--allow-array-element-fb-call``,
+   ``--allow-function-fb-instances``, and ``--allow-variable-length-arrays``.
 
 
 Editions are additive — enabling a later edition includes all features from
@@ -318,10 +321,23 @@ profile, and the selected alternative is compiled into the program, so a
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
 
+``--policy-default-string-length``
+   The most characters a ``STRING`` or ``WSTRING`` declared without a
+   length holds. Unlike the others, this policy takes a length, from 0 to
+   65535, rather than one of a set of alternatives.
+
+``--policy-en-eno``
+   What an ``EN`` input and an ``ENO`` output that a function block declares
+   do: ``execution-control`` (default, the body runs only while ``EN`` is
+   ``TRUE``, as IEC 61131-3 says) or ``ordinary`` (variables like any
+   other).
+
 The alternatives, their results, and the profiles' selections are on
 :doc:`/reference/standard-library/functions/type-conversions`,
-:doc:`/reference/standard-library/function-blocks/f-trig` and
-:doc:`/reference/standard-library/functions/bcd`. To compile a
+:doc:`/reference/standard-library/function-blocks/f-trig`,
+:doc:`/reference/standard-library/functions/bcd`,
+:doc:`/reference/language/data-types/elementary/string` and
+:doc:`/reference/language/pous/function-block`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell

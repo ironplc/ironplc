@@ -1007,13 +1007,20 @@ parser! {
       }
     }
     rule array_specification() -> ArraySpecificationKind = subranges:array_subranges() { SpecificationKind::Inline(subranges) }
-    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ ranges:array_subrange() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ element:(
+    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ bounds:array_bounds() _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ element:(
         ref_to:ref_to_keyword() _ type_name:array_element_type__referenceable() { (Some(ref_to), type_name) }
         / type_name:array_element_type() { (None, type_name) }
       ) {
       let (ref_to, type_name) = element;
-      ArraySubranges { ranges, type_name, ref_to }
+      ArraySubranges { bounds, type_name, ref_to }
     }
+    // `*` for each dimension is a variable-length array, which
+    // rule_variable_length_array gates and places. No vendor documents a
+    // list that mixes `*` with stated bounds, so none is accepted.
+    rule array_bounds() -> ArrayBounds
+      = stars:variable_bound() ++ (_ tok(TokenType::Comma) _) { ArrayBounds::Variable(stars) }
+      / ranges:array_subrange() ** (_ tok(TokenType::Comma) _ ) { ArrayBounds::Fixed(ranges) }
+    rule variable_bound() -> VariableBound = star:tok(TokenType::Star) { VariableBound { span: star.span.clone() } }
     // The length delimiter comes from string_length_spec() so that the array
     // element type accepts the same spellings as every other string position
     // -- standard `STRING[n]` brackets and the `STRING(n)` parenthesis
@@ -1225,10 +1232,12 @@ parser! {
     //rule symbolic_variable() -> SymbolicVariableKind =
     //  multi_element_variable()
     //  / name:variable_name() { SymbolicVariableKind::Named(NamedVariable{name}) }
-    // OOP extension: `THIS^` / `SUPER^`. The caret is mandatory -- `THIS`
-    // and `SUPER` are pointers to an instance in the dialects that define
-    // them -- and optional whitespace/comments are accepted between the
-    // keyword and the caret, since nothing in the grammar joins them into
+    // OOP extension: `THIS^` / `SUPER^`. The caret is mandatory in a
+    // variable reference -- `THIS` and `SUPER` are pointers to an instance in
+    // the dialects that define them, and `THIS` alone is a value, which
+    // `primary_expression` parses. Optional whitespace/comments are accepted
+    // between the keyword and the caret, since nothing in the
+    // grammar joins them into
     // one token. The `This`/`Super` tokens only reach the parser when
     // `allow_fb_inheritance` is set (they demote to identifiers otherwise),
     // so this rule is gated at the token level.
@@ -1333,7 +1342,9 @@ parser! {
     rule field_selector() -> Id = identifier()
 
     // B.1.4.3 Declarations and initialization
-    rule input_declarations() -> Vec<VarDeclarations> = tok(TokenType::VarInput) _ qualifier:retention_qualifier()? _ declarations:semisep_or_empty(<input_declaration()>) _ tok(TokenType::EndVar) {
+    // `VAR_INPUT CONSTANT` (TwinCAT/CODESYS) is parsed unconditionally;
+    // `--allow-input-constant` gates it after parsing (ADR-0040).
+    rule input_declarations() -> Vec<VarDeclarations> = tok(TokenType::VarInput) _ qualifier:(tok(TokenType::Constant) { DeclarationQualifier::Constant } / retention_qualifier())? _ declarations:semisep_or_empty(<input_declaration()>) _ tok(TokenType::EndVar) {
       VarDeclarations::with(declarations, qualifier.unwrap_or(DeclarationQualifier::Unspecified))
     }
     rule input_declaration() -> VarDeclarations =
@@ -2494,6 +2505,12 @@ parser! {
       / variable:variable() {
         Expr::new(ExprKind::Variable(variable))
       }
+      // OOP extension: `THIS` alone, a pointer to the instance. After
+      // `variable()`, which owns `THIS^`. The token only reaches the parser
+      // when `allow_fb_inheritance` is set, as for `self_ref`.
+      / t:tok(TokenType::This) {
+        Expr::new(ExprKind::This(ThisPointer { position: t.span.clone() }))
+      }
       / lp:tok(TokenType::LeftParen) _ expression:expression() _ rp:tok(TokenType::RightParen) {
         expression.with_span(SourceSpan::join(&lp.span, &rp.span))
       }
@@ -2525,8 +2542,8 @@ parser! {
       Expr::new(ExprKind::Function(Function::new(function_name, vec![operand]))).with_span(span)
     }
     // The elementary types `SIZEOF` takes by name. `STRING` and `WSTRING` are
-    // not here because the length one has when none is written, and so its
-    // size, is 80 in TwinCAT and another in IronPLC. `BIT` is not here because
+    // not here: their size follows the default string length policy, and
+    // taking them by name has not been decided. `BIT` is not here because
     // no documentation of its size was found.
     rule sized_type_name() -> TypeName = !(tok(TokenType::String) / tok(TokenType::WString) / tok(TokenType::Bit)) type_name:elementary_type_name() { type_name }
 

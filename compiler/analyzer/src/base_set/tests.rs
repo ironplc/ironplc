@@ -119,6 +119,51 @@ fn bundled_when_twincat_then_keeps_edition_2_names_twincat_documents_but_tc2_sta
     }
 }
 
+/// Whether the type name `name` is a date or time type's.
+fn is_date_or_time(name: &str) -> bool {
+    ["DATE", "DT", "TOD", "DATE_AND_TIME", "TIME_OF_DAY", "TIME"]
+        .contains(&name.strip_prefix('L').unwrap_or(name))
+}
+
+/// Whether RuSTy lacks this Edition 3 name, per
+/// `specs/design/library-interfaces/rusty-operators.md`: `CONCAT_DATE_TOD`,
+/// the BCD conversions, two of the conversions to `STRING`, and the
+/// conversions between a date or time type and a number or bit string, other
+/// than those to `TIME` and `LTIME`.
+fn rusty_lacks(name: &str) -> bool {
+    if ["CONCAT_DATE_TOD", "SINT_TO_STRING", "WORD_TO_STRING"].contains(&name)
+        || name.contains("BCD")
+    {
+        return true;
+    }
+    name.split_once("_TO_").is_some_and(|(source, target)| {
+        is_date_or_time(source) != is_date_or_time(target) && !["TIME", "LTIME"].contains(&target)
+    })
+}
+
+/// REQ-BSD-analyzer-023: the `rusty` base set keeps every Edition 3 name but
+/// those RuSTy lacks.
+#[test]
+fn bundled_when_rusty_then_keeps_edition_3_names_but_those_rusty_lacks() {
+    let base_set = bundled(BaseSetName::Rusty);
+    assert_eq!(base_set.edition(), Edition::Ed3);
+    assert!(base_set.extensible_concat());
+    assert!(base_set.extensible_compare());
+    for declared in edition_names(Edition::Ed3) {
+        assert_eq!(
+            base_set.keeps(&declared),
+            !rusty_lacks(&declared),
+            "rusty and {declared}"
+        );
+    }
+    for kept in ["ATAN2", "CTU_INT", "INT_TO_STRING", "DINT_TO_TIME"] {
+        assert!(base_set.keeps(kept), "rusty does not keep {kept}");
+    }
+    for left_out in ["BCD_TO_INT", "TIME_TO_DINT", "DWORD_TO_LDT"] {
+        assert!(!base_set.keeps(left_out), "rusty keeps {left_out}");
+    }
+}
+
 /// The names of the functions and function blocks a library declares,
 /// upper case.
 fn declared_pou_names(library: &ironplc_dsl::common::Library) -> Vec<String> {

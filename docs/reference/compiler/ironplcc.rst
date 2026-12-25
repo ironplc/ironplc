@@ -197,6 +197,21 @@ Options
    alternative and this flag replaces it. See
    :doc:`/reference/standard-library/functions/bcd`.
 
+``--policy-default-string-length`` *LENGTH*
+   Set the most characters a ``STRING`` or ``WSTRING`` declared without a
+   length holds, from 0 to 65535. A behavior policy: the profile selects a
+   length and this flag replaces it. See
+   :doc:`/reference/language/data-types/elementary/string` for each
+   profile's length.
+
+``--policy-en-eno`` *ALTERNATIVE*
+   Select what an ``EN`` input and an ``ENO`` output that a function block
+   declares do: ``execution-control`` (the body runs only while ``EN`` is
+   ``TRUE``, and ``ENO`` says whether it ran; the default) or ``ordinary``
+   (they are variables like any other). A behavior policy: the profile
+   selects an alternative and this flag replaces it. See
+   :doc:`/reference/language/pous/function-block`.
+
 Examples
 ========
 

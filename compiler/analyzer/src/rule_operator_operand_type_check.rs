@@ -310,6 +310,7 @@ impl RuleOperatorOperandTypeCheck<'_> {
             | SemanticType::Enumeration { .. }
             | SemanticType::Structure { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::FunctionBlock { .. }
             | SemanticType::Interface { .. } => false,
         };

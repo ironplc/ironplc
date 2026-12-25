@@ -147,7 +147,9 @@ impl<'a> RuleAggregateAssignment<'a> {
         };
         if !matches!(
             target_type,
-            SemanticType::Array { .. } | SemanticType::Structure { .. }
+            SemanticType::Array { .. }
+                | SemanticType::VariableLengthArray { .. }
+                | SemanticType::Structure { .. }
         ) {
             return;
         }
@@ -167,8 +169,11 @@ impl<'a> RuleAggregateAssignment<'a> {
             _ => None,
         };
         // An unresolvable source is a mismatch too: nothing other than a
-        // same-typed aggregate may be assigned to an aggregate.
-        if value_type != Some(target_type) {
+        // same-typed aggregate may be assigned to an aggregate. The bounds of
+        // two variable-length arrays are not known to be the same.
+        if value_type != Some(target_type)
+            || matches!(target_type, SemanticType::VariableLengthArray { .. })
+        {
             self.diagnostics.push(Diagnostic::problem(
                 Problem::AggregateAssignmentTypeMismatch,
                 Label::span(

@@ -19,5 +19,7 @@ fn main() {
         "union-types.md",
         // The BIT data type (`REQ-BIT-parser-*`): the flag and the keyword.
         "bit-data-type.md",
+        // Variable-length arrays (`REQ-VLA-parser-*`): the flag and the grammar.
+        "variable-length-arrays.md",
     ]);
 }

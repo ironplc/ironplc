@@ -24,8 +24,9 @@ future folding opportunity benefits, not only `LEN`.
 ## Contract for later stages
 
 After `stages::resolve_types` returns, a `VarDecl` whose qualifier is
-`DeclarationQualifier::Constant` holds its initial value for the whole
-run, whether the qualifier came from the source or from this transform.
+`DeclarationQualifier::Constant`, in any section but `VAR_INPUT` and
+`VAR_IN_OUT` (`VarDecl::is_compile_time_constant`), holds its initial value
+for the whole run, whether the qualifier came from the source or from this transform.
 Code generation may read the initializer instead of the variable's storage
 and may skip the storage altogether when nothing else needs it.
 
@@ -79,8 +80,9 @@ Lowering reads it too, to fold `LEN` of a constant string
 **REQ-CVI-analyzer-062** After the transform runs, the symbol environment
 records which variables it marked (`SymbolInfo::inferred_constant`), and
 `SymbolInfo::is_constant_after_inference` answers whether a variable is
-`CONSTANT`, declared or inferred. `SymbolInfo::qualifier` keeps the qualifier
-the declaration was written with.
+`CONSTANT`, declared or inferred; a `VAR_INPUT CONSTANT`, which the caller
+sets, is not ([Constant inputs](#constant-inputs)). `SymbolInfo::qualifier`
+keeps the qualifier the declaration was written with.
 
 Lowering reads it to carry `CONSTANT` into the lowered program
 ([Lowered Program](lowered-program.md), REQ-LOW-lowering-214), so that a build
@@ -204,7 +206,8 @@ the collector cannot bind is not reported.
 **REQ-CVI-analyzer-050** An assignment, `FOR` control variable, output
 binding, `VAR_IN_OUT` argument or instance initializer member
 (REQ-CVI-analyzer-010 to 013, REQ-CVI-analyzer-016) that resolves to a
-declaration qualified `CONSTANT` is P4064.
+declaration qualified `CONSTANT` is P4064, except an instance initializer
+member that is a `VAR_INPUT CONSTANT` (REQ-CVI-analyzer-056).
 
 **REQ-CVI-analyzer-051** A write through a `VAR_EXTERNAL` declaration is
 checked against the qualifier of that declaration, not of its global: through
@@ -228,6 +231,36 @@ an argument, `inst(IN := x)`, writes `inst`, and is P4064 when `inst`
 resolves to a declaration qualified `CONSTANT`. Only a `VAR_IN_OUT CONSTANT`
 parameter can hold such an instance (P4009 rejects any other). A call that
 passes no argument, `inst()`, is not P4064.
+
+### Constant inputs
+
+`VAR_INPUT CONSTANT` is a TwinCAT and CODESYS extension, accepted under
+`--allow-input-constant`, which those two dialects enable. IEC 61131-3 Edition
+2 lets a `VAR_INPUT` be qualified `RETAIN` or `NON_RETAIN` only, and without
+the flag the block is P4126. CODESYS documents it as its own extension to
+Edition 3, so the `iec61131-3-ed3` dialect does not enable the flag.
+
+Such an input is `CONSTANT` only to the POU that declares it. The caller
+supplies its value, as it does for any `VAR_INPUT`, and the declared initial
+value is only the default. So the input needs no initial value (P4008 does not
+apply), its default is never folded into the body, and it is not `CONSTANT` in
+the lowered program (REQ-LOW-lowering-214).
+
+The caller's access follows the vendors' documentation. Both state that a
+constant variable, `VAR_INPUT` named among the sections, can be read but not
+written through the instance path. CODESYS sets such an input in the
+instance's declaration, `inst : FB := (k := 3)`.
+
+**REQ-CVI-analyzer-056** An instance initializer that sets a
+`VAR_INPUT CONSTANT` of the block, or of one it extends, is not P4064.
+
+**REQ-CVI-analyzer-057** An assignment to a `VAR_INPUT CONSTANT` is P4064,
+in the POU that declares it and through an instance from outside it,
+`inst.k := 3`.
+
+**REQ-CVI-analyzer-058** The initial value of a `VAR_INPUT CONSTANT` is not
+the value of a constant: `SymbolEnvironment::constant_value` has none for the
+input, and an array bound cannot name it.
 
 ## Pipeline position
 

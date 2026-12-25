@@ -86,7 +86,8 @@ Related documents:
 Not covered:
 
 - **Variable-length arrays (`ARRAY[*]`).** An Edition 3 language feature of
-  its own, not yet parsed. A `VAR_IN_OUT` of that type would have to carry the
+  its own ([Variable-Length Arrays](variable-length-arrays.md)), which is
+  checked but not compiled. A `VAR_IN_OUT` of that type would have to carry the
   bounds with the reference. The data-region reference below leaves room for
   this, but the representation of the bounds belongs to that feature's design.
 - **`VAR_IN_OUT CONSTANT`** is a TwinCAT and CODESYS extension that this

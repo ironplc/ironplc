@@ -2,7 +2,7 @@
 //! of IEC 61131-3 Edition 3.
 
 use crate::common::{assert_run_near_with, with_edition_3_names};
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{CompilerOptions, Profile};
 
 fn atan2() -> CompilerOptions {
     with_edition_3_names(CompilerOptions::default())
@@ -63,5 +63,15 @@ fn end_to_end_when_atan2_lreal_neg_one_neg_one_then_neg_three_pi_quarter() {
         &atan2(),
         1e-12,
         &[("result", -3.0 * std::f64::consts::FRAC_PI_4)],
+    );
+}
+
+#[test]
+fn end_to_end_when_atan2_with_rusty_profile_then_angle() {
+    assert_run_near_with(
+        &program("LREAL", "1.0", "2.0"),
+        &CompilerOptions::from_profile(Profile::Rusty),
+        1e-12,
+        &[("result", 0.463_647_609_000_806_1_f64)],
     );
 }

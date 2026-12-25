@@ -1130,6 +1130,23 @@ impl ElementaryTypeName {
                 (BitString, UnsignedInteger) | (UnsignedInteger, BitString)
             )
     }
+
+    /// Returns true if both types are integers or bit strings, so that a
+    /// value of `self` converts to `target` by keeping its low bits (requires
+    /// `--allow-implicit-integer-conversion`, ADR-0079).
+    ///
+    /// `target` may be unable to hold every value of `self`: the conversion
+    /// narrows (`DINT` to `INT`), changes how the sign bit is read (`DINT` to
+    /// `UDINT`), or both. `BOOL` is neither an integer nor a bit string here.
+    pub fn can_convert_integer_to(&self, target: &ElementaryTypeName) -> bool {
+        use TypeFamily::*;
+        [self, target].iter().all(|name| {
+            matches!(
+                name.type_properties(),
+                Some((SignedInteger | UnsignedInteger | BitString, _))
+            )
+        })
+    }
 }
 
 impl fmt::Display for ElementaryTypeName {
@@ -2218,13 +2235,37 @@ impl ArrayElementType {
 
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub struct ArraySubranges {
-    pub ranges: Vec<Subrange>,
+    pub bounds: ArrayBounds,
     pub type_name: ArrayElementType,
     /// The reference syntax of the element type, if any. `None` for a
     /// non-reference element; `Some(_)` when the element is wrapped in a
     /// reference keyword (`REF_TO` or `REFERENCE TO`), tagged with which one.
     #[recurse(ignore)]
     pub ref_to: Option<RefSyntax>,
+}
+
+/// The bounds an array declares, for each of its dimensions.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub enum ArrayBounds {
+    /// Bounds the declaration states: `ARRAY[1..3, 0..1]`.
+    Fixed(Vec<Subrange>),
+    /// A variable-length array, which takes the bounds of the array passed
+    /// for it: `ARRAY[*, *]`. One star for each dimension.
+    Variable(Vec<VariableBound>),
+}
+
+/// The `*` that stands for the bounds of one dimension of a variable-length
+/// array.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct VariableBound {
+    #[recurse(ignore)]
+    pub span: SourceSpan,
+}
+
+impl Located for VariableBound {
+    fn span(&self) -> SourceSpan {
+        self.span.clone()
+    }
 }
 
 /// Subrange of an array.
@@ -2324,12 +2365,20 @@ impl PartialEq for VarDecl {
 
 impl VarDecl {
     /// Whether the declaration names a value the program fixes when it is
-    /// compiled: declared `CONSTANT` in any section but `VAR_IN_OUT`. A
-    /// `VAR_IN_OUT CONSTANT` parameter is also read-only, but each call
-    /// supplies its value, so it has no initial value to check, fold or
-    /// substitute.
+    /// compiled: declared `CONSTANT` in any section but `VAR_INPUT` and
+    /// `VAR_IN_OUT`. A `CONSTANT` parameter is also read-only, but the caller
+    /// supplies its value: a `VAR_IN_OUT CONSTANT` has no initial value, and
+    /// that of a `VAR_INPUT CONSTANT` is only its default, so there is none
+    /// to require, fold or substitute.
     pub fn is_compile_time_constant(&self) -> bool {
-        self.qualifier == DeclarationQualifier::Constant && self.var_type != VariableType::InOut
+        self.qualifier == DeclarationQualifier::Constant
+            && !matches!(self.var_type, VariableType::Input | VariableType::InOut)
+    }
+
+    /// Whether the declaration is a `VAR_INPUT CONSTANT` input: passed like
+    /// any `VAR_INPUT`, but read-only in the POU that declares it.
+    pub fn is_input_constant(&self) -> bool {
+        self.qualifier == DeclarationQualifier::Constant && self.var_type == VariableType::Input
     }
 
     /// Whether the declaration is a `VAR_IN_OUT CONSTANT` parameter: passed
@@ -3651,6 +3700,14 @@ mod tests {
     #[test]
     fn is_compile_time_constant_when_unqualified_then_false() {
         assert!(!VarDecl::simple("k", "INT").is_compile_time_constant());
+    }
+
+    #[test]
+    fn is_compile_time_constant_when_input_constant_then_false() {
+        let decl = VarDecl::simple("k", "INT")
+            .with_type(VariableType::Input)
+            .with_qualifier(DeclarationQualifier::Constant);
+        assert!(!decl.is_compile_time_constant());
     }
 
     #[test]

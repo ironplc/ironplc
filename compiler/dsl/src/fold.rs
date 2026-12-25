@@ -187,6 +187,10 @@ pub trait Fold<E> {
 
     dispatch!(ArraySubranges);
 
+    dispatch!(ArrayBounds);
+
+    dispatch!(VariableBound);
+
     // 2.4.2.1
     dispatch!(Subrange);
 
@@ -428,6 +432,8 @@ pub trait Fold<E> {
     dispatch!(DerefVariable);
 
     dispatch!(SelfRefVariable);
+
+    dispatch!(ThisPointer);
 
     dispatch!(ListVariable);
 }

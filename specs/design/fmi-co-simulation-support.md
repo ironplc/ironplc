@@ -12,9 +12,15 @@ remaining answers before an implementation plan is written.
 
 This document proposes exporting an IronPLC program as a **Functional Mock-up
 Unit (FMU)** implementing **FMI 3.0 for Co-Simulation**, so that IronPLC can
-participate in the **Open Industry Project (OIP)** and any FMI 3.0-compatible
-simulation master (e.g. OMSimulator, FMPy, and the co-simulation environments
-used for virtual commissioning).
+participate in any FMI 3.0-compatible simulation master (e.g. OMSimulator, FMPy,
+and the co-simulation environments used for virtual commissioning).
+
+FMI is not the route into the **Open Industry Project (OIP)**. OIP loads a
+controller as a WebAssembly module that follows its own controller module
+interface, and IronPLC reaches OIP through that interface instead
+([OIP Controller Module](oip-controller-module.md)). Earlier revisions of this
+document named OIP as FMI's first master; the sections below that addressed
+OIP's maintainer now address the maintainer of any FMI master.
 
 The central finding is that IronPLC's VM is unusually well-suited to FMI
 co-simulation. FMI export is normally hard for a PLC runtime for two reasons:
@@ -34,11 +40,12 @@ Delivering this cleanly depends on one piece of IronPLC that is specified but
 not yet built: the **process image** (the `%I`/`%Q`/`%M` regions). This design
 commits to building it.
 
-## For the Open Industry Project Maintainer
+## For a Co-Simulation Master's Maintainer
 
-This section is written so the OIP maintainer can evaluate fit **without** having
-to read the IronPLC internals below. If you maintain a co-simulation master or an
-OIP scenario, this is what IronPLC would hand you and what it would expect back.
+This section is written so the maintainer of a co-simulation master can evaluate
+fit **without** having to read the IronPLC internals below. If you maintain a
+co-simulation master, this is what IronPLC would hand you and what it would
+expect back.
 
 **What IronPLC would ship.** A standard **FMI 3.0 Co-Simulation FMU** — a single
 `.fmu` file (a zip archive; see [What a `.fmu` is](#what-a-fmu-is)). It contains
@@ -85,7 +92,7 @@ loss (this is the main reason for targeting 3.0 rather than 2.0). `BOOL→Boolea
 **Platform constraint.** IronPLC ships the runtime (`ironplc-fmi`) **only for the
 target hardware** — the platform the PLC program is built for. The FMU's shared
 library therefore matches that one platform, so **the co-simulation must run on
-that same platform**. If your OIP scenarios run the master on a different OS/CPU
+that same platform**. If your scenarios run the master on a different OS/CPU
 than the PLC's target hardware, the FMU binary won't match and we'd need a
 cross-compilation/installer story. We're treating this as an **open question and
 want your input** ([Q6](#open-questions)): tell us
@@ -222,12 +229,12 @@ with `tank_level` as an input pin and `pump_on` as an output pin; the user wires
 those to the rest of the scenario and presses run. The master calls
 `Set`(inputs) → `DoStep`(scan period) → `Get`(outputs) each cycle.
 
-### 4. Integrate with the Open Industry Project
+### 4. Close the loop with a plant model
 
 The closed loop is the point: the PLC FMU controls a **plant/process model** FMU.
 The user connects the PLC's `%I` inputs to the plant model's outputs (sensors)
 and the PLC's `%Q` outputs to the plant model's inputs (actuators), forming a
-control loop the OIP scenario runs forward in time:
+control loop the master runs forward in time:
 
 ```
         ┌────────────────┐   pump_on (%Q) ──▶ actuator   ┌─────────────────┐
@@ -235,15 +242,13 @@ control loop the OIP scenario runs forward in time:
         │  (controller)  │   tank_level (%I) ◀── sensor   │   model (FMU)   │
         └────────────────┘                                └─────────────────┘
                      ▲                                             ▲
-                     └───────────── OIP master steps both ─────────┘
+                     └──────────────── master steps both ──────────┘
 ```
 
-Because the FMU is standards-conformant, integrating with OIP is "drop it into
-the scenario as a component and wire the pins." The **exact** OIP integration
-surface — the scenario/config format (e.g. an OSP-style `SystemStructure` file),
-how components are registered, and any OIP-specific connection metadata — depends
-on OIP's tooling and is the one piece this design cannot specify from the IronPLC
-side. That is [Q7](#open-questions), for the OIP maintainer.
+Because the FMU is standards-conformant, integrating with a master is "drop it
+into the scenario as a component and wire the pins." OIP is not such a master:
+it loads a WebAssembly controller module instead
+([OIP Controller Module](oip-controller-module.md)).
 
 ## Design Goals
 
@@ -586,7 +591,7 @@ questions are resolved.
 Please answer inline as PR feedback.
 
 - **Q1 — Conformance target.** Which FMI 3.0 master(s) must the first release
-  interoperate with (OMSimulator, FMPy, a specific OIP tool)? This pins the
+  interoperate with (OMSimulator, FMPy, another tool)? This pins the
   conformance/integration-test target in phases 5–6.
 
 - **Q2 — Step-size policy.** Advertise `canHandleVariableCommunicationStepSize =
@@ -614,13 +619,9 @@ Please answer inline as PR feedback.
 - **Q6 — Target-hardware runtime vs. co-simulation host.** IronPLC ships
   `ironplc-fmi` built for the PLC's **target hardware**, so the FMU binary matches
   that platform and the co-simulation must run there. What platform(s) does your
-  OIP co-simulation host actually run on? If it differs from the target hardware,
+  co-simulation host actually run on? If it differs from the target hardware,
   we need a cross-build/installer approach.
 
-- **Q7 — OIP integration surface.** The FMU is a standard FMI 3.0 CS component,
-  so it should drop into an OIP scenario like any other FMU. What is OIP's actual
-  integration format — the scenario/config file (an OSP-style `SystemStructure`
-  XML? something else?), how components are registered, and any OIP-specific
-  connection or metadata requirements? This is the one part of the
-  [User Experience](#user-experience) we can't specify from the IronPLC side and
-  would document once you confirm it.
+- **Q7 — OIP integration surface.** Answered: OIP does not load FMUs as
+  controllers. It loads a WebAssembly module that follows its controller module
+  interface, which [OIP Controller Module](oip-controller-module.md) covers.

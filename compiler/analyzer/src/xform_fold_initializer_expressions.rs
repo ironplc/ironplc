@@ -101,7 +101,7 @@ use std::collections::HashMap;
 use crate::constant_folding::{fold_error_to_diagnostic, try_fold_binary, try_fold_unary};
 use crate::constant_reference::ConstantReference;
 use crate::scoped_table::{ScopedTable, Value};
-use crate::type_compat::are_types_compatible;
+use crate::type_compat::is_storable_as;
 use crate::type_environment::TypeEnvironment;
 
 /// A `CONSTANT` declaration whose value is a literal: the literal, and the
@@ -422,9 +422,7 @@ impl InitializerFolder<'_> {
             self.types.resolve_elementary_type_name(variable_type),
             self.types.resolve_elementary_type_name(constant_type),
         ) {
-            (Some(expected), Some(actual)) => {
-                are_types_compatible(&expected, &actual, self.options)
-            }
+            (Some(expected), Some(actual)) => is_storable_as(&expected, &actual, self.options),
             _ => true,
         }
     }

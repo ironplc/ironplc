@@ -18,7 +18,7 @@ use crate::builtin::str_to_num::{decode, func_id, Target, BASE, END};
 use crate::builtin::{self, bcd, name};
 use crate::fb_type;
 use crate::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, StringToNumFailure,
     StringToNumNonNumeric,
 };
 
@@ -49,6 +49,10 @@ fn container_spec_req_bp_001_alternative_offset_is_position_and_first_is_default
         assert_eq!(alt.index() as usize, position);
         assert_eq!(BcdOverflow::from_index(position as u16), Some(*alt));
     }
+    for (position, alt) in EnEno::ALL.iter().enumerate() {
+        assert_eq!(alt.index() as usize, position);
+        assert_eq!(EnEno::from_index(position as u16), Some(*alt));
+    }
     assert_eq!(
         StringToNumNonNumeric::default(),
         StringToNumNonNumeric::ALL[0]
@@ -57,6 +61,7 @@ fn container_spec_req_bp_001_alternative_offset_is_position_and_first_is_default
     assert_eq!(FTrigFirstCall::default(), FTrigFirstCall::ALL[0]);
     assert_eq!(BcdInvalidDigit::default(), BcdInvalidDigit::ALL[0]);
     assert_eq!(BcdOverflow::default(), BcdOverflow::ALL[0]);
+    assert_eq!(EnEno::default(), EnEno::ALL[0]);
 }
 
 /// REQ-BP-container-002: the block arithmetic, and the six pinned U32 rows.
