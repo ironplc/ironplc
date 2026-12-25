@@ -2,19 +2,11 @@
 Run a Program in the Open Industry Project
 ============================================
 
-.. warning::
-
-   OIP output is experimental, as the Open Industry Project's controller
-   module interface is. The files :program:`ironplcc` writes, and the
-   options that write them, may change in any release.
-
 The `Open Industry Project <https://github.com/Open-Industry-Project/Open-Industry-Project>`_
 (OIP) simulates a plant, such as conveyors, sensors and machines, and runs a
 controller against it. This guide shows how to compile an IronPLC program into
 a controller module that OIP loads, and how to wire the program's inputs and
 outputs to the simulation.
-
-.. include:: ../includes/requires-compiler.rst
 
 --------------------------------------
 Write the Program
@@ -101,7 +93,7 @@ with error :doc:`V4010 </reference/runtime/problems/V4010>` instead of running
 until OIP cuts it off. OIP shows the error in its PLC panel.
 
 The module limits each scan by counting the jumps and calls it makes, 250,000
-of them by default. If a program needs more in one scan, and each scan still
+of them by default (see :doc:`/explanation/cycle-time-and-fuel`). If a program needs more in one scan, and each scan still
 finishes well within OIP's two seconds, raise the limit when you compile:
 
 .. code-block:: shell

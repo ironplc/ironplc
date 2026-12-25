@@ -37,6 +37,14 @@ you are coming from.
 
 .. grid:: 2
 
+   .. grid-item-card:: Using the Open Industry Project
+      :link: integrations/open-industry-project/index
+      :link-type: doc
+
+      Run an IronPLC program as the controller of an OIP simulation.
+
+.. grid:: 2
+
    .. grid-item-card:: General
       :link: update
       :link-type: doc
@@ -51,6 +59,6 @@ you are coming from.
    Coming from Beremiz <coming-from/beremiz/index>
    Coming from TwinCAT <coming-from/twincat/index>
    Using AI Agents <integrations/ai-agents/index>
-   Run a program in the Open Industry Project <run-in-open-industry-project>
+   Using the Open Industry Project <integrations/open-industry-project/index>
    Update IronPLC on your computer <update>
    Troubleshoot the Editor Extension <troubleshoot-editor>
