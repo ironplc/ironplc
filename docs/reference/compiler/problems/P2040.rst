@@ -64,3 +64,7 @@ to that type's range wherever it is written:
    END_PROGRAM
 
 Drop the prefix, or write ``LREAL#``, to keep the value.
+
+With ``--allow-implicit-real-narrowing``, a ``REAL`` accepts an ``LREAL``
+value. A literal such as ``LREAL#1.0E300`` is still this error where it is
+assigned or passed to a ``REAL``.

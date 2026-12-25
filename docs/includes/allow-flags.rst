@@ -148,6 +148,12 @@
    IronPLC does not report it. No dialect enables this flag. See
    :doc:`/explanation/type-conversions`.
 
+``--allow-implicit-real-narrowing``
+   Allow an ``LREAL`` value to be assigned or passed where a ``REAL`` is
+   expected. The value is rounded to the nearest ``REAL``, and IronPLC does
+   not report it. No dialect enables this flag. See
+   :doc:`/explanation/type-conversions`.
+
 ``--allow-untyped-int-to-bit-string``
    Allow an integer whose width its context decides where a bit-string type
    is expected. Such an integer is the result of ``TRUNC``, ``BCD_TO_INT`` or

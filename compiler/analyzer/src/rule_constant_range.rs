@@ -39,7 +39,9 @@
 //! An untyped real literal recorded as a `REAL` must be a value a `REAL` can
 //! represent. That is reported as the real literal problem
 //! `rule_real_literal_range` reports for a `REAL#` literal, rather than as an
-//! overflow.
+//! overflow. An `LREAL#` literal the pass converts to a `REAL`
+//! (`--allow-implicit-real-narrowing`, ADR-0083) must be such a value too, so
+//! `r := LREAL#1.0E300` is reported as `r := 1.0E300` is.
 //!
 //! ## The program as written
 //!
@@ -221,19 +223,24 @@ impl RuleConstantRange<'_> {
     /// is the same problem `rule_real_literal_range` reports for
     /// `REAL#1.0E300`, and it is reported the same way.
     ///
-    /// A prefixed literal states its own type, which that rule checks, and a
-    /// value beyond every real type is reported there too.
+    /// A prefixed literal states its own type, which that rule checks.
     fn check_real_literal(&mut self, literal: &RealLiteral, expected: &SemanticType) {
+        if literal.data_type.is_none() {
+            self.check_real_value(literal, expected);
+        }
+    }
+
+    /// Reports the real `literal`, whatever its prefix, when `expected` is a
+    /// `REAL` that cannot represent its value. A value beyond every real type
+    /// is reported by `rule_real_literal_range`.
+    fn check_real_value(&mut self, literal: &RealLiteral, expected: &SemanticType) {
         let SemanticType::Real {
             size: ByteSized::B32,
         } = expected
         else {
             return;
         };
-        if literal.data_type.is_some()
-            || !literal.value.is_finite()
-            || (literal.value as f32).is_finite()
-        {
+        if !literal.value.is_finite() || (literal.value as f32).is_finite() {
             return;
         }
         self.report(
@@ -324,6 +331,21 @@ impl RuleConstantRange<'_> {
                 self.check_bit_string(literal, range)
             }
             ExprKind::Expression(inner) => self.check_operand(inner, operation),
+            _ => {}
+        }
+    }
+
+    /// Reports `operand` when it is a real literal, negated or not, that is
+    /// not a value of the type `conversion` converts it to.
+    fn check_converted_real(&mut self, operand: &Expr, conversion: &Expr) {
+        match &operand.kind {
+            ExprKind::Const(ConstantKind::RealLiteral(literal)) => {
+                if let Some(target) = self.type_environment.representation_of_expr(conversion) {
+                    self.check_real_value(literal, target);
+                }
+            }
+            ExprKind::UnaryOp(unary) => self.check_converted_real(&unary.term, conversion),
+            ExprKind::Expression(inner) => self.check_converted_real(inner, conversion),
             _ => {}
         }
     }
@@ -878,7 +900,8 @@ impl Visitor<Infallible> for OwnTypes<'_, '_> {
         match &node.kind {
             ExprKind::Const(constant) => self.rule.check_recorded_type(constant, node),
             ExprKind::ImplicitConversion(conversion) => {
-                self.rule.check_operand(&conversion.value, node)
+                self.rule.check_operand(&conversion.value, node);
+                self.rule.check_converted_real(&conversion.value, node);
             }
             _ => {}
         }

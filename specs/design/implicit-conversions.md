@@ -328,7 +328,7 @@ An argument and a result are judged against an alias as an assigned value is: at
 
 **REQ-IC-analyzer-044** A named argument is converted as a positional one is.
 
-**REQ-IC-analyzer-045** The arguments of a standard function, other than those REQ-IC-analyzer-143 converts, and of a `VAR_IN_OUT` parameter, are not converted.
+**REQ-IC-analyzer-045** The arguments of a standard function, other than those REQ-IC-analyzer-143 and REQ-IC-analyzer-148 convert, and of a `VAR_IN_OUT` parameter, are not converted.
 
 **REQ-IC-codegen-001** An argument narrower than its parameter is widened by its own signedness: a `UDINT` above `i32::MAX` passed to an `LINT` parameter keeps its value.
 
@@ -359,6 +359,18 @@ With `--allow-implicit-integer-conversion`, a value of any integer or bit string
 A store narrows the value to its target's storage (REQ-LOW-lowering-046), but nothing stores an argument of a standard function before the function reads it. The pass records such an argument's conversion as one that narrows.
 
 **REQ-IC-analyzer-143** With the flag, an argument of a standard function whose input is a fixed integer or bit string type that does not accept it otherwise is wrapped in a narrowing `ImplicitConversion` to the input's type: the `DINT` of `INT_TO_REAL(d)` is converted to `INT`, and the `INT` of `INT_TO_REAL(i)` and the `SINT` of `INT_TO_REAL(s)` are not converted.
+
+With `--allow-implicit-real-narrowing`, an `LREAL` may be stored where a `REAL` is expected, and becomes the nearest `REAL` ([ADR-0083](../adrs/0083-implicit-lreal-to-real-conversion-is-behind-a-flag.md)). `is_storable_as` includes this conversion too, and `are_types_compatible` does not. No dialect enables the flag.
+
+**REQ-IC-analyzer-145** With `--allow-implicit-real-narrowing`, an `LREAL` is accepted where a `REAL` is stored: `r := l`, `a[1] := l` on an array of `REAL`, `s.r := l` on a `REAL` field, `f(l)` on a `REAL` parameter, `REAL_TO_INT(l)`, `b(x := l)` on a `REAL` input, `f(q => r)` on an `LREAL` output, `r := g()` with `g` returning an `LREAL`, and `r : REAL := C` with `C` an `LREAL` constant report nothing. Without it they report P4035, P4026, P4027 or P4022.
+
+**REQ-IC-analyzer-146** The flag accepts nothing else: a `REAL` or an `LREAL` assigned to an `INT` and a `DINT` assigned to a `REAL` report P4035, and an `LREAL` given to a `REAL` `VAR_IN_OUT`, of a function or a function block, reports P4059.
+
+**REQ-IC-analyzer-147** A constant beyond the range of `REAL` that is converted to a `REAL` reports P2040, whether or not it has the `LREAL#` prefix: `r := LREAL#1.0E300` does, as `r := 1.0E300` does, and so does `r : REAL := C` with `C` an `LREAL` constant of 1.0E300. A constant within the range is rounded: `r := LREAL#0.1` reports nothing. A constant named in a statement is judged as a variable: `r := C` reports nothing, and stores infinity.
+
+A `REAL` is operated on at its storage width, so its conversion needs no narrowing kind.
+
+**REQ-IC-analyzer-148** With the flag, an `LREAL` argument of a standard function whose input is a `REAL` is wrapped in an ordinary `ImplicitConversion` to `REAL`: the `LREAL` of `REAL_TO_INT(l)` is converted to `REAL`, and the `REAL` of `REAL_TO_INT(r)` is not converted.
 
 ### Literals
 
@@ -480,6 +492,8 @@ A bit string and the unsigned integer of its width, which `--allow-cross-family-
 **REQ-IC-codegen-027** A value stored from a bit string to the unsigned integer of its width, or back, keeps its bits: `BYTE` and `USINT`, `WORD` and `UINT`, `DWORD` and `UDINT`, and `LWORD` and `ULINT` holding all ones store 255, 65535, 4294967295 and 18446744073709551615 in each direction, and so do a `UINT` stored in a `WORD` structure field and passed to a `WORD` input of a function.
 
 **REQ-IC-codegen-029** A value `--allow-implicit-integer-conversion` lets a narrower or differently signed type take keeps its low bits, wherever it is stored: with the `DINT` 100000, the `INT` of `i := d`, of a structure field, of a function's parameter, of a function block's input and of `f(q => i)` is -31072, and so is the `INT` that `INT_TO_DINT(d)` and `INT_TO_REAL(d)` convert; the `SINT` of `s := d` is -96; the `LINT` 4295067296 stored in an `INT` is -31072; and the `DINT` -1 stored in a `UDINT` is 4294967295.
+
+**REQ-IC-codegen-030** With `--allow-implicit-real-narrowing`, an `LREAL` stored in a `REAL` becomes the nearest `REAL`, wherever it is stored: 0.1 becomes the `REAL` nearest to 0.1, 16777217 becomes 16777216, 1.0E-300 becomes 0 and 1.0E300 becomes infinity. An argument of a standard function whose input is a `REAL` is rounded before the function reads it, so `REAL_TO_DINT(l)` of 16777217 is 16777216.
 
 **REQ-IC-codegen-009** The result of a call to a user-defined function or a method, and a dereference, stored in a wider target keep their value: `l := big(u)` with `big` returning the `UDINT` 4000000000 stores 4000000000, as do `l := k.Big()` and `l := p^`, and `lr := half(3.0)` with `half` returning a `REAL` stores 1.5.
 

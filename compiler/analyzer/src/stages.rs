@@ -586,4 +586,7 @@ mod integer_conversion_tests;
 mod qualified_call_tests;
 
 #[cfg(test)]
+mod real_narrowing_tests;
+
+#[cfg(test)]
 mod union_tests;

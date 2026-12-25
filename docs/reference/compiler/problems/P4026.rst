@@ -16,6 +16,8 @@ For the full set of allowed implicit conversions, see
 
 .. include:: /includes/integer-conversion-flag.rst
 
+.. include:: /includes/real-narrowing-flag.rst
+
 A parameter declared with an alias of another type (``TYPE Speed : INT; END_TYPE``)
 accepts what a parameter of that type does, so an ``INT`` matches a ``Speed`` and a
 ``DINT`` does not.
