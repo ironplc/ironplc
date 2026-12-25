@@ -17,6 +17,7 @@ Before making changes, read the relevant steering files in `specs/steering/`:
 - **[Syntax Support Guide](specs/steering/syntax-support-guide.md)** - Checklist and patterns for adding new syntax support, including `--allow-x` flags, plc2plc round-trip tests, and end-to-end execution tests (especially relevant for `**/parser/**`, `**/codegen/**`, `**/plc2plc/**` files)
 - **[Backend Guide](specs/steering/backend-guide.md)** - Checklist and rules for adding a backend that consumes the lowered program: crate boundaries, layout, meaning of operations, testing against the bytecode backend, and what every backend does when the IR changes (especially relevant for `**/ir/**`, `**/codegen/**` files)
 - **[Compatibility Library Authoring](specs/steering/compatibility-library-authoring.md)** - Licensing risk tiers, allowed/forbidden inputs, and the clean-room-with-AI workflow for authoring bundled compatibility libraries (especially relevant for `compiler/sources/resources/libs/` files)
+- **[Base Set Authoring](specs/steering/base-set-authoring.md)** - Deciding what goes in a base set, the clean-room spec it starts from, and the steps to write, register, test and document a base set for another product (especially relevant for `compiler/base-sets/**` files)
 - **[Coming-from Guide Authoring](specs/steering/coming-from-guide-authoring.md)** - Standard page set, slugs, URL-stability policy, and content rules for the "Coming from X" how-to sections of the docs website (especially relevant for `docs/how-to-guides/**` files)
 
 ## Skills (Slash Commands)
