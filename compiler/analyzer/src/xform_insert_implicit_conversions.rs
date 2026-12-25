@@ -174,6 +174,10 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
             self.record_call_outputs(&mut call.params);
             self.type_method_call_statement_literals(call);
         }
+        // `fold_function` converted the arguments and outputs of the call.
+        if let StmtKind::FunctionCall(stmt) = &mut node {
+            self.type_function_call_statement_literals(&mut stmt.call);
+        }
         Ok(node)
     }
 

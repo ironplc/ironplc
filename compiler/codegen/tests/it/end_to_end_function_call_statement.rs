@@ -4,6 +4,7 @@
 //! their targets, and the value, string or structure it returns is dropped.
 
 use ironplc_parser::options::{CompilerOptions, Dialect};
+use rstest::rstest;
 
 use crate::common::Snapshot;
 
@@ -127,4 +128,49 @@ END_PROGRAM
     let snapshot = Snapshot::run(source, &CompilerOptions::from_dialect(Dialect::TwinCat));
 
     assert_eq!(snapshot.read_as::<i32>("count"), 5);
+}
+
+/// An untyped literal nested in an argument is compiled as it is when the
+/// call's result is used.
+#[rstest]
+#[case::conversion("Accumulate(x := DINT_TO_UDINT(4), total := t);", 4)]
+#[case::conversion_of_expression("Accumulate(x := DINT_TO_UDINT(4 + 1), total := t);", 5)]
+#[case::nested_call("Accumulate(x := Twice(DINT_TO_UDINT(4)), total := t);", 8)]
+#[case::one_type_inputs("Accumulate(x := MAX(4, 5), total := t);", 5)]
+#[case::subscript("Accumulate(x := values[2], total := t);", 30)]
+#[case::output_subscript("Give(x := 7, y => values[2]); t := values[2];", 7)]
+fn end_to_end_when_statement_call_nests_literal_then_argument_passed(
+    #[case] statement: &str,
+    #[case] expected: u32,
+) {
+    let source = format!(
+        "
+FUNCTION Twice : UDINT
+VAR_INPUT x : UDINT; END_VAR
+    Twice := x * 2;
+END_FUNCTION
+FUNCTION Accumulate : UDINT
+VAR_INPUT x : UDINT; END_VAR
+VAR_IN_OUT total : UDINT; END_VAR
+    total := total + x;
+    Accumulate := total;
+END_FUNCTION
+FUNCTION Give : UDINT
+VAR_INPUT x : UDINT; END_VAR
+VAR_OUTPUT y : UDINT; END_VAR
+    y := x;
+    Give := x;
+END_FUNCTION
+PROGRAM main
+VAR
+    t : UDINT;
+    values : ARRAY[0..2] OF UDINT := [10, 20, 30];
+END_VAR
+    {statement}
+END_PROGRAM
+"
+    );
+    let snapshot = Snapshot::run(&source, &options());
+
+    assert_eq!(snapshot.read_as::<u32>("t"), expected);
 }
