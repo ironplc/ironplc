@@ -43,6 +43,45 @@ fn is_trivia(tok: &Token) -> bool {
     )
 }
 
+/// Finds the colons inside time-of-day and date-and-time literals
+/// (`TOD#12:00:00`, `LDT#2024-01-02-12:00:00.5`), which are not the colon
+/// that ends a `CASE` label.
+///
+/// A daytime has exactly two colons, and the grammar allows no whitespace
+/// inside the literal, so any token that cannot be part of one ends it. An
+/// incomplete literal therefore never hides the colon of a later label.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum DaytimeLiteral {
+    /// Not in a literal.
+    Outside,
+    /// After the type name that starts a literal when a `#` follows.
+    Prefix,
+    /// After the `#`, in the date or the hour.
+    BeforeMinute,
+    /// After the first colon, in the minute.
+    BeforeSecond,
+}
+
+impl DaytimeLiteral {
+    /// Moves past `token_type`. Returns whether it is a colon of a literal.
+    fn advance(&mut self, token_type: &TokenType) -> bool {
+        let (next, is_literal_colon) = match (*self, token_type) {
+            (
+                _,
+                TokenType::TimeOfDay | TokenType::DateAndTime | TokenType::Ltod | TokenType::Ldt,
+            ) => (Self::Prefix, false),
+            (Self::Prefix, TokenType::Hash) => (Self::BeforeMinute, false),
+            (Self::BeforeMinute, TokenType::Colon) => (Self::BeforeSecond, true),
+            (Self::BeforeSecond, TokenType::Colon) => (Self::Outside, true),
+            (Self::BeforeMinute, TokenType::Digits | TokenType::Minus)
+            | (Self::BeforeSecond, TokenType::Digits) => (*self, false),
+            _ => (Self::Outside, false),
+        };
+        *self = next;
+        is_literal_colon
+    }
+}
+
 /// Adds a semicolon after keyword statements to terminate the statement, and
 /// fills in a missing statement for a completely empty `CASE` branch.
 ///
@@ -95,8 +134,11 @@ pub fn insert_keyword_statement_terminators(
     // Whether the last significant token was a CASE's `ELSE`, so its body
     // has no statement yet.
     let mut awaiting_case_else_statement = false;
+    let mut daytime_literal = DaytimeLiteral::Outside;
 
     for tok in input {
+        let is_literal_colon = daytime_literal.advance(&tok.token_type);
+
         if awaiting_case_else_statement && !is_trivia(&tok) {
             // `ELSE` followed straight by `END_CASE`: the ELSE body is empty,
             // so give it the explicit empty statement strict IEC allows.
@@ -116,7 +158,7 @@ pub fn insert_keyword_statement_terminators(
                 output.push(tok);
                 continue;
             }
-            TokenType::Colon if in_case(&open_constructs) => {
+            TokenType::Colon if in_case(&open_constructs) && !is_literal_colon => {
                 if awaiting_case_branch_statement {
                     output.push(semicolon_like(&tok));
                     output.append(&mut case_branch_buffer);
@@ -245,5 +287,34 @@ mod tests {
     fn in_case_when_case_under_if_then_true() {
         assert!(in_case(&[OpenConstruct::Case, OpenConstruct::If]));
         assert!(!in_case(&[OpenConstruct::If]));
+    }
+
+    fn literal_colons(tokens: &[TokenType]) -> Vec<bool> {
+        let mut literal = DaytimeLiteral::Outside;
+        tokens.iter().map(|t| literal.advance(t)).collect()
+    }
+
+    #[test]
+    fn advance_when_third_colon_after_prefix_then_not_literal_colon() {
+        use TokenType::*;
+        assert_eq!(
+            literal_colons(&[TimeOfDay, Hash, Digits, Colon, Digits, Colon, Digits, Colon]),
+            vec![false, false, false, true, false, true, false, false]
+        );
+    }
+
+    #[test]
+    fn advance_when_literal_incomplete_then_later_colon_not_literal_colon() {
+        use TokenType::*;
+        assert_eq!(
+            literal_colons(&[TimeOfDay, Hash, Digits, Colon, Digits, Semicolon, Digits, Colon]),
+            vec![false, false, false, true, false, false, false, false]
+        );
+    }
+
+    #[test]
+    fn advance_when_other_type_prefix_then_not_literal_colon() {
+        use TokenType::*;
+        assert_eq!(literal_colons(&[Int, Hash, Digits, Colon]), vec![false; 4]);
     }
 }
