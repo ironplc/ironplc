@@ -566,3 +566,11 @@ hosts. The input names above come from TcUnit's source, not from Beckhoff.
   built-in, because IronPLC declares no `FLOOR`.
 * **tcunit-support.md** lists `Tc2_Standard` among TcUnit's references, which
   this decision satisfies.
+
+### Postscript (2026-12-25)
+
+Fact 3 found that TwinCAT declares `TRUNC` and `EXPT` differently from IEC
+61131-3, the case the *Bad* point under the decision's consequences
+anticipated. [ADR-0078](0078-a-base-set-declares-a-kept-name-its-target-declares-differently-with-an-entry.md)
+decides how a base set declares such a name: a function entry in a library
+definition's format, in the base set's file. The rest of this decision holds.

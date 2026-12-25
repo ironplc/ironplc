@@ -140,10 +140,12 @@ selected base set and no other. The file says:
 - whether `CONCAT` and the comparison functions (`GT`, `GE`, `EQ`, `LE`, `LT`)
   take more than two inputs;
 - which of those tables' names it keeps, each written out;
+- the declaration its target gives a kept function, where that differs from
+  the tables' ([ADR-0078](../adrs/0078-a-base-set-declares-a-kept-name-its-target-declares-differently-with-an-entry.md));
 - which ST source files it adds.
 
-That is everything it can say. It never renames an input or changes a type of
-a name the tables declare, and none of its keys depends on a compiler option.
+That is everything it can say. It changes a kept name's declaration only
+through an entry, and none of its keys depends on a compiler option.
 The edition and the two extensibility choices replace the four library flags
 ADR-0075 removes. A name of the tables it does not keep is undeclared in the
 compilation until an activated library declares it.
@@ -156,6 +158,7 @@ compilation until an activated library declares it.
 | `extensible_concat` | Whether `CONCAT` takes more than two inputs. |
 | `extensible_compare` | Whether `GT`, `GE`, `EQ`, `LE` and `LT` take more than two inputs. |
 | `keep` | The tables' names the compilation has, each written out. There are no patterns, so the file is the complete list a reviewer checks against the target's documentation. |
+| `[[function]]` | A function entry, in the format of a library definition's (*Format*, below): the declaration of a function the base set keeps, which replaces the tables' declaration of it. Absent for none. |
 | `sources` | ST files in the base set's directory, declaring the vendor functions, function blocks and data types the target has with no library reference whose names are not the tables'. Absent for none. |
 
 | Base set | `edition` | `extensible_concat` | `extensible_compare` | `keep` | `sources` |
@@ -163,7 +166,7 @@ compilation until an activated library declares it.
 | `iec61131-3-ed2` | 2 | true | true | every name of the Edition 2 tables | none |
 | `iec61131-3-ed3` | 3 | true | true | every name of the Edition 3 tables | none |
 | `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | none |
-| `twincat` | 2 | false (it keeps no `CONCAT`) | fact 3 | the names TwinCAT has with no library reference | what `Tc2_BuiltIns` holds today |
+| `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT` | `BOOL_TO_STRING` and `ST_LibVersion` |
 
 For example, the `twincat` base set's `base-set.toml` might start:
 
@@ -211,6 +214,19 @@ redeclares a standard one.
 - **REQ-BSD-analyzer-020** No declaration in a bundled base set's ST sources
   has the name of a function or function block of its edition's tables.
 
+A base set's function entry is checked against its operation as a library
+definition's entry is (REQ-BSD-analyzer-008), and replaces the tables'
+declaration of the name in every compilation that selects the base set. The
+name stays in `keep`, so the keep list remains the complete list of what the
+base set has. An entry that does not fit its operation, or names a function
+the base set does not keep, fails the compilation with an internal error.
+
+- **REQ-BSD-base-sets-003** A `base-set.toml` may hold `[[function]]` tables;
+  a `function` key that is not a list of tables does not parse.
+- **REQ-BSD-analyzer-021** Every bundled base set's function entries fit their
+  operations and name functions the base set keeps. A base set entry for a
+  name the base set does not keep fails the compilation.
+
 ### The `twincat` base set
 
 The `twincat` base set is what a TwinCAT project has with no library
@@ -250,9 +266,28 @@ documents conversions the tables do not have, such as
 (REQ-BSD-analyzer-006), so those are not declared. If a spec shows that TwinCAT declares an IEC-named operator
 differently from IEC 61131-3, such as with other input names, a base set
 cannot express it, and that operator needs a design of its own (*Open
-questions*, fact 3). TwinCAT declares `TRUNC` and `EXPT` differently; until
-that design, the `twincat` base set keeps both with IEC 61131-3's
-declarations.
+questions*, fact 3). TwinCAT declares `TRUNC` and `EXPT` differently, and
+the `twincat` base set declares both with function entries
+([ADR-0078](../adrs/0078-a-base-set-declares-a-kept-name-its-target-declares-differently-with-an-entry.md)):
+
+```toml
+[[function]]
+name = "TRUNC"
+operation = "TRUNC"
+returns = "DINT"
+inputs = [{ name = "IN", type = "REAL" }]
+
+[[function]]
+name = "EXPT"
+operation = "EXPT"
+returns = "LREAL"
+inputs = [{ name = "IN1", type = "LREAL" }, { name = "IN2", type = "LREAL" }]
+```
+
+An argument of `EXPT` converts to `LREAL` as it would for any `LREAL` input:
+every integer type and `REAL` convert implicitly. TwinCAT also takes bit
+string arguments, which do not convert to `LREAL` implicitly, so under the
+`twincat` profile they are errors.
 
 - **REQ-BSD-analyzer-007** With `twincat` selected and `Tc2_Standard` not
   activated, `LEN(STR := s)` is P4017, and a variable of type `TON` is
@@ -260,6 +295,11 @@ declarations.
 - **REQ-BSD-analyzer-018** No name the `twincat` base set keeps is declared by
   the `Tc2_Standard` definition, so activating `Tc2_Standard` under the
   `twincat` profile is never a duplicate.
+- **REQ-BSD-analyzer-022** With `twincat` selected, `TRUNC` of a `REAL` is a
+  `DINT`, `EXPT` of two `INT`s is an `LREAL`, and `EXPT` of a `WORD` is an
+  error.
+- **REQ-BSD-codegen-004** With `twincat` selected, `TRUNC(REAL#2.7)` is `2`
+  and `EXPT(2, 10)` is `1024.0`.
 - **REQ-BSD-sources-004** With `twincat` selected, `BOOL_TO_STRING` and
   `ST_LibVersion` are declared, with or without a discovered project file.
 - **REQ-BSD-sources-005** Discovering a `.plcproj` activates no library its
