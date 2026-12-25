@@ -1229,7 +1229,8 @@ parser! {
     // variable reference -- `THIS` and `SUPER` are pointers to an instance in
     // the dialects that define them, and `THIS` alone is a value, which
     // `primary_expression` parses. Optional whitespace/comments are accepted
-    // between the keyword and the caret, since nothing in the grammar joins them into
+    // between the keyword and the caret, since nothing in the
+    // grammar joins them into
     // one token. The `This`/`Super` tokens only reach the parser when
     // `allow_fb_inheritance` is set (they demote to identifiers otherwise),
     // so this rule is gated at the token level.

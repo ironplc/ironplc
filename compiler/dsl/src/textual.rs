@@ -414,8 +414,7 @@ impl crate::extension::LanguageExtension for SelfRefVariable {
 ///
 /// `THIS^`, the instance itself, is a [`SelfRefVariable`] instead: that one is
 /// a variable, which can be written and has members, and this one is only
-/// ever read. `SUPER` has no such form, because no target is known to accept
-/// it as a value.
+/// ever read. `SUPER` as a value is not supported.
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct ThisPointer {
     /// Spans the keyword.

@@ -47,7 +47,12 @@ END_FUNCTION_BLOCK"
 
 /// The problem codes `source` has in the `twincat` dialect.
 fn codes(source: &str) -> Vec<String> {
-    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    codes_in(Dialect::TwinCat, source)
+}
+
+/// The problem codes `source` has in `dialect`.
+fn codes_in(dialect: Dialect, source: &str) -> Vec<String> {
+    let options = CompilerOptions::from_dialect(dialect);
     let library = parse_program(source, &FileId::default(), &options).unwrap();
     let (_library, context) = analyze(&[&library], &options).unwrap();
     context
@@ -86,6 +91,16 @@ VAR same : BOOL; END_VAR
 END_FUNCTION_BLOCK"
     );
     assert_eq!(codes(&source), Vec::<String>::new());
+}
+
+/// REQ-PTR-analyzer-434
+#[spec_test(REQ_PTR_analyzer_434)]
+fn analyze_when_this_is_value_in_rusty_dialect_then_ok() {
+    let source = "FUNCTION_BLOCK FB_Suite
+VAR own : REF_TO FB_Suite; END_VAR
+own := THIS;
+END_FUNCTION_BLOCK";
+    assert_eq!(codes_in(Dialect::Rusty, source), Vec::<String>::new());
 }
 
 /// REQ-PTR-analyzer-431

@@ -256,7 +256,7 @@ not be TwinCAT's, and no documentation of a `BIT`'s size was found.
 
 ## `THIS` as a value
 
-In TwinCAT and CODESYS, `THIS` is a pointer to the function block instance
+In TwinCAT, CODESYS and RuSTy, `THIS` is a pointer to the function block instance
 that is running, and `THIS^` that instance. `THIS` written without the caret
 is the pointer itself, a value of type `POINTER TO` the enclosing block, so a
 block can hand out its own address. TcUnit registers each test suite this way
@@ -274,12 +274,19 @@ derived block inherits, the type names the block that declares the method.
 assigned to and has no member of its own: `THIS.count` stays a syntax error.
 `THIS^` stays the variable it is in
 [beckhoff-twincat-dialect.md](beckhoff-twincat-dialect.md#16-this-and-super).
-`SUPER` has no value form, because no target is known to accept one
-(ADR-0036). The existing reference rules check the value; none is added.
+The existing reference rules check the value; none is added. `SUPER` as a
+value is out of scope: RuSTy documents it (`p := SUPER;`), and Beckhoff's
+documentation of `SUPER` shows only `SUPER^`.
+
+`THIS` as a value needs no flag of its own: it is accepted wherever `THIS^`
+is, with `allow_fb_inheritance`. RuSTy's documentation gives it the type
+`POINTER TO` the enclosing function block, as TwinCAT does, and passes it as
+an argument.
 
 - **REQ-PTR-parser-430** `THIS` not followed by `^` is a value wherever an expression is, an `ExprKind::This` spanning the keyword.
 - **REQ-PTR-parser-431** `THIS` with a member, a subscript or an argument list and no `^`, and `SUPER` without `^`, are syntax errors.
 - **REQ-PTR-analyzer-430** `THIS` in the body, a method or a property accessor of a function block has the type `POINTER TO` that block: it is assigned to, compared with and passed as such a pointer.
+- **REQ-PTR-analyzer-434** `THIS` as a value is accepted in the `rusty` dialect, where it is assigned to a `REF_TO` the enclosing block.
 - **REQ-PTR-analyzer-431** `THIS` assigned to a pointer to another type, or to a variable that is not a pointer, is rejected (P2032) unless `allow_ref_type_punning` is set.
 - **REQ-PTR-analyzer-432** `THIS` outside a function block is rejected (P4074).
 - **REQ-PTR-analyzer-433** Arithmetic on `THIS` is rejected (P2033) unless `allow_ref_arithmetic` is set, and `ADR(THIS)` is rejected (P2028).
