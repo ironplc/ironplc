@@ -13,8 +13,10 @@
 //! comparison, a `BOOL` variable, an alias of `BOOL`, a bit access (`w.3`),
 //! and a function result or function block output of type `BOOL` are
 //! accepted; an integer, a bit string, a real, a string, a time or an
-//! enumeration is reported, and so is an untyped integer literal, as
-//! `b := 1` is. No dialect is known to accept an integer condition, so no
+//! enumeration is reported. So is an untyped integer literal, although
+//! `b := 1` stores one in a `BOOL`: a condition stores nothing, and the
+//! literals 0 and 1 stand for Boolean data only where a value is stored
+//! (ADR-0083). No dialect is known to accept an integer condition, so no
 //! flag relaxes the rule.
 //!
 //! A condition the analyzer left without a type is skipped rather than

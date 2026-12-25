@@ -480,11 +480,6 @@ define_compiler_options! {
     [Rusty, Codesys],
     allow_ref_type_punning,
 
-    "Allow integer literals (0/1) as BOOL variable initializers",
-    "--allow-int-to-bool-initializer",
-    [Rusty, Codesys, TwinCat],
-    allow_int_to_bool_initializer,
-
     "Allow SIZEOF() operator (returns size in bytes of a variable or type)",
     "--allow-sizeof",
     [Rusty, Codesys, TwinCat],

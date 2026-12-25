@@ -54,13 +54,12 @@ use crate::{
     system_globals::SYSTEM_UPTIME_GLOBALS,
     type_environment::TypeEnvironment,
     xform_bind_call_arguments, xform_fold_constant_expressions, xform_fold_initializer_expressions,
-    xform_insert_implicit_conversions, xform_insert_implicit_deref, xform_int_to_bool_initializer,
-    xform_mark_unwritten_constants, xform_remove_unsigned_abs, xform_resolve_adr,
-    xform_resolve_constant_expressions, xform_resolve_decl_types, xform_resolve_expr_types,
-    xform_resolve_initial_values, xform_resolve_late_bound_expr_kind,
-    xform_resolve_late_bound_type_initializer, xform_resolve_self_method_calls,
-    xform_resolve_symbol_and_function_environment, xform_resolve_type_decl_environment,
-    xform_toposort_declarations,
+    xform_insert_implicit_conversions, xform_insert_implicit_deref, xform_mark_unwritten_constants,
+    xform_remove_unsigned_abs, xform_resolve_adr, xform_resolve_constant_expressions,
+    xform_resolve_decl_types, xform_resolve_expr_types, xform_resolve_initial_values,
+    xform_resolve_late_bound_expr_kind, xform_resolve_late_bound_type_initializer,
+    xform_resolve_self_method_calls, xform_resolve_symbol_and_function_environment,
+    xform_resolve_type_decl_environment, xform_toposort_declarations,
 };
 
 /// Analyze runs semantic analysis on the set of files as a self-contained and complete unit.
@@ -281,12 +280,6 @@ pub(crate) fn resolve_types_with_library_files(
     // reverting would leak `SimpleExpr` nodes to later passes.
     library = run_best_effort(library, &mut diagnostics, |lib| {
         xform_fold_initializer_expressions::apply(lib, &type_environment, options)
-    });
-
-    // Rewrite integer 0/1 initializers on BOOL variables to boolean literals.
-    // Short-circuits internally when allow_int_to_bool_initializer is false.
-    library = run_reverting_on_error(library, &mut diagnostics, |lib| {
-        xform_int_to_bool_initializer::apply(lib, &mut type_environment, options)
     });
 
     // Record the type id each declaration declares, entering types spelled
@@ -576,6 +569,9 @@ mod base_set_tests;
 
 #[cfg(test)]
 mod bit_type_tests;
+
+#[cfg(test)]
+mod boolean_literal_tests;
 
 #[cfg(test)]
 mod const_undeclared_type_tests;

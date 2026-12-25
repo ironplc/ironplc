@@ -11,6 +11,10 @@
 //! time, but a constant is not a run-time value: `BYTE#256` is not a byte
 //! (ADR-0053).
 //!
+//! A `BOOL` holds no integers, but the literals 0 and 1 stand for its two
+//! values where one is stored (ADR-0083). Another number there stands for
+//! neither, and is reported as a problem of its own.
+//!
 //! How a literal was spelled makes no difference: `16#1FF` is 511 whichever
 //! radix it was written in, and 511 is not a `USINT`. The radix does not
 //! survive parsing in any case.
@@ -181,6 +185,27 @@ fn type_as_written<'t>(types: &'t TypeEnvironment, expr: &Expr) -> Option<&'t Se
 }
 
 impl RuleConstantRange<'_> {
+    /// Reports `constant`, an initial value or a literal the pass recorded at
+    /// the type `expected`, when that type cannot hold it.
+    ///
+    /// These are the constants that may stand for a `BOOL`, where any number
+    /// but 0 and 1 is reported (ADR-0083). A number compared with a `BOOL`,
+    /// or converted to one, stands for no `BOOL` whatever its value, and is
+    /// reported by its type.
+    fn check_stored_constant(&mut self, constant: &ConstantKind, expected: &SemanticType) {
+        if *expected != SemanticType::Bool {
+            self.check_constant(constant, expected);
+        } else if constant_value::of(constant, expected) == Err(NotAValue::OutOfRange) {
+            let span = constant.span();
+            let diagnostic = Diagnostic::problem(
+                Problem::BooleanConstantNotZeroOrOne,
+                Label::span(span.clone(), "Value must be 0 or 1"),
+            )
+            .with_context("value", &value_of(constant));
+            self.report(&span, diagnostic);
+        }
+    }
+
     /// Reports `constant` when `expected`, the type of the place it is
     /// stored in or of the operand it is compared with, cannot hold it.
     fn check_constant(&mut self, constant: &ConstantKind, expected: &SemanticType) {
@@ -250,7 +275,7 @@ impl RuleConstantRange<'_> {
             return;
         }
         if let Some(recorded) = self.type_environment.representation_of_expr(expr) {
-            self.check_constant(constant, recorded);
+            self.check_stored_constant(constant, recorded);
         }
     }
 
@@ -363,7 +388,7 @@ impl RuleConstantRange<'_> {
             InitialValueAssignmentKind::Simple(simple) => {
                 if let Some(constant) = &simple.initial_value {
                     if let Some(declared) = self.representation_of(&simple.type_name) {
-                        self.check_constant(constant, &declared);
+                        self.check_stored_constant(constant, &declared);
                     }
                 }
             }
@@ -467,7 +492,7 @@ impl RuleConstantRange<'_> {
         };
         match value {
             StructInitialValueAssignmentKind::Constant(constant) => {
-                self.check_constant(constant, &expected)
+                self.check_stored_constant(constant, &expected)
             }
             StructInitialValueAssignmentKind::Array(elements) => self.check_array_elements(
                 elements,
@@ -525,7 +550,9 @@ impl RuleConstantRange<'_> {
         record: Option<TypeId>,
     ) {
         match element {
-            ArrayInitialElementKind::Constant(constant) => self.check_constant(constant, expected),
+            ArrayInitialElementKind::Constant(constant) => {
+                self.check_stored_constant(constant, expected)
+            }
             ArrayInitialElementKind::Repeated(repeated) => {
                 if let Some(inner) = repeated.init.as_ref() {
                     self.check_array_element(inner, expected, record);
@@ -856,6 +883,9 @@ mod array_of_structure_tests;
 
 #[cfg(test)]
 mod array_subrange_element_tests;
+
+#[cfg(test)]
+mod boolean_tests;
 
 #[cfg(test)]
 mod method_argument_tests;

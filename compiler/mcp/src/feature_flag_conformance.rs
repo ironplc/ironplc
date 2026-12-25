@@ -184,13 +184,6 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM Main\nVAR\nx : REAL;\nr : REF_TO INT;\nEND_VAR\nr := REF(x);\nEND_PROGRAM",
         project_files: &[],
     },
-    // Integer literal as a BOOL initializer.
-    FlagFixture {
-        key: "allow_int_to_bool_initializer",
-        prereqs: &[],
-        source: "PROGRAM main\nVAR\nx : BOOL := 1;\nEND_VAR\nEND_PROGRAM",
-        project_files: &[],
-    },
     // SIZEOF() operator — registered as a builtin only when the flag is on.
     FlagFixture {
         key: "allow_sizeof",

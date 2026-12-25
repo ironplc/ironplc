@@ -327,27 +327,82 @@ pub(crate) fn of(types: &TypeEnvironment, expr: &Expr) -> Option<ValueType> {
     }
 }
 
-/// Whether `expr` is `TRUE` or `FALSE` where a `BIT` is expected. A Boolean
-/// literal is typed `BOOL`, and `BIT` is a type of its own, but a literal
-/// writes a `BIT` as it does a `BOOL`.
-fn is_boolean_literal_for_bit(expected: &TypeName, expr: &Expr) -> bool {
-    ElementaryTypeName::try_from(&expected.id) == Ok(ElementaryTypeName::BIT)
-        && matches!(&expr.kind, ExprKind::Const(ConstantKind::Boolean(_)))
+/// Returns `true` when every value `expr` can have is an integer literal
+/// written without a sign or a type prefix, which is what may stand for
+/// Boolean data: such a literal, one in parentheses, or a selection of them
+/// (`SEL(c, 0, 1)`, `MOVE(1)`).
+///
+/// Whether the literal is 0 or 1 is not asked here: `2` is a literal too, and
+/// is reported by its value (P2052) rather than by its type.
+///
+/// The category of `expr` is not enough to tell. A selection has the category
+/// of its first input, so `SEL(c, 0, TRUNC(r))` has a literal's although the
+/// integer `TRUNC` computes is not Boolean data. Every input with a category
+/// is asked, a selector included, so a selector that is a constant expression
+/// (`MUX(1 + 1, 0, 1, 0)`) makes the selection not one of literals.
+pub(crate) fn is_integer_literal(expr: &Expr) -> bool {
+    if expr.expr_type != Some(ExprType::Literal(GenericTypeName::UnsignedIntLiteral)) {
+        return false;
+    }
+    match &expr.kind {
+        ExprKind::Const(constant) => matches!(constant, ConstantKind::IntegerLiteral(_)),
+        ExprKind::Expression(inner) => is_integer_literal(inner),
+        ExprKind::Function(call) => call
+            .inputs()
+            .filter(|input| matches!(input.expr_type, Some(ExprType::Literal(_))))
+            .all(is_integer_literal),
+        // An operation computes a value of its own, and nothing else has a
+        // literal's category.
+        ExprKind::Compare(_)
+        | ExprKind::BinaryOp(_)
+        | ExprKind::UnaryOp(_)
+        | ExprKind::EnumeratedValue(_)
+        | ExprKind::Variable(_)
+        | ExprKind::MethodCall(_)
+        | ExprKind::LateBound(_)
+        | ExprKind::Ref(_)
+        | ExprKind::Deref(_)
+        | ExprKind::ImplicitConversion(_)
+        | ExprKind::CallOutput(_)
+        | ExprKind::OmittedInput(_)
+        | ExprKind::This(_)
+        | ExprKind::TypeName(_)
+        | ExprKind::Null(_) => false,
+    }
+}
+
+/// Whether `expr` is a literal that stands for a value of the Boolean type
+/// `expected`, although its own type is another.
+///
+/// An integer literal stands for a `BOOL` or a `BIT` ([`is_integer_literal`]).
+/// `TRUE` and `FALSE` are typed `BOOL`, and `BIT` is a type of its own, but
+/// they write a `BIT` as they do a `BOOL`.
+fn is_literal_of_boolean_type(expected: &TypeName, expr: &Expr, options: &CompilerOptions) -> bool {
+    match ElementaryTypeName::try_from(&expected.id) {
+        Ok(ElementaryTypeName::BOOL) => is_integer_literal(expr),
+        // Without the flag, `BIT` is a name a program may give a type.
+        Ok(ElementaryTypeName::BIT) if options.allow_bit_type => {
+            is_integer_literal(expr)
+                || matches!(&expr.kind, ExprKind::Const(ConstantKind::Boolean(_)))
+        }
+        _ => false,
+    }
 }
 
 /// Checks that the value of `expr` may be stored where `expected` is
 /// required. `Ok` when it may, and when the analyzer resolved no type for
 /// the value or the error type, since there is nothing to compare.
 ///
-/// This is [`check_by_type`], and also the literals a type accepts although
-/// their own type is another.
+/// This is [`check_by_type`], and also the literals a Boolean type accepts
+/// although their own type is another: `0` and `1` where a `BOOL` is stored
+/// (ADR-0083). A number other than those is reported by its value (P2052).
 pub(crate) fn check(
     types: &TypeEnvironment,
     expected: &TypeName,
     expr: &Expr,
     options: &CompilerOptions,
 ) -> Result<(), Mismatch> {
-    if is_boolean_literal_for_bit(expected, expr) {
+    if is_literal_of_boolean_type(expected, expr, options) {
         return Ok(());
     }
     check_by_type(types, expected, expr, options)

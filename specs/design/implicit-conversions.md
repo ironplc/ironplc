@@ -376,7 +376,7 @@ Every construct a literal can sit in either passes the type of its context on, c
 
 **REQ-IC-analyzer-057** A function of several inputs of one type (`MIN`, `MAX`, `LIMIT`, `SEL`, `MUX`, `EXPT`, `ATAN2`) gives its literal inputs of that type its own type, not its context's: the `5` of `l := MAX(d, 5)` on an `LINT` and a `DINT` is a `DINT`, and the `DINT` result is converted to `LINT`.
 
-**REQ-IC-analyzer-058** A literal selector of `MUX` takes `DINT`, the type `MUX` reads it as, whatever the type of the inputs it selects between, and the selector of `SEL` is the `BOOL` it is.
+**REQ-IC-analyzer-058** A literal selector of `MUX` takes `DINT`, the type `MUX` reads it as, whatever the type of the inputs it selects between, and one of `SEL` takes `BOOL`: `SEL(1, a, b)` selects `b` (ADR-0083).
 
 **REQ-IC-analyzer-059** The count of a shift or rotate takes `LINT` when the shifted value is operated at 64 bits and `DINT` otherwise.
 

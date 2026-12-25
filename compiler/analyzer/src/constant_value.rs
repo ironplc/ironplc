@@ -24,7 +24,7 @@ pub(crate) enum NotAValue {
     /// or any constant for a structure.
     OtherKind,
     /// The type holds constants of this kind, but not this one: `300` for a
-    /// `SINT`.
+    /// `SINT`, or `2` for a `BOOL`.
     OutOfRange,
 }
 
@@ -106,12 +106,12 @@ fn integer(constant: &ConstantKind) -> Option<i128> {
 
 /// The Boolean value an integer literal represents: IEC 61131-3 represents
 /// Boolean data by 0 and 1 as well as by `FALSE` and `TRUE`
-/// (IEC 61131-3:2003 §2.2.1).
+/// (IEC 61131-3:2003 §2.2.1, ADR-0083).
 fn boolean(literal: &IntegerLiteral) -> Result<Boolean, NotAValue> {
     match i128::try_from(literal.value.clone()) {
         Ok(0) => Ok(Boolean::False),
         Ok(1) => Ok(Boolean::True),
-        _ => Err(NotAValue::OtherKind),
+        _ => Err(NotAValue::OutOfRange),
     }
 }
 
@@ -211,6 +211,9 @@ mod tests {
     #[case::above_maximum(integer_literal("300"), SINT)]
     #[case::below_minimum(integer_literal("-1"), BYTE)]
     #[case::beyond_every_type(integer_literal(BEYOND_EVERY_TYPE), SINT)]
+    #[case::two_for_bool(integer_literal("2"), SemanticType::Bool)]
+    #[case::minus_one_for_bool(integer_literal("-1"), SemanticType::Bool)]
+    #[case::beyond_every_type_for_bool(integer_literal(BEYOND_EVERY_TYPE), SemanticType::Bool)]
     fn of_when_value_outside_type_then_out_of_range(
         #[case] constant: ConstantKind,
         #[case] representation: SemanticType,

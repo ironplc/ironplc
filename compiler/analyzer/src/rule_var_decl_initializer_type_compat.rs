@@ -117,8 +117,6 @@ fn fits_width(width: TemporalWidth, size: &ByteSized) -> bool {
 /// `rule_temporal_literal_range`.
 fn is_compatible(constant: &ConstantKind, target: &SemanticType) -> bool {
     match (target, constant) {
-        // Accepted only where `xform_int_to_bool_initializer` rewrote it.
-        (SemanticType::Bool, ConstantKind::IntegerLiteral(_)) => false,
         // A temporal literal names its own member of the family, so the size
         // is compared as well as the kind: `TIME#` initializes an `LTIME`
         // because the short member widens, while `LTIME#` does not initialize
@@ -266,7 +264,7 @@ mod test {
     use crate::test_helpers::{diagnostic_codes, rule_diagnostics};
 
     use super::*;
-    use ironplc_parser::options::{CompilerOptions, Dialect};
+    use ironplc_parser::options::CompilerOptions;
     use ironplc_problems::Problem;
 
     rule_ok!(
@@ -680,12 +678,24 @@ END_PROGRAM",
         [Problem::InitializerTypeMismatch]
     );
 
-    rule_err_at!(
-        apply_when_bool_var_with_integer_literal_then_error,
+    // `rule_constant_range` reports a value that is not 0 or 1.
+    rule_ok!(
+        apply_when_bool_var_with_integer_literal_then_ok,
         "
 PROGRAM main
 VAR
     x : BOOL := 1;
+    y : BOOL := 2;
+END_VAR
+END_PROGRAM"
+    );
+
+    rule_err_at!(
+        apply_when_bool_var_with_real_literal_then_error,
+        "
+PROGRAM main
+VAR
+    x : BOOL := 1.0;
 END_VAR
 END_PROGRAM",
         Problem::InitializerTypeMismatch,
@@ -713,49 +723,4 @@ END_VAR
 END_PROGRAM",
         [Problem::InitializerTypeMismatch]
     );
-
-    #[test]
-    fn apply_when_bool_var_with_integer_one_and_rusty_dialect_then_ok() {
-        let program = "
-PROGRAM main
-VAR
-    x : BOOL := 1;
-END_VAR
-END_PROGRAM";
-
-        let options = CompilerOptions::from_dialect(Dialect::Rusty);
-        let diagnostics = rule_diagnostics(apply, program, &options);
-        assert!(diagnostics.is_empty());
-    }
-
-    #[test]
-    fn apply_when_bool_var_with_integer_zero_and_rusty_dialect_then_ok() {
-        let program = "
-PROGRAM main
-VAR
-    x : BOOL := 0;
-END_VAR
-END_PROGRAM";
-
-        let options = CompilerOptions::from_dialect(Dialect::Rusty);
-        let diagnostics = rule_diagnostics(apply, program, &options);
-        assert!(diagnostics.is_empty());
-    }
-
-    #[test]
-    fn apply_when_bool_var_with_integer_two_and_rusty_dialect_then_error() {
-        let program = "
-PROGRAM main
-VAR
-    x : BOOL := 2;
-END_VAR
-END_PROGRAM";
-
-        let options = CompilerOptions::from_dialect(Dialect::Rusty);
-        let diagnostics = rule_diagnostics(apply, program, &options);
-        assert_eq!(
-            diagnostic_codes(&diagnostics),
-            [Problem::InitializerTypeMismatch.code()]
-        );
-    }
 }

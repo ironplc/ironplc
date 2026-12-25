@@ -15,6 +15,12 @@
 //! it is stored in. Only a numeric literal is typed: a string literal is
 //! compiled in its own encoding, and a bit-string or time literal already
 //! has a type.
+//!
+//! An integer literal that reaches a `BOOL` stands for Boolean data
+//! (ADR-0083). A backend compiles a `BOOL` from a Boolean literal, so `0` is
+//! written as `FALSE` there and `1` as `TRUE`, as the resolver of initial
+//! values writes them. Another number keeps the type and stays an integer
+//! literal, which `rule_constant_range` reports.
 
 use ironplc_dsl::common::{ConstantKind, ElementaryTypeName, GenericTypeName, TypeName};
 use ironplc_dsl::core::Id;
@@ -29,10 +35,12 @@ use super::declared::elementary_of;
 use super::ImplicitConversions;
 use crate::builtin_function::BuiltinFunction;
 use crate::callee_resolution::receiver_block;
+use crate::constant_value;
 use crate::intermediates::conversion_target::{concrete, wrap};
 use crate::intermediates::numeric_operation::{literal_default_type, OperationWidth};
 use crate::intermediates::operator_function_form::FormOf;
 use crate::semantic_type::SemanticType;
+use crate::value_type::is_integer_literal;
 use crate::variable_type;
 
 impl ImplicitConversions<'_> {
@@ -41,7 +49,11 @@ impl ImplicitConversions<'_> {
     pub(super) fn type_literals(&self, expr: &mut Expr, context: Option<TypeId>) {
         match (&expr.expr_type, context) {
             (Some(ExprType::Literal(generic)), Some(context)) if is_numeric_category(generic) => {
-                if self.is_integer_result_in_other_context(expr, context) {
+                if self.is_boolean(context) && !is_integer_literal(expr) {
+                    // Not a value of a `BOOL`, which a rule rejects, so it is
+                    // compiled at its own type rather than given that one.
+                    expr.expr_type = self.own_or_default(expr).map(ExprType::Inferred);
+                } else if self.is_integer_result_in_other_context(expr, context) {
                     self.settle_integer_result(expr, context);
                 } else {
                     expr.expr_type = Some(ExprType::Inferred(context));
@@ -57,6 +69,7 @@ impl ImplicitConversions<'_> {
             }
             _ => {}
         }
+        self.write_as_boolean(expr);
         let own = concrete(expr);
         // An operation of a numeric result type computes at that type.
         let numeric = self.width_of(expr).and(own);
@@ -108,6 +121,27 @@ impl ImplicitConversions<'_> {
         }
     }
 
+    /// Writes `expr`, when it is an integer literal recorded as a `BOOL`, as
+    /// the Boolean literal it stands for.
+    fn write_as_boolean(&self, expr: &mut Expr) {
+        if !concrete(expr).is_some_and(|own| self.is_boolean(own)) {
+            return;
+        }
+        if let ExprKind::Const(constant) = &mut expr.kind {
+            if let Ok(value) = constant_value::of(constant, &SemanticType::Bool) {
+                *constant = value;
+            }
+        }
+    }
+
+    /// Returns `true` for `BOOL`, an alias of it, and `BIT`.
+    pub(super) fn is_boolean(&self, id: TypeId) -> bool {
+        self.context
+            .types()
+            .get_by_id(id)
+            .is_some_and(|attributes| matches!(attributes.representation, SemanticType::Bool))
+    }
+
     /// Types the literals of `expr` at its own type, or a literal at its
     /// default type: how a construct compiles an operand it does not give a
     /// type.
@@ -157,6 +191,27 @@ impl ImplicitConversions<'_> {
         };
         self.type_literals(&mut compare.left, at);
         self.type_literals(&mut compare.right, at);
+    }
+
+    /// Gives each number among `operands`, the operands of one operator, its
+    /// default type when another of them is a `BOOL`.
+    ///
+    /// The operator computes at `BOOL`, but a number stands for a `BOOL` only
+    /// where it is stored in one (ADR-0083). `b = 1` and `b AND 1` are
+    /// rejected by the types of their operands, so no operand is recorded as
+    /// a `BOOL` it is not.
+    pub(super) fn settle_numbers_beside_bool(&self, operands: &mut [&mut Expr]) {
+        let beside_bool = operands
+            .iter()
+            .any(|operand| concrete(operand).is_some_and(|own| self.is_boolean(own)));
+        if !beside_bool {
+            return;
+        }
+        for operand in operands {
+            if matches!(operand.expr_type, Some(ExprType::Literal(_))) {
+                operand.expr_type = self.own_or_default(operand).map(ExprType::Inferred);
+            }
+        }
     }
 
     /// Types the literals of the inputs of `func`, a call whose own type is
@@ -227,12 +282,18 @@ impl ImplicitConversions<'_> {
                     .for_each(|arg| self.type_literals(arg, operated)),
                 BuiltinFunction::Numeric(_) | BuiltinFunction::Mux => match one_type {
                     // A function of several inputs of one type computes at
-                    // its own type. A selector is a BOOL or an integer,
-                    // whatever the type of the inputs it selects between.
+                    // its own type. The selector of `SEL` is a BOOL and that
+                    // of `MUX` an integer, whatever the type of the inputs
+                    // they select between.
                     Some(shape) => {
+                        let selector = if builtin == BuiltinFunction::Mux {
+                            dint
+                        } else {
+                            self.bool()
+                        };
                         for (index, arg) in inputs.into_iter().enumerate() {
                             let at = if index < shape.first {
-                                dint
+                                selector
                             } else {
                                 own.or(context)
                             };
@@ -435,8 +496,9 @@ impl ImplicitConversions<'_> {
     }
 
     /// The type the value assigned to `target` is compiled at, or `None` for
-    /// a target that is not a single numeric value (a string, an aggregate)
-    /// or a directly represented variable, whose value compiles at its own.
+    /// a target that is not a single numeric or Boolean value (a string, an
+    /// aggregate) or a directly represented variable, whose value compiles at
+    /// its own.
     pub(super) fn assigned_at(&self, target: &Variable, deref: bool) -> Option<TypeId> {
         let Variable::Symbolic(kind) = target else {
             return None;
@@ -457,7 +519,7 @@ impl ImplicitConversions<'_> {
                 }
             }
         }
-        self.stored_as(target).map(|(id, _)| id)
+        self.stored_as(target)
     }
 
     /// The declared type of the field `field` of the function block
@@ -623,6 +685,12 @@ impl ImplicitConversions<'_> {
         self.width_of_type(own).is_some()
             && self.width_of_type(context).is_some()
             && self.conversions.needs_conversion(own, context)
+    }
+
+    /// The type `BOOL`.
+    fn bool(&self) -> Option<TypeId> {
+        let bool: TypeName = ElementaryTypeName::BOOL.into();
+        self.context.types().id_of(&bool)
     }
 
     /// The type `DINT`.

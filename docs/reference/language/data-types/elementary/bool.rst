@@ -27,6 +27,23 @@ Literals
    FALSE
    BOOL#1
    BOOL#0
+   1
+   0
+
+The integer literals ``1`` and ``0`` stand for ``TRUE`` and ``FALSE`` where a
+``BOOL`` is stored: in an assignment, an argument, an input of a function
+block or an initial value. Any other number there is an error
+(:doc:`P2052 </reference/compiler/problems/P2052>`):
+
+.. playground-with-program::
+   :vars: ready : BOOL := 1; running : BOOL;
+
+   running := 1;  (* running = TRUE *)
+
+A number is not a ``BOOL`` anywhere else. Comparing a ``BOOL`` with one
+(``ready = 1``), combining them (``ready AND 1``) and using a number as a
+condition (``IF 1 THEN``) are errors, and so is storing the result of an
+operation on numbers (``running := NOT 1``).
 
 Example
 -------

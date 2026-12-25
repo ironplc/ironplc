@@ -1,0 +1,86 @@
+=====
+P2052
+=====
+
+.. problem-summary:: P2052
+
+This error occurs when an integer literal is stored as a ``BOOL`` or a ``BIT``
+and is not 0 or 1.
+
+The literals ``0`` and ``1`` stand for ``FALSE`` and ``TRUE``. Any other number
+stands for neither, so the compiler reports it rather than choose one.
+
+Example
+-------
+
+The following code will generate error P2052:
+
+.. playground::
+
+   PROGRAM main
+       VAR
+           ready : BOOL := 1;
+           running : BOOL;
+       END_VAR
+
+       running := 2;  (* Error: 2 is neither FALSE nor TRUE *)
+   END_PROGRAM
+
+To fix this error, write the value you mean:
+
+.. playground::
+
+   PROGRAM main
+       VAR
+           ready : BOOL := 1;
+           running : BOOL;
+       END_VAR
+
+       running := TRUE;
+   END_PROGRAM
+
+If the variable is meant to hold a number, declare it with an integer type:
+
+.. playground::
+
+   PROGRAM main
+       VAR
+           speed : INT;
+       END_VAR
+
+       speed := 2;
+   END_PROGRAM
+
+Where the check applies
+-----------------------
+
+A literal is checked wherever it is stored as a ``BOOL``: in an assignment, an
+argument of a function, an input of a function block, an initial value, an
+element of an array initializer, a field of a structure initializer and the
+default of a type:
+
+.. playground::
+
+   TYPE
+       Flags : ARRAY[1..2] OF BOOL := [5, 0];  (* Error: 5 *)
+   END_TYPE
+
+   PROGRAM main
+       VAR
+           delay : TON;
+       END_VAR
+
+       delay(IN := 3, PT := T#1s);  (* Error: 3 *)
+   END_PROGRAM
+
+An initial value is checked by its value, whatever its sign or prefix:
+``BOOL := -1`` and ``BOOL := INT#2`` are reported too. In a statement, a number
+with a sign or a prefix is a value of another type, and assigning one is
+:doc:`P4035 <P4035>`.
+
+See Also
+--------
+
+- :doc:`/reference/language/data-types/elementary/bool` — where 0 and 1 stand
+  for a ``BOOL``
+- :doc:`P2026 <P2026>` — a constant outside the range of a numeric type

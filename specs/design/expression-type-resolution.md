@@ -170,18 +170,45 @@ bitwise operation, a shift or a rotation computes a bit string,
 resolution, and the constant keeps the call's type. With
 `--allow-untyped-int-to-bit-string`, which the CODESYS, TwinCAT and RuSTy
 dialects enable, `ANY_INT` is accepted where a bit string is expected, and a
-bitwise operation on literals stays `UnsignedIntLiteral`, so it may also be
-stored in an integer, as those dialects accept.
+bitwise operation on literals is `ANY_INT` too, so it may also be stored in
+an integer, as those dialects accept.
+
+The same definition makes the literals 0 and 1 stand for Boolean data
+(§2.2.1), so a literal is accepted where a `BOOL` is stored (ADR-0083): by an
+assignment, an argument, an input or a result, or as an initial value. The
+category alone does not say that a value is a literal: a selection has the
+category of its first input, so `SEL(c, 0, TRUNC(r))` has a literal's. Every
+input a selection chooses between is therefore asked. An operand of an
+operator, a condition and a `CASE` label are not stored, so a number there is
+judged by its type.
+
+Whether the number is 0 or 1 is a question about its value, as whether 300 is
+a `BYTE` is, so the same rule answers it (`rule_constant_range`), with a
+problem of its own: a `BOOL` holds no range of integers. An accepted literal is
+written as `FALSE` or `TRUE`, by the pass that records the type of a literal
+and by the resolver of initial values, so a backend compiles a `BOOL` from a
+Boolean literal only. The rules and the passes read one statement of what a
+constant is as a value of a type, `constant_value::of`.
 
 **REQ-ETR-analyzer-012** An unsigned integer literal written without a type prefix is `UnsignedIntLiteral`, decimal or based: `165` and `16#A5`. A negative integer literal, and a call to `TRUNC`, `BCD_TO_INT` or `SIZEOF`, are `ANY_INT`.
 
 **REQ-ETR-analyzer-013** An arithmetic operation, a negation or a numeric function whose result takes its type from untyped integer literals is `ANY_INT`: `16#0F + 1`, `-5`, `ABS(5)` and `ADD(1, 2)`.
 
-**REQ-ETR-analyzer-014** A bitwise operation, a shift or a rotation whose result takes its type from untyped integer literals is `UntypedBitString`: `16#0F AND 16#F0`, `NOT 16#0F`, `XOR(1, 2)` and `SHL(16#0001, 2)`; with `--allow-untyped-int-to-bit-string` each is `UnsignedIntLiteral`.
+**REQ-ETR-analyzer-014** A bitwise operation, a shift or a rotation whose result takes its type from untyped integer literals is `UntypedBitString`: `16#0F AND 16#F0`, `NOT 16#0F`, `XOR(1, 2)` and `SHL(16#0001, 2)`; with `--allow-untyped-int-to-bit-string` each is `ANY_INT`.
 
 **REQ-ETR-analyzer-015** A selection or a parenthesised expression of untyped integer literals is `UnsignedIntLiteral`: `MAX(1, 2)`, `SEL(TRUE, 1, 2)` and `(16#A5)`.
 
 **REQ-ETR-analyzer-016** An `UnsignedIntLiteral` or `UntypedBitString` value is accepted where a `BYTE`, `WORD`, `DWORD` or `LWORD` is expected in every dialect, and an `ANY_INT` value there only with `--allow-untyped-int-to-bit-string`; an `UntypedBitString` value is not accepted where an integer or `BOOL` is: `ob := 16#A5`, `ob := 165` and `ob := 16#0F AND 16#F0` on a `BYTE` are accepted, `w := TRUNC(r)` and `ob := 16#0F + 1` report P4027 and P4035 without the flag and are accepted with it, and `i := 16#0F AND 16#F0` on an `INT` and `x := 16#0F AND 16#F0` on a `BOOL` report P4035.
+
+**REQ-ETR-analyzer-019** The integer literals `0` and `1`, decimal or based, written without a type prefix, are accepted in every dialect where a `BOOL` is stored: assigned to a variable, an array element, a field, a bit of a bit string (`w.0 := 1`) or a function's result; passed as an argument of a function or a method, as an input of a function block, or as a `BOOL` input of a standard function (`SEL(1, a, b)`, `BOOL_TO_INT(1)`); and selected, `x := SEL(c, 0, 1)`, `x := MAX(0, 1)` and `x := MOVE(1)`.
+
+**REQ-ETR-analyzer-020** Any other unsigned integer literal in one of those places reports P2052, once, and nothing else: `x := 2`, `f(2)` and `x := SEL(c, 0, 2)`.
+
+**REQ-ETR-analyzer-021** A number that is not such a literal, or is not stored, is judged by its type, in every dialect, and reports no P2052 whatever its value: `x := -1`, `x := i`, `x := INT#1`, `x := 1.0`, `x := 1 + 1`, `x := NOT 1` and `x := 1 AND 0` report P4035, `f(-1)` P4026, `x := SEL(c, 0, TRUNC(r))` P4027, `c = 1` and `c AND 1` P4049, `IF 1` and `WHILE 0` P4072, and the label of `CASE c OF 2:` P4053.
+
+**REQ-ETR-analyzer-022** An initial value of a `BOOL` that is an integer literal is judged by its value alone, whatever its prefix, as one of a `BYTE` is: `0`, `1` and `INT#1` are accepted, and `2`, `-1` and `INT#2` report P2052, for a variable, an element of an array initializer, a field of a structure or function block instance initializer, and the default of a type or a structure field.
+
+**REQ-ETR-codegen-001** Where a `BOOL` is stored, the literal `0` is `FALSE` and `1` is `TRUE`.
 
 A variable reference is typed by one walk, by type id
 (`variable_type::type_id`): the variable's declared type, then
