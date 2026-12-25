@@ -366,6 +366,7 @@ impl Reader<'_> {
             | SemanticType::String { .. }
             | SemanticType::Enumeration { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::Subrange { .. }
             | SemanticType::Interface { .. }
             | SemanticType::Reference { .. } => {
@@ -416,6 +417,7 @@ impl Reader<'_> {
             | SemanticType::String { .. }
             | SemanticType::Enumeration { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::Subrange { .. }
             | SemanticType::Interface { .. }
             | SemanticType::Reference { .. } => None,
@@ -586,6 +588,7 @@ fn storage(representation: &SemanticType) -> SemanticType {
         | SemanticType::String { .. }
         | SemanticType::Structure { .. }
         | SemanticType::Array { .. }
+        | SemanticType::VariableLengthArray { .. }
         | SemanticType::FunctionBlock { .. }
         | SemanticType::Interface { .. }
         | SemanticType::Reference { .. } => representation.clone(),

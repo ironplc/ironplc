@@ -3,7 +3,8 @@
 //! They are the names of the analyzer's tables that the selected base set
 //! keeps (ADR-0074, `specs/design/base-sets-and-library-definitions.md`),
 //! plus the names every base set has: the `__` compiler intrinsics, and
-//! `SIZEOF` with `allow_sizeof`.
+//! `SIZEOF` with `allow_sizeof`, and `LOWER_BOUND` and `UPPER_BOUND` with
+//! `allow_variable_length_arrays`.
 //!
 //! The base set also decides whether `CONCAT` and the comparisons are
 //! extensible.
@@ -20,8 +21,8 @@ use crate::{
     intermediates::{
         operator_function_form::two_input_comparison_signatures,
         stdlib_function::{
-            get_all_stdlib_functions, get_atan2_function, get_compiler_intrinsic_functions,
-            get_sizeof_function, get_two_input_concat_function,
+            get_all_stdlib_functions, get_array_bound_functions, get_atan2_function,
+            get_compiler_intrinsic_functions, get_sizeof_function, get_two_input_concat_function,
         },
         stdlib_function_block::{get_all_stdlib_function_blocks, get_int_counter_names},
     },
@@ -79,6 +80,11 @@ pub(crate) fn standard_environments(
     }
     if options.allow_sizeof {
         functions.insert(get_sizeof_function())?;
+    }
+    if options.allow_variable_length_arrays {
+        for signature in get_array_bound_functions() {
+            functions.insert(signature)?;
+        }
     }
 
     // CODESYS and TwinCAT declare CONCAT with two inputs, where IEC 61131-3

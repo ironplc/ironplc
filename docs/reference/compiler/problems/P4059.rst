@@ -14,6 +14,11 @@ passed to a ``DINT`` parameter, because the function could store a value the
 ``INT`` cannot hold. An alias of the parameter's type is the same type and is
 accepted.
 
+A :ref:`variable-length array <variable-length-arrays>` parameter, such as
+``ARRAY[*] OF INT``, takes an array of any bounds, but the array must have as
+many dimensions as the parameter and the same element type. This is checked in
+a call of a function, a function block or a method.
+
 Example
 -------
 

@@ -648,6 +648,11 @@ define_compiler_options! {
     [TwinCat],
     allow_function_fb_instances,
 
+    "Allow variable-length array parameters in VAR_IN_OUT, e.g. ARRAY[*] OF INT, and LOWER_BOUND and UPPER_BOUND",
+    "--allow-variable-length-arrays",
+    [Iec61131_3Ed3, Codesys, TwinCat],
+    allow_variable_length_arrays,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

@@ -2218,13 +2218,37 @@ impl ArrayElementType {
 
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub struct ArraySubranges {
-    pub ranges: Vec<Subrange>,
+    pub bounds: ArrayBounds,
     pub type_name: ArrayElementType,
     /// The reference syntax of the element type, if any. `None` for a
     /// non-reference element; `Some(_)` when the element is wrapped in a
     /// reference keyword (`REF_TO` or `REFERENCE TO`), tagged with which one.
     #[recurse(ignore)]
     pub ref_to: Option<RefSyntax>,
+}
+
+/// The bounds an array declares, for each of its dimensions.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub enum ArrayBounds {
+    /// Bounds the declaration states: `ARRAY[1..3, 0..1]`.
+    Fixed(Vec<Subrange>),
+    /// A variable-length array, which takes the bounds of the array passed
+    /// for it: `ARRAY[*, *]`. One star for each dimension.
+    Variable(Vec<VariableBound>),
+}
+
+/// The `*` that stands for the bounds of one dimension of a variable-length
+/// array.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct VariableBound {
+    #[recurse(ignore)]
+    pub span: SourceSpan,
+}
+
+impl Located for VariableBound {
+    fn span(&self) -> SourceSpan {
+        self.span.clone()
+    }
 }
 
 /// Subrange of an array.

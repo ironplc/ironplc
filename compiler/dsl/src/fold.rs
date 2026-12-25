@@ -187,6 +187,10 @@ pub trait Fold<E> {
 
     dispatch!(ArraySubranges);
 
+    dispatch!(ArrayBounds);
+
+    dispatch!(VariableBound);
+
     // 2.4.2.1
     dispatch!(Subrange);
 

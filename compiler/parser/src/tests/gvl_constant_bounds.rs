@@ -23,7 +23,10 @@ END_PROGRAM",
         InitialValueAssignmentKind::Array
     );
     let subranges = cast!(&array.spec, SpecificationKind::Inline);
-    let bound = cast!(&subranges.ranges[0].end, SignedIntegerRef::Expression);
+    let bound = cast!(
+        &fixed_bounds(subranges)[0].end,
+        SignedIntegerRef::Expression
+    );
     let variable = cast!(&bound.kind, ExprKind::Variable);
     assert_eq!(variable.to_string(), "GVL.cLimit");
 }

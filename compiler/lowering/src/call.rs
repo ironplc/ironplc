@@ -147,6 +147,8 @@ impl Lowering<'_> {
                 [value] => self.sizeof(expr, value),
                 _ => Err(Unlowered::NotYet),
             },
+            // A variable-length array does not carry its bounds yet.
+            BuiltinFunction::ArrayBound(_) => Err(Unlowered::NotYet),
             // A typed time function computes at the width of its result.
             BuiltinFunction::Time { function, .. } => {
                 self.time_function(frame, expr, function, &args)

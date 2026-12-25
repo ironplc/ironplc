@@ -539,6 +539,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION F : INT\nVAR_IN_OUT CONSTANT\nx : INT;\nEND_VAR\nF := x;\nEND_FUNCTION\nPROGRAM main\nVAR\na : INT;\nr : INT;\nEND_VAR\nr := F(x := a);\nEND_PROGRAM",
         project_files: &[],
     },
+    // `ARRAY[*]` in `VAR_IN_OUT`: rejected (P4126) when the flag is off.
+    FlagFixture {
+        key: "allow_variable_length_arrays",
+        prereqs: &[],
+        source: "FUNCTION F : DINT\nVAR_IN_OUT\na : ARRAY[*] OF INT;\nEND_VAR\nF := LOWER_BOUND(a, 1);\nEND_FUNCTION\nPROGRAM main\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

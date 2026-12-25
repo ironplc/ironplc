@@ -107,7 +107,7 @@ impl RuleArrayIndexRange<'_> {
         ) else {
             return;
         };
-        // An array of unknown size (`ARRAY[*]`) has no dimensions to check.
+        // A variable-length array (`ARRAY[*]`) has no bounds to check.
         let Some(dimensions) = variable_type::array_dimensions(subscripted, types) else {
             return;
         };

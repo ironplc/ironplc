@@ -222,6 +222,9 @@ impl Lowering<'_> {
                     dimensions: dimensions.iter().map(|d| (d.lower, d.upper)).collect(),
                 }
             }
+            // A variable-length array needs its bounds passed with the
+            // reference to it, which the lowered program does not express.
+            SemanticType::VariableLengthArray { .. } => return Err(Unlowered::NotYet),
             SemanticType::Structure {
                 fields,
                 layout: MemberLayout::Sequential,

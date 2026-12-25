@@ -200,3 +200,6 @@ P4121,InOutConstantArgNotPassable,VAR_IN_OUT CONSTANT argument is a constant or 
 P4122,InOutConstantInAccessor,VAR_IN_OUT CONSTANT is not allowed in a property accessor
 P4123,ArrayElementFbCallNotAllowed,Calling an element of an array of function block instances requires choosing a dialect or --allow-array-element-fb-call flag
 P4124,FunctionBlockInFunctionNotAllowed,Function block instance in a function requires choosing a dialect or --allow-function-fb-instances flag
+P4126,VariableLengthArrayNotAllowed,Variable-length array requires choosing a dialect or --allow-variable-length-arrays flag
+P4127,VariableLengthArrayPlacement,"Variable-length array is allowed only as a VAR_IN_OUT parameter of a function, function block or method"
+P4128,ArrayBoundArgumentInvalid,LOWER_BOUND or UPPER_BOUND argument is not a variable-length array or a literal number of one of its dimensions

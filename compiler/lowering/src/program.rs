@@ -38,7 +38,10 @@ use std::rc::Rc;
 
 use ironplc_container::policy::FTrigFirstCall;
 use ironplc_dsl::common::TypeName;
-use ironplc_dsl::common::{FunctionBlockBodyKind, LibraryElementKind, VarDecl, VariableType};
+use ironplc_dsl::common::{
+    ArrayBounds, ArrayInitialValueAssignment, ArraySubranges, FunctionBlockBodyKind,
+    InitialValueAssignmentKind, LibraryElementKind, SpecificationKind, VarDecl, VariableType,
+};
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_dsl::textual::StmtKind;
@@ -495,6 +498,10 @@ impl<'a> Lowering<'a> {
 
     /// The bodies of the reachable programs, functions and function blocks,
     /// in library order, each method of a block after it.
+    ///
+    /// A function or method that takes a variable-length array is left out:
+    /// lowering does not express its body yet, and reports each call of it
+    /// instead, so a program that declares one and calls none compiles.
     fn reachable_bodies(&self) -> Vec<Body<'a>> {
         let reachable = self.analysis.context().reachable();
         let mut bodies = Vec::new();
@@ -528,6 +535,7 @@ impl<'a> Lowering<'a> {
                 | LibraryElementKind::InterfaceDeclaration(_) => {}
             }
         }
+        bodies.retain(|body| !takes_variable_length_array(*body));
         bodies
     }
 
@@ -685,6 +693,25 @@ fn declarations<'a>(body: Body<'a>) -> &'a [VarDecl] {
         Body::Function(function) => &function.variables,
         Body::Method { method, .. } => &method.variables,
     }
+}
+
+/// Whether `body` is a function or method with a variable-length array
+/// parameter (`ARRAY[*] OF INT`), which a call would have to pass with the
+/// bounds of the array it passes.
+pub(crate) fn takes_variable_length_array(body: Body<'_>) -> bool {
+    matches!(body, Body::Function(_) | Body::Method { .. })
+        && declarations(body).iter().any(|decl| {
+            matches!(
+                &decl.initializer,
+                InitialValueAssignmentKind::Array(ArrayInitialValueAssignment {
+                    spec: SpecificationKind::Inline(ArraySubranges {
+                        bounds: ArrayBounds::Variable(_),
+                        ..
+                    }),
+                    ..
+                })
+            )
+        })
 }
 
 /// Whether `decl`, a declaration of `body`, is a variable of its own or a

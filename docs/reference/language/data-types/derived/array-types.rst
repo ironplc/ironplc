@@ -242,6 +242,49 @@ hex, binary, or octal. Without the flag, such a bound is reported as
      END_VAR
    END_PROGRAM
 
+.. _variable-length-arrays:
+
+Variable-Length Arrays (Edition 3)
+----------------------------------
+
+A ``VAR_IN_OUT`` parameter can take an array of any bounds. ``*`` stands for
+the bounds of one dimension: ``ARRAY[*] OF INT`` takes any one-dimensional
+array of ``INT``, and ``ARRAY[*, *] OF INT`` any two-dimensional one. The array
+passed must have the same number of dimensions and the same element type, or
+the call is error :doc:`P4059 </reference/compiler/problems/P4059>`.
+
+:doc:`LOWER_BOUND </reference/standard-library/functions/array_bounds>` and
+:doc:`UPPER_BOUND </reference/standard-library/functions/array_bounds>` give the
+bounds of the array that was passed.
+
+.. code-block::
+
+   FUNCTION Sum : DINT
+     VAR_IN_OUT
+       values : ARRAY[*] OF INT;
+     END_VAR
+     VAR
+       i : DINT;
+     END_VAR
+     FOR i := LOWER_BOUND(values, 1) TO UPPER_BOUND(values, 1) DO
+       Sum := Sum + values[i];
+     END_FOR;
+   END_FUNCTION
+
+Only a ``VAR_IN_OUT`` parameter of a function, function block or method can be
+a variable-length array; anywhere else it is error
+:doc:`P4127 </reference/compiler/problems/P4127>`. One list cannot mix ``*``
+with stated bounds.
+
+IronPLC checks these declarations and calls but does not compile a call that
+passes an array for such a parameter yet. A program that declares such a
+function or method compiles as long as it does not call it.
+
+The ``--allow-variable-length-arrays`` flag enables variable-length arrays, as
+do the ``iec61131-3-ed3``, ``codesys`` and ``twincat`` dialects. Without it,
+such an array is reported as
+:doc:`P4126 </reference/compiler/problems/P4126>`.
+
 Subrange Element Type (Language Extension)
 ------------------------------------------
 

@@ -1,11 +1,12 @@
 pub(crate) use dsl::common::{
-    next_block_id, ArrayElementType, CharacterStringLiteral, ConstantKind, DataTypeDeclarationKind,
-    DeclarationQualifier, EnumeratedSpecificationInit, EnumerationDeclaration,
-    FunctionBlockBodyKind, FunctionBlockDeclaration, FunctionDeclaration, FunctionReturnType,
-    InitialValueAssignmentKind, LateResolvedInitialValue, LateResolvedInitializer, Library,
-    LibraryElementKind, LocationPrefix, MemberLayout, ProgramDeclaration, RealLiteral,
-    ReferenceTarget, SimpleInitializer, SizePrefix, SpecificationKind, StringType, TypeName,
-    TypeReference, VarDecl, VariableIdentifier, VariableType,
+    next_block_id, ArrayBounds, ArrayElementType, ArraySubranges, CharacterStringLiteral,
+    ConstantKind, DataTypeDeclarationKind, DeclarationQualifier, EnumeratedSpecificationInit,
+    EnumerationDeclaration, FunctionBlockBodyKind, FunctionBlockDeclaration, FunctionDeclaration,
+    FunctionReturnType, InitialValueAssignmentKind, LateResolvedInitialValue,
+    LateResolvedInitializer, Library, LibraryElementKind, LocationPrefix, MemberLayout,
+    ProgramDeclaration, RealLiteral, ReferenceTarget, SimpleInitializer, SizePrefix,
+    SpecificationKind, StringType, Subrange, TypeName, TypeReference, VarDecl, VariableIdentifier,
+    VariableType,
 };
 pub(crate) use dsl::configuration::{
     ConfigurationDeclaration, DataSourceKind, ProgramConfiguration, ResourceDeclaration,
@@ -255,4 +256,9 @@ pub(crate) fn extract_fb(library: &Library) -> &FunctionBlockDeclaration {
         .find(|e| matches!(e, LibraryElementKind::FunctionBlockDeclaration(_)))
         .unwrap();
     cast!(element, LibraryElementKind::FunctionBlockDeclaration)
+}
+
+/// The bounds `array` states for each of its dimensions.
+pub(crate) fn fixed_bounds(array: &ArraySubranges) -> &[Subrange] {
+    cast!(&array.bounds, ArrayBounds::Fixed)
 }

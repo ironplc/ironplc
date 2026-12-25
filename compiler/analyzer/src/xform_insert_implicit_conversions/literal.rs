@@ -307,6 +307,7 @@ impl ImplicitConversions<'_> {
                 | BuiltinFunction::Time { .. }
                 | BuiltinFunction::DtToDate
                 | BuiltinFunction::DtToTod
+                | BuiltinFunction::ArrayBound(_)
                 | BuiltinFunction::Sizeof => inputs.into_iter().for_each(|arg| self.type_own(arg)),
             },
         }

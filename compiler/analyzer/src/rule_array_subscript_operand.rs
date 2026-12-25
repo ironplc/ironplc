@@ -64,7 +64,6 @@ use crate::{
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
-    semantic_type::SemanticType,
     symbol_environment::ScopeTracker,
     value_type, variable_type,
 };
@@ -110,7 +109,12 @@ impl RuleArraySubscriptOperand<'_> {
         let types = self.context.types();
         let subscripted =
             variable_type::subscripted_type_id(node, self.context.symbols(), types, &scope)?;
-        if let SemanticType::Array { .. } = types.get_by_id(subscripted)?.representation {
+        if types
+            .get_by_id(subscripted)?
+            .representation
+            .array_element()
+            .is_some()
+        {
             return None;
         }
         Some(value_type::describe(types, subscripted))

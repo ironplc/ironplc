@@ -20,5 +20,7 @@ fn main() {
         // TwinCAT task files (`REQ-TTF-plc2plc-*`): exact rendering of a
         // duration, such as a task's cycle time.
         "twincat-task-files.md",
+        // Variable-length arrays (`REQ-VLA-plc2plc-*`): round-trip rendering.
+        "variable-length-arrays.md",
     ]);
 }

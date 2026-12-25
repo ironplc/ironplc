@@ -1007,13 +1007,20 @@ parser! {
       }
     }
     rule array_specification() -> ArraySpecificationKind = subranges:array_subranges() { SpecificationKind::Inline(subranges) }
-    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ ranges:array_subrange() ** (_ tok(TokenType::Comma) _ ) _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ element:(
+    rule array_subranges() -> ArraySubranges = tok(TokenType::Array) _ tok(TokenType::LeftBracket) _ bounds:array_bounds() _ tok(TokenType::RightBracket) _ tok(TokenType::Of) _ element:(
         ref_to:ref_to_keyword() _ type_name:array_element_type__referenceable() { (Some(ref_to), type_name) }
         / type_name:array_element_type() { (None, type_name) }
       ) {
       let (ref_to, type_name) = element;
-      ArraySubranges { ranges, type_name, ref_to }
+      ArraySubranges { bounds, type_name, ref_to }
     }
+    // `*` for each dimension is a variable-length array, which
+    // rule_variable_length_array gates and places. No vendor documents a
+    // list that mixes `*` with stated bounds, so none is accepted.
+    rule array_bounds() -> ArrayBounds
+      = stars:variable_bound() ++ (_ tok(TokenType::Comma) _) { ArrayBounds::Variable(stars) }
+      / ranges:array_subrange() ** (_ tok(TokenType::Comma) _ ) { ArrayBounds::Fixed(ranges) }
+    rule variable_bound() -> VariableBound = star:tok(TokenType::Star) { VariableBound { span: star.span.clone() } }
     // The length delimiter comes from string_length_spec() so that the array
     // element type accepts the same spellings as every other string position
     // -- standard `STRING[n]` brackets and the `STRING(n)` parenthesis

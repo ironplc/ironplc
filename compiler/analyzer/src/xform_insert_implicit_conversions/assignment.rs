@@ -152,6 +152,7 @@ impl ImplicitConversions<'_> {
             | SemanticType::String { .. }
             | SemanticType::Structure { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::FunctionBlock { .. }
             | SemanticType::Interface { .. } => None,
         }
@@ -202,6 +203,7 @@ impl ImplicitConversions<'_> {
             | SemanticType::String { .. }
             | SemanticType::Structure { .. }
             | SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::FunctionBlock { .. }
             | SemanticType::Interface { .. } => false,
         }
