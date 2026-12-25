@@ -28,7 +28,7 @@ fn parse_program_when_time_of_day_has_fraction_then_literal_keeps_milliseconds(
 ) {
     let constant = initial_value(declaration);
     let literal = cast!(constant, ConstantKind::TimeOfDay);
-    assert_eq!(literal.whole_milliseconds(), 36_000_250);
+    assert_eq!(literal.stored_count().count, 36_000_250);
 }
 
 #[rstest]
