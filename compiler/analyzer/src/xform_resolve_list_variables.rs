@@ -112,8 +112,9 @@ impl Fold<Infallible> for ListVariableResolver<'_> {
         })
     }
 
-    /// The parser reads every bound `a.b` as the constant `b` of a list `a`.
-    /// Where a variable hides the list, it is a field of that variable.
+    /// The parser reads the bound `a.b` of a subrange type as the constant `b`
+    /// of a list `a`. Where a variable hides the list, it is a field of that
+    /// variable. An array's bound is read as an expression from the start.
     fn fold_signed_integer_ref(
         &mut self,
         node: SignedIntegerRef,
