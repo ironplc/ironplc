@@ -303,7 +303,7 @@ A variable's declared type decides which `Value` it reads as and accepts.
 | **REQ-VA-vm-variables-021** | `DATE`, `LDATE` | `Date` | the day | a day inside the type's range; both start at 1970-01-01 today ([ADR-0025](../adrs/0025-datetime-unsigned-representation.md)) |
 | **REQ-VA-vm-variables-022** | `TIME_OF_DAY`, `LTIME_OF_DAY` | `TimeOfDay` | the time of day | a time of day the type holds exactly; both hold whole milliseconds today |
 | **REQ-VA-vm-variables-023** | `DATE_AND_TIME`, `LDATE_AND_TIME` | `DateAndTime` | the date and time | a date and time inside the type's range that the type holds exactly; both start at 1970-01-01-00:00:00 and hold whole seconds today |
-| **REQ-VA-vm-variables-024** | an enumeration | `Enumerated` | the name of the member that holds the value, in upper case | the name of one of its members, matched without regard to case |
+| **REQ-VA-vm-variables-024** | an enumeration | `Enumerated` | the name of the member that holds the value, in upper case | the name of one of its members, matched without regard to case, or as `Int` the number one of its members holds (REQ-VA-vm-variables-069) |
 
 **REQ-VA-vm-variables-018** A subrange variable reads and writes as its base
 type. A write is not checked against the subrange's bounds, because no store
@@ -315,18 +315,38 @@ the program makes is checked either (REQ-SR-060 in
 function block instance or a reference.
 
 **REQ-VA-vm-variables-020** A value of one kind does not stand in for another:
-`Int(1)` written to a `BOOL`, `Int(255)` written to a `BYTE`, or `Int(0)`
-written to an enumeration, returns `AccessError::TypeMismatch`.
+`Int(1)` written to a `BOOL`, `Int(255)` written to a `BYTE`, or a `String`
+written to an enumeration, returns `AccessError::TypeMismatch`. An enumeration
+takes a number as well as a name (REQ-VA-vm-variables-069).
 
-An enumeration reads and writes by the names of its members, not by the number
-its storage holds. That number is not even a member's position when the members
-have explicit values, as in `(A := 1, B := 5)`
-([Enumeration Code Generation](enumeration-codegen.md) §7).
+An enumeration reads by the names of its members, and writes by a member's
+name or by the number its storage holds for the member. That number is not
+always a member's position: the members may have explicit values, as in
+`(A := 1, B := 5)` ([Enumeration Code Generation](enumeration-codegen.md) §7).
+A surface that has no enumeration type, such as the OIP manifest, which shows
+one as an integer, works with the number; one that shows the member, such as
+the debugger, works with the name. Decided by Garret.
+
+**REQ-VA-vm-variables-069** Writing `Int(n)` to an enumeration stores the
+member whose number is `n`, as writing that member's name does; an `n` that no
+member holds returns `AccessError::OutOfRange` and stores nothing.
 
 **REQ-VA-vm-variables-025** When two members of an enumeration hold the same
 value, a read returns the name of the one declared first. Of
 `(A := 1, B := 1)`, a variable holding 1 reads as `A`, whichever of the two
 was assigned.
+
+A surface that shows an enumeration as a number, such as the OIP manifest,
+which has no enumeration type, takes the number each member's storage holds
+from the variable rather than from the container, and reads and writes by the
+member's name:
+
+**REQ-VA-vm-variables-067** `Variable::enumeration_members` of an enumeration
+yields each member, in declaration order, as its name, spelled as a read
+returns it, and the number its storage holds for it.
+
+**REQ-VA-vm-variables-068** `Variable::enumeration_members` of a variable that
+is not an enumeration returns `None`.
 
 **REQ-VA-vm-variables-026** A read gives a time of day as a clock shows it
 and a date as a calendar shows it. A `TIME_OF_DAY` or `LTIME_OF_DAY` the

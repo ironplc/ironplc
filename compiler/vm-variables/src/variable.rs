@@ -156,6 +156,26 @@ impl Variable {
         }
     }
 
+    /// For an enumeration, each member in declaration order: its name, as
+    /// [`read`](Self::read) returns it, and the number its storage holds for
+    /// it (REQ-VA-vm-variables-067). `None` for any other variable
+    /// (REQ-VA-vm-variables-068).
+    ///
+    /// For a surface that shows an enumeration as a number; reading and
+    /// writing still go by the member's name.
+    pub fn enumeration_members(&self) -> Option<impl Iterator<Item = (&str, i32)> + '_> {
+        match &self.storage {
+            Storage::Enumerated(members) => Some(
+                members
+                    .values
+                    .iter()
+                    .map(String::as_str)
+                    .zip(members.ordinals.iter().copied()),
+            ),
+            _ => None,
+        }
+    }
+
     /// `false` exactly when [`write`](Self::write) refuses the variable as
     /// read-only (REQ-VA-vm-variables-004).
     pub fn is_writable(&self) -> bool {
