@@ -11,7 +11,7 @@
 //! has an arm here.
 
 use ironplc_analyzer::{BitShift, BuiltinFunction, FormOf, NumericFunction};
-use ironplc_container::policy::{BcdInvalidDigit, BcdOverflow};
+use ironplc_container::policy::{BcdInvalidDigit, BcdOverflow, ShrNegative};
 use ironplc_dsl::common::ElementaryTypeName;
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::textual::{
@@ -19,8 +19,8 @@ use ironplc_dsl::textual::{
 };
 use ironplc_ir::lowered::{
     Arg, BinaryOp, CompareOp as LoweredCompareOp, DigitOverflow, Encoding, Expr, Intrinsic,
-    InvalidDigit, NarrowWidth, Param, ScalarType, Signedness, StringShape, TypeId, TypeKind,
-    TypeTable,
+    InvalidDigit, NarrowWidth, NegativeShift, Param, ScalarType, Signedness, StringShape, TypeId,
+    TypeKind, TypeTable,
 };
 
 use crate::typed::Arithmetic;
@@ -64,28 +64,10 @@ impl Lowering<'_> {
                 }
                 _ => Err(Unlowered::NotYet),
             },
-            BuiltinFunction::BitShift(shift) => {
-                // A shift computes at the type of the value it shifts.
-                let typed = self.typed(expr)?;
-                let operated = typed.scalar()?;
-                let intrinsic = self
-                    .program
-                    .types()
-                    .bit_width(typed.ty)
-                    .and_then(|width| shift_intrinsic(shift, operated, width))
-                    .ok_or(Unlowered::NotYet)?;
-                let shifted = self.intrinsic_call(frame, expr, intrinsic, &args)?;
-                if shift != BitShift::Shl {
-                    return Ok(shifted);
-                }
-                // `SHL` of a `BYTE` or `WORD` moves bits above its width,
-                // where the standard drops them, so the result is narrowed
-                // back to the width at once, as `NOT`'s is.
-                match self.program.types().narrowed_storage(typed.ty) {
-                    Some(width) => Ok(Expr::truncate(width, shifted, expr.span())?),
-                    None => Ok(shifted),
-                }
-            }
+            BuiltinFunction::BitShift(shift) => match args.as_slice() {
+                [value, count] => self.bit_shift(frame, expr, shift, value, count),
+                _ => Err(Unlowered::NotYet),
+            },
             BuiltinFunction::Numeric(function) => self.numeric_call(frame, expr, function, &args),
             BuiltinFunction::Mux => {
                 // `MUX` computes at the type the analyzer converted its
@@ -164,6 +146,79 @@ impl Lowering<'_> {
             BuiltinFunction::String(function) => {
                 self.string_function_call(frame, expr, function, &args)
             }
+        }
+    }
+
+    /// The shift or rotate `shift` of `value` by `count`, the expression
+    /// `expr`, at the type of the value it shifts.
+    ///
+    /// `SHR` of a signed integer handles a negative one under the alternative
+    /// the compiler's options select (REQ-LOW-lowering-073). Any other shift
+    /// or rotate of one moves its bits as those of the unsigned integer of
+    /// its width, and the result is read back as the signed one
+    /// (REQ-BS-lowering-001).
+    fn bit_shift(
+        &mut self,
+        frame: &BodyFrame,
+        expr: &AstExpr,
+        shift: BitShift,
+        value: &AstExpr,
+        count: &AstExpr,
+    ) -> Lowered<Expr> {
+        let span = expr.span();
+        let typed = self.typed(expr)?;
+        let operated = typed.scalar()?;
+        let width = self
+            .program
+            .types()
+            .bit_width(typed.ty)
+            .ok_or(Unlowered::NotYet)?;
+        let narrowed = self.program.types().narrowed_storage(typed.ty);
+        let negative = match self
+            .analysis
+            .context()
+            .compiler_options()
+            .policy_shr_negative
+        {
+            ShrNegative::Trap => NegativeShift::Trap,
+            ShrNegative::SignFill => NegativeShift::SignFill,
+        };
+        let intrinsic =
+            shift_intrinsic(shift, operated, width, negative).ok_or(Unlowered::NotYet)?;
+        let Some(Param::Value(shifts_at)) = intrinsic.signature().param(0) else {
+            return Err(Unlowered::NotYet);
+        };
+        let value = self.expr(frame, value)?;
+        let count = self.expr(frame, count)?;
+        // Only the signedness is reinterpreted here. A value or a count of
+        // another type than the analyzer should have recorded is not lowered.
+        if value.ty() != operated {
+            return Err(Unlowered::NotYet);
+        }
+        let reinterpreted = shifts_at != operated;
+        let value = if reinterpreted {
+            Expr::convert(value, shifts_at, span.clone())?
+        } else {
+            value
+        };
+        let args = vec![Arg::Value(value), Arg::Value(count)];
+        let passed: Vec<Param> = args.iter().map(Arg::param).collect();
+        if !intrinsic.signature().takes(&passed) {
+            return Err(Unlowered::NotYet);
+        }
+        let shifted = Expr::call(intrinsic, args, span.clone())?;
+        let shifted = if reinterpreted {
+            Expr::convert(shifted, operated, span.clone())?
+        } else {
+            shifted
+        };
+        // `SHL` of a type narrower than its operation width moves bits above
+        // its width, where the standard drops them, so the result is narrowed
+        // back to the width at once, as `NOT`'s is. The bits of a signed
+        // integer are also extended from its sign bit again.
+        match narrowed.filter(|_| shift == BitShift::Shl || reinterpreted) {
+            Some(width) => Ok(Expr::truncate(width, shifted, span)?),
+            None => Ok(shifted),
         }
     }
 
@@ -701,18 +756,28 @@ fn compare_op(op: &CompareOp) -> Option<LoweredCompareOp> {
     }
 }
 
-/// The shift or rotate `shift` of a bit string operated at `operated` and
-/// `width` bits wide.
-fn shift_intrinsic(shift: BitShift, operated: ScalarType, width: u8) -> Option<Intrinsic> {
+/// The shift or rotate `shift` of a bit string or an integer operated at
+/// `operated` and `width` bits wide. For a signed integer it is the operation
+/// on the unsigned integer of its width, except that `SHR` has its own, which
+/// handles a negative one as `negative` says.
+fn shift_intrinsic(
+    shift: BitShift,
+    operated: ScalarType,
+    width: u8,
+    negative: NegativeShift,
+) -> Option<Intrinsic> {
     // A bit string operates as an unsigned integer. The analyzer rejects a
-    // shift of a `BOOL` (P4087); one of an integer it let through is not
-    // lowered.
+    // shift of a `BOOL` (P4087).
     let wide = match operated {
-        ScalarType::I32(Signedness::Unsigned) => false,
-        ScalarType::I64(Signedness::Unsigned) => true,
+        ScalarType::I32(Signedness::Signed) if shift == BitShift::Shr => {
+            return Some(Intrinsic::ShrI32(negative))
+        }
+        ScalarType::I64(Signedness::Signed) if shift == BitShift::Shr => {
+            return Some(Intrinsic::ShrI64(negative))
+        }
+        ScalarType::I32(_) => false,
+        ScalarType::I64(_) => true,
         ScalarType::Bool
-        | ScalarType::I32(Signedness::Signed)
-        | ScalarType::I64(Signedness::Signed)
         | ScalarType::F32
         | ScalarType::F64
         | ScalarType::Ref

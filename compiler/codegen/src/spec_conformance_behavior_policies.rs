@@ -13,7 +13,7 @@
 use ironplc_container::builtin::bcd::{self, Conversion, Width};
 use ironplc_container::builtin::str_to_num::{self, Target};
 use ironplc_container::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, ShrNegative, StringToNumFailure,
     StringToNumNonNumeric,
 };
 use ironplc_container::{opcode, FunctionId};
@@ -321,4 +321,55 @@ END_PROGRAM";
             assert_eq!(layout.max_length, length);
         }
     }
+}
+
+/// REQ-BP-codegen-006: `SHR` of a signed integer compiles to the func_id of
+/// the selected alternative at each width, and nothing else differs.
+#[spec_test(REQ_BP_codegen_006)]
+fn codegen_spec_req_bp_006_shr_of_signed_integer_selects_func_id_only() {
+    let source = "PROGRAM main
+VAR
+    i : INT;
+    l : LINT;
+END_VAR
+    i := SHR(i, 1);
+    l := SHR(l, 1);
+END_PROGRAM";
+    let body = |policy_shr_negative| {
+        let options = CompilerOptions {
+            allow_integer_bit_shift: true,
+            policy_shr_negative,
+            ..CompilerOptions::default()
+        };
+        program_body(source, &options)
+    };
+    let builtin = |id: u16| {
+        let [low, high] = id.to_le_bytes();
+        [opcode::BUILTIN, low, high]
+    };
+    let trap = body(ShrNegative::Trap);
+    let fill = body(ShrNegative::SignFill);
+    for (bytecode, narrow, wide) in [
+        (
+            &trap,
+            opcode::builtin::SHR_SIGNED_I32_TRAP,
+            opcode::builtin::SHR_SIGNED_I64_TRAP,
+        ),
+        (
+            &fill,
+            opcode::builtin::SHR_SIGNED_I32_SIGN_FILL,
+            opcode::builtin::SHR_SIGNED_I64_SIGN_FILL,
+        ),
+    ] {
+        for id in [narrow, wide] {
+            assert!(
+                bytecode.windows(3).any(|window| window == builtin(id)),
+                "{id:#06x} is not in {bytecode:02x?}"
+            );
+        }
+    }
+    assert_eq!(trap.len(), fill.len());
+    // The two alternatives differ in the low byte of each func_id.
+    let differing = trap.iter().zip(&fill).filter(|(a, b)| a != b).count();
+    assert_eq!(differing, 2);
 }

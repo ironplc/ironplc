@@ -91,8 +91,8 @@ fn prefer_concrete(left: &Option<ExprType>, right: &Option<ExprType>) -> Option<
     }
 }
 
-/// The type of a call to `ADD`, `SUB`, `MUL` or `DIV` that the overloads
-/// decide.
+/// The type of a call to `ADD`, `SUB`, `MUL`, `DIV` or `MOD` that the
+/// overloads decide.
 enum OverloadedCall {
     /// The result type of the overload that applies.
     Result(TypeName),
@@ -490,14 +490,16 @@ impl ExprTypeResolver<'_> {
         operand_type_name(self.type_environment, expr.expr_type.as_ref()?)
     }
 
-    /// Returns the result type of a call to `ADD`, `SUB`, `MUL` or `DIV`, the
-    /// arithmetic functions with typed overloads, from the overload that
-    /// applies to its inputs folded from the left: `SUB(d1, d2)` on `DATE`
-    /// is `TIME`, and `ADD(i, d)` on `INT` and `DINT` is `DINT`.
+    /// Returns the result type of a call to `ADD`, `SUB`, `MUL`, `DIV` or
+    /// `MOD`, the function forms of the arithmetic operators, from the
+    /// overload that applies to its inputs folded from the left:
+    /// `SUB(d1, d2)` on `DATE` is `TIME`, and `ADD(i, d)` on `INT` and `DINT`
+    /// is `DINT`.
     ///
     /// The call has the error type when an input has it, or when no
     /// overload applies to a step of the fold; the operator rule reports
-    /// the latter.
+    /// the latter, or the function-call rule an argument of `MOD` outside
+    /// its category.
     ///
     /// Returns `None` for any other function, for a call with an output
     /// assignment, or when no overload is judged; the caller then types the
@@ -507,9 +509,6 @@ impl ExprTypeResolver<'_> {
         let FormOf::Arithmetic(op) = &form.operator else {
             return None;
         };
-        if form.typed_overloads().is_empty() {
-            return None;
-        }
         let inputs = all_inputs(f)?;
         if inputs.iter().any(|input| is_error(input)) {
             return Some(OverloadedCall::Error);

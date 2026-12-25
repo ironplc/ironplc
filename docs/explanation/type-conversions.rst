@@ -521,7 +521,7 @@ IEC 61131-3 defines no arithmetic on bit strings, so ``counter + 1`` where
 :doc:`/explanation/enabling-dialects-and-features` for how to enable it.
 
 With the flag, a ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` operand of ``+``,
-``-``, ``*`` or ``/`` is treated as the unsigned integer of its width
+``-``, ``*``, ``/`` or ``MOD`` is treated as the unsigned integer of its width
 (``USINT``, ``UINT``, ``UDINT``, ``ULINT``), and the ordinary widening rules
 apply to it:
 
@@ -532,8 +532,8 @@ apply to it:
   ``INT``, because ``USINT`` widens to ``INT``, but ``WORD + INT`` is an
   error, because ``UINT`` and ``INT`` do not widen to each other.
 
-``BOOL`` is never treated as a number, and ``MOD`` is not included: ``b MOD 2``
-is an error with or without the flag, as ``MOD(b, 2)`` is.
+``MOD`` gives the unsigned remainder: ``DWORD#16#FFFFFFFF MOD 10`` is ``5``.
+``BOOL`` is never treated as a number.
 
 ----------------------------
 Integer and Real Types

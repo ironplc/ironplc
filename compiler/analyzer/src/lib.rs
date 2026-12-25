@@ -215,6 +215,8 @@ mod spec_conformance_adr;
 #[cfg(test)]
 mod spec_conformance_arithmetic_operator_overloads;
 #[cfg(test)]
+mod spec_conformance_bit_shift_operands;
+#[cfg(test)]
 mod spec_conformance_constant_inference;
 #[cfg(test)]
 mod spec_conformance_in_out_constant;

@@ -137,7 +137,7 @@
 ``--allow-cross-family-widening``
    Allow implicit widening from a bit-string type to a strictly wider
    integer type. For example, passing a ``BYTE`` variable where an ``INT``
-   parameter is expected. This is an extension supported by CODESYS,
+   parameter is expected, or as the count of a shift, ``SHR(w, b)``. This is an extension supported by CODESYS,
    TwinCAT, and RuSTy.
 
 ``--allow-cross-family-conversion``
@@ -165,14 +165,24 @@
    ``codesys``, ``twincat`` and ``rusty`` dialects enable it.
 
 ``--allow-bit-string-arithmetic``
-   Allow the arithmetic operators ``+``, ``-``, ``*`` and ``/`` (and
-   ``ADD``, ``SUB``, ``MUL`` and ``DIV``) on bit-string operands. For
+   Allow the arithmetic operators ``+``, ``-``, ``*``, ``/`` and ``MOD`` (and
+   ``ADD``, ``SUB``, ``MUL``, ``DIV`` and ``MOD``) on bit-string operands. For
    example, ``counter := counter + 1`` where ``counter`` is a ``BYTE``. A
    ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` operand is treated as the
    unsigned integer of its width, and the result keeps the bit-string type:
-   ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` and ``MOD`` are not included.
+   ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` is not included.
    See :doc:`/explanation/type-conversions`. This is an extension supported
    by CODESYS, TwinCAT, and RuSTy.
+
+``--allow-integer-bit-shift``
+   Allow an integer as the value that ``SHL``, ``SHR``, ``ROL`` and ``ROR``
+   shift, such as ``SHR(i, 1)`` where ``i`` is an ``INT``. IEC 61131-3
+   defines the four for bit strings only. The bits move within the width of
+   the integer's type; ``--policy-shr-negative`` selects what ``SHR`` of a
+   negative integer does. Without this flag
+   an integer produces
+   :doc:`P4131 </reference/compiler/problems/P4131>`. This is an extension
+   supported by CODESYS, TwinCAT, and RuSTy.
 
 ``--allow-partial-access-syntax``
    Allow IEC 61131-3:2013 partial-access syntax: the bit form ``.%Xn``
@@ -412,6 +422,13 @@
    yet. Without this flag the array produces
    :doc:`P4128 </reference/compiler/problems/P4128>`, and the two names are
    free for a program to declare. Enabled by ``--dialect=iec61131-3-ed3``,
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-time-of-day-without-seconds``
+   Allow a time-of-day or date-and-time literal that leaves out the seconds,
+   such as ``TOD#12:30`` or ``DT#2000-01-01-00:00``; its seconds are zero.
+   IEC 61131-3 requires the seconds. Without this flag the literal produces
+   :doc:`P0014 </reference/compiler/problems/P0014>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
 ``--allow-function-fb-instances``

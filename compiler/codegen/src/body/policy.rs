@@ -2,11 +2,14 @@
 //! backend encodes them.
 
 use ironplc_container::opcode::builtin::bcd::{self, Conversion, Width};
+use ironplc_container::opcode::builtin::shr;
 use ironplc_container::opcode::builtin::str_to_num::{func_id, Target};
 use ironplc_container::policy::{
-    BcdInvalidDigit, BcdOverflow, StringToNumFailure, StringToNumNonNumeric,
+    BcdInvalidDigit, BcdOverflow, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
 };
-use ironplc_ir::lowered::{DigitOverflow, InvalidDigit, NonNumeric, ParseFailure, ParsePolicy};
+use ironplc_ir::lowered::{
+    DigitOverflow, InvalidDigit, NegativeShift, NonNumeric, ParseFailure, ParsePolicy,
+};
 
 /// The builtin that reads the string at a data region offset as a number of
 /// `target`, as `policy` says.
@@ -42,4 +45,14 @@ pub(super) fn int_to_bcd_builtin(width: Width, overflow: DigitOverflow) -> u16 {
         DigitOverflow::LowDigits => BcdOverflow::LowDigits,
     };
     bcd::func_id(Conversion::IntToBcd(overflow), width)
+}
+
+/// The builtin that shifts a signed integer of the operation width `width`
+/// right, a negative one handled as `negative` says.
+pub(super) fn shr_signed_builtin(width: shr::Width, negative: NegativeShift) -> u16 {
+    let negative = match negative {
+        NegativeShift::Trap => ShrNegative::Trap,
+        NegativeShift::SignFill => ShrNegative::SignFill,
+    };
+    shr::func_id(width, negative)
 }

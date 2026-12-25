@@ -58,6 +58,7 @@ Errors caused by the user's program logic.
 | V4008 | BcdInvalidDigit | Bit string is not BCD |
 | V4009 | BcdOverflow | Value has more digits than the BCD bit string holds |
 | V4010 | OutOfFuel | Out of fuel ([VM Fuel](vm-instruction-budget.md)) |
+| V4011 | NegativeShiftRight | Right shift of a negative integer |
 
 #### V6xxx — File system / IO errors (exit code 2)
 

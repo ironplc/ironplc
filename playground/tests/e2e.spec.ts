@@ -671,7 +671,7 @@ END_PROGRAM
 
     const badge = page.locator('[data-testid="profile-badge"]');
     await expect(badge).toBeVisible();
-    await expect(badge).toHaveText("IEC 61131-3 Ed. 3");
+    await expect(badge).toHaveText("IEC 61131-3:2013 (Edition 3)");
   });
 
   test("profile_badge_when_allows_set_then_shows_custom_with_tooltip", async ({ page }) => {
@@ -685,7 +685,7 @@ END_PROGRAM
     await expect(badge).toHaveText("Custom");
     await expect(badge).toHaveAttribute(
       "title",
-      "IEC 61131-3 Ed. 3 + --allow-sizeof, --allow-c-style-comments",
+      "IEC 61131-3:2013 (Edition 3) + --allow-sizeof, --allow-c-style-comments",
     );
   });
 
@@ -697,7 +697,7 @@ END_PROGRAM
 
     const badge = page.locator('[data-testid="profile-badge"]');
     await expect(badge).toBeVisible();
-    await expect(badge).toHaveText("TwinCAT-compatible");
+    await expect(badge).toHaveText("Beckhoff TwinCAT 3");
   });
 
   test("base_set_select_when_loaded_then_defaults_to_profiles_own", async ({ page }) => {

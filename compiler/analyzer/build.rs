@@ -46,5 +46,8 @@ fn main() {
         // Variable-length arrays (`REQ-VLA-analyzer-*`): the type, its placement and its
         // arguments, and LOWER_BOUND and UPPER_BOUND.
         "variable-length-arrays.md",
+        // Bit shift operands (`REQ-BS-analyzer-*`): which types SHL, SHR,
+        // ROL and ROR take.
+        "bit-shift-operands.md",
     ]);
 }

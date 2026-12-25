@@ -83,7 +83,7 @@ Before creating a PR, verify:
 - [ ] Coverage threshold is met
 - [ ] For VS Code extension changes: `cd integrations/vscode && just ci`
 - [ ] For documentation changes: `cd docs && just`
-- [ ] For playground changes: `cd playground && just`
+- [ ] For playground changes: `cd playground && just ci`
 - [ ] For changes under `specs/`: `cd specs && just`
 
 ## Most Common Commands
@@ -134,8 +134,9 @@ just clean       # Remove built files (out/, *.vsix)
 
 ```bash
 cd playground
-just             # Runs: setup, compile (full CI entry point)
+just ci          # Full CI: setup, compile, test
 just compile     # Build WASM package and assemble site into _build/
+just test        # Compile, then run the browser tests
 just serve       # Build and serve locally at http://localhost:8080
 just setup       # Install wasm-pack (prerequisite)
 just clean       # Remove build artifacts (_build/)
