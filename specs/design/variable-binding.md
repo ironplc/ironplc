@@ -334,8 +334,8 @@ enclosing block `EXTENDS`, and a method or a property of any of those blocks
 or of the program.
 
 **REQ-VB-analyzer-078** A list's variable comes before the names of lists,
-types and POUs. Where a bare `L` is a list's variable, it hides the list `L`:
-`L.x` is then the field `x` of that variable.
+types and POUs, and before an enumerated value. Where a bare `L` is a list's
+variable, it hides the list `L`: `L.x` is then the field `x` of that variable.
 
 **REQ-VB-analyzer-079** A name that two lists without `qualified_only`
 declare, or such a list and a `VAR_GLOBAL` that no list holds, is ambiguous.
@@ -364,6 +364,10 @@ declare is an error where it is used. Beckhoff documents the same rules for
 TwinCAT
 ([Shading rules](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/11951162891.html)),
 which was read only in excerpts.
+
+The CODESYS page does not say where an enumerated value comes. IronPLC finds
+any other variable before an enumerated value of its name, so it does the same
+for a list's (REQ-VB-analyzer-078).
 
 No documentation read says what a bare name means inside a list
 (REQ-VB-analyzer-081), nor whether the variables of a `qualified_only` list

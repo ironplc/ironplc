@@ -107,7 +107,7 @@ A name means the first of these that declares it:
 #. a method or a property of the POU, or of a function block it extends;
 #. a variable of a global variable list, or of a ``VAR_GLOBAL`` that no list
    holds;
-#. a list, a type or a POU.
+#. a list, a type, a POU or an enumerated value.
 
 A name that two lists declare reports
 :doc:`P4132 </reference/compiler/problems/P4132>` where code uses it alone.

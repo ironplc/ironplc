@@ -18,7 +18,8 @@
 //! 2. the methods and properties of the enclosing function block or program;
 //! 3. the variables of the lists that are not `qualified_only`, and the
 //!    `VAR_GLOBAL`s that no list holds;
-//! 4. the names of POUs, types and lists.
+//! 4. the names of POUs, types and lists, and enumerated values (which the
+//!    documentation does not place).
 //!
 //! This table decides the third step and says when an earlier one hides it.
 //! Every other name is left to the lookup the caller already does.

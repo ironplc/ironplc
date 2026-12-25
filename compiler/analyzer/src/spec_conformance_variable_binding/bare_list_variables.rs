@@ -397,6 +397,18 @@ fn analyzer_spec_req_vb_078_list_variable_hides_list_of_its_name() {
     }
 }
 
+/// REQ-VB-analyzer-078: a list's variable is found before an enumerated
+/// value of its name, as any other variable is.
+#[spec_test(REQ_VB_analyzer_078)]
+fn analyzer_spec_req_vb_078_list_variable_hides_enumerated_value() {
+    let (library, _) = analyzed(&format!(
+        "TYPE E_State : (Idle, Counter); END_TYPE {}",
+        program("r : INT;", "r := Counter;")
+    ));
+
+    assert_eq!(list_variables(&library).0, ["GVL_A.Counter"]);
+}
+
 /// REQ-VB-analyzer-078: a list's variable is found before a function of its
 /// name, so a call statement of the name invokes the list's instance.
 #[spec_test(REQ_VB_analyzer_078)]
