@@ -146,7 +146,9 @@ A pointer to an array longer than its variable, such as `POINTER TO ARRAY[0..320
 
 - **An elementary value** has the bytes of its type. Writing one byte of a `DWORD` leaves the other three alone, and the VM extends the result by the variable's own type, so `INT` as `WORD` works. A `BOOL` is one byte: any byte but zero, read or written, is `TRUE`.
 - **An array of elementary values** has its elements' bytes one after another, although the VM stores each element in a slot of its own.
-- **A string** of capacity `n` has its characters and a terminating zero, `n + 1` bytes for a `STRING`. Its length is the position of the first zero. So writing a zero shortens it, and writing past its end and then filling the gap lengthens it. For this to work, an ordinary store to a string that does not fill it writes a zero after the text. Writing anything but zero in the last byte traps, since the string would have no end.
+- **A string** of capacity `n` has its characters and a terminating zero, `n + 1` bytes for a `STRING`. Its length is the position of the first zero. So writing a zero shortens it, and writing past its end and then filling the gap lengthens it. Writing anything but zero in the last byte traps, since the string would have no end.
+
+  How a string is stored does not change. Its characters are already bytes, one after another, behind a header that holds its length. The zero is not stored: a read of the byte after the text gives 0, and a write through a pointer first puts a zero there, then updates the length in the header. Stores that do not go through a pointer never look past the length, so they stay as they are.
 - **A structure, a function block, a pointer and an enumeration** have no bytes a program can see. A pointer to one may be bound only to its own type, and an access traps unless the address is the start of a variable or an array element of that type. Their layout in memory is a separate decision, and giving a pointer bytes would let a program make one up.
 
 | | |
@@ -157,7 +159,7 @@ A pointer to an array longer than its variable, such as `POINTER TO ARRAY[0..320
 | **Other backends** | The largest cost. The lowered program needs operations for pointer addition, difference and comparison, and for a load and a store of a type through a pointer, each with the one meaning above. Every backend must trap on the same accesses, so a bare machine address is not enough: it carries the variable's limits beside the address, or uses the same table. It must also give strings the same bytes and the same length rule, whatever its own layout is. |
 | **Size** | Large: the analyzer, the lowered program and lowering, code generation, the container format (a new version, with the table), the VM, the debugger's view of a pointer, and documentation. |
 
-Two costs fall on programs that use no arithmetic: an access through any pointer looks up the table, and a store to a string that does not fill it writes one more character. Neither has been measured.
+One cost falls on programs that use no arithmetic: an access through any pointer looks up the table. It has not been measured.
 
 ## Comparison
 
