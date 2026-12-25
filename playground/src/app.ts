@@ -123,34 +123,21 @@ END_PROGRAM`,
 END_PROGRAM`,
   },
   {
-    // Uses only what every profile's base set has, so it compiles under each
-    // one. TwinCAT's has no F_TRIG or LEN, for example.
     name: "Behavior Policies",
     code: `(* PLC platforms can run the same code differently.
    A profile selects a platform's behavior policies.
    Click Start, then choose another profile above and
    click Start again to see the results change.
 
-   The IEC profiles stop with error V4006 on purpose.
-   The last statement explains why. *)
-FUNCTION_BLOCK Counter
-  VAR_INPUT
-    EN : BOOL := TRUE;
-  END_VAR
-  VAR_OUTPUT
-    count : INT;
-  END_VAR
-
-  count := count + 1;
-END_FUNCTION_BLOCK
-
+   For TwinCAT, also change "Profile's base set" to
+   codesys. TwinCAT has F_TRIG only in a library. *)
 PROGRAM main
   VAR
     text : STRING;
     text_was_cut : BOOL;
-    counter1 : Counter;
-    disabled_count : INT;
-    parsed : INT;
+    button : BOOL := FALSE;
+    button_released : F_TRIG;
+    release_count : INT;
     long_text : STRING[90] :=
       '123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 ';
   END_VAR
@@ -161,17 +148,14 @@ PROGRAM main
   text := long_text;
   text_was_cut := text <> long_text;
 
-  (* Does EN := FALSE stop a function block? With RuSTy
-     and TwinCAT, EN is an ordinary input, so the
-     counter still counts. *)
-  counter1(EN := FALSE);
-  disabled_count := counter1.count;
-
-  (* Is '12abc' a number? CODESYS and TwinCAT read 12,
-     and RuSTy gives 0. The IEC profiles stop here,
-     because the text is not a number. The Variables
-     tab still shows the results from above. *)
-  parsed := STRING_TO_INT('12abc');
+  (* F_TRIG detects a change from TRUE to FALSE. The
+     button is never TRUE, but the IEC profiles still
+     count a release on the first scan. The others
+     count none. *)
+  button_released(CLK := button);
+  IF button_released.Q THEN
+    release_count := release_count + 1;
+  END_IF;
 END_PROGRAM`,
   },
 ];
