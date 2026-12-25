@@ -8,6 +8,7 @@ extern crate ironplc_dsl as dsl;
 #[macro_use]
 mod test_rule_macros;
 
+pub mod attribute;
 pub mod declarations;
 mod lexer;
 pub mod options;
