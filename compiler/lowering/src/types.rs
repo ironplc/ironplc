@@ -361,7 +361,9 @@ impl Lowering<'_> {
                 ty,
             );
             let location = field.address.as_ref().map(direct_address);
-            let constant = field.qualifier == DeclarationQualifier::Constant
+            let declared_constant = field.qualifier == DeclarationQualifier::Constant
+                && field.var_type != FunctionBlockVarType::Input;
+            let constant = declared_constant
                 || in_scope.iter().any(|(variable, info)| {
                     **variable == field.name && info.is_constant_after_inference()
                 });

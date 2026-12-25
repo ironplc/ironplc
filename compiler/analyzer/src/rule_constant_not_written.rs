@@ -12,6 +12,10 @@
 //! address cannot be ruled out. A write the collector cannot resolve to one
 //! declaration is not reported.
 //!
+//! A `VAR_INPUT CONSTANT` input takes its value from the caller, so an
+//! instance initializer may set it, as a call may. Any other write of it is
+//! reported, an assignment through the instance (`fb.k := 3`) included.
+//!
 //! ## Passes
 //!
 //! ```ignore
@@ -69,7 +73,11 @@ pub fn apply(
                 .symbols
                 .resolve_variable(&site.name, &site.declaration)
                 .declared()?;
-            declared.is_constant().then(|| {
+            // An instance initializer is where the caller may set a
+            // `VAR_INPUT CONSTANT` for good (REQ-CVI-analyzer-056).
+            let sets_input = site.kind == WriteKind::MemberInitializer
+                && declared.variable_type == Some(VariableType::Input);
+            (declared.is_constant() && !sets_input).then(|| {
                 Diagnostic::problem(problem, Label::span(site.name.span(), label))
                     .with_context_id("variable", &site.name)
                     .with_secondary(Label::span(declared.span.clone(), "Declared CONSTANT"))
@@ -105,6 +113,9 @@ fn reported(kind: WriteKind) -> Option<(Problem, &'static str)> {
 
 #[cfg(test)]
 mod in_out_constant_tests;
+
+#[cfg(test)]
+mod input_constant_tests;
 
 #[cfg(test)]
 mod tests {

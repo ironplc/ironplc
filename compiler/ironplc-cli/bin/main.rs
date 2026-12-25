@@ -432,6 +432,12 @@ struct FileArgs {
     #[arg(long)]
     allow_in_out_constant: bool,
 
+    /// Allow a `VAR_INPUT CONSTANT` block, whose inputs take a value from the
+    /// caller like other inputs but may only be read in the POU. This is a
+    /// dialect extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_input_constant: bool,
+
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
     /// `tonDelta : TON := (PT := pDevice^.Delta);`). This is a dialect
@@ -575,6 +581,7 @@ impl FileArgs {
         options.allow_array_subrange_element |= self.allow_array_subrange_element;
         options.allow_subrange_return_type |= self.allow_subrange_return_type;
         options.allow_in_out_constant |= self.allow_in_out_constant;
+        options.allow_input_constant |= self.allow_input_constant;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;

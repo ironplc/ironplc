@@ -181,8 +181,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-function-call-statement``, ``--allow-union``,
    ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``,
-   ``--allow-subrange-return-type``, ``--allow-in-out-constant``, and
-   ``--allow-bit-type``.
+   ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
+   ``--allow-input-constant``, and ``--allow-bit-type``.
 
 
 **twincat**
@@ -231,7 +231,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-unary-plus``, ``--allow-function-call-statement``,
    ``--allow-union``, ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
-   ``--allow-in-out-constant``, ``--allow-bit-type``,
+   ``--allow-in-out-constant``, ``--allow-input-constant``,
+   ``--allow-bit-type``,
    ``--allow-array-element-fb-call``, and ``--allow-function-fb-instances``.
 
 

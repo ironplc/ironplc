@@ -376,6 +376,18 @@
    block produces :doc:`P4120 </reference/compiler/problems/P4120>`. Enabled
    by ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-input-constant``
+   Allow a ``VAR_INPUT CONSTANT`` block. Its inputs take their values from the
+   caller, by name or by position, like other ``VAR_INPUT`` inputs, and an
+   initial value is only the default, so it is optional. The POU may only read
+   them: writing one or taking its address is an error, as it is for any
+   constant. A function block instance's initializer may set one
+   (``c : Control := (gain := 3.0)``), but a statement may not assign one
+   through the instance (``c.gain := 3.0``, which produces
+   :doc:`P4064 </reference/compiler/problems/P4064>`). Without this flag the
+   block produces :doc:`P4126 </reference/compiler/problems/P4126>`. Enabled
+   by ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-function-fb-instances``
    Allow a function block instance declared in a function's ``VAR`` or
    ``VAR_TEMP``, and calls of it and of its methods. IEC 61131-3 lets a
