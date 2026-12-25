@@ -535,7 +535,7 @@ mod tests {
         let errors = parse_options(&val).unwrap_err();
         let message = &errors[0].primary.message;
         assert!(
-            message.contains("iec61131-3-ed2, iec61131-3-ed3, codesys, twincat"),
+            message.contains("iec61131-3-ed2, iec61131-3-ed3, rusty, codesys, twincat"),
             "{message}"
         );
     }

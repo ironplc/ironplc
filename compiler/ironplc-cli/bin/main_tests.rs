@@ -319,7 +319,7 @@ fn file_args_when_unknown_base_set_then_rejected_with_names() {
 
     let message = error.to_string();
     assert!(
-        message.contains("iec61131-3-ed2, iec61131-3-ed3, codesys, twincat"),
+        message.contains("iec61131-3-ed2, iec61131-3-ed3, rusty, codesys, twincat"),
         "{message}"
     );
 }

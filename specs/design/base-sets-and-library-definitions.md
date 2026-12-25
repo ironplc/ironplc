@@ -61,6 +61,8 @@ records why this option and not the others.
 - **Entry.** One function or function block in a library definition.
 - **`iec61131-3-ed2`, `iec61131-3-ed3`.** The base sets IEC 61131-3
   defines in Edition 2 and Edition 3.
+- **`rusty`.** The base set of RuSTy's built-in functions and its standard
+  library, `iec61131std`.
 - **`twincat`.** The base set a TwinCAT project has with no library
   reference: the IEC-named functions TwinCAT provides as operators.
 - **`Tc2_Standard`.** The library definition of Beckhoff's `Tc2_Standard`.
@@ -97,7 +99,7 @@ replaces the profile's selection (ADR-0075):
 |---|---|
 | `iec61131-3-ed2` (default) | `iec61131-3-ed2` |
 | `iec61131-3-ed3` | `iec61131-3-ed3` |
-| `rusty` | `iec61131-3-ed2` |
+| `rusty` | `rusty` |
 | `codesys` | `codesys` |
 | `twincat` | `twincat` |
 
@@ -165,6 +167,7 @@ compilation until an activated library declares it.
 |---|---|---|---|---|---|
 | `iec61131-3-ed2` | 2 | true | true | every name of the Edition 2 tables | none |
 | `iec61131-3-ed3` | 3 | true | true | every name of the Edition 3 tables | none |
+| `rusty` | 3 | true | true | the names RuSTy provides, with an entry for `TRUNC` | none |
 | `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | none |
 | `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT` | `BOOL_TO_STRING` and `ST_LibVersion` |
 
@@ -305,6 +308,43 @@ string arguments, which do not convert to `LREAL` implicitly, so under the
 - **REQ-BSD-sources-005** Discovering a `.plcproj` activates no library its
   references do not name. With `iec61131-3-ed2` selected, `BOOL_TO_STRING` is
   undeclared in a discovered TwinCAT project.
+
+### The `rusty` base set
+
+The `rusty` base set is what RuSTy provides: its built-in functions, and the
+names of its standard library, `iec61131std`. A RuSTy build links that library
+to use them, but it is not a vendor library in the sense of `Tc2_Standard`. It
+is RuSTy's own implementation of the IEC 61131-3 functions, a release installs
+it, and parts of the language call it.
+
+Its content comes from the clean-room spec
+[rusty-operators.md](library-interfaces/rusty-operators.md), written from
+RuSTy's published manual. It keeps the names of the Edition 3 tables that the
+manual documents or describes, `ATAN2` and the `_INT` counters among them. It
+leaves out:
+
+- `CONCAT_DATE_TOD` and the BCD conversions;
+- the conversions from a date or time type to a number or a bit string, and
+  from a number or a bit string to a date or time type other than `TIME` and
+  `LTIME`;
+- `SINT_TO_STRING` and `WORD_TO_STRING`.
+
+The manual says that `INT_TO_STRING` does not exist either, but RuSTy has it
+(the maintainer, 2026-12-25), so the base set keeps it.
+
+RuSTy's `TRUNC` takes a `REAL` or an `LREAL` and returns `DINT`. An entry names
+one type for each input, so the entry's input is `LREAL`, to which a `REAL`
+converts without loss. The spec records operands of the built-in functions
+that differ from IEC 61131-3's, such as a `REAL` operand of `MOD`; the base
+set keeps those functions with IEC 61131-3's declarations.
+
+- **REQ-BSD-analyzer-023** The `rusty` base set keeps every name of the
+  Edition 3 tables but those listed above, and a call of one of those is
+  P4017.
+- **REQ-BSD-analyzer-024** With `rusty` selected, `TRUNC` of a `REAL` or an
+  `LREAL` is a `DINT`.
+- **REQ-BSD-codegen-005** With `rusty` selected, `TRUNC(REAL#2.7)` is `2` and
+  `TRUNC(LREAL#-2.7)` is `-2`.
 
 ## Library definitions
 

@@ -23,8 +23,7 @@ program references may declare it differently.
      - Selected by
      - What it has
    * - ``iec61131-3-ed2``
-     - ``--profile iec61131-3-ed2`` (the default) and
-       ``--profile rusty``
+     - ``--profile iec61131-3-ed2`` (the default)
      - Every standard function and function block of IEC 61131-3 Edition 2.
        ``CONCAT`` and the comparisons ``GT``, ``GE``, ``EQ``, ``LE`` and
        ``LT`` take any number of inputs.
@@ -34,6 +33,11 @@ program references may declare it differently.
        Edition 2's, and ``ATAN2`` and the ``INT`` counters ``CTU_INT``,
        ``CTD_INT`` and ``CTUD_INT``. ``CONCAT`` and the comparisons take any
        number of inputs.
+   * - ``rusty``
+     - ``--profile rusty``
+     - The functions and function blocks RuSTy provides, ``ATAN2`` and the
+       ``INT`` counters among them. ``CONCAT`` and the comparisons take any
+       number of inputs. See :doc:`rusty`.
    * - ``codesys``
      - ``--profile codesys``
      - Every standard function and function block of IEC 61131-3 Edition 2.
@@ -46,4 +50,5 @@ program references may declare it differently.
 .. toctree::
    :maxdepth: 1
 
+   rusty <rusty>
    twincat <twincat>

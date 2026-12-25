@@ -269,6 +269,7 @@ mod end_to_end_reference_to;
 mod end_to_end_replace;
 mod end_to_end_resource_globals;
 mod end_to_end_right;
+mod end_to_end_rusty_base_set;
 mod end_to_end_sel;
 mod end_to_end_sel_float;
 mod end_to_end_sel_lint;

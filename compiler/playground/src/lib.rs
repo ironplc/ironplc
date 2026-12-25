@@ -1513,8 +1513,14 @@ PROGRAM main
   int_val := BCD_TO_INT(BYTE#16#42);
 END_PROGRAM
 ";
-        let result: RunSourceResult =
-            serde_json::from_str(&run_source(source, 1, "", "", "")).unwrap();
+        let result: RunSourceResult = serde_json::from_str(&run_source(
+            source,
+            1,
+            r#"{"base_set": "iec61131-3-ed2"}"#,
+            "",
+            "",
+        ))
+        .unwrap();
         assert!(result.ok, "Expected ok but got error: {:?}", result.error);
         assert_eq!(result.variables[2].value, "42"); // indices 0-1 are system globals
     }
@@ -1529,8 +1535,14 @@ PROGRAM main
   bcd_val := INT_TO_BCD(USINT#42);
 END_PROGRAM
 ";
-        let result: RunSourceResult =
-            serde_json::from_str(&run_source(source, 1, "", "", "")).unwrap();
+        let result: RunSourceResult = serde_json::from_str(&run_source(
+            source,
+            1,
+            r#"{"base_set": "iec61131-3-ed2"}"#,
+            "",
+            "",
+        ))
+        .unwrap();
         assert!(result.ok, "Expected ok but got error: {:?}", result.error);
         assert_eq!(result.variables[2].value, "16#42"); // indices 0-1 are system globals
     }

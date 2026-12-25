@@ -30,6 +30,10 @@ library: TwinCAT's `LEN` and `TON` come from `Tc2_Standard`, so the `twincat`
 base set does not keep them. Selecting a profile activates no library
 (ADR-0075).
 
+The exception is a library that is the product's own implementation of the IEC
+61131-3 functions and is installed with the product, as RuSTy's `iec61131std`
+is: its names belong in the base set.
+
 ## Step 1: Establish the Facts in a Clean-Room Spec
 
 A base set reproduces a vendor's interface, so it is authored under Tier B of

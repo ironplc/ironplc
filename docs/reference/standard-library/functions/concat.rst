@@ -70,8 +70,8 @@ Returns a new string formed by appending *IN2* to the end of *IN1*, then
 each further input in order. ``CONCAT(a, b, c)`` is the same string as
 ``CONCAT(CONCAT(a, b), c)``.
 
-IEC 61131-3 declares ``CONCAT`` extensible, and so do the ``iec61131-3-ed2``
-and ``iec61131-3-ed3`` base sets. CODESYS and TwinCAT declare it with exactly
+IEC 61131-3 declares ``CONCAT`` extensible, and so do the ``iec61131-3-ed2``,
+``iec61131-3-ed3`` and ``rusty`` base sets. CODESYS and TwinCAT declare it with exactly
 two inputs: with the ``codesys`` base set, or TwinCAT's
 :doc:`Tc2_Standard </reference/compatibility-libraries/tc2-standard>`, a third
 input is :doc:`P4018 </reference/compiler/problems/P4018>`; nest the calls
