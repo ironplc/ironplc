@@ -20,12 +20,18 @@
 //! failed on `f(5000000000)` with an `LINT` parameter.
 //!
 //! A standard function compiles its arguments as its operation requires, so
-//! its arguments are not recorded here, with one exception. With
-//! `--allow-implicit-integer-conversion`, an integer or bit string may be
-//! passed to an input of another such type that does not hold all its values.
-//! Nothing stores the argument before the function reads it, so its conversion
-//! is recorded as one that narrows ([`ConversionKind::Narrowing`]):
-//! `INT_TO_REAL(d)` on a `DINT` converts the low 16 bits of `d` (ADR-0079).
+//! its arguments are not recorded here, with one exception: an argument that
+//! a flag allows although the input's type does not hold all its values.
+//!
+//! * With `--allow-implicit-integer-conversion`, an integer or bit string may
+//!   be passed to an input of another such type. Nothing stores the argument
+//!   before the function reads it, so its conversion is recorded as one that
+//!   narrows ([`ConversionKind::Narrowing`]): `INT_TO_REAL(d)` on a `DINT`
+//!   converts the low 16 bits of `d` (ADR-0079).
+//! * With `--allow-implicit-real-narrowing`, an `LREAL` may be passed to a
+//!   `REAL` input. A `REAL` is operated on at its storage width, so the
+//!   conversion is an ordinary one: `REAL_TO_INT(l)` on an `LREAL` converts
+//!   the `REAL` nearest to `l` (ADR-0083).
 //!
 //! Neither is a `VAR_IN_OUT` or `REF_TO`
 //! parameter, which is passed by reference, or a string, which is copied.
@@ -59,7 +65,9 @@ impl ImplicitConversions<'_> {
             return;
         };
         let is_standard = signature.builtin_function.is_some();
-        if is_standard && !self.options.allow_implicit_integer_conversion {
+        let may_narrow = self.options.allow_implicit_integer_conversion
+            || self.options.allow_implicit_real_narrowing;
+        if is_standard && !may_narrow {
             return;
         }
         // The binding pass wrote the call in normal form, so each input names
@@ -98,8 +106,8 @@ impl ImplicitConversions<'_> {
     }
 
     /// Records the narrowing of `arg` to the type of `param`, an input of a
-    /// standard function, where the input takes the argument only because an
-    /// integer or bit string converts to any other.
+    /// standard function, where the input takes the argument only because a
+    /// flag allows a conversion that may change the value.
     fn record_narrowed_argument(&self, arg: &mut Expr, param: &SemanticFunctionParameter) {
         let ParameterType::Type(target) = param.param_type else {
             return;
@@ -111,7 +119,14 @@ impl ImplicitConversions<'_> {
         if !are_types_compatible(&expected, &own, self.options)
             && is_storable_as(&expected, &own, self.options)
         {
-            wrap_as(arg, target, ConversionKind::Narrowing);
+            let to_real = self
+                .passed_as(target)
+                .is_some_and(|(_, at)| is_real(at.width));
+            let kind = match to_real {
+                true => ConversionKind::Ordinary,
+                false => ConversionKind::Narrowing,
+            };
+            wrap_as(arg, target, kind);
         }
     }
 

@@ -505,6 +505,11 @@ define_compiler_options! {
     [],
     allow_implicit_integer_conversion,
 
+    "Allow an LREAL where a REAL is stored, rounding it to the nearest REAL",
+    "--allow-implicit-real-narrowing",
+    [],
+    allow_implicit_real_narrowing,
+
     "Allow an integer whose width its context decides, such as TRUNC(r) or 16#0F + 1, where a bit-string type is expected (TRUNC(r) -> WORD)",
     "--allow-untyped-int-to-bit-string",
     [Rusty, Codesys, TwinCat],

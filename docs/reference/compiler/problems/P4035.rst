@@ -35,6 +35,8 @@ For the full set of allowed implicit conversions, see
 
 .. include:: /includes/integer-conversion-flag.rst
 
+.. include:: /includes/real-narrowing-flag.rst
+
 Example
 -------
 

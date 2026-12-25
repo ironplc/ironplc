@@ -22,19 +22,19 @@ use crate::{
     rule_bit_and_partial_access_range, rule_bit_shift_input_type, rule_bit_type_placement,
     rule_call_input_type, rule_case_label_type, rule_case_radix_label, rule_case_selector_type,
     rule_comparison_operand_type, rule_condition_type, rule_constant_not_written,
-    rule_constant_range, rule_decl_struct_element_unique_names, rule_dotted_enum_value_allowed,
-    rule_edge_input_owner, rule_edge_input_type, rule_enable_variable, rule_enum_base_type_allowed,
-    rule_enum_explicit_value_allowed, rule_enumeration_values_unique, rule_extends_base_declared,
-    rule_extends_field_duplicated, rule_for_control_type, rule_for_step_nonzero,
-    rule_function_block_call_unsupported, rule_function_block_invocation,
-    rule_function_call_declared, rule_function_call_in_out_argument,
-    rule_function_call_statement_allowed, rule_function_call_type_check,
-    rule_function_call_without_result, rule_function_inputs_common_type,
-    rule_function_return_type_allowed, rule_in_out_constant_allowed,
-    rule_initializer_field_declared, rule_input_constant_allowed, rule_interface_conformance,
-    rule_interface_conversion, rule_keyword_name_allowed, rule_loop_control_inside_loop,
-    rule_member_qualifier_allowed, rule_member_qualifier_invalid, rule_method_call_declared,
-    rule_mixed_located_var_declarations, rule_no_top_level_var_global,
+    rule_constant_range, rule_decl_struct_element_unique_names, rule_declared_only,
+    rule_dotted_enum_value_allowed, rule_edge_input_owner, rule_edge_input_type,
+    rule_enable_variable, rule_enum_base_type_allowed, rule_enum_explicit_value_allowed,
+    rule_enumeration_values_unique, rule_extends_base_declared, rule_extends_field_duplicated,
+    rule_for_control_type, rule_for_step_nonzero, rule_function_block_call_unsupported,
+    rule_function_block_invocation, rule_function_call_declared,
+    rule_function_call_in_out_argument, rule_function_call_statement_allowed,
+    rule_function_call_type_check, rule_function_call_without_result,
+    rule_function_inputs_common_type, rule_function_return_type_allowed,
+    rule_in_out_constant_allowed, rule_initializer_field_declared, rule_input_constant_allowed,
+    rule_interface_conformance, rule_interface_conversion, rule_keyword_name_allowed,
+    rule_loop_control_inside_loop, rule_member_qualifier_allowed, rule_member_qualifier_invalid,
+    rule_method_call_declared, rule_mixed_located_var_declarations, rule_no_top_level_var_global,
     rule_operator_operand_type_check, rule_override_signature, rule_persistent_var_owner,
     rule_pou_hierarchy, rule_pou_member_allowed, rule_program_task_definition_exists,
     rule_program_var_hides_global, rule_qualified_name_allowed, rule_qualified_name_library,
@@ -453,6 +453,7 @@ pub(crate) fn semantic(
         rule_array_subrange_element_allowed::apply,
         rule_assignment_aggregate_type_compat::apply,
         rule_decl_struct_element_unique_names::apply,
+        rule_declared_only::apply,
         rule_range_limits::apply,
         rule_real_literal_range::apply,
         rule_enable_variable::apply,
@@ -580,6 +581,9 @@ mod const_undeclared_type_tests;
 mod integer_conversion_tests;
 #[cfg(test)]
 mod qualified_call_tests;
+
+#[cfg(test)]
+mod real_narrowing_tests;
 
 #[cfg(test)]
 mod union_tests;

@@ -74,14 +74,14 @@ Here is what the runtime does in each scheduling round, step by step:
 1. **Read the clock.** The runtime reads a monotonic clock to get the
    current time in microseconds since the VM started.
 
-2. **Update system variables.** If the program uses system uptime
+2. **Collect and sort ready tasks.** The runtime checks every enabled task
+   and collects those that are due. It then sorts the ready list by
+   priority (lowest number first).
+
+3. **Update system variables.** If the program uses system uptime
    variables, the runtime writes the current time into
    ``__SYSTEM_UP_TIME`` and ``__SYSTEM_UP_LTIME`` before any task
    executes.
-
-3. **Collect and sort ready tasks.** The runtime checks every enabled task
-   and collects those that are due. It then sorts the ready list by
-   priority (lowest number first).
 
 4. **Execute tasks.** For each ready task, the runtime executes all of
    the task's program instances in declaration order. Each program
@@ -102,24 +102,63 @@ not preempt a running task.
 Overruns
 --------------------------------------
 
-An **overrun** occurs when a task's execution takes longer than its
-interval. For example, if a task with a 10 ms interval takes 15 ms to
-execute, the next cycle is already 5 ms overdue by the time the task
-finishes.
+When a cycle takes longer than the task's interval, the next cycle starts
+late. The runtime does not skip a late cycle. It runs the cycle as soon as it
+can, and the task keeps its original schedule. After a single slow cycle, the
+task usually catches up and is on time again.
+
+If every cycle is slow, the task falls further behind each time. An
+**overrun** occurs when a cycle starts a full interval or more after it was
+due. For example, this is a task with a 10 ms interval that takes 12 ms to
+execute:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 20 20 45
+
+   * - Cycle
+     - Due at
+     - Starts at
+     - Result
+   * - 1
+     - 0 ms
+     - 0 ms
+     - On time
+   * - 2
+     - 10 ms
+     - 12 ms
+     - 2 ms late
+   * - 3
+     - 20 ms
+     - 24 ms
+     - 4 ms late
+   * - 4
+     - 30 ms
+     - 36 ms
+     - 6 ms late
+   * - 5
+     - 40 ms
+     - 48 ms
+     - 8 ms late
+   * - 6
+     - 50 ms
+     - 60 ms
+     - 10 ms late, which is an overrun
+   * - 7
+     - 70 ms
+     - 72 ms
+     - 2 ms late
 
 When the runtime detects an overrun, it:
 
-- **Skips the missed cycle.** The runtime does not try to "catch up" by
-  running the task again immediately. Instead, it realigns the next-due
-  time to the current time plus one interval. This prevents a cascade of
-  back-to-back executions that would starve lower-priority tasks.
+- **Skips the missed cycles.** The next cycle becomes due one interval after
+  the current cycle started. In the example, the cycle due at 60 ms never
+  runs, and cycle 7 is due at 70 ms. This keeps missed cycles from piling up.
 
 - **Increments an overrun counter.** The runtime tracks how many times
-  each task has overrun. This counter is useful for diagnosing
-  performance issues.
+  each task has overrun.
 
-In short: missed cycles are dropped, not queued. The runtime always looks
-forward, never backward.
+In short: a late cycle still runs, and a missed cycle is dropped.
 
 .. admonition:: Practical advice
 
@@ -130,7 +169,7 @@ forward, never backward.
    - **Split heavy work across tasks.** Move non-time-critical logic
      into a separate, slower task so it does not block the fast task.
 
-   - **Monitor overrun counts.** Frequent overruns indicate that the
+   - **Treat frequent overruns as a warning.** They indicate that the
      task's workload exceeds its interval. Either simplify the logic or
      increase the interval.
 
@@ -138,22 +177,23 @@ forward, never backward.
 Watchdog Timeout
 --------------------------------------
 
-While an overrun causes the runtime to skip a cycle and continue, a
-**watchdog timeout** is a hard limit that halts the VM.
-
-Each task can have a watchdog timeout. If a single execution of the task
-exceeds the watchdog duration, the runtime triggers a **fault** and the
-VM stops. This protects against runaway logic that could leave outputs in
-an unsafe state.
+A **watchdog timeout** is the longest that one cycle of a task may take. If a
+cycle takes longer, the runtime triggers a **fault** and the VM stops with
+:doc:`/reference/runtime/problems/V4003`.
 
 The key difference:
 
-- **Overrun**: the task finished, but it finished late. The runtime skips
-  the missed cycle and keeps running.
-- **Watchdog**: the task is still running and has exceeded a safety limit.
-  The runtime stops.
+- **Overrun**: a cycle started a full interval late. The runtime skips the
+  missed cycles and keeps running.
+- **Watchdog**: a cycle took longer than its limit. The runtime stops.
 
-A watchdog timeout of zero disables the watchdog for that task.
+The watchdog is off for every program that IronPLC compiles. A watchdog
+timeout of zero disables the watchdog, the compiler always uses zero, and
+there is no setting to change it.
+
+A watchdog also cannot stop a loop that never finishes. The runtime compares
+the time with the limit when the task finishes, not while the task is running.
+Some tools limit *fuel* to stop such a loop. See :doc:`cycle-time-and-fuel`.
 
 --------------------------------------
 VM Lifecycle
@@ -170,14 +210,14 @@ The runtime follows a simple lifecycle:
 3. **Run.** The VM enters the scan cycle loop described above. It
    continues until one of:
 
-   - The user requests a stop (:kbd:`Ctrl+C`).
+   - The user requests a stop (:kbd:`Ctrl+C`). The VM stops when the current
+     round finishes.
    - The ``--scans`` limit is reached.
-   - A fault occurs (for example, a watchdog timeout).
+   - A fault occurs (for example, a division by zero).
 
-4. **Stop or Fault.** The VM reaches a terminal state. If it stopped
-   normally, it can optionally dump all variable values to a file
-   (``--dump-vars``). If it faulted, it reports the fault context
-   including which task and program instance caused the fault.
+4. **Stop or Fault.** The VM reaches a terminal state. In both cases, it can
+   optionally dump all variable values to a file (``--dump-vars``). If it
+   faulted, it also reports which task and program instance caused the fault.
 
 --------------------------------------
 See Also
@@ -185,6 +225,8 @@ See Also
 
 - :doc:`program-organization` — how programs, tasks, resources, and
   configurations fit together
+- :doc:`cycle-time-and-fuel` — what cycle time and fuel mean, and which tools
+  use them
 - :doc:`/reference/language/pous/task` — TASK syntax reference
 - :doc:`/reference/runtime/overview` — runtime overview
 - :doc:`/reference/runtime/ironplcvm` — command-line reference

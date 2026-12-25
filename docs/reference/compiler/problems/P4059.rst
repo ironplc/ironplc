@@ -4,15 +4,19 @@ P4059
 
 .. problem-summary:: P4059
 
-This error occurs when a function call passes a variable to a ``VAR_IN_OUT``
-parameter and the variable's type is not the parameter's type.
+This error occurs when a call of a function, a function block or a method
+passes a variable to a ``VAR_IN_OUT`` parameter and the variable's type is not
+the parameter's type.
 
 A ``VAR_IN_OUT`` parameter is passed by reference, so the function writes
 values of the parameter's type directly into the caller's variable. Unlike a
 ``VAR_INPUT``, no implicit conversion applies: an ``INT`` variable cannot be
 passed to a ``DINT`` parameter, because the function could store a value the
-``INT`` cannot hold. An alias of the parameter's type is the same type and is
-accepted.
+``INT`` cannot hold. No dialect and no ``--allow-*`` flag changes this. An
+alias of the parameter's type is the same type and is accepted.
+
+In a call of a function block or a method, the types are compared where the
+parameter has an elementary type, such as ``INT`` or ``REAL``.
 
 A :ref:`variable-length array <variable-length-arrays>` parameter, such as
 ``ARRAY[*] OF INT``, takes an array of any bounds, but the array must have as
@@ -54,6 +58,7 @@ See Also
 --------
 
 - :doc:`/reference/language/pous/function` — ``FUNCTION`` declaration syntax
+- :doc:`/reference/language/pous/function-block` — ``FUNCTION_BLOCK`` declaration syntax
 - :doc:`P4058` — a ``VAR_IN_OUT`` argument that is not a variable
 - :doc:`P4026` — argument type mismatch for a ``VAR_INPUT`` parameter
 

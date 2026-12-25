@@ -4,7 +4,7 @@ status: accepted
 date: 2026-11-30
 supersedes: ADR-0031 (its bare-integer-literal rule only)
 amended: 2026-12-25 (the category of a bitwise operation on literals with the
-flag on superseded by ADR-0083; status unchanged for the rest -- see the
+flag on superseded by ADR-0084; status unchanged for the rest -- see the
 postscript at the end)
 
 ## Context and Problem Statement
@@ -230,7 +230,7 @@ requirements REQ-CMP-analyzer-010 to 012 in
 
 ### Postscript (2026-12-25): BOOL, and a bitwise operation with the flag on
 
-[ADR-0083](0083-integer-literals-0-and-1-are-boolean-data-where-a-bool-is-stored.md)
+[ADR-0084](0084-integer-literals-0-and-1-are-boolean-data-where-a-bool-is-stored.md)
 answers the question this ADR left open for `BOOL`: the literals 0 and 1 are
 accepted where a `BOOL` is stored, in every dialect. A `BOOL` accepts the
 literal category, so a bitwise operation on literals can no longer stay in it

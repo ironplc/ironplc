@@ -177,8 +177,9 @@ A ``REAL`` value (from a variable, field, or return value, not just a bare
 literal) can implicitly widen to ``LREAL``. This is always lossless: every
 32-bit ``REAL`` value is exactly representable in 64-bit ``LREAL``.
 
-The reverse direction, ``LREAL`` to ``REAL``, is never implicit because it can
-lose precision. Use an explicit conversion such as ``LREAL_TO_REAL(x)``.
+The reverse direction, ``LREAL`` to ``REAL``, can lose precision. Use an
+explicit conversion such as ``LREAL_TO_REAL(x)``, or see
+:ref:`narrowing-conversions` for the flag that makes it implicit.
 
 Bit-string widening
 ~~~~~~~~~~~~~~~~~~~
@@ -332,6 +333,8 @@ their limits: a ``DINT`` does not fit a ``Speed``, because it does not fit an
 ``INT``. An alias of an enumeration is the same enumeration, while two
 enumerations declared separately are different types.
 
+.. _narrowing-conversions:
+
 ----------------------------
 Narrowing Conversions
 ----------------------------
@@ -373,6 +376,45 @@ signed and unsigned types. The target keeps the low bits of the value:
 The flag does not apply to ``BOOL``, ``REAL`` or ``LREAL``, to a
 ``VAR_IN_OUT``, or to the operands of an operator. A constant that the target
 cannot hold is still :doc:`P2026 </reference/compiler/problems/P2026>`.
+
+LREAL to REAL
+~~~~~~~~~~~~~
+
+An ``LREAL`` does not fit a ``REAL`` either, so IronPLC requires
+``LREAL_TO_REAL``. TwinCAT converts without it. Code written for TwinCAT relies
+on this where it stores the result of ``EXPT``, which returns ``LREAL`` in the
+``twincat`` profile, in a ``REAL``. To compile such code, pass
+``--allow-implicit-real-narrowing``. An ``LREAL`` then converts to ``REAL``
+where a value is assigned or passed. The target receives the nearest ``REAL``,
+the value ``LREAL_TO_REAL`` returns:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 40
+
+   * - ``LREAL`` value
+     - ``REAL`` value
+     - Reason
+   * - ``16777217.0``
+     - ``16777216.0``
+     - ``REAL`` holds about 7 significant digits.
+   * - ``1.0E-300``
+     - ``0.0``
+     - The value is too small for ``REAL``.
+   * - ``1.0E300``
+     - infinity
+     - The value is too large for ``REAL``.
+
+.. warning::
+
+   With this flag, IronPLC does not report a value that changes. No profile
+   enables it, not even ``twincat``: TwinCAT itself warns about this
+   conversion. Prefer ``LREAL_TO_REAL`` in code you can change.
+
+The flag does not apply to integers: a ``DINT`` still needs ``DINT_TO_REAL``.
+Nor does it apply to a ``VAR_IN_OUT``, or to the operands of an operator. A
+literal that is too large for ``REAL``, such as ``LREAL#1.0E300``, is always
+:doc:`P2040 </reference/compiler/problems/P2040>`, also as an initial value.
 
 ----------------------------
 Bit-String Types

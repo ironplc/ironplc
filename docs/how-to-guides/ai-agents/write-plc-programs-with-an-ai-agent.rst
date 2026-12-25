@@ -13,8 +13,6 @@ access to the IronPLC compiler — the agent can check syntax, run semantic
 analysis, look up error explanations, and compile programs without you
 running commands manually.
 
-.. include:: ../../includes/requires-compiler.rst
-
 --------------------------------------
 Prerequisites
 --------------------------------------

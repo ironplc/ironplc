@@ -350,3 +350,9 @@ fn boolean(table: &toml::Table, key: &str) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests;
+
+// Spec conformance testing infrastructure (test-only).
+#[cfg(test)]
+mod spec_requirements {
+    include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
+}

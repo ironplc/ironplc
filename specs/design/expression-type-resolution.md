@@ -174,7 +174,7 @@ bitwise operation on literals is `ANY_INT` too, so it may also be stored in
 an integer, as those dialects accept.
 
 The same definition makes the literals 0 and 1 stand for Boolean data
-(§2.2.1), so a literal is accepted where a `BOOL` is stored (ADR-0083): by an
+(§2.2.1), so a literal is accepted where a `BOOL` is stored (ADR-0084): by an
 assignment, an argument, an input or a result, or as an initial value. The
 category alone does not say that a value is a literal: a selection has the
 category of its first input, so `SEL(c, 0, TRUNC(r))` has a literal's. Every

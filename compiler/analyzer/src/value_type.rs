@@ -395,7 +395,7 @@ fn is_literal_of_boolean_type(expected: &TypeName, expr: &Expr, options: &Compil
 ///
 /// This is [`check_by_type`], and also the literals a Boolean type accepts
 /// although their own type is another: `0` and `1` where a `BOOL` is stored
-/// (ADR-0083). A number other than those is reported by its value (P2052).
+/// (ADR-0084). A number other than those is reported by its value (P2052).
 pub(crate) fn check(
     types: &TypeEnvironment,
     expected: &TypeName,
@@ -488,6 +488,38 @@ pub(crate) fn check_stored(
     check(types, &expected, expr, options).map_err(|mismatch| StoredMismatch {
         expected: expected.to_string(),
         actual: mismatch.actual,
+    })
+}
+
+/// Checks that the type of `expr`, passed for a `VAR_IN_OUT` of type
+/// `parameter`, is that type. The callee writes values of the parameter's
+/// type into the caller's variable, so nothing converts, whichever
+/// conversions of a value [`check_stored`] accepts: a `DINT` parameter could
+/// store 100000 in an `INT` variable.
+///
+/// Both types are compared by the name they are operated as
+/// ([`operand_name_of`]), so an alias is the type it names and a subrange its
+/// base type, and the capacity of a string is not compared. `Ok` for a
+/// parameter that is not of an elementary type, and for a value with no type
+/// of its own (an untyped literal, or one that did not resolve), neither of
+/// which is judged here.
+pub(crate) fn check_same(
+    types: &TypeEnvironment,
+    parameter: TypeId,
+    expr: &Expr,
+) -> Result<(), StoredMismatch> {
+    let expected = operand_name_of(types, parameter).filter(is_checkable_type);
+    let own = expr.expr_type.as_ref().and_then(ExprType::type_id);
+    let (Some(expected), Some(own)) = (expected, own) else {
+        return Ok(());
+    };
+    let actual = operand_name_of(types, own);
+    if actual.as_ref() == Some(&expected) {
+        return Ok(());
+    }
+    Err(StoredMismatch {
+        expected: expected.to_string(),
+        actual: actual.map_or_else(|| describe(types, own), |name| name.to_string()),
     })
 }
 

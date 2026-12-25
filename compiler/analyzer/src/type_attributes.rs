@@ -15,6 +15,11 @@ pub struct TypeAttributes {
     /// environment provides for them; `None` for every other type, including
     /// a user-defined block of the same name.
     pub standard_block: Option<StandardFunctionBlock>,
+    /// Whether the type is a function block of a library definition or a
+    /// base set that names no operation: declared, so a variable of it is
+    /// told why it does not compile (P9001), but not run
+    /// (REQ-BSD-analyzer-011).
+    pub declared_only: bool,
 }
 
 impl TypeAttributes {
@@ -24,12 +29,20 @@ impl TypeAttributes {
         Self {
             representation,
             standard_block: None,
+            declared_only: false,
         }
     }
 
     /// Records that the type is the standard function block `block`.
     pub fn with_standard_block(mut self, block: StandardFunctionBlock) -> Self {
         self.standard_block = Some(block);
+        self
+    }
+
+    /// Records that the type is a function block declared with no
+    /// operation.
+    pub fn with_declared_only(mut self) -> Self {
+        self.declared_only = true;
         self
     }
 }

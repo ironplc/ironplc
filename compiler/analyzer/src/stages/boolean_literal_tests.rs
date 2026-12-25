@@ -1,5 +1,5 @@
 //! The integer literals 0 and 1 stand for a `BOOL` wherever one is stored,
-//! in every dialect, and nowhere else (ADR-0083).
+//! in every dialect, and nowhere else (ADR-0084).
 //!
 //! Each case analyzes a whole program, so that a literal two rules judge is
 //! seen to be reported by one of them.
