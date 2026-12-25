@@ -202,3 +202,6 @@ P4123,ArrayElementFbCallNotAllowed,Calling an element of an array of function bl
 P4124,FunctionBlockInFunctionNotAllowed,Function block instance in a function requires choosing a dialect or --allow-function-fb-instances flag
 P4126,InputConstantNotAllowed,VAR_INPUT CONSTANT requires choosing a dialect or --allow-input-constant flag
 P4127,EnableNotBool,EN input or ENO output that a function block declares is not BOOL
+P4128,VariableLengthArrayNotAllowed,Variable-length array requires choosing a dialect or --allow-variable-length-arrays flag
+P4129,VariableLengthArrayPlacement,"Variable-length array is allowed only as a VAR_IN_OUT parameter of a function, function block or method"
+P4130,ArrayBoundArgumentInvalid,LOWER_BOUND or UPPER_BOUND argument is not a variable-length array or a literal number of one of its dimensions

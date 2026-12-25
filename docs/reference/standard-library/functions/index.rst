@@ -242,6 +242,18 @@ Time and Date Functions
    * - :doc:`DT_TO_TOD <dt_to_tod>`
      - Extract time-of-day from datetime
 
+Array Functions
+---------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Function
+     - Description
+   * - :doc:`LOWER_BOUND / UPPER_BOUND <array_bounds>`
+     - Bounds of a variable-length array parameter
+
 Type Conversion Functions
 -------------------------
 
@@ -333,6 +345,7 @@ Type Conversion Functions
    concat_date_tod
    dt_to_date
    dt_to_tod
+   array_bounds
    type-conversions
    trunc
    bcd

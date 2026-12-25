@@ -225,6 +225,11 @@ END_CONFIGURATION"
     verbatim,
     CompilerOptions::default
 )]
+#[case::variable_length_array(
+    "FUNCTION F : INT VAR_IN_OUT a : ARRAY[·*·,·*·] OF INT; END_VAR F := 1; END_FUNCTION",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::array_dimensions(
     "TYPE A : ARRAY[0..3·,·0..3] OF INT; END_TYPE",
     verbatim,

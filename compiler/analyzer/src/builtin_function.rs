@@ -56,6 +56,9 @@ pub enum BuiltinFunction {
     },
     /// `SIZEOF`: the size in bytes of its argument (extension).
     Sizeof,
+    /// `LOWER_BOUND` and `UPPER_BOUND`: a bound of a dimension of a
+    /// variable-length array.
+    ArrayBound(ArrayBound),
     /// A string function: `LEN`, `CONCAT`, `LEFT`, ...
     String(StringFunction),
     /// A type conversion `<SOURCE>_TO_<TARGET>`, including to and from
@@ -106,6 +109,7 @@ impl BuiltinFunction {
             | BuiltinFunction::Trunc
             | BuiltinFunction::BcdToInt
             | BuiltinFunction::Sizeof
+            | BuiltinFunction::ArrayBound(_)
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
             | BuiltinFunction::BcdToUnsigned { .. }
@@ -127,6 +131,7 @@ impl BuiltinFunction {
     pub fn result_has_fixed_type(&self) -> bool {
         match self {
             BuiltinFunction::String(_)
+            | BuiltinFunction::ArrayBound(_)
             | BuiltinFunction::Conversion { .. }
             | BuiltinFunction::BcdToUnsigned { .. }
             | BuiltinFunction::UnsignedToBcd { .. }
@@ -160,6 +165,7 @@ impl BuiltinFunction {
             | BuiltinFunction::Mux
             | BuiltinFunction::Move
             | BuiltinFunction::IntToBcd
+            | BuiltinFunction::ArrayBound(_)
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
             | BuiltinFunction::BcdToUnsigned { .. }
@@ -198,6 +204,7 @@ impl BuiltinFunction {
             | BuiltinFunction::BcdToInt
             | BuiltinFunction::IntToBcd
             | BuiltinFunction::Sizeof
+            | BuiltinFunction::ArrayBound(_)
             | BuiltinFunction::String(_)
             | BuiltinFunction::Conversion { .. }
             | BuiltinFunction::BcdToUnsigned { .. }
@@ -207,6 +214,15 @@ impl BuiltinFunction {
             | BuiltinFunction::DtToTod => None,
         }
     }
+}
+
+/// Which bound of an array's dimension a function gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArrayBound {
+    /// `LOWER_BOUND`
+    Lower,
+    /// `UPPER_BOUND`
+    Upper,
 }
 
 /// Which inputs of a function of several inputs of one type have that type,

@@ -124,6 +124,8 @@ mod rule_var_decl_global_const_requires_external_const;
 mod rule_var_decl_initializer_type_compat;
 mod rule_var_external_matches_global;
 mod rule_var_temp_fb_instance_allowed;
+mod rule_variable_length_array;
+mod rule_variable_length_array_argument;
 mod scoped_table;
 mod semantic_context;
 pub mod semantic_type;

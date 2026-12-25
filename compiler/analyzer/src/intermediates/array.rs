@@ -24,22 +24,6 @@ pub fn try_from(
             // Array with explicit subranges: MY_ARRAY : ARRAY [1..10, 1..5] OF INT;
             let element_repr = element_type(node_name, array_subranges, type_environment)?;
 
-            // Validate array bounds
-            validate_array_bounds(&array_subranges.ranges, node_name)?;
-
-            // Build per-dimension bounds
-            let dimensions: Vec<ArrayDimension> = array_subranges
-                .ranges
-                .iter()
-                .map(|range| {
-                    let start = resolve_signed_integer_ref(&range.start, node_name)?;
-                    let end = resolve_signed_integer_ref(&range.end, node_name)?;
-                    let lower = signed_integer_to_i32(start)?;
-                    let upper = signed_integer_to_i32(end)?;
-                    Ok(ArrayDimension { lower, upper })
-                })
-                .collect::<Result<Vec<_>, Diagnostic>>()?;
-
             // Wrap in Reference if the element type is a reference
             // (REF_TO or REFERENCE TO — the surface syntax is immaterial here).
             let resolved_element_type = if array_subranges.ref_to.is_some() {
@@ -50,12 +34,19 @@ pub fn try_from(
                 element_repr
             };
 
-            Ok(TypeResolution::Type(TypeAttributes::new(
-                SemanticType::Array {
-                    element_type: Box::new(resolved_element_type),
-                    dimensions,
+            let element_type = Box::new(resolved_element_type);
+            let representation = match &array_subranges.bounds {
+                ArrayBounds::Fixed(ranges) => SemanticType::Array {
+                    element_type,
+                    dimensions: fixed_dimensions(ranges, node_name)?,
                 },
-            )))
+                ArrayBounds::Variable(stars) => SemanticType::VariableLengthArray {
+                    element_type,
+                    dimensions: stars.len(),
+                },
+            };
+
+            Ok(TypeResolution::Type(TypeAttributes::new(representation)))
         }
         SpecificationKind::Named(base_type_name) => {
             // Array type alias: MY_ARRAY : OTHER_ARRAY;
@@ -70,6 +61,25 @@ pub fn try_from(
             Ok(TypeResolution::Alias(base_type_name.clone()))
         }
     }
+}
+
+/// The bounds `ranges` states for each dimension of the array `node_name`.
+fn fixed_dimensions(
+    ranges: &[Subrange],
+    node_name: &TypeName,
+) -> Result<Vec<ArrayDimension>, Diagnostic> {
+    validate_array_bounds(ranges, node_name)?;
+    ranges
+        .iter()
+        .map(|range| {
+            let start = resolve_signed_integer_ref(&range.start, node_name)?;
+            let end = resolve_signed_integer_ref(&range.end, node_name)?;
+            Ok(ArrayDimension {
+                lower: signed_integer_to_i32(start)?,
+                upper: signed_integer_to_i32(end)?,
+            })
+        })
+        .collect()
 }
 
 /// The representation of the element type of an inline array, without any
@@ -324,10 +334,10 @@ mod tests {
             .unwrap();
 
         let array_subranges = ArraySubranges {
-            ranges: vec![Subrange {
+            bounds: ArrayBounds::Fixed(vec![Subrange {
                 start: literal(1, false),
                 end: literal(10, false),
-            }],
+            }]),
             type_name: ArrayElementType::Named(TypeName::from("int")),
             ref_to: None,
         };
@@ -385,10 +395,10 @@ mod tests {
         let env = TypeEnvironment::new(); // Empty environment
 
         let array_subranges = ArraySubranges {
-            ranges: vec![Subrange {
+            bounds: ArrayBounds::Fixed(vec![Subrange {
                 start: literal(1, false),
                 end: literal(10, false),
-            }],
+            }]),
             type_name: ArrayElementType::Named(TypeName::from("MISSING_TYPE")),
             ref_to: None,
         };
@@ -419,7 +429,7 @@ mod tests {
             .unwrap();
 
         let array_subranges = ArraySubranges {
-            ranges: vec![
+            bounds: ArrayBounds::Fixed(vec![
                 Subrange {
                     start: literal(1, false),
                     end: literal(3, false),
@@ -428,7 +438,7 @@ mod tests {
                     start: literal(1, false),
                     end: literal(4, false),
                 },
-            ],
+            ]),
             type_name: ArrayElementType::Named(TypeName::from("bool")),
             ref_to: None,
         };
@@ -464,10 +474,10 @@ mod tests {
             .unwrap();
 
         let array_subranges = ArraySubranges {
-            ranges: vec![Subrange {
+            bounds: ArrayBounds::Fixed(vec![Subrange {
                 start: literal(0, false),
                 end: literal(3, false),
-            }],
+            }]),
             type_name: ArrayElementType::Named(TypeName::from("byte")),
             ref_to: Some(RefSyntax::RefTo),
         };
@@ -504,10 +514,10 @@ mod tests {
             .unwrap();
 
         let array_subranges = ArraySubranges {
-            ranges: vec![Subrange {
+            bounds: ArrayBounds::Fixed(vec![Subrange {
                 start: literal(1, false),
                 end: literal(3, false),
-            }],
+            }]),
             type_name: ArrayElementType::String(StringSpecification {
                 width: StringType::String,
                 length: Some(IntegerRef::Literal(Integer {
@@ -556,10 +566,10 @@ mod tests {
             .unwrap();
 
         let array_subranges = ArraySubranges {
-            ranges: vec![Subrange {
+            bounds: ArrayBounds::Fixed(vec![Subrange {
                 start: literal(1, false),
                 end: literal(3, false),
-            }],
+            }]),
             type_name: ArrayElementType::String(StringSpecification {
                 width: StringType::String,
                 length: None,

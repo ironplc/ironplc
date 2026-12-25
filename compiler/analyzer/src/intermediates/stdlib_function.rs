@@ -15,7 +15,9 @@
 use ironplc_dsl::common::{ElementaryTypeName, GenericTypeName, TypeName};
 use ironplc_dsl::core::Id;
 
-use crate::builtin_function::{BitShift, BuiltinFunction, NumericFunction, StringFunction};
+use crate::builtin_function::{
+    ArrayBound, BitShift, BuiltinFunction, NumericFunction, StringFunction,
+};
 use crate::function_environment::FunctionSignature;
 use crate::intermediates::operator_function_form;
 use crate::intermediates::stdlib_conversion_function;
@@ -585,6 +587,35 @@ pub fn get_sizeof_function() -> FunctionSignature {
         TypeName::from("ANY_INT"),
         vec![input_param("IN", "ANY")],
     )
+}
+
+// =============================================================================
+// LOWER_BOUND and UPPER_BOUND (IEC 61131-3 Edition 3)
+// =============================================================================
+
+/// Returns the `LOWER_BOUND` and `UPPER_BOUND` function definitions.
+///
+/// Each gives, at run time, a bound of one dimension of the array a caller
+/// passed for a variable-length array parameter. They are registered with the
+/// `allow_variable_length_arrays` compiler option, which such a parameter
+/// needs. `rule_array_bound_argument` checks what the signature cannot say:
+/// that `ARR` is a variable-length array, and `DIM` a literal that numbers
+/// one of its dimensions.
+pub fn get_array_bound_functions() -> Vec<FunctionSignature> {
+    [
+        ("LOWER_BOUND", ArrayBound::Lower),
+        ("UPPER_BOUND", ArrayBound::Upper),
+    ]
+    .into_iter()
+    .map(|(name, bound)| {
+        FunctionSignature::stdlib(
+            name,
+            BuiltinFunction::ArrayBound(bound),
+            TypeName::from("DINT"),
+            vec![input_param("ARR", "ANY"), input_param("DIM", "ANY_INT")],
+        )
+    })
+    .collect()
 }
 
 #[cfg(test)]

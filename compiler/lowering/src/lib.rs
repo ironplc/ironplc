@@ -112,6 +112,8 @@ mod types_tests;
 mod union_tests;
 #[cfg(test)]
 mod var_stat_tests;
+#[cfg(test)]
+mod variable_length_array_tests;
 
 // Spec conformance testing infrastructure (test-only)
 #[cfg(test)]

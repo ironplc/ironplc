@@ -71,6 +71,7 @@ fn ed3_dialect_enables_edition3_descriptors() {
             "allow_fb_inheritance",
             "allow_enum_explicit_values",
             "allow_continue",
+            "allow_variable_length_arrays",
         ],
     );
 }
@@ -186,6 +187,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_in_out_constant",
             "allow_input_constant",
             "allow_bit_type",
+            "allow_variable_length_arrays",
         ],
     );
 }
@@ -259,6 +261,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_bit_type",
             "allow_array_element_fb_call",
             "allow_function_fb_instances",
+            "allow_variable_length_arrays",
         ],
     );
 }

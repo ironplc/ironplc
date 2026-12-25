@@ -43,5 +43,8 @@ fn main() {
         "union-types.md",
         // The BIT data type (`REQ-BIT-analyzer-*`): the type and where it is allowed.
         "bit-data-type.md",
+        // Variable-length arrays (`REQ-VLA-analyzer-*`): the type, its placement and its
+        // arguments, and LOWER_BOUND and UPPER_BOUND.
+        "variable-length-arrays.md",
     ]);
 }

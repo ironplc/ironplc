@@ -235,9 +235,11 @@ impl Visitor<Infallible> for RuleRangeLimits {
     }
 
     fn visit_array_subranges(&mut self, node: &ArraySubranges) -> Result<(), Infallible> {
-        for range in &node.ranges {
-            if self.in_type_declaration || self.check_array_bounds(range) {
-                self.check(range, RangeContext::ArrayDimension);
+        if let ArrayBounds::Fixed(ranges) = &node.bounds {
+            for range in ranges {
+                if self.in_type_declaration || self.check_array_bounds(range) {
+                    self.check(range, RangeContext::ArrayDimension);
+                }
             }
         }
         node.recurse_visit(self)

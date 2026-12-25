@@ -39,7 +39,7 @@ END_PROGRAM",
     let prog = cast!(&lib.elements[0], LibraryElementKind::ProgramDeclaration);
     let subranges = inline_array(&prog.variables[0].initializer);
 
-    assert_eq!(subranges.ranges.len(), 1);
+    assert_eq!(fixed_bounds(subranges).len(), 1);
     assert!(subranges.ref_to.is_none());
     assert_eq!(
         subrange_element(subranges),
@@ -94,7 +94,7 @@ fn parse_when_array_type_of_inline_subrange_then_subrange_element() {
     let array = cast!(dt, DataTypeDeclarationKind::Array);
     let subranges = cast!(&array.spec, SpecificationKind::Inline);
 
-    assert_eq!(subranges.ranges.len(), 2);
+    assert_eq!(fixed_bounds(subranges).len(), 2);
     assert_eq!(
         subrange_element(subranges),
         (ElementaryTypeName::INT, "0".into(), "100".into())

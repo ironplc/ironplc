@@ -247,6 +247,7 @@ impl RuleFunctionInputsCommonType<'_> {
         let representation = &self.types.get_by_id(*id)?.representation;
         match representation {
             SemanticType::Array { .. }
+            | SemanticType::VariableLengthArray { .. }
             | SemanticType::Structure { .. }
             | SemanticType::FunctionBlock { .. } => Some(representation),
             SemanticType::Bool

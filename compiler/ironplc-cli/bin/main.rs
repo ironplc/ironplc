@@ -438,6 +438,13 @@ struct FileArgs {
     /// dialect extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_input_constant: bool,
+    /// Allow a `VAR_IN_OUT` parameter to be a variable-length array
+    /// (`ARRAY[*] OF INT`), which takes an array of any bounds, and declare
+    /// `LOWER_BOUND` and `UPPER_BOUND`, which give those bounds. Standardized
+    /// in IEC 61131-3:2013, so enabled by `--dialect=iec61131-3-ed3` as well
+    /// as by the vendor dialects.
+    #[arg(long)]
+    allow_variable_length_arrays: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -602,6 +609,7 @@ impl FileArgs {
         options.allow_subrange_return_type |= self.allow_subrange_return_type;
         options.allow_in_out_constant |= self.allow_in_out_constant;
         options.allow_input_constant |= self.allow_input_constant;
+        options.allow_variable_length_arrays |= self.allow_variable_length_arrays;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;

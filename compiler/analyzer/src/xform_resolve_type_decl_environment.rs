@@ -99,7 +99,7 @@ impl TypeEnvironment {
                         },
                     },
                 )),
-                SemanticType::Array { .. } => {
+                SemanticType::Array { .. } | SemanticType::VariableLengthArray { .. } => {
                     Ok(DataTypeDeclarationKind::Array(ArrayDeclaration {
                         type_name: node.data_type_name,
                         spec: SpecificationKind::Named(node.base_type_name),

@@ -3,7 +3,7 @@
 //! the types the globals of a library are declared with.
 
 use crate::common::{
-    ArrayElementType, ArrayInitialValueAssignment, ArraySubranges, GlobalVariableList,
+    ArrayBounds, ArrayElementType, ArrayInitialValueAssignment, ArraySubranges, GlobalVariableList,
     InitialValueAssignmentKind, Library, LibraryElementKind, RefSyntax, ReferenceInitializer,
     ReferenceTarget, SpecificationKind, TypeName, VarDecl,
 };
@@ -90,7 +90,7 @@ fn innermost_type_name_when_array_spelled_in_place_then_element_type() {
         "instances",
         InitialValueAssignmentKind::Array(ArrayInitialValueAssignment {
             spec: SpecificationKind::Inline(ArraySubranges {
-                ranges: vec![],
+                bounds: ArrayBounds::Fixed(vec![]),
                 type_name: ArrayElementType::Named(TypeName::from("CNT")),
                 ref_to: None,
             }),

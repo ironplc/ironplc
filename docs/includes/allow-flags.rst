@@ -388,6 +388,18 @@
    block produces :doc:`P4126 </reference/compiler/problems/P4126>`. Enabled
    by ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-variable-length-arrays``
+   Allow a ``VAR_IN_OUT`` parameter of a function, function block or method to
+   be a :ref:`variable-length array <variable-length-arrays>`, such as
+   ``ARRAY[*] OF INT``, which takes an array of any bounds, and declare the
+   :doc:`LOWER_BOUND </reference/standard-library/functions/array_bounds>` and
+   :doc:`UPPER_BOUND </reference/standard-library/functions/array_bounds>`
+   functions. A call that passes an array for such a parameter is not compiled
+   yet. Without this flag the array produces
+   :doc:`P4128 </reference/compiler/problems/P4128>`, and the two names are
+   free for a program to declare. Enabled by ``--dialect=iec61131-3-ed3``,
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
 ``--allow-function-fb-instances``
    Allow a function block instance declared in a function's ``VAR`` or
    ``VAR_TEMP``, and calls of it and of its methods. IEC 61131-3 lets a

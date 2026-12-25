@@ -114,7 +114,7 @@ information from your build of :program:`ironplcc`.
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   and ``--allow-continue``.
+   ``--allow-continue``, and ``--allow-variable-length-arrays``.
 
 
 **rusty**
@@ -183,7 +183,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``,
    ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
-   ``--allow-input-constant``, and ``--allow-bit-type``.
+   ``--allow-input-constant``, ``--allow-bit-type``, and
+   ``--allow-variable-length-arrays``.
 
 
 **twincat**
@@ -233,8 +234,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-union``, ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
    ``--allow-in-out-constant``, ``--allow-input-constant``,
-   ``--allow-bit-type``,
-   ``--allow-array-element-fb-call``, and ``--allow-function-fb-instances``.
+   ``--allow-bit-type``, ``--allow-array-element-fb-call``,
+   ``--allow-function-fb-instances``, and ``--allow-variable-length-arrays``.
 
 
 Editions are additive — enabling a later edition includes all features from

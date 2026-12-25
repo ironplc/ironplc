@@ -173,6 +173,14 @@ fn collect_types(context: &SemanticContext) -> Vec<TypeEntry> {
                     ..empty_entry(name)
                 }
             }
+            // An empty list of bounds: it has none of its own.
+            SemanticType::VariableLengthArray { element_type, .. } => TypeEntry {
+                name: name.to_string(),
+                kind: "array".into(),
+                element_type: Some(render_type(element_type)),
+                bounds: Some(Vec::new()),
+                ..empty_entry(name)
+            },
             SemanticType::Subrange {
                 base_type,
                 min_value,
@@ -279,6 +287,13 @@ fn render_type(ty: &SemanticType) -> String {
         SemanticType::Structure { layout, .. } => layout.keyword().into(),
         SemanticType::Array { element_type, .. } => {
             format!("ARRAY OF {}", render_type(element_type))
+        }
+        SemanticType::VariableLengthArray {
+            element_type,
+            dimensions,
+        } => {
+            let stars = vec!["*"; *dimensions].join(", ");
+            format!("ARRAY[{stars}] OF {}", render_type(element_type))
         }
         SemanticType::Subrange { base_type, .. } => render_type(base_type),
         SemanticType::FunctionBlock { name, .. } | SemanticType::Interface { name } => name.clone(),
