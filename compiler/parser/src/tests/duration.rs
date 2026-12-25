@@ -20,13 +20,80 @@ fn duration_spec_req_tl_002_prefix_case_insensitive(#[case] literal: &str) {
 }
 
 #[rstest]
-#[case("T#5us")]
-#[case("T#5ns")]
+#[case::picoseconds("T#5ps")]
+#[case::weeks("T#5w")]
 fn duration_spec_req_tl_010_unsupported_unit_rejected(#[case] literal: &str) {
-    // REQ-TL-010: units outside {d, h, m, s, ms} are parse errors.
+    // REQ-TL-010: units outside {d, h, m, s, ms, us, ns} are parse errors,
+    // whatever the flags.
+    let source = duration_program(literal);
+    let options = CompilerOptions {
+        allow_sub_millisecond_units: true,
+        ..CompilerOptions::default()
+    };
+    let result = parse_program(&source, &FileId::default(), &options);
+    assert!(result.is_err(), "expected parse error for {literal}");
+}
+
+#[rstest]
+#[case::us("T#5us")]
+#[case::ns("T#5NS")]
+fn duration_spec_req_tl_013_sub_millisecond_unit_when_flag_off_then_p0013(#[case] literal: &str) {
+    // REQ-TL-013: without the flag, `us` and `ns` are reported as the
+    // flag's own problem, not as a syntax error.
     let source = duration_program(literal);
     let result = parse_program(&source, &FileId::default(), &CompilerOptions::default());
-    assert!(result.is_err(), "expected parse error for {literal}");
+    assert_eq!("P0013", result.unwrap_err().code);
+}
+
+#[rstest]
+#[case::us("T#5us", Duration::microseconds(5))]
+#[case::ns("T#5ns", Duration::nanoseconds(5))]
+#[case::upper("T#5US7NS", Duration::nanoseconds(5_007))]
+#[case::fixed_point_us("LTIME#100.1us", Duration::nanoseconds(100_100))]
+#[case::compound(
+    "LTIME#1000D15H23M12S34MS2US44NS",
+    Duration::days(1000)
+        + Duration::hours(15)
+        + Duration::minutes(23)
+        + Duration::seconds(12)
+        + Duration::milliseconds(34)
+        + Duration::microseconds(2)
+        + Duration::nanoseconds(44)
+)]
+#[case::largest_twincat_ltime(
+    "LTIME#213503D23H34M33S709MS551US615NS",
+    Duration::nanoseconds(i64::MAX) + Duration::nanoseconds(i64::MAX) + Duration::nanoseconds(1)
+)]
+#[case::underscore("T#1ms_2us_3ns", Duration::nanoseconds(1_002_003))]
+fn duration_spec_req_tl_014_sub_millisecond_unit_when_flag_on_then_exact(
+    #[case] literal: &str,
+    #[case] expected: Duration,
+) {
+    // REQ-TL-014: with the flag, `us` and `ns` parts are summed into the
+    // literal without loss.
+    let source = duration_program(literal);
+    let options = CompilerOptions {
+        allow_sub_millisecond_units: true,
+        allow_long_time_types: true,
+        ..CompilerOptions::default()
+    };
+    let library = parse_program(&source, &FileId::default(), &options);
+    assert!(library.is_ok(), "{literal}: {:?}", library.err());
+    assert_eq!(extract_duration(&library.unwrap()).interval, expected);
+}
+
+#[rstest]
+#[case::ns_before_us("T#1ns2us")]
+#[case::us_before_ms("T#1us2ms")]
+#[case::fixed_point_before_ns("T#1.5us2ns")]
+fn parse_when_sub_millisecond_units_out_of_order_then_error(#[case] literal: &str) {
+    let source = duration_program(literal);
+    let options = CompilerOptions {
+        allow_sub_millisecond_units: true,
+        ..CompilerOptions::default()
+    };
+    let result = parse_program(&source, &FileId::default(), &options);
+    assert!(result.is_err(), "{literal} parsed");
 }
 
 #[rstest]

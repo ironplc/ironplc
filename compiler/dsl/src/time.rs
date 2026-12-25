@@ -260,6 +260,45 @@ impl DurationLiteral {
         )
     }
 
+    /// Create a new `DurationLiteral` with the given number of microseconds.
+    /// A fraction finer than a nanosecond is truncated.
+    ///
+    /// ```rust
+    /// use ironplc_dsl::common::FixedPoint;
+    /// use ironplc_dsl::time::DurationLiteral;
+    /// use time::Duration;
+    /// assert_eq!(DurationLiteral::microseconds(FixedPoint::parse("2").unwrap()).interval, Duration::microseconds(2));
+    /// assert_eq!(DurationLiteral::microseconds(FixedPoint::parse("1000001").unwrap()).interval, Duration::seconds(1) + Duration::microseconds(1));
+    /// assert_eq!(DurationLiteral::microseconds(FixedPoint::parse("100.1").unwrap()).interval, Duration::nanoseconds(100_100));
+    /// ```
+    pub fn microseconds(micros: FixedPoint) -> Self {
+        let whole_seconds = Duration::seconds((micros.whole / 1_000_000) as i64);
+        let whole_microseconds = Duration::microseconds((micros.whole % 1_000_000) as i64);
+        let fraction_nanoseconds =
+            Duration::nanoseconds((micros.femptos / 1_000_000_000_000) as i64);
+        Self::new(
+            micros.span,
+            whole_seconds + whole_microseconds + fraction_nanoseconds,
+        )
+    }
+
+    /// Create a new `DurationLiteral` with the given number of nanoseconds.
+    /// A fraction of a nanosecond is truncated.
+    ///
+    /// ```rust
+    /// use ironplc_dsl::common::FixedPoint;
+    /// use ironplc_dsl::time::DurationLiteral;
+    /// use time::Duration;
+    /// assert_eq!(DurationLiteral::nanoseconds(FixedPoint::parse("44").unwrap()).interval, Duration::nanoseconds(44));
+    /// assert_eq!(DurationLiteral::nanoseconds(FixedPoint::parse("1000000001").unwrap()).interval, Duration::seconds(1) + Duration::nanoseconds(1));
+    /// assert_eq!(DurationLiteral::nanoseconds(FixedPoint::parse("1.5").unwrap()).interval, Duration::nanoseconds(1));
+    /// ```
+    pub fn nanoseconds(nanos: FixedPoint) -> Self {
+        let whole_seconds = Duration::seconds((nanos.whole / 1_000_000_000) as i64);
+        let whole_nanoseconds = Duration::nanoseconds((nanos.whole % 1_000_000_000) as i64);
+        Self::new(nanos.span, whole_seconds + whole_nanoseconds)
+    }
+
     pub fn plus(&self, other: DurationLiteral) -> Self {
         Self::new(
             SourceSpan::join(&self.span, &other.span),
@@ -272,8 +311,9 @@ impl fmt::Display for DurationLiteral {
     /// Renders the duration exactly, in milliseconds: the whole milliseconds,
     /// then the rest of a millisecond as a decimal fraction with no trailing
     /// zeros, such as `TIME#10ms`, `TIME#1.5ms` or `TIME#-0.25ms`. A fixed-point
-    /// last part parses back to the same duration (REQ-TL-021), where `us` and
-    /// `ns` would not (REQ-TL-010). See REQ-TTF-plc2plc-001.
+    /// last part parses back to the same duration (REQ-TL-021) in every
+    /// dialect, where `us` and `ns` parse only where the dialect allows them
+    /// (REQ-TL-010). See REQ-TTF-plc2plc-001.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         const NANOSECONDS_PER_MILLISECOND: u128 = 1_000_000;
 

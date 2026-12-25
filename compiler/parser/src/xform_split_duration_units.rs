@@ -66,6 +66,42 @@ pub fn apply(tokens: Vec<Token>) -> Vec<Token> {
     output
 }
 
+/// The interval tokens of each duration literal in `tokens`, a stream that
+/// [`apply`] has already split: the tokens adjacent to and after a duration
+/// prefix's `#` (and its optional `-`). Rules that need to see the units a
+/// literal spells, rather than the value the parser makes of it, read them
+/// here, so that what counts as a duration literal is decided in one place.
+pub(crate) fn duration_intervals(tokens: &[Token]) -> Vec<&[Token]> {
+    let mut intervals = Vec::new();
+    let mut i = 0;
+    while i + 1 < tokens.len() {
+        if !is_duration_prefix(&tokens[i]) || tokens[i + 1].token_type != TokenType::Hash {
+            i += 1;
+            continue;
+        }
+        let mut end = tokens[i + 1].span.end;
+        let mut start = i + 2;
+        if tokens
+            .get(start)
+            .is_some_and(|t| t.token_type == TokenType::Minus && t.span.start == end)
+        {
+            end = tokens[start].span.end;
+            start += 1;
+        }
+        let mut stop = start;
+        while let Some(t) = tokens.get(stop) {
+            if !is_interval_token(t) || t.span.start != end {
+                break;
+            }
+            end = t.span.end;
+            stop += 1;
+        }
+        intervals.push(&tokens[start..stop]);
+        i = stop.max(i + 2);
+    }
+    intervals
+}
+
 /// The fixed-point token for `whole`, `.` and `fraction`, three adjacent
 /// tokens.
 fn fixed_point(whole: Token, period: &Token, fraction: Token) -> Token {
@@ -244,6 +280,29 @@ mod test {
     #[test]
     fn apply_when_identifier_outside_duration_then_unchanged() {
         assert_eq!(vec!["x", ":=", "m30s", ";"], texts("x := m30s;"));
+    }
+
+    fn interval_texts(source: &str) -> Vec<Vec<String>> {
+        let (tokens, diagnostics) = tokenize(source, &FileId::default(), 0, 0);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let tokens = apply(tokens);
+        super::duration_intervals(&tokens)
+            .into_iter()
+            .map(|interval| interval.iter().map(|t| t.text.clone()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn duration_intervals_when_two_literals_then_each_interval() {
+        assert_eq!(
+            vec![vec!["1", "m", "30", "s"], vec!["5", "us"]],
+            interval_texts("a := T#-1m30s + LTIME#5us;")
+        );
+    }
+
+    #[test]
+    fn duration_intervals_when_identifier_ends_literal_then_not_included() {
+        assert_eq!(vec![vec!["5", "s"]], interval_texts("T#5s + us"));
     }
 
     #[test]

@@ -407,6 +407,15 @@
    free for a program to declare. Enabled by ``--dialect=iec61131-3-ed3``,
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-sub-millisecond-units``
+   Allow the microsecond (``us``) and nanosecond (``ns``) units in a duration
+   literal, such as ``T#1ms500us`` or ``LTIME#1s5ms6us7ns``. A duration is
+   stored in whole milliseconds, so the part below a millisecond is dropped.
+   IEC 61131-3 has these units since Edition 3. Without this flag the unit
+   produces :doc:`P0013 </reference/compiler/problems/P0013>`. Enabled by
+   ``--dialect=iec61131-3-ed3``, ``--dialect=codesys`` and
+   ``--dialect=twincat``.
+
 ``--allow-function-fb-instances``
    Allow a function block instance declared in a function's ``VAR`` or
    ``VAR_TEMP``, and calls of it and of its methods. IEC 61131-3 lets a

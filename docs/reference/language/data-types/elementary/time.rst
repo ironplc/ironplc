@@ -23,6 +23,8 @@ seconds (``s``), milliseconds (``ms``). Units are case-insensitive,
 so ``T#5S`` and ``T#5s`` are equivalent. The prefix ``T#`` (or
 ``TIME#``) is likewise case-insensitive.
 
+.. include:: ../../../../includes/sub-millisecond-units.rst
+
 A duration is stored as a signed count of milliseconds, so a ``TIME`` holds
 about ±24.8 days; a literal outside that is reported as
 :doc:`P2039 </reference/compiler/problems/P2039>`. Use :doc:`ltime` for a

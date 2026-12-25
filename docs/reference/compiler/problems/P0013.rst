@@ -1,0 +1,42 @@
+=====
+P0013
+=====
+
+.. problem-summary:: P0013
+
+This error occurs when a duration literal uses the microsecond (``us``) or
+nanosecond (``ns``) unit, such as ``T#1ms500us``, without the
+``--allow-sub-millisecond-units`` compiler flag.
+
+IEC 61131-3 Edition 3 adds these two units. In Edition 2 the units of a
+duration are days (``d``), hours (``h``), minutes (``m``), seconds (``s``) and
+milliseconds (``ms``).
+
+Example
+-------
+
+The following code will generate error P0013:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       delay : TIME := T#1ms500us;
+   END_VAR
+   END_PROGRAM
+
+To fix this error, write the part below a millisecond as a fraction of a
+millisecond:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       delay : TIME := T#1.5ms;
+   END_VAR
+   END_PROGRAM
+
+Or enable the feature:
+
+.. |flag| replace:: ``--allow-sub-millisecond-units``
+.. include:: /includes/enabled-by-flag.rst

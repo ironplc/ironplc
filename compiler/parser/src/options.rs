@@ -694,6 +694,11 @@ define_compiler_options! {
     [Iec61131_3Ed3, Codesys, TwinCat],
     allow_variable_length_arrays,
 
+    "Allow the microsecond (us) and nanosecond (ns) units in a duration literal, e.g. LTIME#1s5ms6us7ns",
+    "--allow-sub-millisecond-units",
+    [Iec61131_3Ed3, Codesys, TwinCat],
+    allow_sub_millisecond_units,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

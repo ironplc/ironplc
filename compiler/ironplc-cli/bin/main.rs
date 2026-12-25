@@ -452,6 +452,12 @@ struct FileArgs {
     /// as by the vendor dialects.
     #[arg(long)]
     allow_variable_length_arrays: bool,
+    /// Allow the microsecond (`us`) and nanosecond (`ns`) units in a duration
+    /// literal, such as `LTIME#1s5ms6us7ns`. Standardized in IEC 61131-3:2013,
+    /// so enabled by `--dialect=iec61131-3-ed3` as well as by the vendor
+    /// dialects.
+    #[arg(long)]
+    allow_sub_millisecond_units: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -618,6 +624,7 @@ impl FileArgs {
         options.allow_in_out_constant |= self.allow_in_out_constant;
         options.allow_input_constant |= self.allow_input_constant;
         options.allow_variable_length_arrays |= self.allow_variable_length_arrays;
+        options.allow_sub_millisecond_units |= self.allow_sub_millisecond_units;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;

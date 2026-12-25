@@ -20,6 +20,7 @@ mod rule_token_no_omitted_call_argument;
 mod rule_token_no_paren_string_length;
 mod rule_token_no_partial_access_syntax;
 mod rule_token_no_pou_header_semicolon;
+mod rule_token_no_sub_millisecond_unit;
 mod rule_token_no_trailing_call_comma;
 mod rule_token_radix_subrange_bound;
 mod rule_token_string_escape;
@@ -109,6 +110,7 @@ fn check_tokens(tokens: &[Token], options: &CompilerOptions) -> Result<(), Vec<D
         rule_token_no_partial_access_syntax::apply,
         rule_token_no_paren_string_length::apply,
         rule_token_no_pou_header_semicolon::apply,
+        rule_token_no_sub_millisecond_unit::apply,
         rule_token_no_trailing_call_comma::apply,
         rule_token_radix_subrange_bound::apply,
         rule_token_string_escape::apply,

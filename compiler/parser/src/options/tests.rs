@@ -57,7 +57,8 @@ fn default_when_called_then_ed2_preset() {
 /// IEC 61131-3 Ed. 3 is a preset assembled from the descriptors tagged with
 /// `Iec61131_3Ed3`: the long-time-type keywords, the `REF_TO`/`REF`/`NULL`
 /// reference keywords, partial-access syntax, explicit enumeration member
-/// values, the `CONTINUE` statement, and the object-oriented syntax
+/// values, the `CONTINUE` statement, variable-length arrays, the `us` and
+/// `ns` duration units, and the object-oriented syntax
 /// (`allow_fb_inheritance`) that is the headline addition of the 2013
 /// edition.
 #[test]
@@ -72,6 +73,7 @@ fn ed3_dialect_enables_edition3_descriptors() {
             "allow_enum_explicit_values",
             "allow_continue",
             "allow_variable_length_arrays",
+            "allow_sub_millisecond_units",
         ],
     );
 }
@@ -188,6 +190,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_input_constant",
             "allow_bit_type",
             "allow_variable_length_arrays",
+            "allow_sub_millisecond_units",
         ],
     );
 }
@@ -262,6 +265,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_array_element_fb_call",
             "allow_function_fb_instances",
             "allow_variable_length_arrays",
+            "allow_sub_millisecond_units",
         ],
     );
 }

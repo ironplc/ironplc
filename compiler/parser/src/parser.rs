@@ -290,6 +290,8 @@ fn unquote(text: &str, width: &StringType) -> Vec<char> {
 /// order is the order of magnitude.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum DurationUnit {
+    Nanoseconds,
+    Microseconds,
     Milliseconds,
     Seconds,
     Minutes,
@@ -338,6 +340,8 @@ fn combine_interval_parts(
             DurationUnit::Minutes => DurationLiteral::minutes(value),
             DurationUnit::Seconds => DurationLiteral::seconds(value),
             DurationUnit::Milliseconds => DurationLiteral::milliseconds(value),
+            DurationUnit::Microseconds => DurationLiteral::microseconds(value),
+            DurationUnit::Nanoseconds => DurationLiteral::nanoseconds(value),
         };
         total = Some(match total {
             None => part,
@@ -668,6 +672,8 @@ parser! {
       / contextual_keyword("h") { DurationUnit::Hours }
       / contextual_keyword("m") { DurationUnit::Minutes }
       / contextual_keyword("s") { DurationUnit::Seconds }
+      / contextual_keyword("us") { DurationUnit::Microseconds }
+      / contextual_keyword("ns") { DurationUnit::Nanoseconds }
     rule fixed_point() -> FixedPoint =
       fp:tok(TokenType::FixedPoint) {?
         FixedPoint::parse(fp.text.as_str())

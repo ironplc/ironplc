@@ -297,6 +297,7 @@ mod end_to_end_struct;
 mod end_to_end_struct_element_copy;
 mod end_to_end_struct_field_copy;
 mod end_to_end_sub;
+mod end_to_end_sub_millisecond_units;
 mod end_to_end_subrange;
 mod end_to_end_subrange_operand;
 mod end_to_end_subrange_return_type;
