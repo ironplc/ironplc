@@ -46,3 +46,25 @@ pub(super) fn call_arguments_with(
     let Ok(()) = visitor.walk(&library);
     visitor.arguments
 }
+
+#[rstest]
+#[case::conversion("F(n := DINT_TO_UDINT(4));", "DINT_TO_UDINT", &["DINT"])]
+#[case::positional_conversion("F(DINT_TO_UDINT(4));", "DINT_TO_UDINT", &["DINT"])]
+#[case::nested_call("F(n := F(n := DINT_TO_UDINT(4)));", "DINT_TO_UDINT", &["DINT"])]
+#[case::one_type_inputs("F(n := MAX(4, 5));", "MAX", &["UDINT", "UDINT"])]
+fn apply_when_function_called_as_statement_then_nested_literals_typed(
+    #[case] statement: &str,
+    #[case] name: &str,
+    #[case] expected: &[&str],
+) {
+    let source = format!(
+        "FUNCTION F : UDINT VAR_INPUT n : UDINT; END_VAR F := n; END_FUNCTION
+PROGRAM main {statement} END_PROGRAM"
+    );
+    let options = CompilerOptions {
+        allow_function_call_statement: true,
+        ..CompilerOptions::default()
+    };
+
+    assert_eq!(call_arguments_with(&source, name, &options), expected);
+}
