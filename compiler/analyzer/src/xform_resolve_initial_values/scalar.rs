@@ -17,12 +17,11 @@ use ironplc_dsl::common::{
     SignedInteger,
 };
 use ironplc_dsl::core::{Located, SourceSpan};
-use ironplc_dsl::time::{
-    DateAndTimeLiteral, DateLiteral, DurationLiteral, TemporalWidth, TimeOfDayLiteral,
-};
+use ironplc_dsl::time::{DateAndTimeLiteral, DateLiteral, DurationLiteral, TimeOfDayLiteral};
 
 use super::value::Value;
 use crate::semantic_type::{ByteSized, SemanticType};
+use crate::semantic_type_temporal::width;
 use crate::value_range;
 
 /// The value a scalar of `representation` starts with when nothing
@@ -150,50 +149,16 @@ fn convert(constant: &ConstantKind, representation: &SemanticType) -> Option<Con
             }
             _ => None,
         },
-        // A duration can be negative (ADR-0021); the calendar types count
-        // up from their epoch (ADR-0025).
-        SemanticType::Time { size } => match constant {
-            ConstantKind::Duration(literal) => {
-                counted(literal.interval.whole_milliseconds(), size, true)
-            }
-            _ => false,
-        }
-        .then(|| constant.clone()),
-        SemanticType::TimeOfDay { size } => match constant {
-            ConstantKind::TimeOfDay(literal) => {
-                counted(i128::from(literal.whole_milliseconds()), size, false)
-            }
-            _ => false,
-        }
-        .then(|| constant.clone()),
-        SemanticType::Date { size } => match constant {
-            ConstantKind::Date(literal) => {
-                counted(i128::from(literal.seconds_since_epoch()), size, false)
-            }
-            _ => false,
-        }
-        .then(|| constant.clone()),
-        SemanticType::DateAndTime { size } => match constant {
-            ConstantKind::DateAndTime(literal) => {
-                counted(i128::from(literal.seconds_since_epoch()), size, false)
-            }
-            _ => false,
-        }
-        .then(|| constant.clone()),
+        // A time or date holds the literal of its family whose count its
+        // storage holds.
+        SemanticType::Time { .. }
+        | SemanticType::TimeOfDay { .. }
+        | SemanticType::Date { .. }
+        | SemanticType::DateAndTime { .. } => representation
+            .temporal_count(constant)
+            .is_some_and(|stored| value_range::fits(stored.count, stored.bits, stored.signed))
+            .then(|| constant.clone()),
         _ => None,
-    }
-}
-
-/// Whether a time-like type of `size` holds `count`.
-fn counted(count: i128, size: &ByteSized, signed: bool) -> bool {
-    value_range::fits(count, u32::from(size.bits()), signed)
-}
-
-/// The member of a temporal family a type of `size` is.
-fn width(size: &ByteSized) -> TemporalWidth {
-    match size {
-        ByteSized::B64 => TemporalWidth::Long,
-        _ => TemporalWidth::Short,
     }
 }
 

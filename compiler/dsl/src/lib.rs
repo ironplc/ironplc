@@ -20,6 +20,7 @@ pub mod oop;
 pub mod scope;
 pub mod sfc;
 pub mod string_escape;
+pub mod temporal_storage;
 pub mod textual;
 pub mod time;
 pub mod type_id;

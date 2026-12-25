@@ -15,7 +15,7 @@ use ironplc_dsl::textual::{
     UnaryOp as AstUnaryOp, Variable,
 };
 use ironplc_ir::lowered::{
-    BinaryOp, CompareOp, Expr, Place, ShortCircuitOp, TemporalKind, UnaryOp,
+    BinaryOp, CompareOp, Expr, Place, ScalarType, ShortCircuitOp, TemporalKind, UnaryOp,
 };
 
 use crate::bits::selected_bits;
@@ -303,18 +303,38 @@ impl Lowering<'_> {
                 return Ok(Expr::boolean(value, span));
             }
             ConstantKind::BitStringLiteral(literal) => i128::try_from(literal.value.value).ok(),
-            // A time or date is the count it is stored as (ADR-0025): the
-            // milliseconds of a duration or a time of day, and the seconds
-            // since 1970-01-01 of a date or a date and time.
-            ConstantKind::Duration(literal) => Some(literal.interval.whole_milliseconds()),
-            ConstantKind::TimeOfDay(literal) => Some(literal.whole_milliseconds().into()),
-            ConstantKind::Date(literal) => Some(literal.seconds_since_epoch().into()),
-            ConstantKind::DateAndTime(literal) => Some(literal.seconds_since_epoch().into()),
+            // A time or date is the count it is stored as: the count the
+            // storage of the type it is operated at gives it (ADR-0025).
+            ConstantKind::Duration(_)
+            | ConstantKind::TimeOfDay(_)
+            | ConstantKind::Date(_)
+            | ConstantKind::DateAndTime(_) => self.temporal_count(expr, constant, ty)?,
             // A string is a `StrExpr` (`string.rs`), not a scalar.
             ConstantKind::CharacterString(_) => return Err(Unlowered::NotYet),
         };
         let integer = integer.ok_or(Unlowered::NotYet)?;
         Ok(Expr::integer(integer, ty, span)?)
+    }
+
+    /// The count the temporal literal `constant`, the expression `expr`, is
+    /// stored as at `ty`. A literal operated at a time or date counts in the
+    /// unit of that type's storage; one operated at anything else, in the
+    /// unit of its own.
+    fn temporal_count(
+        &mut self,
+        expr: &AstExpr,
+        constant: &ConstantKind,
+        ty: ScalarType,
+    ) -> Lowered<Option<i128>> {
+        let stored = match self.typed(expr)?.class.temporal() {
+            Some(kind) => {
+                let (_, nanoseconds) = constant.temporal_value().ok_or(Unlowered::NotYet)?;
+                let storage = crate::time::storage(kind, ty).ok_or(Unlowered::NotYet)?;
+                storage.count(nanoseconds)
+            }
+            None => constant.temporal_stored_count().ok_or(Unlowered::NotYet)?,
+        };
+        Ok(Some(stored.count))
     }
 
     fn binary(
