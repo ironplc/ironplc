@@ -594,12 +594,17 @@ parser! {
     rule bit_string_literal() -> BitStringLiteral = data_type:(t:bit_string_literal_type() tok(TokenType::Hash) {t})? value:(bi:binary_integer() { bi }/ oi:octal_integer() { oi } / hi:hex_integer() { hi } / ui:integer() { ui } ) { BitStringLiteral { value, data_type } }
     rule boolean_literal() -> BooleanLiteral =
       // 1 and 0 can be a Boolean, but only with the prefix is it definitely a Boolean
-      tok(TokenType::Bool) tok(TokenType::Hash) id_eq("1") { BooleanLiteral::new(Boolean::True) }
-      / tok(TokenType::Bool) tok(TokenType::Hash) id_eq("0") { BooleanLiteral::new(Boolean::False) }
+      tok(TokenType::Bool) tok(TokenType::Hash) value:boolean_digit() { BooleanLiteral::new(value) }
       / tok(TokenType::Bool) tok(TokenType::Hash) tok(TokenType::True)  { BooleanLiteral::new(Boolean::True) }
       / tok(TokenType::True) { BooleanLiteral::new(Boolean::True) }
       / tok(TokenType::Bool) tok(TokenType::Hash) tok(TokenType::False) { BooleanLiteral::new(Boolean::False) }
       / tok(TokenType::False) { BooleanLiteral::new(Boolean::False) }
+    rule boolean_digit() -> Boolean = n:tok(TokenType::Digits) {? match n.text.as_str() {
+        "1" => Ok(Boolean::True),
+        "0" => Ok(Boolean::False),
+        _ => Err("0 or 1"),
+      }
+    }
 
     // B.1.2.2 Character strings
     // The literal keeps which of the two spellings the source used. A
