@@ -27,6 +27,7 @@ mod callee_resolution;
 mod clean_analysis;
 mod constant_folding;
 mod constant_reference;
+mod constant_value;
 mod enumerated_value_type;
 pub mod enumeration_members;
 mod function_environment;

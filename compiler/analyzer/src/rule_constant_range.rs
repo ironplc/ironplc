@@ -116,6 +116,7 @@ use std::collections::HashSet;
 use std::convert::Infallible;
 
 use crate::{
+    constant_value::{self, NotAValue},
     function_environment::FunctionEnvironment,
     result::SemanticResult,
     rule_real_literal_range,
@@ -168,16 +169,6 @@ impl DiagnosticVisitor for RuleConstantRange<'_> {
     }
 }
 
-/// The value a sign and a magnitude spell, or `None` when it is too large to
-/// be one.
-///
-/// A literal beyond `i128` cannot be stored in any IEC 61131-3 type, so the
-/// caller reports it against whatever range it was checked against.
-fn signed_value(is_neg: bool, magnitude: u128) -> Option<i128> {
-    let magnitude = i128::try_from(magnitude).ok()?;
-    Some(if is_neg { -magnitude } else { magnitude })
-}
-
 /// The type of `expr` as the program wrote it: the type of the operand a
 /// conversion wraps, and none for a type the pass inferred from the context,
 /// which the program did not state (see the module doc).
@@ -193,21 +184,17 @@ impl RuleConstantRange<'_> {
     /// Reports `constant` when `expected`, the type of the place it is
     /// stored in or of the operand it is compared with, cannot hold it.
     fn check_constant(&mut self, constant: &ConstantKind, expected: &SemanticType) {
-        // Every integer literal arrives here as a value, whatever radix it
-        // was written in. A `ConstantKind` that is neither an integer nor a
-        // real -- a duration, a string -- has no range to check.
         match constant {
-            ConstantKind::IntegerLiteral(literal) => {
-                if let Some(range) = value_range::of(expected) {
-                    self.check_literal(literal, range);
-                }
-            }
-            ConstantKind::BitStringLiteral(literal) => {
-                if let Some(range) = value_range::of(expected) {
-                    self.check_bit_string(literal, range);
+            // Every integer literal arrives here as a value, whatever radix
+            // it was written in.
+            ConstantKind::IntegerLiteral(_) | ConstantKind::BitStringLiteral(_) => {
+                if constant_value::of(constant, expected) == Err(NotAValue::OutOfRange) {
+                    self.report_out_of_range(constant, expected);
                 }
             }
             ConstantKind::RealLiteral(literal) => self.check_real_literal(literal, expected),
+            // `rule_temporal_literal_range` checks a duration, a date and a
+            // time of day; a string and a Boolean have no range.
             _ => {}
         }
     }
@@ -242,122 +229,58 @@ impl RuleConstantRange<'_> {
         );
     }
 
-    /// Reports `literal` when the type named by its prefix cannot hold it.
+    /// Reports `constant` when the type named by its prefix cannot hold it.
     ///
     /// `INT#40000` says the value is an `INT`, and no `INT` is 40000, so the
-    /// literal contradicts itself whatever it is stored into.
-    fn check_prefixed_literal(&mut self, literal: &IntegerLiteral) {
-        let Some(prefix) = &literal.data_type else {
+    /// literal contradicts itself whatever it is stored into. `BYTE#256` is
+    /// not a byte either.
+    fn check_prefixed(&mut self, constant: &ConstantKind) {
+        let Some(prefix) = prefix_of(constant) else {
             return;
         };
-        if let Some(range) = self.range_named(&prefix.as_id()) {
-            self.check_literal(literal, range);
+        if let Some(named) = self.representation_of(&TypeName::from_id(&prefix)) {
+            self.check_constant(constant, &named);
         }
-    }
-
-    /// Reports `literal` when the bit string named by its prefix cannot hold
-    /// it: `BYTE#256` is not a byte.
-    fn check_prefixed_bit_string(&mut self, literal: &BitStringLiteral) {
-        let Some(prefix) = &literal.data_type else {
-            return;
-        };
-        if let Some(range) = self.range_named(&prefix.as_id()) {
-            self.check_bit_string(literal, range);
-        }
-    }
-
-    /// The range of the type named `name`.
-    fn range_named(&self, name: &Id) -> Option<(i128, i128)> {
-        let attributes = self.type_environment.get(&TypeName::from_id(name))?;
-        value_range::of(&attributes.representation)
-    }
-
-    /// The range of the type recorded for `expr`.
-    fn range_of_expr(&self, expr: &Expr) -> Option<(i128, i128)> {
-        value_range::of(self.type_environment.representation_of_expr(expr)?)
-    }
-
-    /// Reports `literal` when its value is outside `range`.
-    fn check_literal(&mut self, literal: &IntegerLiteral, range: (i128, i128)) {
-        self.check_signed(&literal.value, range);
-    }
-
-    /// Reports the bit-string `literal` when its value is outside `range`.
-    fn check_bit_string(&mut self, literal: &BitStringLiteral, range: (i128, i128)) {
-        self.check_magnitude(literal.value.span(), false, literal.value.value, range);
     }
 
     /// Reports an untyped `constant` when the type the conversion pass
     /// recorded for it, on `expr`, cannot hold it.
     fn check_recorded_type(&mut self, constant: &ConstantKind, expr: &Expr) {
-        match constant {
-            ConstantKind::IntegerLiteral(literal) if literal.data_type.is_none() => {
-                if let Some(range) = self.range_of_expr(expr) {
-                    self.check_literal(literal, range);
-                }
-            }
-            ConstantKind::BitStringLiteral(literal) if literal.data_type.is_none() => {
-                if let Some(range) = self.range_of_expr(expr) {
-                    self.check_bit_string(literal, range);
-                }
-            }
-            ConstantKind::RealLiteral(literal) => {
-                if let Some(recorded) = self.type_environment.representation_of_expr(expr) {
-                    self.check_real_literal(literal, recorded);
-                }
-            }
-            _ => {}
+        if prefix_of(constant).is_some() {
+            return;
+        }
+        if let Some(recorded) = self.type_environment.representation_of_expr(expr) {
+            self.check_constant(constant, recorded);
         }
     }
 
     /// Reports `operand` when it is a literal and the type `operation`
     /// computes at cannot hold it.
     fn check_operand(&mut self, operand: &Expr, operation: &Expr) {
-        let Some(range) = self.range_of_expr(operation) else {
-            return;
-        };
         match &operand.kind {
-            ExprKind::Const(ConstantKind::IntegerLiteral(literal)) => {
-                self.check_literal(literal, range)
-            }
-            ExprKind::Const(ConstantKind::BitStringLiteral(literal)) => {
-                self.check_bit_string(literal, range)
+            ExprKind::Const(
+                constant @ (ConstantKind::IntegerLiteral(_) | ConstantKind::BitStringLiteral(_)),
+            ) => {
+                if let Some(at) = self.type_environment.representation_of_expr(operation) {
+                    self.check_constant(constant, at);
+                }
             }
             ExprKind::Expression(inner) => self.check_operand(inner, operation),
             _ => {}
         }
     }
 
-    /// Reports the value that `is_neg` and `magnitude` spell at `span` when
-    /// it is outside `range`.
-    fn check_magnitude(
-        &mut self,
-        span: SourceSpan,
-        is_neg: bool,
-        magnitude: u128,
-        range: (i128, i128),
-    ) {
-        let (minimum, maximum) = range;
-        let value = signed_value(is_neg, magnitude);
-        if value.is_some_and(|value| value >= minimum && value <= maximum) {
-            return;
-        }
-
-        // A literal too large for `i128` has no printable value of its own,
-        // so it is reported by the magnitude the source spelled.
-        let sign = if is_neg { "-" } else { "" };
-        let reported =
-            value.map_or_else(|| format!("{sign}{magnitude}"), |value| value.to_string());
-        self.report_out_of_range(span, &reported, range);
-    }
-
-    /// Reports the value spelled `reported` as outside `range`.
+    /// Reports the integer or bit-string literal `constant` as outside the
+    /// range of `expected`.
     ///
     /// Every out-of-range constant is reported the same way, whatever
     /// context it was found in, so that the range that decides the outcome
     /// is the only thing that varies between reports.
-    fn report_out_of_range(&mut self, span: SourceSpan, reported: &String, range: (i128, i128)) {
-        let (minimum, maximum) = range;
+    fn report_out_of_range(&mut self, constant: &ConstantKind, expected: &SemanticType) {
+        let Some((minimum, maximum)) = value_range::of(expected) else {
+            return;
+        };
+        let span = constant.span();
         let diagnostic = Diagnostic::problem(
             Problem::ConstantOverflow,
             Label::span(
@@ -365,7 +288,7 @@ impl RuleConstantRange<'_> {
                 format!("Value must be in the range {minimum} to {maximum}"),
             ),
         )
-        .with_context("value", reported)
+        .with_context("value", &value_of(constant))
         .with_context("minimum", &minimum.to_string())
         .with_context("maximum", &maximum.to_string());
         self.report(&span, diagnostic);
@@ -727,25 +650,23 @@ impl RuleConstantRange<'_> {
         else {
             return;
         };
-        let Some(range) = value_range::of(selector) else {
-            return;
-        };
-
         for selection in node
             .statement_groups
             .iter()
             .flat_map(|group| group.selectors.iter())
         {
             match selection {
-                CaseSelectionKind::SignedInteger(value) => self.check_signed(value, range),
+                CaseSelectionKind::SignedInteger(value) => {
+                    self.check_constant(&integer_constant(value), selector)
+                }
                 CaseSelectionKind::BitStringLiteral(literal) => {
-                    self.check_magnitude(literal.value.span(), false, literal.value.value, range)
+                    self.check_constant(&ConstantKind::BitStringLiteral(literal.clone()), selector)
                 }
                 CaseSelectionKind::Subrange(subrange) => {
                     // A bound that names a constant has no value here.
                     for bound in [&subrange.start, &subrange.end] {
                         if let Some(value) = bound.as_signed_integer() {
-                            self.check_signed(value, range);
+                            self.check_constant(&integer_constant(value), selector);
                         }
                     }
                 }
@@ -754,11 +675,6 @@ impl RuleConstantRange<'_> {
                 CaseSelectionKind::EnumeratedValue(_) => {}
             }
         }
-    }
-
-    /// Reports the signed integer `value` when it is outside `range`.
-    fn check_signed(&mut self, value: &SignedInteger, range: (i128, i128)) {
-        self.check_magnitude(value.value.span(), value.is_neg, value.value.value, range);
     }
 }
 
@@ -889,17 +805,42 @@ impl Visitor<Infallible> for OwnTypes<'_, '_> {
     /// prefixed one is checked against its own type in an initializer, an
     /// operand, a comparison or a function argument alike.
     fn visit_integer_literal(&mut self, node: &IntegerLiteral) -> Result<(), Infallible> {
-        self.rule.check_prefixed_literal(node);
+        self.rule
+            .check_prefixed(&ConstantKind::IntegerLiteral(node.clone()));
         node.recurse_visit(self)
     }
 
     fn visit_bit_string_literal(&mut self, node: &BitStringLiteral) -> Result<(), Infallible> {
-        self.rule.check_prefixed_bit_string(node);
+        self.rule
+            .check_prefixed(&ConstantKind::BitStringLiteral(node.clone()));
         Ok(())
     }
 }
 
-/// The signed integer `value`, a subrange's value, as the literal it is.
+/// The type the prefix of an integer or bit-string literal names (`INT#5`),
+/// or `None` for any other constant.
+fn prefix_of(constant: &ConstantKind) -> Option<Id> {
+    match constant {
+        ConstantKind::IntegerLiteral(literal) => literal.data_type.as_ref().map(|t| t.as_id()),
+        ConstantKind::BitStringLiteral(literal) => literal.data_type.as_ref().map(|t| t.as_id()),
+        _ => None,
+    }
+}
+
+/// The value of an integer or bit-string literal as a diagnostic shows it. A
+/// literal too large for an `i128` has no value of its own to print, so it is
+/// shown by the magnitude the source spelled.
+fn value_of(constant: &ConstantKind) -> String {
+    match constant {
+        ConstantKind::IntegerLiteral(literal) => i128::try_from(literal.value.clone())
+            .map_or_else(|_| literal.value.to_string(), |value| value.to_string()),
+        ConstantKind::BitStringLiteral(literal) => literal.value.value.to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// The signed integer `value`, a subrange's value or a `CASE` label, as the
+/// literal it is.
 fn integer_constant(value: &SignedInteger) -> ConstantKind {
     ConstantKind::IntegerLiteral(IntegerLiteral {
         value: value.clone(),

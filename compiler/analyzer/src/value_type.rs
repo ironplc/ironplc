@@ -335,10 +335,27 @@ fn is_boolean_literal_for_bit(expected: &TypeName, expr: &Expr) -> bool {
         && matches!(&expr.kind, ExprKind::Const(ConstantKind::Boolean(_)))
 }
 
-/// Checks that the value of `expr` may be used where `expected` is
+/// Checks that the value of `expr` may be stored where `expected` is
 /// required. `Ok` when it may, and when the analyzer resolved no type for
 /// the value or the error type, since there is nothing to compare.
+///
+/// This is [`check_by_type`], and also the literals a type accepts although
+/// their own type is another.
 pub(crate) fn check(
+    types: &TypeEnvironment,
+    expected: &TypeName,
+    expr: &Expr,
+    options: &CompilerOptions,
+) -> Result<(), Mismatch> {
+    if is_boolean_literal_for_bit(expected, expr) {
+        return Ok(());
+    }
+    check_by_type(types, expected, expr, options)
+}
+
+/// Checks that the type of `expr` is one accepted where `expected` is
+/// required, as [`check`] does for a value that is not a literal.
+pub(crate) fn check_by_type(
     types: &TypeEnvironment,
     expected: &TypeName,
     expr: &Expr,
@@ -348,9 +365,6 @@ pub(crate) fn check(
         if types.id_of(expected) == Some(id) {
             return Ok(());
         }
-    }
-    if is_boolean_literal_for_bit(expected, expr) {
-        return Ok(());
     }
     match of(types, expr) {
         None => Ok(()),
