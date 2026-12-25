@@ -254,6 +254,39 @@ not be TwinCAT's, and no documentation of a `BIT`'s size was found.
 - **REQ-PTR-analyzer-422** A type's name passed to a function a program declares as `SIZEOF` is an argument of the wrong type (P4026).
 - **REQ-PTR-plc2plc-610** `SIZEOF(BOOL)` round-trips as `SIZEOF` of the type's name.
 
+## `THIS` as a value
+
+In TwinCAT and CODESYS, `THIS` is a pointer to the function block instance
+that is running, and `THIS^` that instance. `THIS` written without the caret
+is the pointer itself, a value of type `POINTER TO` the enclosing block, so a
+block can hand out its own address. TcUnit registers each test suite this way
+from its `FB_init`:
+
+```
+GVL_TcUnit.TestSuiteAddresses[GVL_TcUnit.NumberOfInitializedTestSuites] := THIS;
+```
+
+TwinCAT gives an argument written `THIS` the type `POINTER TO` the enclosing
+block and checks it against the parameter's type (issue 2578). In a method a
+derived block inherits, the type names the block that declares the method.
+
+`THIS` is an expression (`ExprKind::This`), not a variable, so it cannot be
+assigned to and has no member of its own: `THIS.count` stays a syntax error.
+`THIS^` stays the variable it is in
+[beckhoff-twincat-dialect.md](beckhoff-twincat-dialect.md#16-this-and-super).
+`SUPER` has no value form, because no target is known to accept one
+(ADR-0036). The existing reference rules check the value; none is added.
+
+- **REQ-PTR-parser-430** `THIS` not followed by `^` is a value wherever an expression is, an `ExprKind::This` spanning the keyword.
+- **REQ-PTR-parser-431** `THIS` with a member, a subscript or an argument list and no `^`, and `SUPER` without `^`, are syntax errors.
+- **REQ-PTR-analyzer-430** `THIS` in the body, a method or a property accessor of a function block has the type `POINTER TO` that block: it is assigned to, compared with and passed as such a pointer.
+- **REQ-PTR-analyzer-431** `THIS` assigned to a pointer to another type, or to a variable that is not a pointer, is rejected (P2032) unless `allow_ref_type_punning` is set.
+- **REQ-PTR-analyzer-432** `THIS` outside a function block is rejected (P4074).
+- **REQ-PTR-analyzer-433** Arithmetic on `THIS` is rejected (P2033) unless `allow_ref_arithmetic` is set, and `ADR(THIS)` is rejected (P2028).
+- **REQ-PTR-plc2plc-620** `THIS` as a value round-trips.
+
+Its lowering is REQ-LOW-lowering-233 in [lowered-program.md](lowered-program.md).
+
 ## Rendering (plc2plc)
 
 The renderer reproduces the surface spelling from the `RefSyntax` tag, so
