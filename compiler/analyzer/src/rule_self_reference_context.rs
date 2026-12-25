@@ -1,6 +1,6 @@
 //! Semantic rule that `THIS^` and `SUPER^` have something to refer to
-//! (OOP extension): `THIS^` only inside a function block (its body, its
-//! methods, its property accessors), and `SUPER^` only in a function block
+//! (OOP extension): `THIS^`, and `THIS` as a value, only inside a function
+//! block (its body, its methods, its property accessors), and `SUPER^` only in a function block
 //! that `EXTENDS` another.
 //!
 //! A block whose `EXTENDS` names no function block has no base, but its
@@ -31,10 +31,10 @@
 //! ```
 use ironplc_dsl::{
     common::FunctionBlockDeclaration,
-    core::Located,
+    core::{Located, SourceSpan},
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
-    textual::{SelfRefKind, SelfRefVariable},
+    textual::{SelfRefKind, SelfRefVariable, ThisPointer},
     visitor::Visitor,
 };
 use ironplc_parser::options::CompilerOptions;
@@ -73,6 +73,37 @@ struct RuleSelfReferenceContext<'a> {
     diagnostics: Vec<Diagnostic>,
 }
 
+impl RuleSelfReferenceContext<'_> {
+    /// Reports the self reference of `kind`, written `spelling` at `span`,
+    /// when it has nothing to refer to.
+    fn check(&mut self, kind: SelfRefKind, spelling: &str, span: SourceSpan) {
+        let scope = self.scope.current();
+        if self.symbols.self_type(&scope, kind).is_some() {
+            return;
+        }
+        // `SUPER^` in a function block that extends nothing differs from
+        // a self reference outside any function block.
+        let in_block = self.symbols.self_type(&scope, SelfRefKind::This).is_some();
+        // A block that writes an `EXTENDS` whose base is not a declared
+        // function block is reported at the base (P4088).
+        if kind == SelfRefKind::Super && in_block && self.in_extending_block {
+            return;
+        }
+        let reason = if kind == SelfRefKind::Super && in_block {
+            "SUPER^ needs a function block that EXTENDS another".to_string()
+        } else {
+            format!("{spelling} is only valid inside a function block")
+        };
+        self.diagnostics.push(
+            Diagnostic::problem(
+                Problem::SelfReferenceWithoutTarget,
+                Label::span(span, reason),
+            )
+            .with_context("reference", &spelling.to_string()),
+        );
+    }
+}
+
 impl DiagnosticVisitor for RuleSelfReferenceContext<'_> {
     fn into_diagnostics(self) -> Vec<Diagnostic> {
         self.diagnostics
@@ -102,32 +133,12 @@ impl Visitor<Infallible> for RuleSelfReferenceContext<'_> {
     }
 
     fn visit_self_ref_variable(&mut self, node: &SelfRefVariable) -> Result<(), Infallible> {
-        let scope = self.scope.current();
-        if self.symbols.self_type(&scope, node.kind).is_none() {
-            // `SUPER^` in a function block that extends nothing differs from
-            // a self reference outside any function block.
-            let in_block = self.symbols.self_type(&scope, SelfRefKind::This).is_some();
-            // A block that writes an `EXTENDS` whose base is not a declared
-            // function block is reported at the base (P4088).
-            if node.kind == SelfRefKind::Super && in_block && self.in_extending_block {
-                return Ok(());
-            }
-            let reason = if node.kind == SelfRefKind::Super && in_block {
-                "SUPER^ needs a function block that EXTENDS another".to_string()
-            } else {
-                format!(
-                    "{} is only valid inside a function block",
-                    node.kind.spelling()
-                )
-            };
-            self.diagnostics.push(
-                Diagnostic::problem(
-                    Problem::SelfReferenceWithoutTarget,
-                    Label::span(node.span(), reason),
-                )
-                .with_context("reference", &node.kind.spelling().to_string()),
-            );
-        }
+        self.check(node.kind, node.kind.spelling(), node.span());
+        Ok(())
+    }
+
+    fn visit_this_pointer(&mut self, node: &ThisPointer) -> Result<(), Infallible> {
+        self.check(SelfRefKind::This, &node.to_string(), node.span());
         Ok(())
     }
 }
@@ -170,6 +181,9 @@ END_FUNCTION_BLOCK
     #[case::this_in_method(
         "FUNCTION_BLOCK FB_A\nVAR y : INT; END_VAR\nMETHOD N\n    THIS^.y := 1;\nEND_METHOD\nEND_FUNCTION_BLOCK"
     )]
+    #[case::this_as_value(
+        "FUNCTION_BLOCK FB_A\nVAR b : BOOL; END_VAR\n    b := THIS = THIS;\nEND_FUNCTION_BLOCK"
+    )]
     #[case::super_in_derived_method(
         "FUNCTION_BLOCK FB_A EXTENDS FB_Base\nMETHOD N\n    SUPER^.x := 1;\n    SUPER^.M();\nEND_METHOD\nEND_FUNCTION_BLOCK"
     )]
@@ -198,6 +212,10 @@ END_FUNCTION_BLOCK
     #[rstest]
     #[case::this_in_program("PROGRAM main\nVAR y : INT; END_VAR\n    THIS^.y := 1;\nEND_PROGRAM")]
     #[case::this_in_function("FUNCTION F : INT\n    F := THIS^.x;\nEND_FUNCTION")]
+    #[case::this_value_in_program(
+        "PROGRAM main\nVAR y : INT; END_VAR\n    y := THIS;\nEND_PROGRAM"
+    )]
+    #[case::this_value_in_function("FUNCTION F : INT\n    F := THIS;\nEND_FUNCTION")]
     #[case::super_without_base(
         "FUNCTION_BLOCK FB_A\nVAR y : INT; END_VAR\nMETHOD N\n    SUPER^.y := 1;\nEND_METHOD\nEND_FUNCTION_BLOCK"
     )]
@@ -228,6 +246,10 @@ END_FUNCTION_BLOCK
     #[case::this_in_program(
         "PROGRAM main\nVAR y : INT; END_VAR\n    THIS^.y := 1;\nEND_PROGRAM",
         "THIS^ is only valid inside a function block"
+    )]
+    #[case::this_value_in_function(
+        "FUNCTION F : INT\n    F := THIS;\nEND_FUNCTION",
+        "THIS is only valid inside a function block"
     )]
     #[case::super_in_function(
         "FUNCTION F : INT\n    F := SUPER^.x;\nEND_FUNCTION",

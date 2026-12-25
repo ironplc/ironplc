@@ -223,6 +223,8 @@ mod spec_conformance_pointer_to;
 #[cfg(test)]
 mod spec_conformance_sizeof_type_name;
 #[cfg(test)]
+mod spec_conformance_this_value;
+#[cfg(test)]
 mod spec_conformance_variable_binding;
 #[cfg(test)]
 mod var_inst_tests;

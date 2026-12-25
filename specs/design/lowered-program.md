@@ -1055,6 +1055,11 @@ from one copy of the code, as both targets do, receives the instance it needs
 to address. `this^` is the instance itself, not a copy of it (see
 [Instance fields](#instance-fields)).
 
+**REQ-LOW-lowering-233** `THIS` used as a value in the body of a function
+block or a method is a `RefTo` of the instance the body runs on, `this^`. It
+is the reference `ADR(inst)` gives for the same instance, so the two compare
+equal.
+
 **REQ-LOW-lowering-030** A `Field` projection applies only to a place whose
 type is a structure, function block or program, and its index is within that
 type's field list.

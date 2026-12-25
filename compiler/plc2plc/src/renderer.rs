@@ -2056,6 +2056,15 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    // OOP extension: `THIS` used as a value, without the caret.
+    fn visit_this_pointer(
+        &mut self,
+        node: &dsl::textual::ThisPointer,
+    ) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
+        Ok(())
+    }
+
     /// A list's variable, which the analyzer recorded from `GVL.nCount`,
     /// is written as it was: the list's name, a period and the variable's.
     fn visit_list_variable(

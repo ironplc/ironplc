@@ -429,5 +429,7 @@ pub trait Fold<E> {
 
     dispatch!(SelfRefVariable);
 
+    dispatch!(ThisPointer);
+
     dispatch!(ListVariable);
 }
