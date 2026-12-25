@@ -601,6 +601,47 @@ END_PROGRAM
     expect(content).toContain("MOD");
   });
 
+  // What the "Behavior Policies" example shows under each profile. `parsed` is
+  // null where the conversion stops the program with a runtime error.
+  const BEHAVIOR_POLICIES_RESULTS = [
+    { profile: "iec61131-3-ed2", textWasCut: "FALSE", disabledCounts: false, parsed: null },
+    { profile: "iec61131-3-ed3", textWasCut: "FALSE", disabledCounts: false, parsed: null },
+    { profile: "rusty", textWasCut: "TRUE", disabledCounts: true, parsed: "0" },
+    { profile: "codesys", textWasCut: "TRUE", disabledCounts: false, parsed: "12" },
+    { profile: "twincat", textWasCut: "TRUE", disabledCounts: true, parsed: "12" },
+  ];
+
+  for (const expected of BEHAVIOR_POLICIES_RESULTS) {
+    test(`behavior_policies_example_when_${expected.profile}_then_shows_that_profiles_results`, async ({ page }) => {
+      await page.locator('[data-testid="examples-select"]').selectOption("Behavior Policies");
+      await page.locator('[data-testid="profile-select"]').selectOption(expected.profile);
+      await page.click('[data-testid="start-btn"]');
+
+      if (expected.parsed === null) {
+        await expect(page.locator('[data-testid="diagnostics-panel"]')).toContainText("V4006", {
+          timeout: 10000,
+        });
+        await page.click('.tab[data-tab="variables"]');
+      }
+
+      const value = (name: string) =>
+        page
+          .locator('[data-testid="variables-panel"] tr', { hasText: `${name} : ` })
+          .locator("td")
+          .nth(1);
+      await expect(value("text_was_cut")).toHaveText(expected.textWasCut, { timeout: 10000 });
+      if (expected.disabledCounts) {
+        await expect(value("disabled_count")).not.toHaveText("0");
+      } else {
+        await expect(value("disabled_count")).toHaveText("0");
+      }
+      if (expected.parsed !== null) {
+        await expect(value("parsed")).toHaveText(expected.parsed);
+        await page.click('[data-testid="stop-btn"]');
+      }
+    });
+  }
+
   test("examples_when_embed_mode_then_hidden", async ({ page }) => {
     await page.goto("/?embed=true");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {
