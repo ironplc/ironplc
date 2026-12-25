@@ -140,8 +140,7 @@ mod tests {
         );
     }
 
-    // REQ-BSD-mcp-001
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_mcp_001)]
     fn build_response_when_called_then_lists_base_sets_and_marks_default() {
         let resp = build_response();
         let ids: Vec<&str> = resp.base_sets.iter().map(|b| b.id.as_str()).collect();

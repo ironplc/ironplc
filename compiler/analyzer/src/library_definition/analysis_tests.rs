@@ -49,32 +49,28 @@ fn codes_without(source: &str, options: &CompilerOptions) -> Vec<String> {
         .collect()
 }
 
-// REQ-BSD-analyzer-007
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_007)]
 fn analyze_when_twincat_without_tc2_standard_then_len_undeclared() {
     let codes_found = codes_without(&program("", "n := LEN(STR := s);"), &twincat());
 
     assert_eq!(codes_found, codes(&[Problem::FunctionCallUndeclared]));
 }
 
-// REQ-BSD-analyzer-007
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_007)]
 fn analyze_when_twincat_without_tc2_standard_then_ton_undeclared_type() {
     let codes_found = codes_without(&program("timer : TON;", ""), &twincat());
 
     assert_eq!(codes_found, codes(&[Problem::UndeclaredUnknownType]));
 }
 
-// REQ-BSD-analyzer-013
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_013)]
 fn analyze_when_tc2_standard_then_len_of_str_binds() {
     let codes_found = codes_with_tc2_standard(&program("", "n := LEN(STR := s);"), &twincat());
 
     assert!(codes_found.is_empty(), "{codes_found:?}");
 }
 
-// REQ-BSD-analyzer-014
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_014)]
 fn analyze_when_tc2_standard_then_len_of_in_undeclared_input() {
     let codes_found = codes_with_tc2_standard(&program("", "n := LEN(IN := s);"), &twincat());
 
@@ -84,8 +80,7 @@ fn analyze_when_tc2_standard_then_len_of_in_undeclared_input() {
     );
 }
 
-// REQ-BSD-analyzer-015
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_015)]
 fn analyze_when_tc2_standard_then_concat_of_str1_and_str2_binds() {
     let codes_found = codes_with_tc2_standard(
         &program("", "s := CONCAT(STR1 := s, STR2 := t);"),
@@ -95,8 +90,7 @@ fn analyze_when_tc2_standard_then_concat_of_str1_and_str2_binds() {
     assert!(codes_found.is_empty(), "{codes_found:?}");
 }
 
-// REQ-BSD-analyzer-015
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_015)]
 fn analyze_when_tc2_standard_then_concat_of_three_wrong_count() {
     let codes_found = codes_with_tc2_standard(&program("", "s := CONCAT(s, t, s);"), &twincat());
 
@@ -122,8 +116,7 @@ s := LEFT(STR := s, SIZE := 3);",
     assert!(codes_found.is_empty(), "{codes_found:?}");
 }
 
-// REQ-BSD-analyzer-016
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_016)]
 fn analyze_when_iec_base_set_and_tc2_standard_then_duplicates() {
     let codes_found = codes_with_tc2_standard(&program("", "n := 1;"), &CompilerOptions::default());
 
@@ -137,8 +130,7 @@ fn analyze_when_iec_base_set_and_tc2_standard_then_duplicates() {
     );
 }
 
-// REQ-BSD-analyzer-017
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_017)]
 fn analyze_when_tc2_standard_prefix_then_names_its_entries() {
     let options = CompilerOptions {
         allow_qualified_names: true,
@@ -153,4 +145,107 @@ fn analyze_when_tc2_standard_prefix_then_names_its_entries() {
     );
 
     assert!(codes_found.is_empty(), "{codes_found:?}");
+}
+
+/// The analyzed library and problem codes of `source` under the twincat
+/// profile, with the test definition `IronPLC_Test` activated.
+fn analyze_with_test_definition(source: &str) -> (Library, Vec<String>) {
+    let options = twincat();
+    let library = parse(source, &options);
+    let mut files = crate::library_files::LibraryFiles::new();
+    files.activate_definition("IronPLC_Test");
+    let (library, context) =
+        crate::stages::analyze_with_library_files(&[&library], &files, &options).expect("analyzes");
+    let codes = diagnostic_codes(context.diagnostics())
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    (library, codes)
+}
+
+/// The inputs of the first call of `MID_AT` in `library`, in the order the
+/// call lists them, each as its name and the text of its value.
+fn mid_at_inputs(library: &Library) -> Vec<(String, String)> {
+    use ironplc_dsl::textual::{Expr, ExprKind, Function};
+    use ironplc_dsl::visitor::Visitor;
+    struct FindCall(Option<Function>);
+    impl Visitor<()> for FindCall {
+        type Value = ();
+        fn visit_function(&mut self, node: &Function) -> Result<(), ()> {
+            if self.0.is_none() && node.name.original() == "MID_AT" {
+                self.0 = Some(node.clone());
+            }
+            node.recurse_visit(self)
+        }
+    }
+    fn value(expr: &Expr) -> String {
+        use ironplc_dsl::common::ConstantKind;
+        use ironplc_dsl::textual::{SymbolicVariableKind, Variable};
+        match &expr.kind {
+            ExprKind::Const(ConstantKind::IntegerLiteral(literal)) => literal.to_string(),
+            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
+                named.name.original().to_string()
+            }
+            other => format!("{other:?}"),
+        }
+    }
+    let mut find = FindCall(None);
+    let _ = find.walk(library);
+    let call = find.0.expect("calls MID_AT");
+    call.param_assignment
+        .iter()
+        .filter_map(|param| match param {
+            ironplc_dsl::textual::ParamAssignmentKind::NamedInput(input) => {
+                Some((input.name.original().to_string(), value(&input.expr)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_010)]
+fn analyze_when_entry_inputs_give_operand_numbers_then_named_call_binds_each_to_its_operand() {
+    let (library, codes) = analyze_with_test_definition(&program(
+        "",
+        "t := MID_AT(START := 2, COUNT := 3, STR := s);",
+    ));
+
+    assert!(codes.is_empty(), "{codes:?}");
+    assert_eq!(
+        mid_at_inputs(&library),
+        vec![
+            ("STR".to_string(), "s".to_string()),
+            ("COUNT".to_string(), "3".to_string()),
+            ("START".to_string(), "2".to_string()),
+        ]
+    );
+}
+
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_010)]
+fn analyze_when_entry_inputs_give_operand_numbers_then_positional_call_binds_in_vendor_order() {
+    let (library, codes) = analyze_with_test_definition(&program("", "t := MID_AT(2, s, 3);"));
+
+    assert!(codes.is_empty(), "{codes:?}");
+    assert_eq!(
+        mid_at_inputs(&library),
+        vec![
+            ("STR".to_string(), "s".to_string()),
+            ("COUNT".to_string(), "3".to_string()),
+            ("START".to_string(), "2".to_string()),
+        ]
+    );
+}
+
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_010)]
+fn analyze_when_entry_inputs_give_operand_numbers_and_positional_in_operation_order_then_type_error(
+) {
+    let (_, codes) = analyze_with_test_definition(&program("", "t := MID_AT(s, 3, 2);"));
+
+    assert_eq!(
+        codes,
+        crate::test_helpers::codes(&[
+            Problem::FunctionCallArgTypeMismatch,
+            Problem::FunctionCallArgTypeMismatch
+        ])
+    );
 }
