@@ -14,8 +14,9 @@ This document is the design for that machinery, for its first application,
 the two policies of `STRING_TO_<numeric>`, for its second, the first call
 of `F_TRIG`, for its third, the BCD conversions, for its fourth, the
 length of a string declared without one, the one policy that is a value
-analysis uses rather than an encoding, and for its fifth, the `EN` and
-`ENO` a function block declares. It builds on:
+analysis uses rather than an encoding, for its fifth, the `EN` and `ENO` a
+function block declares, and for its sixth, `SHR` of a negative integer. It
+builds on:
 
 - **[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)**: the decision and its rules
 - **[Bytecode Instruction Set](bytecode-instruction-set.md)**: the `BUILTIN` opcode and func_id ranges
@@ -458,6 +459,51 @@ the alternative as the instructions of those statements, so the VM needs
 nothing new, and a block that declares neither costs nothing under either
 alternative. The alternatives' encoding offsets still follow
 REQ-BP-container-001.
+
+## Sixth application: `SHR` of a negative integer
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| Negative right shift: what `SHR` of a negative integer does | `policy_shr_negative` | `trap`, `sign-fill` | `trap` |
+
+IEC 61131-3 shifts bit strings only, so what `SHR` of an integer gives is the
+vendors' to say ([Bit Shift Operands](bit-shift-operands.md)). For a negative
+one CODESYS says that "the result will depend on the processor used", and no
+documentation read for TwinCAT or RuSTy says.
+
+| Alternative | Result | Emulates |
+|---|---|---|
+| `trap` | halt with `V4011 NegativeShiftRight` | nothing; ADR-0049 rule 5 for a result documented as processor-dependent |
+| `sign-fill` | the vacated positions take the sign bit, so `SHR(-8, 1)` is -4 | what the OSCAT library needs of CODESYS, TwinCAT and RuSTy |
+
+**REQ-BP-parser-012** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `trap`.
+
+**REQ-BP-parser-013** The `rusty`, `codesys` and `twincat` profiles select `sign-fill`.
+
+The evidence for `sign-fill` is a library rather than a runtime. OSCAT Basic is
+published for CODESYS and TwinCAT and ported to RuSTy, and its date functions
+shift a negative integer right for every date in March: they give the right
+date when the sign bit fills and the wrong one when zeros do. The maintainer
+accepted that as showing what the three targets do, as a departure from
+ADR-0049 rule 5, which asks for a document or an observation
+([ADR-0082](../adrs/0082-integer-bit-shift-behind-its-own-flag.md)). No
+alternative fills with zeros, because nothing shows a target that does.
+
+### The block
+
+| Requirement | Value | Meaning |
+|---|---|---|
+| **REQ-BP-container-008** | `0x0520 + width * 4 + alternative` | The func_id of `SHR` of a signed integer; the four `SHR_SIGNED_<width>_*` rows pin its position |
+
+`width` is 0 for a 32-bit operation and 1 for a 64-bit one, and `alternative`
+is the alternative's encoding offset, with two slots spare. The block runs to
+`0x0527`.
+
+**REQ-BP-codegen-006** `SHR` of a signed integer compiles to `BUILTIN` with the func_id that `builtin::shr::func_id(width, negative)` gives for its operation width and the selected alternative, so the same source under two selections produces bytecode that differs only in that operand.
+
+REQ-BS-vm-001 says what each builtin does.
 
 ## Adding a policy
 

@@ -95,6 +95,36 @@ pub fn dispatch(func_id: u16, stack: &mut OperandStack) -> Result<(), Trap> {
             stack.push(Slot::from_i64(((a as u64).wrapping_shr(n as u32)) as i64))?;
             Ok(())
         }
+        opcode::builtin::SHR_SIGNED_I32_TRAP => {
+            let n = stack.pop()?.as_i32();
+            let a = stack.pop()?.as_i32();
+            if a < 0 {
+                return Err(Trap::NegativeShiftRight);
+            }
+            stack.push(Slot::from_i32(a.wrapping_shr(n as u32)))?;
+            Ok(())
+        }
+        opcode::builtin::SHR_SIGNED_I64_TRAP => {
+            let n = stack.pop()?.as_i64();
+            let a = stack.pop()?.as_i64();
+            if a < 0 {
+                return Err(Trap::NegativeShiftRight);
+            }
+            stack.push(Slot::from_i64(a.wrapping_shr(n as u32)))?;
+            Ok(())
+        }
+        opcode::builtin::SHR_SIGNED_I32_SIGN_FILL => {
+            let n = stack.pop()?.as_i32();
+            let a = stack.pop()?.as_i32();
+            stack.push(Slot::from_i32(a.wrapping_shr(n as u32)))?;
+            Ok(())
+        }
+        opcode::builtin::SHR_SIGNED_I64_SIGN_FILL => {
+            let n = stack.pop()?.as_i64();
+            let a = stack.pop()?.as_i64();
+            stack.push(Slot::from_i64(a.wrapping_shr(n as u32)))?;
+            Ok(())
+        }
         opcode::builtin::ROL_I32 => {
             let n = stack.pop()?.as_i32();
             let a = stack.pop()?.as_i32();

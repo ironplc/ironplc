@@ -197,6 +197,13 @@ Options
    alternative and this flag replaces it. See
    :doc:`/reference/standard-library/functions/bcd`.
 
+``--policy-shr-negative`` *ALTERNATIVE*
+   Select what ``SHR`` of a negative integer does: ``trap`` (halt with
+   :doc:`V4011 </reference/runtime/problems/V4011>`; the default) or
+   ``sign-fill`` (fill with the sign bit, so ``SHR(INT#-8, 1)`` is ``-4``). A
+   behavior policy: the profile selects an alternative and this flag
+   replaces it. See :doc:`/reference/standard-library/functions/shr`.
+
 ``--policy-default-string-length`` *LENGTH*
    Set the most characters a ``STRING`` or ``WSTRING`` declared without a
    length holds, from 0 to 65535. A behavior policy: the profile selects a

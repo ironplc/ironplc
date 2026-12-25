@@ -19,8 +19,8 @@ pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 
 mod profile;
 pub use ironplc_container::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, StringToNumFailure,
-    StringToNumNonNumeric, UnknownAlternative,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, ShrNegative,
+    StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
 
@@ -520,6 +520,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_bit_string_arithmetic,
 
+    "Allow an integer as the value SHL, SHR, ROL and ROR shift (SHR(i, 1))",
+    "--allow-integer-bit-shift",
+    [Rusty, Codesys, TwinCat],
+    allow_integer_bit_shift,
+
     "Allow IEC 61131-3:2013 partial-access bit syntax (.%Xn) as an alias for .n",
     "--allow-partial-access-syntax",
     [Rusty, Iec61131_3Ed3, Codesys, TwinCat],
@@ -730,6 +735,12 @@ define_compiler_options! {
         EnEno,
         [Rusty => Ordinary, TwinCat => Ordinary],
         policy_en_eno,
+
+        "What SHR of a negative integer does",
+        "--policy-shr-negative",
+        ShrNegative,
+        [Rusty => SignFill, Codesys => SignFill, TwinCat => SignFill],
+        policy_shr_negative,
     }
 }
 

@@ -251,13 +251,13 @@ A bit string judged this way is an unsigned integer, and it widens only as one.
 because `UINT` and `INT` do not widen to each other, and neither do `USINT`
 and `SINT`.
 
-The rule applies to the `ADD`, `SUB`, `MUL` and `DIV` rows and not to `MOD`.
-The function form `MOD(a, b)` is checked by the function-call rule against
-its `ANY_INT` signature (below), which the flag does not change. Applying the
-rule to `a MOD b` would therefore accept an operator whose function form is
-rejected, breaking the invariant of Keyword Function Forms. `b MOD 2` on a
-`BYTE` is rejected in every dialect today, so leaving it rejected changes
-nothing.
+The rule applies to the `MOD` row as to the others, in both spellings, and the
+remainder is that of the unsigned integers. `MOD` has no typed overloads, so
+the function-call rule checks the inputs of `MOD(a, b)` (below); it asks the
+resolver's question of each input, whether the input is in the form's category
+or is a bit string judged as an integer of it, rather than comparing the input
+with the `ANY_INT` signature alone. The function form so accepts what the
+operator does, the invariant of Keyword Function Forms.
 
 An extensible call with more than two inputs (`ADD(a, b, c)`) folds from the
 left: the resolver runs on the first two inputs, then on that result and the
@@ -305,7 +305,7 @@ and no P4035.
 ### Rules
 
 `rule_operator_operand_type_check` checks every arithmetic operator, not only
-`MOD`, and also every call to one of the four overloaded names, by asking the
+`MOD`, and also every call to their function forms, by asking the
 resolver; `checked_form` goes away. It reports P4049 when the answer is
 `None`. Both spellings of an operator get the same diagnostic, so `t1 * t2` and
 `MUL(t1, t2)` are reported the same way. P4049 changes its context from an
@@ -334,6 +334,9 @@ and `right` in any case. The new message reads correctly for both shapes.
 `rule_function_call_type_check` no longer checks the inputs of a call to one
 of the four overloaded names, since the operator rule has reported them. It
 still checks their arity (P4018) and every other function's inputs (P4026),
+those of `MOD(a, b)` among them. An input of `MOD` outside its category is
+therefore P4026, and the operator rule reports P4049 only for two inputs in it
+neither of which widens to the other, such as a `DINT` and a `UDINT`,
 including a call to a typed name such as `ADD_TIME(a, b)`, which is not
 resolved: it is bound to its own registered signature as today.
 
@@ -479,9 +482,11 @@ Programs that keep working: `t1 + t2`, `t + lt`, `lt + LTIME#1s`, `dt + t`,
 
 **REQ-AO-analyzer-014** Every typed name listed in the operator-form table, in both widths, is a registered function signature with two inputs.
 
-**REQ-AO-analyzer-015** With `--allow-bit-string-arithmetic`, `MOD` on a bit-string operand does not resolve, so `b MOD 2` is reported as `MOD(b, 2)` is.
-
 **REQ-AO-analyzer-016** An untyped real literal operand beside an integer operand resolves to the numeric overload with result `REAL` when the integer widens losslessly to `REAL` (`SINT`, `INT`, `USINT`, `UINT`, or a bit string judged as one of them), on either side and in the function form, and does not resolve beside an integer that does not (`DINT`, `LINT`, `UDINT`, `ULINT`).
+
+**REQ-AO-analyzer-017** With `--allow-bit-string-arithmetic`, `MOD` takes a `BYTE`, `WORD`, `DWORD` or `LWORD` operand as REQ-AO-analyzer-010 says of the other operators, and `MOD(a, b)` accepts exactly the operand types `a MOD b` does, so `dw MOD 10` and `MOD(dw, 10)` on a `DWORD` are each a `DWORD`.
+
+**REQ-AO-analyzer-018** The type of `MOD(a, b)` is the type of `a MOD b`, so `MOD(i, l)` on `INT` and `LINT` is `LINT`, and two integer inputs neither of which widens to the other are reported as P4049.
 
 ### Type resolution
 
@@ -556,6 +561,8 @@ Programs that keep working: `t1 + t2`, `t + lt`, `lt + LTIME#1s`, `dt + t`,
 **REQ-AO-codegen-012** An arithmetic expression on a subrange computes at the subrange's base type, and its result is widened by the conversion the analyzer records to its target: `l := s + s` on a subrange of `INT` adds at 32 bits and widens the sum.
 
 **REQ-AO-codegen-013** An integer operand beside an untyped real literal computes at `REAL`, with the integer converted first: `i * 1.5`, `1.5 * i` and `MUL(i, 1.5)` give 4.5 for `INT` 3, and `i / 32767.0 * 150.0 - 50.0` gives 100.0 for `INT` 32767.
+
+**REQ-AO-codegen-014** `MOD` on a bit string computes the remainder of the unsigned integers, in both spellings, so `16#FFFFFFFF MOD 10` on `DWORD` is 5.
 
 ## Out of scope
 

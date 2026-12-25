@@ -26,7 +26,12 @@ Signature
 
 The return type matches the input type. ``MOD`` accepts ``SINT``,
 ``INT``, ``DINT``, ``LINT``, ``USINT``, ``UINT``, ``UDINT``, ``ULINT``.
-Both inputs must share the same type.
+When the inputs have different types, the narrower one must widen to the
+wider, which is the return type.
+
+With ``--allow-bit-string-arithmetic``, ``MOD`` also accepts ``BYTE``,
+``WORD``, ``DWORD`` and ``LWORD``, and returns the unsigned remainder. See
+:doc:`/explanation/type-conversions`.
 
 .. rubric:: Inputs
 

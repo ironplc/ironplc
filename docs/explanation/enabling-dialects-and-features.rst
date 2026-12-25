@@ -130,7 +130,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
    ``--allow-system-uptime-global``, ``--allow-cross-family-widening``,
    ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
    ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
@@ -165,7 +165,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
    ``--allow-cross-family-widening``,
    ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``, ``--allow-partial-access-syntax``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``, ``--allow-partial-access-syntax``,
    ``--allow-pragmas``, ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
    ``--allow-constant-initializer-expressions``,
@@ -215,7 +215,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-int-to-bool-initializer``,
    ``--allow-sizeof``, ``--allow-cross-family-widening``,
    ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
    ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
@@ -320,6 +320,10 @@ profile, and the selected alternative is compiled into the program, so a
    with a value that has more digits than its bit
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
+
+``--policy-shr-negative``
+   What ``SHR`` of a negative integer does: ``trap`` (default, runtime error
+   :doc:`V4011 </reference/runtime/problems/V4011>`) or ``sign-fill``.
 
 ``--policy-default-string-length``
    The most characters a ``STRING`` or ``WSTRING`` declared without a

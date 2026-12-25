@@ -414,11 +414,18 @@ fn analyzer_spec_req_ao_010_bit_string_resolves_as_unsigned_integer_with_flag(
 #[case("WORD", "UINT")]
 #[case("DINT", "DWORD")]
 #[case("LWORD", "LWORD")]
+#[case("DWORD", "ANY_INT")]
 fn analyzer_spec_req_ao_011_bit_string_does_not_resolve_without_flag(
     #[case] left: &str,
     #[case] right: &str,
 ) {
-    for op in [Operator::Add, Operator::Sub, Operator::Mul, Operator::Div] {
+    for op in [
+        Operator::Add,
+        Operator::Sub,
+        Operator::Mul,
+        Operator::Div,
+        Operator::Mod,
+    ] {
         assert_eq!(
             resolve_with_bit_strings(op.clone(), left, right, false),
             None,
@@ -427,21 +434,90 @@ fn analyzer_spec_req_ao_011_bit_string_does_not_resolve_without_flag(
     }
 }
 
-/// REQ-AO-analyzer-015: the flag does not apply to `MOD`, so `b MOD 2` on a
-/// bit string does not resolve, as `MOD(b, 2)` is rejected by its signature.
-#[spec_test(REQ_AO_analyzer_015)]
+/// REQ-AO-analyzer-017: with the flag, both spellings of `MOD` take a bit
+/// string as the unsigned integer of its width, in every dialect that
+/// enables it.
+#[spec_test(REQ_AO_analyzer_017)]
 #[rstest]
-#[case("BYTE", "ANY_INT")]
-#[case("WORD", "WORD")]
-#[case("DWORD", "UDINT")]
-fn analyzer_spec_req_ao_015_mod_on_bit_string_does_not_resolve_with_flag(
+#[case("BYTE", "BYTE", "BYTE")]
+#[case("WORD", "WORD", "WORD")]
+#[case("DWORD", "DWORD", "DWORD")]
+#[case("LWORD", "LWORD", "LWORD")]
+#[case("BYTE", "DWORD", "DWORD")]
+#[case("DWORD", "BYTE", "DWORD")]
+#[case("BYTE", "INT", "INT")]
+#[case("DWORD", "UDINT", "DWORD")]
+fn analyzer_spec_req_ao_017_mod_on_bit_string_is_clean_in_both_spellings(
     #[case] left: &str,
     #[case] right: &str,
+    #[case] result: &str,
+    #[values(Dialect::Rusty, Dialect::Codesys, Dialect::TwinCat)] dialect: Dialect,
 ) {
     assert_eq!(
         resolve_with_bit_strings(Operator::Mod, left, right, true),
-        None
+        numeric(result)
     );
+    let vars = format!("a : {left}; b : {right};");
+    for expr in ["a MOD b", "MOD(a, b)", "a MOD 10", "MOD(a, 10)"] {
+        // A literal takes the type of the bit string beside it.
+        let result = if expr.contains("10") { left } else { result };
+        let found = codes(&diagnostics(
+            &program(&vars, result, expr),
+            &CompilerOptions::from_dialect(dialect),
+        ));
+        assert!(found.is_empty(), "{expr} on {left}, {right}: {found:?}");
+    }
+}
+
+/// REQ-AO-analyzer-017: what one spelling of `MOD` rejects, the other does,
+/// with the flag on: `BOOL`, a real, a pair neither of which widens to the
+/// other, and a result the target does not hold.
+#[spec_test(REQ_AO_analyzer_017)]
+#[rstest]
+#[case::bool("BOOL", "BOOL", "BOOL", "P4049", "P4026")]
+#[case::real("DWORD", "REAL", "DWORD", "P4049", "P4026")]
+#[case::word_and_int("WORD", "INT", "DINT", "P4049", "P4049")]
+#[case::narrower_target("WORD", "WORD", "BYTE", "P4035", "P4027")]
+fn analyzer_spec_req_ao_017_mod_rejected_in_both_spellings(
+    #[case] left: &str,
+    #[case] right: &str,
+    #[case] target: &str,
+    #[case] operator_code: &str,
+    #[case] form_code: &str,
+) {
+    let vars = format!("a : {left}; b : {right};");
+    let options = CompilerOptions::from_dialect(Dialect::Rusty);
+    for (expr, code) in [("a MOD b", operator_code), ("MOD(a, b)", form_code)] {
+        let mut found = codes(&diagnostics(&program(&vars, target, expr), &options));
+        found.dedup();
+        assert_eq!(found, [code], "{expr} on {left}, {right}");
+    }
+}
+
+/// REQ-AO-analyzer-018: `MOD(a, b)` has the type `a MOD b` has, and a pair
+/// neither of which widens to the other is P4049 in both spellings.
+#[spec_test(REQ_AO_analyzer_018)]
+#[rstest]
+#[case("INT", "LINT", "LINT", true)]
+#[case("LINT", "INT", "LINT", true)]
+#[case("USINT", "INT", "INT", true)]
+#[case("DINT", "UDINT", "LINT", false)]
+#[case("UINT", "INT", "LINT", false)]
+fn analyzer_spec_req_ao_018_mod_call_is_typed_as_the_operator(
+    #[case] left: &str,
+    #[case] right: &str,
+    #[case] target: &str,
+    #[case] resolves: bool,
+) {
+    let vars = format!("a : {left}; b : {right};");
+    let expected = if resolves { vec![] } else { vec![p4049()] };
+    for expr in ["a MOD b", "MOD(a, b)"] {
+        let found = codes(&diagnostics(
+            &program(&vars, target, expr),
+            &CompilerOptions::default(),
+        ));
+        assert_eq!(found, expected, "{expr} on {left}, {right}");
+    }
 }
 
 /// REQ-AO-analyzer-012: an operand with no type, or a type the predicate

@@ -57,6 +57,8 @@ mod variables;
 mod whole;
 
 #[cfg(test)]
+mod bit_shift_tests;
+#[cfg(test)]
 mod call_tests;
 #[cfg(test)]
 mod control_tests;

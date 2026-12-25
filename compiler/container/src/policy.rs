@@ -9,8 +9,8 @@
 //!
 //! The enums live in this crate rather than with the compiler options because
 //! an alternative is an encoding commitment: its discriminant is the offset of
-//! its func_id within the policy's block (see `builtin::str_to_num` and
-//! `builtin::bcd`), or it names the `FB_CALL` type id that carries it (see
+//! its func_id within the policy's block (see `builtin::str_to_num`,
+//! `builtin::bcd` and `builtin::shr`), or it names the `FB_CALL` type id that carries it (see
 //! `fb_type::f_trig`). The parser, codegen and VM all share this one
 //! definition.
 
@@ -271,6 +271,38 @@ impl BehaviorPolicy for EnEno {
     }
 }
 
+/// What `SHR` of a negative integer does.
+///
+/// Shifting an integer is a vendor extension (ADR-0082). CODESYS documents
+/// the result for a negative one as depending on the processor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum ShrNegative {
+    /// Trap `V4011 NegativeShiftRight`. The strict default (ADR-0049 rule 5).
+    #[default]
+    Trap = 0,
+    /// Fill the vacated positions with the sign bit, so `SHR(-8, 1)` is -4.
+    /// The OSCAT library, written for CODESYS and TwinCAT and ported to
+    /// RuSTy, depends on it.
+    SignFill = 1,
+}
+
+impl BehaviorPolicy for ShrNegative {
+    const ALL: &'static [Self] = &[Self::Trap, Self::SignFill];
+    const NAMES: &'static [&'static str] = &["trap", "sign-fill"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Trap => "halt with runtime error V4011",
+            Self::SignFill => "fill with the sign bit (SHR(-8, 1) is -4)",
+        }
+    }
+}
+
 macro_rules! impl_policy_text {
     ($($ty:ident),*) => {
         $(
@@ -298,7 +330,8 @@ impl_policy_text!(
     FTrigFirstCall,
     BcdInvalidDigit,
     BcdOverflow,
-    EnEno
+    EnEno,
+    ShrNegative
 );
 
 /// The text named no alternative of the policy it was parsed against.
@@ -339,6 +372,9 @@ mod tests {
         for (position, alt) in EnEno::ALL.iter().enumerate() {
             assert_eq!(alt.index() as usize, position);
         }
+        for (position, alt) in ShrNegative::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
     }
 
     #[test]
@@ -352,6 +388,7 @@ mod tests {
         assert_eq!(BcdInvalidDigit::default(), BcdInvalidDigit::ALL[0]);
         assert_eq!(BcdOverflow::default(), BcdOverflow::ALL[0]);
         assert_eq!(EnEno::default(), EnEno::ALL[0]);
+        assert_eq!(ShrNegative::default(), ShrNegative::ALL[0]);
     }
 
     #[test]
@@ -379,6 +416,9 @@ mod tests {
         }
         for alt in EnEno::ALL {
             assert_eq!(EnEno::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in ShrNegative::ALL {
+            assert_eq!(ShrNegative::from_cli_name(alt.cli_name()), Some(*alt));
         }
     }
 
@@ -432,6 +472,9 @@ mod tests {
             assert!(!alt.description().is_empty());
         }
         for alt in EnEno::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in ShrNegative::ALL {
             assert!(!alt.description().is_empty());
         }
     }

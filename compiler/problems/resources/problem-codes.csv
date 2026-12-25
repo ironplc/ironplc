@@ -205,3 +205,4 @@ P4127,EnableNotBool,EN input or ENO output that a function block declares is not
 P4128,VariableLengthArrayNotAllowed,Variable-length array requires choosing a dialect or --allow-variable-length-arrays flag
 P4129,VariableLengthArrayPlacement,"Variable-length array is allowed only as a VAR_IN_OUT parameter of a function, function block or method"
 P4130,ArrayBoundArgumentInvalid,LOWER_BOUND or UPPER_BOUND argument is not a variable-length array or a literal number of one of its dimensions
+P4131,IntegerBitShiftNotAllowed,Shifting or rotating an integer requires choosing a dialect or --allow-integer-bit-shift flag

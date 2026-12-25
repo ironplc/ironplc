@@ -101,6 +101,7 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_cross_family_conversion",
             "allow_untyped_int_to_bit_string",
             "allow_bit_string_arithmetic",
+            "allow_integer_bit_shift",
             "allow_partial_access_syntax",
             "allow_pragmas",
             "allow_short_circuit_operators",
@@ -156,6 +157,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_cross_family_conversion",
             "allow_untyped_int_to_bit_string",
             "allow_bit_string_arithmetic",
+            "allow_integer_bit_shift",
             "allow_partial_access_syntax",
             "allow_pragmas",
             "allow_short_circuit_operators",
@@ -227,6 +229,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_cross_family_conversion",
             "allow_untyped_int_to_bit_string",
             "allow_bit_string_arithmetic",
+            "allow_integer_bit_shift",
             "allow_partial_access_syntax",
             "allow_pragmas",
             "allow_short_circuit_operators",
@@ -331,6 +334,7 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", "execution-control"),
+            ("policy_shr_negative", "trap"),
         ],
     );
 }
@@ -351,6 +355,7 @@ fn rusty_profile_selects_reject_and_zero() {
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", "ordinary"),
+            ("policy_shr_negative", "sign-fill"),
         ],
     );
 }
@@ -377,6 +382,7 @@ fn codesys_family_profiles_select_ignore_trailing_and_zero(
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", en_eno),
+            ("policy_shr_negative", "sign-fill"),
         ],
     );
 }
