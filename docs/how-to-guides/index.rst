@@ -51,5 +51,6 @@ you are coming from.
    Coming from Beremiz <coming-from/beremiz/index>
    Coming from TwinCAT <coming-from/twincat/index>
    Using AI Agents <integrations/ai-agents/index>
+   Run a program in the Open Industry Project <run-in-open-industry-project>
    Update IronPLC on your computer <update>
    Troubleshoot the Editor Extension <troubleshoot-editor>

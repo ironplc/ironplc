@@ -200,6 +200,7 @@ When writing compiler code:
 - Leverage Rust's safety guarantees
 - **`unsafe` code is rejected at compile time.** The workspace sets `unsafe_code = "deny"` in `[workspace.lints.rust]` (root `compiler/Cargo.toml`), and every member crate inherits it via `[lints] workspace = true`. Any `unsafe` block, function, trait, or impl in IronPLC code fails the build
 - **Do not bypass the check with `#[allow(unsafe_code)]`.** The standards already forbid `#[allow(...)]` suppressions (see [Rust Best Practices](#rust-best-practices)); `unsafe_code` is no exception. `deny` (rather than `forbid`) is the chosen level only so that proc-macros which wrap unsafe internally — e.g. `ctor::ctor`, whose expansion includes `#[allow(unsafe_code)]` — keep working. If a feature appears to require `unsafe`, raise it for discussion
+  - The one exception is the OIP controller module's FFI module, `compiler/oip-module/src/ffi.rs`, which may use `unsafe` for its Wasm exports and imports and nothing else ([ADR-0081](../adrs/0081-the-oip-module-wrapper-may-use-unsafe-in-its-ffi-module.md)).
 - Use strong typing to prevent logic errors: wrap primitives in newtypes so the
   compiler rejects mixing them up. Prefer a domain type over a bare `String`
   (e.g., `TypeName` vs `String`) or a bare integer — wrap a `u16` element count
