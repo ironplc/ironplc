@@ -16,6 +16,8 @@ For the full set of allowed implicit conversions, see
 
 .. include:: /includes/integer-conversion-flag.rst
 
+.. include:: /includes/real-narrowing-flag.rst
+
 A parameter declared with an alias of another type (``TYPE Speed : INT; END_TYPE``)
 accepts what a parameter of that type does, so an ``INT`` matches a ``Speed`` and a
 ``DINT`` does not.
@@ -24,7 +26,8 @@ An input of a function block call and an argument of a method call are checked i
 same way, against the declared type of the input or parameter that receives them:
 ``counter(step := u)`` with ``step : DINT`` and ``u : UDINT`` is this error, as
 ``F(u)`` is for a function's ``DINT`` parameter, because a ``UDINT`` does not fit a
-``DINT``.
+``DINT``. A ``VAR_IN_OUT`` converts nothing, and a variable of another type passed for
+one is :doc:`P4059` instead.
 
 A ``REF_TO`` parameter or input takes a reference to the type it names, written as a
 reference variable or as ``REF()`` of a variable of that type, or ``NULL``. A reference

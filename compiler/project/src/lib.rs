@@ -9,6 +9,12 @@ pub mod project;
 pub mod tokenizer;
 
 pub use compile::{compile, CompileOutput};
+
+// Spec conformance testing infrastructure (test-only).
+#[cfg(test)]
+mod spec_requirements {
+    include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
+}
 pub use project::{FileBackedProject, MemoryBackedProject, PreparsedLibrary, Project};
 
 #[cfg(test)]

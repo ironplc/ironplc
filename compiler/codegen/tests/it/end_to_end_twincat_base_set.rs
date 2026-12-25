@@ -154,9 +154,9 @@ fn end_to_end_when_bool_to_string_then_true_and_false_text() {
     assert_eq!(snapshot.read("f"), Value::Str("FALSE".to_string()));
 }
 
-/// REQ-BSD-codegen-004: under the `twincat` profile, `TRUNC` of a `REAL` is
+/// under the `twincat` profile, `TRUNC` of a `REAL` is
 /// a `DINT` and `EXPT` of integers is an `LREAL`.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_codegen_004)]
 fn end_to_end_when_twincat_trunc_and_expt_then_twincat_result_types() {
     let snapshot = run_with_twincat_base_set(
         "PROGRAM main VAR d : DINT; n : DINT; x : LREAL; r : REAL := 2.7; m : REAL := -2.7; END_VAR \
@@ -168,12 +168,11 @@ fn end_to_end_when_twincat_trunc_and_expt_then_twincat_result_types() {
     assert_eq!(snapshot.read_as::<f64>("x"), 1024.0);
 }
 
-// REQ-BSD-codegen-001
 /// A call of an entry converts its arguments to the entry's input types and
 /// its result to the entry's return type, as assignments would: `EXPT`'s
 /// `REAL` base becomes an `LREAL` before it is raised, and `TRUNC`'s `DINT`
 /// result is widened where it is stored at an `LINT`.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_codegen_001)]
 fn end_to_end_when_twincat_entry_called_then_converts_at_declared_types() {
     let snapshot = run_with_twincat_base_set(
         "PROGRAM main VAR r : REAL := 1.1; t : REAL := 2.7; x : LREAL; l : LINT; END_VAR \

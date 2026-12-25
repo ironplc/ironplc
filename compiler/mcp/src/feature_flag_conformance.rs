@@ -230,6 +230,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION TAKES_INT : INT\nVAR_INPUT\nx : INT;\nEND_VAR\nTAKES_INT := x;\nEND_FUNCTION\nPROGRAM main\nVAR\nresult : INT;\nd : DINT;\nEND_VAR\nresult := TAKES_INT(d);\nEND_PROGRAM",
         project_files: &[],
     },
+    // Conversion of an LREAL to a REAL: an LREAL arg to a REAL parameter
+    // (P4026) is only allowed when the flag is on. No dialect enables it.
+    FlagFixture {
+        key: "allow_implicit_real_narrowing",
+        prereqs: &[],
+        source: "FUNCTION TAKES_REAL : REAL\nVAR_INPUT\nx : REAL;\nEND_VAR\nTAKES_REAL := x;\nEND_FUNCTION\nPROGRAM main\nVAR\nresult : REAL;\nl : LREAL;\nEND_VAR\nresult := TAKES_REAL(l);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // An integer whose width its context decides where a bit-string is
     // expected: TRUNC(r) -> BYTE arg (P4026) is only allowed when the flag is
     // on. An untyped literal needs no flag (ADR-0067).

@@ -116,7 +116,7 @@ every surface that builds compiler options can set it:
 - **REQ-BSD-parser-001** The default compiler options select the
   `iec61131-3-ed2` base set, and each profile selects the standard
   library the table above gives it.
-- **REQ-BSD-analyzer-003** The names `--base-set` takes are exactly
+- **REQ-BSD-base-sets-004** The names `--base-set` takes are exactly
   the names of the base sets, compared case-sensitively. Any other
   name, including a library definition's, is rejected, and the error lists the
   names.
@@ -303,7 +303,7 @@ string arguments, which do not convert to `LREAL` implicitly, so under the
   error.
 - **REQ-BSD-codegen-004** With `twincat` selected, `TRUNC(REAL#2.7)` is `2`
   and `EXPT(2, 10)` is `1024.0`.
-- **REQ-BSD-sources-004** With `twincat` selected, `BOOL_TO_STRING` and
+- **REQ-BSD-project-001** With `twincat` selected, `BOOL_TO_STRING` and
   `ST_LibVersion` are declared, with or without a discovered project file.
 - **REQ-BSD-sources-005** Discovering a `.plcproj` activates no library its
   references do not name. With `iec61131-3-ed2` selected, `BOOL_TO_STRING` is
@@ -391,6 +391,11 @@ operand, before lowering. `Tc2_Standard` lists its string inputs in IEC
 61131-3's order (`MID(STR, LEN, POS)`, `REPLACE(STR1, STR2, L, P)`), so its
 entries need no operand numbers; another vendor's may.
 
+An operand number counts from 1. An input that gives none is the operand at
+its own position, and where any input gives one, the inputs are the
+operation's operands, each once. A call's normal form lists the inputs in
+the operation's order, which is the order its arguments are evaluated in.
+
 - **REQ-BSD-analyzer-010** A call of an entry whose inputs give operand
   numbers binds each argument to the operand its input names, by name and by
   position.
@@ -433,7 +438,7 @@ the name does not exist.
   checked against an operation. A call of such a function is P9004, and a
   variable of such a function block's type is P9001.
 
-P9004 is new: `StandardFunctionNotImplemented`, "Base set function is
+P9004 is new: `StandardFunctionNotImplemented`, "Standard function is
 declared but not implemented". P9001 already means a standard type IronPLC
 declares but does not implement.
 
@@ -453,7 +458,7 @@ complete list a reviewer checks against the vendor's documentation.
 | `[[function_block]]` | top level | One function block entry. |
 | `name` | entry | The name the program writes. |
 | `operation` | entry | The compiler's operation, with its parameters where it has them, such as a conversion's source and target types or a counter's width. Absent for an entry IronPLC cannot run yet. |
-| `inputs` | entry | `{ name, type }` for each input, in the vendor's order, with `operand` where the input is not the operation's operand at the same position. |
+| `inputs` | entry | `{ name, type }` for each input, in the vendor's order, with `operand`, counting from 1, where the input is not the operation's operand at the same position. A function block's fields give none. |
 | `returns` | function | The return type. |
 | `extensible` | function | Further inputs continue the last input's numbering, as `ADD`'s `IN3` after `IN1` and `IN2`. |
 | `max_inputs` | function | The most inputs an extensible function takes. Absent for no limit. |
@@ -619,7 +624,7 @@ library. Base sets, their ST sources included, and definitions are embedded
 in the compiler, so the playground serves no file for one.
 
 - **REQ-BSD-mcp-001** The MCP tools accept `base_set` in their options
-  object, with the names of REQ-BSD-analyzer-003. `list_options` lists the
+  object, with the names of REQ-BSD-base-sets-004. `list_options` lists the
   base sets and marks the default.
 - **REQ-BSD-playground-001** The playground compiles with the base set
   its caller names, or the one its profile selects, and activates

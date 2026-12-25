@@ -11,5 +11,7 @@ fn main() {
         "ignored-library-references.md",
         "twincat-project-discovery.md",
         "twincat-task-files.md",
+        // Base sets and library definitions (`REQ-BSD-sources-*`): discovery and activation.
+        "base-sets-and-library-definitions.md",
     ]);
 }

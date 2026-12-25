@@ -18,7 +18,11 @@ fn main() {
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
 
     generate_problem_docs(&manifest_dir);
-    ironplc_spec_requirements_gen::generate(&["mcp-server.md"]);
+    // Base sets (`REQ-BSD-mcp-*`): the base_set option.
+    ironplc_spec_requirements_gen::generate(&[
+        "mcp-server.md",
+        "base-sets-and-library-definitions.md",
+    ]);
 }
 
 // ---------------------------------------------------------------------------

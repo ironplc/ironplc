@@ -1,0 +1,30 @@
+# A library definition only the analyzer's own tests activate. It holds the
+# forms of entry no bundled definition uses yet
+# (specs/design/base-sets-and-library-definitions.md).
+name = "IronPLC_Test"
+vendor = "IronPLC"
+references = ["specs/design/base-sets-and-library-definitions.md"]
+
+# MID with its inputs in another order than the operation's: the position,
+# then the string, then the length (REQ-BSD-analyzer-010).
+[[function]]
+name = "MID_AT"
+operation = "MID"
+returns = "STRING(255)"
+inputs = [
+    { name = "START", type = "INT", operand = 3 },
+    { name = "STR", type = "STRING(255)", operand = 1 },
+    { name = "COUNT", type = "INT", operand = 2 },
+]
+
+# A function and a function block IronPLC declares but cannot run
+# (REQ-BSD-analyzer-011).
+[[function]]
+name = "NOT_YET"
+returns = "INT"
+inputs = [{ name = "IN", type = "INT" }]
+
+[[function_block]]
+name = "NOT_YET_FB"
+inputs = [{ name = "IN", type = "BOOL" }]
+outputs = [{ name = "Q", type = "BOOL" }]

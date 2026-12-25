@@ -1149,6 +1149,19 @@ impl ElementaryTypeName {
             )
         })
     }
+
+    /// Returns true if a value of `self` converts to `target` by rounding it
+    /// to the nearest value of `target` (requires
+    /// `--allow-implicit-real-narrowing`, ADR-0083): only `LREAL` to `REAL`.
+    ///
+    /// An integer that `REAL` does not hold every value of (`DINT`) rounds
+    /// too, and is not included.
+    pub fn can_round_to(&self, target: &ElementaryTypeName) -> bool {
+        matches!(
+            (self, target),
+            (ElementaryTypeName::LREAL, ElementaryTypeName::REAL)
+        )
+    }
 }
 
 impl fmt::Display for ElementaryTypeName {

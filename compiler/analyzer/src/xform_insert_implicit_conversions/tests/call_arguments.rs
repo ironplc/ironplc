@@ -94,3 +94,27 @@ fn apply_when_flag_and_standard_function_argument_then_narrowed_unless_held(
         expected
     );
 }
+
+/// An `LREAL` a standard function's `REAL` input takes is converted to a
+/// `REAL`, and an argument the input holds is not converted.
+#[spec_test(REQ_IC_analyzer_148)]
+#[rstest]
+#[case::lreal("LREAL", &["LREAL->REAL"])]
+#[case::same("REAL", &["REAL"])]
+#[case::integer("INT", &["INT"])]
+fn apply_when_real_flag_and_standard_function_argument_then_lreal_converted(
+    #[case] argument: &str,
+    #[case] expected: &[&str],
+) {
+    let source = format!(
+        "PROGRAM main VAR x : {argument}; i : INT; END_VAR i := REAL_TO_INT(x); END_PROGRAM"
+    );
+    let options = CompilerOptions {
+        allow_implicit_real_narrowing: true,
+        ..CompilerOptions::default()
+    };
+    assert_eq!(
+        call_arguments_with(&source, "REAL_TO_INT", &options),
+        expected
+    );
+}

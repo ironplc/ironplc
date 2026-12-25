@@ -6,8 +6,6 @@ This guide shows how IronPLC handles the Beckhoff libraries a TwinCAT 3
 project references — and how to structure your own libraries so IronPLC
 compiles them together with your application.
 
-.. include:: ../../includes/requires-compiler.rst
-
 -------------------------------------------
 Referenced Libraries Work Automatically
 -------------------------------------------

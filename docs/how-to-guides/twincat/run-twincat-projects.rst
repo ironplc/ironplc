@@ -7,8 +7,6 @@ its logic in the IronPLC virtual machine — on any computer, with no
 TwinCAT runtime, no license, and no PLC hardware. This is useful for
 testing control logic on a laptop or in a CI/CD pipeline.
 
-.. include:: ../../includes/requires-compiler.rst
-
 -------------------------------------------
 Compile the Solution
 -------------------------------------------

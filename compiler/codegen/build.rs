@@ -41,5 +41,7 @@ fn main() {
         // Bit shift operands (`REQ-BS-codegen-*`): the values a shift of an
         // integer gives.
         "bit-shift-operands.md",
+        // Base sets and library definitions (`REQ-BSD-codegen-*`).
+        "base-sets-and-library-definitions.md",
     ]);
 }
