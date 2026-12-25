@@ -71,6 +71,8 @@ Example
 
    result := ADD_TIME(T#2s, T#3s);   (* result = T#5s *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

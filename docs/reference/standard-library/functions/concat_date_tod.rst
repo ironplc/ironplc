@@ -78,6 +78,8 @@ Example
 
    result := CONCAT_DATE_TOD(D#2000-01-01, TOD#12:00:00);
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

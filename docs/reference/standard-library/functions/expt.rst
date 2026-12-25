@@ -75,6 +75,8 @@ Example
    result := EXPT(2, 10);       (* result = 1024 *)
    value := 3 ** 4;             (* value = 81, operator form *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

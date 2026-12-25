@@ -89,6 +89,8 @@ is 1 which equals ``PV``, so ``done`` becomes ``TRUE``.
       (* After first scan: count = 1, done = TRUE *)
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -81,6 +81,8 @@ Example
 
    result := MUL_LTIME(LTIME#30d, 3);   (* result = LTIME#90d *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

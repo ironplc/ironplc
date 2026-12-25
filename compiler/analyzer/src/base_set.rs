@@ -7,10 +7,13 @@
 //! `allow_variable_length_arrays`.
 //!
 //! The base set also decides whether `CONCAT` and the comparisons are
-//! extensible.
+//! extensible, and its ST sources declare the vendor functions and data
+//! types the target has with no library reference whose names are not the
+//! tables' ([`base_set_sources`]).
 
 use ironplc_base_sets::{BaseSet, Edition};
 use ironplc_dsl::{
+    common::Library,
     core::FileId,
     diagnostic::{Diagnostic, Label},
 };
@@ -120,6 +123,32 @@ pub(crate) fn standard_environments(
     }
 
     Ok((types, functions, duplicates))
+}
+
+/// Parses the ST sources of the selected base set, each as a library of its
+/// own, in the order the base set lists them. A source that is not bundled
+/// or does not parse fails the compilation with an internal error: they are
+/// IronPLC's own files.
+pub(crate) fn base_set_sources(options: &CompilerOptions) -> Result<Vec<Library>, Diagnostic> {
+    let name = options.base_set;
+    let internal =
+        |message: String| Diagnostic::internal_error_at(Label::file(FileId::default(), message));
+    let base_set = BaseSet::bundled(name).map_err(|err| internal(err.to_string()))?;
+    base_set
+        .sources()
+        .iter()
+        .map(|file| {
+            let text = name
+                .source(file)
+                .ok_or_else(|| internal(format!("base set {name} bundles no source {file}")))?;
+            let file_id = FileId::from_string(&format!("base-sets/{name}/{file}"));
+            ironplc_parser::parse_program(text, &file_id, options).map_err(|err| {
+                internal(format!(
+                    "base set {name} source {file} does not parse: {err:?}"
+                ))
+            })
+        })
+        .collect()
 }
 
 /// Whether the base set keeps a name only Edition 3's tables declare.

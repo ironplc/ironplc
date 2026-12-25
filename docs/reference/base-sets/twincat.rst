@@ -1,15 +1,39 @@
-============
-Tc2_BuiltIns
-============
+=======
+twincat
+=======
 
-Compatibility library for the operators and data types that TwinCAT 3
-provides to every PLC project *without* any library reference. Because the vendor
-environment treats these as implicitly available, IronPLC activates this
-library automatically whenever it discovers a TwinCAT project — no
-project reference or ``--library`` option is needed.
+The base set of the ``twincat`` profile: the standard functions TwinCAT 3
+has in every PLC project, with no library reference. Select it with
+``--profile twincat``, or with ``--base-set twincat`` under any profile.
+
+What It Leaves Out
+------------------
+
+It starts from the standard functions and function blocks of IEC 61131-3
+Edition 2, and leaves out:
+
+* the members of ``Tc2_Standard``: ``RS``, ``SR``, ``R_TRIG``, ``F_TRIG``,
+  ``CTU``, ``CTD``, ``CTUD``, ``TP``, ``TON``, ``TOF``, ``CONCAT``,
+  ``DELETE``, ``FIND``, ``INSERT``, ``LEFT``, ``LEN``, ``MID``,
+  ``REPLACE`` and ``RIGHT``. A program has them when it references
+  :doc:`/reference/compatibility-libraries/tc2-standard`;
+* the counters of other widths, such as ``CTU_DINT`` and ``CTUD_ULINT``;
+* the time functions, such as ``ADD_TIME``, ``SUB_DT_DT`` and
+  ``MUL_TIME``, and ``CONCAT_DATE_TOD``. Write ``ADD``, ``SUB``, ``MUL``
+  and ``DIV`` instead;
+* the BCD conversions, such as ``WORD_BCD_TO_UINT`` and
+  ``UINT_TO_BCD_WORD``.
+
+The comparisons ``GT``, ``GE``, ``EQ``, ``LE`` and ``LT`` take exactly two
+inputs.
+
+``TRUNC`` and ``EXPT`` have IEC 61131-3's declarations, which differ from
+TwinCAT's.
 
 Functions
 ---------
+
+Besides the standard functions, the base set declares these.
 
 .. list-table::
    :header-rows: 1
@@ -61,12 +85,18 @@ Independence
 
 .. include:: ../../includes/compat-library-independence.rst
 
+The same holds for the functions and data types of this base set.
+
 See Also
 --------
 
-* :doc:`index` — how compatibility libraries are activated
+* :doc:`index` — the other base sets
+* :doc:`/reference/compatibility-libraries/index` — the libraries a
+  TwinCAT project references
 * :doc:`/reference/standard-library/functions/type-conversions` — the IEC
   standard conversion functions
+* `Beckhoff TwinCAT 3: operators <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528853899.html>`_
+  — the operators every TwinCAT project has
 * `Beckhoff TwinCAT 3: type conversion operators <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/3998090635.html>`_
   — the vendor documentation this interface reproduces
 * `Beckhoff TwinCAT 3: ST_LibVersion <https://infosys.beckhoff.com/english.php?content=../content/1033/tc3_plc_intro/714823819.html&id=>`_

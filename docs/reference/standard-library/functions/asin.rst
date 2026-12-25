@@ -67,6 +67,8 @@ Example
    result := ASIN(REAL#0.0);   (* result = 0.0 *)
    value := ASIN(LREAL#1.0);   (* value ~ 1.5707963 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

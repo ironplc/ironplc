@@ -347,4 +347,5 @@ different one, pass ``--base-set``; it replaces the profile's selection:
 
    ironplcc check --profile codesys --base-set iec61131-3-ed2 main.st
 
-Run ``ironplcc profiles`` to list the base sets.
+Run ``ironplcc profiles`` to list the base sets, and see
+:doc:`/reference/base-sets/index` for what each one has.

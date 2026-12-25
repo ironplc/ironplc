@@ -88,6 +88,8 @@ This example loads the preset value into the counter. After loading, ``CV`` is
       (* After first scan: count = 3, expired = FALSE *)
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

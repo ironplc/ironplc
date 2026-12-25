@@ -70,6 +70,8 @@ Example
 
    result := SUB_TIME(T#5s, T#2s);   (* result = T#3s *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

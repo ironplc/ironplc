@@ -121,6 +121,8 @@ Example
    result := 10 + 20;          (* result = 30, operator form *)
    result := ADD(10, 20, 30);  (* result = 60 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

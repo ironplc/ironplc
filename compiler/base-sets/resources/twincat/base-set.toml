@@ -1,35 +1,47 @@
 # The twincat base set: the standard functions and function blocks a
-# compilation has with no library reference. See
+# TwinCAT project has with no library reference. See
 # specs/design/base-sets-and-library-definitions.md.
-# TwinCAT has the members of Tc2_Standard (RS, SR, the counters, the
-# timers, the edge detectors and the string functions) only through a
-# reference to that library, so this base set keeps none of them
-# (REQ-BSD-analyzer-018). Until the rest of what TwinCAT has with no library
-# reference is established, it keeps every other name of the Edition 2
-# tables, with the comparisons taking two inputs.
+# Written from the clean-room spec at
+# specs/design/library-interfaces/twincat-operators.md (fact 3): it keeps
+# the names of the Edition 2 tables that TwinCAT documents as operators, and
+# the comparisons take two inputs. TwinCAT has the members of Tc2_Standard
+# only through a reference to that library, so this base set keeps none of
+# them (REQ-BSD-analyzer-018). TRUNC and EXPT are kept with IEC 61131-3's
+# declarations, though TwinCAT declares them otherwise.
+# Its ST sources declare TwinCAT's operators and data types that are not
+# names of the tables, from the clean-room spec at
+# specs/design/library-interfaces/tc2-builtins.md.
 name = "twincat"
 references = [
     "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528853899.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528859275.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528870027.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528864651.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528875403.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528982923.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529047435.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529052811.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529058187.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529063563.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529074315.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529079691.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529122699.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/3998090635.html",
+    "https://infosys.beckhoff.com/english.php?content=../content/1033/tc3_plc_intro/714823819.html&id=",
     "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74418699.html",
 ]
 edition = 2
 extensible_concat = false
 extensible_compare = false
+sources = ["BOOL_TO_STRING.st", "ST_LibVersion.st"]
 
 keep = [
     "ABS",
     "ACOS",
     "ADD",
-    "ADD_DT_TIME",
-    "ADD_LDT_LTIME",
-    "ADD_LTIME",
-    "ADD_LTOD_LTIME",
-    "ADD_TIME",
-    "ADD_TOD_TIME",
     "AND",
     "ASIN",
     "ATAN",
-    "BCD_TO_INT",
     "BOOL_TO_BYTE",
     "BOOL_TO_DINT",
     "BOOL_TO_DWORD",
@@ -42,10 +54,6 @@ keep = [
     "BOOL_TO_ULINT",
     "BOOL_TO_USINT",
     "BOOL_TO_WORD",
-    "BYTE_BCD_TO_UDINT",
-    "BYTE_BCD_TO_UINT",
-    "BYTE_BCD_TO_ULINT",
-    "BYTE_BCD_TO_USINT",
     "BYTE_TO_BOOL",
     "BYTE_TO_DATE",
     "BYTE_TO_DATE_AND_TIME",
@@ -73,7 +81,6 @@ keep = [
     "BYTE_TO_ULINT",
     "BYTE_TO_USINT",
     "BYTE_TO_WORD",
-    "CONCAT_DATE_TOD",
     "COS",
     "DATE_AND_TIME_TO_BYTE",
     "DATE_AND_TIME_TO_DATE",
@@ -133,8 +140,6 @@ keep = [
     "DINT_TO_USINT",
     "DINT_TO_WORD",
     "DIV",
-    "DIV_LTIME",
-    "DIV_TIME",
     "DT_TO_BYTE",
     "DT_TO_DATE",
     "DT_TO_DINT",
@@ -151,10 +156,6 @@ keep = [
     "DT_TO_ULINT",
     "DT_TO_USINT",
     "DT_TO_WORD",
-    "DWORD_BCD_TO_UDINT",
-    "DWORD_BCD_TO_UINT",
-    "DWORD_BCD_TO_ULINT",
-    "DWORD_BCD_TO_USINT",
     "DWORD_TO_BOOL",
     "DWORD_TO_BYTE",
     "DWORD_TO_DATE",
@@ -187,7 +188,6 @@ keep = [
     "EXPT",
     "GE",
     "GT",
-    "INT_TO_BCD",
     "INT_TO_BOOL",
     "INT_TO_BYTE",
     "INT_TO_DATE",
@@ -355,10 +355,6 @@ keep = [
     "LTOD_TO_ULINT",
     "LTOD_TO_USINT",
     "LTOD_TO_WORD",
-    "LWORD_BCD_TO_UDINT",
-    "LWORD_BCD_TO_UINT",
-    "LWORD_BCD_TO_ULINT",
-    "LWORD_BCD_TO_USINT",
     "LWORD_TO_BOOL",
     "LWORD_TO_BYTE",
     "LWORD_TO_DATE",
@@ -390,8 +386,6 @@ keep = [
     "MOD",
     "MOVE",
     "MUL",
-    "MUL_LTIME",
-    "MUL_TIME",
     "MUX",
     "NE",
     "NOT",
@@ -471,18 +465,6 @@ keep = [
     "STRING_TO_USINT",
     "STRING_TO_WORD",
     "SUB",
-    "SUB_DATE_DATE",
-    "SUB_DT_DT",
-    "SUB_DT_TIME",
-    "SUB_LDATE_LDATE",
-    "SUB_LDT_LDT",
-    "SUB_LDT_LTIME",
-    "SUB_LTIME",
-    "SUB_LTOD_LTIME",
-    "SUB_LTOD_LTOD",
-    "SUB_TIME",
-    "SUB_TOD_TIME",
-    "SUB_TOD_TOD",
     "TAN",
     "TIME_OF_DAY_TO_BYTE",
     "TIME_OF_DAY_TO_DINT",
@@ -527,10 +509,6 @@ keep = [
     "TOD_TO_USINT",
     "TOD_TO_WORD",
     "TRUNC",
-    "UDINT_TO_BCD_BYTE",
-    "UDINT_TO_BCD_DWORD",
-    "UDINT_TO_BCD_LWORD",
-    "UDINT_TO_BCD_WORD",
     "UDINT_TO_BOOL",
     "UDINT_TO_BYTE",
     "UDINT_TO_DATE",
@@ -558,10 +536,6 @@ keep = [
     "UDINT_TO_ULINT",
     "UDINT_TO_USINT",
     "UDINT_TO_WORD",
-    "UINT_TO_BCD_BYTE",
-    "UINT_TO_BCD_DWORD",
-    "UINT_TO_BCD_LWORD",
-    "UINT_TO_BCD_WORD",
     "UINT_TO_BOOL",
     "UINT_TO_BYTE",
     "UINT_TO_DATE",
@@ -589,10 +563,6 @@ keep = [
     "UINT_TO_ULINT",
     "UINT_TO_USINT",
     "UINT_TO_WORD",
-    "ULINT_TO_BCD_BYTE",
-    "ULINT_TO_BCD_DWORD",
-    "ULINT_TO_BCD_LWORD",
-    "ULINT_TO_BCD_WORD",
     "ULINT_TO_BOOL",
     "ULINT_TO_BYTE",
     "ULINT_TO_DATE",
@@ -619,10 +589,6 @@ keep = [
     "ULINT_TO_UINT",
     "ULINT_TO_USINT",
     "ULINT_TO_WORD",
-    "USINT_TO_BCD_BYTE",
-    "USINT_TO_BCD_DWORD",
-    "USINT_TO_BCD_LWORD",
-    "USINT_TO_BCD_WORD",
     "USINT_TO_BOOL",
     "USINT_TO_BYTE",
     "USINT_TO_DATE",
@@ -650,10 +616,6 @@ keep = [
     "USINT_TO_UINT",
     "USINT_TO_ULINT",
     "USINT_TO_WORD",
-    "WORD_BCD_TO_UDINT",
-    "WORD_BCD_TO_UINT",
-    "WORD_BCD_TO_ULINT",
-    "WORD_BCD_TO_USINT",
     "WORD_TO_BOOL",
     "WORD_TO_BYTE",
     "WORD_TO_DATE",
@@ -682,16 +644,4 @@ keep = [
     "WORD_TO_ULINT",
     "WORD_TO_USINT",
     "XOR",
-    "CTD_DINT",
-    "CTD_LINT",
-    "CTD_UDINT",
-    "CTD_ULINT",
-    "CTUD_DINT",
-    "CTUD_LINT",
-    "CTUD_UDINT",
-    "CTUD_ULINT",
-    "CTU_DINT",
-    "CTU_LINT",
-    "CTU_UDINT",
-    "CTU_ULINT",
 ]

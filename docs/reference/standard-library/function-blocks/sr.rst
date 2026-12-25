@@ -70,6 +70,8 @@ This example shows that set dominates: both ``S1`` and ``R`` are ``TRUE``, yet
       (* output is TRUE because set dominates *)
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

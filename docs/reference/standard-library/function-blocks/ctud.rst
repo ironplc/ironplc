@@ -104,6 +104,8 @@ This example counts up with ``CU`` held ``TRUE``. After the first scan,
       (* After first scan: count = 1, at_max = TRUE, at_min = FALSE *)
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

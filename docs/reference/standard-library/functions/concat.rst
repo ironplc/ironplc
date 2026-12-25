@@ -88,6 +88,8 @@ Example
    result := CONCAT('A', 'B');             (* result = 'AB' *)
    result := CONCAT('A', 'B', 'C', 'D');   (* result = 'ABCD' *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

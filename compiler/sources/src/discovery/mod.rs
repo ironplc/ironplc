@@ -79,10 +79,7 @@ pub struct DiscoveredProject {
     /// declaration order and deduplicated by name. Read from a `.plcproj`'s
     /// `<PlaceholderReference>` / `<LibraryReference>` elements
     /// (`REQ-CL-sources-001`); system libraries (`<SystemLibrary>true`) are
-    /// skipped. For a TwinCAT project the list additionally carries a
-    /// synthetic reference per implicit bundled library (`REQ-CL-sources-008`),
-    /// appended after the declared references. Empty for project types that
-    /// carry no library references.
+    /// skipped. Empty for project types that carry no library references.
     /// Callers resolve these against the bundled registry
     /// ([`crate::libraries::LibraryRegistry::resolve_references`]) to decide
     /// which libraries to activate.

@@ -79,6 +79,8 @@ Example
    result := TRUNC(REAL#3.7);       (* result = 3 *)
    neg_result := TRUNC(REAL#-3.7);  (* neg_result = -3 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

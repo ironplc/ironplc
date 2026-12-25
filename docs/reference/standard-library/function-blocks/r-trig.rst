@@ -67,6 +67,8 @@ This example detects a rising edge. The input starts ``TRUE``, so ``Q`` is
       (* detected is TRUE on the first scan because CLK rose from FALSE to TRUE *)
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

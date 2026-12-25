@@ -109,6 +109,8 @@ program detects nothing, because ``CLK`` never was ``TRUE``.
       (* detected stays FALSE: CLK never fell from TRUE to FALSE *)
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

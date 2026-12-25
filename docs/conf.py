@@ -126,6 +126,9 @@ autosectionlabel_prefix_document = True
 # is moved or renamed.
 _problems_index = "reference/compiler/problems/index.html"
 ironplc_redirects = {
+    # Tc2_BuiltIns became the twincat base set.
+    "reference/compatibility-libraries/tc2-builtins.html": "reference/base-sets/twincat.html",
+
     # /compiler/* moved under /reference/compiler/*
     "compiler/index.html": "reference/compiler/index.html",
     "compiler/basicusage.html": "reference/compiler/overview.html",

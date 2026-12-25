@@ -80,6 +80,8 @@ Example
    result := SUB_LDATE_LDATE(LDATE#2000-01-02, LDATE#2000-01-01);
    (* result = LTIME#24h *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

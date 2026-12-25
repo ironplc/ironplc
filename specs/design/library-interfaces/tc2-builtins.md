@@ -6,6 +6,10 @@ compatibility library, authored per the
 This commit is the durable record of *what was authored from what*: it precedes
 the implementation and is merged as its own non-squashed git entry.
 
+> The `twincat` base set now declares what this spec describes, and
+> `Tc2_BuiltIns` is no longer a bundled library or activated implicitly. See
+> [Base Sets and Library Definitions](../base-sets-and-library-definitions.md).
+
 ## What this library models
 
 TwinCAT 3 makes a set of names available to **every** PLC project with no

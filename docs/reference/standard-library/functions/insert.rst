@@ -79,6 +79,8 @@ Example
    result := INSERT('Helo', 'l', 3);       (* result = 'Hello' *)
    result := INSERT('World', 'Hello ', 0); (* result = 'Hello World' *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

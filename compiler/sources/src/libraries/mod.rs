@@ -112,11 +112,6 @@ pub struct LibraryReference {
     /// The project file the reference was declared in, used to anchor a
     /// diagnostic when the referenced library is not bundled.
     pub declared_in: FileId,
-    /// `true` when discovery added the reference for a library the vendor
-    /// provides to every project (`REQ-CL-sources-008`), rather than reading
-    /// it from the project file. An implicit reference is never ignored
-    /// (see [`LibraryRegistry::resolve_references_with`]).
-    pub implicit: bool,
 }
 
 /// A loaded compatibility library: its manifest plus the parsed declarations
@@ -304,9 +299,8 @@ impl LibraryRegistry {
     /// An ignored reference activates nothing and yields no diagnostic, even
     /// when a bundled library or a sibling project has its name
     /// (`REQ-CL-sources-012`). Matching is by strict, case-sensitive name
-    /// (`REQ-CL-sources-011`). A reference discovery added for an implicit
-    /// library is not read from a project file, so it is never ignored. An
-    /// ignored name that no reference uses has no effect
+    /// (`REQ-CL-sources-011`). An ignored name that no reference uses has no
+    /// effect
     /// (`REQ-CL-sources-013`).
     pub fn resolve_references_with(
         &self,
@@ -318,7 +312,7 @@ impl LibraryRegistry {
         let mut diagnostics: Vec<Diagnostic> = Vec::new();
 
         for reference in references {
-            if !reference.implicit && ignored.contains(&reference.name) {
+            if ignored.contains(&reference.name) {
                 continue;
             }
             if sibling_projects
@@ -446,10 +440,12 @@ mod tests {
         assert!(!registry.contains(&LibraryName::from("DoesNotExist")));
     }
 
+    /// `Tc2_BuiltIns` is no longer bundled: the `twincat` base set holds
+    /// what it held (`specs/design/base-sets-and-library-definitions.md`).
     #[test]
-    fn bundled_registry_contains_tc2_builtins() {
+    fn bundled_registry_when_tc2_builtins_then_not_contained() {
         let registry = LibraryRegistry::bundled();
-        assert!(registry.contains(&LibraryName::from("Tc2_BuiltIns")));
+        assert!(!registry.contains(&LibraryName::from("Tc2_BuiltIns")));
     }
 
     #[test]
@@ -518,15 +514,6 @@ mod tests {
         let registry = LibraryRegistry::bundled();
         let loaded = registry.load(&LibraryName::from("Tc2_Utilities")).unwrap();
         assert_eq!(data_type_names(&loaded.library), ["TIMESTRUCT"]);
-    }
-
-    #[test]
-    fn load_when_tc2_builtins_then_provides_bool_to_string_and_st_lib_version() {
-        let registry = LibraryRegistry::bundled();
-        let loaded = registry.load(&LibraryName::from("Tc2_BuiltIns")).unwrap();
-        assert_eq!(loaded.manifest.name, "Tc2_BuiltIns");
-        assert_eq!(function_names(&loaded.library), ["BOOL_TO_STRING"]);
-        assert_eq!(data_type_names(&loaded.library), ["ST_LibVersion"]);
     }
 
     #[test]
@@ -648,7 +635,6 @@ mod tests {
             version: Some("*".to_string()),
             namespace: None,
             declared_in: FileId::from_string("proj.plcproj"),
-            implicit: false,
         }
     }
 
@@ -733,22 +719,6 @@ mod tests {
             &[LibraryName::from("Nonexistent")],
         );
         assert!(activated.is_empty());
-        assert!(diagnostics.is_empty());
-    }
-
-    #[test]
-    fn resolve_references_with_when_implicit_reference_ignored_then_still_activates() {
-        let registry = LibraryRegistry::bundled();
-        let implicit = LibraryReference {
-            implicit: true,
-            ..reference("Tc2_BuiltIns")
-        };
-        let (activated, diagnostics) = registry.resolve_references_with(
-            &[implicit],
-            &[],
-            &[LibraryName::from("Tc2_BuiltIns")],
-        );
-        assert_eq!(activated, [LibraryName::from("Tc2_BuiltIns")]);
         assert!(diagnostics.is_empty());
     }
 }

@@ -72,6 +72,8 @@ Example
 
    result := SUB_DT_TIME(DT#2000-01-01-01:00:00, T#1h);
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

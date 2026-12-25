@@ -80,6 +80,8 @@ Example
 
    result := DIV_LTIME(LTIME#2h, 3);   (* result = LTIME#40m *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 
