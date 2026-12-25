@@ -740,7 +740,7 @@ fn apply_when_real_operand_out_of_range_then_err() {
     );
 }
 
-/// A literal beyond every real type, or one that names its own type, is
+/// A literal beyond every real type, or a `REAL#` one beyond `REAL`, is
 /// checked by `rule_real_literal_range`, so this rule stays silent rather
 /// than report it a second time.
 #[rstest]

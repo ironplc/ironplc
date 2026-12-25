@@ -42,12 +42,8 @@
 //! the constant's declared type against the variable's, with the relation an
 //! assignment uses, and reports P4022 on a mismatch; the initializer is then
 //! normalized to an uninitialized `Simple`, as for an expression that does
-//! not reduce. With `--allow-implicit-real-narrowing` that relation accepts
-//! an `LREAL` constant for a `REAL` variable, and the value takes the
-//! variable's type, whether or not the constant's own literal has an `LREAL#`
-//! prefix, so a value beyond `REAL` is reported (P2040). A longer expression
-//! has no declared type to check and is accepted on its value alone, as
-//! before.
+//! not reduce. A longer expression has no declared type to check and is
+//! accepted on its value alone, as before.
 //!
 //! A constant may itself be initialized by a constant expression
 //! (`d2r : LREAL := PI/180.0;`), and is then known by the value it folds
@@ -398,22 +394,6 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, D
     })
 }
 
-/// `value`, of a named constant, without the `LREAL#` prefix its literal may
-/// have. The prefix is the type of the constant, whose declared type decides
-/// what it may initialize, and it would exempt the value from the range check
-/// of a `REAL` variable.
-fn without_lreal_prefix(value: ConstantKind) -> ConstantKind {
-    match value {
-        ConstantKind::RealLiteral(literal) if literal.data_type == Some(RealTypeName::LREAL) => {
-            ConstantKind::RealLiteral(RealLiteral {
-                data_type: None,
-                ..literal
-            })
-        }
-        other => other,
-    }
-}
-
 struct InitializerFolder<'a> {
     constants: KnownConstants,
     types: &'a TypeEnvironment,
@@ -477,7 +457,6 @@ impl InitializerFolder<'_> {
 
         // A bare constant name is checked by declared type before its value
         // replaces it (see the module documentation).
-        let named = self.named_constant_type(&initial_value).is_some();
         let mismatch = self
             .named_constant_type(&initial_value)
             .filter(|constant_type| !self.constant_type_fits(type_name, constant_type))
@@ -498,7 +477,6 @@ impl InitializerFolder<'_> {
 
         match substitute_and_fold(initial_value, &self.constants) {
             Ok(folded) => match folded.kind {
-                ExprKind::Const(c) if named => Some(without_lreal_prefix(c)),
                 ExprKind::Const(c) => Some(c),
                 _ => {
                     self.diagnostics.push(

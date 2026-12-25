@@ -413,8 +413,8 @@ the value ``LREAL_TO_REAL`` returns:
 
 The flag does not apply to integers: a ``DINT`` still needs ``DINT_TO_REAL``.
 Nor does it apply to a ``VAR_IN_OUT``, or to the operands of an operator. A
-literal that is too large for ``REAL``, such as ``LREAL#1.0E300``, is still
-:doc:`P2040 </reference/compiler/problems/P2040>`.
+literal that is too large for ``REAL``, such as ``LREAL#1.0E300``, is always
+:doc:`P2040 </reference/compiler/problems/P2040>`, also as an initial value.
 
 ----------------------------
 Bit-String Types

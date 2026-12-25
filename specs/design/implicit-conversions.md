@@ -368,6 +368,8 @@ With `--allow-implicit-real-narrowing`, an `LREAL` may be stored where a `REAL` 
 
 **REQ-IC-analyzer-147** A constant beyond the range of `REAL` that is converted to a `REAL` reports P2040, whether or not it has the `LREAL#` prefix: `r := LREAL#1.0E300` does, as `r := 1.0E300` does, and so does `r : REAL := C` with `C` an `LREAL` constant of 1.0E300. A constant within the range is rounded: `r := LREAL#0.1` reports nothing. A constant named in a statement is judged as a variable: `r := C` reports nothing, and stores infinity.
 
+**REQ-IC-analyzer-149** An initial value beyond the range of `REAL` that is stored in a `REAL` reports P2040 in every dialect and with no flag, whether or not it has the `LREAL#` prefix: `r : REAL := LREAL#1.0E300` does, and so do an element of an array initializer, a member of a structure or function block instance initializer, and the default of a type or a structure field. One within the range is rounded: `r : REAL := LREAL#0.1` reports nothing, as `i : INT := DINT#5` does not. A comparison stores nothing, so `r < LREAL#1.0E300` reports nothing.
+
 A `REAL` is operated on at its storage width, so its conversion needs no narrowing kind.
 
 **REQ-IC-analyzer-148** With the flag, an `LREAL` argument of a standard function whose input is a `REAL` is wrapped in an ordinary `ImplicitConversion` to `REAL`: the `LREAL` of `REAL_TO_INT(l)` is converted to `REAL`, and the `REAL` of `REAL_TO_INT(r)` is not converted.

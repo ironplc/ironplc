@@ -65,6 +65,19 @@ to that type's range wherever it is written:
 
 Drop the prefix, or write ``LREAL#``, to keep the value.
 
-With ``--allow-implicit-real-narrowing``, a ``REAL`` accepts an ``LREAL``
-value. A literal such as ``LREAL#1.0E300`` is still this error where it is
-assigned or passed to a ``REAL``.
+The ``LREAL#`` prefix does not make a value fit a ``REAL``. An initial value
+of a ``REAL`` can have the prefix, and is rounded to the nearest ``REAL``, but
+one beyond the range of ``REAL`` is this error:
+
+.. playground::
+
+   PROGRAM main
+       VAR
+           ratio : REAL := LREAL#0.1;      (* the REAL nearest to 0.1 *)
+           limit : REAL := LREAL#1.0E300;  (* Error: beyond REAL *)
+       END_VAR
+   END_PROGRAM
+
+An assignment or an argument accepts an ``LREAL`` value for a ``REAL`` only with
+``--allow-implicit-real-narrowing``. A literal beyond the range of ``REAL`` is
+this error there too.

@@ -74,6 +74,12 @@ for integers.
 * **Not a constant that does not fit.** `r := LREAL#1.0E300` is P2040, as
   `r := 1.0E300` is: the compiler knows the value is lost. A constant that
   only loses digits, as `LREAL#0.1` does, is accepted.
+* **An initial value that does not fit is an error without the flag too.**
+  A literal that initializes a variable is held to the range of the variable's
+  type and not to the type its prefix names, so `i : INT := DINT#5` is
+  accepted in every dialect and `i : INT := DINT#100000` is P2026. A `REAL`
+  follows the same rule: `r : REAL := LREAL#0.1` is accepted, and
+  `r : REAL := LREAL#1.0E300`, which stored infinity, is P2040.
 * **A flag of its own.** `--allow-implicit-integer-conversion` does not
   include it. Each flag names one rule, and a rounded value is another risk
   than an integer that keeps its low bits.
@@ -87,10 +93,12 @@ for integers.
   become infinity.
 * Bad, because `--profile twincat` alone rejects programs TwinCAT accepts with
   a warning.
+* Bad, because a program whose initial value is an `LREAL#` literal beyond
+  `REAL` no longer compiles. It started with infinity in the variable.
 
 ### Confirmation
 
-REQ-IC-analyzer-145 to REQ-IC-analyzer-148 and REQ-IC-codegen-030, in
+REQ-IC-analyzer-145 to REQ-IC-analyzer-149 and REQ-IC-codegen-030, in
 [implicit-conversions.md](../design/implicit-conversions.md), have tests.
 Another test holds that no dialect enables the flag.
 
