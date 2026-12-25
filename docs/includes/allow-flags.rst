@@ -158,12 +158,12 @@
    ``codesys``, ``twincat`` and ``rusty`` dialects enable it.
 
 ``--allow-bit-string-arithmetic``
-   Allow the arithmetic operators ``+``, ``-``, ``*`` and ``/`` (and
-   ``ADD``, ``SUB``, ``MUL`` and ``DIV``) on bit-string operands. For
+   Allow the arithmetic operators ``+``, ``-``, ``*``, ``/`` and ``MOD`` (and
+   ``ADD``, ``SUB``, ``MUL``, ``DIV`` and ``MOD``) on bit-string operands. For
    example, ``counter := counter + 1`` where ``counter`` is a ``BYTE``. A
    ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` operand is treated as the
    unsigned integer of its width, and the result keeps the bit-string type:
-   ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` and ``MOD`` are not included.
+   ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` is not included.
    See :doc:`/explanation/type-conversions`. This is an extension supported
    by CODESYS, TwinCAT, and RuSTy.
 
