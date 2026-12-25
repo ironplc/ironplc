@@ -19,6 +19,7 @@ Before making changes, read the relevant steering files in `specs/steering/`:
 - **[Compatibility Library Authoring](specs/steering/compatibility-library-authoring.md)** - Licensing risk tiers, allowed/forbidden inputs, and the clean-room-with-AI workflow for authoring bundled compatibility libraries (especially relevant for `compiler/sources/resources/libs/` files)
 - **[Base Set Authoring](specs/steering/base-set-authoring.md)** - Deciding what goes in a base set, the clean-room spec it starts from, and the steps to write, register, test and document a base set for another product (especially relevant for `compiler/base-sets/**` files)
 - **[Coming-from Guide Authoring](specs/steering/coming-from-guide-authoring.md)** - Standard page set, slugs, URL-stability policy, and content rules for the "Coming from X" how-to sections of the docs website (especially relevant for `docs/how-to-guides/**` files)
+- **[External Corpus Defect Sourcing](specs/steering/external-corpus-defect-sourcing.md)** - How a defect found by running third-party IEC 61131-3 code becomes a change here: automation stays in a separate repository, findings cross as prose-only issues, fixes are authored from the issue alone (relevant whenever an issue is labelled as corpus-sourced)
 
 ## Skills (Slash Commands)
 
