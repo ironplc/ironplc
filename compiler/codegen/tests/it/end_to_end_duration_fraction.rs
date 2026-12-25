@@ -24,8 +24,6 @@ use crate::common::{assert_run_with, Duration};
 // 1.5 minutes = 90 seconds.
 #[case::half_minute("T#1.5m", Duration::seconds(90))]
 #[case::half_second("T#1.5s", Duration::milliseconds(1500))]
-// 1.5 milliseconds truncates to the millisecond the storage counts in.
-#[case::half_millisecond("T#1.5ms", Duration::milliseconds(1))]
 // A whole unit is unchanged: the fraction is zero.
 #[case::whole_day("T#1d", Duration::days(1))]
 #[case::whole_hour("T#1h", Duration::hours(1))]

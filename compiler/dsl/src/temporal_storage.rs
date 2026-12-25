@@ -72,6 +72,13 @@ impl TemporalStorage {
         }
     }
 
+    /// Whether this storage holds a value of `nanoseconds` exactly: whether
+    /// the value is a whole number of the unit. Whether the count fits the
+    /// bits is a separate question.
+    pub fn is_exact(&self, nanoseconds: i128) -> bool {
+        nanoseconds % self.unit.nanoseconds() == 0
+    }
+
     /// The count this storage gives a value of `nanoseconds`, with the bits
     /// that hold it.
     ///
@@ -152,6 +159,13 @@ mod tests {
         assert_eq!(TemporalUnit::Seconds, storage.unit);
         assert_eq!(32, storage.bits);
         assert!(!storage.signed);
+    }
+
+    #[test]
+    fn is_exact_when_whole_units_then_true() {
+        let storage = TemporalStorage::of(TemporalFamily::Duration, TemporalWidth::Short);
+        assert!(storage.is_exact(-3_000_000));
+        assert!(!storage.is_exact(1_500_000));
     }
 
     #[test]

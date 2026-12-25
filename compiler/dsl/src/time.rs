@@ -144,7 +144,12 @@ impl DurationLiteral {
 
     /// The count this literal holds and the storage its own type gives it.
     pub fn stored_count(&self) -> StoredCount {
-        TemporalStorage::of(TemporalFamily::Duration, self.width).count(self.nanoseconds())
+        self.storage().count(self.nanoseconds())
+    }
+
+    /// The storage of the literal's own type.
+    pub fn storage(&self) -> TemporalStorage {
+        TemporalStorage::of(TemporalFamily::Duration, self.width)
     }
 
     /// The interval, exactly, in nanoseconds. Negative for a negative
@@ -345,7 +350,12 @@ impl TimeOfDayLiteral {
     /// that a bound which stopped holding would be reported rather than
     /// silently truncated.
     pub fn stored_count(&self) -> StoredCount {
-        TemporalStorage::of(TemporalFamily::TimeOfDay, self.width).count(self.nanoseconds())
+        self.storage().count(self.nanoseconds())
+    }
+
+    /// The storage of the literal's own type.
+    pub fn storage(&self) -> TemporalStorage {
+        TemporalStorage::of(TemporalFamily::TimeOfDay, self.width)
     }
 
     /// The time since midnight, exactly, in nanoseconds.
@@ -452,7 +462,12 @@ impl DateLiteral {
     /// The count is unsigned (ADR-0025), so a date before 1970-01-01 has
     /// nowhere to go at either width.
     pub fn stored_count(&self) -> StoredCount {
-        TemporalStorage::of(TemporalFamily::Date, self.width).count(self.nanoseconds())
+        self.storage().count(self.nanoseconds())
+    }
+
+    /// The storage of the literal's own type.
+    pub fn storage(&self) -> TemporalStorage {
+        TemporalStorage::of(TemporalFamily::Date, self.width)
     }
 
     /// The time from 1970-01-01 to the date, exactly, in nanoseconds.
@@ -529,7 +544,12 @@ impl DateAndTimeLiteral {
     ///
     /// As with [`DateLiteral::stored_count`], the count is unsigned.
     pub fn stored_count(&self) -> StoredCount {
-        TemporalStorage::of(TemporalFamily::DateAndTime, self.width).count(self.nanoseconds())
+        self.storage().count(self.nanoseconds())
+    }
+
+    /// The storage of the literal's own type.
+    pub fn storage(&self) -> TemporalStorage {
+        TemporalStorage::of(TemporalFamily::DateAndTime, self.width)
     }
 
     /// The time from 1970-01-01 00:00:00 to the moment, exactly, in

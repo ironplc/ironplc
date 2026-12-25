@@ -188,6 +188,7 @@ P2048,QualifiedFunctionNameLibraryMismatch,Library prefix on a function call doe
 P2049,QualifiedFunctionNameOwnLibrary,Library prefix on a function call names the library or project the call is written in
 P2050,BitTypeNotAllowedHere,BIT is allowed only as the type of a structure or union member or a function block variable
 P2051,RefBindCallNotReference,REF= binds to a call whose result is not a reference
+P2052,TemporalLiteralNotExact,Temporal literal has a part finer than its type stores
 P4111,QualifiedFunctionNameNotAllowed,Library prefix on a function call requires choosing a dialect or --allow-qualified-names flag
 P4112,EdgeInputNotBool,R_EDGE or F_EDGE input is not declared BOOL
 P4113,FunctionCallStatementNotAllowed,Function called as a statement requires choosing a dialect or --allow-function-call-statement flag

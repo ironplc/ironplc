@@ -6,7 +6,7 @@ This design specifies the syntax and parsing semantics of IEC 61131-3 duration l
 
 The design builds on:
 
-- **[ADR-0021: TIME as 32-bit and LTIME as 64-bit with Millisecond Precision](../adrs/0021-time-32bit-ltime-64bit.md)** — storage width, unit, and sub-millisecond truncation semantics
+- **[ADR-0021: TIME as 32-bit and LTIME as 64-bit with Millisecond Precision](../adrs/0021-time-32bit-ltime-64bit.md)** — storage width and unit
 - **[ADR-0022: IEC 61131-3:2013 Compiler Flag for LTIME and Future Features](../adrs/0022-edition-3-compiler-flag.md)** — the Edition 3 gate; see its amendment for the flag that was built
 
 ## Design Goals
@@ -14,7 +14,7 @@ The design builds on:
 1. **Standard conformance** — IEC 61131-3 is a case-insensitive language for keywords and literal markers; time literals must accept every case combination.
 2. **Edition coverage** — a single grammar spans Edition 2 (`T#` / `TIME#`) and Edition 3 (adds `LTIME#`); Edition 3 constructs are gated by the existing compiler flag.
 3. **Testability** — every syntactic claim is a numbered requirement that a parser test can cite by ID.
-4. **Narrow scope for precision** — precision and truncation belong to ADR-0021; this document only requires that the parser preserve the input value without loss.
+4. **Narrow scope for precision** — the unit a type stores belongs to ADR-0021; this document only requires that the parser preserve the input value without loss, and that no literal is cut to fit its type (REQ-TL-030).
 
 ## Scope
 
@@ -81,7 +81,7 @@ which applies because `LTIME` is a legal variable name in Edition 2. The Edition
 
 ## 5. Precision and Storage
 
-**REQ-TL-030** The parser preserves the full literal value in a `DurationLiteral` without precision loss. Type-specific truncation — TIME to `i32` milliseconds and LTIME to `i64` milliseconds — happens in codegen as specified by [ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md).
+**REQ-TL-030** The parser preserves the full literal value in a `DurationLiteral` without precision loss. Nothing truncates it afterwards: a literal whose value is not a whole number of the unit its type stores (`T#1.5ms` in a `TIME`, which counts milliseconds) is reported by the analyzer as P2052 (`rule_temporal_literal_range`), and `TemporalStorage::of` (`compiler/dsl/src/temporal_storage.rs`) says what each type stores.
 
 ## 6. Edition Coverage
 
@@ -131,4 +131,3 @@ The lexer alone cannot deliver those parts: an identifier may contain digits and
 ## 9. Future Work
 
 - **Build-time REQ-TL enforcement.** The `#[spec_test(REQ_XX_NNN)]` macro infrastructure in `compiler/container/build.rs` currently scans only `bytecode-container-format.md` and `bytecode-instruction-set.md`. Extending it (or adding analogous machinery to `compiler/parser/`) to scan `time-literals.md` would turn the Test Mapping table into a compile-time check. Today humans verify the mapping by reading this document.
-- **Warning for sub-millisecond literals in TIME.** ADR-0021 notes that sub-millisecond durations truncate to zero for 32-bit TIME; a future analyzer pass could emit a diagnostic.
