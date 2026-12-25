@@ -307,3 +307,9 @@ argument and output, and a comparison. A program that passes the flag
 explicitly and relied on `WORD` ↔ `UINT` being rejected now compiles; no
 alias or deprecation was added.
 
+## Postscript: a flag accepts the conversions this ADR rejects (2026-12-25)
+
+[ADR-0079](0079-implicit-integer-conversion-that-may-change-the-value-is-behind-a-flag.md)
+adds `--allow-implicit-integer-conversion`, which accepts any integer or bit
+string where another is stored. No dialect enables it, so what this ADR
+decides still holds by default.

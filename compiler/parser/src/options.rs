@@ -505,6 +505,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_cross_family_conversion,
 
+    "Allow any integer or bit string where another integer or bit-string type is stored, keeping its low bits (DINT->INT)",
+    "--allow-implicit-integer-conversion",
+    [],
+    allow_implicit_integer_conversion,
+
     "Allow an integer whose width its context decides, such as TRUNC(r) or 16#0F + 1, where a bit-string type is expected (TRUNC(r) -> WORD)",
     "--allow-untyped-int-to-bit-string",
     [Rusty, Codesys, TwinCat],

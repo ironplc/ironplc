@@ -33,6 +33,8 @@ Storing an ``LINT`` output in an ``INT`` variable is this error. Storing a
 For the full set of allowed implicit conversions, see
 :doc:`/explanation/type-conversions`.
 
+.. include:: /includes/integer-conversion-flag.rst
+
 Example
 -------
 

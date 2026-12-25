@@ -151,6 +151,18 @@ impl Lowering<'_> {
                         }
                         Ok(Expr::convert(value, to, span)?)
                     }
+                    ConversionKind::Narrowing => {
+                        if !(value.ty().is_integer() && to.is_integer()) {
+                            return Err(Unlowered::NotYet);
+                        }
+                        let value = if value.ty() == to {
+                            value
+                        } else {
+                            Expr::convert(value, to, span)?
+                        };
+                        let target = self.typed(expr)?.ty;
+                        Ok(self.narrowed(target, value)?)
+                    }
                     ConversionKind::Checked => {
                         if !(value.ty().is_integer() && to.is_integer()) {
                             return Err(Unlowered::NotYet);

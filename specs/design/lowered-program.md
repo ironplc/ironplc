@@ -1288,6 +1288,11 @@ from its own.
 `Convert` node; a backend never converts between operation types on its own
 initiative.
 
+**REQ-LOW-lowering-234** A conversion the analyzer recorded as narrowing is the
+value converted to the target's operation type, where that differs, and then
+narrowed to the target's storage as a stored value is (REQ-LOW-lowering-046):
+the `DINT` of `INT_TO_REAL(d)` is a `Truncate` to 16 bits.
+
 **REQ-LOW-lowering-046** A value stored to a place whose type is narrower than
 its operation width is produced by a `Truncate` to that width, is a `Const`
 within the place's range, or is a `Read` of a place whose type's range lies

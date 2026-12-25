@@ -19,8 +19,15 @@
 //! it, which rounded `0.1` to a `REAL` and made `1.0E300` infinite, and
 //! failed on `f(5000000000)` with an `LINT` parameter.
 //!
-//! A standard function compiles its arguments as its operation requires and
-//! is not recorded here, and neither is a `VAR_IN_OUT` or `REF_TO`
+//! A standard function compiles its arguments as its operation requires, so
+//! its arguments are not recorded here, with one exception. With
+//! `--allow-implicit-integer-conversion`, an integer or bit string may be
+//! passed to an input of another such type that does not hold all its values.
+//! Nothing stores the argument before the function reads it, so its conversion
+//! is recorded as one that narrows ([`ConversionKind::Narrowing`]):
+//! `INT_TO_REAL(d)` on a `DINT` converts the low 16 bits of `d` (ADR-0079).
+//!
+//! Neither is a `VAR_IN_OUT` or `REF_TO`
 //! parameter, which is passed by reference, or a string, which is copied.
 //!
 //! An input of a function block call is stored in a field of the block, and
@@ -29,26 +36,29 @@
 //! value is to its target's (see `assignment.rs`).
 
 use ironplc_dsl::common::TypeName;
-use ironplc_dsl::textual::{Expr, ExprType, FbCall, Function, MethodCall};
+use ironplc_dsl::textual::{ConversionKind, Expr, ExprType, FbCall, Function, MethodCall};
 use ironplc_dsl::type_id::TypeId;
 
 use super::declared::elementary_of;
 use super::ImplicitConversions;
-use crate::intermediates::conversion_target::wrap;
+use crate::intermediates::conversion_target::{concrete, wrap, wrap_as};
 use crate::intermediates::numeric_operation::{
     literal_default_type, operation_type_of, operation_width_of, OperationType, OperationWidth,
 };
 use crate::semantic_type::{ParameterType, SemanticFunctionParameter};
+use crate::type_compat::{are_types_compatible, is_storable_as};
 use crate::type_environment::elementary_type;
 
 impl ImplicitConversions<'_> {
-    /// Records the conversion of each argument of `func`, a call to a
-    /// user-defined function, to the type its parameter is passed as.
+    /// Records the conversion of each argument of `func` to the type its
+    /// parameter is passed as, for a user-defined function, and of each
+    /// argument an input of a standard function may not hold.
     pub(super) fn record_argument_conversions(&self, func: &mut Function) {
         let Some(signature) = self.context.functions().get(&func.name) else {
             return;
         };
-        if signature.builtin_function.is_some() {
+        let is_standard = signature.builtin_function.is_some();
+        if is_standard && !self.options.allow_implicit_integer_conversion {
             return;
         }
         // The binding pass wrote the call in normal form, so each input names
@@ -58,8 +68,10 @@ impl ImplicitConversions<'_> {
             .map(|(_, param)| param)
             .collect();
         for (arg, param) in func.inputs_mut().zip(params) {
-            if let Some(param) = param {
-                self.record_argument(arg, &param);
+            match param {
+                Some(param) if is_standard => self.record_narrowed_argument(arg, &param),
+                Some(param) => self.record_argument(arg, &param),
+                None => {}
             }
         }
     }
@@ -81,6 +93,24 @@ impl ImplicitConversions<'_> {
             if let Some(at) = at {
                 self.record_conversion_to(arg, at);
             }
+        }
+    }
+
+    /// Records the narrowing of `arg` to the type of `param`, an input of a
+    /// standard function, where the input takes the argument only because an
+    /// integer or bit string converts to any other.
+    fn record_narrowed_argument(&self, arg: &mut Expr, param: &SemanticFunctionParameter) {
+        let ParameterType::Type(target) = param.param_type else {
+            return;
+        };
+        let own = concrete(arg).and_then(|own| self.conversions.name_of(own));
+        let (Some(own), Some(expected)) = (own, self.conversions.name_of(target)) else {
+            return;
+        };
+        if !are_types_compatible(&expected, &own, self.options)
+            && is_storable_as(&expected, &own, self.options)
+        {
+            wrap_as(arg, target, ConversionKind::Narrowing);
         }
     }
 

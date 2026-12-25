@@ -5,8 +5,10 @@
 //! names it. They become `#[spec_test]`s when this crate lists the design in
 //! a build script, once every requirement the crate owns is tested.
 
-use crate::test_support::{lower, lower_bodies};
+use crate::test_support::{lower, lower_bodies, lower_library_bodies, options};
+use ironplc_dsl::core::FileId;
 use ironplc_ir::lowered::Owner;
+use ironplc_parser::options::CompilerOptions;
 
 /// REQ-LOW-lowering-034: a program's variable is a field of its instance,
 /// reached through the body's instance parameter `v0`.
@@ -67,6 +69,33 @@ fn lower_statement_when_recorded_conversion_then_convert() {
             "assign v0^.f0 (read i32s v0^.f2)",
             "assign v0^.f3 (convert f64 (read i32s v0^.f0))",
             "assign v0^.f0 (convert i32s (read i32u v0^.f4))",
+        ]
+    );
+}
+
+/// REQ-LOW-lowering-234: a narrowing conversion is a `Convert` where the
+/// operation type differs, then a `Truncate` to the target's storage.
+#[test]
+fn lower_statement_when_narrowing_conversion_then_truncated() {
+    let options = CompilerOptions {
+        allow_implicit_integer_conversion: true,
+        ..options()
+    };
+    let library = ironplc_parser::parse_program(
+        "PROGRAM main VAR d : DINT; l : LINT; r : REAL; END_VAR
+            r := INT_TO_REAL(d);
+            r := INT_TO_REAL(l);
+         END_PROGRAM",
+        &FileId::default(),
+        &options,
+    )
+    .unwrap();
+    let outcome = lower_library_bodies(&library, &["main"], &options);
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f2 (convert f32 (truncate 16 (read i32s v0^.f0)))",
+            "assign v0^.f2 (convert f32 (truncate 16 (convert i32s (read i64s v0^.f1))))",
         ]
     );
 }

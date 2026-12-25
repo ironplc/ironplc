@@ -553,8 +553,15 @@ pub struct OmittedInput {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversionKind {
     /// Converts as the language converts a value of one type to another, so
-    /// an integer narrowed to a type that does not hold it wraps.
+    /// an integer narrowed to a type that does not hold it wraps. The value
+    /// is one of the target's operation type, which may be wider than its
+    /// storage: the store narrows it further.
     Ordinary,
+    /// Converts an integer or bit string to one of the target's storage
+    /// width, keeping its low bits. The analyzer records one for an argument
+    /// of a standard function, which nothing stores before the function
+    /// reads it (ADR-0079).
+    Narrowing,
     /// Converts as an ordinary conversion does a value the type holds, and
     /// traps on any other. The analyzer records one for an array subscript
     /// whose type holds values outside the range of `DINT`, so that such a
@@ -764,12 +771,15 @@ impl Expr {
     /// Creates the ordinary implicit conversion of `inner` to the type
     /// `target`, written where `inner` was written.
     pub fn implicit_conversion(inner: Expr, target: TypeId) -> Expr {
+        Expr::conversion_of_kind(inner, target, ConversionKind::Ordinary)
+    }
+
+    /// Creates the implicit conversion of `inner` to the type `target` that
+    /// `kind` describes, written where `inner` was written.
+    pub fn conversion_of_kind(inner: Expr, target: TypeId, kind: ConversionKind) -> Expr {
         let span = inner.span.clone();
         Expr {
-            kind: ExprKind::ImplicitConversion(Box::new(ImplicitConversion {
-                value: inner,
-                kind: ConversionKind::Ordinary,
-            })),
+            kind: ExprKind::ImplicitConversion(Box::new(ImplicitConversion { value: inner, kind })),
             expr_type: Some(ExprType::Concrete(target)),
             span,
         }

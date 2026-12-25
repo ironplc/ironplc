@@ -19,6 +19,8 @@ accepts the results a variable of that type does.
 For the full set of allowed implicit conversions, see
 :doc:`/explanation/type-conversions`.
 
+.. include:: /includes/integer-conversion-flag.rst
+
 Example
 -------
 

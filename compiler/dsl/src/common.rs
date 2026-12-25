@@ -1130,6 +1130,23 @@ impl ElementaryTypeName {
                 (BitString, UnsignedInteger) | (UnsignedInteger, BitString)
             )
     }
+
+    /// Returns true if both types are integers or bit strings, so that a
+    /// value of `self` converts to `target` by keeping its low bits (requires
+    /// `--allow-implicit-integer-conversion`, ADR-0079).
+    ///
+    /// `target` may be unable to hold every value of `self`: the conversion
+    /// narrows (`DINT` to `INT`), changes how the sign bit is read (`DINT` to
+    /// `UDINT`), or both. `BOOL` is neither an integer nor a bit string here.
+    pub fn can_convert_integer_to(&self, target: &ElementaryTypeName) -> bool {
+        use TypeFamily::*;
+        [self, target].iter().all(|name| {
+            matches!(
+                name.type_properties(),
+                Some((SignedInteger | UnsignedInteger | BitString, _))
+            )
+        })
+    }
 }
 
 impl fmt::Display for ElementaryTypeName {

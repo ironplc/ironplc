@@ -328,7 +328,7 @@ An argument and a result are judged against an alias as an assigned value is: at
 
 **REQ-IC-analyzer-044** A named argument is converted as a positional one is.
 
-**REQ-IC-analyzer-045** The arguments of a standard function, and of a `VAR_IN_OUT` parameter, are not converted.
+**REQ-IC-analyzer-045** The arguments of a standard function, other than those REQ-IC-analyzer-143 converts, and of a `VAR_IN_OUT` parameter, are not converted.
 
 **REQ-IC-codegen-001** An argument narrower than its parameter is widened by its own signedness: a `UDINT` above `i32::MAX` passed to an `LINT` parameter keeps its value.
 
@@ -343,6 +343,18 @@ An input of a function block call is stored in a field of the block, and an argu
 **REQ-IC-analyzer-123** An input of a function block call or an argument of a method call that its field or parameter does not accept reports P4026, as a function's argument does: it is held to the relation an assigned value is, so a value that widens to the declared type passes (ADR-0029, ADR-0031) and a narrowing one or one of another kind does not. In `b(x := i)`, `b(x := u)`, `b(x := l)` and `b(x := s)` on a `DINT` field and an `INT`, a `UDINT`, an `LINT` and a `STRING`, the `INT` passes and the others report P4026, and so do `k.Set(l)` and `k.Set(s)` on a `DINT` parameter.
 
 Codegen drops a positional input of a function block call ([#1855](https://github.com/ironplc/ironplc/issues/1855)), so its recorded conversion has no effect until codegen binds it. Codegen stores the inputs of a standard function block in 32 bits whatever their declared type ([#2054](https://github.com/ironplc/ironplc/issues/2054)).
+
+### Conversions that may change the value
+
+With `--allow-implicit-integer-conversion`, a value of any integer or bit string type may be stored where another such type is expected, and keeps its low bits ([ADR-0079](../adrs/0079-implicit-integer-conversion-that-may-change-the-value-is-behind-a-flag.md)). The relation a stored value is judged by (`is_storable_as`) includes the conversion, and the relation an operator picks its type by (`are_types_compatible`) does not. No dialect enables the flag.
+
+**REQ-IC-analyzer-141** With `--allow-implicit-integer-conversion`, an integer or bit string is accepted where any other is stored: `i := d`, `ud := d`, `w := dw`, `f(d)` on an `INT` parameter, `b(x := l)` on an `INT` input, `f(q => i)` on a `DINT` output and `i := g()` with `g` returning a `DINT` report nothing. Without it they report P4035, P4026 or P4027.
+
+**REQ-IC-analyzer-142** The flag accepts nothing else: a `BOOL` or a `REAL` assigned to an `INT` reports P4035, a `DINT` given to an `INT` `VAR_IN_OUT` reports P4059, `d < u` on a `DINT` and a `UDINT` reports P4049, and a constant the target does not hold, as in `i := DINT#100000`, reports P2026.
+
+A store narrows the value to its target's storage (REQ-LOW-lowering-046), but nothing stores an argument of a standard function before the function reads it. The pass records such an argument's conversion as one that narrows.
+
+**REQ-IC-analyzer-143** With the flag, an argument of a standard function whose input is a fixed integer or bit string type that does not accept it otherwise is wrapped in a narrowing `ImplicitConversion` to the input's type: the `DINT` of `INT_TO_REAL(d)` is converted to `INT`, and the `INT` of `INT_TO_REAL(i)` and the `SINT` of `INT_TO_REAL(s)` are not converted.
 
 ### Literals
 
@@ -462,6 +474,8 @@ that type's width as a value stored in the variable directly is (ADR-0001).
 A bit string and the unsigned integer of its width, which `--allow-cross-family-conversion` lets one stand for the other (ADR-0031), share an operation type, so a value stored from one to the other is not converted and keeps its bits.
 
 **REQ-IC-codegen-027** A value stored from a bit string to the unsigned integer of its width, or back, keeps its bits: `BYTE` and `USINT`, `WORD` and `UINT`, `DWORD` and `UDINT`, and `LWORD` and `ULINT` holding all ones store 255, 65535, 4294967295 and 18446744073709551615 in each direction, and so do a `UINT` stored in a `WORD` structure field and passed to a `WORD` input of a function.
+
+**REQ-IC-codegen-029** A value `--allow-implicit-integer-conversion` lets a narrower or differently signed type take keeps its low bits, wherever it is stored: with the `DINT` 100000, the `INT` of `i := d`, of a structure field, of a function's parameter, of a function block's input and of `f(q => i)` is -31072, and so is the `INT` that `INT_TO_DINT(d)` and `INT_TO_REAL(d)` convert; the `SINT` of `s := d` is -96; the `LINT` 4295067296 stored in an `INT` is -31072; and the `DINT` -1 stored in a `UDINT` is 4294967295.
 
 **REQ-IC-codegen-009** The result of a call to a user-defined function or a method, and a dereference, stored in a wider target keep their value: `l := big(u)` with `big` returning the `UDINT` 4000000000 stores 4000000000, as do `l := k.Big()` and `l := p^`, and `lr := half(3.0)` with `half` returning a `REAL` stores 1.5.
 

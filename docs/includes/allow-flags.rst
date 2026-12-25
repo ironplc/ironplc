@@ -141,6 +141,13 @@
    one case where an integer converts implicitly to a bit-string. See :doc:`/explanation/type-conversions`. This is an
    extension supported by CODESYS, TwinCAT, and RuSTy.
 
+``--allow-implicit-integer-conversion``
+   Allow a value of any integer or bit-string type to be assigned or passed
+   where another integer or bit-string type is expected, such as a ``DINT``
+   to an ``INT``. A value the target cannot hold keeps its low bits, and
+   IronPLC does not report it. No dialect enables this flag. See
+   :doc:`/explanation/type-conversions`.
+
 ``--allow-untyped-int-to-bit-string``
    Allow an integer whose width its context decides where a bit-string type
    is expected. Such an integer is the result of ``TRUNC``, ``BCD_TO_INT`` or

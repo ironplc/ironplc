@@ -68,3 +68,29 @@ PROGRAM main {statement} END_PROGRAM"
 
     assert_eq!(call_arguments_with(&source, name, &options), expected);
 }
+
+/// An argument a standard function's input does not hold is narrowed to it,
+/// and one the input holds is not converted.
+#[spec_test(REQ_IC_analyzer_143)]
+#[rstest]
+#[case::wider("DINT", &["DINT->INT narrowing"])]
+#[case::other_width("LINT", &["LINT->INT narrowing"])]
+#[case::other_sign("UINT", &["UINT->INT narrowing"])]
+#[case::same("INT", &["INT"])]
+#[case::narrower("SINT", &["SINT"])]
+fn apply_when_flag_and_standard_function_argument_then_narrowed_unless_held(
+    #[case] argument: &str,
+    #[case] expected: &[&str],
+) {
+    let source = format!(
+        "PROGRAM main VAR x : {argument}; r : REAL; END_VAR r := INT_TO_REAL(x); END_PROGRAM"
+    );
+    let options = CompilerOptions {
+        allow_implicit_integer_conversion: true,
+        ..CompilerOptions::default()
+    };
+    assert_eq!(
+        call_arguments_with(&source, "INT_TO_REAL", &options),
+        expected
+    );
+}
