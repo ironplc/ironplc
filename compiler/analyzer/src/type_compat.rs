@@ -125,28 +125,34 @@ pub(crate) fn are_types_compatible(
 /// Returns true if a value of type `actual` may be stored where `expected`
 /// is required: assigned to a variable of it, or passed to a parameter of it.
 ///
-/// This is [`are_types_compatible`], and also, with
-/// `--allow-implicit-integer-conversion`, the conversion of any integer or bit
-/// string to any other (ADR-0079). An operator asks `are_types_compatible`
-/// instead: which type an operation computes at does not depend on that flag,
-/// so `d + i` on a `DINT` and an `INT` is computed as a `DINT` with it as
-/// without it.
+/// This is [`are_types_compatible`], and also the conversions that may change
+/// the value: with `--allow-implicit-integer-conversion`, any integer or bit
+/// string to any other (ADR-0079), and with `--allow-implicit-real-narrowing`,
+/// an `LREAL` to a `REAL` (ADR-0083). An operator asks `are_types_compatible`
+/// instead: which type an operation computes at does not depend on those
+/// flags, so `d + i` on a `DINT` and an `INT` is computed as a `DINT`, and
+/// `l + r` on an `LREAL` and a `REAL` as an `LREAL`, with them as without
+/// them.
 pub(crate) fn is_storable_as(
     expected: &TypeName,
     actual: &TypeName,
     options: &CompilerOptions,
 ) -> bool {
     are_types_compatible(expected, actual, options)
-        || (options.allow_implicit_integer_conversion && converts_integer(expected, actual))
+        || converts_with_change(expected, actual, options)
 }
 
-/// Whether `expected` and `actual` are both integers or bit strings.
-fn converts_integer(expected: &TypeName, actual: &TypeName) -> bool {
+/// Whether a flag allows a value of type `actual` to be stored as one of
+/// `expected` that may differ from it.
+fn converts_with_change(expected: &TypeName, actual: &TypeName, options: &CompilerOptions) -> bool {
     match (
         ElementaryTypeName::try_from(&expected.id),
         ElementaryTypeName::try_from(&actual.id),
     ) {
-        (Ok(expected), Ok(actual)) => actual.can_convert_integer_to(&expected),
+        (Ok(expected), Ok(actual)) => {
+            (options.allow_implicit_integer_conversion && actual.can_convert_integer_to(&expected))
+                || (options.allow_implicit_real_narrowing && actual.can_round_to(&expected))
+        }
         _ => false,
     }
 }

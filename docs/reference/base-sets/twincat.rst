@@ -53,6 +53,17 @@ A call converts its arguments and its result as assignments would.
 ``TRUNC`` stored at an ``LINT`` truncates to a ``DINT`` that is then
 widened, and ``EXPT`` of a ``REAL`` raises its ``LREAL`` conversion.
 
+To store the result of ``EXPT`` in a ``REAL``, convert it:
+
+.. code-block::
+
+   root := LREAL_TO_REAL(EXPT(x, 0.5));
+
+TwinCAT accepts ``root := EXPT(x, 0.5)`` with a warning. IronPLC reports it as
+:doc:`P4027 </reference/compiler/problems/P4027>`. To compile existing code
+that relies on it, pass ``--allow-implicit-real-narrowing``. See
+:doc:`/explanation/type-conversions`.
+
 Functions
 ---------
 
