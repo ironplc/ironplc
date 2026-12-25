@@ -262,8 +262,6 @@ sequential function charts and the graphical languages can be lowered later.
   function block diagram, while the program runs.
 - Reporting an error in `ENO` rather than trapping (see
   [EN and ENO](#en-and-eno)).
-- Making the default string capacity a compiler option that a dialect sets.
-  This design keeps it possible (see [String capacity](#string-capacity)).
 - How the bytecode VM dispatches a call through an interface, which
   [pull request 1870](https://github.com/ironplc/ironplc/pull/1870) designs, and
   `__QUERYINTERFACE` and `__QUERYPOINTER`.
@@ -1345,14 +1343,14 @@ program has no string of unknown capacity.
   `STRING[80]`. If the declaration gives none, it has the default capacity.
   The analyzer applies the default when it resolves the type, so every string
   type it records has a capacity, and lowering copies it into the type table.
-- **The default capacity** is a compile-time choice. Today it is 254
-  (`DEFAULT_STRING_MAX_LENGTH`); CODESYS and TwinCAT use 80, so a dialect
-  would set it. A different default changes only the capacities the analyzer
-  records. No backend assumes a value: a backend sizes storage from the
-  capacities in the lowered program, and the bytecode VM learns from the
-  container at load time how much memory to allocate. Making the default a
-  compiler option is out of scope (see [Scope](#scope)); this design keeps it
-  possible.
+- **The default capacity** is a compile-time choice: the default string
+  length policy, which the profile selects (254 for the IEC profiles, 80 for
+  `rusty`, `codesys` and `twincat`; see
+  [Behavior Policies](behavior-policies.md#fourth-application-the-default-string-length)).
+  A different default changes only the capacities the analyzer records. No
+  backend assumes a value: a backend sizes storage from the capacities in
+  the lowered program, and the bytecode VM learns from the container at load
+  time how much memory to allocate.
 - **An intermediate result** has the capacity lowering gives it. This covers
   every `StrExpr` that is not a `Read` of a place: a literal, or the result of
   `CONCAT` or a conversion. A backend sizes the storage it evaluates the
@@ -2805,7 +2803,7 @@ today.
 | Operand type of a comparison | The analyzer ([Comparison Operand Type](comparison-operand-type.md)) | Its operands' conversions | A `Compare` at that type |
 | Argument order and count | `xform_bind_call_arguments` for every call ([Call Binding](call-binding.md)) | The call's normal form: named, in declaration order | `Vec<Arg>` matched to parameters |
 | Whether an interface value can hold only one concrete type | Not made; calls through an interface are not compiled | The concrete types the value can hold (REQ-LOW-analyzer-107) | A direct method call, or a `Callee::Interface` |
-| Capacity of a string declared without one | Codegen and `slot_count`, from `DEFAULT_STRING_MAX_LENGTH` | The string type's capacity (REQ-LOW-analyzer-053) | The capacity of its `StringShape` |
+| Capacity of a string declared without one | Codegen and `slot_count`, from the default string length policy | The string type's capacity (REQ-LOW-analyzer-053) | The capacity of its `StringShape` |
 | Enumeration ordinal | The analyzer, when the type enters the type environment (`EnumerationMembers`); codegen looks the ordinal up (`compile_enum.rs`) | Each member's ordinal, explicit (`GREEN := 5`) or counted on from the one before, and the type's default member, on `SemanticType::Enumeration` | `Const` |
 | Declaration a variable name refers to | The analyzer's `SymbolEnvironment::resolve_variable` ([Variable Binding](variable-binding.md)); codegen resolves names again, from tables of its own (`layout/names.rs`) | Not in the `Library`: the function answers from the `SemanticContext`, with a `DeclRef` that names the declaration by its scope and its name ([ADR-0066](../adrs/0066-name-resolution-is-an-analyzer-function.md)) | One `VarId` for each `DeclRef` (REQ-LOW-lowering-020, REQ-LOW-lowering-022) |
 

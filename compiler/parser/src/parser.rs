@@ -2525,8 +2525,8 @@ parser! {
       Expr::new(ExprKind::Function(Function::new(function_name, vec![operand]))).with_span(span)
     }
     // The elementary types `SIZEOF` takes by name. `STRING` and `WSTRING` are
-    // not here because the length one has when none is written, and so its
-    // size, is 80 in TwinCAT and another in IronPLC. `BIT` is not here because
+    // not here: their size follows the default string length policy, and
+    // taking them by name has not been decided. `BIT` is not here because
     // no documentation of its size was found.
     rule sized_type_name() -> TypeName = !(tok(TokenType::String) / tok(TokenType::WString) / tok(TokenType::Bit)) type_name:elementary_type_name() { type_name }
 

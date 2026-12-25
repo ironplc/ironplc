@@ -28,7 +28,7 @@ fn read_when_initializer_has_no_value_then_internal_error() {
         &decl,
         &types,
         &std::collections::HashMap::new(),
-        ironplc_container::DEFAULT_STRING_MAX_LENGTH,
+        254,
     );
 
     assert_eq!(result.unwrap_err().code, "P9998");
