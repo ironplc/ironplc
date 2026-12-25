@@ -13,7 +13,7 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::options::{
-    BcdInvalidDigit, BcdOverflow, CompilerOptions, FTrigFirstCall, Profile, SetPolicyError,
+    BcdInvalidDigit, BcdOverflow, CompilerOptions, EnEno, FTrigFirstCall, Profile, SetPolicyError,
     StringToNumFailure, StringToNumNonNumeric,
 };
 
@@ -105,7 +105,8 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
             "policy_string_to_num_failure",
             "policy_f_trig_first_call",
             "policy_bcd_invalid_digit",
-            "policy_bcd_overflow"
+            "policy_bcd_overflow",
+            "policy_en_eno"
         ]
     );
     let defaults = CompilerOptions::default();
@@ -134,6 +135,8 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
     );
     let bcd_overflow = &CompilerOptions::POLICY_DESCRIPTORS[4];
     assert_eq!(bcd_overflow.alternatives, &["trap", "low-digits"]);
+    let en_eno = &CompilerOptions::POLICY_DESCRIPTORS[5];
+    assert_eq!(en_eno.alternatives, &["execution-control", "ordinary"]);
 }
 
 /// REQ-BP-parser-005: the default options and the strict profiles select
@@ -179,5 +182,32 @@ fn parser_spec_req_bp_007_every_profile_selects_bcd_trap(#[case] options: Compil
             options.policy_bcd_overflow
         ),
         (BcdInvalidDigit::Trap, BcdOverflow::Trap)
+    );
+}
+
+/// REQ-BP-parser-008: the default options, the strict profiles and the
+/// `codesys` profile select `execution-control`, the meaning IEC 61131-3
+/// gives a function block's own `EN` and `ENO`.
+#[spec_test(REQ_BP_parser_008)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
+#[case::codesys(CompilerOptions::from_profile(Profile::Codesys))]
+fn parser_spec_req_bp_008_strict_and_codesys_select_en_eno_execution_control(
+    #[case] options: CompilerOptions,
+) {
+    assert_eq!(options.policy_en_eno, EnEno::ExecutionControl);
+}
+
+/// REQ-BP-parser-009: the `rusty` and `twincat` profiles select `ordinary`.
+#[spec_test(REQ_BP_parser_009)]
+#[rstest]
+#[case::rusty(Profile::Rusty)]
+#[case::twincat(Profile::TwinCat)]
+fn parser_spec_req_bp_009_rusty_and_twincat_select_en_eno_ordinary(#[case] profile: Profile) {
+    assert_eq!(
+        CompilerOptions::from_profile(profile).policy_en_eno,
+        EnEno::Ordinary
     );
 }

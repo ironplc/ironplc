@@ -35,6 +35,7 @@ mod call;
 mod compare_chain;
 mod control;
 mod edge;
+mod enable;
 mod execution_model;
 mod expr;
 mod fb_call;
@@ -65,6 +66,8 @@ mod copy_tests;
 mod declaration_tests;
 #[cfg(test)]
 mod edge_tests;
+#[cfg(test)]
+mod enable_tests;
 #[cfg(test)]
 mod fb_call_element_tests;
 #[cfg(test)]

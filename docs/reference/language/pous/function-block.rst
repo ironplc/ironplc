@@ -195,6 +195,59 @@ A ``VAR_IN_OUT`` of an elementary type, a ``STRING`` or an array compiles. One
 of a structure type, whose fields the function block reads or writes, and
 one of a function block type do not compile yet.
 
+Enable Input and Output
+-----------------------
+
+A function block may declare an enable input ``EN`` and an enable output
+``ENO``, either or both, and a call names them as arguments:
+
+.. playground::
+
+   FUNCTION_BLOCK Count
+       VAR_INPUT
+           EN : BOOL := TRUE;
+           inc : INT;
+       END_VAR
+       VAR_OUTPUT
+           ENO : BOOL;
+           total : INT;
+       END_VAR
+       total := total + inc;
+   END_FUNCTION_BLOCK
+
+   PROGRAM main
+       VAR
+           c : Count;
+           run : BOOL;
+           done : BOOL;
+       END_VAR
+       c(EN := run, inc := 5, ENO => done);
+   END_PROGRAM
+
+IEC 61131-3 gives them a meaning: when ``EN`` is ``FALSE`` the body does not
+run, the outputs keep the values the last call left them, and ``ENO`` is
+``FALSE``; otherwise ``ENO`` is ``TRUE`` and the body runs, and may set
+``ENO`` itself. ``EN`` and ``ENO`` must be ``BOOL``
+(:doc:`P4125 </reference/compiler/problems/P4125>`). Some platforms instead
+treat them as variables like any other. The ``--policy-en-eno`` behavior
+policy selects which, at compile time. A profile selects the alternative its
+platform uses, and the flag replaces the profile's selection.
+
+``execution-control`` *(default)*
+   ``EN`` decides whether the body runs, and ``ENO`` says whether it ran.
+   Selected by ``iec61131-3-ed2``, ``iec61131-3-ed3`` and ``codesys``.
+
+``ordinary``
+   ``EN`` and ``ENO`` are variables like any other: the body runs on every
+   call, and ``ENO`` is only what the body assigns it. Selected by ``rusty``
+   and ``twincat``.
+
+``EN`` and ``ENO`` are keywords. They name the enable input and output, and
+anywhere else are names only with ``--allow-keywords-as-names``, which the
+``rusty``, ``codesys`` and ``twincat`` dialects enable. Under
+``execution-control``, a function or a method that declares them, and a
+function block that inherits them, do not compile yet.
+
 See Also
 --------
 

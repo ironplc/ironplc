@@ -7,7 +7,7 @@ use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
-    BehaviorPolicy, CompilerOptions, Dialect, FTrigFirstCall, Profile, StringToNumFailure,
+    BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, Profile, StringToNumFailure,
     StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
@@ -108,6 +108,7 @@ clap_policy!(ClapStringToNumFailure, StringToNumFailure);
 clap_policy!(ClapFTrigFirstCall, FTrigFirstCall);
 clap_policy!(ClapBcdInvalidDigit, BcdInvalidDigit);
 clap_policy!(ClapBcdOverflow, BcdOverflow);
+clap_policy!(ClapEnEno, EnEno);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -501,6 +502,12 @@ struct FileArgs {
     /// and this flag replaces it.
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_bcd_overflow: Option<ClapBcdOverflow>,
+
+    /// What an EN input and an ENO output that a function block declares
+    /// do. A behavior policy: the profile selects an alternative and this
+    /// flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_en_eno: Option<ClapEnEno>,
 }
 
 impl FileArgs {
@@ -526,6 +533,9 @@ impl FileArgs {
         }
         if let Some(policy) = self.policy_bcd_overflow {
             options.policy_bcd_overflow = policy.0;
+        }
+        if let Some(policy) = self.policy_en_eno {
+            options.policy_en_eno = policy.0;
         }
         // Individual flags override (can only enable, never disable).
         options.allow_missing_semicolon |= self.allow_missing_semicolon;

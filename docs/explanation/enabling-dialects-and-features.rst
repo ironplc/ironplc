@@ -318,10 +318,17 @@ profile, and the selected alternative is compiled into the program, so a
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
 
+``--policy-en-eno``
+   What an ``EN`` input and an ``ENO`` output that a function block declares
+   do: ``execution-control`` (default, the body runs only while ``EN`` is
+   ``TRUE``, as IEC 61131-3 says) or ``ordinary`` (variables like any
+   other).
+
 The alternatives, their results, and the profiles' selections are on
 :doc:`/reference/standard-library/functions/type-conversions`,
-:doc:`/reference/standard-library/function-blocks/f-trig` and
-:doc:`/reference/standard-library/functions/bcd`. To compile a
+:doc:`/reference/standard-library/function-blocks/f-trig`,
+:doc:`/reference/standard-library/functions/bcd` and
+:doc:`/reference/language/pous/function-block`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell

@@ -12,7 +12,8 @@ The VM holds no policy state and exposes no policy setting.
 
 This document is the design for that machinery, for its first application,
 the two policies of `STRING_TO_<numeric>`, for its second, the first call
-of `F_TRIG`, and for its third, the BCD conversions. It builds on:
+of `F_TRIG`, for its third, the BCD conversions, and for its fourth, the
+`EN` and `ENO` a function block declares. It builds on:
 
 - **[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)**: the decision and its rules
 - **[Bytecode Instruction Set](bytecode-instruction-set.md)**: the `BUILTIN` opcode and func_id ranges
@@ -361,6 +362,52 @@ signed operand's bits of its width as unsigned first.
 Under `digit-value` the largest results are 166 666 665 for a `DWORD` and
 16 666 666 666 666 665 for an `LWORD`, every nibble 15, so a decoded value
 fits the slot of its width.
+
+## Fourth application: a function block's `EN` and `ENO`
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| EN and ENO: what an `EN` input and an `ENO` output that a function block declares do | `policy_en_eno` | `execution-control`, `ordinary` | `execution-control` |
+
+IEC 61131-3 lets a function block declare an `EN` input
+(`VAR_INPUT EN : BOOL := 1; END_VAR`), an `ENO` output
+(`VAR_OUTPUT ENO : BOOL; END_VAR`), or both, and gives them a meaning
+(Edition 2, 2.5.2.1a): when `EN` is `FALSE` the body is not executed and
+`ENO` is reset to `FALSE`; otherwise `ENO` is set to `TRUE` and the body
+runs, and may assign `ENO` itself. The block's outputs keep the values the
+last execution left them.
+
+| Alternative | Result | Emulates |
+|---|---|---|
+| `execution-control` | `EN` and `ENO` have the meaning above | IEC 61131-3 Edition 2, 2.5.2.1a; matiec and truST (observed, conformance suite `pou/fb_en_eno`) |
+| `ordinary` | `EN` and `ENO` are variables like any other: the body runs whatever `EN` is, and `ENO` holds what the body assigns it | RuSTy (observed, conformance suite `pou/fb_en_eno`); TwinCAT, which provides no `EN` and `ENO` of its own and lets a block declare variables of those names (observed) |
+
+**REQ-BP-parser-008** The default `CompilerOptions`, and the `iec61131-3-ed2`, `iec61131-3-ed3` and `codesys` profiles, select `execution-control`.
+
+**REQ-BP-parser-009** The `rusty` and `twincat` profiles select `ordinary`.
+
+No CODESYS behavior is documented or observed, so its profile keeps the
+default, as every profile does for the BCD policies.
+
+The policy governs the meaning of the declarations, not whether they parse.
+`EN` and `ENO` are keywords, which name the enable input and output wherever
+the standard uses them and are names anywhere else only under
+`--allow-keywords-as-names`; the `rusty`, `codesys` and `twincat` dialects
+turn that flag on.
+
+### The encoding
+
+The policy selects no func_id or type id. Lowering writes the alternative
+into the program: under `execution-control` the body of a block that
+declares `EN` or `ENO` begins with the statements that give them their
+meaning (REQ-LOW-lowering-233, REQ-LOW-lowering-234), and under `ordinary`
+it begins with nothing of theirs (REQ-LOW-lowering-235). The bytecode carries
+the alternative as the instructions of those statements, so the VM needs
+nothing new, and a block that declares neither costs nothing under either
+alternative. The alternatives' encoding offsets still follow
+REQ-BP-container-001.
 
 ## Adding a policy
 

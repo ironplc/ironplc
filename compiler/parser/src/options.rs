@@ -19,7 +19,7 @@ pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 
 mod profile;
 pub use ironplc_container::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, FTrigFirstCall, StringToNumFailure,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, StringToNumFailure,
     StringToNumNonNumeric, UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
@@ -678,6 +678,12 @@ define_compiler_options! {
         BcdOverflow,
         [],
         policy_bcd_overflow,
+
+        "What an EN input and an ENO output that a function block declares do",
+        "--policy-en-eno",
+        EnEno,
+        [Rusty => Ordinary, TwinCat => Ordinary],
+        policy_en_eno,
     }
 }
 

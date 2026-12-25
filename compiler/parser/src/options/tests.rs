@@ -325,6 +325,7 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
             ("policy_f_trig_first_call", "edge"),
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
+            ("policy_en_eno", "execution-control"),
         ],
     );
 }
@@ -332,7 +333,8 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
 /// RuSTy rejects a string with trailing characters, but its documented
 /// "never fault" contract makes the failure result 0 rather than a trap. Its
 /// F_TRIG starts as though CLK had been FALSE. No vendor profile selects a BCD
-/// alternative: every profile traps a bad BCD conversion.
+/// alternative: every profile traps a bad BCD conversion. A function block's
+/// own EN and ENO are variables like any other (observed).
 #[test]
 fn rusty_profile_selects_reject_and_zero() {
     assert_selected_policies(
@@ -343,6 +345,7 @@ fn rusty_profile_selects_reject_and_zero() {
             ("policy_f_trig_first_call", "no-edge"),
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
+            ("policy_en_eno", "ordinary"),
         ],
     );
 }
@@ -350,11 +353,16 @@ fn rusty_profile_selects_reject_and_zero() {
 /// CODESYS and TwinCAT (observed) stop parsing at the first invalid
 /// character and document 0 as the result for a string that is not valid
 /// in the target type. Their F_TRIG follows Edition 1: no edge on the
-/// first call. A bad BCD conversion traps, as in every profile.
+/// first call. A bad BCD conversion traps, as in every profile. A TwinCAT
+/// function block's own EN and ENO are variables like any other (observed);
+/// no CODESYS behaviour is known, so CODESYS keeps the standard's.
 #[rstest]
-#[case::codesys(Profile::Codesys)]
-#[case::twincat(Profile::TwinCat)]
-fn codesys_family_profiles_select_ignore_trailing_and_zero(#[case] profile: Profile) {
+#[case::codesys(Profile::Codesys, "execution-control")]
+#[case::twincat(Profile::TwinCat, "ordinary")]
+fn codesys_family_profiles_select_ignore_trailing_and_zero(
+    #[case] profile: Profile,
+    #[case] en_eno: &str,
+) {
     assert_selected_policies(
         profile,
         &[
@@ -363,6 +371,7 @@ fn codesys_family_profiles_select_ignore_trailing_and_zero(#[case] profile: Prof
             ("policy_f_trig_first_call", "no-edge"),
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
+            ("policy_en_eno", en_eno),
         ],
     );
 }
