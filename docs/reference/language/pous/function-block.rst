@@ -100,6 +100,30 @@ declared in a function, a method or a function block's ``VAR_TEMP`` cannot
 be compiled yet, and neither can a copy of a whole array, of one element, or
 of an instance of a function block that holds an array of instances.
 
+Calling Through a Pointer or Reference
+--------------------------------------
+
+A call can run the instance that a ``REF_TO`` or ``POINTER TO`` variable
+refers to. Write ``^`` after the variable, then the arguments:
+
+.. code-block::
+
+   PROGRAM main
+       VAR
+           my_counter : Counter;
+           p : REF_TO Counter;
+       END_VAR
+
+       p := REF(my_counter);
+       p^(reset := FALSE);
+   END_PROGRAM
+
+What the variable refers to must be a function block instance
+(:doc:`P4012 </reference/compiler/problems/P4012>`), and the arguments are
+checked against that block. A call through a dereference is checked, but
+reports :doc:`P9999 </reference/compiler/problems/P9999>` when compiled: the
+instance it refers to may be the one whose body is running.
+
 .. _function-block-arguments:
 
 Arguments

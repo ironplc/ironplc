@@ -162,13 +162,10 @@ fn parse_when_chain_ends_in_subscript_then_not_method_call() {
 }
 
 #[test]
-fn parse_when_chain_ends_in_deref_then_not_method_call() {
-    let source = "
-FUNCTION_BLOCK FB_Axis
-p^();
-END_FUNCTION_BLOCK";
+fn parse_when_chain_ends_in_deref_then_function_block_call() {
+    let body = parse_body("p^();");
 
-    assert!(parse_program(source, &FileId::default(), &opts_with_fb_inheritance()).is_err());
+    assert!(matches!(body[0], StmtKind::FbCall(_)));
 }
 
 #[test]

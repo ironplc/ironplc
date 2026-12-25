@@ -3,7 +3,7 @@
   "displayName": "IronPLC",
   "publisher": "ironplc",
   "description": "Structured Text (IEC 61131-3) support with real-time error checking and build tools, and profiles for TwinCAT, CODESYS, RuSTy, and strict IEC 61131-3.",
-  "version": "0.262.0",
+  "version": "0.263.0",
   "icon": "images/logo.png",
   "engines": {
     "vscode": "^1.75.0",

@@ -290,6 +290,7 @@ END_CONFIGURATION"
 )]
 #[case::subscript_interior("v := grid[·1·,·2·];", in_program, CompilerOptions::default)]
 #[case::array_element_fb_call("t·[·1·]·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
+#[case::deref_fb_call("p·^·^·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
 #[case::function_arguments("v := ADD(·1·,·2·);", in_program, CompilerOptions::default)]
 #[case::sizeof_type_name("v := SIZEOF·(·BOOL·);", in_program, CompilerOptions::default)]
 #[case::assignment("v·:=·1;", in_program, CompilerOptions::default)]

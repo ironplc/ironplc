@@ -97,20 +97,3 @@ fn parse_when_name_called_then_instance_is_name_alone() {
     let call = fb_call(&body[0]);
     assert_eq!(Some(&Id::from("timer")), call.instance.as_named());
 }
-
-// A call through a dereference is not an element call, and is not parsed.
-#[test]
-fn parse_when_dereference_called_then_syntax_error() {
-    let source = "
-PROGRAM main
-p^(IN := TRUE);
-END_PROGRAM";
-
-    let result = parse_program(source, &FileId::default(), &CompilerOptions::default());
-
-    assert_eq!(
-        "P0002",
-        result.unwrap_err().code,
-        "a call through a dereference stays a syntax error"
-    );
-}

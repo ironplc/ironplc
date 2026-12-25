@@ -13,7 +13,8 @@
 //! Per ADR-0040 the grammar recognizes the superset unconditionally. The
 //! tokens that spell the call are ordinary standard syntax, so there is
 //! nothing to demote, and the illegality is visible only in the parsed
-//! structure: the call's instance follows steps from its name.
+//! structure: the call's instance follows a subscript. A call through a
+//! dereference alone (`p^()`) is Edition 3's and is not flagged here.
 //!
 //! ## Fails (without the flag)
 //!
@@ -26,7 +27,7 @@
 use ironplc_dsl::{
     core::Located,
     diagnostic::{Diagnostic, Label},
-    textual::FbCall,
+    textual::{FbCall, PathStep},
     visitor::Visitor,
 };
 use ironplc_parser::options::CompilerOptions;
@@ -70,7 +71,14 @@ impl Visitor<Infallible> for RuleArrayElementFbCall {
     type Value = ();
 
     fn visit_fb_call(&mut self, node: &FbCall) -> Result<Self::Value, Infallible> {
-        if !node.instance.steps.is_empty() {
+        // A dereference alone is Edition 3's `FB_Instance_Name '^'`, so only
+        // a subscript in the path makes the call an element's.
+        let calls_element = node
+            .instance
+            .steps
+            .iter()
+            .any(|step| matches!(step, PathStep::Subscript(_)));
+        if calls_element {
             self.diagnostics.push(
                 Diagnostic::problem(
                     Problem::ArrayElementFbCallNotAllowed,
@@ -120,6 +128,40 @@ END_PROGRAM";
         apply_when_array_element_called_and_flag_enabled_then_ok,
         SOURCE,
         opts_flag()
+    );
+
+    // Edition 3 calls an instance a reference refers to (`r^()`), so a
+    // dereference alone is never flagged.
+    rule_ok!(
+        apply_when_called_through_dereference_then_never_flagged,
+        "
+FUNCTION_BLOCK CNT
+VAR_INPUT inc : INT; END_VAR
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR
+r : REF_TO CNT;
+END_VAR
+r^(inc := 1);
+END_PROGRAM",
+        crate::test_helpers::edition3_options()
+    );
+
+    // A dereference of an element is still a call that subscripts.
+    rule_err_at!(
+        apply_when_element_dereferenced_and_flag_disabled_then_error,
+        "
+FUNCTION_BLOCK CNT
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR
+rs : ARRAY[1..2] OF REF_TO CNT;
+END_VAR
+rs[1]^();
+END_PROGRAM",
+        Problem::ArrayElementFbCallNotAllowed,
+        "rs[1]^()",
+        crate::test_helpers::edition3_options()
     );
 
     // Reading an output of an element is a variable reference, standard
