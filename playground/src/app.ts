@@ -142,9 +142,9 @@ PROGRAM main
       '123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 ';
   END_VAR
 
-  (* How much does a STRING without a length hold? The
-     IEC profiles keep all 90 characters. The others
-     cut the text at 80. *)
+  (* The standard does not say how much a STRING without
+     a length holds. The IEC profiles hold 254 characters,
+     so all 90 fit. The others hold 80 and cut the text. *)
   text := long_text;
   text_was_cut := text <> long_text;
 
