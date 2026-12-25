@@ -427,9 +427,50 @@ mod target_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_helpers::{codes, fb_inheritance_options, rule_codes};
+    use crate::test_helpers::{analysis_codes, codes, fb_inheritance_options, rule_codes};
     use crate::test_helpers::{diagnostic_codes, rule_diagnostics};
     use rstest::rstest;
+
+    /// A function whose first input is of a type spelled in place, called
+    /// with `x`, a variable of the type `argument`.
+    fn call_with_type_in_place(input: &str, argument: &str) -> String {
+        format!(
+            "
+FUNCTION F : DINT
+VAR_INPUT
+    a : {input};
+    i : DINT;
+END_VAR
+    F := i;
+END_FUNCTION
+
+PROGRAM main
+VAR
+    x : {argument};
+    y : DINT;
+END_VAR
+    y := F(x, 3);
+END_PROGRAM"
+        )
+    }
+
+    #[rstest]
+    #[case::array("ARRAY[1..3] OF DINT", "ARRAY[1..3] OF DINT", &[])]
+    #[case::subrange("INT(1..5)", "INT", &[])]
+    #[case::array_of_other_bounds(
+        "ARRAY[1..3] OF DINT", "ARRAY[1..4] OF DINT", &[Problem::FunctionCallArgTypeMismatch]
+    )]
+    fn analyze_when_input_type_spelled_in_place_then_input_is_in_signature(
+        #[case] input: &str,
+        #[case] argument: &str,
+        #[case] expected: &[Problem],
+    ) {
+        let source = call_with_type_in_place(input, argument);
+        assert_eq!(
+            analysis_codes(&source, &CompilerOptions::default()),
+            codes(expected)
+        );
+    }
 
     rule_ok!(
         apply_when_matching_types_then_ok,
