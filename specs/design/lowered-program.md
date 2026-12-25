@@ -2402,7 +2402,8 @@ An operation with a policy has one variant for each set of operand types,
 which carries the alternative lowering selected: `StringToI32(ParsePolicy)`
 reads a `DINT` as the `ParsePolicy` it names says, and a backend's match on it
 names every alternative; `BcdToIntU8(InvalidDigit)` and
-`IntToBcdU8(DigitOverflow)` carry the BCD policies the same way. A standard
+`IntToBcdU8(DigitOverflow)` carry the BCD policies the same way, and
+`ShrI32(NegativeShift)` that of a negative right shift. A standard
 function block with a policy carries the
 alternative the same way: `StandardFunctionBlock::FTrig(FirstCall)` says
 whether the block's first execution with `CLK` `FALSE` is an edge.
@@ -2688,7 +2689,8 @@ declaration registers.
 **REQ-LOW-codegen-089** An `Intrinsic` means what the IEC 61131-3 standard
 function means, with these choices where the standard leaves room: the count
 of `SHL` and `SHR` is taken modulo the operation width, `SHR` fills with
-zeros, `EXPT` of a signed integer base by a negative exponent traps while
+zeros, except that of a negative signed integer does what the policy its
+variant names says (REQ-BS-codegen-002), `EXPT` of a signed integer base by a negative exponent traps while
 `EXPT` of unsigned integers reads its exponent as unsigned and never traps,
 `ABS` of the most negative value of its operation type wraps to that value, and
 `LIMIT(MN, IN, MX)` is `MIN(MAX(IN, MN), MX)`, so `MX` when `MN` is greater
@@ -2737,10 +2739,10 @@ task in the round runs, and the VM does not resume (`run_round`, `VmFaulted`).
 no program instance after it in the round runs.
 
 **REQ-LOW-codegen-098** Every trap is a division by zero, a negative exponent,
-a null dereference, a call through a null interface value, a subscript out of
+a right shift of a negative integer, a null dereference, a call through a null interface value, a subscript out of
 bounds, a string that does not convert or a watchdog timeout, and a backend
 reports each under the problem code the bytecode VM gives it (V4001 to V4006,
-and the code chosen for a call through a null interface value when the VM
+V4011, and the code chosen for a call through a null interface value when the VM
 implements one).
 
 After a trap, every variable keeps what was written to it before the trap,

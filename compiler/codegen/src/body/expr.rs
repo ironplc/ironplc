@@ -2,6 +2,7 @@
 
 use ironplc_container::opcode::builtin;
 use ironplc_container::opcode::builtin::bcd::Width;
+use ironplc_container::opcode::builtin::shr;
 use ironplc_container::opcode::builtin::str_to_num::Target;
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
@@ -15,7 +16,7 @@ use super::call_args::emit_passed;
 use super::fn_call::emit_in_place;
 use super::method::{emit_method_call, method_site};
 use super::place::{resolve_load, variable_name, Load};
-use super::policy::{bcd_to_int_builtin, int_to_bcd_builtin, parse_builtin};
+use super::policy::{bcd_to_int_builtin, int_to_bcd_builtin, parse_builtin, shr_signed_builtin};
 use super::string::str_arg_offset;
 use super::{op_type, user_function};
 use crate::compile::{CompileContext, OpWidth, Signedness, UserFunctionInfo};
@@ -395,6 +396,8 @@ pub(super) fn instruction_of(intrinsic: Intrinsic, args: usize) -> Option<Instru
         Intrinsic::ShlU64 => builtin::SHL_I64,
         Intrinsic::ShrU32 => builtin::SHR_I32,
         Intrinsic::ShrU64 => builtin::SHR_I64,
+        Intrinsic::ShrI32(negative) => shr_signed_builtin(shr::Width::W32, negative),
+        Intrinsic::ShrI64(negative) => shr_signed_builtin(shr::Width::W64, negative),
         Intrinsic::RolU8 => builtin::ROL_U8,
         Intrinsic::RolU16 => builtin::ROL_U16,
         Intrinsic::RolU32 => builtin::ROL_I32,

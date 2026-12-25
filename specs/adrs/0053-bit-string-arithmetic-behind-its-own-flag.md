@@ -148,3 +148,21 @@ generation. A constant is not a run-time value, and `BYTE#256` is not a byte, so
 each bit string now has the range of its width (`BYTE` holds 0 to 255) and a
 constant outside it is reported as P2026, as one outside an integer type is.
 The decision above, which concerns arithmetic, is unchanged.
+
+### Postscript, 2026-12-25: `MOD` is included
+
+The first point of the 2026-09-23 postscript no longer holds. It excluded
+`MOD` only so that `b MOD 2` and `MOD(b, 2)` would agree, not because the
+targets reject it. The vendors document that they accept it: the
+[CODESYS](https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_operator_mod.html)
+and
+[TwinCAT](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528880779.html)
+pages list `BYTE`, `WORD`, `DWORD` and `LWORD` among the operand types of
+`MOD`, and the [RuSTy manual](https://plc-lang.github.io/rusty/print.html)
+gives it any number.
+
+The flag now applies to `MOD` too, in both spellings at once
+([#1875](https://github.com/ironplc/ironplc/issues/1875)), so they still
+agree. The rule is the one decided above: a bit string is the unsigned integer
+of its width, so the remainder is the unsigned one, and `BOOL` stays excluded.
+The decision itself, one flag for arithmetic on bit strings, is unchanged.

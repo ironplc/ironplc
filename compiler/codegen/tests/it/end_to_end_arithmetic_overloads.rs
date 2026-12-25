@@ -329,3 +329,88 @@ END_PROGRAM",
         &[("b", 0)],
     );
 }
+
+/// REQ-AO-codegen-014: `MOD` on a bit string is the unsigned remainder in
+/// both spellings: a value with its top bit set is not negative.
+#[spec_test(REQ_AO_codegen_014)]
+#[rstest]
+#[case::byte("BYTE", "16#FF", "10", 5)]
+#[case::word("WORD", "16#FFFF", "10", 5)]
+// 4294967295; as a signed integer the remainder is -1.
+#[case::dword("DWORD", "16#FFFFFFFF", "10", 5)]
+#[case::dword_divisor("DWORD", "16#FFFFFFFF", "16#80000000", 0x7FFF_FFFF)]
+// 18446744073709551615; as a signed integer the remainder is -1.
+#[case::lword("LWORD", "16#FFFFFFFFFFFFFFFF", "10", 5)]
+fn end_to_end_req_ao_014_when_mod_on_bit_string_then_unsigned_remainder(
+    #[case] operand_type: &str,
+    #[case] dividend: &str,
+    #[case] divisor: &str,
+    #[case] expected: i64,
+    #[values("a MOD b", "MOD(a, b)")] expr: &str,
+    #[values(Dialect::Rusty, Dialect::Codesys, Dialect::TwinCat)] dialect: Dialect,
+) {
+    let source = format!(
+        "
+PROGRAM main
+  VAR
+    a : {operand_type} := {dividend};
+    b : {operand_type} := {divisor};
+    result : {operand_type};
+    x : LWORD;
+  END_VAR
+  result := {expr};
+  x := result;
+END_PROGRAM"
+    );
+    assert_run_with(
+        &source,
+        &CompilerOptions::from_dialect(dialect),
+        &[("x", expected)],
+    );
+}
+
+/// REQ-AO-codegen-014: a narrower bit string is zero-extended to the type
+/// the remainder is computed at.
+#[spec_test(REQ_AO_codegen_014)]
+#[rstest]
+#[case::operator("b MOD d")]
+#[case::function_form("MOD(b, d)")]
+fn end_to_end_req_ao_014_when_mod_on_two_widths_then_zero_extends(#[case] expr: &str) {
+    let source = format!(
+        "
+PROGRAM main
+  VAR
+    x : LWORD;
+    b : BYTE := 16#FF;
+    d : LWORD := 16#100;
+  END_VAR
+  x := {expr};
+END_PROGRAM"
+    );
+    assert_run_with::<i64>(
+        &source,
+        &CompilerOptions::from_dialect(Dialect::Codesys),
+        &[("x", 255)],
+    );
+}
+
+/// REQ-AO-codegen-011: `MOD(i, l)` computes at the wider type, as `i MOD l`
+/// does.
+#[spec_test(REQ_AO_codegen_011)]
+#[rstest]
+#[case::operator("i MOD l")]
+#[case::function_form("MOD(i, l)")]
+fn end_to_end_req_ao_011_when_mod_on_int_and_lint_then_computes_at_lint(#[case] expr: &str) {
+    let source = format!(
+        "
+PROGRAM main
+  VAR
+    x : LINT;
+    i : INT := -7;
+    l : LINT := 5000000000;
+  END_VAR
+  x := {expr};
+END_PROGRAM"
+    );
+    assert_run::<i64>(&source, &[("x", -7)]);
+}

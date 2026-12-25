@@ -297,6 +297,12 @@ END_VAR
 
 **Design:** Add these as keyword tokens. They are handled identically to the existing `TIME`, `DATE`, `TOD`, `DT` types — the parser recognizes them as elementary type names. Their semantics (64-bit resolution) are a future semantic analysis concern.
 
+#### 2.3.1 Time of Day Without Seconds
+
+A time-of-day or date-and-time literal may leave out the seconds: `TOD#12:30`, `DT#2000-01-01-00:00` (likewise `TIME_OF_DAY#`, `LTOD#`, `DATE_AND_TIME#` and `LDT#`). IEC 61131-3 requires them (`day_hour ':' day_minute ':' day_second`). TwinCAT accepts the form: TcUnit's Verifier project uses both `DT#2000-01-01-00:00` and `TOD#11:11`. CODESYS, on which TwinCAT 3 is built, is enabled with it too.
+
+**Design:** The grammar's `daytime` reads the seconds as optional, and a literal without them has zero seconds; nothing in the AST records that they were left out, so the literal renders back with `:00` seconds, a spelling every dialect parses. Under ADR-0040 the grammar accepts the form in every configuration, and the token rule `rule_token_no_time_of_day_without_seconds` reports it as P0014 unless `--allow-time-of-day-without-seconds` is set (by the `codesys` and `twincat` dialects). The rule counts the `:` of the literal that a number directly follows, as the grammar does, so the `:` that ends a CASE label is not mistaken for one; seconds written after a gap (`TOD#12:30 :00`) are left to the parser to report as a syntax error.
+
 #### 2.4 Subrange as an Array Element Type
 
 ```

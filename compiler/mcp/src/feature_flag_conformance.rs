@@ -248,6 +248,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nb : BYTE;\nEND_VAR\nb := b + 1;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `SHR(i, 1)` on an integer: rejected (P4131) when the flag is off.
+    FlagFixture {
+        key: "allow_integer_bit_shift",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\ni : INT;\nEND_VAR\ni := SHR(i, 1);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // Partial-access bit syntax `.%Xn` as an alias for `.n` (P4033).
     FlagFixture {
         key: "allow_partial_access_syntax",
@@ -559,6 +566,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_variable_length_arrays",
         prereqs: &[],
         source: "FUNCTION F : DINT\nVAR_IN_OUT\na : ARRAY[*] OF INT;\nEND_VAR\nF := LOWER_BOUND(a, 1);\nEND_FUNCTION\nPROGRAM main\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `TOD#hh:mm`: rejected (P0014) when the flag is off.
+    FlagFixture {
+        key: "allow_time_of_day_without_seconds",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TOD := TOD#12:30;\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
     // `Type.value`: rejected (P4104) when the flag is off.

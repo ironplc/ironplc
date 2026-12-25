@@ -1,5 +1,5 @@
 //! Semantic rule that the value a shift or rotate function shifts is not a
-//! `BOOL`.
+//! `BOOL`, nor an integer without `--allow-integer-bit-shift`.
 //!
 //! IEC 61131-3 declares `SHL`, `SHR`, `ROL` and `ROR` on `ANY_BIT`, which
 //! includes `BOOL`, but a shift of one bit has no meaning a program relies
@@ -7,15 +7,20 @@
 //! the implementation computes, and a rotation leaves it as it is. IronPLC
 //! accepts `BYTE`, `WORD`, `DWORD` and `LWORD` for the shifted input, as its
 //! reference pages state, and reports a `BOOL` in every dialect, so no flag
-//! relaxes the rule.
+//! relaxes that part of the rule.
+//!
+//! An integer is not in `ANY_BIT`, and CODESYS, TwinCAT and RuSTy shift one
+//! anyway, so it is accepted with `--allow-integer-bit-shift` and reported as
+//! P4131, which names the flag, without it (ADR-0082). See
+//! `specs/design/bit-shift-operands.md`.
 //!
 //! The input is judged by the type the analyzer resolved for it, so a `BOOL`
 //! variable, an alias of `BOOL`, a comparison, a bit access (`w.3`), a `BOOL`
 //! literal and a function result of type `BOOL` are each reported, whether
 //! the input is passed by position or as `IN :=`. An input the analyzer left
 //! without a type is skipped: the rule that failed to type it has already
-//! said why. The count `N` is an integer, which the argument type check
-//! (P4026) enforces.
+//! said why. A value that is neither a bit string nor an integer, and the
+//! count `N`, are the argument type check's (P4026).
 //!
 //! ## Passes
 //!
@@ -34,9 +39,11 @@
 //! PROGRAM main
 //! VAR
 //!     ready : BOOL;
+//!     level : INT;
 //! END_VAR
 //!     ready := SHL(ready, 1);         (* P4087: ready is a BOOL *)
 //!     ready := ROR(IN := ready, N := 1); (* P4087 *)
+//!     level := SHL(level, 1);         (* P4131 on an INT without the flag *)
 //! END_PROGRAM
 //! ```
 use ironplc_dsl::{
@@ -52,20 +59,24 @@ use std::convert::Infallible;
 
 use crate::{
     builtin_function::BuiltinFunction,
+    function_environment::FunctionSignature,
+    intermediates::bit_shift_operand::is_shifted_integer,
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
     semantic_type::SemanticType,
+    value_type::operand_type_name,
 };
 
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     run_rule(
         RuleBitShiftInputType {
             context,
+            options,
             diagnostics: Vec::new(),
         },
         lib,
@@ -74,6 +85,7 @@ pub fn apply(
 
 struct RuleBitShiftInputType<'a> {
     context: &'a SemanticContext,
+    options: &'a CompilerOptions,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -93,6 +105,16 @@ impl RuleBitShiftInputType<'_> {
             .types()
             .get_by_id(*id)
             .is_some_and(|attributes| attributes.representation == SemanticType::Bool)
+    }
+
+    /// Whether `value`, which the shift or rotate `signature` shifts, is of an
+    /// integer type.
+    fn is_integer(&self, signature: &FunctionSignature, value: &Expr) -> bool {
+        value
+            .expr_type
+            .as_ref()
+            .and_then(|expr_type| operand_type_name(self.context.types(), expr_type))
+            .is_some_and(|operand| is_shifted_integer(signature, &Id::from("IN"), &operand))
     }
 }
 
@@ -114,16 +136,22 @@ impl Visitor<Infallible> for RuleBitShiftInputType<'_> {
                 signature
                     .inputs_of(&node.param_assignment)
                     .find(|(param, _)| param.name == Id::from("IN"))
-                    .map(|(_, value)| value)
+                    .map(|(_, value)| (signature, value))
             });
-        if let Some(value) = shifted.filter(|value| self.is_bool(value)) {
-            self.diagnostics.push(
-                Diagnostic::problem(
-                    Problem::BitShiftInputBool,
-                    Label::span(value.span(), "Shifted value"),
-                )
-                .with_context("function", &node.name.original().to_string()),
-            );
+        if let Some((signature, value)) = shifted {
+            let problem = if self.is_bool(value) {
+                Some(Problem::BitShiftInputBool)
+            } else if !self.options.allow_integer_bit_shift && self.is_integer(signature, value) {
+                Some(Problem::IntegerBitShiftNotAllowed)
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                self.diagnostics.push(
+                    Diagnostic::problem(problem, Label::span(value.span(), "Shifted value"))
+                        .with_context("function", &node.name.original().to_string()),
+                );
+            }
         }
         node.recurse_visit(self)
     }

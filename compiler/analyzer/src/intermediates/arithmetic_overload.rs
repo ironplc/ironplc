@@ -95,8 +95,8 @@ pub struct FoldFailure {
 ///    integer is a `REAL`, its default type (ADR-0028), so the result of
 ///    `i * 1.5` on an `INT` is `REAL` and `d * 1.5` on a `DINT` has none
 ///    (see `common_operand`). With `--allow-bit-string-arithmetic`, a
-///    `BYTE`, `WORD`, `DWORD` or `LWORD` operand of `ADD`, `SUB`, `MUL` or
-///    `DIV` is judged as the unsigned integer of its width (ADR-0053).
+///    `BYTE`, `WORD`, `DWORD` or `LWORD` operand is judged as the unsigned
+///    integer of its width (ADR-0053).
 /// 3. Otherwise [`typed_overload`] is asked.
 pub fn resolve_arithmetic_overload(
     op: &Operator,
@@ -117,7 +117,7 @@ pub fn resolve_arithmetic_overload(
     if !is_checkable_type(left) || !is_checkable_type(right) {
         return Some(unchecked());
     }
-    numeric_overload(form, op, left, right, options)
+    numeric_overload(form, left, right, options)
         .or_else(|| typed_overload(op, left, right).map(Overload::from))
 }
 
@@ -202,19 +202,15 @@ fn arithmetic_form(op: &Operator) -> Option<&'static OperatorFunctionForm> {
 /// The numeric overload: step 2 of [`resolve_arithmetic_overload`].
 fn numeric_overload(
     form: &OperatorFunctionForm,
-    op: &Operator,
     left: &TypeName,
     right: &TypeName,
     options: &CompilerOptions,
 ) -> Option<Overload> {
-    let category = form.operand_type();
-    let judged_left = judged_as_numeric(op, left, options);
-    let judged_right = judged_as_numeric(op, right, options);
-    if !are_types_compatible(&category, &judged_left, options)
-        || !are_types_compatible(&category, &judged_right, options)
-    {
+    if !in_numeric_category(form, left, options) || !in_numeric_category(form, right, options) {
         return None;
     }
+    let judged_left = judged_as_numeric(left, options);
+    let judged_right = judged_as_numeric(right, options);
     // The result is the operand the other is acceptable as, as written, so a
     // bit string judged as its unsigned integer stays a bit string: `b + 1`
     // on `BYTE` is `BYTE`. A type that is neither operand's, the `REAL` an
@@ -230,18 +226,33 @@ fn numeric_overload(
     Some(Overload::Numeric { result })
 }
 
-/// Returns the type `operand` is judged as by the numeric overload of `op`.
+/// Returns true if `operand`, on its own, is one the numeric overload of the
+/// arithmetic form `form` takes: a type of the form's category, or with
+/// `--allow-bit-string-arithmetic` a bit string judged as an integer of it.
+///
+/// The function-call rule asks this of each argument of `MOD(a, b)`, so the
+/// function form takes the operands `a MOD b` does.
+pub(crate) fn in_numeric_category(
+    form: &OperatorFunctionForm,
+    operand: &TypeName,
+    options: &CompilerOptions,
+) -> bool {
+    are_types_compatible(
+        &form.operand_type(),
+        &judged_as_numeric(operand, options),
+        options,
+    )
+}
+
+/// Returns the type `operand` is judged as by the numeric overload.
 ///
 /// With `--allow-bit-string-arithmetic` (ADR-0053), a `BYTE`, `WORD`,
-/// `DWORD` or `LWORD` operand of `ADD`, `SUB`, `MUL` or `DIV` is judged as
-/// the unsigned integer of its width, and widens only as that integer:
-/// `w + i` on `WORD` and `INT` does not resolve, since `UINT` and `INT` do
-/// not widen to each other. `MOD` is excluded so that `b MOD 2` agrees with
-/// its function form `MOD(b, 2)`, which is held to `ANY_INT` by the
-/// function-call rule. `BOOL` is never an integer. Every other operand is
-/// judged as itself.
-fn judged_as_numeric(op: &Operator, operand: &TypeName, options: &CompilerOptions) -> TypeName {
-    if !options.allow_bit_string_arithmetic || *op == Operator::Mod {
+/// `DWORD` or `LWORD` operand is judged as the unsigned integer of its
+/// width, and widens only as that integer: `w + i` on `WORD` and `INT` does
+/// not resolve, since `UINT` and `INT` do not widen to each other. `BOOL` is
+/// never an integer. Every other operand is judged as itself.
+fn judged_as_numeric(operand: &TypeName, options: &CompilerOptions) -> TypeName {
+    if !options.allow_bit_string_arithmetic {
         return operand.clone();
     }
     let unsigned = match ElementaryTypeName::try_from(&operand.id) {

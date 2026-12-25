@@ -11,6 +11,7 @@ P0009,TwinCatMalformed,TwinCAT XML file has invalid structure
 P0010,Std2013Feature,Feature requires IEC 61131-3:2013 (use --dialect iec61131-3-ed3)
 P0011,EmptyVarBlock,Empty variable block requires choosing a dialect or --allow-empty-var-blocks flag
 P0012,InvalidStringEscape,Character string literal contains an escape that is not defined
+P0014,TimeOfDayWithoutSecondsNotAllowed,Time of day without seconds requires choosing a dialect or --allow-time-of-day-without-seconds flag
 P2001,StructureDuplicatedElement,Structure has more than one element with name
 P2002,SubrangeMinStrictlyLessMax,Subrange declaration minimum value is not less than the maximum
 P2003,EnumTypeDeclDuplicateItem,Enumeration type declaration has duplicated value
@@ -205,3 +206,4 @@ P4127,EnableNotBool,EN input or ENO output that a function block declares is not
 P4128,VariableLengthArrayNotAllowed,Variable-length array requires choosing a dialect or --allow-variable-length-arrays flag
 P4129,VariableLengthArrayPlacement,"Variable-length array is allowed only as a VAR_IN_OUT parameter of a function, function block or method"
 P4130,ArrayBoundArgumentInvalid,LOWER_BOUND or UPPER_BOUND argument is not a variable-length array or a literal number of one of its dimensions
+P4131,IntegerBitShiftNotAllowed,Shifting or rotating an integer requires choosing a dialect or --allow-integer-bit-shift flag
