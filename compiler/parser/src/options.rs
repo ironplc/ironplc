@@ -520,6 +520,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_bit_string_arithmetic,
 
+    "Allow an integer as the value SHL, SHR, ROL and ROR shift (SHR(i, 1))",
+    "--allow-integer-bit-shift",
+    [Rusty, Codesys, TwinCat],
+    allow_integer_bit_shift,
+
     "Allow IEC 61131-3:2013 partial-access bit syntax (.%Xn) as an alias for .n",
     "--allow-partial-access-syntax",
     [Rusty, Iec61131_3Ed3, Codesys, TwinCat],

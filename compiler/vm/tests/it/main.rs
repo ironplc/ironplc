@@ -47,6 +47,7 @@ mod execute_builtin_bcd;
 mod execute_builtin_check_subscript;
 mod execute_builtin_expt_i32;
 mod execute_builtin_round_even;
+mod execute_builtin_shr_signed;
 mod execute_builtin_str_to_num;
 mod execute_builtin_trunc_mod_f32;
 mod execute_builtin_trunc_mod_f64;

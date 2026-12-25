@@ -230,6 +230,8 @@ fn builtin_func_ids_when_round_even_builtins_then_pinned_values() {
     // func_id a container encodes.
     assert_eq!(opcode::builtin::ROUND_EVEN_F32, 0x03AC);
     assert_eq!(opcode::builtin::ROUND_EVEN_F64, 0x03AD);
+    assert_eq!(opcode::builtin::SHR_SIGNED_I32, 0x03AE);
+    assert_eq!(opcode::builtin::SHR_SIGNED_I64, 0x03AF);
 }
 
 #[test]

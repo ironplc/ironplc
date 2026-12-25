@@ -388,6 +388,14 @@ declare_builtins! {
     /// As [`ROUND_EVEN_F32`], on f64.
     ROUND_EVEN_F64 = 0x03AD, args 1;
 
+    /// SHR for a 32-bit signed integer: pops shift count (n) and value (a),
+    /// pushes a >> n, and traps when a is negative.
+    SHR_SIGNED_I32 = 0x03AE, args 2;
+
+    /// SHR for a 64-bit signed integer: pops shift count (n) and value (a),
+    /// pushes a >> n, and traps when a is negative.
+    SHR_SIGNED_I64 = 0x03AF, args 2;
+
     // =========================================================================
     // STRING_TO_<numeric> under behavior policies (ADR-0049)
     //

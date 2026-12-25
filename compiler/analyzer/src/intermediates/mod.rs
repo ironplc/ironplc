@@ -1,5 +1,6 @@
 pub mod arithmetic_overload;
 pub mod array;
+pub(crate) mod bit_shift_operand;
 pub mod common_operand;
 pub mod comparison_operand;
 pub mod conversion_target;

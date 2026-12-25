@@ -395,6 +395,8 @@ pub(super) fn instruction_of(intrinsic: Intrinsic, args: usize) -> Option<Instru
         Intrinsic::ShlU64 => builtin::SHL_I64,
         Intrinsic::ShrU32 => builtin::SHR_I32,
         Intrinsic::ShrU64 => builtin::SHR_I64,
+        Intrinsic::ShrI32 => builtin::SHR_SIGNED_I32,
+        Intrinsic::ShrI64 => builtin::SHR_SIGNED_I64,
         Intrinsic::RolU8 => builtin::ROL_U8,
         Intrinsic::RolU16 => builtin::ROL_U16,
         Intrinsic::RolU32 => builtin::ROL_I32,

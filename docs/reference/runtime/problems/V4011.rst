@@ -1,0 +1,58 @@
+=====
+V4011
+=====
+
+.. problem-summary:: V4011
+
+The program shifted a negative integer right with ``SHR``. Shifting an integer
+is an extension that ``--allow-integer-bit-shift`` enables; see
+:doc:`/reference/compiler/problems/P4131`.
+
+A right shift of a negative integer has no single result. Filling the vacated
+positions with zeros gives a large positive number, and filling them with the
+sign bit gives a negative one. CODESYS documents that the result depends on
+the processor, so IronPLC stops the program rather than computing a number
+that can differ from the one the program was written for.
+
+Example
+-------
+
+The following code will generate error V4011:
+
+.. code-block::
+
+   PROGRAM Main
+   VAR
+       offset : INT := -8;
+       half : INT;
+   END_VAR
+   half := SHR(offset, 1);  (* Error: offset is negative *)
+   END_PROGRAM
+
+To fix this error, say which result the program needs. To halve the number,
+divide it:
+
+.. playground::
+
+   PROGRAM Main
+   VAR
+       offset : INT := -8;
+       half : INT;
+   END_VAR
+   half := offset / 2;  (* -4 *)
+   END_PROGRAM
+
+To move the bits and fill with zeros, shift the bit string of the same width:
+
+.. playground::
+
+   PROGRAM Main
+   VAR
+       offset : INT := -8;
+       bits : WORD;
+   END_VAR
+   bits := SHR(INT_TO_WORD(offset), 1);  (* 16#7FFC *)
+   END_PROGRAM
+
+``SHL``, ``ROL`` and ``ROR`` of a negative integer, and ``SHR`` of an integer
+that is zero or more, do not cause this error.

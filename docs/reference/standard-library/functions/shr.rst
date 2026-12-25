@@ -64,6 +64,9 @@ Shifts the bit string *IN* right by *N* positions. Vacated positions
 on the left are filled with zeros. Bits shifted beyond the rightmost
 position are discarded.
 
+When *IN* is an integer (an extension), a negative value stops the program
+with :doc:`/reference/runtime/problems/V4011`.
+
 Example
 -------
 

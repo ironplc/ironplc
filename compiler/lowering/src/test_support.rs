@@ -39,7 +39,8 @@ pub(crate) fn lower(source: &str, pou: &str) -> Outcome {
 /// expected, an expression in a member initializer, `PERSISTENT`,
 /// comparisons of more than two inputs, `ATAN2`, a function called as a
 /// statement, a function without a return type, a call of an element of an
-/// array of function block instances and `VAR_INPUT CONSTANT`.
+/// array of function block instances, `VAR_INPUT CONSTANT` and a shift of an
+/// integer.
 pub(crate) fn lower_bodies(source: &str, pous: &[&str]) -> Outcome {
     let library =
         ironplc_parser::parse_program(source, &FileId::from_string("test.st"), &options())
@@ -160,6 +161,7 @@ pub(crate) fn options() -> CompilerOptions {
         allow_array_element_fb_call: true,
         allow_input_constant: true,
         base_set: BaseSetName::Iec61131_3Ed3,
+        allow_integer_bit_shift: true,
         ..CompilerOptions::default()
     }
 }

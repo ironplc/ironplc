@@ -1,0 +1,47 @@
+=====
+P4131
+=====
+
+.. problem-summary:: P4131
+
+This error occurs when the value that ``SHL``, ``SHR``, ``ROL`` or ``ROR``
+shifts is an integer and the ``--allow-integer-bit-shift`` compiler flag is
+not enabled.
+
+IEC 61131-3 defines the four functions for the bit strings ``BYTE``,
+``WORD``, ``DWORD`` and ``LWORD``. An integer is a number rather than a
+sequence of bits, and the standard does not say what shifting one gives.
+CODESYS, TwinCAT and RuSTy accept an integer as an extension.
+
+Example
+-------
+
+The following code will generate error P4131:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       level : INT := 100;
+       half : INT;
+   END_VAR
+       half := SHR(level, 1);
+   END_PROGRAM
+
+To fix this error, convert the integer to the bit string of its width, shift
+that, and convert the result back:
+
+.. code-block::
+
+   half := WORD_TO_INT(SHR(INT_TO_WORD(level), 1));
+
+This fills the vacated positions with zeros, so it halves only a value that is
+not negative. To halve any number, divide it instead: ``level / 2``.
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-integer-bit-shift``
+.. include:: /includes/enabled-by-flag.rst
+
+With the extension enabled, ``SHR`` of a negative integer stops the program
+with :doc:`/reference/runtime/problems/V4011`.

@@ -123,9 +123,10 @@ impl Param {
 /// a call's arguments have exactly the types its variant names
 /// (REQ-LOW-ir-145).
 ///
-/// A shift or rotate takes a bit string at its operation type and a count of
-/// the same width; `SHR` fills with zeros, and a count is taken modulo the
-/// width (REQ-LOW-codegen-089). A rotate of a `BYTE` or a `WORD` keeps its bits
+/// A shift or rotate takes a bit string, or an unsigned integer, at its
+/// operation type and a count of the same width; `SHR` fills with zeros, and
+/// a count is taken modulo the width (REQ-LOW-codegen-089). `SHR` also takes a
+/// signed integer, and traps when it is negative. A rotate of a `BYTE` or a `WORD` keeps its bits
 /// within that width, so it has a variant of its own.
 ///
 /// A numeric function takes and returns values of one type. `ABS` takes a
@@ -162,6 +163,10 @@ pub enum Intrinsic {
     ShrU32,
     /// `SHR` of an `LWORD`.
     ShrU64,
+    /// `SHR` of a 32-bit signed integer, which traps when it is negative.
+    ShrI32,
+    /// `SHR` of a 64-bit signed integer, which traps when it is negative.
+    ShrI64,
     /// `ROL` of a `BYTE`.
     RolU8,
     /// `ROL` of a `WORD`.
@@ -523,6 +528,8 @@ impl Intrinsic {
             Intrinsic::ShlU64 | Intrinsic::ShrU64 | Intrinsic::RolU64 | Intrinsic::RorU64 => {
                 Signature::fixed(&[U64, I64], U64)
             }
+            Intrinsic::ShrI32 => Signature::fixed(&[I32, I32], I32),
+            Intrinsic::ShrI64 => Signature::fixed(&[I64, I64], I64),
             Intrinsic::AbsI32 => Signature::fixed(&[I32], I32),
             Intrinsic::AbsI64 => Signature::fixed(&[I64], I64),
             Intrinsic::ExptI32 => Signature::fixed(&[I32, I32], I32),
@@ -640,6 +647,8 @@ impl Intrinsic {
             Intrinsic::ShlU64 => "shl_u64",
             Intrinsic::ShrU32 => "shr_u32",
             Intrinsic::ShrU64 => "shr_u64",
+            Intrinsic::ShrI32 => "shr_i32",
+            Intrinsic::ShrI64 => "shr_i64",
             Intrinsic::RolU8 => "rol_u8",
             Intrinsic::RolU16 => "rol_u16",
             Intrinsic::RolU32 => "rol_u32",

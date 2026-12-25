@@ -533,7 +533,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, and string-conversion builtins |
 | 0x03A9–0x03AB | Array subscript checks |
 | 0x03AC–0x03AD | Real rounding, half to even |
-| 0x03AE–0x03FF | Unassigned |
+| 0x03AE–0x03AF | `SHR` of a signed integer |
+| 0x03B0–0x03FF | Unassigned |
 | 0x0402–0x0410 | `MUX` on I32 (base 0x0400 + arity) |
 | 0x0422–0x0430 | `MUX` on I64 (base 0x0420 + arity) |
 | 0x0442–0x0450 | `MUX` on F32 (base 0x0440 + arity) |
@@ -624,6 +625,8 @@ All take 2 arguments: the shift/rotate count `n` on top of the value `a`. Counts
 | 0x0351 | ROL_U16 | Rotate left within 16 bits (WORD) |
 | 0x0352 | ROR_U8 | Rotate right within 8 bits (BYTE) |
 | 0x0353 | ROR_U16 | Rotate right within 16 bits (WORD) |
+| 0x03AE | SHR_SIGNED_I32 | Shift right, 32-bit signed integer; traps `V4011` on a negative value |
+| 0x03AF | SHR_SIGNED_I64 | Shift right, 64-bit signed integer; traps `V4011` on a negative value |
 
 #### Conversion builtins
 
@@ -1194,14 +1197,14 @@ The shift and rotate builtins mask the count to the operand's bit width:
 
 | Builtins | Mask | Effect |
 |---|---|---|
-| `SHL_I32`, `SHR_I32`, `ROL_I32`, `ROR_I32` | `count & 31` | Count 0–31 |
-| `SHL_I64`, `SHR_I64`, `ROL_I64`, `ROR_I64` | `count & 63` | Count 0–63 |
+| `SHL_I32`, `SHR_I32`, `SHR_SIGNED_I32`, `ROL_I32`, `ROR_I32` | `count & 31` | Count 0–31 |
+| `SHL_I64`, `SHR_I64`, `SHR_SIGNED_I64`, `ROL_I64`, `ROR_I64` | `count & 63` | Count 0–63 |
 | `ROL_U8`, `ROR_U8` | `count & 7` | Rotate within 8 bits |
 | `ROL_U16`, `ROR_U16` | `count & 15` | Rotate within 16 bits |
 
 A 32-bit shift by 32 therefore behaves as a shift by 0. This matches Rust's `wrapping_shl` / `wrapping_shr` and makes behavior deterministic across platforms (ARM and x86 differ in their native out-of-range shift behavior).
 
-`SHR_*` is a *logical* shift: the value is reinterpreted as unsigned before shifting, so the vacated high bits are zero-filled regardless of sign.
+`SHR_I32` and `SHR_I64` are *logical* shifts: the value is reinterpreted as unsigned before shifting, so the vacated high bits are zero-filled regardless of sign. `SHR_SIGNED_I32` and `SHR_SIGNED_I64` trap on a negative value instead ([ADR-0082](../adrs/0082-integer-bit-shift-behind-its-own-flag.md)).
 
 ### Float-to-integer overflow
 
@@ -1246,6 +1249,7 @@ Verification runs on the bytecode that ships, independently of the emitter's own
 | V4004 | NullDereference | Indirect access through the NULL sentinel |
 | V4005 | ArrayIndexOutOfBounds | Flat index outside the descriptor's `total_elements` |
 | V4006 | StringNotConvertible | `CONV_STR_TO_*_TRAP` given a string that is not convertible to its target |
+| V4011 | NegativeShiftRight | `SHR_SIGNED_I32` / `SHR_SIGNED_I64` with a negative value |
 | V9001 / V9002 | StackOverflow / StackUnderflow | Operand stack limits |
 | V9003 | InvalidInstruction | Unassigned opcode byte |
 | V9004 | InvalidConstantIndex | Constant pool index out of range or wrong type |

@@ -130,7 +130,7 @@
 ``--allow-cross-family-widening``
    Allow implicit widening from a bit-string type to a strictly wider
    integer type. For example, passing a ``BYTE`` variable where an ``INT``
-   parameter is expected. This is an extension supported by CODESYS,
+   parameter is expected, or as the count of a shift, ``SHR(w, b)``. This is an extension supported by CODESYS,
    TwinCAT, and RuSTy.
 
 ``--allow-cross-family-conversion``
@@ -166,6 +166,17 @@
    ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` is not included.
    See :doc:`/explanation/type-conversions`. This is an extension supported
    by CODESYS, TwinCAT, and RuSTy.
+
+``--allow-integer-bit-shift``
+   Allow an integer as the value that ``SHL``, ``SHR``, ``ROL`` and ``ROR``
+   shift, such as ``SHR(i, 1)`` where ``i`` is an ``INT``. IEC 61131-3
+   defines the four for bit strings only. The bits move within the width of
+   the integer's type. ``SHR`` of a negative integer stops the program with
+   :doc:`V4011 </reference/runtime/problems/V4011>`, because the result
+   depends on the processor on the platforms that allow it. Without this flag
+   an integer produces
+   :doc:`P4131 </reference/compiler/problems/P4131>`. This is an extension
+   supported by CODESYS, TwinCAT, and RuSTy.
 
 ``--allow-partial-access-syntax``
    Allow IEC 61131-3:2013 partial-access syntax: the bit form ``.%Xn``

@@ -15,6 +15,9 @@ pub enum Trap {
     InvalidFunctionId(FunctionId),
     WatchdogTimeout(TaskId),
     NegativeExponent,
+    /// `SHR` was given a negative integer, whose result the targets leave to
+    /// the processor (ADR-0082).
+    NegativeShiftRight,
     NullDereference,
     InvalidBuiltinFunction(FunctionId),
     DataRegionOutOfBounds(u32),
@@ -239,6 +242,7 @@ impl fmt::Display for Trap {
             Trap::InvalidFunctionId(id) => write!(f, "invalid function ID: {id}"),
             Trap::WatchdogTimeout(id) => write!(f, "watchdog timeout on task {id}"),
             Trap::NegativeExponent => write!(f, "negative exponent"),
+            Trap::NegativeShiftRight => write!(f, "right shift of a negative integer"),
             Trap::NullDereference => write!(f, "null reference dereference"),
             Trap::InvalidBuiltinFunction(id) => {
                 write!(f, "invalid built-in function: 0x{:04X}", id.raw())
@@ -361,6 +365,7 @@ mod tests {
     #[case(Trap::InvalidFunctionId(FunctionId::new(3)), "invalid function ID: 3")]
     #[case(Trap::WatchdogTimeout(TaskId::new(3)), "watchdog timeout on task 3")]
     #[case(Trap::NegativeExponent, "negative exponent")]
+    #[case(Trap::NegativeShiftRight, "right shift of a negative integer")]
     #[case(Trap::NullDereference, "null reference dereference")]
     #[case(
         Trap::InvalidBuiltinFunction(FunctionId::new(0x0101)),
@@ -536,6 +541,7 @@ mod tests {
     #[case(Trap::BcdInvalidDigit { width: bcd::Width::B8, bits: 0x1A }, "V4008")]
     #[case(Trap::BcdOverflow { width: bcd::Width::B8, value: 100 }, "V4009")]
     #[case(Trap::OutOfFuel, "V4010")]
+    #[case(Trap::NegativeShiftRight, "V4011")]
     #[case(Trap::StackOverflow, "V9001")]
     #[case(Trap::StackUnderflow, "V9002")]
     #[case(Trap::InvalidInstruction(0xFF), "V9003")]
@@ -564,6 +570,7 @@ mod tests {
     fn exit_code_when_user_error_then_1() {
         assert_eq!(Trap::DivideByZero.exit_code(), 1);
         assert_eq!(Trap::NegativeExponent.exit_code(), 1);
+        assert_eq!(Trap::NegativeShiftRight.exit_code(), 1);
         assert_eq!(Trap::NullDereference.exit_code(), 1);
         assert_eq!(Trap::WatchdogTimeout(TaskId::new(0)).exit_code(), 1);
         assert_eq!(

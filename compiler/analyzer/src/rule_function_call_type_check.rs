@@ -59,15 +59,17 @@ use std::convert::Infallible;
 
 use crate::{
     builtin_function::BuiltinFunction,
+    function_environment::FunctionSignature,
     intermediates::{
         arithmetic_overload::in_numeric_category,
+        bit_shift_operand,
         operator_function_form::{operator_function_form, FormOf},
     },
     result::SemanticResult,
     rule_string_encoding_compat,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
-    semantic_type::{ParameterType, SemanticType},
+    semantic_type::{ParameterType, SemanticFunctionParameter, SemanticType},
     symbol_environment::ScopeTracker,
     value_type::{self, Mismatch},
     variable_type,
@@ -205,30 +207,39 @@ impl RuleFunctionCallTypeCheck<'_> {
             .any(|(param, argument)| {
                 param.param_type == return_type
                     && self
-                        .check_argument(&call.name, &param.param_type, argument)
+                        .check_argument(&call.name, signature, &param, argument)
                         .is_err()
             })
     }
 
-    /// Checks that `argument` may be passed to a parameter of type
-    /// `param_type` of the function `function`.
+    /// Checks that `argument` may be passed to the parameter `param` of the
+    /// function `function`, whose signature is `signature`.
     ///
-    /// An argument of `MOD(a, b)` is accepted when the operator `a MOD b`
+    /// A shift or rotate takes an integer or a bit-string count that its
+    /// signature does not, by the flags of
+    /// [`crate::intermediates::bit_shift_operand`]. An argument of `MOD(a, b)` is accepted when the operator `a MOD b`
     /// takes it as an operand, so a bit string is with
     /// `--allow-bit-string-arithmetic` although it is not in the `ANY_INT`
     /// of the signature (ADR-0053).
     fn check_argument(
         &self,
         function: &Id,
-        param_type: &ParameterType,
+        signature: &FunctionSignature,
+        param: &SemanticFunctionParameter,
         argument: &Expr,
     ) -> Result<(), Mismatch> {
         let types = self.context.types();
+        let param_type = &param.param_type;
         value_type::check_parameter(types, param_type, argument, self.options).or_else(|mismatch| {
             let operand = argument
                 .expr_type
                 .as_ref()
                 .and_then(|expr_type| value_type::operand_type_name(types, expr_type));
+            if operand.as_ref().is_some_and(|operand| {
+                bit_shift_operand::accepted_by_flag(signature, &param.name, operand, self.options)
+            }) {
+                return Ok(());
+            }
             // `ADD`, `SUB`, `MUL` and `DIV` have typed overloads, and their
             // inputs are the operator rule's.
             let is_operand = operator_function_form(function.original())
@@ -390,11 +401,20 @@ impl Visitor<Infallible> for RuleFunctionCallTypeCheck<'_> {
                         != Some(BuiltinFunction::Sizeof))
                     .then(|| format!("the type name {type_name}")),
                     _ => self
-                        .check_argument(&node.name, &param.param_type, arg_expr)
+                        .check_argument(&node.name, signature, &param, arg_expr)
                         .err()
                         .map(|mismatch| mismatch.actual),
                 };
-                if let Some(actual) = mismatch {
+                // An integer shifted without its flag is
+                // `rule_bit_shift_input_type`'s (P4131).
+                let shifted_integer = arg_expr
+                    .expr_type
+                    .as_ref()
+                    .and_then(|expr_type| value_type::operand_type_name(types, expr_type))
+                    .is_some_and(|operand| {
+                        bit_shift_operand::is_shifted_integer(signature, &param.name, &operand)
+                    });
+                if let Some(actual) = mismatch.filter(|_| !shifted_integer) {
                     let expected = value_type::describe_parameter(types, &param.param_type);
                     self.diagnostics.push(
                         Diagnostic::problem(

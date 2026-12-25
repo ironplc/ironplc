@@ -279,6 +279,12 @@ struct FileArgs {
     #[arg(long)]
     allow_bit_string_arithmetic: bool,
 
+    /// Allow an integer as the value `SHL`, `SHR`, `ROL` and `ROR` shift
+    /// (e.g. `SHR(i, 1)` on an INT). `SHR` of a negative integer stops the
+    /// program. This is an extension.
+    #[arg(long)]
+    allow_integer_bit_shift: bool,
+
     /// Allow IEC 61131-3:2013 partial-access syntax: the bit form `.%Xn` (an
     /// alias for the short form `.n`) and the byte/word/dword/lword forms
     /// `.%Bn`, `.%Wn`, `.%Dn`, `.%Ln`.
@@ -591,6 +597,7 @@ impl FileArgs {
         options.allow_implicit_integer_conversion |= self.allow_implicit_integer_conversion;
         options.allow_untyped_int_to_bit_string |= self.allow_untyped_int_to_bit_string;
         options.allow_bit_string_arithmetic |= self.allow_bit_string_arithmetic;
+        options.allow_integer_bit_shift |= self.allow_integer_bit_shift;
         options.allow_partial_access_syntax |= self.allow_partial_access_syntax;
         options.allow_pragmas |= self.allow_pragmas;
         options.allow_short_circuit_operators |= self.allow_short_circuit_operators;

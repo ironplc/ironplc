@@ -248,6 +248,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nb : BYTE;\nEND_VAR\nb := b + 1;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `SHR(i, 1)` on an integer: rejected (P4131) when the flag is off.
+    FlagFixture {
+        key: "allow_integer_bit_shift",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\ni : INT;\nEND_VAR\ni := SHR(i, 1);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // Partial-access bit syntax `.%Xn` as an alias for `.n` (P4033).
     FlagFixture {
         key: "allow_partial_access_syntax",
