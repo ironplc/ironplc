@@ -49,5 +49,8 @@ fn main() {
         // Bit shift operands (`REQ-BS-analyzer-*`): which types SHL, SHR,
         // ROL and ROR take.
         "bit-shift-operands.md",
+        // Base sets and library definitions (`REQ-BSD-analyzer-*`): which
+        // standard names a compilation has, and how an entry declares one.
+        "base-sets-and-library-definitions.md",
     ]);
 }

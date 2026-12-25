@@ -586,8 +586,7 @@ mod tests {
         assert_eq!(project.len(), 1);
     }
 
-    // REQ-BSD-sources-003
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_sources_003)]
     fn activated_libraries_when_twincat_and_no_project_file_then_only_named_definitions() {
         use ironplc_parser::options::{CompilerOptions, Profile};
 
@@ -606,8 +605,7 @@ mod tests {
         );
     }
 
-    // REQ-BSD-sources-005
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_sources_005)]
     fn initialize_from_directory_when_plcproj_has_no_references_then_activates_nothing() {
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("resources/test/discovery/plcproj_only");
@@ -619,8 +617,7 @@ mod tests {
         assert!(project.activated_libraries().is_empty());
     }
 
-    // REQ-BSD-sources-001
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_sources_001)]
     fn initialize_from_directory_when_plcproj_then_base_set_unchanged() {
         use ironplc_parser::options::{BaseSetName, CompilerOptions};
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))

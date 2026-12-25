@@ -215,8 +215,7 @@ mod tests {
     use super::*;
     use crate::options::{BaseSetName, StringToNumNonNumeric};
 
-    // REQ-BSD-parser-001
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_parser_001)]
     fn compiler_options_default_when_built_then_iec61131_3_ed2_base_set() {
         assert_eq!(
             CompilerOptions::default().base_set,
@@ -224,8 +223,7 @@ mod tests {
         );
     }
 
-    // REQ-BSD-parser-001
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_parser_001)]
     fn from_profile_when_each_profile_then_selects_its_base_set() {
         let expected = [
             (Profile::Iec61131_3Ed2, BaseSetName::Iec61131_3Ed2),
