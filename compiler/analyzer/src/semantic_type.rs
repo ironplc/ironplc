@@ -11,7 +11,7 @@
 //! IEC 61131-3 standard and similar PLC programming languages.
 
 use crate::enumeration_members::EnumerationMembers;
-use ironplc_container::{string_region_size, CharWidth, DEFAULT_STRING_MAX_LENGTH};
+use ironplc_container::{string_region_size, CharWidth};
 use ironplc_dsl::common::{GenericTypeName, MemberLayout, TypeName};
 use ironplc_dsl::core::Id;
 use ironplc_dsl::type_id::TypeId;
@@ -409,7 +409,9 @@ pub enum SlotCountError {
 }
 
 impl SemanticType {
-    /// Returns the number of 8-byte slots this type occupies in the data region.
+    /// Returns the number of 8-byte slots this type occupies in the data
+    /// region, where a string declared without a length holds
+    /// `default_string_length` characters.
     ///
     /// Returns `Ok(n)` for types with known slot counts.
     ///
@@ -421,11 +423,15 @@ impl SemanticType {
     /// the analyzer's toposort pass should have rejected).
     ///
     /// Returns `Err(SlotCountError::Overflow)` if the total slot count exceeds u32.
-    pub fn slot_count(&self) -> Result<u32, SlotCountError> {
-        self.slot_count_inner(0)
+    pub fn slot_count(&self, default_string_length: u16) -> Result<u32, SlotCountError> {
+        self.slot_count_inner(default_string_length, 0)
     }
 
-    fn slot_count_inner(&self, depth: u32) -> Result<u32, SlotCountError> {
+    fn slot_count_inner(
+        &self,
+        default_string_length: u16,
+        depth: u32,
+    ) -> Result<u32, SlotCountError> {
         // Guard against runaway recursion (defense-in-depth).
         // The analyzer rejects recursive types via toposort, but if a bug
         // allows one through, this prevents a stack overflow.
@@ -456,7 +462,9 @@ impl SemanticType {
             } => {
                 let mut total = 0u32;
                 for field in fields {
-                    let field_slots = field.field_type.slot_count_inner(depth + 1)?;
+                    let field_slots = field
+                        .field_type
+                        .slot_count_inner(default_string_length, depth + 1)?;
                     total = total
                         .checked_add(field_slots)
                         .ok_or(SlotCountError::Overflow)?;
@@ -469,7 +477,11 @@ impl SemanticType {
                 fields,
                 layout: MemberLayout::Overlapping,
             } => fields.iter().try_fold(0u32, |largest, field| {
-                Ok(largest.max(field.field_type.slot_count_inner(depth + 1)?))
+                Ok(largest.max(
+                    field
+                        .field_type
+                        .slot_count_inner(default_string_length, depth + 1)?,
+                ))
             }),
 
             // Arrays: total_elements * element_slots
@@ -477,7 +489,7 @@ impl SemanticType {
                 element_type,
                 dimensions,
             } => {
-                let elem_slots = element_type.slot_count_inner(depth + 1)?;
+                let elem_slots = element_type.slot_count_inner(default_string_length, depth + 1)?;
                 let total_elements = dimensions.iter().try_fold(1u32, |acc, dim| {
                     let size = u32::try_from(dim.upper - dim.lower + 1)
                         .map_err(|_| SlotCountError::Overflow)?;
@@ -497,8 +509,10 @@ impl SemanticType {
                 max_len,
                 char_width,
             } => {
-                let len = max_len.unwrap_or(DEFAULT_STRING_MAX_LENGTH as u128);
-                let len = u16::try_from(len).map_err(|_| SlotCountError::Overflow)?;
+                let len = match max_len {
+                    Some(len) => u16::try_from(*len).map_err(|_| SlotCountError::Overflow)?,
+                    None => default_string_length,
+                };
                 let total_bytes = string_region_size(len, *char_width);
                 Ok(total_bytes.div_ceil(8))
             }
@@ -578,7 +592,7 @@ mod tests {
     use crate::semantic_type::{
         ArrayDimension, ByteSized, SemanticStructField, SemanticType, SlotCountError,
     };
-    use ironplc_container::{CharWidth, STRING_HEADER_BYTES};
+    use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH, STRING_HEADER_BYTES};
     use ironplc_dsl::common::MemberLayout;
     use ironplc_dsl::core::Id;
 
@@ -846,61 +860,64 @@ mod tests {
 
     #[test]
     fn slot_count_when_primitive_then_returns_1() {
-        assert_eq!(SemanticType::Bool.slot_count(), Ok(1));
+        assert_eq!(
+            SemanticType::Bool.slot_count(DEFAULT_STRING_MAX_LENGTH),
+            Ok(1)
+        );
         assert_eq!(
             SemanticType::Int {
                 size: ByteSized::B16
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
             SemanticType::UInt {
                 size: ByteSized::B32
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
             SemanticType::Real {
                 size: ByteSized::B64
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
             SemanticType::Bytes {
                 size: ByteSized::B8
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
             SemanticType::Time {
                 size: ByteSized::B32
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
             SemanticType::Date {
                 size: ByteSized::B32
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
             SemanticType::TimeOfDay {
                 size: ByteSized::B32
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
             SemanticType::DateAndTime {
                 size: ByteSized::B64
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
@@ -908,7 +925,7 @@ mod tests {
                 members: crate::enumeration_members::EnumerationMembers::default(),
                 underlying_type: None,
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
         assert_eq!(
@@ -919,7 +936,7 @@ mod tests {
                 min_value: 1,
                 max_value: 100,
             }
-            .slot_count(),
+            .slot_count(DEFAULT_STRING_MAX_LENGTH),
             Ok(1)
         );
     }
@@ -943,7 +960,7 @@ mod tests {
                 },
             ],
         };
-        assert_eq!(s.slot_count(), Ok(2));
+        assert_eq!(s.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(2));
     }
 
     #[test]
@@ -983,7 +1000,7 @@ mod tests {
             ],
         };
         // inner occupies 2 slots + z occupies 1 slot = 3
-        assert_eq!(outer.slot_count(), Ok(3));
+        assert_eq!(outer.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(3));
     }
 
     #[test]
@@ -997,7 +1014,7 @@ mod tests {
                 upper: 10,
             }],
         };
-        assert_eq!(arr.slot_count(), Ok(10));
+        assert_eq!(arr.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(10));
     }
 
     #[test]
@@ -1026,7 +1043,7 @@ mod tests {
             dimensions: vec![ArrayDimension { lower: 1, upper: 5 }],
         };
         // 5 elements * 2 slots each = 10
-        assert_eq!(arr.slot_count(), Ok(10));
+        assert_eq!(arr.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(10));
     }
 
     #[test]
@@ -1036,7 +1053,7 @@ mod tests {
                 size: ByteSized::B32,
             }),
         };
-        assert_eq!(r.slot_count(), Ok(1));
+        assert_eq!(r.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(1));
     }
 
     #[test]
@@ -1046,7 +1063,7 @@ mod tests {
             max_len: Some(255),
             char_width: CharWidth::Narrow,
         };
-        assert_eq!(s.slot_count(), Ok(33));
+        assert_eq!(s.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(33));
     }
 
     #[test]
@@ -1056,7 +1073,7 @@ mod tests {
             max_len: None,
             char_width: CharWidth::Narrow,
         };
-        assert_eq!(s.slot_count(), Ok(33));
+        assert_eq!(s.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(33));
     }
 
     #[test]
@@ -1067,7 +1084,7 @@ mod tests {
             max_len: Some(4),
             char_width: CharWidth::Narrow,
         };
-        assert_eq!(s.slot_count(), Ok(2));
+        assert_eq!(s.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(2));
     }
 
     #[test]
@@ -1077,7 +1094,7 @@ mod tests {
             max_len: Some(255),
             char_width: CharWidth::Wide,
         };
-        assert_eq!(s.slot_count(), Ok(65));
+        assert_eq!(s.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(65));
     }
 
     #[test]
@@ -1087,7 +1104,7 @@ mod tests {
             max_len: None,
             char_width: CharWidth::Wide,
         };
-        assert_eq!(s.slot_count(), Ok(65));
+        assert_eq!(s.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(65));
     }
 
     #[test]
@@ -1101,8 +1118,8 @@ mod tests {
             char_width: CharWidth::Wide,
         };
         // ceil(70/8) = 9 vs ceil(134/8) = 17 — the wide payload is twice as big.
-        assert_eq!(narrow.slot_count(), Ok(9));
-        assert_eq!(wide.slot_count(), Ok(17));
+        assert_eq!(narrow.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(9));
+        assert_eq!(wide.slot_count(DEFAULT_STRING_MAX_LENGTH), Ok(17));
     }
 
     #[test]
@@ -1118,7 +1135,7 @@ mod tests {
                 let payload = max_len as u32 * char_width.byte_width() as u32;
                 let expected = (payload + STRING_HEADER_BYTES as u32).div_ceil(8);
                 assert_eq!(
-                    s.slot_count(),
+                    s.slot_count(DEFAULT_STRING_MAX_LENGTH),
                     Ok(expected),
                     "{:?} [{}]",
                     char_width,
@@ -1136,7 +1153,10 @@ mod tests {
             max_len: Some(u16::MAX as u128 + 1),
             char_width: CharWidth::Narrow,
         };
-        assert_eq!(s.slot_count(), Err(SlotCountError::Overflow));
+        assert_eq!(
+            s.slot_count(DEFAULT_STRING_MAX_LENGTH),
+            Err(SlotCountError::Overflow)
+        );
     }
 
     #[test]
@@ -1153,7 +1173,10 @@ mod tests {
                 }],
             };
         }
-        assert_eq!(t.slot_count(), Err(SlotCountError::MaxDepthExceeded));
+        assert_eq!(
+            t.slot_count(DEFAULT_STRING_MAX_LENGTH),
+            Err(SlotCountError::MaxDepthExceeded)
+        );
     }
 
     #[test]
@@ -1174,6 +1197,9 @@ mod tests {
                 },
             ],
         };
-        assert_eq!(arr.slot_count(), Err(SlotCountError::Overflow));
+        assert_eq!(
+            arr.slot_count(DEFAULT_STRING_MAX_LENGTH),
+            Err(SlotCountError::Overflow)
+        );
     }
 }
