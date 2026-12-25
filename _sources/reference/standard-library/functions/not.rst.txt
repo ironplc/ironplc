@@ -71,6 +71,8 @@ Example
    result := NOT(IN := WORD#16#F0F0);   (* result = 16#0F0F *)
    result := NOT WORD#16#F0F0;          (* operator form *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

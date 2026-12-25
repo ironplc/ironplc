@@ -86,6 +86,8 @@ The shorter of two durations:
 
    shortest := MIN(T#2s, T#500ms);    (* shortest = T#500ms *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

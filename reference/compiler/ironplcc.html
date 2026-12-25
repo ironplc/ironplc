@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.261.0">
+<meta name="ironplc-version" content="0.264.0">
 </head>
   <body>
     
@@ -258,6 +258,7 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../explanation/index.html">Explanation</a><input aria-label="Toggle navigation of Explanation" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../explanation/what-is-iec-61131-3.html">What is IEC 61131-3?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../explanation/ironplc-ecosystem.html">IronPLC and the IEC 61131-3 Ecosystem</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../explanation/why-profiles.html">Why Profiles?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../explanation/structured-text-basics.html">Structured Text Basics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../explanation/program-organization.html">Program Organization</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../explanation/execution-cycle.html">Execution Cycle</a></li>
@@ -266,7 +267,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../explanation/system-clock-and-uptime.html">System Clock and Uptime</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../explanation/references.html">References and Indirection</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../explanation/type-conversions.html">Type Conversions</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../explanation/enabling-dialects-and-features.html">Enabling Dialects and Features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../explanation/enabling-dialects-and-features.html">Profiles, Dialects and Features</a></li>
 </ul>
 </li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">Reference</a><input aria-label="Toggle navigation of Reference" checked="" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -435,6 +436,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../standard-library/functions/concat_date_tod.html">CONCAT_DATE_TOD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../standard-library/functions/dt_to_date.html">DT_TO_DATE</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../standard-library/functions/dt_to_tod.html">DT_TO_TOD</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../standard-library/functions/array_bounds.html">LOWER_BOUND / UPPER_BOUND</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../standard-library/functions/type-conversions.html">Type Conversions</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../standard-library/functions/trunc.html">TRUNC</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../standard-library/functions/bcd.html">BCD_TO_INT / INT_TO_BCD</a></li>
@@ -469,23 +471,28 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../base-sets/index.html">Base Sets</a><input aria-label="Toggle navigation of Base Sets" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../base-sets/rusty.html">rusty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../base-sets/twincat.html">twincat</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../compatibility-libraries/tc2-system.html">Tc2_System</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../compatibility-libraries/tc2-math.html">Tc2_Math</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../compatibility-libraries/tc2-utilities.html">Tc2_Utilities</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../compatibility-libraries/tc2-builtins.html">Tc2_BuiltIns</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../compatibility-libraries/tc2-standard.html">Tc2_Standard</a></li>
 </ul>
 </li>
-<li class="toctree-l2 current has-children"><a class="reference internal" href="index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" checked="" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2 current has-children"><a class="reference internal" href="index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" checked="" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="overview.html">Overview</a></li>
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">Command Reference</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="source-formats/text.html">Text</a></li>
 <li class="toctree-l4"><a class="reference internal" href="source-formats/plcopen-xml.html">PLCopen XML</a></li>
 <li class="toctree-l4"><a class="reference internal" href="source-formats/twincat.html">TwinCAT</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="problems/P0001.html">P0001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P0002.html">P0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P0003.html">P0003</a></li>
@@ -547,6 +554,7 @@
 <li class="toctree-l4"><a class="reference internal" href="problems/P2048.html">P2048</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P2049.html">P2049</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P2050.html">P2050</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P2051.html">P2051</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4003.html">P4003</a></li>
@@ -661,6 +669,16 @@
 <li class="toctree-l4"><a class="reference internal" href="problems/P4117.html">P4117</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4118.html">P4118</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4119.html">P4119</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4120.html">P4120</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4121.html">P4121</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4122.html">P4122</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4123.html">P4123</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4124.html">P4124</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4126.html">P4126</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4127.html">P4127</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4128.html">P4128</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4129.html">P4129</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4130.html">P4130</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6003.html">P6003</a></li>
@@ -685,11 +703,11 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../runtime/index.html">Runtime</a><input aria-label="Toggle navigation of Runtime" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../runtime/index.html">Runtime</a><input aria-label="Toggle navigation of Runtime" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../runtime/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../runtime/ironplcvm.html">Command Reference</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../runtime/ironplcvmd.html">Debug Server</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../runtime/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../runtime/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4001.html">V4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4002.html">V4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4003.html">V4003</a></li>
@@ -699,6 +717,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4007.html">V4007</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4008.html">V4008</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4009.html">V4009</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V4010.html">V4010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V6003.html">V6003</a></li>
@@ -734,19 +753,19 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../mcp/index.html">MCP Server</a><input aria-label="Toggle navigation of MCP Server" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../mcp/index.html">MCP Server</a><input aria-label="Toggle navigation of MCP Server" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../mcp/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../mcp/ironplcmcp.html">Command Reference</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../mcp/tools.html">Tool Reference</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../editor/index.html">Editor Extension</a><input aria-label="Toggle navigation of Editor Extension" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../editor/index.html">Editor Extension</a><input aria-label="Toggle navigation of Editor Extension" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../editor/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../editor/build-tasks.html">Build Tasks</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../editor/debugging.html">Debugging</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../editor/bytecode-viewer.html">Bytecode Viewer</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../editor/settings.html">Settings</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../editor/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../editor/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../editor/problems/E0001.html">E0001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../editor/problems/E0002.html">E0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../editor/problems/E0003.html">E0003</a></li>
@@ -888,7 +907,10 @@ behavior.</p>
 <section id="informational-commands">
 <h3>Informational Commands<a class="headerlink" href="#informational-commands" title="Link to this heading">¶</a></h3>
 <dl class="simple">
-<dt><strong class="program">ironplcc dialects</strong></dt><dd><p>Show available dialects and which features each enables. Use this to
+<dt><strong class="program">ironplcc profiles</strong></dt><dd><p>Show the profiles, the dialect and base set each selects, and the base
+sets. Use this to find the value for <code class="docutils literal notranslate"><span class="pre">--profile</span></code> or <code class="docutils literal notranslate"><span class="pre">--base-set</span></code>.</p>
+</dd>
+<dt><strong class="program">ironplcc dialects</strong></dt><dd><p>Show the dialects and which features each enables. Use this to
 discover which <code class="docutils literal notranslate"><span class="pre">--allow-*</span></code> flags a dialect includes and which
 behavior policy alternatives it selects.</p>
 </dd>
@@ -915,11 +937,22 @@ such as Visual Studio Code. Communication uses standard input/output.</p>
 </dd>
 </dl>
 <dl>
-<dt><code class="docutils literal notranslate"><span class="pre">--dialect</span></code> <em>DIALECT</em></dt><dd><p>Select the language dialect. A dialect sets the IEC 61131-3 edition and a
-default set of extensions. Individual <code class="docutils literal notranslate"><span class="pre">--allow-*</span></code> flags can
-override the dialect’s defaults. Available values: <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed2</span></code>
-(default), <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">rusty</span></code>, <code class="docutils literal notranslate"><span class="pre">codesys</span></code>, <code class="docutils literal notranslate"><span class="pre">twincat</span></code>. See
-<a class="reference internal" href="../../explanation/enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a> for details.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">--profile</span></code> <em>PROFILE</em></dt><dd><p>Select the platform the code was written for. A profile selects a
+dialect, the behavior policies and a base set. Defaults to
+<code class="docutils literal notranslate"><span class="pre">iec61131-3-ed2</span></code>, strict IEC 61131-3:2003. Run
+<strong class="program">ironplcc profiles</strong> for the values. See
+<a class="reference internal" href="../../explanation/enabling-dialects-and-features.html"><span class="doc">Profiles, Dialects and Features</span></a> for details.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--dialect</span></code> <em>DIALECT</em></dt><dd><p>Replace the profile’s dialect: the IEC 61131-3 edition and the
+extensions the code may use. The profile’s behavior policies and base
+set stay. Applied after <code class="docutils literal notranslate"><span class="pre">--profile</span></code> and before the options below. Available values:
+<code class="docutils literal notranslate"><span class="pre">iec61131-3-ed2</span></code>, <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code>, <code class="docutils literal notranslate"><span class="pre">rusty</span></code>, <code class="docutils literal notranslate"><span class="pre">codesys</span></code>,
+<code class="docutils literal notranslate"><span class="pre">twincat</span></code>; run <strong class="program">ironplcc dialects</strong> for what each enables.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--base-set</span></code> <em>BASE_SET</em></dt><dd><p>Replace the base set that the profile selects: the
+standard functions and function blocks a program has without naming a
+library. Run <strong class="program">ironplcc profiles</strong> for the values. Names match
+exactly; an unknown name is an error that lists the base sets.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--library</span></code> <em>NAME</em></dt><dd><p>Activate a <a class="reference internal" href="../compatibility-libraries/index.html"><span class="doc">compatibility library</span></a>
 by name (for example <code class="docutils literal notranslate"><span class="pre">--library</span> <span class="pre">Tc2_System</span></code>). Repeat the option to
@@ -933,7 +966,7 @@ reference activates no library and does not report
 <a class="reference internal" href="problems/P6011.html"><span class="doc">P6011</span></a>, even when IronPLC bundles
 a library of that name. Repeat the option to ignore several libraries.
 Applies to the <code class="docutils literal notranslate"><span class="pre">check</span></code> and <code class="docutils literal notranslate"><span class="pre">compile</span></code> commands. It does not affect
-<code class="docutils literal notranslate"><span class="pre">--library</span></code> or the implicit <code class="docutils literal notranslate"><span class="pre">Tc2_BuiltIns</span></code> library.</p>
+<code class="docutils literal notranslate"><span class="pre">--library</span></code> or what the base set declares.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Ignore a library only when your project uses nothing from it. IronPLC
@@ -953,8 +986,9 @@ PLC environments.</p>
 <code class="docutils literal notranslate"><span class="pre">END_STRUCT</span></code>. This is an extension, not part of the IEC 61131-3
 standard. It also allows a <code class="docutils literal notranslate"><span class="pre">CASE</span></code> branch with no statements at
 all (a label that falls straight through to the next label, <code class="docutils literal notranslate"><span class="pre">ELSE</span></code>,
-or <code class="docutils literal notranslate"><span class="pre">END_CASE</span></code>) – strict IEC 61131-3 only allows this via an
-explicit empty statement (<code class="docutils literal notranslate"><span class="pre">5:</span> <span class="pre">;</span></code>); this fills in the dropped <code class="docutils literal notranslate"><span class="pre">;</span></code>.</p>
+or <code class="docutils literal notranslate"><span class="pre">END_CASE</span></code>) and a <code class="docutils literal notranslate"><span class="pre">CASE</span></code> whose <code class="docutils literal notranslate"><span class="pre">ELSE</span></code> is followed directly by
+<code class="docutils literal notranslate"><span class="pre">END_CASE</span></code> – strict IEC 61131-3 only allows these via an explicit
+empty statement (<code class="docutils literal notranslate"><span class="pre">5:</span> <span class="pre">;</span></code>, <code class="docutils literal notranslate"><span class="pre">ELSE</span> <span class="pre">;</span></code>); this fills in the dropped <code class="docutils literal notranslate"><span class="pre">;</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-top-level-var-global</span></code></dt><dd><p>Allow <code class="code docutils literal notranslate"><span class="pre">VAR_GLOBAL</span></code> declarations at the top level of a file,
 outside of a <code class="code docutils literal notranslate"><span class="pre">CONFIGURATION</span></code> block. See
@@ -982,20 +1016,6 @@ clock. This is an extension, not part of the IEC 61131-3 standard.</p>
 <a class="reference internal" href="../language/data-types/elementary/ldate-and-time.html"><span class="doc">LDATE_AND_TIME</span></a>
 (<code class="docutils literal notranslate"><span class="pre">LDT</span></code>). Without this flag those words remain available as ordinary
 identifiers, so Edition 2 code may use them as names.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">--allow-int-counter-names</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">CTU_INT</span></code>, <code class="docutils literal notranslate"><span class="pre">CTD_INT</span></code> and <code class="docutils literal notranslate"><span class="pre">CTUD_INT</span></code>, the names IEC 61131-3:2013
-gives the <code class="docutils literal notranslate"><span class="pre">INT</span></code> counters
-<a class="reference internal" href="../standard-library/function-blocks/ctu.html"><span class="doc">CTU</span></a>,
-<a class="reference internal" href="../standard-library/function-blocks/ctd.html"><span class="doc">CTD</span></a> and
-<a class="reference internal" href="../standard-library/function-blocks/ctud.html"><span class="doc">CTUD</span></a>. Each
-behaves exactly as the counter it names. Without this flag those names
-remain available as ordinary identifiers, so Edition 2 code may declare a
-function block of its own with one of them.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">--allow-atan2</span></code></dt><dd><p>Allow <a class="reference internal" href="../standard-library/functions/atan2.html"><span class="doc">ATAN2</span></a>, the
-two-input arc tangent IEC 61131-3:2013 adds to the numerical functions.
-Without this flag <code class="docutils literal notranslate"><span class="pre">ATAN2</span></code> remains available as an ordinary identifier, so
-Edition 2 code may declare a function of its own with that name.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-ref-to</span></code></dt><dd><p>Allow <code class="docutils literal notranslate"><span class="pre">REF_TO</span></code>, <code class="docutils literal notranslate"><span class="pre">REF()</span></code>, and <code class="docutils literal notranslate"><span class="pre">NULL</span></code> syntax (standardized in
 IEC 61131-3:2013) without enabling the rest of Edition 3. This is useful
@@ -1038,6 +1058,13 @@ values between calls. Running such a method is not supported yet. This is
 an extension, not part of the IEC 61131-3 standard. See
 <a class="reference internal" href="../language/variables/scope.html"><span class="doc">Variable Scope</span></a>.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-var-stat</span></code></dt><dd><p>Allow a <code class="docutils literal notranslate"><span class="pre">VAR_STAT</span></code> section in a <code class="docutils literal notranslate"><span class="pre">FUNCTION</span></code>, <code class="docutils literal notranslate"><span class="pre">FUNCTION_BLOCK</span></code> or
+<code class="docutils literal notranslate"><span class="pre">METHOD</span></code>, whose variables exist once and keep their values between
+calls. Without this flag, <code class="docutils literal notranslate"><span class="pre">VAR_STAT</span></code> is an ordinary name and the
+section is a syntax error (<a class="reference internal" href="problems/P0002.html"><span class="doc">P0002</span></a>).
+This is an extension, not part of the IEC 61131-3 standard. See
+<a class="reference internal" href="../language/variables/scope.html"><span class="doc">Variable Scope</span></a>.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-ref-arithmetic</span></code></dt><dd><p>Allow arithmetic (<code class="docutils literal notranslate"><span class="pre">+</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code>) and ordering comparisons (<code class="docutils literal notranslate"><span class="pre">&lt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&gt;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&lt;=</span></code>, <code class="docutils literal notranslate"><span class="pre">&gt;=</span></code>) on <code class="docutils literal notranslate"><span class="pre">REF_TO</span></code> types. By default, only <code class="docutils literal notranslate"><span class="pre">=</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;&gt;</span></code>
 are permitted on references.</p>
@@ -1075,6 +1102,12 @@ integer type of its width (<code class="docutils literal notranslate"><span clas
 two types share a slot, so this converts rather than widens, and it is the
 one case where an integer converts implicitly to a bit-string. See <a class="reference internal" href="../../explanation/type-conversions.html"><span class="doc">Type Conversions</span></a>. This is an
 extension supported by CODESYS, TwinCAT, and RuSTy.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-implicit-integer-conversion</span></code></dt><dd><p>Allow a value of any integer or bit-string type to be assigned or passed
+where another integer or bit-string type is expected, such as a <code class="docutils literal notranslate"><span class="pre">DINT</span></code>
+to an <code class="docutils literal notranslate"><span class="pre">INT</span></code>. A value the target cannot hold keeps its low bits, and
+IronPLC does not report it. No dialect enables this flag. See
+<a class="reference internal" href="../../explanation/type-conversions.html"><span class="doc">Type Conversions</span></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code></dt><dd><p>Allow an integer whose width its context decides where a bit-string type
 is expected. Such an integer is the result of <code class="docutils literal notranslate"><span class="pre">TRUNC</span></code>, <code class="docutils literal notranslate"><span class="pre">BCD_TO_INT</span></code> or
@@ -1275,6 +1308,50 @@ Without this flag the return type produces
 <a class="reference internal" href="problems/P4118.html"><span class="doc">P4118</span></a>. Enabled by
 <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-in-out-constant</span></code></dt><dd><p>Allow a <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span> <span class="pre">CONSTANT</span></code> block in a function, function block,
+method or program; a property accessor never allows one
+(<a class="reference internal" href="problems/P4122.html"><span class="doc">P4122</span></a>). Its parameters are passed like <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>
+parameters, but the POU may only read them: writing one or taking its
+address is an error, as it is for any constant. A caller passes a
+variable: a literal is an error
+(<a class="reference internal" href="problems/P4058.html"><span class="doc">P4058</span></a>), and so is a variable
+declared <code class="docutils literal notranslate"><span class="pre">CONSTANT</span></code> or a property
+(<a class="reference internal" href="problems/P4121.html"><span class="doc">P4121</span></a>). Without this flag the
+block produces <a class="reference internal" href="problems/P4120.html"><span class="doc">P4120</span></a>. Enabled
+by <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-input-constant</span></code></dt><dd><p>Allow a <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span> <span class="pre">CONSTANT</span></code> block. Its inputs take their values from the
+caller, by name or by position, like other <code class="docutils literal notranslate"><span class="pre">VAR_INPUT</span></code> inputs, and an
+initial value is only the default, so it is optional. The POU may only read
+them: writing one or taking its address is an error, as it is for any
+constant. A function block instance’s initializer may set one
+(<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">:</span> <span class="pre">Control</span> <span class="pre">:=</span> <span class="pre">(gain</span> <span class="pre">:=</span> <span class="pre">3.0)</span></code>), but a statement may not assign one
+through the instance (<code class="docutils literal notranslate"><span class="pre">c.gain</span> <span class="pre">:=</span> <span class="pre">3.0</span></code>, which produces
+<a class="reference internal" href="problems/P4064.html"><span class="doc">P4064</span></a>). Without this flag the
+block produces <a class="reference internal" href="problems/P4126.html"><span class="doc">P4126</span></a>. Enabled
+by <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-variable-length-arrays</span></code></dt><dd><p>Allow a <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code> parameter of a function, function block or method to
+be a <a class="reference internal" href="../language/data-types/derived/array-types.html#variable-length-arrays"><span class="std std-ref">variable-length array</span></a>, such as
+<code class="docutils literal notranslate"><span class="pre">ARRAY[*]</span> <span class="pre">OF</span> <span class="pre">INT</span></code>, which takes an array of any bounds, and declare the
+<a class="reference internal" href="../standard-library/functions/array_bounds.html"><span class="doc">LOWER_BOUND</span></a> and
+<a class="reference internal" href="../standard-library/functions/array_bounds.html"><span class="doc">UPPER_BOUND</span></a>
+functions. A call that passes an array for such a parameter is not compiled
+yet. Without this flag the array produces
+<a class="reference internal" href="problems/P4128.html"><span class="doc">P4128</span></a>, and the two names are
+free for a program to declare. Enabled by <code class="docutils literal notranslate"><span class="pre">--dialect=iec61131-3-ed3</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-function-fb-instances</span></code></dt><dd><p>Allow a function block instance declared in a function’s <code class="docutils literal notranslate"><span class="pre">VAR</span></code> or
+<code class="docutils literal notranslate"><span class="pre">VAR_TEMP</span></code>, and calls of it and of its methods. IEC 61131-3 lets a
+function invoke only functions. The instance starts again in its initial
+state on every call of the function. An instance in the function’s
+<code class="docutils literal notranslate"><span class="pre">VAR_TEMP</span></code> also needs <code class="docutils literal notranslate"><span class="pre">--allow-var-temp-fb-instances</span></code>, and one passed
+by value as an input is still
+<a class="reference internal" href="problems/P4054.html"><span class="doc">P4054</span></a>. Without this flag the
+instance produces <a class="reference internal" href="problems/P4124.html"><span class="doc">P4124</span></a>.
+Enabled by <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-bit-type</span></code></dt><dd><p>Allow the <a class="reference internal" href="../language/data-types/elementary/bit.html"><span class="doc">BIT</span></a> data
 type, a one-bit Boolean, as the type of a structure or union member or of a
 function block’s variable. With this flag <code class="docutils literal notranslate"><span class="pre">BIT</span></code> is a keyword; without it,
@@ -1282,6 +1359,14 @@ function block’s variable. With this flag <code class="docutils literal notran
 with it. <code class="docutils literal notranslate"><span class="pre">BIT</span></code> used anywhere else produces
 <a class="reference internal" href="problems/P2050.html"><span class="doc">P2050</span></a>. Enabled by
 <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-array-element-fb-call</span></code></dt><dd><p>Allow calling an element of an array of
+<a class="reference internal" href="../language/pous/function-block.html"><span class="doc">function block</span></a> instances,
+such as <code class="docutils literal notranslate"><span class="pre">timers[i](IN</span> <span class="pre">:=</span> <span class="pre">TRUE,</span> <span class="pre">PT</span> <span class="pre">:=</span> <span class="pre">T#1S)</span></code>. IEC 61131-3 calls a function
+block instance by its name alone. Without this flag such a call produces
+<a class="reference internal" href="problems/P4123.html"><span class="doc">P4123</span></a>. Reading an element’s
+output, such as <code class="docutils literal notranslate"><span class="pre">timers[i].Q</span></code>, is always allowed. Enabled by
+<code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-enum-explicit-values</span></code></dt><dd><p>Allow a member of an <a class="reference internal" href="../language/data-types/derived/enumerated-types.html"><span class="doc">enumeration</span></a> declaration to
 be given an explicit value (e.g. <code class="docutils literal notranslate"><span class="pre">(Deutsch</span> <span class="pre">:=</span> <span class="pre">1,</span> <span class="pre">English</span> <span class="pre">:=</span> <span class="pre">2)</span></code>). The
@@ -1340,7 +1425,9 @@ grammar puts no terminator after a header. The semicolon has no meaning:
 the declaration is the same as without it. Without this flag it produces
 <a class="reference internal" href="problems/P4100.html"><span class="doc">P4100</span></a>. A semicolon that a
 variable block does not follow is the standard empty statement at the start
-of the body and is always allowed.</p>
+of the body and is always allowed. A method of an <code class="docutils literal notranslate"><span class="pre">INTERFACE</span></code> has no body,
+so the semicolon after its header (<code class="docutils literal notranslate"><span class="pre">METHOD</span> <span class="pre">GetCount</span> <span class="pre">:</span> <span class="pre">INT;</span></code>) needs this
+flag whatever follows it.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-omitted-call-argument</span></code></dt><dd><p>Allow a call argument with no value (<code class="docutils literal notranslate"><span class="pre">b</span> <span class="pre">:=,</span></code> for an input, <code class="docutils literal notranslate"><span class="pre">Error=&gt;</span> <span class="pre">,</span></code>
 for an output). It is the same as leaving the argument out. The IEC 61131-3
@@ -1363,30 +1450,11 @@ that give every input by position. Without this flag it produces
 besides the standard <code class="docutils literal notranslate"><span class="pre">Type#value</span></code>. Without this flag it produces
 <a class="reference internal" href="problems/P4104.html"><span class="doc">P4104</span></a>.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">--allow-extensible-concat</span></code></dt><dd><p>Allow <a class="reference internal" href="../standard-library/functions/concat.html"><span class="doc">CONCAT</span></a> of more
-than two strings, as in <code class="docutils literal notranslate"><span class="pre">CONCAT(a,</span> <span class="pre">b,</span> <span class="pre">c)</span></code>. IEC 61131-3 declares
-<code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> extensible, so the <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed2</span></code>, <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code> and
-<code class="docutils literal notranslate"><span class="pre">rusty</span></code> dialects turn this flag on. CODESYS and TwinCAT declare
-<code class="docutils literal notranslate"><span class="pre">CONCAT</span></code> with two inputs, so the <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialects
-leave it off. Without this flag a third input produces
-<a class="reference internal" href="problems/P4018.html"><span class="doc">P4018</span></a>.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">--allow-extensible-compare</span></code></dt><dd><p>Allow <a class="reference internal" href="../standard-library/functions/gt.html"><span class="doc">GT</span></a>,
-<a class="reference internal" href="../standard-library/functions/ge.html"><span class="doc">GE</span></a>,
-<a class="reference internal" href="../standard-library/functions/eq.html"><span class="doc">EQ</span></a>,
-<a class="reference internal" href="../standard-library/functions/le.html"><span class="doc">LE</span></a> and
-<a class="reference internal" href="../standard-library/functions/lt.html"><span class="doc">LT</span></a> of more than two
-inputs. Each input is compared with the next, so <code class="docutils literal notranslate"><span class="pre">GT(a,</span> <span class="pre">b,</span> <span class="pre">c)</span></code> is
-<code class="docutils literal notranslate"><span class="pre">(a</span> <span class="pre">&gt;</span> <span class="pre">b)</span> <span class="pre">AND</span> <span class="pre">(b</span> <span class="pre">&gt;</span> <span class="pre">c)</span></code>. IEC 61131-3 declares these functions extensible,
-so the <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed2</span></code>, <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code> and <code class="docutils literal notranslate"><span class="pre">rusty</span></code> dialects turn
-this flag on, and the <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialects leave it off.
-<code class="docutils literal notranslate"><span class="pre">NE</span></code> takes two inputs in every dialect. Without this flag a third input
-produces <a class="reference internal" href="problems/P4018.html"><span class="doc">P4018</span></a>.</p>
-</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-qualified-names</span></code></dt><dd><p>Allow a library prefix on a type name, as in <code class="docutils literal notranslate"><span class="pre">TcUnit.FB_TestSuite</span></code> or
 <code class="docutils literal notranslate"><span class="pre">BROTLib.E_Blink.slow</span></code>, and on a function call, as in
-<code class="docutils literal notranslate"><span class="pre">Tc2_Math.LTRUNC(x)</span></code>. IEC 61131-3 Edition 2 names a type or a function by
-its bare identifier. The prefix must name the library or project that
+<code class="docutils literal notranslate"><span class="pre">Tc2_Math.LTRUNC(x)</span></code>, or <code class="docutils literal notranslate"><span class="pre">TcUnit.RUN();</span></code> with
+<code class="docutils literal notranslate"><span class="pre">--allow-function-call-statement</span></code>. IEC 61131-3 Edition 2 names a type or
+a function by its bare identifier. The prefix must name the library or project that
 declares the type (<a class="reference internal" href="problems/P2046.html"><span class="doc">P2046</span></a>) or
 the function (<a class="reference internal" href="problems/P2048.html"><span class="doc">P2048</span></a>), and not
 the one the name is written in
@@ -1399,10 +1467,9 @@ function call <a class="reference internal" href="problems/P4111.html"><span cla
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-var-temp-fb-instances</span></code></dt><dd><p>Allow a function block instance declared in <code class="docutils literal notranslate"><span class="pre">VAR_TEMP</span></code>. IEC 61131-3
 declares no instance there. Like any temporary variable, the instance
-starts again on every execution of the POU that declares it: a program’s
-at the head of every scan. Code generation does not support one a
-function block or a method declares yet, which is reported as
-<a class="reference internal" href="problems/P9999.html"><span class="doc">P9999</span></a>. Without this flag it
+starts again on every execution of the POU that declares it, in its
+initial state: a program’s at the head of every scan, and a function
+block’s or a method’s at the head of every call. Without this flag it
 produces <a class="reference internal" href="problems/P4106.html"><span class="doc">P4106</span></a>.</p>
 </dd>
 </dl>
@@ -1411,14 +1478,14 @@ produces <a class="reference internal" href="problems/P4106.html"><span class="d
 has non-numeric characters: <code class="docutils literal notranslate"><span class="pre">reject</span></code> (the whole string must be a
 literal; the default), <code class="docutils literal notranslate"><span class="pre">ignore-trailing</span></code> (convert the leading literal
 and ignore the rest), or <code class="docutils literal notranslate"><span class="pre">ignore-surrounding</span></code> (skip to the first
-literal, convert it, ignore the rest). A behavior policy: the dialect
+literal, convert it, ignore the rest). A behavior policy: the profile
 selects an alternative and this flag replaces it. See
 <a class="reference internal" href="../standard-library/functions/type-conversions.html"><span class="doc">Type Conversions</span></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--policy-string-to-num-failure</span></code> <em>ALTERNATIVE</em></dt><dd><p>Select what <code class="docutils literal notranslate"><span class="pre">STRING_TO_&lt;numeric&gt;</span></code> does when the string is not
 convertible: <code class="docutils literal notranslate"><span class="pre">trap</span></code> (halt with
 <a class="reference internal" href="../runtime/problems/V4006.html"><span class="doc">V4006</span></a>; the default) or <code class="docutils literal notranslate"><span class="pre">zero</span></code>
-(produce zero and continue). A behavior policy: the dialect selects an
+(produce zero and continue). A behavior policy: the profile selects an
 alternative and this flag replaces it. See
 <a class="reference internal" href="../standard-library/functions/type-conversions.html"><span class="doc">Type Conversions</span></a>.</p>
 </dd>
@@ -1426,23 +1493,36 @@ alternative and this flag replaces it. See
 <code class="docutils literal notranslate"><span class="pre">CLK</span></code> is <code class="docutils literal notranslate"><span class="pre">FALSE</span></code>: <code class="docutils literal notranslate"><span class="pre">edge</span></code> (<code class="docutils literal notranslate"><span class="pre">Q</span></code> is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> after that call, as
 IEC 61131-3 Edition 2 and 3 declare the block; the default) or
 <code class="docutils literal notranslate"><span class="pre">no-edge</span></code> (<code class="docutils literal notranslate"><span class="pre">Q</span></code> stays <code class="docutils literal notranslate"><span class="pre">FALSE</span></code> until <code class="docutils literal notranslate"><span class="pre">CLK</span></code> has been <code class="docutils literal notranslate"><span class="pre">TRUE</span></code>). A
-behavior policy: the dialect selects an alternative and this flag
+behavior policy: the profile selects an alternative and this flag
 replaces it. See <a class="reference internal" href="../standard-library/function-blocks/f-trig.html"><span class="doc">F_TRIG</span></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--policy-bcd-invalid-digit</span></code> <em>ALTERNATIVE</em></dt><dd><p>Select what <code class="docutils literal notranslate"><span class="pre">BCD_TO_INT</span></code> does when a nibble of the bit string is above
 9: <code class="docutils literal notranslate"><span class="pre">trap</span></code> (halt with <a class="reference internal" href="../runtime/problems/V4008.html"><span class="doc">V4008</span></a>;
-the default in every dialect), <code class="docutils literal notranslate"><span class="pre">zero</span></code> (the result is 0), or
+the default in every profile), <code class="docutils literal notranslate"><span class="pre">zero</span></code> (the result is 0), or
 <code class="docutils literal notranslate"><span class="pre">digit-value</span></code> (the nibble counts at its value, so <code class="docutils literal notranslate"><span class="pre">16#1A</span></code> is 20). A
-behavior policy: the dialect selects an alternative and this flag
+behavior policy: the profile selects an alternative and this flag
 replaces it. See <a class="reference internal" href="../standard-library/functions/bcd.html"><span class="doc">BCD_TO_INT / INT_TO_BCD</span></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--policy-bcd-overflow</span></code> <em>ALTERNATIVE</em></dt><dd><p>Select what <code class="docutils literal notranslate"><span class="pre">INT_TO_BCD</span></code> does when the value has more digits than the
 bit string holds: <code class="docutils literal notranslate"><span class="pre">trap</span></code> (halt with
 <a class="reference internal" href="../runtime/problems/V4009.html"><span class="doc">V4009</span></a>; the default in every
-dialect) or <code class="docutils literal notranslate"><span class="pre">low-digits</span></code> (keep the digits that fit, so 123 to a
-<code class="docutils literal notranslate"><span class="pre">BYTE</span></code> is <code class="docutils literal notranslate"><span class="pre">16#23</span></code>). A behavior policy: the dialect selects an
+profile) or <code class="docutils literal notranslate"><span class="pre">low-digits</span></code> (keep the digits that fit, so 123 to a
+<code class="docutils literal notranslate"><span class="pre">BYTE</span></code> is <code class="docutils literal notranslate"><span class="pre">16#23</span></code>). A behavior policy: the profile selects an
 alternative and this flag replaces it. See
 <a class="reference internal" href="../standard-library/functions/bcd.html"><span class="doc">BCD_TO_INT / INT_TO_BCD</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--policy-default-string-length</span></code> <em>LENGTH</em></dt><dd><p>Set the most characters a <code class="docutils literal notranslate"><span class="pre">STRING</span></code> or <code class="docutils literal notranslate"><span class="pre">WSTRING</span></code> declared without a
+length holds, from 0 to 65535. A behavior policy: the profile selects a
+length and this flag replaces it. See
+<a class="reference internal" href="../language/data-types/elementary/string.html"><span class="doc">STRING</span></a> for each
+profile’s length.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--policy-en-eno</span></code> <em>ALTERNATIVE</em></dt><dd><p>Select what an <code class="docutils literal notranslate"><span class="pre">EN</span></code> input and an <code class="docutils literal notranslate"><span class="pre">ENO</span></code> output that a function block
+declares do: <code class="docutils literal notranslate"><span class="pre">execution-control</span></code> (the body runs only while <code class="docutils literal notranslate"><span class="pre">EN</span></code> is
+<code class="docutils literal notranslate"><span class="pre">TRUE</span></code>, and <code class="docutils literal notranslate"><span class="pre">ENO</span></code> says whether it ran; the default) or <code class="docutils literal notranslate"><span class="pre">ordinary</span></code>
+(they are variables like any other). A behavior policy: the profile
+selects an alternative and this flag replaces it. See
+<a class="reference internal" href="../language/pous/function-block.html"><span class="doc">FUNCTION_BLOCK</span></a>.</p>
 </dd>
 </dl>
 </section>
@@ -1480,12 +1560,17 @@ alternative and this flag replaces it. See
 </div>
 </li>
 <li><p>Check a source file using IEC 61131-3:2013 (Edition 3) features:</p>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>ironplcc<span class="w"> </span>check<span class="w"> </span>--dialect<span class="w"> </span>iec61131-3-ed3<span class="w"> </span>main.st
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>ironplcc<span class="w"> </span>check<span class="w"> </span>--profile<span class="w"> </span>iec61131-3-ed3<span class="w"> </span>main.st
 </pre></div>
 </div>
 </li>
-<li><p>Show available dialects and their features:</p>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>ironplcc<span class="w"> </span>dialects
+<li><p>Check a source file with the TwinCAT profile:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>ironplcc<span class="w"> </span>check<span class="w"> </span>--profile<span class="w"> </span>twincat<span class="w"> </span>main.st
+</pre></div>
+</div>
+</li>
+<li><p>Show the profiles and base sets:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>ironplcc<span class="w"> </span>profiles
 </pre></div>
 </div>
 </li>

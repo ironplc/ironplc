@@ -71,6 +71,8 @@ yet ``output`` is ``FALSE``.
       (* output is FALSE because reset dominates *)
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

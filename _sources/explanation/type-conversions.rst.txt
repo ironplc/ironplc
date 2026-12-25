@@ -294,6 +294,45 @@ result to an ``INT`` needs an explicit conversion:
        i := DINT_TO_INT(i + d); (* narrowing needs a conversion *)
 
 ----------------------------
+Aliases
+----------------------------
+
+A type declared as another name for an existing type, such as
+``TYPE Speed : INT; END_TYPE``, is compatible wherever the type it names is.
+No conversion is needed in either direction, or between two aliases of the
+same type. This applies to assignments, to the inputs and results of functions
+and to the inputs of function blocks and methods, in every dialect:
+
+.. code-block::
+
+   TYPE
+       Speed : INT;
+       Name : STRING[80];
+   END_TYPE
+
+   FUNCTION SET_SPEED : BOOL
+   VAR_INPUT
+       target : Speed;
+       label : Name;
+   END_VAR
+       SET_SPEED := target > 0;
+   END_FUNCTION
+
+   PROGRAM main
+   VAR
+       i : INT := 5;
+       ok : BOOL;
+   END_VAR
+       (* Accepted: an INT for a Speed, a string literal for a Name *)
+       ok := SET_SPEED(target := i, label := 'conveyor');
+   END_PROGRAM
+
+The implicit conversions described above apply through the alias too, and so do
+their limits: a ``DINT`` does not fit a ``Speed``, because it does not fit an
+``INT``. An alias of an enumeration is the same enumeration, while two
+enumerations declared separately are different types.
+
+----------------------------
 Narrowing Conversions
 ----------------------------
 
@@ -307,6 +346,33 @@ lose data, so IronPLC requires an explicit conversion function:
        small : INT;
    END_VAR
        small := DINT_TO_INT(big);  (* explicit narrowing *)
+
+Some compilers, RuSTy among them, narrow an integer without a conversion
+function. To compile code that relies on this, pass
+``--allow-implicit-integer-conversion``. Any integer or bit-string type then
+converts to any other where a value is assigned or passed, including between
+signed and unsigned types. The target keeps the low bits of the value:
+
+.. code-block::
+
+   VAR
+       big : DINT := 100000;
+       small : INT;
+       negative : DINT := -1;
+       unsigned : UDINT;
+   END_VAR
+       small := big;          (* -31072, the low 16 bits of 100000 *)
+       unsigned := negative;  (* 4294967295, the same 32 bits *)
+
+.. warning::
+
+   With this flag, IronPLC does not report a value that changes. No profile
+   enables it, not even ``rusty``: RuSTy itself warns about these
+   conversions. Prefer an explicit conversion function in code you can change.
+
+The flag does not apply to ``BOOL``, ``REAL`` or ``LREAL``, to a
+``VAR_IN_OUT``, or to the operands of an operator. A constant that the target
+cannot hold is still :doc:`P2026 </reference/compiler/problems/P2026>`.
 
 ----------------------------
 Bit-String Types

@@ -42,10 +42,11 @@ TwinCAT
 
 Beckhoff TwinCAT 3 project files containing IEC 61131-3 source code.
 
-:File Extensions: :file:`.TcPOU`, :file:`.TcGVL`, :file:`.TcDUT`
+:File Extensions: :file:`.TcPOU`, :file:`.TcGVL`, :file:`.TcDUT`, :file:`.TcTTO`
 
 The extension provides XML syntax highlighting with embedded Structured Text
-support and real-time diagnostic analysis.
+support and real-time diagnostic analysis. A task file (:file:`.TcTTO`) holds
+no Structured Text, so it is highlighted as XML.
 
 Commands
 ========

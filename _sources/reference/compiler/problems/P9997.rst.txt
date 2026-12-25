@@ -81,6 +81,11 @@ Limits that produce this error
   every variable of the configuration, the program and each function,
   function block and method takes one, and the compiler takes a few of its
   own
+* a name longer than 255 bytes (255 characters, when every character is
+  ASCII) that the compiler records for debugging: the name of a variable, a
+  program, a function, a function block, a method, a type, an enumeration
+  value or a task, or a name the compiler forms from one, such as
+  ``<program>_init`` for a program's initialization
 
 If your program needs more than one of these limits allows, please describe
 what you are building in a `GitHub issue`_ — the limits are design choices, and

@@ -9,7 +9,7 @@
 <meta property="og:url" content="https://www.ironplc.com/explanation/type-conversions.html" />
 <meta property="og:site_name" content="IronPLC" />
 <meta property="og:description" content="IronPLC follows the IEC 61131-3 type hierarchy for conversions between elementary data types. Some conversions happen implicitly (the compiler inserts them automatically); others require an explici..." />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Enabling Dialects and Features" href="enabling-dialects-and-features.html"><link rel="prev" title="References and Indirection" href="references.html">
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Profiles, Dialects and Features" href="enabling-dialects-and-features.html"><link rel="prev" title="References and Indirection" href="references.html">
         <link rel="canonical" href="https://www.ironplc.com/explanation/type-conversions.html">
 
     <link rel="shortcut icon" href="../_static/favicon.ico"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.261.0">
+<meta name="ironplc-version" content="0.264.0">
 </head>
   <body>
     
@@ -258,6 +258,7 @@
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Explanation</a><input aria-label="Toggle navigation of Explanation" checked="" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="what-is-iec-61131-3.html">What is IEC 61131-3?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ironplc-ecosystem.html">IronPLC and the IEC 61131-3 Ecosystem</a></li>
+<li class="toctree-l2"><a class="reference internal" href="why-profiles.html">Why Profiles?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="structured-text-basics.html">Structured Text Basics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="program-organization.html">Program Organization</a></li>
 <li class="toctree-l2"><a class="reference internal" href="execution-cycle.html">Execution Cycle</a></li>
@@ -266,7 +267,7 @@
 <li class="toctree-l2"><a class="reference internal" href="system-clock-and-uptime.html">System Clock and Uptime</a></li>
 <li class="toctree-l2"><a class="reference internal" href="references.html">References and Indirection</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">Type Conversions</a></li>
-<li class="toctree-l2"><a class="reference internal" href="enabling-dialects-and-features.html">Enabling Dialects and Features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="enabling-dialects-and-features.html">Profiles, Dialects and Features</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../reference/index.html">Reference</a><input aria-label="Toggle navigation of Reference" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -435,6 +436,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/concat_date_tod.html">CONCAT_DATE_TOD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/dt_to_date.html">DT_TO_DATE</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/dt_to_tod.html">DT_TO_TOD</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/array_bounds.html">LOWER_BOUND / UPPER_BOUND</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/type-conversions.html">Type Conversions</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/trunc.html">TRUNC</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/bcd.html">BCD_TO_INT / INT_TO_BCD</a></li>
@@ -469,23 +471,28 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/base-sets/index.html">Base Sets</a><input aria-label="Toggle navigation of Base Sets" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/rusty.html">rusty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/twincat.html">twincat</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-system.html">Tc2_System</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-math.html">Tc2_Math</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-utilities.html">Tc2_Utilities</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-builtins.html">Tc2_BuiltIns</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-standard.html">Tc2_Standard</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compiler/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compiler/ironplcc.html">Command Reference</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/source-formats/text.html">Text</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/source-formats/plcopen-xml.html">PLCopen XML</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/source-formats/twincat.html">TwinCAT</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0001.html">P0001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0002.html">P0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0003.html">P0003</a></li>
@@ -547,6 +554,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2048.html">P2048</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2049.html">P2049</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2050.html">P2050</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2051.html">P2051</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4003.html">P4003</a></li>
@@ -661,6 +669,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4117.html">P4117</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4118.html">P4118</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4119.html">P4119</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4120.html">P4120</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4121.html">P4121</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4122.html">P4122</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4123.html">P4123</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4124.html">P4124</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4126.html">P4126</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4127.html">P4127</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4128.html">P4128</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4129.html">P4129</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4130.html">P4130</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6003.html">P6003</a></li>
@@ -685,11 +703,11 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/runtime/index.html">Runtime</a><input aria-label="Toggle navigation of Runtime" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/runtime/index.html">Runtime</a><input aria-label="Toggle navigation of Runtime" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/runtime/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/runtime/ironplcvm.html">Command Reference</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/runtime/ironplcvmd.html">Debug Server</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/runtime/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/runtime/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4001.html">V4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4002.html">V4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4003.html">V4003</a></li>
@@ -699,6 +717,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4007.html">V4007</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4008.html">V4008</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4009.html">V4009</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4010.html">V4010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6003.html">V6003</a></li>
@@ -734,19 +753,19 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/mcp/index.html">MCP Server</a><input aria-label="Toggle navigation of MCP Server" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/mcp/index.html">MCP Server</a><input aria-label="Toggle navigation of MCP Server" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/mcp/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/mcp/ironplcmcp.html">Command Reference</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/mcp/tools.html">Tool Reference</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/editor/index.html">Editor Extension</a><input aria-label="Toggle navigation of Editor Extension" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/editor/index.html">Editor Extension</a><input aria-label="Toggle navigation of Editor Extension" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/build-tasks.html">Build Tasks</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/debugging.html">Debugging</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/bytecode-viewer.html">Bytecode Viewer</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/settings.html">Settings</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/editor/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/editor/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/editor/problems/E0001.html">E0001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/editor/problems/E0002.html">E0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/editor/problems/E0003.html">E0003</a></li>
@@ -1111,6 +1130,41 @@ result to an <code class="docutils literal notranslate"><span class="pre">INT</s
 </div>
 </section>
 </section>
+<section id="aliases">
+<h2>Aliases<a class="headerlink" href="#aliases" title="Link to this heading">¶</a></h2>
+<p>A type declared as another name for an existing type, such as
+<code class="docutils literal notranslate"><span class="pre">TYPE</span> <span class="pre">Speed</span> <span class="pre">:</span> <span class="pre">INT;</span> <span class="pre">END_TYPE</span></code>, is compatible wherever the type it names is.
+No conversion is needed in either direction, or between two aliases of the
+same type. This applies to assignments, to the inputs and results of functions
+and to the inputs of function blocks and methods, in every dialect:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TYPE</span>
+    <span class="n">Speed</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">Name</span> <span class="p">:</span> <span class="n">STRING</span><span class="p">[</span><span class="mi">80</span><span class="p">];</span>
+<span class="n">END_TYPE</span>
+
+<span class="n">FUNCTION</span> <span class="n">SET_SPEED</span> <span class="p">:</span> <span class="n">BOOL</span>
+<span class="n">VAR_INPUT</span>
+    <span class="n">target</span> <span class="p">:</span> <span class="n">Speed</span><span class="p">;</span>
+    <span class="n">label</span> <span class="p">:</span> <span class="n">Name</span><span class="p">;</span>
+<span class="n">END_VAR</span>
+    <span class="n">SET_SPEED</span> <span class="o">:=</span> <span class="n">target</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">;</span>
+<span class="n">END_FUNCTION</span>
+
+<span class="n">PROGRAM</span> <span class="n">main</span>
+<span class="n">VAR</span>
+    <span class="n">i</span> <span class="p">:</span> <span class="n">INT</span> <span class="o">:=</span> <span class="mi">5</span><span class="p">;</span>
+    <span class="n">ok</span> <span class="p">:</span> <span class="n">BOOL</span><span class="p">;</span>
+<span class="n">END_VAR</span>
+    <span class="p">(</span><span class="o">*</span> <span class="n">Accepted</span><span class="p">:</span> <span class="n">an</span> <span class="n">INT</span> <span class="k">for</span> <span class="n">a</span> <span class="n">Speed</span><span class="p">,</span> <span class="n">a</span> <span class="n">string</span> <span class="n">literal</span> <span class="k">for</span> <span class="n">a</span> <span class="n">Name</span> <span class="o">*</span><span class="p">)</span>
+    <span class="n">ok</span> <span class="o">:=</span> <span class="n">SET_SPEED</span><span class="p">(</span><span class="n">target</span> <span class="o">:=</span> <span class="n">i</span><span class="p">,</span> <span class="n">label</span> <span class="o">:=</span> <span class="s1">'conveyor'</span><span class="p">);</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+<p>The implicit conversions described above apply through the alias too, and so do
+their limits: a <code class="docutils literal notranslate"><span class="pre">DINT</span></code> does not fit a <code class="docutils literal notranslate"><span class="pre">Speed</span></code>, because it does not fit an
+<code class="docutils literal notranslate"><span class="pre">INT</span></code>. An alias of an enumeration is the same enumeration, while two
+enumerations declared separately are different types.</p>
+</section>
 <section id="narrowing-conversions">
 <h2>Narrowing Conversions<a class="headerlink" href="#narrowing-conversions" title="Link to this heading">¶</a></h2>
 <p>Converting from a wider type to a narrower type (e.g. <code class="docutils literal notranslate"><span class="pre">DINT</span></code> to <code class="docutils literal notranslate"><span class="pre">INT</span></code>) can
@@ -1122,6 +1176,30 @@ lose data, so IronPLC requires an explicit conversion function:</p>
     <span class="n">small</span> <span class="o">:=</span> <span class="n">DINT_TO_INT</span><span class="p">(</span><span class="n">big</span><span class="p">);</span>  <span class="p">(</span><span class="o">*</span> <span class="n">explicit</span> <span class="n">narrowing</span> <span class="o">*</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>Some compilers, RuSTy among them, narrow an integer without a conversion
+function. To compile code that relies on this, pass
+<code class="docutils literal notranslate"><span class="pre">--allow-implicit-integer-conversion</span></code>. Any integer or bit-string type then
+converts to any other where a value is assigned or passed, including between
+signed and unsigned types. The target keeps the low bits of the value:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">VAR</span>
+    <span class="n">big</span> <span class="p">:</span> <span class="n">DINT</span> <span class="o">:=</span> <span class="mi">100000</span><span class="p">;</span>
+    <span class="n">small</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">negative</span> <span class="p">:</span> <span class="n">DINT</span> <span class="o">:=</span> <span class="o">-</span><span class="mi">1</span><span class="p">;</span>
+    <span class="n">unsigned</span> <span class="p">:</span> <span class="n">UDINT</span><span class="p">;</span>
+<span class="n">END_VAR</span>
+    <span class="n">small</span> <span class="o">:=</span> <span class="n">big</span><span class="p">;</span>          <span class="p">(</span><span class="o">*</span> <span class="o">-</span><span class="mi">31072</span><span class="p">,</span> <span class="n">the</span> <span class="n">low</span> <span class="mi">16</span> <span class="n">bits</span> <span class="n">of</span> <span class="mi">100000</span> <span class="o">*</span><span class="p">)</span>
+    <span class="n">unsigned</span> <span class="o">:=</span> <span class="n">negative</span><span class="p">;</span>  <span class="p">(</span><span class="o">*</span> <span class="mi">4294967295</span><span class="p">,</span> <span class="n">the</span> <span class="n">same</span> <span class="mi">32</span> <span class="n">bits</span> <span class="o">*</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>With this flag, IronPLC does not report a value that changes. No profile
+enables it, not even <code class="docutils literal notranslate"><span class="pre">rusty</span></code>: RuSTy itself warns about these
+conversions. Prefer an explicit conversion function in code you can change.</p>
+</div>
+<p>The flag does not apply to <code class="docutils literal notranslate"><span class="pre">BOOL</span></code>, <code class="docutils literal notranslate"><span class="pre">REAL</span></code> or <code class="docutils literal notranslate"><span class="pre">LREAL</span></code>, to a
+<code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>, or to the operands of an operator. A constant that the target
+cannot hold is still <a class="reference internal" href="../reference/compiler/problems/P2026.html"><span class="doc">P2026</span></a>.</p>
 </section>
 <section id="bit-string-types">
 <h2>Bit-String Types<a class="headerlink" href="#bit-string-types" title="Link to this heading">¶</a></h2>
@@ -1164,7 +1242,7 @@ supports this as an extension behind three flags, one per rule:
 <code class="docutils literal notranslate"><span class="pre">--allow-untyped-int-to-bit-string</span></code> for an integer whose width its context
 decides. All three are
 enabled by default in the <code class="docutils literal notranslate"><span class="pre">Rusty</span></code>, <code class="docutils literal notranslate"><span class="pre">CODESYS</span></code> and <code class="docutils literal notranslate"><span class="pre">TwinCAT</span></code> dialects. See
-<a class="reference internal" href="enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a> for how to enable them.</p>
+<a class="reference internal" href="enabling-dialects-and-features.html"><span class="doc">Profiles, Dialects and Features</span></a> for how to enable them.</p>
 <p>When the flag is enabled, a bit-string type can widen to an integer type of
 strictly greater bit width. A bit string and the unsigned integer of its
 width, such as <code class="docutils literal notranslate"><span class="pre">WORD</span></code> and <code class="docutils literal notranslate"><span class="pre">UINT</span></code>, convert under a separate flag,
@@ -1266,7 +1344,7 @@ of an arithmetic operation on literals: <code class="docutils literal notranslat
 <code class="docutils literal notranslate"><span class="pre">counter</span></code> is a <code class="docutils literal notranslate"><span class="pre">BYTE</span></code> is an error
 (<a class="reference internal" href="../reference/compiler/problems/P4049.html"><span class="doc">P4049</span></a>) unless
 <code class="docutils literal notranslate"><span class="pre">--allow-bit-string-arithmetic</span></code> is enabled. See
-<a class="reference internal" href="enabling-dialects-and-features.html"><span class="doc">Enabling Dialects and Features</span></a> for how to enable it.</p>
+<a class="reference internal" href="enabling-dialects-and-features.html"><span class="doc">Profiles, Dialects and Features</span></a> for how to enable it.</p>
 <p>With the flag, a <code class="docutils literal notranslate"><span class="pre">BYTE</span></code>, <code class="docutils literal notranslate"><span class="pre">WORD</span></code>, <code class="docutils literal notranslate"><span class="pre">DWORD</span></code> or <code class="docutils literal notranslate"><span class="pre">LWORD</span></code> operand of <code class="docutils literal notranslate"><span class="pre">+</span></code>,
 <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">*</span></code> or <code class="docutils literal notranslate"><span class="pre">/</span></code> is treated as the unsigned integer of its width
 (<code class="docutils literal notranslate"><span class="pre">USINT</span></code>, <code class="docutils literal notranslate"><span class="pre">UINT</span></code>, <code class="docutils literal notranslate"><span class="pre">UDINT</span></code>, <code class="docutils literal notranslate"><span class="pre">ULINT</span></code>), and the ordinary widening rules
@@ -1320,7 +1398,7 @@ convention is <code class="docutils literal notranslate"><span class="pre">&lt;S
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">Enabling Dialects and Features</div>
+                <div class="title">Profiles, Dialects and Features</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
@@ -1384,6 +1462,7 @@ convention is <code class="docutils literal notranslate"><span class="pre">&lt;S
 <li><a class="reference internal" href="#arithmetic-on-mixed-types">Arithmetic on mixed types</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#aliases">Aliases</a></li>
 <li><a class="reference internal" href="#narrowing-conversions">Narrowing Conversions</a></li>
 <li><a class="reference internal" href="#bit-string-types">Bit-String Types</a><ul>
 <li><a class="reference internal" href="#integer-literals-as-bit-strings">Integer literals as bit strings</a></li>

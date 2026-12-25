@@ -117,7 +117,9 @@ Supported Requests
        may differ from the line requested, and reports ``verified: false`` for
        a line that could not be bound.
    * - ``threads``
-     - Reports a single thread named ``plc``.
+     - Reports a single thread, named after the program's task, or ``plc``
+       when the program declares no ``CONFIGURATION`` or the container has no
+       debug information.
    * - ``stackTrace``
      - Frames named by POU, with the source file and line.
    * - ``scopes``

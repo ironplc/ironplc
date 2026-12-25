@@ -61,7 +61,7 @@ Or use ``LTIME``, whose 64-bit count reaches far beyond any interval a control
 program is likely to measure:
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
        VAR
@@ -101,7 +101,7 @@ range of the variable it is stored into. ``T#30d`` is out of range even in an
 assigned to:
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
        VAR

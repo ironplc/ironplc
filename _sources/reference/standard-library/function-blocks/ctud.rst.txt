@@ -80,8 +80,8 @@ use the corresponding integer type for ``PV`` and ``CV``.
 ``CTUD_INT`` is the name IEC 61131-3 Edition 3 also gives ``CTUD``, and it
 behaves exactly as ``CTUD`` does. Edition 2 does not have this name.
 
-.. |flag| replace:: ``--allow-int-counter-names``
-.. include:: /includes/enabled-by-flag.rst
+.. |base_set| replace:: ``iec61131-3-ed3`` and ``rusty``
+.. include:: /includes/in-base-set.rst
 
 Example
 -------
@@ -103,6 +103,8 @@ This example counts up with ``CU`` held ``TRUE``. After the first scan,
               QU => at_max, QD => at_min, CV => count);
       (* After first scan: count = 1, at_max = TRUE, at_min = FALSE *)
    END_PROGRAM
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------

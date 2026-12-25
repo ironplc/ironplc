@@ -72,6 +72,8 @@ Example
 
    result := SUB_TOD_TIME(TOD#14:00:00, T#1h);  (* result = TOD#13:00:00 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

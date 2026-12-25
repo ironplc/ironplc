@@ -35,7 +35,7 @@ The following code will also generate error P2011, because the referenced type
 ``E_Mode`` has not been declared:
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    PROGRAM main
        VAR
@@ -46,7 +46,7 @@ The following code will also generate error P2011, because the referenced type
 To fix this error, declare the referenced type:
 
 .. playground::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
 
    TYPE
        E_Mode : (Idle, Running);

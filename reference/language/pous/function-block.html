@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.261.0">
+<meta name="ironplc-version" content="0.264.0">
 </head>
   <body>
     
@@ -258,6 +258,7 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../explanation/index.html">Explanation</a><input aria-label="Toggle navigation of Explanation" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../explanation/what-is-iec-61131-3.html">What is IEC 61131-3?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../explanation/ironplc-ecosystem.html">IronPLC and the IEC 61131-3 Ecosystem</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../explanation/why-profiles.html">Why Profiles?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../explanation/structured-text-basics.html">Structured Text Basics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../explanation/program-organization.html">Program Organization</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../explanation/execution-cycle.html">Execution Cycle</a></li>
@@ -266,7 +267,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../explanation/system-clock-and-uptime.html">System Clock and Uptime</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../explanation/references.html">References and Indirection</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../explanation/type-conversions.html">Type Conversions</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../explanation/enabling-dialects-and-features.html">Enabling Dialects and Features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../explanation/enabling-dialects-and-features.html">Profiles, Dialects and Features</a></li>
 </ul>
 </li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="../../index.html">Reference</a><input aria-label="Toggle navigation of Reference" checked="" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -435,6 +436,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/concat_date_tod.html">CONCAT_DATE_TOD</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/dt_to_date.html">DT_TO_DATE</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/dt_to_tod.html">DT_TO_TOD</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/array_bounds.html">LOWER_BOUND / UPPER_BOUND</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/type-conversions.html">Type Conversions</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/trunc.html">TRUNC</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../standard-library/functions/bcd.html">BCD_TO_INT / INT_TO_BCD</a></li>
@@ -469,23 +471,28 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../base-sets/index.html">Base Sets</a><input aria-label="Toggle navigation of Base Sets" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../base-sets/rusty.html">rusty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../base-sets/twincat.html">twincat</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../compatibility-libraries/tc2-system.html">Tc2_System</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../compatibility-libraries/tc2-math.html">Tc2_Math</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../compatibility-libraries/tc2-utilities.html">Tc2_Utilities</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../compatibility-libraries/tc2-builtins.html">Tc2_BuiltIns</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../compatibility-libraries/tc2-standard.html">Tc2_Standard</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../compiler/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../compiler/ironplcc.html">Command Reference</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../../compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/source-formats/text.html">Text</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/source-formats/plcopen-xml.html">PLCopen XML</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/source-formats/twincat.html">TwinCAT</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../../compiler/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../compiler/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P0001.html">P0001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P0002.html">P0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P0003.html">P0003</a></li>
@@ -547,6 +554,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2048.html">P2048</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2049.html">P2049</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2050.html">P2050</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P2051.html">P2051</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4003.html">P4003</a></li>
@@ -661,6 +669,16 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4117.html">P4117</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4118.html">P4118</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4119.html">P4119</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4120.html">P4120</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4121.html">P4121</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4122.html">P4122</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4123.html">P4123</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4124.html">P4124</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4126.html">P4126</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4127.html">P4127</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4128.html">P4128</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4129.html">P4129</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4130.html">P4130</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -685,11 +703,11 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../runtime/index.html">Runtime</a><input aria-label="Toggle navigation of Runtime" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../runtime/index.html">Runtime</a><input aria-label="Toggle navigation of Runtime" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../runtime/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../runtime/ironplcvm.html">Command Reference</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../runtime/ironplcvmd.html">Debug Server</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../../runtime/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../runtime/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4001.html">V4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4002.html">V4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4003.html">V4003</a></li>
@@ -699,6 +717,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4007.html">V4007</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4008.html">V4008</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4009.html">V4009</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V4010.html">V4010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V6003.html">V6003</a></li>
@@ -734,19 +753,19 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../mcp/index.html">MCP Server</a><input aria-label="Toggle navigation of MCP Server" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../mcp/index.html">MCP Server</a><input aria-label="Toggle navigation of MCP Server" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../mcp/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../mcp/ironplcmcp.html">Command Reference</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../mcp/tools.html">Tool Reference</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../editor/index.html">Editor Extension</a><input aria-label="Toggle navigation of Editor Extension" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../editor/index.html">Editor Extension</a><input aria-label="Toggle navigation of Editor Extension" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../editor/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../editor/build-tasks.html">Build Tasks</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../editor/debugging.html">Debugging</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../editor/bytecode-viewer.html">Bytecode Viewer</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../editor/settings.html">Settings</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../../editor/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../editor/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../editor/problems/E0001.html">E0001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../editor/problems/E0002.html">E0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../editor/problems/E0003.html">E0003</a></li>
@@ -871,6 +890,57 @@ END_FUNCTION_BLOCK
 </div>
 <p>Outputs are accessed using dot notation on the instance.</p>
 </section>
+<section id="arrays-of-instances">
+<h2>Arrays of Instances<a class="headerlink" href="#arrays-of-instances" title="Link to this heading">¶</a></h2>
+<p>An array can hold function block instances, each with state of its own.
+With <code class="docutils literal notranslate"><span class="pre">--allow-array-element-fb-call</span></code>, a program calls an element by its
+subscripts, and reads its outputs the same way:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">PROGRAM</span> <span class="n">main</span>
+    <span class="n">VAR</span>
+        <span class="n">counters</span> <span class="p">:</span> <span class="n">ARRAY</span><span class="p">[</span><span class="mf">1..3</span><span class="p">]</span> <span class="n">OF</span> <span class="n">Counter</span><span class="p">;</span>
+        <span class="n">i</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+        <span class="n">total</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+
+    <span class="n">FOR</span> <span class="n">i</span> <span class="o">:=</span> <span class="mi">1</span> <span class="n">TO</span> <span class="mi">3</span> <span class="n">DO</span>
+        <span class="n">counters</span><span class="p">[</span><span class="n">i</span><span class="p">](</span><span class="n">reset</span> <span class="o">:=</span> <span class="n">FALSE</span><span class="p">);</span>
+    <span class="n">END_FOR</span><span class="p">;</span>
+    <span class="n">total</span> <span class="o">:=</span> <span class="n">counters</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">count</span> <span class="o">+</span> <span class="n">counters</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">count</span> <span class="o">+</span> <span class="n">counters</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">count</span><span class="p">;</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+<p>A call evaluates the subscripts once, before its inputs, so every part of
+the call acts on the same element. A subscript outside the array stops the
+program with a runtime error. Calling an element is not part of IEC 61131-3:
+without the flag it produces <a class="reference internal" href="../../compiler/problems/P4123.html"><span class="doc">P4123</span></a>.</p>
+<p>An array of instances can be declared in a program, in either <code class="docutils literal notranslate"><span class="pre">VAR</span></code> or
+<code class="docutils literal notranslate"><span class="pre">VAR_TEMP</span></code>, as a global, or in a function block’s <code class="docutils literal notranslate"><span class="pre">VAR</span></code>, where each
+instance of the block has an array of its own. An array of instances
+declared in a function, a method or a function block’s <code class="docutils literal notranslate"><span class="pre">VAR_TEMP</span></code> cannot
+be compiled yet, and neither can a copy of a whole array, of one element, or
+of an instance of a function block that holds an array of instances.</p>
+</section>
+<section id="calling-through-a-pointer-or-reference">
+<h2>Calling Through a Pointer or Reference<a class="headerlink" href="#calling-through-a-pointer-or-reference" title="Link to this heading">¶</a></h2>
+<p>A call can run the instance that a <code class="docutils literal notranslate"><span class="pre">REF_TO</span></code> or <code class="docutils literal notranslate"><span class="pre">POINTER</span> <span class="pre">TO</span></code> variable
+refers to. Write <code class="docutils literal notranslate"><span class="pre">^</span></code> after the variable, then the arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">PROGRAM</span> <span class="n">main</span>
+    <span class="n">VAR</span>
+        <span class="n">my_counter</span> <span class="p">:</span> <span class="n">Counter</span><span class="p">;</span>
+        <span class="n">p</span> <span class="p">:</span> <span class="n">REF_TO</span> <span class="n">Counter</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+
+    <span class="n">p</span> <span class="o">:=</span> <span class="n">REF</span><span class="p">(</span><span class="n">my_counter</span><span class="p">);</span>
+    <span class="n">p</span><span class="o">^</span><span class="p">(</span><span class="n">reset</span> <span class="o">:=</span> <span class="n">FALSE</span><span class="p">);</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+<p>What the variable refers to must be a function block instance
+(<a class="reference internal" href="../../compiler/problems/P4012.html"><span class="doc">P4012</span></a>), and the arguments are
+checked against that block. A call through a dereference is checked, but
+reports <a class="reference internal" href="../../compiler/problems/P9999.html"><span class="doc">P9999</span></a> when compiled: the
+instance it refers to may be the one whose body is running.</p>
+</section>
 <section id="arguments">
 <span id="function-block-arguments"></span><h2>Arguments<a class="headerlink" href="#arguments" title="Link to this heading">¶</a></h2>
 <p>A call passes its inputs by name (<code class="docutils literal notranslate"><span class="pre">step</span> <span class="pre">:=</span> <span class="pre">2</span></code>) or by position, and reads its
@@ -924,6 +994,106 @@ stores its outputs in declaration order.</p>
 </div>
 </div>
 </div>
+</section>
+<section id="in-out-variables">
+<h2>In/Out Variables<a class="headerlink" href="#in-out-variables" title="Link to this heading">¶</a></h2>
+<p>A <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code> of a function block refers to a variable of the caller, which
+each call names by name. The function block reads and writes that variable
+itself, so a change inside the function block is in the caller’s variable
+when the call returns, and one call can name another variable than the last.</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--1-input--1" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fpous%2Ffunction-block&code=RlVOQ1RJT05fQkxPQ0sgQWNjdW11bGF0ZQogIFZBUl9JTl9PVVQKICAgIHRvdGFsIDogSU5UOwogIEVORF9WQVIKICBWQVJfSU5QVVQKICAgIHN0ZXAgOiBJTlQ7CiAgRU5EX1ZBUgogIHRvdGFsIDo9IHRvdGFsICsgc3RlcDsKRU5EX0ZVTkNUSU9OX0JMT0NLCgpQUk9HUkFNIG1haW4KICBWQVIKICAgIGFjYyA6IEFjY3VtdWxhdGU7CiAgICBhcHBsZXMgOiBJTlQ7CiAgICBwZWFycyA6IElOVDsKICBFTkRfVkFSCiAgYWNjKHRvdGFsIDo9IGFwcGxlcywgc3RlcCA6PSAyKTsgICAoKiBhcHBsZXMgZ3Jvd3MgYnkgMiBldmVyeSBjeWNsZSAqKQogIGFjYyh0b3RhbCA6PSBwZWFycywgc3RlcCA6PSA1KTsgICAgKCogcGVhcnMgZ3Jvd3MgYnkgNSBldmVyeSBjeWNsZSAqKQpFTkRfUFJPR1JBTQ%3D%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--1-input--2" name="tab-set--1" type="radio" /><label class="tab-label" for="tab-set--1-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">FUNCTION_BLOCK</span> <span class="n">Accumulate</span>
+  <span class="n">VAR_IN_OUT</span>
+    <span class="n">total</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+  <span class="n">END_VAR</span>
+  <span class="n">VAR_INPUT</span>
+    <span class="n">step</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+  <span class="n">END_VAR</span>
+  <span class="n">total</span> <span class="o">:=</span> <span class="n">total</span> <span class="o">+</span> <span class="n">step</span><span class="p">;</span>
+<span class="n">END_FUNCTION_BLOCK</span>
+
+<span class="n">PROGRAM</span> <span class="n">main</span>
+  <span class="n">VAR</span>
+    <span class="n">acc</span> <span class="p">:</span> <span class="n">Accumulate</span><span class="p">;</span>
+    <span class="n">apples</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">pears</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+  <span class="n">END_VAR</span>
+  <span class="n">acc</span><span class="p">(</span><span class="n">total</span> <span class="o">:=</span> <span class="n">apples</span><span class="p">,</span> <span class="n">step</span> <span class="o">:=</span> <span class="mi">2</span><span class="p">);</span>   <span class="p">(</span><span class="o">*</span> <span class="n">apples</span> <span class="n">grows</span> <span class="n">by</span> <span class="mi">2</span> <span class="n">every</span> <span class="n">cycle</span> <span class="o">*</span><span class="p">)</span>
+  <span class="n">acc</span><span class="p">(</span><span class="n">total</span> <span class="o">:=</span> <span class="n">pears</span><span class="p">,</span> <span class="n">step</span> <span class="o">:=</span> <span class="mi">5</span><span class="p">);</span>    <span class="p">(</span><span class="o">*</span> <span class="n">pears</span> <span class="n">grows</span> <span class="n">by</span> <span class="mi">5</span> <span class="n">every</span> <span class="n">cycle</span> <span class="o">*</span><span class="p">)</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>The rules for the variable a call names are those of a function’s
+<code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code> (see <a class="reference internal" href="function.html"><span class="doc">FUNCTION</span></a>): a variable, an element of an array or a
+field of a structure (<a class="reference internal" href="../../compiler/problems/P4058.html"><span class="doc">P4058</span></a>), of
+exactly the declared type (<a class="reference internal" href="../../compiler/problems/P4059.html"><span class="doc">P4059</span></a>),
+that the compiler can prove is writable
+(<a class="reference internal" href="../../compiler/problems/P4060.html"><span class="doc">P4060</span></a>). Because the function block
+keeps no variable from one call to the next, every call names every
+<code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code>, and from outside the instance <code class="docutils literal notranslate"><span class="pre">acc.total</span></code> names nothing.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">VAR_IN_OUT</span></code> of an elementary type, a <code class="docutils literal notranslate"><span class="pre">STRING</span></code> or an array compiles. One
+of a structure type, whose fields the function block reads or writes, and
+one of a function block type do not compile yet.</p>
+</section>
+<section id="enable-input-and-output">
+<h2>Enable Input and Output<a class="headerlink" href="#enable-input-and-output" title="Link to this heading">¶</a></h2>
+<p>A function block may declare an enable input <code class="docutils literal notranslate"><span class="pre">EN</span></code> and an enable output
+<code class="docutils literal notranslate"><span class="pre">ENO</span></code>, either or both, and a call names them as arguments:</p>
+<div class="tab-set docutils">
+<input checked="True" class="tab-input" id="tab-set--2-input--1" name="tab-set--2" type="radio" /><label class="tab-label" for="tab-set--2-input--1">Try it</label><div class="tab-content docutils">
+<iframe src="https://playground.ironplc.com/?embed=true&source=ironplc-docs&host=reference%2Flanguage%2Fpous%2Ffunction-block&code=RlVOQ1RJT05fQkxPQ0sgQ291bnQKICAgIFZBUl9JTlBVVAogICAgICAgIEVOIDogQk9PTCA6PSBUUlVFOwogICAgICAgIGluYyA6IElOVDsKICAgIEVORF9WQVIKICAgIFZBUl9PVVRQVVQKICAgICAgICBFTk8gOiBCT09MOwogICAgICAgIHRvdGFsIDogSU5UOwogICAgRU5EX1ZBUgogICAgdG90YWwgOj0gdG90YWwgKyBpbmM7CkVORF9GVU5DVElPTl9CTE9DSwoKUFJPR1JBTSBtYWluCiAgICBWQVIKICAgICAgICBjIDogQ291bnQ7CiAgICAgICAgcnVuIDogQk9PTDsKICAgICAgICBkb25lIDogQk9PTDsKICAgIEVORF9WQVIKICAgIGMoRU4gOj0gcnVuLCBpbmMgOj0gNSwgRU5PID0%2BIGRvbmUpOwpFTkRfUFJPR1JBTQ%3D%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<input class="tab-input" id="tab-set--2-input--2" name="tab-set--2" type="radio" /><label class="tab-label" for="tab-set--2-input--2">Source</label><div class="tab-content docutils">
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">FUNCTION_BLOCK</span> <span class="n">Count</span>
+    <span class="n">VAR_INPUT</span>
+        <span class="n">EN</span> <span class="p">:</span> <span class="n">BOOL</span> <span class="o">:=</span> <span class="n">TRUE</span><span class="p">;</span>
+        <span class="n">inc</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+    <span class="n">VAR_OUTPUT</span>
+        <span class="n">ENO</span> <span class="p">:</span> <span class="n">BOOL</span><span class="p">;</span>
+        <span class="n">total</span> <span class="p">:</span> <span class="n">INT</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+    <span class="n">total</span> <span class="o">:=</span> <span class="n">total</span> <span class="o">+</span> <span class="n">inc</span><span class="p">;</span>
+<span class="n">END_FUNCTION_BLOCK</span>
+
+<span class="n">PROGRAM</span> <span class="n">main</span>
+    <span class="n">VAR</span>
+        <span class="n">c</span> <span class="p">:</span> <span class="n">Count</span><span class="p">;</span>
+        <span class="n">run</span> <span class="p">:</span> <span class="n">BOOL</span><span class="p">;</span>
+        <span class="n">done</span> <span class="p">:</span> <span class="n">BOOL</span><span class="p">;</span>
+    <span class="n">END_VAR</span>
+    <span class="n">c</span><span class="p">(</span><span class="n">EN</span> <span class="o">:=</span> <span class="n">run</span><span class="p">,</span> <span class="n">inc</span> <span class="o">:=</span> <span class="mi">5</span><span class="p">,</span> <span class="n">ENO</span> <span class="o">=&gt;</span> <span class="n">done</span><span class="p">);</span>
+<span class="n">END_PROGRAM</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>IEC 61131-3 gives them a meaning: when <code class="docutils literal notranslate"><span class="pre">EN</span></code> is <code class="docutils literal notranslate"><span class="pre">FALSE</span></code> the body does not
+run, the outputs keep the values the last call left them, and <code class="docutils literal notranslate"><span class="pre">ENO</span></code> is
+<code class="docutils literal notranslate"><span class="pre">FALSE</span></code>; otherwise <code class="docutils literal notranslate"><span class="pre">ENO</span></code> is <code class="docutils literal notranslate"><span class="pre">TRUE</span></code> and the body runs, and may set
+<code class="docutils literal notranslate"><span class="pre">ENO</span></code> itself. <code class="docutils literal notranslate"><span class="pre">EN</span></code> and <code class="docutils literal notranslate"><span class="pre">ENO</span></code> must be <code class="docutils literal notranslate"><span class="pre">BOOL</span></code>
+(<a class="reference internal" href="../../compiler/problems/P4127.html"><span class="doc">P4127</span></a>). Some platforms instead
+treat them as variables like any other. The <code class="docutils literal notranslate"><span class="pre">--policy-en-eno</span></code> behavior
+policy selects which, at compile time. A profile selects the alternative its
+platform uses, and the flag replaces the profile’s selection.</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">execution-control</span></code> <em>(default)</em></dt><dd><p><code class="docutils literal notranslate"><span class="pre">EN</span></code> decides whether the body runs, and <code class="docutils literal notranslate"><span class="pre">ENO</span></code> says whether it ran.
+Selected by <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed2</span></code>, <code class="docutils literal notranslate"><span class="pre">iec61131-3-ed3</span></code> and <code class="docutils literal notranslate"><span class="pre">codesys</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">ordinary</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">EN</span></code> and <code class="docutils literal notranslate"><span class="pre">ENO</span></code> are variables like any other: the body runs on every
+call, and <code class="docutils literal notranslate"><span class="pre">ENO</span></code> is only what the body assigns it. Selected by <code class="docutils literal notranslate"><span class="pre">rusty</span></code>
+and <code class="docutils literal notranslate"><span class="pre">twincat</span></code>.</p>
+</dd>
+</dl>
+<p><code class="docutils literal notranslate"><span class="pre">EN</span></code> and <code class="docutils literal notranslate"><span class="pre">ENO</span></code> are keywords. They name the enable input and output, and
+anywhere else are names only with <code class="docutils literal notranslate"><span class="pre">--allow-keywords-as-names</span></code>, which the
+<code class="docutils literal notranslate"><span class="pre">rusty</span></code>, <code class="docutils literal notranslate"><span class="pre">codesys</span></code> and <code class="docutils literal notranslate"><span class="pre">twincat</span></code> dialects enable. Under
+<code class="docutils literal notranslate"><span class="pre">execution-control</span></code>, a function or a method that declares them, and a
+function block that inherits them, do not compile yet.</p>
 </section>
 <section id="see-also">
 <h2>See Also<a class="headerlink" href="#see-also" title="Link to this heading">¶</a></h2>
@@ -1002,7 +1172,11 @@ stores its outputs in declaration order.</p>
 <li><a class="reference internal" href="#syntax">Syntax</a></li>
 <li><a class="reference internal" href="#example">Example</a></li>
 <li><a class="reference internal" href="#using-a-function-block">Using a Function Block</a></li>
+<li><a class="reference internal" href="#arrays-of-instances">Arrays of Instances</a></li>
+<li><a class="reference internal" href="#calling-through-a-pointer-or-reference">Calling Through a Pointer or Reference</a></li>
 <li><a class="reference internal" href="#arguments">Arguments</a></li>
+<li><a class="reference internal" href="#in-out-variables">In/Out Variables</a></li>
+<li><a class="reference internal" href="#enable-input-and-output">Enable Input and Output</a></li>
 <li><a class="reference internal" href="#see-also">See Also</a></li>
 </ul>
 </li>

@@ -176,7 +176,9 @@ Many PLC vendors allow global constants in place of literal values for
 array bounds. IronPLC supports this with the ``--allow-constant-type-params``
 flag. The constant must be an integer constant with a literal value,
 declared in a ``VAR_GLOBAL CONSTANT`` block or in a ``VAR CONSTANT`` block
-of the POU that declares the array.
+of the POU that declares the array. An array that a method declares may
+also use a constant from the method's own ``VAR CONSTANT`` block, which may
+come before or after the array's declaration.
 
 With the same flag, a bound may also be a constant expression, such as
 ``ARRAY[0..ARRAY_SIZE - 1] OF INT``. The expression may use integer
@@ -239,6 +241,49 @@ hex, binary, or octal. Without the flag, such a bound is reported as
        nibbles : ARRAY[16#0..16#F] OF BYTE;
      END_VAR
    END_PROGRAM
+
+.. _variable-length-arrays:
+
+Variable-Length Arrays (Edition 3)
+----------------------------------
+
+A ``VAR_IN_OUT`` parameter can take an array of any bounds. ``*`` stands for
+the bounds of one dimension: ``ARRAY[*] OF INT`` takes any one-dimensional
+array of ``INT``, and ``ARRAY[*, *] OF INT`` any two-dimensional one. The array
+passed must have the same number of dimensions and the same element type, or
+the call is error :doc:`P4059 </reference/compiler/problems/P4059>`.
+
+:doc:`LOWER_BOUND </reference/standard-library/functions/array_bounds>` and
+:doc:`UPPER_BOUND </reference/standard-library/functions/array_bounds>` give the
+bounds of the array that was passed.
+
+.. code-block::
+
+   FUNCTION Sum : DINT
+     VAR_IN_OUT
+       values : ARRAY[*] OF INT;
+     END_VAR
+     VAR
+       i : DINT;
+     END_VAR
+     FOR i := LOWER_BOUND(values, 1) TO UPPER_BOUND(values, 1) DO
+       Sum := Sum + values[i];
+     END_FOR;
+   END_FUNCTION
+
+Only a ``VAR_IN_OUT`` parameter of a function, function block or method can be
+a variable-length array; anywhere else it is error
+:doc:`P4129 </reference/compiler/problems/P4129>`. One list cannot mix ``*``
+with stated bounds.
+
+IronPLC checks these declarations and calls but does not compile a call that
+passes an array for such a parameter yet. A program that declares such a
+function or method compiles as long as it does not call it.
+
+The ``--allow-variable-length-arrays`` flag enables variable-length arrays, as
+do the ``iec61131-3-ed3``, ``codesys`` and ``twincat`` dialects. Without it,
+such an array is reported as
+:doc:`P4128 </reference/compiler/problems/P4128>`.
 
 Subrange Element Type (Language Extension)
 ------------------------------------------

@@ -67,6 +67,8 @@ Example
    result := SQRT(REAL#9.0);    (* result = 3.0 *)
    value := SQRT(LREAL#2.0);   (* value = 1.41421356... *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

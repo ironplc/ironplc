@@ -1,0 +1,44 @@
+=====
+P4120
+=====
+
+.. problem-summary:: P4120
+
+This error occurs when a function, function block, method or program declares
+a ``VAR_IN_OUT CONSTANT`` block without the ``--allow-in-out-constant``
+compiler flag.
+
+IEC 61131-3 has no qualifier on a ``VAR_IN_OUT`` block: an in-out parameter is
+one the POU may write. Some toolchains add ``VAR_IN_OUT CONSTANT``, a parameter
+passed the same way that the POU may only read.
+
+Example
+-------
+
+The following code will generate error P4120:
+
+.. code-block::
+
+   FUNCTION Twice : INT
+   VAR_IN_OUT CONSTANT
+       x : INT;
+   END_VAR
+       Twice := x * 2;
+   END_FUNCTION
+
+To fix this error, declare the parameter in a ``VAR_IN_OUT`` block, or in a
+``VAR_INPUT`` block when the function only needs its value:
+
+.. code-block::
+
+   FUNCTION Twice : INT
+   VAR_INPUT
+       x : INT;
+   END_VAR
+       Twice := x * 2;
+   END_FUNCTION
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-in-out-constant``
+.. include:: /includes/enabled-by-flag.rst

@@ -71,18 +71,20 @@ whatever the signs of the inputs, and *IN2* may be zero.
 have it, so there ``ATAN2`` is an ordinary name a program may give a function
 of its own.
 
-.. |flag| replace:: ``--allow-atan2``
-.. include:: /includes/enabled-by-flag.rst
+.. |base_set| replace:: ``iec61131-3-ed3`` and ``rusty``
+.. include:: /includes/in-base-set.rst
 
 Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : REAL; value : LREAL;
 
    result := ATAN2(REAL#1.0, REAL#1.0);      (* result ~ 0.7853982 *)
    value := ATAN2(LREAL#1.0, LREAL#-1.0);    (* value ~ 2.3561945 *)
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------

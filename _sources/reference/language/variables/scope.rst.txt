@@ -47,6 +47,9 @@ Scope Keywords
    * - ``VAR_INST``
      - Method variable that keeps its value between calls (language extension)
      - Partial
+   * - ``VAR_STAT``
+     - Variable that exists once and keeps its value between calls (language extension)
+     - Supported
 
 Example
 -------
@@ -131,6 +134,31 @@ Enable with ``--allow-var-inst`` on the command line.
 IronPLC checks a :code:`VAR_INST` section but cannot run it yet: a program
 that uses a function block with such a method is reported as
 :doc:`P9999 </reference/compiler/problems/P9999>`.
+
+Static Variables (Language Extension)
+-------------------------------------
+
+.. include:: ../../../includes/requires-dialect-extension.rst
+
+A :code:`FUNCTION`, :code:`FUNCTION_BLOCK` or :code:`METHOD` can declare
+variables with :code:`VAR_STAT`. Each exists once: every call of the
+function or method and every instance of the function block shares it, and
+it keeps its value between calls. It starts with its initial value once,
+when the program starts. Only the POU that declares it can name it. The
+section takes no qualifier such as :code:`CONSTANT` or :code:`RETAIN`.
+
+.. code-block::
+
+   FUNCTION Counter : INT
+       VAR_STAT
+           count : INT := 0;
+       END_VAR
+
+       count := count + 1;
+       Counter := count;
+   END_FUNCTION
+
+Enable with ``--allow-var-stat`` on the command line.
 
 Global Variables
 ----------------

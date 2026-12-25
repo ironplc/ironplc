@@ -19,10 +19,13 @@ Every tool that takes source files shares two input fields:
    (:doc:`P2046 </reference/compiler/problems/P2046>`).
 
 ``options`` (object, required)
-   Compiler options. Must include a ``dialect`` field set to one of the
-   identifiers returned by :literal:`list_options`
-   (for example, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``).
-   May also include boolean feature-flag overrides
+   Compiler options. Must include a ``profile`` field, a ``dialect``
+   field, or both, each set to one of the identifiers returned by
+   :literal:`list_options` (for example, ``iec61131-3-ed2``,
+   ``iec61131-3-ed3``, ``twincat``). A ``dialect`` replaces only the
+   language of the ``profile``: its behavior policies and base set stay.
+   May also include a ``base_set`` field naming a
+   base set, and boolean feature-flag overrides
    (such as ``allow_c_style_comments``). Call :literal:`list_options`
    for the authoritative list.
 
@@ -37,15 +40,15 @@ Analysis Tools
 list_options
 ------------
 
-Enumerates the dialects and feature flags accepted in the ``options``
-object of the source-accepting tools. Call this once at the start of a
+Enumerates the profiles, dialects, base sets and feature flags accepted
+in the ``options`` object of the source-accepting tools. Call this once at the start of a
 session to learn what your build of :program:`ironplcmcp` supports;
 the set of flags evolves with the compiler.
 
 **Inputs:** none.
 
-**Returns:** an object listing each dialect and each feature flag with
-its option key and default value.
+**Returns:** an object listing each profile, each dialect, each base
+set and each feature flag, with its option key and default value.
 
 explain_diagnostic
 ------------------

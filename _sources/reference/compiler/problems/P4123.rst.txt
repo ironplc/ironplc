@@ -1,0 +1,46 @@
+=====
+P4123
+=====
+
+.. problem-summary:: P4123
+
+This error occurs when a statement calls an element of an array of function
+block instances, such as ``timers[i](IN := TRUE, PT := T#1S)``, without the
+``--allow-array-element-fb-call`` compiler flag.
+
+IEC 61131-3 calls a function block instance by its name, which Edition 3 lets
+``^`` dereference (``p^()``). Some toolchains also call an element of an array of
+instances, and the call runs that element. A call through an element, such as
+``ps[i]^()``, is also one that needs the flag.
+
+Example
+-------
+
+The following code will generate error P4123:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       timers : ARRAY[1..2] OF TON;
+       i : INT := 1;
+   END_VAR
+       timers[i](IN := TRUE, PT := T#1S);
+   END_PROGRAM
+
+To fix this error, either declare each instance by name and call it by name:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       timer1 : TON;
+       timer2 : TON;
+   END_VAR
+       timer1(IN := TRUE, PT := T#1S);
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-array-element-fb-call``
+.. include:: /includes/enabled-by-flag.rst

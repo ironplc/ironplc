@@ -81,6 +81,8 @@ so the pulse starts and ``active`` becomes ``TRUE``.
       (* After first scan: active = TRUE, pulse is running *)
    END_PROGRAM
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -73,10 +73,12 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: result : LTIME;
 
    result := SUB_LTIME(LTIME#2h, LTIME#30m);   (* result = LTIME#1h30m *)
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------

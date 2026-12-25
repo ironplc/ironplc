@@ -24,7 +24,7 @@ Example
 -------
 
 .. playground-with-program::
-   :dialect: iec61131-3-ed3
+   :profile: iec61131-3-ed3
    :vars: a : LTIME; b : LTIME; c : LTIME;
 
    a := LTIME#1h;

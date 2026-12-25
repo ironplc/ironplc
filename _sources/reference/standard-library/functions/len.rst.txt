@@ -66,6 +66,8 @@ Example
    result := LEN('Hello');    (* result = 5 *)
    result := LEN('');         (* result = 0 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -68,6 +68,8 @@ Example
    result := LN(REAL#2.718282);  (* result ~ 1.0 *)
    value := LN(LREAL#1.0);      (* value = 0.0 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

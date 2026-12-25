@@ -93,6 +93,8 @@ A period kept within its range:
 
    period := LIMIT(T#100ms, T#10s, T#5s);    (* period = T#5s *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

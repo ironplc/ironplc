@@ -73,6 +73,8 @@ Example
    result := SUB_DATE_DATE(D#2000-01-02, D#2000-01-01);
    (* result = T#24h *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

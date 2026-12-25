@@ -479,8 +479,8 @@ String to Numeric Policies
 
 Real PLC platforms disagree about what ``STRING_TO_INT('12abc')`` returns,
 and IronPLC does not guess. Two behavior policies select the result at
-compile time. A dialect selects the alternatives its platform documents,
-and the ``--policy-*`` flags replace the dialect's selection. The
+compile time. A profile selects the alternatives its platform documents,
+and the ``--policy-*`` flags replace the profile's selection. The
 alternatives are encoded in the compiled program, so the same
 :file:`.iplc` behaves the same on every runtime.
 
@@ -564,13 +564,13 @@ not part of an integer literal: ``STRING_TO_INT('12.5')`` is a failure under
      - 0
      - 0
 
-The dialects select the following alternatives:
+The profiles select the following alternatives:
 
 .. list-table::
    :header-rows: 1
    :widths: 40 30 30
 
-   * - Dialect
+   * - Profile
      - Non-numeric
      - Failure
    * - ``iec61131-3-ed2``, ``iec61131-3-ed3``
@@ -585,7 +585,7 @@ The dialects select the following alternatives:
 
 For a literal that does not fit the target type, the CODESYS documentation
 says the result depends on the processor. IronPLC does not emulate an
-undefined result: under the ``codesys`` and ``twincat`` dialects the failure
+undefined result: under the ``codesys`` and ``twincat`` profiles the failure
 policy applies and the result is zero. That is IronPLC's choice, not a
 CODESYS behavior.
 
@@ -730,6 +730,8 @@ Example
    tie_val := REAL_TO_INT(REAL#2.5);      (* tie_val = 2, a tie rounds to even *)
    real_val := INT_TO_REAL(42);            (* real_val = 42.0 *)
    big_val := INT_TO_DINT(1000);           (* big_val = 1000, widening *)
+
+.. include:: /includes/base-set-note.rst
 
 See Also
 --------
