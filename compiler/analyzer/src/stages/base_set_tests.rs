@@ -104,7 +104,7 @@ fn analyze_when_ed2_base_set_and_uses_atan2_and_ctu_int_then_undeclared() {
     );
 }
 
-/// The `rusty` profile selects `iec61131-3-ed3`, so both names are declared.
+/// REQ-BSD-analyzer-023: the `rusty` base set has Edition 3's names.
 #[test]
 fn analyze_when_rusty_profile_and_uses_atan2_and_ctu_int_then_ok() {
     let codes = analysis_codes(
@@ -176,4 +176,43 @@ fn analyze_when_ed2_and_trunc_and_expt_then_iec_declarations() {
     let program = "PROGRAM main VAR i, a, b : INT; d : DINT; r : LREAL; END_VAR \
                    d := TRUNC(r); i := EXPT(a, b); END_PROGRAM";
     assert!(analysis_codes(program, &CompilerOptions::default()).is_empty());
+}
+
+fn rusty() -> CompilerOptions {
+    CompilerOptions::from_profile(Profile::Rusty)
+}
+
+/// REQ-BSD-analyzer-023: with `rusty`, the conversions of a date or time to a
+/// number and the BCD conversions are undeclared.
+#[test]
+fn analyze_when_rusty_and_calls_name_rusty_lacks_then_p4017() {
+    for program in [
+        "PROGRAM main VAR t : TIME; d : DINT; END_VAR d := TIME_TO_DINT(t); END_PROGRAM",
+        "PROGRAM main VAR w : DWORD; d : DT; END_VAR d := DWORD_TO_DT(w); END_PROGRAM",
+        "PROGRAM main VAR b : BYTE; u : USINT; END_VAR u := BCD_TO_INT(b); END_PROGRAM",
+    ] {
+        assert_eq!(
+            analysis_codes(program, &rusty()),
+            [code(Problem::FunctionCallUndeclared)],
+            "{program}"
+        );
+    }
+}
+
+/// REQ-BSD-analyzer-024: with `rusty`, `TRUNC` takes a `REAL` or an `LREAL`
+/// and returns a `DINT`.
+#[test]
+fn analyze_when_rusty_and_trunc_then_dint() {
+    for real in ["REAL", "LREAL"] {
+        let to_dint =
+            format!("PROGRAM main VAR d : DINT; r : {real}; END_VAR d := TRUNC(r); END_PROGRAM");
+        let codes = analysis_codes(&to_dint, &rusty());
+        assert!(codes.is_empty(), "{real}: {codes:?}");
+    }
+
+    let to_int = "PROGRAM main VAR i : INT; r : REAL; END_VAR i := TRUNC(r); END_PROGRAM";
+    assert_eq!(
+        analysis_codes(to_int, &rusty()),
+        [code(Problem::FunctionCallReturnTypeMismatch)]
+    );
 }

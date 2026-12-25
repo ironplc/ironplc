@@ -137,7 +137,13 @@ mod tests {
         let ids: Vec<&str> = resp.base_sets.iter().map(|b| b.id.as_str()).collect();
         assert_eq!(
             ids,
-            ["iec61131-3-ed2", "iec61131-3-ed3", "codesys", "twincat"]
+            [
+                "iec61131-3-ed2",
+                "iec61131-3-ed3",
+                "rusty",
+                "codesys",
+                "twincat"
+            ]
         );
         let defaults: Vec<&str> = resp
             .base_sets

@@ -87,7 +87,7 @@ mod tests {
         let selection = Selection::parse("");
 
         assert!(selection.options.allow_ref_to);
-        assert_eq!(selection.options.base_set, BaseSetName::Iec61131_3Ed3);
+        assert_eq!(selection.options.base_set, BaseSetName::Rusty);
         assert!(selection.definitions.is_empty());
     }
 
@@ -130,7 +130,7 @@ mod tests {
         let selection = Selection::parse(r#"{"dialect": "twincat"}"#);
 
         assert!(selection.options.allow_pointer_to);
-        assert_eq!(selection.options.base_set, BaseSetName::Iec61131_3Ed3);
+        assert_eq!(selection.options.base_set, BaseSetName::Rusty);
         assert_eq!(
             selection.options.policy_f_trig_first_call,
             FTrigFirstCall::NoEdge

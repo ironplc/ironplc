@@ -25,6 +25,8 @@ pub enum BaseSetName {
     Iec61131_3Ed2,
     /// IEC 61131-3:2013 (Edition 3): every name of the Edition 3 tables.
     Iec61131_3Ed3,
+    /// What RuSTy provides, with its standard library.
+    Rusty,
     /// What a CODESYS project has with no library reference.
     Codesys,
     /// What a TwinCAT project has with no library reference.
@@ -36,6 +38,7 @@ impl BaseSetName {
     pub const ALL: &[BaseSetName] = &[
         BaseSetName::Iec61131_3Ed2,
         BaseSetName::Iec61131_3Ed3,
+        BaseSetName::Rusty,
         BaseSetName::Codesys,
         BaseSetName::TwinCat,
     ];
@@ -45,6 +48,7 @@ impl BaseSetName {
         match self {
             BaseSetName::Iec61131_3Ed2 => "iec61131-3-ed2",
             BaseSetName::Iec61131_3Ed3 => "iec61131-3-ed3",
+            BaseSetName::Rusty => "rusty",
             BaseSetName::Codesys => "codesys",
             BaseSetName::TwinCat => "twincat",
         }
@@ -59,6 +63,7 @@ impl BaseSetName {
             BaseSetName::Iec61131_3Ed3 => {
                 "IEC 61131-3:2013 (Edition 3): every standard function and function block."
             }
+            BaseSetName::Rusty => "What RuSTy provides, with its standard library.",
             BaseSetName::Codesys => "What a CODESYS project has with no library reference.",
             BaseSetName::TwinCat => "What a TwinCAT project has with no library reference.",
         }
@@ -87,6 +92,7 @@ impl BaseSetName {
             BaseSetName::Iec61131_3Ed3 => {
                 include_str!("../resources/iec61131-3-ed3/base-set.toml")
             }
+            BaseSetName::Rusty => include_str!("../resources/rusty/base-set.toml"),
             BaseSetName::Codesys => include_str!("../resources/codesys/base-set.toml"),
             BaseSetName::TwinCat => include_str!("../resources/twincat/base-set.toml"),
         }

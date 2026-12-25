@@ -56,9 +56,8 @@ impl Profile {
     pub fn base_set(&self) -> BaseSetName {
         match self {
             Profile::Iec61131_3Ed2 => BaseSetName::Iec61131_3Ed2,
-            // RuSTy's language is Edition 2 based, but its manual lists
-            // ATAN2 and the _INT counters among its standard functions.
-            Profile::Iec61131_3Ed3 | Profile::Rusty => BaseSetName::Iec61131_3Ed3,
+            Profile::Iec61131_3Ed3 => BaseSetName::Iec61131_3Ed3,
+            Profile::Rusty => BaseSetName::Rusty,
             Profile::Codesys => BaseSetName::Codesys,
             Profile::TwinCat => BaseSetName::TwinCat,
         }
@@ -214,7 +213,7 @@ mod tests {
         let expected = [
             (Profile::Iec61131_3Ed2, BaseSetName::Iec61131_3Ed2),
             (Profile::Iec61131_3Ed3, BaseSetName::Iec61131_3Ed3),
-            (Profile::Rusty, BaseSetName::Iec61131_3Ed3),
+            (Profile::Rusty, BaseSetName::Rusty),
             (Profile::Codesys, BaseSetName::Codesys),
             (Profile::TwinCat, BaseSetName::TwinCat),
         ];

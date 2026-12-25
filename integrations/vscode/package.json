@@ -196,6 +196,7 @@
             "",
             "iec61131-3-ed2",
             "iec61131-3-ed3",
+            "rusty",
             "codesys",
             "twincat"
           ],
@@ -203,6 +204,7 @@
             "The profile's",
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
+            "RuSTy",
             "CODESYS",
             "Beckhoff TwinCAT 3"
           ],
@@ -210,6 +212,7 @@
             "The base set ironplc.profile selects",
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
+            "RuSTy",
             "CODESYS",
             "Beckhoff TwinCAT 3"
           ]
