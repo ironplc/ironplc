@@ -36,8 +36,10 @@
 //!
 //! [`CompareOp::is_bitwise`]: ironplc_dsl::textual::CompareOp::is_bitwise
 //!
-//! An untyped real literal recorded as a `REAL` must be a value a `REAL` can
-//! represent. That is reported as the real literal problem
+//! A real literal recorded as, converted to or stored in a `REAL` must be a
+//! value a `REAL` can represent, whether or not it has the `LREAL#` prefix:
+//! `r : REAL := LREAL#1.0E300` is reported as `r : REAL := 1.0E300` is
+//! (ADR-0083). That is reported as the real literal problem
 //! `rule_real_literal_range` reports for a `REAL#` literal, rather than as an
 //! overflow.
 //!
@@ -212,17 +214,17 @@ impl RuleConstantRange<'_> {
         }
     }
 
-    /// Reports an untyped real `literal` stored into a `REAL` that cannot
-    /// hold it.
+    /// Reports a real `literal` stored into a `REAL` that cannot hold it.
     ///
     /// An untyped literal takes its type from where it is used, so `1.0E300`
     /// -- or `1.0E30 * 1.0E30` once folded -- recorded as or stored into a
     /// `REAL` is a `REAL` literal, and not one a `REAL` can represent. That
     /// is the same problem `rule_real_literal_range` reports for
-    /// `REAL#1.0E300`, and it is reported the same way.
+    /// `REAL#1.0E300`, and it is reported the same way. So is `LREAL#1.0E300`
+    /// there, whose prefix does not make it a value of the `REAL`.
     ///
-    /// A prefixed literal states its own type, which that rule checks, and a
-    /// value beyond every real type is reported there too.
+    /// A `REAL#` literal, and a value beyond every real type, are reported by
+    /// that rule wherever they are written.
     fn check_real_literal(&mut self, literal: &RealLiteral, expected: &SemanticType) {
         let SemanticType::Real {
             size: ByteSized::B32,
@@ -230,7 +232,7 @@ impl RuleConstantRange<'_> {
         else {
             return;
         };
-        if literal.data_type.is_some()
+        if literal.data_type == Some(RealTypeName::REAL)
             || !literal.value.is_finite()
             || (literal.value as f32).is_finite()
         {
@@ -324,6 +326,21 @@ impl RuleConstantRange<'_> {
                 self.check_bit_string(literal, range)
             }
             ExprKind::Expression(inner) => self.check_operand(inner, operation),
+            _ => {}
+        }
+    }
+
+    /// Reports `operand` when it is a real literal, negated or not, that is
+    /// not a value of the type `conversion` converts it to.
+    fn check_converted_real(&mut self, operand: &Expr, conversion: &Expr) {
+        match &operand.kind {
+            ExprKind::Const(ConstantKind::RealLiteral(literal)) => {
+                if let Some(target) = self.type_environment.representation_of_expr(conversion) {
+                    self.check_real_literal(literal, target);
+                }
+            }
+            ExprKind::UnaryOp(unary) => self.check_converted_real(&unary.term, conversion),
+            ExprKind::Expression(inner) => self.check_converted_real(inner, conversion),
             _ => {}
         }
     }
@@ -697,15 +714,23 @@ impl RuleConstantRange<'_> {
     /// operator ([`CompareOp::is_bitwise`]) is not a comparison: it computes
     /// at a type of its own, which its operands' own type checks read.
     ///
+    /// A real type states no range here: `r < LREAL#1.0E300` on a `REAL`
+    /// compares at `LREAL`, which the literal is a value of, and the pass
+    /// records the type of an untyped literal, which its own type check reads.
+    ///
     /// [`CompareOp::is_bitwise`]: ironplc_dsl::textual::CompareOp::is_bitwise
     fn check_compare(&mut self, compare: &CompareExpr) {
         if !compare.op.is_comparison() {
             return;
         }
-        if let Some(left) = type_as_written(self.type_environment, &compare.left) {
+        let types = self.type_environment;
+        let compared_with = |operand: &Expr| {
+            type_as_written(types, operand).filter(|ty| value_range::of(ty).is_some())
+        };
+        if let Some(left) = compared_with(&compare.left) {
             self.check_expr(&compare.right, left);
         }
-        if let Some(right) = type_as_written(self.type_environment, &compare.right) {
+        if let Some(right) = compared_with(&compare.right) {
             self.check_expr(&compare.left, right);
         }
     }
@@ -878,7 +903,8 @@ impl Visitor<Infallible> for OwnTypes<'_, '_> {
         match &node.kind {
             ExprKind::Const(constant) => self.rule.check_recorded_type(constant, node),
             ExprKind::ImplicitConversion(conversion) => {
-                self.rule.check_operand(&conversion.value, node)
+                self.rule.check_operand(&conversion.value, node);
+                self.rule.check_converted_real(&conversion.value, node);
             }
             _ => {}
         }
@@ -921,6 +947,9 @@ mod method_argument_tests;
 
 #[cfg(test)]
 mod named_array_tests;
+
+#[cfg(test)]
+mod prefixed_real_tests;
 
 #[cfg(test)]
 mod subrange_return_type_tests;

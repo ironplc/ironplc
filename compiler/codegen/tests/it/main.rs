@@ -192,6 +192,7 @@ mod end_to_end_held_array_bounds;
 mod end_to_end_held_instance_call;
 mod end_to_end_if;
 mod end_to_end_implicit_integer_conversion;
+mod end_to_end_implicit_real_narrowing;
 mod end_to_end_implicit_widening;
 mod end_to_end_in_out_constant;
 mod end_to_end_in_out_element;

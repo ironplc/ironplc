@@ -1,11 +1,24 @@
 # "Coming from X" Guide Authoring
 
 This file governs how the documentation website's **"Coming from X" how-to
-sections** (`docs/how-to-guides/<product>/`) are written, so that every
+sections** (`docs/how-to-guides/coming-from/<product>/`) are written, so that every
 section reads the same way regardless of which source product it covers and
 regardless of who — human or AI — writes it. The TwinCAT section is the
 reference implementation of this pattern; the Beremiz section predates parts
 of it and converges over time.
+
+## Section names
+
+The how-to guides group their sections by how the reader relates to the
+other tool:
+
+| The reader | Section name | Folder |
+|---|---|---|
+| Uses a tool and wants to use IronPLC alongside it, with that tool's projects | "Coming from X" | `docs/how-to-guides/coming-from/<product>/` |
+| Uses IronPLC with another tool that works with it, such as an AI agent or a simulator | "Using X" | `docs/how-to-guides/integrations/<tool>/` |
+
+Pages inside either kind of section have task titles, as below. Decided by
+Garret.
 
 ## Purpose and audience
 
@@ -25,9 +38,15 @@ in `docs/explanation/`, exhaustive detail in `docs/reference/`.
 
 ## URL stability policy
 
-**Published URLs are permanent. Never delete or rename a page that has
-shipped.** External sites, search engines, and diagnostics link to these
-pages; a removed page is a broken link we cannot fix from our side.
+**Published URLs are permanent. Never delete a page that has shipped, and
+never move or rename one without a redirect.** External sites, search
+engines, and diagnostics link to these pages; a removed page is a broken link
+we cannot fix from our side.
+
+- A page may move, as when sections are regrouped, only together with an
+  entry in `ironplc_redirects` (`docs/conf.py`) from its old path to its new
+  one, and an update of any redirect that pointed at the old path, so no
+  redirect leads to another. Decided by Garret.
 
 - Improve a page by **rewriting its content in place**, keeping its file
   name (and therefore its URL).
@@ -128,7 +147,7 @@ Each task page follows this shape:
 
 ## Checklist: adding a new "Coming from X" section
 
-1. Create `docs/how-to-guides/<product>/index.rst` plus at least
+1. Create `docs/how-to-guides/coming-from/<product>/index.rst` plus at least
    `check-<product>-projects.rst`, following the templates above.
 2. Add a grid card **and** a hidden-toctree entry in
    `docs/how-to-guides/index.rst` ("Coming from X").

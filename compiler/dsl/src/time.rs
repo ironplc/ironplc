@@ -7,6 +7,7 @@ use time::{
 use crate::{
     common::{ElementaryTypeName, FixedPoint},
     core::SourceSpan,
+    temporal_storage::{TemporalFamily, TemporalStorage},
 };
 
 const SECOND_PER_DAY: u64 = Second::per(Day) as u64;
@@ -19,7 +20,8 @@ const SECOND_PER_MINUTE: u64 = Second::per(Minute) as u64;
 /// A temporal value is an integer count in a fixed unit — milliseconds for a
 /// duration or a time of day, seconds since 1970-01-01 for a date or a
 /// date-and-time — and the literal's type decides how many bits hold it and
-/// whether they are signed. Answering all three together is what lets one
+/// whether they are signed. [`TemporalStorage::of`] states all three for
+/// every type. Answering all three together is what lets one
 /// range check serve every family: the caller asks whether `count` fits
 /// `bits` of the stated signedness and needs to know nothing else about dates
 /// or durations.
@@ -140,17 +142,15 @@ impl DurationLiteral {
         }
     }
 
-    /// The millisecond count this literal holds and the storage its type gives
-    /// it.
-    ///
-    /// A duration is signed: subtracting a later time from an earlier one
-    /// gives a negative result (ADR-0021).
+    /// The count this literal holds and the storage its own type gives it.
     pub fn stored_count(&self) -> StoredCount {
-        StoredCount {
-            count: self.interval.whole_milliseconds(),
-            bits: self.width.bits(),
-            signed: true,
-        }
+        TemporalStorage::of(TemporalFamily::Duration, self.width).count(self.nanoseconds())
+    }
+
+    /// The interval, exactly, in nanoseconds. Negative for a negative
+    /// duration.
+    pub fn nanoseconds(&self) -> i128 {
+        self.interval.whole_nanoseconds()
     }
 
     /// Creates a literal of `value` units, where one unit is `seconds_per_unit`
@@ -345,11 +345,14 @@ impl TimeOfDayLiteral {
     /// that a bound which stopped holding would be reported rather than
     /// silently truncated.
     pub fn stored_count(&self) -> StoredCount {
-        StoredCount {
-            count: i128::from(self.whole_milliseconds()),
-            bits: self.width.bits(),
-            signed: false,
-        }
+        TemporalStorage::of(TemporalFamily::TimeOfDay, self.width).count(self.nanoseconds())
+    }
+
+    /// The time since midnight, exactly, in nanoseconds.
+    pub fn nanoseconds(&self) -> i128 {
+        let (h, m, s, nano) = self.value.as_hms_nano();
+        ((i128::from(h) * 60 + i128::from(m)) * 60 + i128::from(s)) * 1_000_000_000
+            + i128::from(nano)
     }
 
     /// Returns the hour, minute, second and microsecond from the literal.
@@ -360,16 +363,6 @@ impl TimeOfDayLiteral {
     /// The literal's time of day as source text, `hh:mm:ss` and its fraction.
     pub fn daytime_text(&self) -> String {
         daytime_text(&self.value)
-    }
-
-    /// Returns milliseconds since midnight as a u32.
-    ///
-    /// Maximum value is 86_399_999 (23:59:59.999).
-    /// The fraction the literal carries below a millisecond is truncated, as
-    /// [`DurationLiteral`] truncates a sub-millisecond duration (ADR-0021).
-    pub fn whole_milliseconds(&self) -> u32 {
-        let (h, m, s, micro) = self.hmsm();
-        (h as u32) * 3_600_000 + (m as u32) * 60_000 + (s as u32) * 1_000 + micro / 1_000
     }
 }
 
@@ -459,11 +452,13 @@ impl DateLiteral {
     /// The count is unsigned (ADR-0025), so a date before 1970-01-01 has
     /// nowhere to go at either width.
     pub fn stored_count(&self) -> StoredCount {
-        StoredCount {
-            count: i128::from(self.seconds_since_epoch()),
-            bits: self.width.bits(),
-            signed: false,
-        }
+        TemporalStorage::of(TemporalFamily::Date, self.width).count(self.nanoseconds())
+    }
+
+    /// The time from 1970-01-01 to the date, exactly, in nanoseconds.
+    /// Negative for a date before the epoch.
+    pub fn nanoseconds(&self) -> i128 {
+        i128::from(seconds_to_midnight(&self.value)) * 1_000_000_000
     }
 
     /// Returns the year, month, day from the literal.
@@ -472,22 +467,6 @@ impl DateLiteral {
         let month = self.value.month();
         let day = self.value.day();
         (year, month.into(), day)
-    }
-
-    /// Returns seconds since the Unix epoch (1970-01-01).
-    ///
-    /// The IEC 61131-3 DATE type is stored as a u32 count of seconds since
-    /// 1970-01-01, matching the CODESYS/Beckhoff industry standard. The
-    /// resolution is logically 1 day but the storage unit is seconds for
-    /// compatibility with DATE_AND_TIME.
-    ///
-    /// The count returned is the literal's own, which is not always a value
-    /// the storage can hold: it is negative for a date before the epoch and
-    /// beyond `u32::MAX` for one after 2106-02-07. It is computed wider than
-    /// the storage so that those dates arrive at the caller to be judged
-    /// rather than trapping here.
-    pub fn seconds_since_epoch(&self) -> i64 {
-        seconds_to_midnight(&self.value)
     }
 }
 
@@ -550,11 +529,16 @@ impl DateAndTimeLiteral {
     ///
     /// As with [`DateLiteral::stored_count`], the count is unsigned.
     pub fn stored_count(&self) -> StoredCount {
-        StoredCount {
-            count: i128::from(self.seconds_since_epoch()),
-            bits: self.width.bits(),
-            signed: false,
-        }
+        TemporalStorage::of(TemporalFamily::DateAndTime, self.width).count(self.nanoseconds())
+    }
+
+    /// The time from 1970-01-01 00:00:00 to the moment, exactly, in
+    /// nanoseconds. Negative for a moment before the epoch.
+    pub fn nanoseconds(&self) -> i128 {
+        let (h, m, s, nano) = self.value.time().as_hms_nano();
+        let day = ((i128::from(h) * 60 + i128::from(m)) * 60 + i128::from(s)) * 1_000_000_000
+            + i128::from(nano);
+        i128::from(seconds_to_midnight(&self.value.date())) * 1_000_000_000 + day
     }
 
     /// Returns the year, month, day from the literal.
@@ -573,23 +557,6 @@ impl DateAndTimeLiteral {
     /// The literal's time of day as source text, `hh:mm:ss` and its fraction.
     pub fn daytime_text(&self) -> String {
         daytime_text(&self.value.time())
-    }
-
-    /// Returns seconds since the Unix epoch (1970-01-01 00:00:00).
-    ///
-    /// The IEC 61131-3 DATE_AND_TIME type is stored as a u32 count of seconds
-    /// since 1970-01-01, matching the CODESYS/Beckhoff industry standard.
-    /// Resolution is 1 second: the fraction of the literal's seconds is
-    /// truncated.
-    ///
-    /// As with [`DateLiteral::seconds_since_epoch`], the count is the
-    /// literal's own and may lie outside what the storage holds.
-    pub fn seconds_since_epoch(&self) -> i64 {
-        let (h, m, s, _micro) = self.hmsm();
-        let tod_secs = i64::from(h) * i64::from(Second::per(Hour))
-            + i64::from(m) * i64::from(Second::per(Minute))
-            + i64::from(s);
-        seconds_to_midnight(&self.value.date()) + tod_secs
     }
 }
 
@@ -690,18 +657,18 @@ mod tests {
     }
 
     #[test]
-    fn whole_milliseconds_when_fraction_below_millisecond_then_truncated() {
+    fn stored_count_when_time_of_day_fraction_below_millisecond_then_truncated() {
         let tod = TimeOfDayLiteral::new(Time::from_hms_nano(10, 0, 0, 250_999_999).unwrap());
-        assert_eq!(tod.whole_milliseconds(), 36_000_250);
+        assert_eq!(tod.stored_count().count, 36_000_250);
     }
 
     #[test]
-    fn seconds_since_epoch_when_date_and_time_has_fraction_then_truncated() {
+    fn stored_count_when_date_and_time_has_fraction_then_truncated() {
         let dt = DateAndTimeLiteral::new(PrimitiveDateTime::new(
             Date::from_calendar_date(1970, Month::January, 1).unwrap(),
             Time::from_hms_milli(0, 0, 1, 999).unwrap(),
         ));
-        assert_eq!(dt.seconds_since_epoch(), 1);
+        assert_eq!(dt.stored_count().count, 1);
     }
 
     #[test]
@@ -729,14 +696,14 @@ mod tests {
     }
 
     #[test]
-    fn epoch_when_date_and_date_and_time_then_zero_seconds_since_epoch() {
-        assert_eq!(DateLiteral::epoch().seconds_since_epoch(), 0);
-        assert_eq!(DateAndTimeLiteral::epoch().seconds_since_epoch(), 0);
+    fn epoch_when_date_and_date_and_time_then_zero_stored_count() {
+        assert_eq!(DateLiteral::epoch().stored_count().count, 0);
+        assert_eq!(DateAndTimeLiteral::epoch().stored_count().count, 0);
     }
 
     #[test]
     fn midnight_when_time_of_day_then_zero_milliseconds() {
-        assert_eq!(TimeOfDayLiteral::midnight().whole_milliseconds(), 0);
+        assert_eq!(TimeOfDayLiteral::midnight().stored_count().count, 0);
     }
 
     #[test]
