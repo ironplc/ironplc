@@ -3579,6 +3579,44 @@ return an error beside their result, a stated result for each error (what
 **REQ-LOW-lowering-160** A call with `EN` lowers to an `If` on `EN` around the
 call; `ENO` is `TRUE` after the call runs and `FALSE` when `EN` is `FALSE`.
 
+#### A function block's own EN and ENO
+
+A function block may declare `EN` and `ENO` itself (IEC 61131-3 Edition 2,
+2.5.2.1a): a `BOOL` input `EN`, a `BOOL` output `ENO`, or both. Under the
+`execution-control` alternative of `--policy-en-eno`
+([Behavior Policies](behavior-policies.md)), lowering writes their meaning
+into the block's body, as it writes the meaning of an edge input
+([Edge inputs](#edge-inputs)): when `EN` is `FALSE` the body sets `ENO` to
+`FALSE` and returns, and otherwise it sets `ENO` to `TRUE` and runs. Under
+`ordinary` they are fields like any other. The statements are written only
+for a block that declares them, so a block that does not pays nothing.
+
+**REQ-LOW-lowering-234** Under `execution-control`, the statements of the body
+of a function block that declares an `EN` input begin with an `If` on `EN`
+whose `otherwise` branch assigns `FALSE` to the block's `ENO` output, when it
+declares one, and returns.
+
+**REQ-LOW-lowering-235** Under `execution-control`, the statements of the body
+of a function block that declares an `ENO` output go on, after the statement
+of REQ-LOW-lowering-234 if there is one, with an `Assign` of `TRUE` to `ENO`.
+Both come before the triggers of the block's edge inputs
+(REQ-LOW-lowering-223) and its own statements, so a call that `EN` skips runs
+no trigger, and a statement of the body may assign `ENO` again.
+
+**REQ-LOW-lowering-236** Under `ordinary`, the statements of a function
+block's body begin with no statement for its `EN` or `ENO`.
+
+The caller assigns the inputs it names before the body runs, `EN` among them,
+and reads the outputs after; a call that `EN` skips therefore still assigns
+the other inputs (which IEC 61131-3 leaves to the implementer), and its
+outputs, `ENO` aside, keep the values the last execution left them.
+
+Under `execution-control`, a function block that inherits an `EN` input or an
+`ENO` output through `EXTENDS`, and a function or a method that declares one,
+are not lowered yet (P9999), and an `EN` or `ENO` that is not `BOOL` is an
+error (P4127). A program's `EN` and `ENO` are variables like any other under
+both alternatives.
+
 ### Debugging
 
 The line map is keyed by spans (REQ-LOW-lowering-063). A span into a PLCopen

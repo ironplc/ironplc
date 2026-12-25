@@ -324,11 +324,18 @@ profile, and the selected alternative is compiled into the program, so a
    length holds. Unlike the others, this policy takes a length, from 0 to
    65535, rather than one of a set of alternatives.
 
+``--policy-en-eno``
+   What an ``EN`` input and an ``ENO`` output that a function block declares
+   do: ``execution-control`` (default, the body runs only while ``EN`` is
+   ``TRUE``, as IEC 61131-3 says) or ``ordinary`` (variables like any
+   other).
+
 The alternatives, their results, and the profiles' selections are on
 :doc:`/reference/standard-library/functions/type-conversions`,
 :doc:`/reference/standard-library/function-blocks/f-trig`,
-:doc:`/reference/standard-library/functions/bcd` and
-:doc:`/reference/language/data-types/elementary/string`. To compile a
+:doc:`/reference/standard-library/functions/bcd`,
+:doc:`/reference/language/data-types/elementary/string` and
+:doc:`/reference/language/pous/function-block`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell
