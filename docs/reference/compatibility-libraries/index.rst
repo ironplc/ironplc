@@ -13,7 +13,7 @@ activated in one of two ways:
 
 1. **Project reference** — a discovered project file (for example a
    TwinCAT :file:`.plcproj`) references the library by name. This is the
-   normal path; see :doc:`/how-to-guides/twincat/use-beckhoff-libraries`.
+   normal path; see :doc:`/how-to-guides/coming-from/twincat/use-beckhoff-libraries`.
 2. **Explicit option** — ``ironplcc check --library <name>`` (repeatable),
    for sources without a project file.
 
@@ -30,7 +30,7 @@ Referencing a library that IronPLC does not bundle reports problem
 :doc:`P6011 </reference/compiler/problems/P6011>`. Library names are
 matched exactly and case-sensitively. A reference named with
 ``--ignore-library`` activates nothing and reports nothing; see
-:doc:`/how-to-guides/twincat/use-beckhoff-libraries`.
+:doc:`/how-to-guides/coming-from/twincat/use-beckhoff-libraries`.
 
 Bundled Libraries
 -----------------
