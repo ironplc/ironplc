@@ -59,7 +59,7 @@ mod rule_decl_struct_element_unique_names;
 mod rule_dotted_enum_value_allowed;
 mod rule_edge_input_owner;
 mod rule_edge_input_type;
-mod rule_enable_variable_unsupported;
+mod rule_enable_variable;
 mod rule_enum_base_type_allowed;
 mod rule_enum_explicit_value_allowed;
 mod rule_enumeration_values_unique;

@@ -631,6 +631,18 @@ impl<'a> Lowering<'a> {
         let mut statements = Vec::with_capacity(source.len());
         self.omitted_inputs = Some(Vec::new());
         self.kept = Some(Vec::new());
+        // A function block's own `EN` and `ENO` come first, so that a call
+        // `EN` skips runs nothing of the body (REQ-LOW-lowering-234,
+        // REQ-LOW-lowering-235).
+        if let Body::FunctionBlock(block) = body {
+            for (at, lowered) in self.enable_statements(&frame, block) {
+                let lowered = match lowered {
+                    Ok(lowered) => Ok(lowered),
+                    Err(unlowered) => Err(unlowered.not_yet_at(at.clone())?),
+                };
+                statements.push((at, lowered));
+            }
+        }
         // The trigger of each edge input runs before the body's own
         // statements, as one statement with the input's span: those a block
         // inherits first (REQ-LOW-lowering-225), then those it declares.

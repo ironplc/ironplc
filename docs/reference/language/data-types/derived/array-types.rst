@@ -273,7 +273,7 @@ bounds of the array that was passed.
 
 Only a ``VAR_IN_OUT`` parameter of a function, function block or method can be
 a variable-length array; anywhere else it is error
-:doc:`P4128 </reference/compiler/problems/P4128>`. One list cannot mix ``*``
+:doc:`P4129 </reference/compiler/problems/P4129>`. One list cannot mix ``*``
 with stated bounds.
 
 IronPLC checks these declarations and calls but does not compile a call that
@@ -283,7 +283,7 @@ function or method compiles as long as it does not call it.
 The ``--allow-variable-length-arrays`` flag enables variable-length arrays, as
 do the ``iec61131-3-ed3``, ``codesys`` and ``twincat`` dialects. Without it,
 such an array is reported as
-:doc:`P4127 </reference/compiler/problems/P4127>`.
+:doc:`P4128 </reference/compiler/problems/P4128>`.
 
 Subrange Element Type (Language Extension)
 ------------------------------------------

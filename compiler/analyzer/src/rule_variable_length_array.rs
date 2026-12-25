@@ -1,7 +1,7 @@
 //! Semantic rule that gates a variable-length array (`ARRAY[*] OF INT`)
-//! behind `--allow-variable-length-arrays` (P4127), and rejects one anywhere
+//! behind `--allow-variable-length-arrays` (P4128), and rejects one anywhere
 //! but as the type of a `VAR_IN_OUT` parameter of a function, function block
-//! or method (P4128).
+//! or method (P4129).
 //!
 //! A variable-length array has no bounds of its own: it takes those of the
 //! array a caller passes for it. So it can only be a parameter, and TwinCAT
@@ -178,7 +178,7 @@ mod tests {
         "FUNCTION F : DINT VAR_IN_OUT a : ARRAY[*] OF INT; END_VAR F := 1; END_FUNCTION";
 
     #[spec_test(REQ_VLA_analyzer_001)]
-    fn apply_when_flag_off_then_p4127() {
+    fn apply_when_flag_off_then_p4128() {
         assert_eq!(
             rule_codes(apply, FUNCTION, &options(false)),
             codes(&[Problem::VariableLengthArrayNotAllowed])
@@ -186,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_when_flag_off_and_misplaced_then_only_p4127() {
+    fn apply_when_flag_off_and_misplaced_then_only_p4128() {
         assert_eq!(
             rule_codes(
                 apply,
@@ -246,7 +246,7 @@ mod tests {
     #[case::after_a_parameter(
         "FUNCTION F : DINT VAR_IN_OUT b : INT; END_VAR VAR a : ARRAY[*] OF INT; END_VAR F := 1; END_FUNCTION"
     )]
-    fn apply_when_not_in_out_parameter_then_p4128(#[case] source: &str) {
+    fn apply_when_not_in_out_parameter_then_p4129(#[case] source: &str) {
         assert_eq!(
             rule_codes(apply, source, &options(true)),
             codes(&[Problem::VariableLengthArrayPlacement])

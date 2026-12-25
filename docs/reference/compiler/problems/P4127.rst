@@ -4,40 +4,56 @@ P4127
 
 .. problem-summary:: P4127
 
-This error occurs when a program declares a variable-length array, such as
-``ARRAY[*] OF INT``, without the ``--allow-variable-length-arrays`` compiler
-flag.
+This error occurs when a function block declares an ``EN`` input or an
+``ENO`` output with a type other than ``BOOL``, under the default
+``execution-control`` alternative of ``--policy-en-eno``.
 
-A :ref:`variable-length array <variable-length-arrays>` is a parameter that
-takes an array of any bounds. IEC 61131-3 has it since Edition 3; in Edition 2
-an array states its bounds.
+``EN`` decides whether the body of the function block runs and ``ENO`` says
+whether it ran, so IEC 61131-3 declares both ``BOOL``. A derived type of
+``BOOL``, such as ``TYPE Flag : BOOL; END_TYPE``, is a ``BOOL``. See
+:doc:`/reference/language/pous/function-block`.
 
 Example
 -------
 
 The following code will generate error P4127:
 
-.. code-block::
+.. playground::
 
-   FUNCTION First : INT
-   VAR_IN_OUT
-       values : ARRAY[*] OF INT;
-   END_VAR
-       First := values[1];
-   END_FUNCTION
+   FUNCTION_BLOCK Count
+     VAR_INPUT
+       EN : INT;  (* Error: EN is not BOOL *)
+     END_VAR
+     VAR_OUTPUT
+       total : INT;
+     END_VAR
+     total := total + 1;
+   END_FUNCTION_BLOCK
 
-To fix this error, state the bounds of the arrays the function takes:
+   PROGRAM main
+     VAR
+       c : Count;
+     END_VAR
+     c(EN := 1);
+   END_PROGRAM
 
-.. code-block::
+To fix this error, declare ``EN`` ``BOOL``:
 
-   FUNCTION First : INT
-   VAR_IN_OUT
-       values : ARRAY[1..10] OF INT;
-   END_VAR
-       First := values[1];
-   END_FUNCTION
+.. playground::
 
-Or enable the feature:
+   FUNCTION_BLOCK Count
+     VAR_INPUT
+       EN : BOOL := TRUE;
+     END_VAR
+     VAR_OUTPUT
+       total : INT;
+     END_VAR
+     total := total + 1;
+   END_FUNCTION_BLOCK
 
-.. |flag| replace:: ``--allow-variable-length-arrays``
-.. include:: /includes/enabled-by-flag.rst
+   PROGRAM main
+     VAR
+       c : Count;
+     END_VAR
+     c(EN := TRUE);
+   END_PROGRAM

@@ -177,7 +177,7 @@ fn analyze_when_bound_arguments_valid_then_ok(#[case] statement: &str) {
 #[case::negative_dimension("F := LOWER_BOUND(a, -1);")]
 #[case::dimension_past_last("F := UPPER_BOUND(a, 3);")]
 #[case::dimension_not_literal("F := UPPER_BOUND(a, k);")]
-fn apply_when_bound_argument_invalid_then_p4129(#[case] statement: &str) {
+fn apply_when_bound_argument_invalid_then_p4130(#[case] statement: &str) {
     assert_eq!(
         rule_codes(apply, &body(statement), &options()),
         codes(&[Problem::ArrayBoundArgumentInvalid])

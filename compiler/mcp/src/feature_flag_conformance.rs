@@ -546,7 +546,7 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION F : INT\nVAR_INPUT CONSTANT\nx : INT;\nEND_VAR\nF := x;\nEND_FUNCTION\nPROGRAM main\nVAR\nr : INT;\nEND_VAR\nr := F(x := 1);\nEND_PROGRAM",
         project_files: &[],
     },
-    // `ARRAY[*]` in `VAR_IN_OUT`: rejected (P4127) when the flag is off.
+    // `ARRAY[*]` in `VAR_IN_OUT`: rejected (P4128) when the flag is off.
     FlagFixture {
         key: "allow_variable_length_arrays",
         prereqs: &[],

@@ -396,7 +396,7 @@
    :doc:`UPPER_BOUND </reference/standard-library/functions/array_bounds>`
    functions. A call that passes an array for such a parameter is not compiled
    yet. Without this flag the array produces
-   :doc:`P4127 </reference/compiler/problems/P4127>`, and the two names are
+   :doc:`P4128 </reference/compiler/problems/P4128>`, and the two names are
    free for a program to declare. Enabled by ``--dialect=iec61131-3-ed3``,
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
