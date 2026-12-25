@@ -55,12 +55,9 @@
 //! computed. Two constants that name each other never reduce (P4038).
 //!
 //! A constant a named global variable list declares (a TwinCAT `.TcGVL`)
-//! is reached through the list's name: `GVL.cLimit` names it, and is a
-//! named constant like `C` in everything above. A variable that a POU
-//! declares with the list's name hides the list inside that POU. The bare
-//! name (`cLimit`) names it too, unless the list is `{attribute
-//! 'qualified_only'}` or something nearer declares the name:
-//! `bare_names` says which list's constant a bare name is.
+//! is a named constant like `C` in everything above.
+//! `xform_resolve_list_variables` has decided by then which names are a
+//! list's constant.
 //!
 //! The same extension serves two more positions. A `TYPE` default
 //! (`TYPE MyInt : UDINT := C;`) is a `SimpleExpr` like a variable's and
@@ -97,11 +94,9 @@ use ironplc_problems::Problem;
 
 use std::collections::HashMap;
 
-use crate::bare_names::{BareName, BareNames};
 use crate::constant_folding::{fold_error_to_diagnostic, try_fold_binary, try_fold_unary};
 use crate::constant_reference::ConstantReference;
 use crate::scoped_table::{ScopedTable, Value};
-use crate::symbol_environment::ScopeTracker;
 use crate::type_compat::is_storable_as;
 use crate::type_environment::TypeEnvironment;
 
@@ -115,40 +110,20 @@ struct NamedConstant {
 
 impl Value for NamedConstant {}
 
-/// A variable a declaration the traversal is inside declares, constant or
-/// not.
-#[derive(Debug)]
-struct Declared;
-
-impl Value for Declared {}
-
-/// The constants an initializer can name: those the scopes the traversal is
-/// inside declare, and those a named global variable list declares.
-struct KnownConstants<'a> {
+/// The constants an initializer can name: those reached by a bare name, in
+/// the scopes the traversal is inside, and those a named global variable
+/// list declares, by the list's name.
+struct KnownConstants {
     scoped: ScopedTable<'static, Id, NamedConstant>,
     /// By list name, then by the constant's name in the list.
     in_lists: HashMap<Id, ScopedTable<'static, Id, NamedConstant>>,
-    /// Every variable the scopes the traversal is inside declare. A
-    /// variable with a list's name hides the list there: `GVL.cLimit` is
-    /// then the variable's field, which is no constant.
-    declared: ScopedTable<'static, Id, Declared>,
-    /// Which list's variable a bare name is.
-    bare_names: &'a BareNames,
-    /// Where the traversal is, to look names up in `bare_names`.
-    scope: ScopeTracker,
 }
 
-impl KnownConstants<'_> {
+impl KnownConstants {
     /// Opens the scope of a declaration whose variables are `variables`.
     fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) {
         self.scoped.enter();
-        self.declared.enter();
         let variables: Vec<&VarDecl> = variables.into_iter().collect();
-        for decl in &variables {
-            if let Some(name) = decl.identifier.symbolic_id() {
-                self.declared.try_add(name, Declared);
-            }
-        }
         self.register(None, &variables);
     }
 
@@ -250,51 +225,27 @@ impl KnownConstants<'_> {
     }
 
     fn exit(&mut self) {
-        self.scope.exit();
         self.scoped.exit();
-        self.declared.exit();
     }
 
     /// The constant that `kind` names, when it is exactly a reference to a
-    /// known one: a bare name (`C`), or a name reached through a global
-    /// variable list (`GVL.C`). `Err` for a bare name that more than one
-    /// list declares (P4132).
-    fn referenced_by(&self, kind: &ExprKind) -> Result<Option<&NamedConstant>, Diagnostic> {
-        let Some(reference) = ConstantReference::of(kind) else {
-            return Ok(None);
-        };
-        let scope = self.scope.current();
-        Ok(match reference {
-            ConstantReference::Bare(name) => match self.bare_names.resolve(name, &scope) {
-                BareName::NotInList => self.scoped.find(name),
-                BareName::InList(list) => self.in_list(list, name),
-                BareName::Ambiguous(ambiguous) => return Err(ambiguous.diagnostic(name)),
-            },
-            // A variable of the list's name hides the list.
-            ConstantReference::InList { list, .. }
-                if self.declared.find(list).is_some()
-                    || self.bare_names.is_list_variable(list, &scope) =>
-            {
-                None
-            }
-            ConstantReference::InList { list, name } => self.in_list(list, name),
-        })
-    }
-
-    /// The constant `name` that the global variable list `list` declares.
-    fn in_list(&self, list: &Id, name: &Id) -> Option<&NamedConstant> {
-        self.in_lists.get(list)?.find(name)
+    /// known one: a bare name (`C`), or a list's constant (`GVL.C`).
+    fn referenced_by(&self, kind: &ExprKind) -> Option<&NamedConstant> {
+        match ConstantReference::of(kind)? {
+            ConstantReference::Bare(name) => self.scoped.find(name),
+            ConstantReference::InList { list, name } => self.in_lists.get(list)?.find(name),
+            ConstantReference::Field { .. } => None,
+        }
     }
 }
 
-pub(crate) fn apply(
+pub fn apply(
     lib: Library,
     types: &TypeEnvironment,
-    bare_names: &BareNames,
     options: &CompilerOptions,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let mut folder = InitializerFolder {
-        constants: collect_constants(&lib, bare_names),
+        constants: collect_constants(&lib),
         types,
         options,
         diagnostics: Vec::new(),
@@ -329,13 +280,10 @@ pub(crate) fn apply(
 ///
 /// A list declared twice under one name keeps the constants of both, the
 /// first value winning, as for a repeated top-level constant.
-fn collect_constants<'a>(lib: &Library, bare_names: &'a BareNames) -> KnownConstants<'a> {
+fn collect_constants(lib: &Library) -> KnownConstants {
     let mut constants = KnownConstants {
         scoped: ScopedTable::new(),
         in_lists: HashMap::new(),
-        declared: ScopedTable::new(),
-        bare_names,
-        scope: ScopeTracker::default(),
     };
 
     for element in &lib.elements {
@@ -370,11 +318,10 @@ fn collect_constants<'a>(lib: &Library, bare_names: &'a BareNames) -> KnownConst
 ///
 /// Returns `Err` if a sub-expression is a genuine constant expression
 /// (both operands known) whose operation has no defined result (division
-/// by zero, overflow), or names an ambiguous global variable -- distinct
-/// from simply not folding, which leaves the node as an unfolded
-/// `BinaryOp`/`UnaryOp` for `normalize` to report as "not a constant
-/// expression".
-fn substitute_and_fold(expr: Expr, constants: &KnownConstants<'_>) -> Result<Expr, Diagnostic> {
+/// by zero, overflow) -- distinct from simply not folding, which leaves
+/// the node as an unfolded `BinaryOp`/`UnaryOp` for `normalize` to report
+/// as "not a constant expression".
+fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, Diagnostic> {
     let span = expr.span();
     let kind = match expr.kind {
         ExprKind::BinaryOp(binary) => {
@@ -405,7 +352,7 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants<'_>) -> Result<Exp
         // in the normal pipeline), but is handled here too so this pass does
         // not depend on that ordering.
         reference @ (ExprKind::Variable(_) | ExprKind::LateBound(_)) => {
-            match constants.referenced_by(&reference)? {
+            match constants.referenced_by(&reference) {
                 Some(constant) => ExprKind::Const(constant.value.clone().with_span(span)),
                 None => reference,
             }
@@ -421,7 +368,7 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants<'_>) -> Result<Exp
 }
 
 struct InitializerFolder<'a> {
-    constants: KnownConstants<'a>,
+    constants: KnownConstants,
     types: &'a TypeEnvironment,
     options: &'a CompilerOptions,
     diagnostics: Vec<Diagnostic>,
@@ -429,13 +376,10 @@ struct InitializerFolder<'a> {
 
 impl InitializerFolder<'_> {
     /// The declared type of the constant that `e` names, when `e` is exactly
-    /// one reference (`C` or `GVL.C`, not `C + 1`) to a known constant. An
-    /// ambiguous name has none: folding `e` reports it.
+    /// one reference (`C` or `GVL.C`, not `C + 1`) to a known constant.
     fn named_constant_type(&self, e: &Expr) -> Option<&TypeName> {
         self.constants
             .referenced_by(&e.kind)
-            .ok()
-            .flatten()
             .map(|constant| &constant.type_name)
     }
 
@@ -584,15 +528,13 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
 
     /// Opens the scope of a declaration and registers the variables it
     /// declares, so that a `VAR CONSTANT` is visible to initializers
-    /// within the declaration and to nothing outside it, and a variable
-    /// with a list's name hides the list there.
+    /// within the declaration and to nothing outside it.
     ///
     /// The match is exhaustive so that a kind of scope that does not
     /// register its variables says so here, rather than being inferred
     /// from an absent arm.
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Diagnostic> {
         let constants = &mut self.constants;
-        constants.scope.enter(&node);
 
         match node {
             ScopeNode::Function(node) => constants.enter(&node.variables),
@@ -603,8 +545,7 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
             // An interface declares no variables of its own.
             ScopeNode::Interface(_) => constants.enter([]),
             // A global variable list's constants are kept by the list's
-            // name, and `bare_names` says when a bare name reaches one,
-            // from inside the list too.
+            // name, not by their own.
             ScopeNode::GlobalVariableList(_) => constants.enter([]),
         }
 

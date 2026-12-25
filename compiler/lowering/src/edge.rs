@@ -210,7 +210,6 @@ impl Lowering<'_> {
             Resolution::Variable { decl, .. } => decl,
             Resolution::GlobalNotVisible { .. }
             | Resolution::NotAVariable
-            | Resolution::Ambiguous(_)
             | Resolution::Undeclared => return EdgeUse::None,
         };
         if !self.is_field_of(instance, &decl) {

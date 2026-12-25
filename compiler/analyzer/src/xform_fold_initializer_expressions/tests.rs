@@ -45,8 +45,7 @@ pub(super) fn find_var_decl<'a>(lib: &'a Library, var_name: &str) -> &'a VarDecl
 
 /// Applies the transform expecting no diagnostics; returns the library.
 fn apply_clean(lib: Library, options: &CompilerOptions) -> Library {
-    let (lib, diagnostics) =
-        apply(lib, &elementary_types(), &BareNames::default(), options).unwrap();
+    let (lib, diagnostics) = apply(lib, &elementary_types(), options).unwrap();
     assert!(
         diagnostics.is_empty(),
         "unexpected diagnostics: {diagnostics:?}"
@@ -56,7 +55,7 @@ fn apply_clean(lib: Library, options: &CompilerOptions) -> Library {
 
 /// Applies the transform expecting diagnostics; returns them.
 fn apply_expect_diagnostics(lib: Library, options: &CompilerOptions) -> Vec<Diagnostic> {
-    let (_, diagnostics) = apply(lib, &elementary_types(), &BareNames::default(), options).unwrap();
+    let (_, diagnostics) = apply(lib, &elementary_types(), options).unwrap();
     assert!(!diagnostics.is_empty(), "expected diagnostics");
     diagnostics
 }
@@ -195,13 +194,7 @@ fn apply_when_flag_disabled_then_error_even_if_foldable() {
         "PROGRAM main VAR d2r : LREAL := 4.25/180.0; END_VAR END_PROGRAM",
         &opts(),
     );
-    let (lib, diagnostics) = apply(
-        lib,
-        &elementary_types(),
-        &BareNames::default(),
-        &CompilerOptions::default(),
-    )
-    .unwrap();
+    let (lib, diagnostics) = apply(lib, &elementary_types(), &CompilerOptions::default()).unwrap();
     assert!(diagnostics
         .iter()
         .any(|d| d.code == Problem::ConstantInitializerExpressionNotAllowed.code()));

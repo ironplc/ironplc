@@ -2,9 +2,9 @@
 //! (a TwinCAT `.TcGVL`), reached by its name alone: section 6.2 of
 //! `specs/design/variable-binding.md`.
 //!
-//! The order of the lookup has unit tests of its own in `bare_names`. These
-//! tests go through the whole analysis, because three stages look a bare
-//! name up and must agree.
+//! The order of the lookup has unit tests of its own in
+//! `xform_resolve_list_variables`. These tests go through the whole
+//! analysis, because every later pass must take what that one records.
 
 use ironplc_dsl::common::{
     ConstantKind, InitialValueAssignmentKind, IntegerRef, Library, LibraryElementKind, VarDecl,
@@ -22,7 +22,7 @@ use super::{decl, scope};
 use crate::library_files::LibraryFiles;
 use crate::semantic_context::SemanticContext;
 use crate::stages::{analyze, analyze_with_library_files};
-use crate::symbol_environment::{Resolution, ScopeKind};
+use crate::symbol_environment::Resolution;
 use crate::test_helpers::global_variable_list;
 
 /// The TwinCAT dialect, with a program that may declare methods.
@@ -46,6 +46,7 @@ END_VAR";
 /// The types the lists and the programs here use.
 const TYPES: &str = "
 TYPE ST_S : STRUCT Counter : INT; Other : INT; END_STRUCT; END_TYPE
+TYPE T_Count : INT; END_TYPE
 FUNCTION_BLOCK FB_Queue
 VAR_INPUT n : INT; END_VAR
 VAR_OUTPUT total : INT; END_VAR
@@ -114,12 +115,12 @@ fn initial_value(library: &Library, name: &str) -> u128 {
     literal.value.value.value
 }
 
-/// REQ-VB-analyzer-074: each stage that looks a bare name up rejects the
-/// variable of a `qualified_only` list, with the code it has for a name
-/// nothing declares.
+/// REQ-VB-analyzer-074: the bare name of a `qualified_only` list's variable
+/// is reported in each position as a name nothing declares is.
 #[spec_test(REQ_VB_analyzer_074)]
 #[rstest]
 #[case::body("r : INT;", "r := Counter;", Problem::VariableUndefined)]
+#[case::loop_control("", "FOR Counter := 0 TO 3 DO ; END_FOR;", Problem::VariableUndefined)]
 #[case::string_length("s : STRING[Limit];", "", Problem::UndefinedConstantReference)]
 #[case::array_bound("a : ARRAY[0..Limit] OF INT;", "", Problem::UndefinedConstantReference)]
 #[case::initializer("r : INT := Limit;", "", Problem::InitializerNotConstantExpression)]
@@ -137,15 +138,9 @@ fn analyzer_spec_req_vb_074_bare_name_of_qualified_only_list_is_rejected(
 /// list's declaration.
 #[spec_test(REQ_VB_analyzer_075)]
 #[rstest]
-#[case::program(&["main"], "Counter")]
-#[case::other_case(&["main"], "COUNTER")]
-#[case::function(&["F"], "Counter")]
-#[case::block(&["FB_B"], "Counter")]
-#[case::method(&["FB_B", "M"], "counter")]
-fn analyzer_spec_req_vb_075_bare_name_resolves_to_list_declaration(
-    #[case] path: &[&str],
-    #[case] name: &str,
-) {
+#[case::as_declared("Counter")]
+#[case::other_case("COUNTER")]
+fn analyzer_spec_req_vb_075_bare_name_resolves_to_list_declaration(#[case] name: &str) {
     let (library, context) = analyzed(&format!(
         "
 FUNCTION F : INT F := {name}; END_FUNCTION
@@ -161,7 +156,7 @@ END_FUNCTION_BLOCK
     assert_eq!(variables, vec![format!("GVL_A.{name}"); 5]);
     let resolution = context
         .symbols()
-        .resolve_variable(&Id::from(name), &scope(path));
+        .resolve_list_variable(&Id::from("GVL_A"), &Id::from(name));
     assert!(
         matches!(&resolution, Resolution::Variable { decl: found, .. }
             if *found == decl(&scope(&["GVL_A"]), "Counter")
@@ -203,14 +198,16 @@ fn analyzer_spec_req_vb_075_bare_name_is_the_qualified_reference(#[case] body: &
     assert_eq!(list_variables(&bare), list_variables(&qualified));
 }
 
-/// REQ-VB-analyzer-075: a loop holds its control variable as a name, not as
-/// a reference, so the qualified form cannot be written there.
+/// REQ-VB-analyzer-075: the grammar takes a name alone as a loop's control
+/// variable, so the qualified form cannot be written there.
 #[spec_test(REQ_VB_analyzer_075)]
 fn analyzer_spec_req_vb_075_loop_counts_with_list_variable() {
-    analyzed(&program(
+    let (library, _) = analyzed(&program(
         "r : INT;",
         "FOR Counter := 0 TO 3 DO r := r + 1; END_FOR;",
     ));
+
+    assert_eq!(list_variables(&library).0, ["GVL_A.Counter"]);
 }
 
 /// REQ-VB-analyzer-075: what the list says about the variable holds for the
@@ -226,18 +223,6 @@ fn analyzer_spec_req_vb_075_bare_name_has_the_lists_type_and_qualifier(
     let (_, context) = analyzed_with(&[list("GVL_A")], &program("b : BOOL;", body));
 
     assert_eq!(codes(&context), [expected.code()]);
-}
-
-/// REQ-VB-analyzer-075: a misspelled name suggests the list's variable, as
-/// it does a local one.
-#[spec_test(REQ_VB_analyzer_075)]
-fn analyzer_spec_req_vb_075_misspelled_name_suggests_list_variable() {
-    let (_, context) = analyzed_with(&[list("GVL_A")], &program("r : INT;", "r := Countr;"));
-
-    assert_eq!(codes(&context), [Problem::VariableUndefined.code()]);
-    assert!(context.diagnostics()[0]
-        .described
-        .contains(&"did you mean=Counter".to_owned()));
 }
 
 /// REQ-VB-analyzer-076: an initializer has the constant's value.
@@ -330,8 +315,7 @@ fn analyzer_spec_req_vb_077_nearer_variable_hides_list_variable(#[case] source: 
     assert!(list_variables(&library).0.is_empty());
 }
 
-/// REQ-VB-analyzer-077: the passes before the symbol environment take the
-/// local constant too.
+/// REQ-VB-analyzer-077: a declaration takes the local constant too.
 #[spec_test(REQ_VB_analyzer_077)]
 fn analyzer_spec_req_vb_077_local_constant_hides_list_constant_in_declarations() {
     let source = |subscript: u32| {
@@ -389,7 +373,7 @@ fn analyzer_spec_req_vb_078_list_variable_hides_list_of_its_name() {
         ),
         (
             "a : ARRAY[0..GVL_B.Counter] OF INT;",
-            Problem::UndefinedConstantReference,
+            Problem::ArrayBoundNotConstantExpression,
         ),
     ] {
         let (_, context) = analyzed_with(&lists, &program(variables, ""));
@@ -436,8 +420,8 @@ fn analyzer_spec_req_vb_079_declarations_of_ambiguous_name_are_no_error() {
     assert!(codes(&context).is_empty(), "{:?}", context.diagnostics());
 }
 
-/// REQ-VB-analyzer-079: the use is P4132 once, whichever stage looks the
-/// name up.
+/// REQ-VB-analyzer-079: the use is P4132 once, wherever it is written, and
+/// is not reported as undeclared too.
 #[spec_test(REQ_VB_analyzer_079)]
 #[rstest]
 #[case::string_length("s : STRING[Limit];", "")]
@@ -446,6 +430,8 @@ fn analyzer_spec_req_vb_079_declarations_of_ambiguous_name_are_no_error() {
 #[case::subrange("r : INT(0..Limit);", "")]
 #[case::initializer("r : INT := Limit;", "")]
 #[case::initializer_expression("r : INT := Limit + 1;", "")]
+#[case::initializer_of_declared_type("r : T_Count := Limit;", "")]
+#[case::initializer_of_member("s : ST_S := (Other := Limit);", "")]
 #[case::read("r : INT;", "r := Counter;")]
 #[case::write("r : INT;", "Counter := r;")]
 #[case::loop_control("r : INT;", "FOR Counter := 0 TO 3 DO r := 1; END_FOR;")]
@@ -587,17 +573,4 @@ fn analyzer_spec_req_vb_081_list_reaches_its_own_constant_first() {
         &program("r : INT;", "Values[4] := 1;"),
     );
     assert_eq!(codes(&context), [Problem::ArrayIndexOutOfBounds.code()]);
-
-    assert!(matches!(
-        context
-            .symbols()
-            .resolve_variable(&Id::from("Limit"), &scope(&["GVL_B"])),
-        Resolution::Variable { decl: found, .. } if found.scope == scope(&["GVL_B"])
-    ));
-    assert!(matches!(
-        context
-            .symbols()
-            .resolve_variable(&Id::from("Limit"), &ScopeKind::Global),
-        Resolution::Ambiguous(_)
-    ));
 }

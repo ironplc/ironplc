@@ -24,9 +24,9 @@ fn list(name: &str, declaration: &str) -> Library {
 }
 
 /// The names of `libraries`, read as the files of one project.
-fn names_of_project(libraries: Vec<Library>) -> BareNames {
+fn names_of_project(libraries: Vec<Library>) -> ListNames {
     let library = libraries.into_iter().fold(Library::new(), Library::extend);
-    BareNames::of_library(
+    ListNames::of_library(
         &library,
         &LibraryFiles::default(),
         LibraryGlobalConflict::default(),
@@ -39,7 +39,7 @@ fn scope(path: &[&str]) -> ScopeKind {
 
 /// What `x` means in the scope `path`, and in none when `path` is empty: the
 /// name of its list, `-` when it is no list's, or `ambiguous`.
-fn meaning(names: &BareNames, path: &[&str]) -> String {
+fn meaning(names: &ListNames, path: &[&str]) -> String {
     let from = if path.is_empty() {
         ScopeKind::Global
     } else {
@@ -213,7 +213,7 @@ fn resolve_when_other_global_of_project_has_name_then_ambiguous_under_each_polic
         LibraryGlobalConflict::Ambiguous,
         LibraryGlobalConflict::ProjectFirst,
     ] {
-        let names = BareNames::of_library(&library, &LibraryFiles::default(), conflict);
+        let names = ListNames::of_library(&library, &LibraryFiles::default(), conflict);
 
         assert_eq!(meaning(&names, &["main"]), "ambiguous");
     }
@@ -242,11 +242,11 @@ fn library_file() -> FileId {
 
 /// A project with the list `GVL` and the library `Lib`, each declaring `x`,
 /// under `conflict`.
-fn names_with_library(conflict: LibraryGlobalConflict) -> BareNames {
+fn names_with_library(conflict: LibraryGlobalConflict) -> ListNames {
     let in_library = parse_program(PLAIN, &library_file(), &twincat()).unwrap();
     let mut files = LibraryFiles::new();
     files.insert(library_file(), "Lib");
-    BareNames::of_library(&in_library.extend(list("GVL", PLAIN)), &files, conflict)
+    ListNames::of_library(&in_library.extend(list("GVL", PLAIN)), &files, conflict)
 }
 
 /// The name `x` as the file `file` writes it.
@@ -279,7 +279,7 @@ fn resolve_when_two_libraries_declare_name_then_ambiguous_under_project_first() 
     let mut files = LibraryFiles::new();
     files.insert(other_file.clone(), "Other");
     let other = parse_program(PLAIN, &other_file, &twincat()).unwrap();
-    let names = BareNames::of_library(
+    let names = ListNames::of_library(
         &list("GVL", PLAIN).extend(other),
         &files,
         LibraryGlobalConflict::ProjectFirst,
@@ -290,7 +290,7 @@ fn resolve_when_two_libraries_declare_name_then_ambiguous_under_project_first() 
     assert_eq!(describe(resolved), "GVL", "GVL is in the same project");
 
     files.insert(FileId::default(), "Lib");
-    let names = BareNames::of_library(
+    let names = ListNames::of_library(
         &list("GVL", PLAIN).extend(parse_program(PLAIN, &other_file, &twincat()).unwrap()),
         &files,
         LibraryGlobalConflict::ProjectFirst,
@@ -314,28 +314,79 @@ fn diagnostic_when_ambiguous_then_names_each_declaration_and_a_qualified_name() 
     assert_eq!(diagnostic.code, Problem::GlobalVariableAmbiguous.code());
     assert_eq!(
         diagnostic.primary.message,
-        "Declared by the global variable list GVL and a VAR_GLOBAL of Lib"
+        "Declared by a VAR_GLOBAL of Lib and the global variable list GVL"
     );
     assert_eq!(diagnostic.secondary.len(), 2);
     assert_eq!(diagnostic.described, ["variable=x"]);
     assert!(diagnostic.help()[0].contains("GVL.x"));
 }
 
-#[test]
-fn list_variables_when_some_hidden_then_only_reachable_names() {
-    let names = names_of_project(vec![
-        list("GVL", "VAR_GLOBAL x : INT; y : INT; z : INT; END_VAR"),
-        list("GVL_B", "VAR_GLOBAL z : INT; END_VAR"),
-        parse("PROGRAM main VAR x : INT; END_VAR END_PROGRAM"),
-    ]);
-
-    assert_eq!(names.list_variables(&scope(&["main"])), [&Id::from("y")]);
+/// A bare name of a list, `GVL`, and not of a variable it declares.
+fn is_list(names: &ListNames, path: &[&str]) -> bool {
+    names.is_list(&Id::from("gvl"), &scope(path))
 }
 
 #[test]
-fn is_list_variable_when_ambiguous_then_true() {
-    let names = names_of_project(vec![list("GVL_A", PLAIN), list("GVL_B", PLAIN)]);
+fn is_list_when_nothing_hides_it_then_true() {
+    let names = names_of_project(vec![list("GVL", PLAIN)]);
 
-    assert!(names.is_list_variable(&Id::from("x"), &ScopeKind::Global));
-    assert!(!names.is_list_variable(&Id::from("GVL_A"), &ScopeKind::Global));
+    assert!(is_list(&names, &["main"]));
+    assert!(!names.is_list(&Id::from("x"), &ScopeKind::Global));
+}
+
+// A `qualified_only` list is named the same way.
+#[test]
+fn is_list_when_qualified_only_then_true() {
+    let qualified = format!("{{attribute 'qualified_only'}} {PLAIN}");
+    let names = names_of_project(vec![list("GVL", &qualified)]);
+
+    assert!(is_list(&names, &["main"]));
+}
+
+#[rstest]
+#[case::variable(parse("PROGRAM P VAR GVL : INT; END_VAR END_PROGRAM"))]
+#[case::inherited_field(parse(
+    "FUNCTION_BLOCK A VAR GVL : INT; END_VAR END_FUNCTION_BLOCK
+     FUNCTION_BLOCK P EXTENDS A END_FUNCTION_BLOCK"
+))]
+#[case::top_level_global(parse("VAR_GLOBAL GVL : INT; END_VAR"))]
+#[case::variable_of_other_list(list("GVL_B", "VAR_GLOBAL GVL : INT; END_VAR"))]
+fn is_list_when_variable_has_its_name_then_false(#[case] other: Library) {
+    let names = names_of_project(vec![list("GVL", PLAIN), other]);
+
+    assert!(!is_list(&names, &["P"]));
+    assert!(names.is_hidden_list(&Id::from("GVL"), &scope(&["P"])));
+}
+
+/// A method is no variable that a field could be read from.
+#[test]
+fn is_list_when_method_has_its_name_then_true() {
+    let names = names_of_project(vec![
+        list("GVL", PLAIN),
+        parse("FUNCTION_BLOCK P METHOD GVL END_METHOD END_FUNCTION_BLOCK"),
+    ]);
+
+    assert!(is_list(&names, &["P"]));
+}
+
+/// Two top-level globals of one name are P4014, and no list's variable.
+#[test]
+fn resolve_when_only_top_level_globals_have_name_then_not_in_list() {
+    let other_file = FileId::from_string("Other.st");
+    let mut files = LibraryFiles::new();
+    files.insert(other_file.clone(), "Other");
+    let library = list("GVL", "VAR_GLOBAL y : INT; END_VAR")
+        .extend(parse(PLAIN))
+        .extend(parse_program(PLAIN, &other_file, &twincat()).unwrap());
+    let names = ListNames::of_library(&library, &files, LibraryGlobalConflict::Ambiguous);
+
+    assert_eq!(meaning(&names, &["main"]), "-");
+}
+
+#[test]
+fn is_empty_when_library_has_no_list_then_true() {
+    let names = names_of_project(vec![parse("VAR_GLOBAL x : INT; END_VAR")]);
+
+    assert!(names.is_empty());
+    assert_eq!(meaning(&names, &["main"]), "-");
 }

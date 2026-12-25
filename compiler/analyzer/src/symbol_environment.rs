@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use indexmap::{IndexMap, IndexSet};
+use indexmap::IndexMap;
 use ironplc_dsl::common::{
     Accessor, AddressAssignment, ConstantKind, DeclarationQualifier, TypeName, VariableType,
 };
@@ -10,8 +10,6 @@ use ironplc_dsl::scope::ScopeNode;
 use ironplc_dsl::textual::SelfRefKind;
 use ironplc_dsl::type_id::TypeId;
 use ironplc_problems::Problem;
-
-use crate::bare_names::BareNames;
 
 /// A scope's position in the nesting tree: the chain of declaration
 /// names from the library root.
@@ -404,8 +402,6 @@ pub struct SymbolEnvironment {
     /// A list's variables are declared in the list's own scope; this tells
     /// that scope from a POU's.
     variable_lists: HashSet<Id>,
-    /// Which list's variable a bare name is.
-    bare_names: BareNames,
 }
 
 impl SymbolEnvironment {
@@ -415,7 +411,6 @@ impl SymbolEnvironment {
             scoped_symbols: IndexMap::new(),
             bare_globals: false,
             variable_lists: HashSet::new(),
-            bare_names: BareNames::default(),
         }
     }
 
@@ -428,19 +423,6 @@ impl SymbolEnvironment {
     pub fn with_bare_globals(mut self, bare_globals: bool) -> Self {
         self.bare_globals = bare_globals;
         self
-    }
-
-    /// Set which list's variable a bare name is. Without this, a list's
-    /// variable is reached only through the list's name.
-    pub(crate) fn with_bare_names(mut self, bare_names: BareNames) -> Self {
-        self.bare_names = bare_names;
-        self
-    }
-
-    /// Which list's variable a bare name is, for a pass that looks a name
-    /// up before the symbols are inserted.
-    pub(crate) fn bare_names(&self) -> &BareNames {
-        &self.bare_names
     }
 
     /// Insert a symbol into the environment.
@@ -686,20 +668,15 @@ impl SymbolEnvironment {
         visible.into_iter().collect()
     }
 
-    /// The names of the variables that a body in `scope` may use by name
-    /// alone: those of [`Self::visible_variables`], but for the globals
+    /// The variables of [`Self::visible_variables`] that a body in `scope`
+    /// may use by name: all of them but the globals
     /// [`Self::resolve_variable`] answers [`Resolution::GlobalNotVisible`]
-    /// for, and those of the global variable lists that a bare name
-    /// reaches. These are the names worth suggesting for a misspelled one.
-    pub fn usable_variables(&self, scope: &ScopeKind) -> Vec<&Id> {
-        let visible = self.visible_variables(scope);
-        let mut usable: IndexSet<&Id> = visible
+    /// for. These are the names worth suggesting for a misspelled one.
+    pub fn usable_variables(&self, scope: &ScopeKind) -> Vec<(&Id, &SymbolInfo)> {
+        self.visible_variables(scope)
             .into_iter()
             .filter(|(_, info)| self.is_usable(info))
-            .map(|(name, _)| name)
-            .collect();
-        usable.extend(self.bare_names.list_variables(scope));
-        usable.into_iter().collect()
+            .collect()
     }
 
     /// Returns all program declarations from the global scope.

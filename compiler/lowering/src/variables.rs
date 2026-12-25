@@ -347,7 +347,6 @@ impl<'a> Lowering<'a> {
             Resolution::Variable { decl, info } => (decl, info),
             Resolution::GlobalNotVisible { .. }
             | Resolution::NotAVariable
-            | Resolution::Ambiguous(_)
             | Resolution::Undeclared => return Err(Unlowered::NotYet),
         };
         // A global variable, or one a PLCopen program declares global in its
@@ -439,12 +438,12 @@ impl<'a> Lowering<'a> {
     /// variable.
     pub(crate) fn global_place(&mut self, name: &Id, span: &SourceSpan) -> Lowered<Place> {
         let symbols = self.analysis.context().symbols();
-        let (declared, info) = symbols.global_variable(name).ok_or(Unlowered::NotYet)?;
-        let decl = DeclRef {
-            scope: ScopeKind::Global,
-            name: declared.clone(),
-        };
-        self.global_variable(decl, info, span)
+        match symbols.resolve_variable(name, &ScopeKind::Global) {
+            Resolution::Variable { decl, info } | Resolution::GlobalNotVisible { decl, info } => {
+                self.global_variable(decl, info, span)
+            }
+            Resolution::NotAVariable | Resolution::Undeclared => Err(Unlowered::NotYet),
+        }
     }
 
     /// The global that holds the variable `name` of the named global
@@ -499,7 +498,6 @@ impl<'a> Lowering<'a> {
             Resolution::Variable { .. }
             | Resolution::GlobalNotVisible { .. }
             | Resolution::NotAVariable
-            | Resolution::Ambiguous(_)
             | Resolution::Undeclared => Err(Unlowered::NotYet),
         }
     }
@@ -530,7 +528,6 @@ impl<'a> Lowering<'a> {
             Resolution::Variable { info, .. } => info.variable_type == Some(VariableType::InOut),
             Resolution::GlobalNotVisible { .. }
             | Resolution::NotAVariable
-            | Resolution::Ambiguous(_)
             | Resolution::Undeclared => false,
         }
     }

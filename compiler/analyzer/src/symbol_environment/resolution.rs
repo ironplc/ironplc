@@ -3,9 +3,6 @@
 
 use ironplc_dsl::common::{ConstantKind, VariableType};
 use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::{InstancePath, PathHead};
-
-use crate::bare_names::{AmbiguousName, BareName};
 
 use super::{
     is_named_as_variable, is_variable, ScopeKind, ScopePath, SymbolEnvironment, SymbolInfo,
@@ -46,9 +43,6 @@ pub enum Resolution<'a> {
     /// The name is declared, but not as a variable (a type, a program, a
     /// function block, ...).
     NotAVariable,
-    /// More than one global variable list declares the name, or a list and
-    /// a `VAR_GLOBAL`, and nothing says which one the reference means.
-    Ambiguous(AmbiguousName<'a>),
     /// Nothing visible declares the name.
     Undeclared,
 }
@@ -66,7 +60,7 @@ impl<'a> Resolution<'a> {
             Resolution::Variable { info, .. } | Resolution::GlobalNotVisible { info, .. } => {
                 Some(info)
             }
-            Resolution::NotAVariable | Resolution::Ambiguous(_) | Resolution::Undeclared => None,
+            Resolution::NotAVariable | Resolution::Undeclared => None,
         }
     }
 }
@@ -82,9 +76,7 @@ impl SymbolEnvironment {
     ///    [`Self::find`] returns: the enclosing scopes innermost first,
     ///    then the `EXTENDS` chain, then the global scope. A nearer
     ///    declaration that is not a variable still hides a farther one
-    ///    that is. The variables of the global variable lists that a bare
-    ///    name reaches come before the global scope
-    ///    ([`BareNames::resolve`](crate::bare_names::BareNames::resolve)).
+    ///    that is.
     /// 2. **Global visibility.** A `VAR_GLOBAL` is reached through a
     ///    `VAR_EXTERNAL`, which is a variable of the scope that declares
     ///    it, unless the dialect lets a body use globals directly
@@ -100,11 +92,6 @@ impl SymbolEnvironment {
     /// `rule_var_external_matches_global` reports. It resolves to its own
     /// declaration, so that the rest of the body is still checked.
     pub fn resolve_variable(&self, name: &Id, from: &ScopeKind) -> Resolution<'_> {
-        match self.bare_names.resolve(name, from) {
-            BareName::NotInList => {}
-            BareName::InList(list) => return self.resolve_list_variable(list, name),
-            BareName::Ambiguous(ambiguous) => return Resolution::Ambiguous(ambiguous),
-        }
         let Some((declared, info)) = self.find_declaration(name, from) else {
             return Resolution::Undeclared;
         };
@@ -143,23 +130,13 @@ impl SymbolEnvironment {
         self.variable_lists.contains(name)
     }
 
-    /// Whether `path`, written in the scope `from`, starts at a name that
-    /// could be more than one global variable.
-    ///
-    /// `rule_use_declared_symbolic_var` reports the name, so a rule that
-    /// finds no instance at the end of the path has nothing to add.
-    pub(crate) fn starts_at_ambiguous_name(&self, path: &InstancePath, from: &ScopeKind) -> bool {
-        matches!(&path.head, PathHead::Named(name)
-            if matches!(self.resolve_variable(name, from), Resolution::Ambiguous(_)))
-    }
-
     /// The variable `name` that the named global variable list `list`
-    /// declares: the one `GVL.nCount` names.
+    /// declares, reached through the list's name (`GVL.nCount`).
     ///
     /// The answer does not depend on where the reference is: a list's
     /// variable is reached the same way from every body. Whether a
     /// variable with the list's name hides the list is decided before
-    /// this is asked, when `xform_resolve_late_bound_expr_kind` records the
+    /// this is asked, when `xform_resolve_list_variables` records the
     /// reference as a list's variable. `Undeclared` when `list` is not a
     /// list or declares no variable `name`.
     pub fn resolve_list_variable(&self, list: &Id, name: &Id) -> Resolution<'_> {
@@ -194,9 +171,7 @@ impl SymbolEnvironment {
     pub fn constant_value(&self, name: &Id, from: &ScopeKind) -> Option<&ConstantKind> {
         let decl = match self.resolve_variable(name, from) {
             Resolution::Variable { decl, .. } | Resolution::GlobalNotVisible { decl, .. } => decl,
-            Resolution::NotAVariable | Resolution::Ambiguous(_) | Resolution::Undeclared => {
-                return None
-            }
+            Resolution::NotAVariable | Resolution::Undeclared => return None,
         };
         self.symbols_in(&decl.scope)?
             .get(&decl.name)?

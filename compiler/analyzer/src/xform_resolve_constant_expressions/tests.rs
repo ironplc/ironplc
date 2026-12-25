@@ -6,21 +6,6 @@ use ironplc_dsl::core::FileId;
 use ironplc_parser::parse_program;
 use ironplc_test::cast;
 
-use crate::library_files::LibraryFiles;
-
-/// Applies the pass to a library of one project.
-pub(super) fn apply(
-    lib: Library,
-    options: &CompilerOptions,
-) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
-    let bare_names = BareNames::of_library(
-        &lib,
-        &LibraryFiles::default(),
-        options.policy_library_global_conflict,
-    );
-    super::apply(lib, &bare_names, options)
-}
-
 fn parse(src: &str) -> Library {
     parse_program(
         src,

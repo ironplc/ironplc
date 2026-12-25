@@ -12,7 +12,6 @@ use ironplc_problems::Problem;
 use log::debug;
 
 use crate::{
-    bare_names::BareNames,
     ironplc_dsl::common::Library,
     library_files::LibraryFiles,
     result::SemanticResult,
@@ -59,9 +58,10 @@ use crate::{
     xform_mark_unwritten_constants, xform_remove_unsigned_abs, xform_resolve_adr,
     xform_resolve_constant_expressions, xform_resolve_decl_types, xform_resolve_expr_types,
     xform_resolve_initial_values, xform_resolve_late_bound_expr_kind,
-    xform_resolve_late_bound_type_initializer, xform_resolve_self_method_calls,
-    xform_resolve_symbol_and_function_environment, xform_resolve_type_decl_environment,
-    xform_toposort_declarations,
+    xform_resolve_late_bound_type_initializer,
+    xform_resolve_list_variables::{self, ListNames},
+    xform_resolve_self_method_calls, xform_resolve_symbol_and_function_environment,
+    xform_resolve_type_decl_environment, xform_toposort_declarations,
 };
 
 /// Analyze runs semantic analysis on the set of files as a self-contained and complete unit.
@@ -224,17 +224,8 @@ pub(crate) fn resolve_types_with_library_files(
             .map_err(|err| vec![err])?;
     diagnostics.append(&mut duplicates);
 
-    // Which global variable list's variable a bare name is. The passes that
-    // look a name up before the symbol environment is populated ask the same
-    // table that the environment does.
-    let bare_names = BareNames::of_library(
-        &library,
-        library_files,
-        options.policy_library_global_conflict,
-    );
-    let mut symbol_environment = SymbolEnvironment::new()
-        .with_bare_globals(options.allow_top_level_var_global)
-        .with_bare_names(bare_names);
+    let mut symbol_environment =
+        SymbolEnvironment::new().with_bare_globals(options.allow_top_level_var_global);
 
     // Register implicit system globals when the uptime feature is enabled.
     if options.allow_system_uptime_global {
@@ -250,12 +241,23 @@ pub(crate) fn resolve_types_with_library_files(
         }
     }
 
+    // Record which names are variables of a named global variable list, before
+    // any other pass looks a name up.
+    let list_names = ListNames::of_library(
+        &library,
+        library_files,
+        options.policy_library_global_conflict,
+    );
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_list_variables::apply(lib, &list_names)
+    });
+
     // Resolve constant references in type parameters (STRING lengths, array bounds).
     // Must run before toposort so that concrete integer values are available.
     // Best effort: an unresolvable reference is diagnosed and left as a
     // `Constant`, which is the state reverting would leave every reference in.
     library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_resolve_constant_expressions::apply(lib, symbol_environment.bare_names(), options)
+        xform_resolve_constant_expressions::apply(lib, options)
     });
 
     // Hard failure: declaration ordering is required for all subsequent transforms.
@@ -283,6 +285,13 @@ pub(crate) fn resolve_types_with_library_files(
         });
     }
 
+    // The type of a variable says whether a name given as its initial value is
+    // an enumerated value or an expression. The names of the expressions that
+    // the pass above has made are now recorded as the others were.
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_list_variables::apply(lib, &list_names)
+    });
+
     // Fold constant-expression VAR initializers (e.g. `scaled : LREAL := SCALE*4.0;`)
     // back into ordinary literal initializers, or diagnose. Must run before
     // any other pass touches `InitialValueAssignmentKind::SimpleExpr`.
@@ -290,12 +299,7 @@ pub(crate) fn resolve_types_with_library_files(
     // transformed library must be kept even when diagnostics are present —
     // reverting would leak `SimpleExpr` nodes to later passes.
     library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_fold_initializer_expressions::apply(
-            lib,
-            &type_environment,
-            symbol_environment.bare_names(),
-            options,
-        )
+        xform_fold_initializer_expressions::apply(lib, &type_environment, options)
     });
 
     // Rewrite integer 0/1 initializers on BOOL variables to boolean literals.

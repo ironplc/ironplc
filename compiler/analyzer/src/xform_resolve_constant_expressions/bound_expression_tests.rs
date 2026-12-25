@@ -2,7 +2,6 @@
 //! (`ARRAY[0..N - 1]`): evaluated to a literal when it reduces, rejected
 //! when it does not or when the extension is off.
 
-use super::tests::apply;
 use super::*;
 use crate::stages::analyze;
 use ironplc_dsl::core::FileId;

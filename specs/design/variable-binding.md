@@ -81,8 +81,6 @@ pub enum Resolution<'a> {
     GlobalNotVisible { decl: DeclRef, info: &'a SymbolInfo },
     /// The name is declared, but not as a variable.
     NotAVariable,
-    /// More than one global variable has the name (section 6.2).
-    Ambiguous(AmbiguousName<'a>),
     /// Nothing visible declares the name.
     Undeclared,
 }
@@ -107,9 +105,6 @@ field names the scope of the block that declares it.
 **REQ-VB-analyzer-012** After those comes the global scope. A variable
 declared in a function, function block or method is found before a global
 variable of the same name.
-
-The variables of a global variable list that a bare name reaches come at the
-same step as the global scope ([section 6.2](#62-reached-by-the-name-alone)).
 
 **REQ-VB-analyzer-013** The own name of a function, or of a method that
 declares a return type, resolves to its result variable, declared in the
@@ -269,14 +264,26 @@ may declare one name. A body reaches one through the list's name,
 `GVL.nCount`, or, for a list that allows it, by the variable's name alone,
 `nCount`.
 
+`xform_resolve_list_variables` is the only place that decides which names are
+a list's variables. It runs before every other pass that looks a name up, and
+records both spellings as the same node: a `ListVariable`, or in the length of
+a string or a bound a `ConstantRef` with its list. After it, a name that is not
+recorded so is no list's. No later pass or rule asks which spelling the
+program used, whether a variable hides the list, or whether the name is
+ambiguous, and `resolve_variable` does not know about lists.
+`resolve_list_variable` gives the declaration.
+
+The pass runs before the symbol environment exists, because a bound has to be
+a number before the types are built, so it has a table of its own (`ListNames`)
+of what each scope declares. It runs a second time once the types are known:
+the type of a variable says whether the name given as its initial value is an
+enumerated value or an expression, which the second run records.
+
 ### 6.1 Reached through the list's name
 
-The parser reads `GVL.nCount` as the field `nCount` of a
-variable `GVL`, because it cannot tell a list's name from a variable's.
-`xform_resolve_late_bound_expr_kind` decides which it is, once the symbol
-environment exists, and records a list's variable as a `ListVariable`, as it
-records a library prefix on a function call. `resolve_list_variable` gives
-its declaration.
+The parser reads `GVL.nCount` as the field `nCount` of a variable `GVL`,
+because it cannot tell a list's name from a variable's. The pass decides which
+it is.
 
 **REQ-VB-analyzer-070** `L.x`, where `L` is the name of a list and no
 variable the scope may use is named `L`, resolves to the `DeclRef` of the
@@ -286,9 +293,8 @@ the start of a method call's receiver (`L.fb.M()`) and as the instance of a
 function block call (`L.fb(...)`), from every POU.
 
 **REQ-VB-analyzer-071** A variable the scope may use whose name is the
-list's hides the list: `L.x` is then the field `x` of that variable. This is
-the rule the passes that fold a list's constant into an initializer or a
-bound apply.
+list's hides the list: `L.x` is then the field `x` of that variable, in a
+body, an initializer and a bound.
 
 **REQ-VB-analyzer-072** `L.x`, where the list `L` declares no variable `x`,
 is P4007, naming `L.x`.
@@ -303,14 +309,6 @@ the list has `{attribute 'qualified_only'}`. `GlobalVariableList` records the
 attribute (`qualified_only`), which the `.TcGVL` reader takes from the
 pragmas above the first `VAR_GLOBAL`.
 
-Three stages look such a name up, and two of them run before the symbol
-environment exists: `xform_resolve_constant_expressions` for a string length
-or a bound, and `xform_fold_initializer_expressions` for an initializer. The
-table `BareNames` (`bare_names.rs`) is built once, before any of them, from
-the declarations of the library. It is the only place that decides which
-list's variable a bare name is. The two passes ask it directly, and
-`resolve_variable` asks it before it looks anywhere else.
-
 **REQ-VB-analyzer-074** The variable of a `qualified_only` list is not
 reached by its name alone: unless something else declares it, `x` is P4007 in
 a body, P4030 in a string length or a bound, and P4038 in an initializer.
@@ -318,10 +316,8 @@ a body, P4030 in a string length or a bound, and P4038 in an initializer.
 **REQ-VB-analyzer-075** A bare name `x` that a list `L` without
 `qualified_only` declares resolves to the `DeclRef` that `L.x` resolves to,
 whatever case the reference uses, in every position REQ-VB-analyzer-070
-names and as the control variable of a `FOR` loop.
-`xform_resolve_late_bound_expr_kind` records it as the `ListVariable` `L.x`,
-so REQ-VB-analyzer-073 holds for it and no later stage tells the two
-spellings apart.
+names and as the control variable of a `FOR` loop. It is recorded as the
+`ListVariable` `L.x`, so REQ-VB-analyzer-073 holds for it.
 
 **REQ-VB-analyzer-076** In the length of a string, a bound of an array or a
 subrange, and an initializer, a bare name `x` that a list without
@@ -340,7 +336,9 @@ variable, it hides the list `L`: `L.x` is then the field `x` of that variable.
 **REQ-VB-analyzer-079** A name that two lists without `qualified_only`
 declare, or such a list and a `VAR_GLOBAL` that no list holds, is ambiguous.
 Each use of the bare name is P4132, in every position, and its declarations
-are no error: `L.x` still names each list's variable.
+are no error: `L.x` still names each list's variable. The use is recorded as
+the variable of the first of the lists, so that what surrounds it is still
+checked and the name is not reported as undeclared too.
 
 **REQ-VB-analyzer-080** `policy_library_global_conflict` decides between a
 declaration of the project and one of a library it references. Under
@@ -395,11 +393,6 @@ a name is:
 The same readers ask `resolve_list_variable` which variable a list's
 variable is.
 
-**The passes before the symbol environment.**
-`xform_resolve_constant_expressions` and `xform_fold_initializer_expressions`
-ask `BareNames` which list's constant a bare name is, and look the constant
-up in name tables of their own.
-
 Code that asks about another kind of symbol calls `SymbolEnvironment::find`.
 
 **Lowering** (not built). It allocates one `VarId` for each `DeclRef`.
@@ -415,8 +408,9 @@ REQ-LOW-lowering-020 requires. Lowering reads the function from the
   of their own: `xform_resolve_constant_expressions`,
   `xform_resolve_late_bound_expr_kind` and
   `xform_fold_initializer_expressions`. Moving them onto the environment means
-  building it earlier in `stages::resolve_types`. Only what a bare name means
-  among the lists' variables is shared (section 6.2).
+  building it earlier in `stages::resolve_types`. `xform_resolve_list_variables`
+  has one too (section 6), which decides for all of them what a list's variable
+  is.
 - **Field identity.** Lowering names a field by position (`FieldIdx`).
 - **Function block member visibility**: reading or writing a block's `VAR`
   from outside the block. That needs only the type environment.

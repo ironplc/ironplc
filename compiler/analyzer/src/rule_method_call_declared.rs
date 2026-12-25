@@ -221,10 +221,6 @@ impl Visitor<Infallible> for RuleMethodCallDeclared<'_> {
 
 impl RuleMethodCallDeclared<'_> {
     fn check_call(&mut self, call: &MethodCall, in_expression: bool) {
-        let symbols = self.context.symbols();
-        if symbols.starts_at_ambiguous_name(&call.receiver, &self.scope.current()) {
-            return;
-        }
         // `THIS^.M()` resolves against the enclosing function block and
         // `SUPER^.M()` against its base, so a `SUPER^` call starts the
         // `EXTENDS` walk one block up. Where there is nothing to name,

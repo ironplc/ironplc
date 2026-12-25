@@ -1,13 +1,4 @@
-//! What a bare name means when a named global variable list declares it.
-//!
-//! TwinCAT lets code use a variable of a global variable list (a `.TcGVL`)
-//! by its name alone, unless the list is `{attribute 'qualified_only'}`.
-//! Three stages look such a name up: the pass that resolves a constant in a
-//! string length or a bound, the pass that folds an initializer, and
-//! [`SymbolEnvironment::resolve_variable`] for everything after them. The
-//! first two run before the symbol environment exists. So that the three
-//! give one answer, this table is built once, before any of them, and is
-//! the only place that decides which list's variable a bare name is.
+//! What a name means when it could be a named global variable list's.
 //!
 //! The order is the one CODESYS and TwinCAT document as their shading rules
 //! (`specs/design/variable-binding.md`, section 6). The first declaration
@@ -21,11 +12,9 @@
 //! 4. the names of POUs, types and lists, and enumerated values (which the
 //!    documentation does not place).
 //!
-//! This table decides the third step and says when an earlier one hides it.
-//! Every other name is left to the lookup the caller already does.
-//!
-//! [`SymbolEnvironment::resolve_variable`]:
-//!     crate::symbol_environment::SymbolEnvironment::resolve_variable
+//! [`ListNames`] decides which list's variable a name of the third step is,
+//! and whether a name is a list, of the fourth. Every other name is left to
+//! the passes after this one.
 
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -44,10 +33,9 @@ use crate::symbol_environment::{ScopeKind, ScopePath, ScopeTracker};
 
 /// What a bare name means, as far as the global variable lists decide it.
 #[derive(Debug, PartialEq)]
-pub(crate) enum BareName<'a> {
+pub(super) enum BareName<'a> {
     /// No list's variable: no list that a bare name reaches declares the
-    /// name, or something nearer to the reference does. The caller's own
-    /// lookup says what the name is.
+    /// name, or something nearer to the reference does.
     NotInList,
     /// The variable that the list of this name declares.
     InList(&'a Id),
@@ -56,14 +44,16 @@ pub(crate) enum BareName<'a> {
 }
 
 /// The global variables that a bare name could equally mean.
-#[derive(Clone, Debug, PartialEq)]
-pub struct AmbiguousName<'a> {
+#[derive(Debug, PartialEq)]
+pub(super) struct AmbiguousName<'a> {
+    /// The first of the lists that declare the name.
+    pub(super) list: &'a Id,
     declarations: Vec<&'a GlobalDeclaration>,
 }
 
 impl AmbiguousName<'_> {
     /// The diagnostic for `name`, a use of the ambiguous name.
-    pub(crate) fn diagnostic(&self, name: &Id) -> Diagnostic {
+    pub(super) fn diagnostic(&self, name: &Id) -> Diagnostic {
         let mut owners: Vec<String> = self
             .declarations
             .iter()
@@ -82,22 +72,16 @@ impl AmbiguousName<'_> {
                 format!("Declared by {}", declaration.owner()),
             ));
         }
-        let qualified = self
-            .declarations
-            .iter()
-            .find_map(|declaration| declaration.list.as_ref());
-        match qualified {
-            Some(list) => diagnostic.with_help(format!(
-                "Write the name of the list before the variable, such as {list}.{name}."
-            )),
-            None => diagnostic,
-        }
+        diagnostic.with_help(format!(
+            "Write the name of the list before the variable, such as {}.{name}.",
+            self.list
+        ))
     }
 }
 
 /// A global variable that a bare name can reach.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct GlobalDeclaration {
+#[derive(Debug, PartialEq)]
+struct GlobalDeclaration {
     /// The variable's name, as the declaration spells it.
     name: Id,
     /// The list that declares it, or `None` for a `VAR_GLOBAL` that no list
@@ -121,18 +105,26 @@ impl GlobalDeclaration {
     }
 }
 
-/// The global variables that a bare name can reach, when a global variable
-/// list declares one of them, and the declarations that hide them.
+/// What declares a name in a scope that a reference is in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Declared {
+    Variable,
+    /// A method or a property.
+    Member,
+}
+
+/// The names that decide whether a reference is to a variable of a named
+/// global variable list: those of the lists, of the global variables that a
+/// bare name reaches, and of what a scope declares and so hides them with.
 ///
-/// Empty for a library without such a list, so every lookup in one is the
-/// caller's own.
+/// Empty for a library without a list, where no name is a list's.
 #[derive(Debug, Default)]
-pub(crate) struct BareNames {
-    /// By name, for each name that a list without `qualified_only` declares:
-    /// every global variable of that name that a bare name reaches.
+pub(crate) struct ListNames {
+    lists: HashSet<Id>,
+    /// By name, every global variable that a bare name reaches.
     globals: IndexMap<Id, Vec<GlobalDeclaration>>,
-    /// By scope, which of the names in `globals` the scope declares.
-    declared: HashMap<ScopeKind, HashSet<Id>>,
+    /// What each scope declares.
+    declared: HashMap<ScopeKind, HashMap<Id, Declared>>,
     /// The function block that each function block `EXTENDS`.
     bases: HashMap<Id, Id>,
     /// The library each file belongs to, which says where a reference is.
@@ -140,7 +132,7 @@ pub(crate) struct BareNames {
     conflict: LibraryGlobalConflict,
 }
 
-impl BareNames {
+impl ListNames {
     /// The names of `library`, whose files belong to the libraries that
     /// `library_files` records. `conflict` decides between a declaration of
     /// the project and one of a library it references.
@@ -149,13 +141,21 @@ impl BareNames {
         library_files: &LibraryFiles,
         conflict: LibraryGlobalConflict,
     ) -> Self {
-        let globals = global_declarations(library, library_files);
-        if globals.is_empty() {
+        let lists: HashSet<Id> = library
+            .elements
+            .iter()
+            .filter_map(|element| match element {
+                LibraryElementKind::GlobalVariableList(list) => Some(list.name.clone()),
+                _ => None,
+            })
+            .collect();
+        if lists.is_empty() {
             return Self::default();
         }
         let mut scopes = ScopeCollector {
-            names: BareNames {
-                globals,
+            names: ListNames {
+                lists,
+                globals: global_declarations(library, library_files),
                 declared: HashMap::new(),
                 bases: HashMap::new(),
                 library_files: library_files.clone(),
@@ -167,50 +167,51 @@ impl BareNames {
         scopes.names
     }
 
-    /// What `name`, written in the scope `from`, means.
+    /// Whether no name is a list's, as the library has no list.
+    pub(super) fn is_empty(&self) -> bool {
+        self.lists.is_empty()
+    }
+
+    /// What `name`, written alone in the scope `from`, means.
     ///
     /// The span of `name` says which library the reference is in.
-    pub(crate) fn resolve(&self, name: &Id, from: &ScopeKind) -> BareName<'_> {
+    pub(super) fn resolve(&self, name: &Id, from: &ScopeKind) -> BareName<'_> {
         let Some(declarations) = self.globals.get(name) else {
             return BareName::NotInList;
         };
-        if let ScopeKind::Named(path) = from {
-            if self.is_hidden(name, path) {
-                return BareName::NotInList;
-            }
-            // A list is the nearest scope of a reference written in it.
-            let own = declarations
-                .iter()
-                .filter_map(|declaration| declaration.list.as_ref())
-                .find(|list| path.segments() == std::slice::from_ref(*list));
-            if let Some(list) = own {
-                return BareName::InList(list);
-            }
+        if self.nearest(name, from).is_some() {
+            return BareName::NotInList;
         }
-        match self.reached(declarations, name).as_slice() {
-            [GlobalDeclaration {
-                list: Some(list), ..
-            }] => BareName::InList(list),
-            [_] => BareName::NotInList,
-            declarations => BareName::Ambiguous(AmbiguousName {
-                declarations: declarations.to_vec(),
-            }),
+        // A list is the nearest scope of a reference written in it.
+        let own = declarations
+            .iter()
+            .filter_map(|declaration| declaration.list.as_ref())
+            .find(|list| *from == ScopeKind::Named(ScopePath::from((*list).clone())));
+        if let Some(list) = own {
+            return BareName::InList(list);
+        }
+        let declarations = self.reached(declarations, name);
+        let list = declarations
+            .iter()
+            .find_map(|declaration| declaration.list.as_ref());
+        match list {
+            None => BareName::NotInList,
+            Some(list) if declarations.len() == 1 => BareName::InList(list),
+            Some(list) => BareName::Ambiguous(AmbiguousName { list, declarations }),
         }
     }
 
-    /// Whether `name`, written in the scope `from`, is a list's variable, or
-    /// could be more than one. A list of that name is then hidden, as its
-    /// name comes later in the order.
-    pub(crate) fn is_list_variable(&self, name: &Id, from: &ScopeKind) -> bool {
-        self.resolve(name, from) != BareName::NotInList
+    /// Whether `name`, written before a period in the scope `from`, is a
+    /// list: a variable of that name, which may be a global one, hides it.
+    pub(super) fn is_list(&self, name: &Id, from: &ScopeKind) -> bool {
+        self.lists.contains(name) && !self.is_hidden_list(name, from)
     }
 
-    /// The names that mean a list's variable in the scope `from`.
-    pub(crate) fn list_variables(&self, from: &ScopeKind) -> Vec<&Id> {
-        self.globals
-            .keys()
-            .filter(|name| matches!(self.resolve(name, from), BareName::InList(_)))
-            .collect()
+    /// Whether `name` is a list that a variable hides in the scope `from`.
+    pub(super) fn is_hidden_list(&self, name: &Id, from: &ScopeKind) -> bool {
+        self.lists.contains(name)
+            && (self.globals.contains_key(name)
+                || self.nearest(name, from) == Some(Declared::Variable))
     }
 
     /// The declarations that a reference to `name` reaches: all of them, or,
@@ -234,78 +235,81 @@ impl BareNames {
         declarations.iter().collect()
     }
 
-    /// Whether a scope that comes before the global variables declares
-    /// `name`: one the reference is in, or one of a function block that the
-    /// outermost of them `EXTENDS`.
-    fn is_hidden(&self, name: &Id, path: &ScopePath) -> bool {
-        let segments = path.segments();
-        let declares = |segments: &[Id]| {
-            self.declared
-                .get(&ScopeKind::Named(ScopePath::new(segments.to_vec())))
-                .is_some_and(|names| names.contains(name))
+    /// What declares `name` in the scopes that come before the global
+    /// variables: those the reference is in, innermost first, then those of
+    /// the function blocks that the outermost of them `EXTENDS`.
+    fn nearest(&self, name: &Id, from: &ScopeKind) -> Option<Declared> {
+        let ScopeKind::Named(path) = from else {
+            return None;
         };
-        if (1..=segments.len()).any(|depth| declares(&segments[..depth])) {
-            return true;
+        let segments = path.segments();
+        let declared = |segments: &[Id]| {
+            self.declared
+                .get(&ScopeKind::Named(ScopePath::new(segments.to_vec())))?
+                .get(name)
+                .copied()
+        };
+        let enclosing = (1..=segments.len())
+            .rev()
+            .find_map(|depth| declared(&segments[..depth]));
+        if enclosing.is_some() {
+            return enclosing;
         }
         // The analyzer reports a cycle of `EXTENDS`; a name seen twice ends
         // the walk.
         let mut seen = HashSet::from([&segments[0]]);
         let mut block = &segments[0];
         while let Some(base) = self.bases.get(block).filter(|base| seen.insert(base)) {
-            if declares(std::slice::from_ref(base)) {
-                return true;
+            let inherited = declared(std::slice::from_ref(base));
+            if inherited.is_some() {
+                return inherited;
             }
             block = base;
         }
-        false
+        None
     }
 }
 
-/// The global variables of each name that a list without `qualified_only`
-/// declares, in the order of `library`.
+/// The global variables that a bare name reaches, by name, in the order of
+/// `library`: those of each list without `qualified_only`, and those that no
+/// list holds.
 fn global_declarations(
     library: &Library,
     library_files: &LibraryFiles,
 ) -> IndexMap<Id, Vec<GlobalDeclaration>> {
     let mut globals: IndexMap<Id, Vec<GlobalDeclaration>> = IndexMap::new();
-    let mut unlisted: Vec<&VarDecl> = Vec::new();
-    let declaration = |name: &Id, list: Option<&Id>| GlobalDeclaration {
-        name: name.clone(),
-        list: list.cloned(),
-        library: library_files.library_of(&name.span.file_id).cloned(),
-    };
-    // A name declared twice in one list, or twice outside every list, is
-    // the symbol environment's to report (P4014).
-    let add = |declarations: &mut Vec<GlobalDeclaration>, added: GlobalDeclaration| {
-        let repeats = declarations
-            .iter()
-            .any(|known| known.list == added.list && known.library == added.library);
-        if !repeats {
-            declarations.push(added);
+    let mut add = |variables: &[VarDecl], list: Option<&Id>| {
+        for name in names_of(variables) {
+            let added = GlobalDeclaration {
+                name: name.clone(),
+                list: list.cloned(),
+                library: library_files.library_of(&name.span.file_id).cloned(),
+            };
+            let declarations = globals.entry(name.clone()).or_default();
+            // A name declared twice in one list, or twice outside every
+            // list, is the symbol environment's to report (P4014).
+            let repeats = declarations
+                .iter()
+                .any(|known| known.list == added.list && known.library == added.library);
+            if !repeats {
+                declarations.push(added);
+            }
         }
     };
 
     for element in &library.elements {
         match element {
             LibraryElementKind::GlobalVariableList(list) if !list.qualified_only => {
-                for name in names_of(&list.variables) {
-                    let declarations = globals.entry(name.clone()).or_default();
-                    add(declarations, declaration(name, Some(&list.name)));
-                }
+                add(&list.variables, Some(&list.name));
             }
-            LibraryElementKind::GlobalVarDeclarations(variables) => unlisted.extend(variables),
+            LibraryElementKind::GlobalVarDeclarations(variables) => add(variables, None),
             LibraryElementKind::ConfigurationDeclaration(configuration) => {
-                unlisted.extend(&configuration.global_var);
+                add(&configuration.global_var, None);
                 for resource in &configuration.resource_decl {
-                    unlisted.extend(&resource.global_vars);
+                    add(&resource.global_vars, None);
                 }
             }
             _ => {}
-        }
-    }
-    for name in names_of(unlisted) {
-        if let Some(declarations) = globals.get_mut(name) {
-            add(declarations, declaration(name, None));
         }
     }
     globals
@@ -318,26 +322,18 @@ fn names_of<'a>(variables: impl IntoIterator<Item = &'a VarDecl>) -> impl Iterat
         .filter_map(|variable| variable.identifier.symbolic_id())
 }
 
-/// Collects which of the names in a [`BareNames`] each scope declares.
+/// Collects what each scope declares into a [`ListNames`].
 struct ScopeCollector {
-    names: BareNames,
+    names: ListNames,
     scope: ScopeTracker,
 }
 
 impl ScopeCollector {
-    /// Records what the scope the traversal is in declares.
-    fn declare<'a>(&mut self, names: impl IntoIterator<Item = &'a Id>) {
-        let declared: HashSet<Id> = names
-            .into_iter()
-            .filter(|name| self.names.globals.contains_key(*name))
-            .cloned()
-            .collect();
-        if !declared.is_empty() {
-            self.names
-                .declared
-                .entry(self.scope.current())
-                .or_default()
-                .extend(declared);
+    /// Records that the scope the traversal is in declares `names`.
+    fn declare<'a>(&mut self, names: impl IntoIterator<Item = &'a Id>, declared: Declared) {
+        let scope = self.names.declared.entry(self.scope.current()).or_default();
+        for name in names {
+            scope.entry(name.clone()).or_insert(declared);
         }
     }
 
@@ -349,9 +345,23 @@ impl ScopeCollector {
         methods: &[MethodDeclaration],
         properties: &[PropertyDeclaration],
     ) {
-        self.declare(names_of(variables));
-        self.declare(methods.iter().map(|method| &method.name));
-        self.declare(properties.iter().map(|property| &property.name));
+        self.declare(names_of(variables), Declared::Variable);
+        self.declare(methods.iter().map(|method| &method.name), Declared::Member);
+        self.declare(
+            properties.iter().map(|property| &property.name),
+            Declared::Member,
+        );
+    }
+
+    /// Records what a function or a method declares: `variables`, and its
+    /// own name `result` when it returns a value.
+    fn declare_callable<'a>(
+        &mut self,
+        variables: impl IntoIterator<Item = &'a VarDecl>,
+        result: Option<&'a Id>,
+    ) {
+        self.declare(names_of(variables), Declared::Variable);
+        self.declare(result, Declared::Variable);
     }
 }
 
@@ -364,8 +374,8 @@ impl Visitor<Infallible> for ScopeCollector {
         self.scope.enter(&node);
         match node {
             ScopeNode::Function(node) => {
-                self.declare(names_of(&node.variables));
-                self.declare(node.return_type.as_ref().map(|_| &node.name));
+                let result = node.return_type.as_ref().map(|_| &node.name);
+                self.declare_callable(&node.variables, result);
             }
             ScopeNode::FunctionBlock(node) => {
                 self.declare_unit(&node.variables, &node.methods, &node.properties);
@@ -379,10 +389,10 @@ impl Visitor<Infallible> for ScopeCollector {
                 self.declare_unit(&node.variables, &node.methods, &node.properties);
             }
             ScopeNode::Method(node) => {
-                self.declare(names_of(node.all_variables()));
-                self.declare(node.return_type.as_ref().map(|_| &node.name));
+                let result = node.return_type.as_ref().map(|_| &node.name);
+                self.declare_callable(node.all_variables(), result);
             }
-            ScopeNode::MethodPrototype(node) => self.declare(names_of(&node.variables)),
+            ScopeNode::MethodPrototype(node) => self.declare_callable(&node.variables, None),
             // An interface declares no variables of its own, and a list's
             // are the ones this table is about.
             ScopeNode::Interface(_) | ScopeNode::GlobalVariableList(_) => {}

@@ -203,9 +203,7 @@ impl WriteCollector<'_> {
             Resolution::Variable { decl, .. } | Resolution::GlobalNotVisible { decl, .. } => {
                 decl.scope
             }
-            Resolution::NotAVariable | Resolution::Ambiguous(_) | Resolution::Undeclared => {
-                declaration.clone()
-            }
+            Resolution::NotAVariable | Resolution::Undeclared => declaration.clone(),
         };
         self.record(declaration, written, name);
     }
@@ -270,7 +268,6 @@ impl WriteCollector<'_> {
                     Resolution::Variable { decl, .. } => self.mark_resolved(decl.scope, &decl.name),
                     Resolution::GlobalNotVisible { .. }
                     | Resolution::NotAVariable
-                    | Resolution::Ambiguous(_)
                     | Resolution::Undeclared => {}
                 }
             }
@@ -423,7 +420,7 @@ impl Visitor<Infallible> for WriteCollector<'_> {
     }
 
     fn visit_for(&mut self, node: &For) -> Result<(), Infallible> {
-        self.marking_as(WriteKind::ForControl, |c| c.mark(&node.control));
+        self.marking_as(WriteKind::ForControl, |c| c.mark_symbolic(&node.control));
         node.recurse_visit(self)
     }
 

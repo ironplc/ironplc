@@ -3,7 +3,9 @@
 //! `UINT(1..GVL.cLimit)`).
 
 use super::*;
+use crate::library_files::LibraryFiles;
 use crate::test_helpers::global_variable_list;
+use crate::xform_resolve_list_variables::{self, ListNames};
 
 /// The GVL `GVL` declaring the constant `cLimit`.
 fn limit_gvl() -> Library {
@@ -25,8 +27,14 @@ END_PROGRAM";
 
 /// `limit_gvl` and the elements of `source`, as one library.
 fn with_limit_gvl(source: &str) -> Library {
-    let mut lib = limit_gvl();
-    lib.elements.extend(parse(source).elements);
+    list_variables_resolved(limit_gvl().extend(parse(source)))
+}
+
+/// `lib` as this pass gets it: the names of the GVLs' variables are recorded.
+fn list_variables_resolved(lib: Library) -> Library {
+    let names = ListNames::of_library(&lib, &LibraryFiles::default(), Default::default());
+    let (lib, diagnostics) = xform_resolve_list_variables::apply(lib, &names).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
     lib
 }
 
@@ -50,19 +58,18 @@ END_PROGRAM",
 /// constant of another.
 #[test]
 fn apply_when_gvl_array_bound_names_other_gvl_constant_then_resolves_to_value() {
-    let mut lib = limit_gvl();
-    lib.elements.extend(
-        global_variable_list(
-            "GVL_Data",
-            "VAR_GLOBAL
+    let data = global_variable_list(
+        "GVL_Data",
+        "VAR_GLOBAL
     arr : ARRAY[1..GVL.cLimit] OF INT;
 END_VAR",
-            &enabled(),
-        )
-        .elements,
+        &enabled(),
     );
 
-    let lib = resolved(lib, &enabled());
+    let lib = resolved(
+        list_variables_resolved(limit_gvl().extend(data)),
+        &enabled(),
+    );
 
     let LibraryElementKind::GlobalVariableList(gvl) = &lib.elements[1] else {
         panic!("expected the GVL GVL_Data");
@@ -181,7 +188,7 @@ fn apply_when_array_bound_names_qualified_only_constant_without_gvl_then_p4030()
         panic!("expected the GVL GVL");
     };
     gvl.qualified_only = true;
-    lib.elements.extend(parse(BARE_BOUND).elements);
+    let lib = list_variables_resolved(lib.extend(parse(BARE_BOUND)));
 
     let diagnostics = diagnostics_of(lib, &enabled());
 

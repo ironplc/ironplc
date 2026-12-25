@@ -141,11 +141,6 @@ impl Visitor<Infallible> for RuleFunctionBlockUse<'_> {
     }
 
     fn visit_fb_call(&mut self, fb_call: &FbCall) -> Result<Self::Value, Infallible> {
-        let symbols = self.context.symbols();
-        if symbols.starts_at_ambiguous_name(&fb_call.instance, &self.scope.current()) {
-            return Ok(());
-        }
-
         // Check if function block is defined because you cannot
         // call a function block that doesn't exist
         let function_block_name = receiver_block(
