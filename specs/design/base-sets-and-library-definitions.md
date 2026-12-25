@@ -1,6 +1,6 @@
 # Design: Base Sets and Library Definitions
 
-status: proposed
+status: implemented
 date: 2026-12-18
 
 ## Overview
