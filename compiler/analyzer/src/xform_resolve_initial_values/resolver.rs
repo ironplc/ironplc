@@ -14,7 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH};
+use ironplc_container::CharWidth;
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Id, SourceSpan};
 use ironplc_dsl::textual::{Expr, ExprKind};
@@ -98,8 +98,14 @@ pub struct TypeDefaults {
 }
 
 impl TypeDefaults {
-    /// Resolves the default of every type `library` declares.
-    pub(crate) fn of(types: &TypeEnvironment, library: &Library) -> Self {
+    /// Resolves the default of every type `library` declares, where a
+    /// string declared without a length holds `default_string_length`
+    /// characters.
+    pub(crate) fn of(
+        types: &TypeEnvironment,
+        library: &Library,
+        default_string_length: u16,
+    ) -> Self {
         let declarations = Declarations::of(types, library);
         let defaults = {
             let mut resolver = Resolver {
@@ -107,6 +113,7 @@ impl TypeDefaults {
                 declarations: &declarations,
                 defaults: HashMap::new(),
                 resolving: HashSet::new(),
+                default_string_length,
             };
             for id in declarations.ids() {
                 resolver.type_default(id);
@@ -130,17 +137,25 @@ pub(super) struct Resolver<'a> {
     /// The types whose default is being resolved, so that a type that
     /// contains itself (which a rule reports) cannot recurse forever.
     resolving: HashSet<TypeId>,
+    /// The most characters a string declared without a length holds.
+    default_string_length: u16,
 }
 
 impl<'a> Resolver<'a> {
     /// A resolver for `types`, starting from the defaults of the declared
-    /// types in `type_defaults`.
-    pub(super) fn new(types: &'a TypeEnvironment, type_defaults: &'a TypeDefaults) -> Self {
+    /// types in `type_defaults`, where a string declared without a length
+    /// holds `default_string_length` characters.
+    pub(super) fn new(
+        types: &'a TypeEnvironment,
+        type_defaults: &'a TypeDefaults,
+        default_string_length: u16,
+    ) -> Self {
         Self {
             types,
             declarations: &type_defaults.declarations,
             defaults: type_defaults.defaults.clone(),
             resolving: HashSet::new(),
+            default_string_length,
         }
     }
 
@@ -256,7 +271,7 @@ impl<'a> Resolver<'a> {
                 }
             }
             DataTypeDeclarationKind::String(declaration) => match &declaration.init {
-                Some(literal) => string_value(literal, &place),
+                Some(literal) => string_value(literal, &place, self.default_string_length),
                 None => self.implicit(&place),
             },
             DataTypeDeclarationKind::Array(array) => {
@@ -307,7 +322,7 @@ impl<'a> Resolver<'a> {
                 None => self.type_default(self.types.id_of(&simple.type_name)?),
             },
             InitialValueAssignmentKind::String(initializer) => match &initializer.initial_value {
-                Some(literal) => string_value(literal, place),
+                Some(literal) => string_value(literal, place, self.default_string_length),
                 None => self.implicit(place),
             },
             InitialValueAssignmentKind::FunctionBlock(block) => {
@@ -368,7 +383,7 @@ impl<'a> Resolver<'a> {
                 max_len,
                 char_width,
             } => {
-                max_length(*max_len)?;
+                max_length(*max_len, self.default_string_length)?;
                 Some(Value::Constant(ConstantKind::CharacterString(
                     CharacterStringLiteral {
                         value: vec![],
@@ -417,7 +432,7 @@ impl<'a> Resolver<'a> {
                 None => self.default_of(place),
             },
             InitialValueAssignmentKind::String(string) => match &string.initial_value {
-                Some(literal) => string_value(literal, place),
+                Some(literal) => string_value(literal, place, self.default_string_length),
                 None => self.default_of(place),
             },
             InitialValueAssignmentKind::EnumeratedValues(values) => match &values.initial_value {
@@ -654,7 +669,9 @@ impl<'a> Resolver<'a> {
     /// The value `constant` gives `place`.
     fn constant(&mut self, constant: &ConstantKind, place: &Place) -> Option<Value> {
         match constant {
-            ConstantKind::CharacterString(literal) => string_value(literal, place),
+            ConstantKind::CharacterString(literal) => {
+                string_value(literal, place, self.default_string_length)
+            }
             _ => scalar::from_constant(constant, &place.representation),
         }
     }
@@ -856,8 +873,13 @@ fn instance_variables(variables: &[VarDecl]) -> impl Iterator<Item = &VarDecl> {
 
 /// The value the string literal `literal` gives `place`, which must be a
 /// string: the literal's characters, up to the length the place holds, as
-/// a literal of the place's width.
-fn string_value(literal: &CharacterStringLiteral, place: &Place) -> Option<Value> {
+/// a literal of the place's width. A string declared without a length
+/// holds `default_string_length` characters.
+fn string_value(
+    literal: &CharacterStringLiteral,
+    place: &Place,
+    default_string_length: u16,
+) -> Option<Value> {
     let SemanticType::String {
         max_len,
         char_width,
@@ -865,7 +887,7 @@ fn string_value(literal: &CharacterStringLiteral, place: &Place) -> Option<Value
     else {
         return None;
     };
-    let max_length = max_length(*max_len)?;
+    let max_length = max_length(*max_len, default_string_length)?;
     Some(Value::Constant(ConstantKind::CharacterString(
         CharacterStringLiteral {
             value: literal
@@ -881,12 +903,12 @@ fn string_value(literal: &CharacterStringLiteral, place: &Place) -> Option<Value
 }
 
 /// The most characters a string declared with length `max_len` holds: the
-/// length, or the default for a string declared without one. `None` for a
-/// length a string slot cannot record, which a rule reports.
-fn max_length(max_len: Option<u128>) -> Option<u16> {
+/// length, or `default_length` for a string declared without one. `None`
+/// for a length a string slot cannot record, which a rule reports.
+fn max_length(max_len: Option<u128>, default_length: u16) -> Option<u16> {
     match max_len {
         Some(length) => u16::try_from(length).ok(),
-        None => Some(DEFAULT_STRING_MAX_LENGTH),
+        None => Some(default_length),
     }
 }
 

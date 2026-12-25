@@ -292,7 +292,11 @@ pub(crate) fn resolve_types_with_library_files(
 
     // Resolve the default of every declared type, from the type ids the
     // declarations now record.
-    let type_defaults = xform_resolve_initial_values::TypeDefaults::of(&type_environment, &library);
+    let type_defaults = xform_resolve_initial_values::TypeDefaults::of(
+        &type_environment,
+        &library,
+        options.policy_default_string_length,
+    );
 
     // Best effort: a repeated declaration name is diagnosed here, by the
     // environments, and the first declaration is kept, so the rest of the

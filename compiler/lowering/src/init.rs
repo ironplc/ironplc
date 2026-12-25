@@ -65,20 +65,26 @@ impl Stores {
 }
 
 /// What reading a completed initializer needs: the representation of every
-/// type, and the fields of every function block.
+/// type, the fields of every function block, and the most characters a
+/// string declared without a length holds.
 pub(crate) struct Values {
     types: HashMap<AstTypeId, ironplc_analyzer::SemanticType>,
     blocks: BlockMembers,
+    default_string_length: u16,
 }
 
 impl Values {
-    pub(crate) fn of(types: &ironplc_analyzer::TypeEnvironment) -> Self {
+    pub(crate) fn of(
+        types: &ironplc_analyzer::TypeEnvironment,
+        default_string_length: u16,
+    ) -> Self {
         Self {
             types: types
                 .iter_ids()
                 .map(|(id, attributes)| (id, attributes.representation.clone()))
                 .collect(),
             blocks: initial_value::block_members(types),
+            default_string_length,
         }
     }
 }
@@ -224,7 +230,12 @@ impl<'a> Lowering<'a> {
         stores: &mut Stores,
     ) -> Result<(), Diagnostic> {
         let span = decl.identifier.span();
-        let value = initial_value::read(decl, &values.types, &values.blocks)?;
+        let value = initial_value::read(
+            decl,
+            &values.types,
+            &values.blocks,
+            values.default_string_length,
+        )?;
         let mut statements = Vec::new();
         match self.store_value(reach, place, &value, &span, &mut statements) {
             Ok(()) => stores.statements.extend(statements),
@@ -355,7 +366,12 @@ impl<'a> Lowering<'a> {
         param: Param,
         span: &SourceSpan,
     ) -> Lowered<Arg> {
-        let value = initial_value::read(decl, &self.values.types, &self.values.blocks)?;
+        let value = initial_value::read(
+            decl,
+            &self.values.types,
+            &self.values.blocks,
+            self.values.default_string_length,
+        )?;
         match (value, param) {
             (InitialValue::Scalar(scalar), Param::Value(operated)) => {
                 Ok(Arg::Value(scalar_expr(scalar.value, operated, span)?))
@@ -392,7 +408,12 @@ impl<'a> Lowering<'a> {
         decl: &VarDecl,
         span: &SourceSpan,
     ) -> Lowered<Vec<Stmt>> {
-        let value = initial_value::read(decl, &self.values.types, &self.values.blocks)?;
+        let value = initial_value::read(
+            decl,
+            &self.values.types,
+            &self.values.blocks,
+            self.values.default_string_length,
+        )?;
         if !is_constant(&value) {
             return Err(Unlowered::NotYet);
         }
