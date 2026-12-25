@@ -148,7 +148,7 @@ Options
    :doc:`P6011 </reference/compiler/problems/P6011>`, even when IronPLC bundles
    a library of that name. Repeat the option to ignore several libraries.
    Applies to the ``check`` and ``compile`` commands. It does not affect
-   ``--library`` or the implicit ``Tc2_BuiltIns`` library.
+   ``--library`` or what the base set declares.
 
    .. include:: /includes/ignore-library-risk.rst
 

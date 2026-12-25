@@ -112,6 +112,8 @@ Example
    result := MUL(2, 3, 7);   (* result = 42 *)
    result := 6 * 7;          (* result = 42, operator form *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

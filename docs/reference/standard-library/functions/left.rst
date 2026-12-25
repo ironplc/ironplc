@@ -73,6 +73,8 @@ Example
    result := LEFT('Hello', 3);    (* result = 'Hel' *)
    result := LEFT('Hi', 10);      (* result = 'Hi' *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

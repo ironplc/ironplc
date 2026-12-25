@@ -77,6 +77,8 @@ Example
    result := DELETE('Hello World', 6, 6);   (* result = 'Hello' *)
    result := DELETE('ABCDE', 2, 2);         (* result = 'ADE' *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

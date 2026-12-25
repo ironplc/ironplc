@@ -78,6 +78,8 @@ Example
 
    result := ADD_LTIME(LTIME#30d, LTIME#30d);   (* result = LTIME#60d *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -67,6 +67,8 @@ Example
    result := TAN(REAL#0.0);          (* result = 0.0 *)
    value := TAN(LREAL#0.7853982);   (* value ~ 1.0 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

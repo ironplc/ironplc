@@ -67,6 +67,8 @@ Example
    result := ATAN(REAL#0.0);   (* result = 0.0 *)
    value := ATAN(LREAL#1.0);   (* value ~ 0.7853982 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

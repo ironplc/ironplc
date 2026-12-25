@@ -86,6 +86,8 @@ A duration that is never negative:
 
    elapsed := MAX(T#-1s, T#0s);    (* elapsed = T#0s *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

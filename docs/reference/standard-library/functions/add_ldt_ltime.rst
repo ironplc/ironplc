@@ -80,6 +80,8 @@ Example
    result := ADD_LDT_LTIME(LDT#2000-01-01-00:00:00, LTIME#1h);
    (* result = LDT#2000-01-01-01:00:00 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

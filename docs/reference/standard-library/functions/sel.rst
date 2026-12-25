@@ -87,6 +87,8 @@ The inputs can be of any of the supported types, such as durations:
 
    delay := SEL(fast, T#5s, T#1s);  (* delay = T#5s *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -87,6 +87,8 @@ Example
    result := REPLACE('Hello World', 'Earth', 5, 7);  (* result = 'Hello Earth' *)
    result := REPLACE('ABCDE', 'XY', 2, 2);           (* result = 'AXYDE' *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

@@ -67,6 +67,8 @@ Example
    result := COS(REAL#0.0);          (* result = 1.0 *)
    value := COS(LREAL#3.1415927);   (* value ~ -1.0 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

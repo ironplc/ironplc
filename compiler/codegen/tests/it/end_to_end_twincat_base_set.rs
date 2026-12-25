@@ -1,31 +1,24 @@
-//! End-to-end tests for the `ST_LibVersion` data type of the `Tc2_BuiltIns`
-//! compatibility library.
+//! End-to-end tests for the `ST_LibVersion` data type and `BOOL_TO_STRING`,
+//! which the `twincat` base set's ST sources declare.
 //!
 //! Pins the runtime test vectors of the clean-room specification
-//! (`specs/design/library-interfaces/tc2-builtins.md`): the bundled library
-//! is activated through the real registry, merged ahead of user source,
-//! analyzed, compiled, and run on the VM.
+//! (`specs/design/library-interfaces/tc2-builtins.md`): the `twincat`
+//! profile selects the base set, whose sources are analyzed ahead of user
+//! source, compiled, and run on the VM.
 
 use ironplc_analyzer::stages::analyze;
-use ironplc_dsl::common::Library;
 use ironplc_dsl::core::FileId;
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Profile};
 use ironplc_parser::parse_program;
-use ironplc_sources::libraries::{LibraryName, LibraryRegistry};
 
 use crate::common::{Snapshot, Value};
 
-/// Activates the bundled `Tc2_BuiltIns`, analyzes it merged ahead of
-/// `source` (TwinCAT dialect), compiles, and runs one scan cycle.
-fn run_with_tc2_builtins(source: &str) -> Snapshot {
-    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
-    let compat = LibraryRegistry::bundled()
-        .load(&LibraryName::from("Tc2_BuiltIns"))
-        .expect("bundled Tc2_BuiltIns must load")
-        .library;
+/// Analyzes `source` with the `twincat` profile, compiles, and runs one
+/// scan cycle.
+fn run_with_twincat_base_set(source: &str) -> Snapshot {
+    let options = CompilerOptions::from_profile(Profile::TwinCat);
     let user = parse_program(source, &FileId::default(), &options).unwrap();
-    let analyze_input: Vec<&Library> = vec![&compat, &user];
-    let (analyzed, context) = analyze(&analyze_input, &options).unwrap();
+    let (analyzed, context) = analyze(&[&user], &options).unwrap();
     assert!(
         !context.has_diagnostics(),
         "unexpected diagnostics: {:?}",
@@ -82,7 +75,7 @@ END_VAR
 END_PROGRAM
 "
     );
-    Members::of(&run_with_tc2_builtins(&source))
+    Members::of(&run_with_twincat_base_set(&source))
 }
 
 #[test]
@@ -138,7 +131,7 @@ END_PROGRAM
 "
     );
     assert_eq!(
-        Members::of(&run_with_tc2_builtins(&source)),
+        Members::of(&run_with_twincat_base_set(&source)),
         Members {
             major: 0,
             minor: 5,
@@ -148,4 +141,15 @@ END_PROGRAM
             version: "0.5.0".to_owned(),
         }
     );
+}
+
+#[test]
+fn end_to_end_when_bool_to_string_then_true_and_false_text() {
+    let snapshot = run_with_twincat_base_set(
+        "PROGRAM main VAR t : STRING; f : STRING; END_VAR \
+         t := BOOL_TO_STRING(TRUE); f := BOOL_TO_STRING(FALSE); END_PROGRAM",
+    );
+
+    assert_eq!(snapshot.read("t"), Value::Str("TRUE".to_string()));
+    assert_eq!(snapshot.read("f"), Value::Str("FALSE".to_string()));
 }

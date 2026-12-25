@@ -1,10 +1,9 @@
-//! Round-tripping of user source that uses the `Tc2_BuiltIns` data type
-//! `ST_LibVersion`.
+//! Round-tripping of user source that uses `ST_LibVersion`, a data type the
+//! `twincat` base set's ST sources declare.
 //!
-//! The compatibility-library mechanism must leave user source untouched
-//! (`REQ-CL-plc2plc-001`): a variable of the type and its structure
-//! initializer render back under the vendor names, and no library
-//! declaration is ever emitted as user source. See
+//! User source is left untouched (`REQ-CL-plc2plc-001`): a variable of the
+//! type and its structure initializer render back under the vendor names,
+//! and no declaration of the base set is ever emitted as user source. See
 //! specs/design/library-interfaces/tc2-builtins.md.
 
 use super::common::*;
@@ -33,6 +32,6 @@ END_PROGRAM
             "rendered source must keep {name}:\n{rendered}"
         );
     }
-    // Nothing of the library declaration leaks into rendered user source.
+    // Nothing of the base set's declaration leaks into rendered user source.
     assert!(!rendered.contains("STRUCT"));
 }

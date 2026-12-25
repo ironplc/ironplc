@@ -72,6 +72,8 @@ Example
 
    result := DIV_TIME(T#6s, 3);        (* result = T#2s *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

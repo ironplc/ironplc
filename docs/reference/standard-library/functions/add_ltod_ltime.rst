@@ -78,6 +78,8 @@ Example
 
    result := ADD_LTOD_LTIME(LTOD#10:00:00, LTIME#1h);   (* result = LTOD#11:00:00 *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

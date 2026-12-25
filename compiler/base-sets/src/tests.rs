@@ -127,3 +127,20 @@ fn all_when_compared_with_resources_then_same_names() {
         .collect();
     assert_eq!(on_disk, named);
 }
+
+#[test]
+fn source_when_each_bundled_base_set_then_every_listed_source_is_bundled() {
+    for name in BaseSetName::ALL {
+        let base_set = BaseSet::bundled(*name).unwrap();
+        for file in base_set.sources() {
+            assert!(name.source(file).is_some(), "{name}: {file}");
+        }
+    }
+}
+
+#[test]
+fn source_when_file_not_listed_then_none() {
+    assert!(BaseSetName::Iec61131_3Ed2
+        .source("BOOL_TO_STRING.st")
+        .is_none());
+}

@@ -209,7 +209,7 @@ fn echo_when_types_then_writes_conversion_comment() -> Result<(), Box<dyn std::e
 }
 
 #[test]
-fn echo_when_types_and_library_then_library_declarations_not_rendered(
+fn echo_when_types_and_twincat_profile_then_base_set_declarations_not_rendered(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let source = temp.path().join("main.st");
@@ -221,8 +221,8 @@ fn echo_when_types_and_library_then_library_declarations_not_rendered(
     let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
     cmd.arg("echo")
         .arg("--types")
-        .arg("--library")
-        .arg("Tc2_BuiltIns")
+        .arg("--profile")
+        .arg("twincat")
         .arg(&source);
     cmd.assert()
         .success()
@@ -230,6 +230,30 @@ fn echo_when_types_and_library_then_library_declarations_not_rendered(
             "s := BOOL_TO_STRING ( IN := BOOL#TRUE (* CONSTANT BOOL *) ) (* STRING *) ;",
         ))
         .stdout(predicate::str::contains("FUNCTION BOOL_TO_STRING").not());
+
+    Ok(())
+}
+
+#[test]
+fn echo_when_types_and_library_then_library_declarations_not_rendered(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let source = temp.path().join("main.st");
+    std::fs::write(
+        &source,
+        "PROGRAM main VAR a : LREAL; END_VAR a := LTRUNC(2.8); END_PROGRAM",
+    )?;
+
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+    cmd.arg("echo")
+        .arg("--types")
+        .arg("--library")
+        .arg("Tc2_Math")
+        .arg(&source);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("LTRUNC"))
+        .stdout(predicate::str::contains("FUNCTION LTRUNC").not());
 
     Ok(())
 }
@@ -260,7 +284,7 @@ fn echo_when_library_without_types_then_err() -> Result<(), Box<dyn std::error::
 
     cmd.arg("echo")
         .arg("--library")
-        .arg("Tc2_BuiltIns")
+        .arg("Tc2_Math")
         .arg(shared_resource_path("first_steps.st"));
     cmd.assert()
         .failure()
@@ -471,12 +495,10 @@ fn check_when_twincat_solution_library_reference_removed_then_pi_undefined(
     Ok(())
 }
 
-/// Implicit-library activation end to end (`REQ-CL-sources-008`): a realistic
-/// TwinCAT solution whose `.plcproj` declares **no** library references, whose
-/// `MAIN` calls `BOOL_TO_STRING` — a name TwinCAT provides to every project as
-/// a built-in conversion operator. Discovering the `.plcproj` activates the
-/// implicit `Tc2_BuiltIns` library, so the check passes with no `--library`
-/// flag and no reference in the project file.
+/// The `twincat` base set end to end (REQ-BSD-sources-004): a TwinCAT
+/// solution whose `.plcproj` declares **no** library references, whose `MAIN`
+/// calls `BOOL_TO_STRING`, a conversion operator TwinCAT has in every
+/// project. The `twincat` profile selects the base set that declares it.
 #[test]
 fn check_when_twincat_solution_has_no_references_then_builtins_resolve(
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -491,12 +513,28 @@ fn check_when_twincat_solution_has_no_references_then_builtins_resolve(
     Ok(())
 }
 
-/// Negative control for the test above, and the explicit-activation channel:
-/// the same call as bare source fails (libraries are dormant by default,
-/// `REQ-CL-analyzer-001` — no project context means no implicit activation),
-/// then passes with `--library Tc2_BuiltIns` (`REQ-CL-sources-006`).
+/// The same solution with the default base set: discovering the `.plcproj`
+/// activates nothing it does not reference, so `BOOL_TO_STRING` is
+/// undeclared (REQ-BSD-sources-005).
 #[test]
-fn check_when_bare_source_calls_bool_to_string_then_requires_library_flag(
+fn check_when_twincat_solution_and_default_profile_then_bool_to_string_undeclared(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+
+    cmd.arg("check")
+        .arg(path_to_test_resource("twincat_builtins_solution"));
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("BOOL_TO_STRING"));
+
+    Ok(())
+}
+
+/// A single file with no project: `BOOL_TO_STRING` is declared with the
+/// `twincat` profile and not without it (REQ-BSD-sources-004), and
+/// `--library Tc2_BuiltIns` names no bundled library (P6011).
+#[test]
+fn check_when_bare_source_calls_bool_to_string_then_requires_twincat_profile(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let source = temp.path().join("main.st");
@@ -513,6 +551,15 @@ fn check_when_bare_source_calls_bool_to_string_then_requires_library_flag(
     cmd.arg("check")
         .arg("--library")
         .arg("Tc2_BuiltIns")
+        .arg(&source);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("P6011"));
+
+    let mut cmd = Command::new(cargo::cargo_bin!("ironplcc"));
+    cmd.arg("check")
+        .arg("--profile")
+        .arg("twincat")
         .arg(&source);
     cmd.assert().success().stdout(predicate::str::is_empty());
 

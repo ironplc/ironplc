@@ -80,6 +80,8 @@ Example
    result := SUB_LDT_LDT(LDT#2000-01-01-01:00:00, LDT#2000-01-01-00:00:00);
    (* result = LTIME#1h *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 

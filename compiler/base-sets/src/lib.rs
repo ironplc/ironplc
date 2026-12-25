@@ -64,6 +64,20 @@ impl BaseSetName {
         }
     }
 
+    /// The text of the ST source `file` the bundled base set lists in its
+    /// `sources`, or `None` if it bundles no source of that name.
+    pub fn source(&self, file: &str) -> Option<&'static str> {
+        match (self, file) {
+            (BaseSetName::TwinCat, "BOOL_TO_STRING.st") => {
+                Some(include_str!("../resources/twincat/BOOL_TO_STRING.st"))
+            }
+            (BaseSetName::TwinCat, "ST_LibVersion.st") => {
+                Some(include_str!("../resources/twincat/ST_LibVersion.st"))
+            }
+            _ => None,
+        }
+    }
+
     /// The text of the base set's `base-set.toml`.
     fn file(&self) -> &'static str {
         match self {

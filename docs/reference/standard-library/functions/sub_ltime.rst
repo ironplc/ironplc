@@ -78,6 +78,8 @@ Example
 
    result := SUB_LTIME(LTIME#2h, LTIME#30m);   (* result = LTIME#1h30m *)
 
+.. include:: /includes/base-set-note.rst
+
 See Also
 --------
 
