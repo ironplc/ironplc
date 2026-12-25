@@ -56,6 +56,16 @@ jobs:
       artifact-name: vscode-extension
       marketplace-artifact-name: vscode-extension-marketplace
 
+  build-playground:
+    name: Build Playground (WASM)
+    needs: approve
+    # Also runs the playground's browser tests. They check text that the
+    # compiler crates own, such as profile names, so a change that touches
+    # nothing under playground/ can still break them.
+    uses: ./.github/workflows/partial_playground.yaml
+    with:
+      source-revision: ""
+
   docs:
     name: Build Website
     needs: approve
