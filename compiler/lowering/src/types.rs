@@ -323,7 +323,8 @@ impl Lowering<'_> {
     /// The fields the function block `block` declares itself, a block the
     /// library declares and a standard block alike: one for each variable
     /// the type environment records for it, in the order the block declares
-    /// them, as a program's are (REQ-LOW-lowering-170), then the trigger of
+    /// them, as a program's are (REQ-LOW-lowering-170), then one for each
+    /// `VAR_INST` variable of the methods it declares, then the trigger of
     /// each of its edge inputs (REQ-LOW-lowering-222). The fields it inherits
     /// are its base's ([`Self::base`]). `name` is the block's name.
     fn block_fields(&mut self, block: AnalyzerTypeId, name: &str) -> Lowered<Vec<Field>> {
@@ -338,8 +339,27 @@ impl Lowering<'_> {
         // as well (REQ-CVI-analyzer-062). A standard block has none.
         let scope = ScopeKind::Named(ScopePath::new(vec![Id::from(name)]));
         let in_scope = context.symbols().get_variables_in_scope(&scope);
+        // The `VAR_INST` variables of the block's methods follow its own
+        // fields, each constant as its method's scope says.
+        let method_fields =
+            context.types().method_fields(block).iter().map(|held| {
+                let scope = vec![Id::from(name), held.method.clone()];
+                let scope = ScopeKind::Named(ScopePath::new(scope));
+                let inferred = context.symbols().get_variables_in_scope(&scope).iter().any(
+                    |(variable, info)| {
+                        **variable == held.variable && info.is_constant_after_inference()
+                    },
+                );
+                (&held.field, inferred)
+            });
+        let own_fields = recorded.iter().map(|field| {
+            let inferred = in_scope.iter().any(|(variable, info)| {
+                **variable == field.name && info.is_constant_after_inference()
+            });
+            (field, inferred)
+        });
         let mut fields = Vec::with_capacity(recorded.len());
-        for field in recorded {
+        for (field, inferred) in own_fields.chain(method_fields) {
             let field_type = field.field_type.ok_or(Unlowered::NotYet)?;
             let mut ty = self.lowered_type(field_type)?;
             // A `VAR_IN_OUT` holds a reference to the variable each call
@@ -366,10 +386,7 @@ impl Lowering<'_> {
             let location = field.address.as_ref().map(direct_address);
             let declared_constant = field.qualifier == DeclarationQualifier::Constant
                 && field.var_type != FunctionBlockVarType::Input;
-            let constant = declared_constant
-                || in_scope.iter().any(|(variable, info)| {
-                    **variable == field.name && info.is_constant_after_inference()
-                });
+            let constant = declared_constant || inferred;
             fields.push(declared.declared(location, retention(&field.qualifier), constant));
         }
         let edges = recorded
