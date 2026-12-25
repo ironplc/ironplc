@@ -124,3 +124,56 @@ fn analyze_when_ed3_base_set_and_uses_atan2_and_ctu_int_then_ok() {
     );
     assert!(codes.is_empty(), "{codes:?}");
 }
+
+fn twincat() -> CompilerOptions {
+    CompilerOptions::from_profile(ironplc_parser::options::Profile::TwinCat)
+}
+
+/// REQ-BSD-analyzer-022: with `twincat`, `TRUNC` takes a `REAL` and returns
+/// a `DINT`.
+#[test]
+fn analyze_when_twincat_and_trunc_of_real_then_dint() {
+    let ok = "PROGRAM main VAR d : DINT; r : REAL; END_VAR d := TRUNC(r); END_PROGRAM";
+    assert!(analysis_codes(ok, &twincat()).is_empty());
+
+    let int_result = "PROGRAM main VAR i : INT; r : REAL; END_VAR i := TRUNC(r); END_PROGRAM";
+    assert_eq!(
+        analysis_codes(int_result, &twincat()),
+        [code(Problem::FunctionCallReturnTypeMismatch)]
+    );
+
+    let lreal_input = "PROGRAM main VAR d : DINT; r : LREAL; END_VAR d := TRUNC(r); END_PROGRAM";
+    assert_eq!(
+        analysis_codes(lreal_input, &twincat()),
+        [code(Problem::FunctionCallArgTypeMismatch)]
+    );
+}
+
+/// REQ-BSD-analyzer-022: with `twincat`, `EXPT` returns `LREAL`, an integer
+/// argument converts to it, and a bit string argument is an error.
+#[test]
+fn analyze_when_twincat_and_expt_then_lreal() {
+    let ints = "PROGRAM main VAR x : LREAL; a, b : INT; END_VAR x := EXPT(a, b); END_PROGRAM";
+    assert!(analysis_codes(ints, &twincat()).is_empty());
+
+    let int_result = "PROGRAM main VAR i, a, b : INT; END_VAR i := EXPT(a, b); END_PROGRAM";
+    assert_eq!(
+        analysis_codes(int_result, &twincat()),
+        [code(Problem::FunctionCallReturnTypeMismatch)]
+    );
+
+    let word = "PROGRAM main VAR x : LREAL; w : WORD; END_VAR x := EXPT(w, 2); END_PROGRAM";
+    assert_eq!(
+        analysis_codes(word, &twincat()),
+        [code(Problem::FunctionCallArgTypeMismatch)]
+    );
+}
+
+/// Under the IEC base sets, `TRUNC` and `EXPT` keep IEC 61131-3's
+/// declarations: `TRUNC` of an `LREAL` and `EXPT` of `INT`s returning `INT`.
+#[test]
+fn analyze_when_ed2_and_trunc_and_expt_then_iec_declarations() {
+    let program = "PROGRAM main VAR i, a, b : INT; d : DINT; r : LREAL; END_VAR \
+                   d := TRUNC(r); i := EXPT(a, b); END_PROGRAM";
+    assert!(analysis_codes(program, &CompilerOptions::default()).is_empty());
+}

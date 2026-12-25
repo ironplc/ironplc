@@ -217,3 +217,57 @@ fn standard_environments_when_each_base_set_then_arity_follows_its_keys() {
         assert_eq!(gt.is_extensible, base_set.extensible_compare(), "{name}");
     }
 }
+
+/// REQ-BSD-analyzer-021: every bundled base set's entries fit their
+/// operations and name functions it keeps, and the twincat entries replace
+/// the tables' declarations of `TRUNC` and `EXPT`.
+#[test]
+fn standard_environments_when_each_base_set_then_entries_declared() {
+    for name in BaseSetName::ALL {
+        let environments = standard_environments(&options_with(*name), &[]);
+        assert!(environments.is_ok(), "{name}: {:?}", environments.err());
+    }
+    let (_, functions, _) =
+        standard_environments(&options_with(BaseSetName::TwinCat), &[]).unwrap();
+    let trunc = functions.get(&Id::from("TRUNC")).unwrap();
+    assert_eq!(trunc.parameters.len(), 1);
+    assert!(
+        matches!(
+            &trunc.return_type,
+            Some(ironplc_dsl::common::FunctionReturnType::Named(t)) if t == &TypeName::from("DINT")
+        ),
+        "{:?}",
+        trunc.return_type
+    );
+}
+
+/// A base set's file with the given keep list and one `TRUNC` entry.
+fn base_set_with_trunc_entry(keep: &str, returns: &str) -> BaseSet {
+    BaseSet::from_toml(
+        &format!(
+            "name = \"x\"\nreferences = [\"r\"]\nedition = 2\n\
+             extensible_concat = true\nextensible_compare = true\nkeep = [{keep}]\n\
+             [[function]]\nname = \"TRUNC\"\noperation = \"TRUNC\"\nreturns = \"{returns}\"\n\
+             inputs = [{{ name = \"IN\", type = \"REAL\" }}]\n"
+        ),
+        "x",
+    )
+    .unwrap()
+}
+
+/// REQ-BSD-analyzer-021: an entry for a name the base set does not keep, or
+/// one that does not fit its operation, fails.
+#[test]
+fn declare_entries_when_not_kept_or_not_fitting_then_internal_error() {
+    let (mut types, mut functions, _) =
+        standard_environments(&options_with(BaseSetName::Iec61131_3Ed2), &[]).unwrap();
+
+    let not_kept = base_set_with_trunc_entry("\"ABS\"", "DINT");
+    assert!(super::declare_entries(&not_kept, &mut types, &mut functions).is_err());
+
+    let not_fitting = base_set_with_trunc_entry("\"TRUNC\"", "STRING");
+    assert!(super::declare_entries(&not_fitting, &mut types, &mut functions).is_err());
+
+    let fitting = base_set_with_trunc_entry("\"TRUNC\"", "DINT");
+    assert!(super::declare_entries(&fitting, &mut types, &mut functions).is_ok());
+}
