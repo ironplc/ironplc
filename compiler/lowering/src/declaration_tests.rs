@@ -311,6 +311,31 @@ fn lower_statement_when_block_variable_constant_then_block_field_is_constant() {
     assert!(!instance_field(&outcome, "delta").constant);
 }
 
+/// REQ-LOW-lowering-214: a `VAR_INPUT CONSTANT` is not `CONSTANT` in the
+/// lowered program, since the caller sets it: neither a function's input nor
+/// a field of a block's or a program's instance.
+#[test]
+fn lower_statement_when_input_constant_then_not_constant() {
+    let source = "FUNCTION F : DINT
+         VAR_INPUT CONSTANT k : DINT := 1; END_VAR
+            F := k;
+         END_FUNCTION
+         FUNCTION_BLOCK Counter
+         VAR_INPUT CONSTANT k : DINT := 1; END_VAR
+         VAR_OUTPUT q : DINT; END_VAR
+            q := k;
+         END_FUNCTION_BLOCK
+         PROGRAM main
+         VAR_INPUT CONSTANT k : DINT := 1; END_VAR
+         VAR_OUTPUT q : DINT; END_VAR
+            q := k;
+         END_PROGRAM";
+
+    assert!(!variable_is_constant(&lower(source, "F"), "k"));
+    assert!(!instance_field(&lower(source, "Counter"), "k").constant);
+    assert!(!instance_field(&lower(source, "main"), "k").constant);
+}
+
 /// REQ-LOW-lowering-170: a derived block's body reaches a field it inherits
 /// through `EXTENDS` as a field of its instance, as it does its own.
 #[test]

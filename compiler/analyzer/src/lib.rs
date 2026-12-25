@@ -78,6 +78,7 @@ mod rule_function_inputs_common_type;
 mod rule_function_return_type_allowed;
 mod rule_in_out_constant_allowed;
 mod rule_initializer_field_declared;
+mod rule_input_constant_allowed;
 mod rule_interface_conformance;
 mod rule_interface_conversion;
 mod rule_keyword_name_allowed;
@@ -216,11 +217,15 @@ mod spec_conformance_constant_inference;
 #[cfg(test)]
 mod spec_conformance_in_out_constant;
 #[cfg(test)]
+mod spec_conformance_input_constant;
+#[cfg(test)]
 mod spec_conformance_keyword_function_forms;
 #[cfg(test)]
 mod spec_conformance_pointer_to;
 #[cfg(test)]
 mod spec_conformance_sizeof_type_name;
+#[cfg(test)]
+mod spec_conformance_this_value;
 #[cfg(test)]
 mod spec_conformance_variable_binding;
 #[cfg(test)]

@@ -103,6 +103,11 @@ pub(crate) fn standard_environments(
         }
     }
 
+    // A base set's entries replace the tables' declarations of names it
+    // keeps (ADR-0078), checked against their operations as a library
+    // definition's are (REQ-BSD-analyzer-021).
+    declare_entries(&base_set, &mut types, &mut functions)?;
+
     let mut duplicates = Vec::new();
     for name in definitions {
         let definition = LibraryDefinition::bundled(name)
@@ -123,6 +128,35 @@ pub(crate) fn standard_environments(
     }
 
     Ok((types, functions, duplicates))
+}
+
+/// Replaces the tables' declaration of each function the base set gives an
+/// entry. An entry that does not parse, does not fit its operation, or names
+/// a function the base set does not keep is an internal error: base sets are
+/// IronPLC's own files.
+fn declare_entries(
+    base_set: &BaseSet,
+    types: &mut TypeEnvironment,
+    functions: &mut FunctionEnvironment,
+) -> Result<(), Diagnostic> {
+    let internal = |message: String| {
+        Diagnostic::internal_error_at(Label::file(
+            FileId::default(),
+            format!("base set {}: {message}", base_set.name()),
+        ))
+    };
+    for table in base_set.functions() {
+        let entry = library_definition::function_entry(table).map_err(internal)?;
+        if !base_set.keeps(&entry.name) {
+            return Err(internal(format!(
+                "function {} has an entry but is not kept",
+                entry.name
+            )));
+        }
+        let signature = library_definition::function_signature(&entry, types).map_err(internal)?;
+        functions.replace(signature);
+    }
+    Ok(())
 }
 
 /// Parses the ST sources of the selected base set, each as a library of its

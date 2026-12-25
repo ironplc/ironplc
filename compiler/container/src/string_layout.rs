@@ -26,10 +26,6 @@ use crate::CharWidth;
 /// See the module documentation for the full layout.
 pub const STRING_HEADER_BYTES: usize = 6;
 
-/// Maximum length, in code units, of a STRING/WSTRING declared without an
-/// explicit length (IEC 61131-3 implementation-defined default).
-pub const DEFAULT_STRING_MAX_LENGTH: u16 = 254;
-
 /// Total bytes a STRING/WSTRING value occupies in the data region: the
 /// header plus `max_length * char_width` payload bytes.
 ///
@@ -196,11 +192,8 @@ mod tests {
     }
 
     #[test]
-    fn string_region_size_when_default_max_length_then_matches_narrow_layout() {
-        assert_eq!(
-            string_region_size(DEFAULT_STRING_MAX_LENGTH, CharWidth::Narrow),
-            260
-        );
+    fn string_region_size_when_254_code_units_then_matches_narrow_layout() {
+        assert_eq!(string_region_size(254, CharWidth::Narrow), 260);
     }
 
     #[test]

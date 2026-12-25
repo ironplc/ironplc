@@ -254,6 +254,17 @@ mod tests {
     }
 
     #[test]
+    fn build_response_when_program_with_input_constant_then_listed_in_inputs() {
+        let resp = build_with(
+            "allow_input_constant",
+            "PROGRAM p\nVAR_INPUT CONSTANT a : INT := 1; END_VAR\nEND_PROGRAM",
+        );
+        assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);
+        assert_eq!(names(&resp.inputs), ["p.a"]);
+        assert!(resp.outputs.is_empty());
+    }
+
+    #[test]
     fn build_response_when_program_with_var_output_then_listed_in_outputs() {
         let resp = build("PROGRAM p\nVAR_OUTPUT b : BOOL; END_VAR\nEND_PROGRAM");
         assert!(resp.ok, "diagnostics: {:?}", resp.diagnostics);

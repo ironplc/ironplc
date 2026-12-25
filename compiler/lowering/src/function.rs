@@ -417,12 +417,7 @@ impl<'a> Lowering<'a> {
         call: &'v MethodCall,
         self_ref: &SelfRefVariable,
     ) -> Lowered<UserCall<'v, 'a>> {
-        let receiver = frame
-            .instance
-            .as_ref()
-            .ok_or(Unlowered::NotYet)?
-            .root
-            .clone();
+        let receiver = Self::own_instance(frame)?;
         let block_name = self
             .analysis
             .context()

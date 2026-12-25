@@ -106,6 +106,56 @@ fn file_args_when_unknown_policy_alternative_then_rejected() {
     assert!(result.is_err());
 }
 
+#[test]
+fn file_args_when_default_string_length_passed_then_replaces_profile_selection() {
+    #[derive(Parser)]
+    struct TestCli {
+        #[command(flatten)]
+        file_args: FileArgs,
+    }
+    let cli = TestCli::try_parse_from([
+        "ironplcc",
+        "--profile",
+        "twincat",
+        CompilerOptions::DEFAULT_STRING_LENGTH_POLICY.cli_flag,
+        "1000",
+    ])
+    .unwrap();
+    assert_eq!(
+        cli.file_args
+            .compiler_options()
+            .policy_default_string_length,
+        1000
+    );
+}
+
+#[test]
+fn file_args_when_no_default_string_length_then_profile_selection_kept() {
+    #[derive(Parser)]
+    struct TestCli {
+        #[command(flatten)]
+        file_args: FileArgs,
+    }
+    let cli = TestCli::try_parse_from(["ironplcc", "--profile", "twincat"]).unwrap();
+    assert_eq!(
+        cli.file_args
+            .compiler_options()
+            .policy_default_string_length,
+        80
+    );
+}
+
+#[test]
+fn file_args_when_default_string_length_out_of_range_then_rejected() {
+    #[derive(Parser)]
+    struct TestCli {
+        #[command(flatten)]
+        file_args: FileArgs,
+    }
+    let result = TestCli::try_parse_from(["ironplcc", "--policy-default-string-length", "65536"]);
+    assert!(result.is_err());
+}
+
 /// Guards the hand-maintained VS Code `ironplc.dialect` settings schema
 /// against drifting out of sync with `Dialect::ALL`. JSON cannot read the
 /// Rust enum, so this test parses `integrations/vscode/package.json` and
@@ -269,7 +319,7 @@ fn file_args_when_unknown_base_set_then_rejected_with_names() {
 
     let message = error.to_string();
     assert!(
-        message.contains("iec61131-3-ed2, iec61131-3-ed3, codesys, twincat"),
+        message.contains("iec61131-3-ed2, iec61131-3-ed3, rusty, codesys, twincat"),
         "{message}"
     );
 }

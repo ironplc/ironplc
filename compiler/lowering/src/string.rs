@@ -24,7 +24,6 @@
 //! function's do, compares the order its `Intrinsic` gives them with zero.
 
 use ironplc_analyzer::{BuiltinFunction, StringFunction};
-use ironplc_container::DEFAULT_STRING_MAX_LENGTH;
 use ironplc_dsl::common::{ConstantKind, ElementaryTypeName, StringType};
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::textual::{
@@ -154,6 +153,7 @@ impl Lowering<'_> {
             | AstExprKind::Ref(_)
             | AstExprKind::ImplicitConversion(_)
             | AstExprKind::OmittedInput(_)
+            | AstExprKind::This(_)
             | AstExprKind::TypeName(_)
             | AstExprKind::Null(_) => return Ok(None),
         };
@@ -266,7 +266,7 @@ impl Lowering<'_> {
             | ScalarType::Interface => return Err(Unlowered::NotYet),
         };
         let args = self.intrinsic_args(frame, intrinsic, args)?;
-        let capacity = u32::from(DEFAULT_STRING_MAX_LENGTH);
+        let capacity = u32::from(self.default_string_length());
         Ok(StrExpr::call(intrinsic, args, capacity, expr.span())?)
     }
 
@@ -407,6 +407,7 @@ impl Lowering<'_> {
             | AstExprKind::Ref(_)
             | AstExprKind::ImplicitConversion(_)
             | AstExprKind::OmittedInput(_)
+            | AstExprKind::This(_)
             | AstExprKind::TypeName(_)
             | AstExprKind::Null(_) => Err(Unlowered::NotYet),
         }

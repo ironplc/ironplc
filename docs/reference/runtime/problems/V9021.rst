@@ -8,7 +8,9 @@ A tool that runs the VM tried to store a ``STRING`` or ``WSTRING`` value
 with more characters than the variable can hold.
 
 A string variable has a fixed capacity: ``STRING[10]`` holds at most 10
-characters, and a ``STRING`` declared without a length holds at most 254. An
+characters, and a ``STRING`` declared without a length holds at most the
+default string length the profile selects (see
+:doc:`/reference/language/data-types/elementary/string`). An
 assignment in the program does not reach this trap: ``:=`` cuts a value
 that is too long down to the variable's capacity.
 

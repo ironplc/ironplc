@@ -27,8 +27,27 @@ Edition 2, and leaves out:
 The comparisons ``GT``, ``GE``, ``EQ``, ``LE`` and ``LT`` take exactly two
 inputs.
 
-``TRUNC`` and ``EXPT`` have IEC 61131-3's declarations, which differ from
-TwinCAT's.
+Declared as TwinCAT Declares Them
+---------------------------------
+
+Two functions it keeps have TwinCAT's declarations, not IEC 61131-3's:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 35 40
+
+   * - Name
+     - Signature
+     - Differs from IEC 61131-3
+   * - ``TRUNC``
+     - ``TRUNC(IN : REAL) : DINT``
+     - IEC 61131-3's takes any real and returns any integer.
+   * - ``EXPT``
+     - ``EXPT(IN1 : LREAL, IN2 : LREAL) : LREAL``
+     - IEC 61131-3's returns the type of its arguments. Any integer or
+       ``REAL`` argument converts to ``LREAL``. TwinCAT also takes bit
+       string arguments, such as ``WORD``; IronPLC reports those as
+       :doc:`P4026 </reference/compiler/problems/P4026>`.
 
 Functions
 ---------

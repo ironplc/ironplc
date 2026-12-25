@@ -321,6 +321,7 @@ impl ImplicitConversions<'_> {
             ExprKind::EnumeratedValue(_)
             | ExprKind::Ref(_)
             | ExprKind::Null(_)
+            | ExprKind::This(_)
             | ExprKind::TypeName(_) => false,
         }
     }

@@ -6,8 +6,8 @@
 # the names of the Edition 2 tables that TwinCAT documents as operators, and
 # the comparisons take two inputs. TwinCAT has the members of Tc2_Standard
 # only through a reference to that library, so this base set keeps none of
-# them (REQ-BSD-analyzer-018). TRUNC and EXPT are kept with IEC 61131-3's
-# declarations, though TwinCAT declares them otherwise.
+# them (REQ-BSD-analyzer-018). TRUNC and EXPT are kept with TwinCAT's
+# declarations, given by the [[function]] entries at the end (ADR-0078).
 # Its ST sources declare TwinCAT's operators and data types that are not
 # names of the tables, from the clean-room spec at
 # specs/design/library-interfaces/tc2-builtins.md.
@@ -645,3 +645,19 @@ keep = [
     "WORD_TO_USINT",
     "XOR",
 ]
+
+# TwinCAT's TRUNC converts REAL to DINT (tc3_plc_intro/2529079691.html).
+[[function]]
+name = "TRUNC"
+operation = "TRUNC"
+returns = "DINT"
+inputs = [{ name = "IN", type = "REAL" }]
+
+# TwinCAT's EXPT always returns LREAL (tc3_plc_intro/2529122699.html). Its
+# inputs are LREAL, so an argument converts as it would to any LREAL input:
+# every integer type and REAL do; a bit string, which TwinCAT takes, does not.
+[[function]]
+name = "EXPT"
+operation = "EXPT"
+returns = "LREAL"
+inputs = [{ name = "IN1", type = "LREAL" }, { name = "IN2", type = "LREAL" }]

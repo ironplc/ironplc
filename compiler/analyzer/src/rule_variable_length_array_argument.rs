@@ -1,7 +1,7 @@
 //! Semantic rule that checks the argument a call passes for a
 //! variable-length array parameter (`ARRAY[*] OF INT`) of a function,
 //! function block or method (P4059), and the arguments of `LOWER_BOUND` and
-//! `UPPER_BOUND` (P4128).
+//! `UPPER_BOUND` (P4129).
 //!
 //! The parameter takes an array of any bounds, so what must agree is the
 //! number of dimensions and the element type. The argument may itself be a
@@ -131,7 +131,7 @@ impl RuleVariableLengthArrayArgument<'_> {
         );
     }
 
-    /// Reports P4128 for each argument of `call`, a call of `LOWER_BOUND` or
+    /// Reports P4129 for each argument of `call`, a call of `LOWER_BOUND` or
     /// `UPPER_BOUND`, that is not what the function takes: a variable-length
     /// array, then a literal that numbers one of its dimensions, from 1.
     fn check_bound_call(&mut self, call: &Function) {

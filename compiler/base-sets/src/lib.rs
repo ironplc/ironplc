@@ -25,6 +25,8 @@ pub enum BaseSetName {
     Iec61131_3Ed2,
     /// IEC 61131-3:2013 (Edition 3): every name of the Edition 3 tables.
     Iec61131_3Ed3,
+    /// What RuSTy provides, with its standard library.
+    Rusty,
     /// What a CODESYS project has with no library reference.
     Codesys,
     /// What a TwinCAT project has with no library reference.
@@ -36,6 +38,7 @@ impl BaseSetName {
     pub const ALL: &[BaseSetName] = &[
         BaseSetName::Iec61131_3Ed2,
         BaseSetName::Iec61131_3Ed3,
+        BaseSetName::Rusty,
         BaseSetName::Codesys,
         BaseSetName::TwinCat,
     ];
@@ -45,6 +48,7 @@ impl BaseSetName {
         match self {
             BaseSetName::Iec61131_3Ed2 => "iec61131-3-ed2",
             BaseSetName::Iec61131_3Ed3 => "iec61131-3-ed3",
+            BaseSetName::Rusty => "rusty",
             BaseSetName::Codesys => "codesys",
             BaseSetName::TwinCat => "twincat",
         }
@@ -59,6 +63,7 @@ impl BaseSetName {
             BaseSetName::Iec61131_3Ed3 => {
                 "IEC 61131-3:2013 (Edition 3): every standard function and function block."
             }
+            BaseSetName::Rusty => "What RuSTy provides, with its standard library.",
             BaseSetName::Codesys => "What a CODESYS project has with no library reference.",
             BaseSetName::TwinCat => "What a TwinCAT project has with no library reference.",
         }
@@ -87,6 +92,7 @@ impl BaseSetName {
             BaseSetName::Iec61131_3Ed3 => {
                 include_str!("../resources/iec61131-3-ed3/base-set.toml")
             }
+            BaseSetName::Rusty => include_str!("../resources/rusty/base-set.toml"),
             BaseSetName::Codesys => include_str!("../resources/codesys/base-set.toml"),
             BaseSetName::TwinCat => include_str!("../resources/twincat/base-set.toml"),
         }
@@ -162,7 +168,7 @@ impl fmt::Display for BaseSetError {
 impl std::error::Error for BaseSetError {}
 
 /// A parsed `base-set.toml`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BaseSet {
     name: String,
     references: Vec<String>,
@@ -171,6 +177,7 @@ pub struct BaseSet {
     extensible_compare: bool,
     keep: Vec<String>,
     kept: HashSet<String>,
+    functions: Vec<toml::Table>,
     sources: Vec<String>,
 }
 
@@ -182,6 +189,7 @@ const KEYS: &[&str] = &[
     "extensible_concat",
     "extensible_compare",
     "keep",
+    "function",
     "sources",
 ];
 
@@ -237,6 +245,19 @@ impl BaseSet {
             }
         }
 
+        let functions = match table.get("function") {
+            None => Vec::new(),
+            Some(toml::Value::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    item.as_table()
+                        .cloned()
+                        .ok_or_else(|| error("`function` must be a list of tables".to_string()))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err(error("`function` must be a list of tables".to_string())),
+        };
+
         let sources = if table.contains_key("sources") {
             string_array(&table, "sources").map_err(error)?
         } else {
@@ -251,6 +272,7 @@ impl BaseSet {
             extensible_compare,
             keep,
             kept,
+            functions,
             sources,
         })
     }
@@ -288,6 +310,13 @@ impl BaseSet {
     /// Whether the base set keeps this name, compared case-insensitively.
     pub fn keeps(&self, name: &str) -> bool {
         self.kept.contains(&name.to_uppercase())
+    }
+
+    /// The base set's `[[function]]` entries, as its file writes them: each
+    /// the declaration of a kept function that replaces the tables'. The
+    /// analyzer reads them in a library definition's entry format.
+    pub fn functions(&self) -> &[toml::Table] {
+        &self.functions
     }
 
     /// The ST files the base set adds, by name.

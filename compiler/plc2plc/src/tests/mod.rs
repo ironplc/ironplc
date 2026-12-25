@@ -39,6 +39,7 @@ mod global_references;
 mod global_variable_list;
 mod in_out_constant;
 mod inline_subrange;
+mod input_constant;
 mod interfaces;
 mod keyword_names;
 mod list_variables;

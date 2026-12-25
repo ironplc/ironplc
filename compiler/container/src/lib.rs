@@ -85,8 +85,7 @@ pub use id_types::{
 pub use opcode::Opcode;
 pub use slot::Slot;
 pub use string_layout::{
-    string_region_size, StoredString, StringReadError, StringRef, DEFAULT_STRING_MAX_LENGTH,
-    STRING_HEADER_BYTES,
+    string_region_size, StoredString, StringReadError, StringRef, STRING_HEADER_BYTES,
 };
 pub use task_type::TaskType;
 

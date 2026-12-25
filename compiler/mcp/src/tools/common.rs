@@ -205,6 +205,18 @@ pub fn parse_options(value: &serde_json::Value) -> Result<CompilerOptions, Vec<D
         if matches!(key.as_str(), "profile" | "dialect" | "base_set") {
             continue;
         }
+        if key == CompilerOptions::DEFAULT_STRING_LENGTH_POLICY.option_key {
+            // The default string length takes a length rather than an
+            // alternative's name.
+            match val.as_u64().and_then(|n| u16::try_from(n).ok()) {
+                Some(length) => options.policy_default_string_length = length,
+                None => errors.push(validation_diagnostic(&format!(
+                    "Option '{}' must be an integer from 0 to 65535.",
+                    key
+                ))),
+            }
+            continue;
+        }
         let is_policy = CompilerOptions::POLICY_DESCRIPTORS
             .iter()
             .any(|pd| pd.option_key == key);
@@ -496,6 +508,20 @@ mod tests {
 
     // REQ-BSD-mcp-001
     #[test]
+    fn parse_options_when_default_string_length_then_replaces_profile_selection() {
+        let val = serde_json::json!({"profile": "twincat", "policy_default_string_length": 1000});
+        let opts = parse_options(&val).unwrap();
+        assert_eq!(opts.policy_default_string_length, 1000);
+    }
+
+    #[test]
+    fn parse_options_when_default_string_length_not_a_length_then_error() {
+        let val = serde_json::json!({"profile": "twincat", "policy_default_string_length": "80"});
+        let errors = parse_options(&val).unwrap_err();
+        assert!(errors[0].primary.message.contains("0 to 65535"));
+    }
+
+    #[test]
     fn parse_options_when_base_set_then_replaces_profile_selection() {
         let val = serde_json::json!({"profile": "twincat", "base_set": "codesys"});
         let opts = parse_options(&val).unwrap();
@@ -509,7 +535,7 @@ mod tests {
         let errors = parse_options(&val).unwrap_err();
         let message = &errors[0].primary.message;
         assert!(
-            message.contains("iec61131-3-ed2, iec61131-3-ed3, codesys, twincat"),
+            message.contains("iec61131-3-ed2, iec61131-3-ed3, rusty, codesys, twincat"),
             "{message}"
         );
     }

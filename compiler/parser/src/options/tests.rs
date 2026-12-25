@@ -185,6 +185,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_array_subrange_element",
             "allow_subrange_return_type",
             "allow_in_out_constant",
+            "allow_input_constant",
             "allow_bit_type",
             "allow_variable_length_arrays",
         ],
@@ -256,6 +257,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_array_subrange_element",
             "allow_subrange_return_type",
             "allow_in_out_constant",
+            "allow_input_constant",
             "allow_bit_type",
             "allow_array_element_fb_call",
             "allow_function_fb_instances",
@@ -574,10 +576,10 @@ fn selects_edition_3_base_set(profile: Profile) -> bool {
 #[rstest]
 #[case::ed2(Profile::Iec61131_3Ed2, false)]
 #[case::ed3(Profile::Iec61131_3Ed3, true)]
-#[case::rusty(Profile::Rusty, false)]
+#[case::rusty(Profile::Rusty, true)]
 #[case::codesys(Profile::Codesys, false)]
 #[case::twincat(Profile::TwinCat, false)]
-fn from_profile_when_profile_then_int_counter_names_only_in_ed3(
+fn from_profile_when_profile_then_int_counter_names_only_in_ed3_and_rusty(
     #[case] profile: Profile,
     #[case] expected: bool,
 ) {
@@ -588,10 +590,10 @@ fn from_profile_when_profile_then_int_counter_names_only_in_ed3(
 #[rstest]
 #[case::ed2(Profile::Iec61131_3Ed2, false)]
 #[case::ed3(Profile::Iec61131_3Ed3, true)]
-#[case::rusty(Profile::Rusty, false)]
+#[case::rusty(Profile::Rusty, true)]
 #[case::codesys(Profile::Codesys, false)]
 #[case::twincat(Profile::TwinCat, false)]
-fn from_profile_when_profile_then_atan2_only_in_ed3(
+fn from_profile_when_profile_then_atan2_only_in_ed3_and_rusty(
     #[case] profile: Profile,
     #[case] expected: bool,
 ) {

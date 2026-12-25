@@ -55,10 +55,21 @@ impl Profile {
     /// The base set the profile selects.
     pub fn base_set(&self) -> BaseSetName {
         match self {
-            Profile::Iec61131_3Ed2 | Profile::Rusty => BaseSetName::Iec61131_3Ed2,
+            Profile::Iec61131_3Ed2 => BaseSetName::Iec61131_3Ed2,
             Profile::Iec61131_3Ed3 => BaseSetName::Iec61131_3Ed3,
+            Profile::Rusty => BaseSetName::Rusty,
             Profile::Codesys => BaseSetName::Codesys,
             Profile::TwinCat => BaseSetName::TwinCat,
+        }
+    }
+
+    /// The most characters a `STRING` or `WSTRING` declared without a length
+    /// holds. IEC 61131-3 leaves the length to the implementer; the IEC
+    /// profiles keep 254, and CODESYS, TwinCAT and RuSTy use 80.
+    pub fn default_string_length(&self) -> u16 {
+        match self {
+            Profile::Iec61131_3Ed2 | Profile::Iec61131_3Ed3 => 254,
+            Profile::Rusty | Profile::Codesys | Profile::TwinCat => 80,
         }
     }
 
@@ -112,6 +123,12 @@ pub fn describe_profiles() -> String {
                 "", policy.cli_flag, selected
             ));
         }
+        out.push_str(&format!(
+            "  {:<20}   {:<34} {}\n",
+            "",
+            CompilerOptions::DEFAULT_STRING_LENGTH_POLICY.cli_flag,
+            options.policy_default_string_length
+        ));
     }
 
     out.push_str("\nBase sets (--base-set):\n");
@@ -175,6 +192,7 @@ impl CompilerOptions {
     pub fn from_profile(profile: Profile) -> Self {
         let mut options = Self::from_dialect(profile.dialect());
         options.select_profile_policies(profile);
+        options.policy_default_string_length = profile.default_string_length();
         options.base_set = profile.base_set();
         options
     }
@@ -212,7 +230,7 @@ mod tests {
         let expected = [
             (Profile::Iec61131_3Ed2, BaseSetName::Iec61131_3Ed2),
             (Profile::Iec61131_3Ed3, BaseSetName::Iec61131_3Ed3),
-            (Profile::Rusty, BaseSetName::Iec61131_3Ed2),
+            (Profile::Rusty, BaseSetName::Rusty),
             (Profile::Codesys, BaseSetName::Codesys),
             (Profile::TwinCat, BaseSetName::TwinCat),
         ];

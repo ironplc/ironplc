@@ -1,0 +1,40 @@
+=====
+P4129
+=====
+
+.. problem-summary:: P4129
+
+This error occurs when a call of
+:doc:`LOWER_BOUND </reference/standard-library/functions/array_bounds>` or
+:doc:`UPPER_BOUND </reference/standard-library/functions/array_bounds>` has an
+argument the function does not take. The first argument is a
+:ref:`variable-length array <variable-length-arrays>` parameter. The second is
+an integer literal that numbers one of its dimensions, starting at 1.
+
+Example
+-------
+
+The following code will generate error P4129:
+
+.. code-block::
+
+   FUNCTION Last : DINT
+   VAR_IN_OUT
+       values : ARRAY[*] OF INT;
+   END_VAR
+       Last := UPPER_BOUND(values, 2);   (* Error: values has one dimension *)
+   END_FUNCTION
+
+To fix this error, give the number of a dimension the array has:
+
+.. code-block::
+
+   FUNCTION Last : DINT
+   VAR_IN_OUT
+       values : ARRAY[*] OF INT;
+   END_VAR
+       Last := UPPER_BOUND(values, 1);
+   END_FUNCTION
+
+An array that states its bounds is not accepted either. Use the bounds its
+declaration states.

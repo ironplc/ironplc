@@ -153,3 +153,17 @@ fn end_to_end_when_bool_to_string_then_true_and_false_text() {
     assert_eq!(snapshot.read("t"), Value::Str("TRUE".to_string()));
     assert_eq!(snapshot.read("f"), Value::Str("FALSE".to_string()));
 }
+
+/// REQ-BSD-codegen-004: under the `twincat` profile, `TRUNC` of a `REAL` is
+/// a `DINT` and `EXPT` of integers is an `LREAL`.
+#[test]
+fn end_to_end_when_twincat_trunc_and_expt_then_twincat_result_types() {
+    let snapshot = run_with_twincat_base_set(
+        "PROGRAM main VAR d : DINT; n : DINT; x : LREAL; r : REAL := 2.7; m : REAL := -2.7; END_VAR \
+         d := TRUNC(r); n := TRUNC(m); x := EXPT(2, 10); END_PROGRAM",
+    );
+
+    assert_eq!(snapshot.read_as::<i32>("d"), 2);
+    assert_eq!(snapshot.read_as::<i32>("n"), -2);
+    assert_eq!(snapshot.read_as::<f64>("x"), 1024.0);
+}

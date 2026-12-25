@@ -119,6 +119,51 @@ fn bundled_when_twincat_then_keeps_edition_2_names_twincat_documents_but_tc2_sta
     }
 }
 
+/// Whether the type name `name` is a date or time type's.
+fn is_date_or_time(name: &str) -> bool {
+    ["DATE", "DT", "TOD", "DATE_AND_TIME", "TIME_OF_DAY", "TIME"]
+        .contains(&name.strip_prefix('L').unwrap_or(name))
+}
+
+/// Whether RuSTy lacks this Edition 3 name, per
+/// `specs/design/library-interfaces/rusty-operators.md`: `CONCAT_DATE_TOD`,
+/// the BCD conversions, two of the conversions to `STRING`, and the
+/// conversions between a date or time type and a number or bit string, other
+/// than those to `TIME` and `LTIME`.
+fn rusty_lacks(name: &str) -> bool {
+    if ["CONCAT_DATE_TOD", "SINT_TO_STRING", "WORD_TO_STRING"].contains(&name)
+        || name.contains("BCD")
+    {
+        return true;
+    }
+    name.split_once("_TO_").is_some_and(|(source, target)| {
+        is_date_or_time(source) != is_date_or_time(target) && !["TIME", "LTIME"].contains(&target)
+    })
+}
+
+/// REQ-BSD-analyzer-023: the `rusty` base set keeps every Edition 3 name but
+/// those RuSTy lacks.
+#[test]
+fn bundled_when_rusty_then_keeps_edition_3_names_but_those_rusty_lacks() {
+    let base_set = bundled(BaseSetName::Rusty);
+    assert_eq!(base_set.edition(), Edition::Ed3);
+    assert!(base_set.extensible_concat());
+    assert!(base_set.extensible_compare());
+    for declared in edition_names(Edition::Ed3) {
+        assert_eq!(
+            base_set.keeps(&declared),
+            !rusty_lacks(&declared),
+            "rusty and {declared}"
+        );
+    }
+    for kept in ["ATAN2", "CTU_INT", "INT_TO_STRING", "DINT_TO_TIME"] {
+        assert!(base_set.keeps(kept), "rusty does not keep {kept}");
+    }
+    for left_out in ["BCD_TO_INT", "TIME_TO_DINT", "DWORD_TO_LDT"] {
+        assert!(!base_set.keeps(left_out), "rusty keeps {left_out}");
+    }
+}
+
 /// The names of the functions and function blocks a library declares,
 /// upper case.
 fn declared_pou_names(library: &ironplc_dsl::common::Library) -> Vec<String> {
@@ -216,4 +261,58 @@ fn standard_environments_when_each_base_set_then_arity_follows_its_keys() {
         let gt = functions.get(&Id::from("GT")).unwrap();
         assert_eq!(gt.is_extensible, base_set.extensible_compare(), "{name}");
     }
+}
+
+/// REQ-BSD-analyzer-021: every bundled base set's entries fit their
+/// operations and name functions it keeps, and the twincat entries replace
+/// the tables' declarations of `TRUNC` and `EXPT`.
+#[test]
+fn standard_environments_when_each_base_set_then_entries_declared() {
+    for name in BaseSetName::ALL {
+        let environments = standard_environments(&options_with(*name), &[]);
+        assert!(environments.is_ok(), "{name}: {:?}", environments.err());
+    }
+    let (_, functions, _) =
+        standard_environments(&options_with(BaseSetName::TwinCat), &[]).unwrap();
+    let trunc = functions.get(&Id::from("TRUNC")).unwrap();
+    assert_eq!(trunc.parameters.len(), 1);
+    assert!(
+        matches!(
+            &trunc.return_type,
+            Some(ironplc_dsl::common::FunctionReturnType::Named(t)) if t == &TypeName::from("DINT")
+        ),
+        "{:?}",
+        trunc.return_type
+    );
+}
+
+/// A base set's file with the given keep list and one `TRUNC` entry.
+fn base_set_with_trunc_entry(keep: &str, returns: &str) -> BaseSet {
+    BaseSet::from_toml(
+        &format!(
+            "name = \"x\"\nreferences = [\"r\"]\nedition = 2\n\
+             extensible_concat = true\nextensible_compare = true\nkeep = [{keep}]\n\
+             [[function]]\nname = \"TRUNC\"\noperation = \"TRUNC\"\nreturns = \"{returns}\"\n\
+             inputs = [{{ name = \"IN\", type = \"REAL\" }}]\n"
+        ),
+        "x",
+    )
+    .unwrap()
+}
+
+/// REQ-BSD-analyzer-021: an entry for a name the base set does not keep, or
+/// one that does not fit its operation, fails.
+#[test]
+fn declare_entries_when_not_kept_or_not_fitting_then_internal_error() {
+    let (mut types, mut functions, _) =
+        standard_environments(&options_with(BaseSetName::Iec61131_3Ed2), &[]).unwrap();
+
+    let not_kept = base_set_with_trunc_entry("\"ABS\"", "DINT");
+    assert!(super::declare_entries(&not_kept, &mut types, &mut functions).is_err());
+
+    let not_fitting = base_set_with_trunc_entry("\"TRUNC\"", "STRING");
+    assert!(super::declare_entries(&not_fitting, &mut types, &mut functions).is_err());
+
+    let fitting = base_set_with_trunc_entry("\"TRUNC\"", "DINT");
+    assert!(super::declare_entries(&fitting, &mut types, &mut functions).is_ok());
 }

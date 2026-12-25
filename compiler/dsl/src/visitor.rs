@@ -493,6 +493,8 @@ pub trait Visitor<E> {
 
     dispatch!(SelfRefVariable);
 
+    dispatch!(ThisPointer);
+
     dispatch!(ListVariable);
 }
 

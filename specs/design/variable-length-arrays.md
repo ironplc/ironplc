@@ -36,10 +36,10 @@ with the reference is tracked by
 | Question | Answer |
 |---|---|
 | Gating | `--allow-variable-length-arrays`, enabled by the `iec61131-3-ed3`, `codesys` and `twincat` dialects. |
-| Where it is allowed | A `VAR_IN_OUT` parameter of a function, function block or method, for now. Anywhere else is P4127. |
+| Where it is allowed | A `VAR_IN_OUT` parameter of a function, function block or method, for now. Anywhere else is P4128. |
 | Result of `LOWER_BOUND` and `UPPER_BOUND` | `DINT`. |
 | Where the two functions are declared | Only under the flag, as `SIZEOF` is under its own. |
-| Dimension number | An integer literal that numbers one of the array's dimensions, from 1. Anything else is P4128. |
+| Dimension number | An integer literal that numbers one of the array's dimensions, from 1. Anything else is P4129. |
 | A list that mixes `*` and stated bounds | A syntax error: no vendor documents one. |
 | Code | None. A program that declares such a parameter compiles when it does not call the function or method. |
 
@@ -61,11 +61,11 @@ rejects what the flag or the placement does not allow, per
 
 ### Placement
 
-**REQ-VLA-analyzer-001** Without `allow_variable_length_arrays`, a variable-length array is P4126 wherever it is declared.
+**REQ-VLA-analyzer-001** Without `allow_variable_length_arrays`, a variable-length array is P4127 wherever it is declared.
 
 **REQ-VLA-analyzer-002** With the flag, a variable-length array as the type of a `VAR_IN_OUT` parameter of a function, function block or method has no problem.
 
-**REQ-VLA-analyzer-003** With the flag, a variable-length array anywhere else is P4127: another section, a program, a global, a type declaration, or the target of a reference.
+**REQ-VLA-analyzer-003** With the flag, a variable-length array anywhere else is P4128: another section, a program, a global, a type declaration, or the target of a reference.
 
 ### Type
 
@@ -91,7 +91,7 @@ an array for them has to say what it does instead.
 
 **REQ-VLA-analyzer-030** `LOWER_BOUND` and `UPPER_BOUND` accept a variable-length array, then an integer literal from 1 to the number of its dimensions.
 
-**REQ-VLA-analyzer-031** Any other argument is P4128.
+**REQ-VLA-analyzer-031** Any other argument is P4129.
 
 **REQ-VLA-analyzer-032** Without `allow_variable_length_arrays`, neither function is declared: a program may declare its own.
 

@@ -17,7 +17,7 @@ use std::collections::HashMap;
 
 use ironplc_analyzer::semantic_type::ByteSized;
 use ironplc_analyzer::{SemanticType, TypeEnvironment};
-use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH};
+use ironplc_container::CharWidth;
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
@@ -143,11 +143,14 @@ pub fn block_members(types: &TypeEnvironment) -> BlockMembers {
         .collect()
 }
 
-/// The value `decl` starts with, read from its completed initializer.
+/// The value `decl` starts with, read from its completed initializer, where
+/// a string declared without a length holds `default_string_length`
+/// characters.
 pub fn read(
     decl: &VarDecl,
     types: &HashMap<TypeId, SemanticType>,
     blocks: &BlockMembers,
+    default_string_length: u16,
 ) -> Result<InitialValue, Diagnostic> {
     let span = decl.identifier.span();
     let representation = declared_type(decl, types)
@@ -155,6 +158,7 @@ pub fn read(
     Reader {
         span: &span,
         blocks,
+        default_string_length,
     }
     .declaration(&decl.initializer, &representation)
 }
@@ -208,6 +212,8 @@ fn missing(span: &SourceSpan, message: &str) -> Diagnostic {
 struct Reader<'a> {
     span: &'a SourceSpan,
     blocks: &'a BlockMembers,
+    /// The most characters a string declared without a length holds.
+    default_string_length: u16,
 }
 
 impl Reader<'_> {
@@ -539,7 +545,7 @@ impl Reader<'_> {
             Some(length) => {
                 u16::try_from(*length).map_err(|_| self.error("String length out of range"))?
             }
-            None => DEFAULT_STRING_MAX_LENGTH,
+            None => self.default_string_length,
         };
         if literal.value.len() > usize::from(max_length) {
             return Err(self.error("String initial value longer than the string"));

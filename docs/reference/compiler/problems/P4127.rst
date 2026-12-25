@@ -4,30 +4,18 @@ P4127
 
 .. problem-summary:: P4127
 
-This error occurs when a variable-length array, such as ``ARRAY[*] OF INT``, is
-declared anywhere but as the type of a ``VAR_IN_OUT`` parameter of a function,
-function block or method.
+This error occurs when a program declares a variable-length array, such as
+``ARRAY[*] OF INT``, without the ``--allow-variable-length-arrays`` compiler
+flag.
 
-A :ref:`variable-length array <variable-length-arrays>` has no bounds of its
-own: it takes those of the array a caller passes for it. A variable that no
-caller passes has none to take, and IronPLC does not accept one in
-``VAR_INPUT`` or as the target of a reference.
+A :ref:`variable-length array <variable-length-arrays>` is a parameter that
+takes an array of any bounds. IEC 61131-3 has it since Edition 3; in Edition 2
+an array states its bounds.
 
 Example
 -------
 
 The following code will generate error P4127:
-
-.. code-block::
-
-   FUNCTION First : INT
-   VAR_INPUT
-       values : ARRAY[*] OF INT;
-   END_VAR
-       First := values[1];
-   END_FUNCTION
-
-To fix this error, declare the parameter in ``VAR_IN_OUT``:
 
 .. code-block::
 
@@ -38,15 +26,18 @@ To fix this error, declare the parameter in ``VAR_IN_OUT``:
        First := values[1];
    END_FUNCTION
 
-For a variable that is not a parameter, state its bounds:
+To fix this error, state the bounds of the arrays the function takes:
 
 .. code-block::
 
-   VAR
+   FUNCTION First : INT
+   VAR_IN_OUT
        values : ARRAY[1..10] OF INT;
    END_VAR
+       First := values[1];
+   END_FUNCTION
 
-See Also
---------
+Or enable the feature:
 
-- :doc:`P4126` — a variable-length array without the flag that allows it
+.. |flag| replace:: ``--allow-variable-length-arrays``
+.. include:: /includes/enabled-by-flag.rst

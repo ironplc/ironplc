@@ -4,13 +4,14 @@ P4126
 
 .. problem-summary:: P4126
 
-This error occurs when a program declares a variable-length array, such as
-``ARRAY[*] OF INT``, without the ``--allow-variable-length-arrays`` compiler
+This error occurs when a function, function block, method or program declares
+a ``VAR_INPUT CONSTANT`` block without the ``--allow-input-constant`` compiler
 flag.
 
-A :ref:`variable-length array <variable-length-arrays>` is a parameter that
-takes an array of any bounds. IEC 61131-3 has it since Edition 3; in Edition 2
-an array states its bounds.
+IEC 61131-3 lets a ``VAR_INPUT`` block be qualified ``RETAIN`` or
+``NON_RETAIN``, but not ``CONSTANT``. Some toolchains add
+``VAR_INPUT CONSTANT``, an input that takes its value from the caller and that
+the POU may only read.
 
 Example
 -------
@@ -19,25 +20,35 @@ The following code will generate error P4126:
 
 .. code-block::
 
-   FUNCTION First : INT
-   VAR_IN_OUT
-       values : ARRAY[*] OF INT;
+   FUNCTION_BLOCK Control
+   VAR_INPUT CONSTANT
+       gain : REAL := 2.0;
    END_VAR
-       First := values[1];
-   END_FUNCTION
+   VAR_INPUT
+       x : REAL;
+   END_VAR
+   VAR_OUTPUT
+       y : REAL;
+   END_VAR
+       y := x * gain;
+   END_FUNCTION_BLOCK
 
-To fix this error, state the bounds of the arrays the function takes:
+To fix this error, declare the input in a ``VAR_INPUT`` block:
 
 .. code-block::
 
-   FUNCTION First : INT
-   VAR_IN_OUT
-       values : ARRAY[1..10] OF INT;
+   FUNCTION_BLOCK Control
+   VAR_INPUT
+       gain : REAL := 2.0;
+       x : REAL;
    END_VAR
-       First := values[1];
-   END_FUNCTION
+   VAR_OUTPUT
+       y : REAL;
+   END_VAR
+       y := x * gain;
+   END_FUNCTION_BLOCK
 
-Or enable the feature:
+Or enable the extension:
 
-.. |flag| replace:: ``--allow-variable-length-arrays``
+.. |flag| replace:: ``--allow-input-constant``
 .. include:: /includes/enabled-by-flag.rst

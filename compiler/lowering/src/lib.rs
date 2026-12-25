@@ -250,10 +250,25 @@ impl<'a> Lowering<'a> {
             bodies: HashMap::new(),
             method_owners: MethodOwners::of_library(analysis.library(), analysis.context().types()),
             aggregate_results: HashMap::new(),
-            values: Rc::new(init::Values::of(analysis.context().types())),
+            values: Rc::new(init::Values::of(
+                analysis.context().types(),
+                analysis
+                    .context()
+                    .compiler_options()
+                    .policy_default_string_length,
+            )),
             omitted_inputs: None,
             kept: None,
         }
+    }
+
+    /// The most characters a string declared without a length holds, as
+    /// the compiler's options select.
+    pub(crate) fn default_string_length(&self) -> u16 {
+        self.analysis
+            .context()
+            .compiler_options()
+            .policy_default_string_length
     }
 
     /// Lowers `stmt`, a top-level statement of `body`, with every statement

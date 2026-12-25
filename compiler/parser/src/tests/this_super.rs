@@ -1,6 +1,8 @@
 //! OOP extension: `THIS^` and `SUPER^` self/base references.
 
 use super::common::*;
+use dsl::core::Located;
+use spec_test_macro::spec_test;
 
 /// Returns the statements of the first method of the first function block.
 fn first_method_body(library: &Library) -> &Vec<StmtKind> {
@@ -166,8 +168,8 @@ fn parse_when_whitespace_before_caret_then_ok(#[case] body: &str) {
     assert_eq!(self_ref.kind, SelfRefKind::This);
 }
 
-/// The caret is mandatory: THIS/SUPER are pointers in the dialects that
-/// define them, so the un-dereferenced forms are rejected. A dedicated
+/// The caret is mandatory in an assignment's target: THIS/SUPER are pointers
+/// in the dialects that define them, and neither can be written. A dedicated
 /// diagnostic for this shape is tracked in issue #1405.
 #[rstest]
 #[case::bare_this("    THIS := 1;")]
@@ -187,4 +189,37 @@ END_FUNCTION_BLOCK"
     );
     let result = parse_program(&source, &FileId::default(), &opts_with_fb_inheritance());
     assert!(result.is_err());
+}
+
+/// REQ-PTR-parser-430: `THIS` alone is a value wherever an expression is,
+/// and spans its keyword.
+#[spec_test(REQ_PTR_parser_430)]
+fn parse_when_this_without_caret_as_value_then_this_pointer() {
+    let library = parse_in_method("    p := THIS;");
+    let assignment = cast!(&first_method_body(&library)[0], StmtKind::Assignment);
+    assert!(matches!(assignment.value.kind, ExprKind::This(_)));
+    let span = assignment.value.span();
+    assert_eq!(span.end - span.start, "THIS".len());
+}
+
+#[test]
+fn parse_when_this_without_caret_is_argument_then_this_pointer() {
+    let library = parse_in_method("    THIS^.Take(p := THIS);");
+    let call = cast!(&first_method_body(&library)[0], StmtKind::MethodCall);
+    let argument = call.params[0].input_expr().unwrap();
+    assert!(matches!(argument.kind, ExprKind::This(_)));
+}
+
+/// REQ-PTR-parser-431: only `THIS` alone is the value: with a member, a
+/// subscript or an argument list it still needs its caret, and `SUPER` has no
+/// value form.
+#[spec_test(REQ_PTR_parser_431)]
+fn parse_when_self_ref_without_caret_is_not_this_alone_then_err() {
+    for value in ["THIS.count", "THIS[1]", "THIS()", "SUPER"] {
+        let source = format!(
+            "FUNCTION_BLOCK FB_Derived EXTENDS FB_Base METHOD Run p := {value}; END_METHOD END_FUNCTION_BLOCK"
+        );
+        let result = parse_program(&source, &FileId::default(), &opts_with_fb_inheritance());
+        assert!(result.is_err(), "{value}");
+    }
 }

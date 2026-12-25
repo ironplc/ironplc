@@ -65,7 +65,7 @@ Description
 A variable-length array takes the bounds of the array a caller passes for it.
 ``LOWER_BOUND`` and ``UPPER_BOUND`` give those bounds, so that a function,
 function block or method can visit each element. Any other argument is error
-:doc:`P4128 </reference/compiler/problems/P4128>`.
+:doc:`P4129 </reference/compiler/problems/P4129>`.
 
 IronPLC checks calls of these functions but does not compile them yet.
 
