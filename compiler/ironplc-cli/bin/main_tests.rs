@@ -312,7 +312,7 @@ fn file_args_when_base_set_then_replaces_profile_selection() {
     assert!(options.allow_pointer_to);
 }
 
-// REQ-BSD-analyzer-003
+// REQ-BSD-base-sets-004
 #[test]
 fn file_args_when_unknown_base_set_then_rejected_with_names() {
     let error = options_from(&["--base-set", "Tc2_Standard"]).unwrap_err();
@@ -324,7 +324,7 @@ fn file_args_when_unknown_base_set_then_rejected_with_names() {
     );
 }
 
-// REQ-BSD-analyzer-003
+// REQ-BSD-base-sets-004
 #[test]
 fn file_args_when_base_set_differs_in_case_then_rejected() {
     assert!(options_from(&["--base-set", "TwinCAT"]).is_err());

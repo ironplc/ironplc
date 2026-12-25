@@ -79,8 +79,8 @@ Each task page follows this shape:
 
 - **Title**: the task as an imperative or gerund phrase matching the slug.
 - **Goal sentence**: one sentence stating what the reader accomplishes.
-- The `requires-compiler` include (or the appropriate prerequisite
-  include from `docs/includes/`).
+- **No installation note.** Assume IronPLC is installed. State a
+  prerequisite only when it is specific to the task.
 - **Lead with the realistic case.** The first command operates on the
   reader's *whole project or solution directory*, exactly as the vendor
   tool laid it out — not on a single hand-made file. Single-file and

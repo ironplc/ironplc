@@ -601,6 +601,35 @@ END_PROGRAM
     expect(content).toContain("MOD");
   });
 
+  // What the "Behavior Policies" example shows under each profile. TwinCAT has
+  // F_TRIG only in a library, so the example asks for another base set there.
+  const BEHAVIOR_POLICIES_RESULTS = [
+    { profile: "iec61131-3-ed2", baseSet: "", textWasCut: "FALSE", releaseCount: "1" },
+    { profile: "iec61131-3-ed3", baseSet: "", textWasCut: "FALSE", releaseCount: "1" },
+    { profile: "rusty", baseSet: "", textWasCut: "TRUE", releaseCount: "0" },
+    { profile: "codesys", baseSet: "", textWasCut: "TRUE", releaseCount: "0" },
+    { profile: "twincat", baseSet: "codesys", textWasCut: "TRUE", releaseCount: "0" },
+  ];
+
+  for (const { profile, baseSet, textWasCut, releaseCount } of BEHAVIOR_POLICIES_RESULTS) {
+    test(`behavior_policies_example_when_${profile}_then_shows_that_profiles_results`, async ({ page }) => {
+      await page.locator('[data-testid="examples-select"]').selectOption("Behavior Policies");
+      await page.locator('[data-testid="profile-select"]').selectOption(profile);
+      await page.locator('[data-testid="base-set-select"]').selectOption(baseSet);
+      await page.click('[data-testid="start-btn"]');
+
+      const value = (name: string) =>
+        page
+          .locator('[data-testid="variables-panel"] tr', { hasText: `${name} : ` })
+          .locator("td")
+          .nth(1);
+      await expect(value("text_was_cut")).toHaveText(textWasCut, { timeout: 10000 });
+      await expect(value("release_count")).toHaveText(releaseCount);
+
+      await page.click('[data-testid="stop-btn"]');
+    });
+  }
+
   test("examples_when_embed_mode_then_hidden", async ({ page }) => {
     await page.goto("/?embed=true");
     await expect(page.locator('[data-testid="status"]')).toHaveText("Ready", {

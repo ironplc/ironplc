@@ -6,9 +6,10 @@ use crate::token::{Token, TokenType};
 /// Collapses `{ ... }` pragma blocks into a single opaque `Pragma` token.
 ///
 /// TwinCAT and Siemens SCL emit curly-brace pragmas (e.g.
-/// `{attribute 'qualified_only'}`) on nearly every declaration. IronPLC does
-/// not yet interpret pragma contents, so they are treated as trivia: parsed
-/// and discarded like a comment, with no diagnostic and no AST node.
+/// `{attribute 'qualified_only'}`) on nearly every declaration. The grammar
+/// treats them as trivia: parsed and discarded like a comment, with no
+/// diagnostic and no AST node. An attribute that IronPLC interprets is read
+/// from the tokens instead (see [`crate::attribute`]).
 ///
 /// Only runs when `options.allow_pragmas` is set; otherwise the token stream
 /// is returned unchanged and `{`/`}` continue to surface as parse errors,

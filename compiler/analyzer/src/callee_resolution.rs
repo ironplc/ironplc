@@ -322,6 +322,12 @@ pub(crate) struct CallParameters {
     positional_in_outs: bool,
     /// See [`Self::writes_omitted_inputs`].
     writes_omitted_inputs: bool,
+    /// The index in `parameters` of each parameter a positional argument
+    /// binds to, in the order positional arguments bind to them: for an
+    /// entry whose vendor lists its inputs in another order than its
+    /// operation's, the vendor's ([`FunctionSignature::positional_order`]).
+    /// `None` for declaration order.
+    positional_order: Option<Vec<usize>>,
 }
 
 impl CallParameters {
@@ -348,6 +354,7 @@ impl CallParameters {
             parameters,
             positional_in_outs: false,
             writes_omitted_inputs: false,
+            positional_order: None,
         }
     }
 
@@ -384,6 +391,7 @@ impl CallParameters {
             parameters,
             positional_in_outs: false,
             writes_omitted_inputs: false,
+            positional_order: None,
         }
     }
 
@@ -424,6 +432,7 @@ impl CallParameters {
             parameters: inputs.chain(outputs).collect(),
             positional_in_outs: true,
             writes_omitted_inputs: signature.is_stdlib(),
+            positional_order: signature.positional_order.clone(),
         }
     }
 
@@ -436,11 +445,29 @@ impl CallParameters {
     /// the `VAR_INPUT` parameters of a function block or method, and the
     /// `VAR_INPUT` and `VAR_IN_OUT` parameters of a function.
     pub(crate) fn positional(&self) -> impl Iterator<Item = &CallParameter> {
+        self.positional_indices()
+            .into_iter()
+            .map(|index| &self.parameters[index])
+    }
+
+    /// The index in [`Self::iter`] of each parameter a positional argument
+    /// binds to, in the order positional arguments bind to them: declaration
+    /// order, or for an entry whose inputs give operand numbers, the
+    /// vendor's order (REQ-BSD-analyzer-010).
+    pub(crate) fn positional_indices(&self) -> Vec<usize> {
+        if let Some(order) = &self.positional_order {
+            return order.clone();
+        }
         let in_outs = self.positional_in_outs;
-        self.parameters.iter().filter(move |parameter| {
-            parameter.section == ParameterSection::Input
-                || (in_outs && parameter.section == ParameterSection::InOut)
-        })
+        self.parameters
+            .iter()
+            .enumerate()
+            .filter(|(_, parameter)| {
+                parameter.section == ParameterSection::Input
+                    || (in_outs && parameter.section == ParameterSection::InOut)
+            })
+            .map(|(index, _)| index)
+            .collect()
     }
 
     /// Whether the normal form of a call lists each `VAR_INPUT` the call

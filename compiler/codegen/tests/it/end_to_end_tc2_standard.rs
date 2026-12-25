@@ -18,8 +18,7 @@ fn text(s: &str) -> Value {
     Value::Str(s.to_string())
 }
 
-// REQ-BSD-codegen-002
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_codegen_002)]
 fn end_to_end_when_len_and_concat_by_vendor_names_then_computes() {
     let snapshot = run("PROGRAM main
 VAR n : INT; s : STRING; END_VAR
@@ -29,6 +28,31 @@ END_PROGRAM");
 
     assert_eq!(snapshot.read_as::<i32>("n"), 5);
     assert_eq!(snapshot.read("s"), text("IronPLC"));
+}
+
+/// `Tc2_Standard`'s strings are `STRING(255)`: a longer argument is cut to
+/// 255 characters before `LEN` sees it, and `CONCAT` returns at most 255.
+#[spec_test_macro::spec_test(REQ_BSD_codegen_003)]
+fn end_to_end_when_strings_longer_than_255_then_cut_to_255() {
+    let a = "a".repeat(200);
+    let b = "b".repeat(200);
+    let snapshot = run(&format!(
+        "PROGRAM main
+VAR s : STRING(300); x : STRING(200) := '{a}'; y : STRING(200) := '{b}'; joined : STRING(500); n : INT; m : INT; END_VAR
+s := CONCAT(x, x);
+s := CONCAT(STR1 := s, STR2 := x);
+n := LEN(STR := s);
+joined := CONCAT(STR1 := x, STR2 := y);
+m := LEN(STR := joined);
+END_PROGRAM"
+    ));
+
+    assert_eq!(snapshot.read_as::<i32>("n"), 255);
+    assert_eq!(snapshot.read_as::<i32>("m"), 255);
+    assert_eq!(
+        snapshot.read("joined"),
+        text(&format!("{a}{}", "b".repeat(55)))
+    );
 }
 
 #[test]

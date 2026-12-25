@@ -927,6 +927,8 @@ dependencies = [
 name = "ironplc-base-sets"
 version = "0.264.0"
 dependencies = [
+ "ironplc-spec-requirements-gen",
+ "spec_test_macro",
  "toml",
 ]
 
@@ -1170,9 +1172,11 @@ dependencies = [
  "ironplc-parser",
  "ironplc-problems",
  "ironplc-sources",
+ "ironplc-spec-requirements-gen",
  "log",
  "rstest",
  "serde_json",
+ "spec_test_macro",
  "tempfile",
 ]
 

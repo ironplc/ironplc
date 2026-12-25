@@ -386,7 +386,7 @@ And region markers:
 {endregion}
 ```
 
-**Design:** Same approach as the [Siemens SCL pragma design](siemens-scl-dialect.md#12-curly-brace-pragmas). A token transform collapses `LeftBrace ... RightBrace` sequences into `Pragma` tokens that are skipped during parsing. The content inside pragmas is opaque.
+**Design:** Same approach as the [Siemens SCL pragma design](siemens-scl-dialect.md#12-curly-brace-pragmas). A token transform collapses `LeftBrace ... RightBrace` sequences into `Pragma` tokens that are skipped during parsing. The content inside pragmas is opaque to the grammar. What an attribute says about a declaration is read from the declaration's tokens (`compiler/parser/src/attribute.rs`): `{attribute 'qualified_only'}` above the first `VAR_GLOBAL` of a GVL is recorded on its `GlobalVariableList`.
 
 For TwinCAT, pragmas are always present (they appear in virtually every `.TcPOU` file), so the pragma collapsing transform should be automatically enabled for the TwinCAT dialect.
 

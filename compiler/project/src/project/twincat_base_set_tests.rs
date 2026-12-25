@@ -61,8 +61,7 @@ fn semantic_of_plcproj(options: CompilerOptions) -> Vec<Diagnostic> {
     project.semantic()
 }
 
-// REQ-BSD-sources-004
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_project_001)]
 fn semantic_when_twincat_then_bool_to_string_and_st_lib_version_declared() {
     let options = CompilerOptions::from_profile(Profile::TwinCat);
 

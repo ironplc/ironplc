@@ -170,9 +170,21 @@ pub fn rule_diagnostics_with_tc2_standard(
     program: &str,
     options: &ironplc_parser::options::CompilerOptions,
 ) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
+    rule_diagnostics_with_definition(rule, program, options, "Tc2_Standard")
+}
+
+/// As [`rule_diagnostics`], with the library definition `definition`
+/// activated.
+#[cfg(test)]
+pub fn rule_diagnostics_with_definition(
+    rule: Rule,
+    program: &str,
+    options: &ironplc_parser::options::CompilerOptions,
+    definition: &str,
+) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
     let library = ironplc_parser::parse_program(program, &FileId::default(), options).unwrap();
     let mut files = crate::library_files::LibraryFiles::new();
-    files.activate_definition("Tc2_Standard");
+    files.activate_definition(definition);
     let (library, context) =
         crate::stages::resolve_types_with_library_files(&[&library], &files, options).unwrap();
     rule(&library, &context, options).err().unwrap_or_default()
@@ -301,6 +313,10 @@ pub fn global_variable_list(
     Library {
         elements: vec![LibraryElementKind::GlobalVariableList(GlobalVariableList {
             name: Id::from(name),
+            qualified_only: ironplc_parser::attribute::is_qualified_only_list(
+                declarations,
+                options,
+            ),
             variables,
         })],
     }

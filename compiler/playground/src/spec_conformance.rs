@@ -79,10 +79,10 @@ fn compile_with_selection_ok(source: &str, selection: &str) -> bool {
     value["ok"] == Value::Bool(true)
 }
 
-/// REQ-BSD-playground-001: The playground compiles with the base set its
+/// The playground compiles with the base set its
 /// caller names, or the one its profile selects, and activates `Tc2_Standard`
 /// when its caller names it.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_playground_001)]
 fn playground_spec_req_bsd_001_selects_base_set_and_activates_definition() {
     // The twincat profile's base set has no LEN without Tc2_Standard.
     assert!(!compile_with_selection_ok(

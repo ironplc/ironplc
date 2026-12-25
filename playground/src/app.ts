@@ -122,6 +122,42 @@ END_PROGRAM`,
   output := REAL_TO_INT(wave * 50.0 + 50.0);
 END_PROGRAM`,
   },
+  {
+    name: "Behavior Policies",
+    code: `(* PLC platforms can run the same code differently.
+   A profile selects a platform's behavior policies.
+   Click Start, then choose another profile above and
+   click Start again to see the results change.
+
+   For TwinCAT, also change "Profile's base set" to
+   codesys. TwinCAT has F_TRIG only in a library. *)
+PROGRAM main
+  VAR
+    text : STRING;
+    text_was_cut : BOOL;
+    button : BOOL := FALSE;
+    button_released : F_TRIG;
+    release_count : INT;
+    long_text : STRING[90] :=
+      '123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 ';
+  END_VAR
+
+  (* The standard does not say how much a STRING without
+     a length holds. The IEC profiles hold 254 characters,
+     so all 90 fit. The others hold 80 and cut the text. *)
+  text := long_text;
+  text_was_cut := text <> long_text;
+
+  (* F_TRIG detects a change from TRUE to FALSE. The
+     button is never TRUE, but the IEC profiles still
+     count a release on the first scan. The others
+     count none. *)
+  button_released(CLK := button);
+  IF button_released.Q THEN
+    release_count := release_count + 1;
+  END_IF;
+END_PROGRAM`,
+  },
 ];
 
 // --- State ---

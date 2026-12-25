@@ -399,9 +399,9 @@ mod tests {
 
     // -- Library references --
 
-    /// REQ-BSD-sources-005: discovering a `.plcproj` activates no library
+    /// discovering a `.plcproj` activates no library
     /// its references do not name.
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_sources_005)]
     fn discover_when_plcproj_has_no_references_then_no_library_references() {
         let result = discover(&tree("plcproj_only")).unwrap();
 

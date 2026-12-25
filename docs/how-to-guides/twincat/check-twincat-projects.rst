@@ -5,8 +5,6 @@ Check TwinCAT 3 Projects
 This guide shows how to use IronPLC to check a Beckhoff TwinCAT 3 project
 for correctness — without changing the project.
 
-.. include:: ../../includes/requires-compiler.rst
-
 -------------------------------------------
 Check a Solution from the Command Line
 -------------------------------------------

@@ -49,6 +49,10 @@ Two functions it keeps have TwinCAT's declarations, not IEC 61131-3's:
        string arguments, such as ``WORD``; IronPLC reports those as
        :doc:`P4026 </reference/compiler/problems/P4026>`.
 
+A call converts its arguments and its result as assignments would.
+``TRUNC`` stored at an ``LINT`` truncates to a ``DINT`` that is then
+widened, and ``EXPT`` of a ``REAL`` raises its ``LREAL`` conversion.
+
 Functions
 ---------
 

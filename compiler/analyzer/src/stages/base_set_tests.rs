@@ -23,8 +23,8 @@ END_PROGRAM"
     )
 }
 
-/// REQ-BSD-analyzer-004: with `iec61131-3-ed2`, `LEN` names its input `IN`.
-#[test]
+/// with `iec61131-3-ed2`, `LEN` names its input `IN`.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_004)]
 fn analyze_when_ed2_base_set_and_len_of_in_then_ok() {
     let codes = analysis_codes(
         &string_program("n := LEN(IN := s);"),
@@ -33,8 +33,8 @@ fn analyze_when_ed2_base_set_and_len_of_in_then_ok() {
     assert!(codes.is_empty(), "{codes:?}");
 }
 
-/// REQ-BSD-analyzer-004: with `iec61131-3-ed2`, `LEN` has no input `STR`.
-#[test]
+/// with `iec61131-3-ed2`, `LEN` has no input `STR`.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_004)]
 fn analyze_when_ed2_base_set_and_len_of_str_then_p4023() {
     let codes = analysis_codes(
         &string_program("n := LEN(STR := s);"),
@@ -46,8 +46,8 @@ fn analyze_when_ed2_base_set_and_len_of_str_then_p4023() {
     );
 }
 
-/// REQ-BSD-analyzer-004: with `iec61131-3-ed2`, `CONCAT` is extensible.
-#[test]
+/// with `iec61131-3-ed2`, `CONCAT` is extensible.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_004)]
 fn analyze_when_ed2_base_set_and_concat_of_three_then_ok() {
     let codes = analysis_codes(
         &string_program("r := CONCAT(a, b, c);"),
@@ -81,17 +81,17 @@ r := ATAN2(1.0, 2.0);
 c(CU := TRUE, PV := 1);
 END_PROGRAM";
 
-/// REQ-BSD-analyzer-005: with `iec61131-3-ed2`, a program may declare
+/// with `iec61131-3-ed2`, a program may declare
 /// `ATAN2` and `CTU_INT`.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_005)]
 fn analyze_when_ed2_base_set_and_declares_atan2_and_ctu_int_then_ok() {
     let codes = analysis_codes(DECLARES_EDITION_3_NAMES, &CompilerOptions::default());
     assert!(codes.is_empty(), "{codes:?}");
 }
 
-/// REQ-BSD-analyzer-005: with `iec61131-3-ed2`, `ATAN2` and `CTU_INT` are
+/// with `iec61131-3-ed2`, `ATAN2` and `CTU_INT` are
 /// undeclared.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_005)]
 fn analyze_when_ed2_base_set_and_uses_atan2_and_ctu_int_then_undeclared() {
     let codes = analysis_codes(USES_EDITION_3_NAMES, &CompilerOptions::default());
     assert!(
@@ -104,8 +104,8 @@ fn analyze_when_ed2_base_set_and_uses_atan2_and_ctu_int_then_undeclared() {
     );
 }
 
-/// REQ-BSD-analyzer-023: the `rusty` base set has Edition 3's names.
-#[test]
+/// The `rusty` base set has Edition 3's names.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_023)]
 fn analyze_when_rusty_profile_and_uses_atan2_and_ctu_int_then_ok() {
     let codes = analysis_codes(
         USES_EDITION_3_NAMES,
@@ -114,9 +114,9 @@ fn analyze_when_rusty_profile_and_uses_atan2_and_ctu_int_then_ok() {
     assert!(codes.is_empty(), "{codes:?}");
 }
 
-/// REQ-BSD-analyzer-005: with `iec61131-3-ed3`, `ATAN2` and `CTU_INT` are
+/// with `iec61131-3-ed3`, `ATAN2` and `CTU_INT` are
 /// declared.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_005)]
 fn analyze_when_ed3_base_set_and_uses_atan2_and_ctu_int_then_ok() {
     let codes = analysis_codes(
         USES_EDITION_3_NAMES,
@@ -129,9 +129,9 @@ fn twincat() -> CompilerOptions {
     CompilerOptions::from_profile(ironplc_parser::options::Profile::TwinCat)
 }
 
-/// REQ-BSD-analyzer-022: with `twincat`, `TRUNC` takes a `REAL` and returns
+/// with `twincat`, `TRUNC` takes a `REAL` and returns
 /// a `DINT`.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_022)]
 fn analyze_when_twincat_and_trunc_of_real_then_dint() {
     let ok = "PROGRAM main VAR d : DINT; r : REAL; END_VAR d := TRUNC(r); END_PROGRAM";
     assert!(analysis_codes(ok, &twincat()).is_empty());
@@ -149,9 +149,9 @@ fn analyze_when_twincat_and_trunc_of_real_then_dint() {
     );
 }
 
-/// REQ-BSD-analyzer-022: with `twincat`, `EXPT` returns `LREAL`, an integer
+/// with `twincat`, `EXPT` returns `LREAL`, an integer
 /// argument converts to it, and a bit string argument is an error.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_022)]
 fn analyze_when_twincat_and_expt_then_lreal() {
     let ints = "PROGRAM main VAR x : LREAL; a, b : INT; END_VAR x := EXPT(a, b); END_PROGRAM";
     assert!(analysis_codes(ints, &twincat()).is_empty());
@@ -182,9 +182,9 @@ fn rusty() -> CompilerOptions {
     CompilerOptions::from_profile(Profile::Rusty)
 }
 
-/// REQ-BSD-analyzer-023: with `rusty`, the conversions of a date or time to a
+/// With `rusty`, the conversions of a date or time to a
 /// number and the BCD conversions are undeclared.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_023)]
 fn analyze_when_rusty_and_calls_name_rusty_lacks_then_p4017() {
     for program in [
         "PROGRAM main VAR t : TIME; d : DINT; END_VAR d := TIME_TO_DINT(t); END_PROGRAM",
@@ -199,9 +199,9 @@ fn analyze_when_rusty_and_calls_name_rusty_lacks_then_p4017() {
     }
 }
 
-/// REQ-BSD-analyzer-024: with `rusty`, `TRUNC` takes a `REAL` or an `LREAL`
+/// With `rusty`, `TRUNC` takes a `REAL` or an `LREAL`
 /// and returns a `DINT`.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_024)]
 fn analyze_when_rusty_and_trunc_then_dint() {
     for real in ["REAL", "LREAL"] {
         let to_dint =

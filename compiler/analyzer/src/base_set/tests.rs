@@ -18,9 +18,9 @@ fn options_with(base_set: BaseSetName) -> CompilerOptions {
     }
 }
 
-/// REQ-BSD-analyzer-006: every bundled base set keeps only names its
+/// every bundled base set keeps only names its
 /// edition's tables declare.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_006)]
 fn bundled_when_each_base_set_then_keeps_only_names_of_its_edition() {
     for name in BaseSetName::ALL {
         let base_set = bundled(*name);
@@ -34,9 +34,9 @@ fn bundled_when_each_base_set_then_keeps_only_names_of_its_edition() {
     }
 }
 
-/// REQ-BSD-analyzer-019: `iec61131-3-ed2` keeps every name of the Edition 2
+/// `iec61131-3-ed2` keeps every name of the Edition 2
 /// tables, and `iec61131-3-ed3` every name of the Edition 3 tables.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_019)]
 fn bundled_when_iec_base_set_then_keeps_every_name_of_its_edition() {
     for (name, edition) in [
         (BaseSetName::Iec61131_3Ed2, Edition::Ed2),
@@ -98,10 +98,10 @@ fn twincat_lacks(name: &str) -> bool {
             .any(|prefix| name.starts_with(prefix))
 }
 
-/// REQ-BSD-analyzer-018: no name the `twincat` base set keeps is declared
+/// no name the `twincat` base set keeps is declared
 /// by `Tc2_Standard`. It keeps every other Edition 2 name that TwinCAT
 /// documents as an operator.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_018)]
 fn bundled_when_twincat_then_keeps_edition_2_names_twincat_documents_but_tc2_standards() {
     let base_set = bundled(BaseSetName::TwinCat);
     let tc2_standard = tc2_standard_names();
@@ -141,9 +141,9 @@ fn rusty_lacks(name: &str) -> bool {
     })
 }
 
-/// REQ-BSD-analyzer-023: the `rusty` base set keeps every Edition 3 name but
+/// The `rusty` base set keeps every Edition 3 name but
 /// those RuSTy lacks.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_023)]
 fn bundled_when_rusty_then_keeps_edition_3_names_but_those_rusty_lacks() {
     let base_set = bundled(BaseSetName::Rusty);
     assert_eq!(base_set.edition(), Edition::Ed3);
@@ -180,9 +180,9 @@ fn declared_pou_names(library: &ironplc_dsl::common::Library) -> Vec<String> {
         .collect()
 }
 
-/// REQ-BSD-analyzer-020: no declaration in a bundled base set's ST sources
+/// no declaration in a bundled base set's ST sources
 /// has the name of a function or function block of its edition's tables.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_020)]
 fn base_set_sources_when_each_base_set_then_no_name_of_its_edition() {
     for name in BaseSetName::ALL {
         let options = options_with(*name);
@@ -206,9 +206,9 @@ fn base_set_sources_when_twincat_then_declares_bool_to_string() {
     assert_eq!(names, ["BOOL_TO_STRING"]);
 }
 
-/// REQ-BSD-analyzer-001: the standard functions and function blocks are the
+/// the standard functions and function blocks are the
 /// tables' names the base set keeps.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_001)]
 fn standard_environments_when_ed2_base_set_then_has_edition_2_names_only() {
     let (types, functions, _) = standard_environments(&CompilerOptions::default(), &[]).unwrap();
     assert!(functions.get(&Id::from("LEN")).is_some());
@@ -217,9 +217,9 @@ fn standard_environments_when_ed2_base_set_then_has_edition_2_names_only() {
     assert!(types.get(&TypeName::from("ctu_int")).is_none());
 }
 
-/// REQ-BSD-analyzer-005, by the base set: Edition 3's names come with the
+/// Edition 3's names come with the
 /// `iec61131-3-ed3` base set.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_005)]
 fn standard_environments_when_ed3_base_set_then_has_atan2_and_int_counters() {
     let options = options_with(BaseSetName::Iec61131_3Ed3);
     let (types, functions, _) = standard_environments(&options, &[]).unwrap();
@@ -227,9 +227,9 @@ fn standard_environments_when_ed3_base_set_then_has_atan2_and_int_counters() {
     assert!(types.get(&TypeName::from("ctu_int")).is_some());
 }
 
-/// REQ-BSD-analyzer-002: `__TRUNC` and `__MOD` are declared under every base
+/// `__TRUNC` and `__MOD` are declared under every base
 /// set, and so is `SIZEOF` when `allow_sizeof` is on.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_002)]
 fn standard_environments_when_each_base_set_then_has_intrinsics() {
     for name in BaseSetName::ALL {
         let options = CompilerOptions {
@@ -263,10 +263,10 @@ fn standard_environments_when_each_base_set_then_arity_follows_its_keys() {
     }
 }
 
-/// REQ-BSD-analyzer-021: every bundled base set's entries fit their
+/// every bundled base set's entries fit their
 /// operations and name functions it keeps, and the twincat entries replace
 /// the tables' declarations of `TRUNC` and `EXPT`.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_021)]
 fn standard_environments_when_each_base_set_then_entries_declared() {
     for name in BaseSetName::ALL {
         let environments = standard_environments(&options_with(*name), &[]);
@@ -300,9 +300,9 @@ fn base_set_with_trunc_entry(keep: &str, returns: &str) -> BaseSet {
     .unwrap()
 }
 
-/// REQ-BSD-analyzer-021: an entry for a name the base set does not keep, or
+/// an entry for a name the base set does not keep, or
 /// one that does not fit its operation, fails.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_021)]
 fn declare_entries_when_not_kept_or_not_fitting_then_internal_error() {
     let (mut types, mut functions, _) =
         standard_environments(&options_with(BaseSetName::Iec61131_3Ed2), &[]).unwrap();

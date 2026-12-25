@@ -56,6 +56,7 @@ mod rule_condition_type;
 mod rule_constant_not_written;
 mod rule_constant_range;
 mod rule_decl_struct_element_unique_names;
+mod rule_declared_only;
 mod rule_dotted_enum_value_allowed;
 mod rule_edge_input_owner;
 mod rule_edge_input_type;
@@ -193,7 +194,9 @@ pub use semantic_context::{SemanticContext, SemanticContextBuilder};
 pub use semantic_type::SemanticType;
 pub use standard_function_block::{CounterWidth, StandardFunctionBlock};
 pub use type_attributes::TypeAttributes;
-pub use type_environment::{elementary_type, TypeEnvironment, TypeEnvironmentBuilder};
+pub use type_environment::{
+    elementary_type, method_field_name, TypeEnvironment, TypeEnvironmentBuilder,
+};
 
 #[cfg(test)]
 mod test_helpers;

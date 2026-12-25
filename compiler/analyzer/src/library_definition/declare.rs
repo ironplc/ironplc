@@ -28,12 +28,13 @@ use super::{BlockEntry, EntryType, Field, FunctionEntry, LibraryDefinition};
 use crate::function_environment::{FunctionEnvironment, FunctionSignature};
 use crate::intermediates::stdlib_function::{get_all_stdlib_functions, get_atan2_function};
 use crate::intermediates::stdlib_function_block::{
-    counter_at_width, get_all_stdlib_function_blocks, StandardBlock,
+    counter_at_width, get_all_stdlib_function_blocks, StandardBlock, StandardField,
 };
 use crate::semantic_type::{
     FunctionBlockVarType, ParameterType, SemanticFunctionParameter, SemanticType,
 };
 use crate::standard_function_block::CounterWidth;
+use crate::type_attributes::TypeAttributes;
 use crate::type_environment::TypeEnvironment;
 use crate::type_id;
 
@@ -120,11 +121,58 @@ fn duplicate(
 
 /// The signature of a function entry, once it is checked against its
 /// operation (REQ-BSD-analyzer-008). A base set's entries are checked so too.
+///
+/// An entry whose inputs give operand numbers is declared with its
+/// parameters in the operation's order, and the vendor's order as the order
+/// a positional call supplies them in (REQ-BSD-analyzer-010). An entry that
+/// names no operation is declared as it is written, and checked against
+/// nothing (REQ-BSD-analyzer-011).
 pub(crate) fn function_signature(
     entry: &FunctionEntry,
     types: &mut TypeEnvironment,
 ) -> Result<FunctionSignature, String> {
     let fail = |message: String| format!("function {}: {message}", entry.name);
+    let mut inputs = Vec::new();
+    for input in &entry.inputs {
+        let param_type = type_of(&input.field_type, types).ok_or_else(|| {
+            fail(format!(
+                "input {} has no type {}",
+                input.name, input.field_type
+            ))
+        })?;
+        inputs.push(SemanticFunctionParameter {
+            name: Id::from(input.name.as_str()),
+            param_type: ParameterType::Type(param_type),
+            is_input: true,
+            is_output: false,
+            is_inout: false,
+            is_reference: false,
+            is_read_only: false,
+        });
+    }
+    let declared = |parameters, builtin_function, positional_order| FunctionSignature {
+        name: Id::from(entry.name.as_str()),
+        return_type: Some(return_type(&entry.returns)),
+        parameters,
+        span: SourceSpan::builtin(),
+        is_extensible: false,
+        max_inputs: None,
+        builtin_function,
+        positional_order,
+    };
+
+    let Some(operation_name) = &entry.operation else {
+        if let Some(input) = entry.inputs.iter().find(|input| input.operand.is_some()) {
+            return Err(fail(format!(
+                "input {} has an `operand`, and the entry names no operation",
+                input.name
+            )));
+        }
+        if type_of(&entry.returns, types).is_none() {
+            return Err(fail(format!("returns {}, which is no type", entry.returns)));
+        }
+        return Ok(declared(inputs, None, None));
+    };
     let operation = get_all_stdlib_functions()
         .into_iter()
         .chain(std::iter::once(get_atan2_function()))
@@ -133,9 +181,9 @@ pub(crate) fn function_signature(
                 && signature
                     .name
                     .original()
-                    .eq_ignore_ascii_case(&entry.operation)
+                    .eq_ignore_ascii_case(operation_name)
         })
-        .ok_or_else(|| fail(format!("no operation `{}`", entry.operation)))?;
+        .ok_or_else(|| fail(format!("no operation `{operation_name}`")))?;
 
     let operands: Vec<&SemanticFunctionParameter> = operation
         .parameters
@@ -146,20 +194,20 @@ pub(crate) fn function_signature(
         || (operation.is_extensible && entry.inputs.len() > operands.len());
     if !fits_count {
         return Err(fail(format!(
-            "has {} inputs, and {} takes {}",
+            "has {} inputs, and {operation_name} takes {}",
             entry.inputs.len(),
-            entry.operation,
             operands.len()
         )));
     }
-    for (position, input) in entry.inputs.iter().enumerate() {
+    let order = operand_order(entry, operation_name, operands.len()).map_err(fail)?;
+    for (input, at) in entry.inputs.iter().zip(&order) {
         // An extensible operation takes its further inputs at its last
         // input's type.
-        let operand = operands[position.min(operands.len() - 1)];
+        let operand = operands[(*at).min(operands.len() - 1)];
         if !takes(&operand.param_type, &input.field_type) {
             return Err(fail(format!(
-                "input {} is {}, which {} does not take there",
-                input.name, input.field_type, entry.operation
+                "input {} is {}, which {operation_name} does not take there",
+                input.name, input.field_type
             )));
         }
     }
@@ -169,39 +217,68 @@ pub(crate) fn function_signature(
     };
     if !result.is_some_and(|result| takes(&result, &entry.returns)) {
         return Err(fail(format!(
-            "returns {}, which {} does not return",
-            entry.returns, entry.operation
+            "returns {}, which {operation_name} does not return",
+            entry.returns
         )));
     }
 
-    let mut parameters = Vec::new();
-    for input in &entry.inputs {
-        parameters.push(SemanticFunctionParameter {
-            name: Id::from(input.name.as_str()),
-            param_type: ParameterType::Type(type_of(&input.field_type, types).ok_or_else(
-                || {
-                    fail(format!(
-                        "input {} has no type {}",
-                        input.name, input.field_type
-                    ))
-                },
-            )?),
-            is_input: true,
-            is_output: false,
-            is_inout: false,
-            is_reference: false,
-            is_read_only: false,
-        });
+    let in_order = order
+        .iter()
+        .enumerate()
+        .all(|(position, at)| position == *at);
+    let mut parameters: Vec<Option<SemanticFunctionParameter>> = vec![None; inputs.len()];
+    for (input, at) in inputs.into_iter().zip(&order) {
+        parameters[*at] = Some(input);
     }
-    Ok(FunctionSignature {
-        name: Id::from(entry.name.as_str()),
-        return_type: Some(return_type(&entry.returns)),
-        parameters,
-        span: SourceSpan::builtin(),
-        is_extensible: false,
-        max_inputs: None,
-        builtin_function: operation.builtin_function,
-    })
+    Ok(declared(
+        parameters.into_iter().flatten().collect(),
+        operation.builtin_function,
+        (!in_order).then_some(order),
+    ))
+}
+
+/// Which of the operation's operands each input of `entry` is, by the
+/// input's position: the operand its `operand` number names, counting from
+/// 1, or the operand at its own position where it gives none. Where any
+/// input gives one, the inputs are the operation's `count` operands, each
+/// once.
+fn operand_order(
+    entry: &FunctionEntry,
+    operation: &str,
+    count: usize,
+) -> Result<Vec<usize>, String> {
+    let order: Vec<usize> = entry
+        .inputs
+        .iter()
+        .enumerate()
+        .map(|(position, input)| input.operand.map_or(position, |operand| operand - 1))
+        .collect();
+    if entry.inputs.iter().all(|input| input.operand.is_none()) {
+        return Ok(order);
+    }
+    if entry.inputs.len() != count {
+        return Err(format!(
+            "gives operand numbers, so it has one input for each of {operation}'s {count} operands"
+        ));
+    }
+    let mut named = vec![false; count];
+    for (input, at) in entry.inputs.iter().zip(&order) {
+        if *at >= count {
+            return Err(format!(
+                "input {} is operand {}, and {operation} takes {count}",
+                input.name,
+                at + 1
+            ));
+        }
+        if std::mem::replace(&mut named[*at], true) {
+            return Err(format!(
+                "input {} is operand {}, which another input already is",
+                input.name,
+                at + 1
+            ));
+        }
+    }
+    Ok(order)
 }
 
 /// Whether an operation whose operand or result is `operand` takes a value
@@ -285,10 +362,13 @@ fn return_type(entry: &EntryType) -> FunctionReturnType {
 /// its operation.
 fn block(entry: &BlockEntry, types: &TypeEnvironment) -> Result<StandardBlock, String> {
     let fail = |message: String| format!("function block {}: {message}", entry.name);
-    let operation = operation_block(entry, types).ok_or_else(|| {
+    let Some(operation_name) = &entry.operation else {
+        return declared_only_block(entry, types).map_err(fail);
+    };
+    let operation = operation_block(entry, operation_name, types).ok_or_else(|| {
         fail(match &entry.width {
-            Some(width) => format!("no operation `{}` counting in {width}", entry.operation),
-            None => format!("no operation `{}`", entry.operation),
+            Some(width) => format!("no operation `{operation_name}` counting in {width}"),
+            None => format!("no operation `{operation_name}`"),
         })
     })?;
 
@@ -311,9 +391,8 @@ fn block(entry: &BlockEntry, types: &TypeEnvironment) -> Result<StandardBlock, S
         .collect();
     if fields.len() != operation.fields.len() {
         return Err(fail(format!(
-            "has {} fields, and {} has {}",
+            "has {} fields, and {operation_name} has {}",
             fields.len(),
-            entry.operation,
             operation.fields.len()
         )));
     }
@@ -327,8 +406,8 @@ fn block(entry: &BlockEntry, types: &TypeEnvironment) -> Result<StandardBlock, S
         };
         if *var_type != operand.var_type || field_type.as_ref() != Some(&operand.field_type) {
             return Err(fail(format!(
-                "field {} is not {}'s field {} of its type",
-                field.name, entry.operation, operand.name
+                "field {} is not {operation_name}'s field {} of its type",
+                field.name, operand.name
             )));
         }
         declared.push((field.name.as_str(), operand.field_type.clone(), *var_type));
@@ -336,7 +415,7 @@ fn block(entry: &BlockEntry, types: &TypeEnvironment) -> Result<StandardBlock, S
     let identity = operation
         .attributes
         .standard_block
-        .ok_or_else(|| fail(format!("{} is not a standard block", entry.operation)))?;
+        .ok_or_else(|| fail(format!("{operation_name} is not a standard block")))?;
     Ok(
         crate::intermediates::stdlib_function_block::build_function_block(
             identity,
@@ -349,11 +428,15 @@ fn block(entry: &BlockEntry, types: &TypeEnvironment) -> Result<StandardBlock, S
 /// The standard block whose operation a function block entry runs: the
 /// block its `operation` names, or for a counter with a `width`, that
 /// counter counting in the width.
-fn operation_block(entry: &BlockEntry, types: &TypeEnvironment) -> Option<StandardBlock> {
+fn operation_block(
+    entry: &BlockEntry,
+    operation: &str,
+    types: &TypeEnvironment,
+) -> Option<StandardBlock> {
     match &entry.width {
         None => get_all_stdlib_function_blocks()
             .into_iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(&entry.operation))
+            .find(|(name, _)| name.eq_ignore_ascii_case(operation))
             .map(|(_, block)| block),
         Some(width) => {
             let counter_width = match width.to_uppercase().as_str() {
@@ -366,11 +449,53 @@ fn operation_block(entry: &BlockEntry, types: &TypeEnvironment) -> Option<Standa
                 _ => return None,
             };
             let counts_in = types.get(&TypeName::from(width.as_str()))?;
-            counter_at_width(
-                &entry.operation,
-                counter_width,
-                counts_in.representation.clone(),
-            )
+            counter_at_width(operation, counter_width, counts_in.representation.clone())
         }
     }
+}
+
+/// The block of a function block entry that names no operation: its fields
+/// as the entry writes them, each of an elementary type, and no operation
+/// to run (REQ-BSD-analyzer-011). A variable of its type is P9001.
+fn declared_only_block(
+    entry: &BlockEntry,
+    types: &TypeEnvironment,
+) -> Result<StandardBlock, String> {
+    if entry.width.is_some() {
+        return Err("has a `width`, and names no operation to count with".to_string());
+    }
+    let mut fields = Vec::new();
+    let sections = [
+        (&entry.inputs, FunctionBlockVarType::Input),
+        (&entry.outputs, FunctionBlockVarType::Output),
+        (&entry.internals, FunctionBlockVarType::Internal),
+    ];
+    for (section, var_type) in sections {
+        for field in section {
+            let field_type = match &field.field_type {
+                EntryType::Elementary(name) => types
+                    .get(&TypeName::from(name.as_str()))
+                    .map(|attributes| attributes.representation.clone()),
+                EntryType::SizedString { .. } => None,
+            }
+            .ok_or_else(|| {
+                format!(
+                    "field {} is {}, which is no elementary type",
+                    field.name, field.field_type
+                )
+            })?;
+            fields.push(StandardField {
+                name: Id::from(field.name.as_str()),
+                field_type,
+                var_type,
+            });
+        }
+    }
+    Ok(StandardBlock {
+        attributes: TypeAttributes::new(SemanticType::FunctionBlock {
+            name: entry.name.clone(),
+        })
+        .with_declared_only(),
+        fields,
+    })
 }

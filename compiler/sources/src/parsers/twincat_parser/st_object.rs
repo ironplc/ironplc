@@ -30,7 +30,7 @@ use ironplc_dsl::{
     diagnostic::{Diagnostic, Label},
     fold::Fold,
 };
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::{attribute::is_qualified_only_list, options::CompilerOptions};
 use ironplc_problems::Problem;
 use log::debug;
 
@@ -152,8 +152,11 @@ pub(super) fn parse(
         // with an absent Implementation element.
         "POU" | "Itf" => parse_pou(declaration, object, file_id, compiler_options),
         "DUT" => parse_combined(declaration, file_id, compiler_options),
-        "GVL" => parse_combined(declaration, file_id, compiler_options)
-            .and_then(|library| global_variable_list(object, library, file_id)),
+        "GVL" => {
+            let qualified_only = is_qualified_only_list(&declaration.text, compiler_options);
+            parse_combined(declaration, file_id, compiler_options)
+                .and_then(|library| global_variable_list(object, qualified_only, library, file_id))
+        }
         _ => unreachable!(),
     }
 }
@@ -233,8 +236,12 @@ fn parse_combined(
 ///
 /// TwinCAT's editor accepts only `VAR_GLOBAL` blocks in a GVL's
 /// declaration, so anything else there is malformed too.
+///
+/// `qualified_only` is whether the declaration has the attribute of that
+/// name. The parsed `library` does not say, since the grammar skips pragmas.
 fn global_variable_list(
     object: &roxmltree::Node,
+    qualified_only: bool,
     library: Library,
     file_id: &FileId,
 ) -> Result<Library, Diagnostic> {
@@ -273,6 +280,7 @@ fn global_variable_list(
     Ok(Library {
         elements: vec![LibraryElementKind::GlobalVariableList(GlobalVariableList {
             name,
+            qualified_only,
             variables,
         })],
     })

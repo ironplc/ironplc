@@ -44,7 +44,7 @@
 //!
 //! [`CompareOp::is_bitwise`]: ironplc_dsl::textual::CompareOp::is_bitwise
 
-use ironplc_dsl::common::ConstantKind;
+use ironplc_dsl::common::{ConstantKind, FunctionReturnType, GenericTypeName};
 use ironplc_dsl::textual::{
     Assignment, ConversionKind, Expr, ExprKind, For, Function, ParamAssignmentKind,
     PartialAccessSize, SymbolicVariableKind, Variable,
@@ -288,6 +288,7 @@ impl ImplicitConversions<'_> {
                         || self.is_typed_pair(func)
                         || builtin.computes_at_own_type()
                         || builtin.result_has_fixed_type()
+                        || self.declares_result_type(func)
                 }
             },
             // A method returns its declared type, and a dereference reads the
@@ -334,6 +335,24 @@ impl ImplicitConversions<'_> {
             .get(&func.name)?
             .builtin_function
             .clone()
+    }
+
+    /// Returns `true` when the signature of `func`, a standard function,
+    /// declares an elementary result type rather than a generic category:
+    /// an entry of a library definition or a base set, which declares the
+    /// vendor's types. Its result is converted to its context's type, as an
+    /// assignment of a value of that type would be (REQ-BSD-codegen-001):
+    /// `TRUNC` declared to return `DINT`, stored at an `LINT`, truncates to
+    /// a `DINT` that is widened.
+    pub(super) fn declares_result_type(&self, func: &Function) -> bool {
+        let Some(signature) = self.context.functions().get(&func.name) else {
+            return false;
+        };
+        match &signature.return_type {
+            Some(FunctionReturnType::Named(name)) => GenericTypeName::try_from(&name.id).is_err(),
+            Some(FunctionReturnType::String(_) | FunctionReturnType::WString(_)) => true,
+            _ => false,
+        }
     }
 
     /// Returns `true` when `func`, the call `expr`, is the function form of

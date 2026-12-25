@@ -17,6 +17,12 @@ Its declarations differ from IEC 61131-3's in three ways:
   functions ``WSTRING(255)``, and ``CONCAT`` takes exactly two inputs;
 * the counters count in ``WORD``, where IEC 61131-3's count in ``INT``.
 
+A call passes each argument as an assignment to its input would, and
+returns its result as the declared type. A string longer than 255
+characters is cut to its first 255 before the function sees it, so
+``LEN`` of a ``STRING(300)`` holding 300 characters is 255, and ``CONCAT``
+returns at most 255 characters.
+
 Function Blocks
 ---------------
 
