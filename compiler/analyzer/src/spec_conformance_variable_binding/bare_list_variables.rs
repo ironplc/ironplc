@@ -373,7 +373,7 @@ fn analyzer_spec_req_vb_078_list_variable_hides_list_of_its_name() {
         ),
         (
             "a : ARRAY[0..GVL_B.Counter] OF INT;",
-            Problem::ArrayBoundNotConstantExpression,
+            Problem::UndefinedConstantReference,
         ),
     ] {
         let (_, context) = analyzed_with(&lists, &program(variables, ""));

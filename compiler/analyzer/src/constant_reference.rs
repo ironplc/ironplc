@@ -30,7 +30,7 @@ pub(crate) enum ConstantReference<'a> {
 
 impl<'a> ConstantReference<'a> {
     /// What `kind` names, when it is exactly a name, a list's variable or a
-    /// field of a name.
+    /// field of either.
     ///
     /// A `LateBound` name is usually already resolved to a `Variable` by
     /// `xform_resolve_late_bound_expr_kind`, but a pass that runs before
@@ -49,13 +49,15 @@ impl<'a> ConstantReference<'a> {
                 list: &in_list.list,
                 name: &in_list.name,
             }),
-            SymbolicVariableKind::Structured(structured) => match structured.record.as_ref() {
-                SymbolicVariableKind::Named(record) => Some(ConstantReference::Field {
-                    record: &record.name,
-                    name: &structured.field,
-                }),
-                _ => None,
-            },
+            SymbolicVariableKind::Structured(structured) => {
+                let record = match structured.record.as_ref() {
+                    SymbolicVariableKind::Named(record) => &record.name,
+                    SymbolicVariableKind::InList(in_list) => &in_list.name,
+                    _ => return None,
+                };
+                let name = &structured.field;
+                Some(ConstantReference::Field { record, name })
+            }
             _ => None,
         }
     }
