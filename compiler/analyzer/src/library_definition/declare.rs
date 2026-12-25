@@ -63,7 +63,7 @@ pub(crate) fn declare(
     let signatures = definition
         .functions
         .iter()
-        .map(|entry| function(entry, types).map_err(internal))
+        .map(|entry| function_signature(entry, types).map_err(internal))
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut duplicates = Vec::new();
@@ -119,8 +119,8 @@ fn duplicate(
 }
 
 /// The signature of a function entry, once it is checked against its
-/// operation.
-fn function(
+/// operation (REQ-BSD-analyzer-008). A base set's entries are checked so too.
+pub(crate) fn function_signature(
     entry: &FunctionEntry,
     types: &mut TypeEnvironment,
 ) -> Result<FunctionSignature, String> {

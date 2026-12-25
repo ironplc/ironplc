@@ -144,3 +144,27 @@ fn source_when_file_not_listed_then_none() {
         .source("BOOL_TO_STRING.st")
         .is_none());
 }
+
+// REQ-BSD-base-sets-003
+#[test]
+fn from_toml_when_function_tables_then_reads_them_else_error() {
+    let valid = "name = \"x\"\nreferences = [\"r\"]\nedition = 2\n\
+                 extensible_concat = true\nextensible_compare = true\nkeep = [\"TRUNC\"]\n";
+    let with_entry = format!(
+        "{valid}[[function]]\nname = \"TRUNC\"\noperation = \"TRUNC\"\nreturns = \"DINT\"\n\
+         inputs = [{{ name = \"IN\", type = \"REAL\" }}]\n"
+    );
+    let base_set = BaseSet::from_toml(&with_entry, "x").unwrap();
+    assert_eq!(base_set.functions().len(), 1);
+    assert_eq!(base_set.functions()[0]["name"].as_str(), Some("TRUNC"));
+
+    let not_tables = format!("function = [\"TRUNC\"]\n{valid}");
+    let error = BaseSet::from_toml(&not_tables, "x").unwrap_err();
+    assert!(error.message.contains("function"), "{error:?}");
+}
+
+#[test]
+fn from_toml_when_no_function_then_none() {
+    let base_set = BaseSet::bundled(BaseSetName::Iec61131_3Ed2).unwrap();
+    assert!(base_set.functions().is_empty());
+}
