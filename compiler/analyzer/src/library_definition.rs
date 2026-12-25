@@ -14,7 +14,7 @@
 
 mod declare;
 
-pub(crate) use declare::declare;
+pub(crate) use declare::{declare, function_signature};
 
 use std::fmt;
 
@@ -173,7 +173,8 @@ impl LibraryDefinition {
     }
 }
 
-fn function_entry(table: &Table) -> Result<FunctionEntry, String> {
+/// Parses one function entry, as a definition or a base set writes it.
+pub(crate) fn function_entry(table: &Table) -> Result<FunctionEntry, String> {
     let mut reader = Reader::new(table, "a function");
     let name = reader.string("name")?;
     let in_entry = |message: String| format!("function {name}: {message}");

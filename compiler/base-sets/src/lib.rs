@@ -162,7 +162,7 @@ impl fmt::Display for BaseSetError {
 impl std::error::Error for BaseSetError {}
 
 /// A parsed `base-set.toml`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BaseSet {
     name: String,
     references: Vec<String>,
@@ -171,6 +171,7 @@ pub struct BaseSet {
     extensible_compare: bool,
     keep: Vec<String>,
     kept: HashSet<String>,
+    functions: Vec<toml::Table>,
     sources: Vec<String>,
 }
 
@@ -182,6 +183,7 @@ const KEYS: &[&str] = &[
     "extensible_concat",
     "extensible_compare",
     "keep",
+    "function",
     "sources",
 ];
 
@@ -237,6 +239,19 @@ impl BaseSet {
             }
         }
 
+        let functions = match table.get("function") {
+            None => Vec::new(),
+            Some(toml::Value::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    item.as_table()
+                        .cloned()
+                        .ok_or_else(|| error("`function` must be a list of tables".to_string()))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err(error("`function` must be a list of tables".to_string())),
+        };
+
         let sources = if table.contains_key("sources") {
             string_array(&table, "sources").map_err(error)?
         } else {
@@ -251,6 +266,7 @@ impl BaseSet {
             extensible_compare,
             keep,
             kept,
+            functions,
             sources,
         })
     }
@@ -288,6 +304,13 @@ impl BaseSet {
     /// Whether the base set keeps this name, compared case-insensitively.
     pub fn keeps(&self, name: &str) -> bool {
         self.kept.contains(&name.to_uppercase())
+    }
+
+    /// The base set's `[[function]]` entries, as its file writes them: each
+    /// the declaration of a kept function that replaces the tables'. The
+    /// analyzer reads them in a library definition's entry format.
+    pub fn functions(&self) -> &[toml::Table] {
+        &self.functions
     }
 
     /// The ST files the base set adds, by name.
