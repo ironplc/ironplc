@@ -1333,7 +1333,9 @@ parser! {
     rule field_selector() -> Id = identifier()
 
     // B.1.4.3 Declarations and initialization
-    rule input_declarations() -> Vec<VarDeclarations> = tok(TokenType::VarInput) _ qualifier:retention_qualifier()? _ declarations:semisep_or_empty(<input_declaration()>) _ tok(TokenType::EndVar) {
+    // `VAR_INPUT CONSTANT` (TwinCAT/CODESYS) is parsed unconditionally;
+    // `--allow-input-constant` gates it after parsing (ADR-0040).
+    rule input_declarations() -> Vec<VarDeclarations> = tok(TokenType::VarInput) _ qualifier:(tok(TokenType::Constant) { DeclarationQualifier::Constant } / retention_qualifier())? _ declarations:semisep_or_empty(<input_declaration()>) _ tok(TokenType::EndVar) {
       VarDeclarations::with(declarations, qualifier.unwrap_or(DeclarationQualifier::Unspecified))
     }
     rule input_declaration() -> VarDeclarations =

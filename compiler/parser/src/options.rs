@@ -664,6 +664,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_in_out_constant,
 
+    "Allow a VAR_INPUT CONSTANT block, whose inputs the POU may read but not write",
+    "--allow-input-constant",
+    [Codesys, TwinCat],
+    allow_input_constant,
+
     "Allow the BIT data type for structure and function block members (one-bit Boolean)",
     "--allow-bit-type",
     [Codesys, TwinCat],

@@ -708,7 +708,8 @@ the program change it
 
 **REQ-LOW-lowering-214** A variable or field is `CONSTANT` when its declaration
 is, or when the analyzer inferred it to be (REQ-CVI-analyzer-001,
-REQ-CVI-analyzer-030); otherwise it is not.
+REQ-CVI-analyzer-030); otherwise it is not. A `VAR_INPUT CONSTANT` is not: its
+caller sets it ([Constant inputs](constant-variable-inference.md#constant-inputs)).
 
 Initial values are statements because that is how the bytecode VM applies
 them: an init function runs once (ADR-0045), and a function re-initializes its
