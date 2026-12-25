@@ -125,6 +125,10 @@ fn resolve_when_no_list_declares_name_then_not_in_list() {
     "FUNCTION_BLOCK B METHOD M VAR x : INT; END_VAR END_METHOD END_FUNCTION_BLOCK",
     &["B", "M"]
 )]
+#[case::method_instance_variable(
+    "FUNCTION_BLOCK B METHOD M VAR_INST x : INT; END_VAR END_METHOD END_FUNCTION_BLOCK",
+    &["B", "M"]
+)]
 #[case::method_result(
     "FUNCTION_BLOCK B METHOD x : INT x := 1; END_METHOD END_FUNCTION_BLOCK",
     &["B", "x"]
