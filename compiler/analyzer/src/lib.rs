@@ -205,6 +205,8 @@ mod spec_requirements {
 #[cfg(test)]
 mod array_element_fb_call_tests;
 #[cfg(test)]
+mod deref_fb_call_tests;
+#[cfg(test)]
 mod spec_conformance;
 #[cfg(test)]
 mod spec_conformance_adr;

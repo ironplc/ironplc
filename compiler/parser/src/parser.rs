@@ -2653,14 +2653,25 @@ parser! {
         position: span,
       })
     }
-    // The instance a function block call runs: a name, or an element of an
-    // array of instances (`timers[i]`, `grid[i, j]`, `gvl.timers[i]`), which
-    // is any variable reference that ends in a subscript. Standard IEC
-    // 61131-3 calls an instance by name only, so the element form is
-    // recognized in every dialect and `rule_array_element_fb_call_allowed`
-    // enforces `--allow-array-element-fb-call` (ADR-0040). A reference that
-    // ends in a field is a method call, which `method_call` takes first.
-    rule fb_instance() -> InstancePath = v:symbolic_variable() {?
+    // The instance a function block call runs: a name; the instance a
+    // pointer or reference refers to (`p^`, `gvl.p^`, `ps[i]^`), which is any
+    // variable reference followed by carets; or an element of an array of
+    // instances (`timers[i]`, `grid[i, j]`, `gvl.timers[i]`), which is any
+    // variable reference that ends in a subscript. A reference that ends in
+    // a field is a method call, which `method_call` takes first.
+    //
+    // Edition 3 calls `FB_Instance_Name`, a name that `^` may dereference, so
+    // the caret form needs no gate of its own: what it dereferences needs a
+    // `REF_TO` or `POINTER TO` type, which their own flags gate. Neither
+    // edition calls an element, so `rule_array_element_fb_call_allowed`
+    // enforces `--allow-array-element-fb-call` for a subscript (ADR-0040).
+    // The trailing carets are taken here because `symbolic_variable` leaves a
+    // trailing caret to `unary_expression`.
+    rule fb_instance() -> InstancePath = v:symbolic_variable() carets:(_ c:tok(TokenType::Caret) { c })+ {?
+      let v = carets.iter().fold(v, |v, _| SymbolicVariableKind::Deref(DerefVariable { variable: Box::new(v) }));
+      InstancePath::from_variable(v).ok_or("dereference")
+    }
+    / v:symbolic_variable() {?
       if !matches!(v, SymbolicVariableKind::Array(_)) {
         return Err("array element");
       }

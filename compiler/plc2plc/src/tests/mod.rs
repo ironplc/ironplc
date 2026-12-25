@@ -24,6 +24,7 @@ mod constant_name_initializers;
 mod continue_statement;
 mod corpus;
 mod declarations;
+mod deref_fb_call;
 mod direct_address;
 mod dotted_enum_value;
 mod edge_inputs;
