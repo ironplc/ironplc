@@ -342,6 +342,10 @@ An input of a function block call is stored in a field of the block, and an argu
 
 **REQ-IC-analyzer-123** An input of a function block call or an argument of a method call that its field or parameter does not accept reports P4026, as a function's argument does: it is held to the relation an assigned value is, so a value that widens to the declared type passes (ADR-0029, ADR-0031) and a narrowing one or one of another kind does not. In `b(x := i)`, `b(x := u)`, `b(x := l)` and `b(x := s)` on a `DINT` field and an `INT`, a `UDINT`, an `LINT` and a `STRING`, the `INT` passes and the others report P4026, and so do `k.Set(l)` and `k.Set(s)` on a `DINT` parameter.
 
+A `VAR_IN_OUT` of a function block or a method refers to the caller's variable, as a function's does, so its argument is not converted ([VAR_IN_OUT Parameters](var-in-out-parameters.md#semantics)).
+
+**REQ-IC-analyzer-144** An argument of an elementary `VAR_IN_OUT` of a function block or a method whose type is not the parameter's reports P4059, also where a `VAR_INPUT` of that type accepts it, and whichever conversions the options allow: an `INT`, a `REAL` and a `REF_TO DINT` given to a `DINT` one each do. An alias is the type it names and a subrange its base type. An untyped literal is held to REQ-IC-analyzer-123.
+
 Codegen drops a positional input of a function block call ([#1855](https://github.com/ironplc/ironplc/issues/1855)), so its recorded conversion has no effect until codegen binds it. Codegen stores the inputs of a standard function block in 32 bits whatever their declared type ([#2054](https://github.com/ironplc/ironplc/issues/2054)).
 
 ### Conversions that may change the value
@@ -350,7 +354,7 @@ With `--allow-implicit-integer-conversion`, a value of any integer or bit string
 
 **REQ-IC-analyzer-141** With `--allow-implicit-integer-conversion`, an integer or bit string is accepted where any other is stored: `i := d`, `ud := d`, `w := dw`, `f(d)` on an `INT` parameter, `b(x := l)` on an `INT` input, `f(q => i)` on a `DINT` output and `i := g()` with `g` returning a `DINT` report nothing. Without it they report P4035, P4026 or P4027.
 
-**REQ-IC-analyzer-142** The flag accepts nothing else: a `BOOL` or a `REAL` assigned to an `INT` reports P4035, a `DINT` given to an `INT` `VAR_IN_OUT` reports P4059, `d < u` on a `DINT` and a `UDINT` reports P4049, and a constant the target does not hold, as in `i := DINT#100000`, reports P2026.
+**REQ-IC-analyzer-142** The flag accepts nothing else: a `BOOL` or a `REAL` assigned to an `INT` reports P4035, a `DINT` given to an `INT` `VAR_IN_OUT`, of a function or a function block, reports P4059, `d < u` on a `DINT` and a `UDINT` reports P4049, and a constant the target does not hold, as in `i := DINT#100000`, reports P2026.
 
 A store narrows the value to its target's storage (REQ-LOW-lowering-046), but nothing stores an argument of a standard function before the function reads it. The pass records such an argument's conversion as one that narrows.
 
