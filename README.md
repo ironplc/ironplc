@@ -12,6 +12,17 @@ IronPLC is a compiler (`ironplcc`), runtime (`ironplcvm`), VS Code extension,
 browser playground, and MCP server for writing and running IEC 61131-3
 programs on off-the-shelf hardware — no proprietary IDE required.
 
+PLC platforms don't fully agree on what IEC 61131-3 means. IronPLC is built
+to work with the code you already have: choose a profile (`twincat`,
+`codesys`, `rusty`, or strict IEC 61131-3), and IronPLC follows that
+platform's syntax, standard functions, and behavior where they differ. You
+can check and run that code on Windows, macOS, Linux, or in CI, with no vendor
+license or PLC required.
+
+For example, `STRING_TO_INT('12abc')` is 12 under `twincat`, 0 under `rusty`,
+and a runtime error under strict IEC 61131-3. Coverage is growing; see
+[what a profile covers](https://www.ironplc.com/explanation/why-profiles.html).
+
 ![](images/quickstart-animation.png)
 
 ## Quick Start
@@ -31,6 +42,9 @@ to write your first PLC program.
 
 ## Capabilities
 
+* [**Platform profiles**](https://www.ironplc.com/explanation/why-profiles.html) —
+  check and run code written for TwinCAT, CODESYS, or RuSTy using that
+  platform's rules, not just its file format
 * [**Compiler**](https://www.ironplc.com/reference/compiler/index.html) —
   parses and analyzes IEC 61131-3 Structured Text with a large and growing
   set of diagnostic checks

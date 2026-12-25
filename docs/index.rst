@@ -1,5 +1,5 @@
 .. meta::
-   :description: IronPLC is an open-source IEC 61131-3 toolchain with an extension for your development environment, command-line compiler, and browser-based playground for Structured Text programming.
+   :description: IronPLC is an open-source IEC 61131-3 compiler and runtime with profiles for TwinCAT, CODESYS and RuSTy, an editor extension, and a browser-based playground for Structured Text.
 
 .. |logo| image:: _static/ironplc-banner.svg
    :alt: IronPLC
@@ -10,7 +10,13 @@
 
 IronPLC is a compiler, runtime, Visual Studio Code editor extension,
 and MCP server for writing and running IEC 61131-3 programs.
-IronPLC reads Structured Text, PLCopen XML and other vendor files directly,
+It is built to work with the code you already have: choose a profile for
+TwinCAT, CODESYS, RuSTy or strict IEC 61131-3, and IronPLC follows that
+platform's syntax, standard functions and behavior where they differ. You
+can check and run that code on Windows, macOS, Linux or in a CI/CD pipeline,
+with no vendor license or PLC required.
+
+IronPLC reads Structured Text, PLCopen XML and TwinCAT files directly,
 so you can use IronPLC alongside your existing PLC development environment.
 
 .. figure:: /images/screenshots/quickstart-animation.png
@@ -18,6 +24,15 @@ so you can use IronPLC alongside your existing PLC development environment.
    :width: 600px
 
    Structured Text with syntax highlighting in Visual Studio Code.
+
+.. rubric:: Your platform's rules
+
+.. include:: includes/profile-example.rst
+
+See :doc:`explanation/why-profiles` for where platforms differ and what a
+profile covers.
+
+.. rubric:: What works today
 
 IronPLC supports most of IEC 61131-3 edition 2 and parts of edition 3
 but doesn't yet provide I/O mapping. Debugging is early and in

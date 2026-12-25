@@ -2,7 +2,7 @@
   "name": "ironplc",
   "displayName": "IronPLC",
   "publisher": "ironplc",
-  "description": "IEC 61131-3 Structured Text language support with real-time error checking, syntax highlighting, and build tools for PLC programs.",
+  "description": "Structured Text (IEC 61131-3) support with real-time error checking and build tools, and profiles for TwinCAT, CODESYS, RuSTy, and strict IEC 61131-3.",
   "version": "0.262.0",
   "icon": "images/logo.png",
   "engines": {
@@ -15,6 +15,15 @@
   },
   "categories": [
     "Programming Languages"
+  ],
+  "keywords": [
+    "iec 61131-3",
+    "structured text",
+    "plc",
+    "twincat",
+    "codesys",
+    "rusty",
+    "plcopen"
   ],
   "homepage": "https://www.ironplc.com",
   "repository": {

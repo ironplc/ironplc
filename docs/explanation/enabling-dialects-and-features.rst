@@ -18,7 +18,8 @@ names:
   has without naming a library.
 
 Choose the profile for your platform first. You only need the other
-options when your code needs something the profile does not select.
+options when your code needs something the profile does not select. See
+:doc:`why-profiles` for how platforms differ and why it matters.
 
 ---------------------------------
 Choose a Profile
