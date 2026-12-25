@@ -6,7 +6,7 @@
 
 use ironplc_analyzer::semantic_type::{ByteSized, FunctionBlockVarType, SemanticType};
 use ironplc_analyzer::symbol_environment::{ScopeKind, ScopePath};
-use ironplc_container::{CharWidth, DEFAULT_STRING_MAX_LENGTH};
+use ironplc_container::CharWidth;
 use ironplc_dsl::common::{DeclarationQualifier, MemberLayout, TypeName};
 use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
@@ -158,7 +158,7 @@ impl Lowering<'_> {
             } => {
                 let capacity = match max_len {
                     Some(len) => u32::try_from(*len).map_err(|_| Unlowered::NotYet)?,
-                    None => u32::from(DEFAULT_STRING_MAX_LENGTH),
+                    None => u32::from(self.default_string_length()),
                 };
                 TypeKind::String(StringShape {
                     encoding: match char_width {

@@ -200,7 +200,10 @@ END_TYPE"
     let (_, context) = analyze(&[&library], &union()).unwrap();
     let slots = |name: &str| {
         let attrs = context.types().get(&TypeName::from(name)).unwrap();
-        attrs.representation.slot_count().unwrap()
+        attrs
+            .representation
+            .slot_count(ironplc_container::DEFAULT_STRING_MAX_LENGTH)
+            .unwrap()
     };
 
     assert_eq!(slots("U_Wide"), 2);

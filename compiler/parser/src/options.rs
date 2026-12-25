@@ -15,6 +15,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use ironplc_container::DEFAULT_STRING_MAX_LENGTH;
+
 pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 
 mod profile;
@@ -225,6 +227,9 @@ macro_rules! define_compiler_options {
             /// The base set: which standard functions and function blocks
             /// the compilation has with no library reference (ADR-0074).
             pub base_set: BaseSetName,
+            /// The most characters a `STRING` or `WSTRING` declared without
+            /// a length holds.
+            pub policy_default_string_length: u16,
         }
 
         /// The options of the default profile, strict Edition 2: no flag,
@@ -249,6 +254,7 @@ macro_rules! define_compiler_options {
                     $($flag_field: false,)*
                     $($policy_field: $policy_type::default(),)*
                     base_set: BaseSetName::default(),
+                    policy_default_string_length: DEFAULT_STRING_MAX_LENGTH,
                 };
                 opts.set_dialect(dialect);
                 opts
