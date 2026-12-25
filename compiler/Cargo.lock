@@ -1190,6 +1190,7 @@ dependencies = [
  "ironplc-test",
  "log",
  "roxmltree",
+ "rstest",
  "spec_test_macro",
  "tempfile",
  "time",
