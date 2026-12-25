@@ -23,13 +23,12 @@ program references may declare it differently.
      - Selected by
      - What it has
    * - ``iec61131-3-ed2``
-     - ``--profile iec61131-3-ed2`` (the default) and
-       ``--profile rusty``
+     - ``--profile iec61131-3-ed2`` (the default)
      - Every standard function and function block of IEC 61131-3 Edition 2.
        ``CONCAT`` and the comparisons ``GT``, ``GE``, ``EQ``, ``LE`` and
        ``LT`` take any number of inputs.
    * - ``iec61131-3-ed3``
-     - ``--profile iec61131-3-ed3``
+     - ``--profile iec61131-3-ed3`` and ``--profile rusty``
      - Every standard function and function block of IEC 61131-3 Edition 3:
        Edition 2's, and ``ATAN2`` and the ``INT`` counters ``CTU_INT``,
        ``CTD_INT`` and ``CTUD_INT``. ``CONCAT`` and the comparisons take any

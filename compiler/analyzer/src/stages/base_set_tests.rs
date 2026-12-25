@@ -5,7 +5,7 @@
 //! name the requirements they cover in comments.
 
 use crate::test_helpers::{analysis_codes, with_edition_3_names};
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{CompilerOptions, Profile};
 use ironplc_problems::Problem;
 
 fn code(problem: Problem) -> String {
@@ -102,6 +102,16 @@ fn analyze_when_ed2_base_set_and_uses_atan2_and_ctu_int_then_undeclared() {
         codes.contains(&code(Problem::UndeclaredUnknownType)),
         "{codes:?}"
     );
+}
+
+/// The `rusty` profile selects `iec61131-3-ed3`, so both names are declared.
+#[test]
+fn analyze_when_rusty_profile_and_uses_atan2_and_ctu_int_then_ok() {
+    let codes = analysis_codes(
+        USES_EDITION_3_NAMES,
+        &CompilerOptions::from_profile(Profile::Rusty),
+    );
+    assert!(codes.is_empty(), "{codes:?}");
 }
 
 /// REQ-BSD-analyzer-005: with `iec61131-3-ed3`, `ATAN2` and `CTU_INT` are

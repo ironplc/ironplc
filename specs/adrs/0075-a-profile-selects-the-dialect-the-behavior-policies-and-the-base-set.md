@@ -2,6 +2,7 @@
 
 status: proposed
 date: 2026-12-18
+amended: 2026-12-25 (recorded what RuSTy's manual establishes for fact 3)
 
 ## Context and Problem Statement
 
@@ -270,6 +271,14 @@ Answered by the maintainer on 2026-12-20:
    library declares. This is ADR-0074's fact 4.
 3. **RuSTy's standard functions.** Whether they are IEC 61131-3's, with
    extensible `CONCAT` and comparisons, as the `rusty` preset assumes today.
+
+   *Established 2026-12-25* from [RuSTy's manual](https://plc-lang.github.io/rusty/print.html).
+   It says that its standard library provides the functions and function blocks
+   of IEC 61131-3, without naming an edition. It documents `CONCAT(in1, in2, ...)`,
+   and `GT`, `GE`, `EQ`, `LE` and `LT` as extensible. It also lists every name
+   Edition 3 adds to the base set: `ATAN2`, and `CTU`, `CTD` and `CTUD` each
+   with the suffix `_INT`. So the `rusty` profile selects the `iec61131-3-ed3`
+   base set. Its dialect stays based on Edition 2: the two axes are independent.
 
 ### Relationship to other records
 

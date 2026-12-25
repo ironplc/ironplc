@@ -97,7 +97,7 @@ replaces the profile's selection (ADR-0075):
 |---|---|
 | `iec61131-3-ed2` (default) | `iec61131-3-ed2` |
 | `iec61131-3-ed3` | `iec61131-3-ed3` |
-| `rusty` | `iec61131-3-ed2` |
+| `rusty` | `iec61131-3-ed3` |
 | `codesys` | `codesys` |
 | `twincat` | `twincat` |
 
