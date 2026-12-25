@@ -181,3 +181,36 @@ fn parser_spec_req_bp_007_every_profile_selects_bcd_trap(#[case] options: Compil
         (BcdInvalidDigit::Trap, BcdOverflow::Trap)
     );
 }
+
+/// REQ-BP-parser-008: the default options and the IEC profiles select a
+/// default string length of 254; the vendor profiles select 80.
+#[spec_test(REQ_BP_parser_008)]
+#[rstest]
+#[case::default_options(CompilerOptions::default(), 254)]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2), 254)]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3), 254)]
+#[case::rusty(CompilerOptions::from_profile(Profile::Rusty), 80)]
+#[case::codesys(CompilerOptions::from_profile(Profile::Codesys), 80)]
+#[case::twincat(CompilerOptions::from_profile(Profile::TwinCat), 80)]
+fn parser_spec_req_bp_008_profile_selects_default_string_length(
+    #[case] options: CompilerOptions,
+    #[case] length: u16,
+) {
+    assert_eq!(options.policy_default_string_length, length);
+}
+
+/// REQ-BP-parser-009: the default string length's descriptor names its CLI
+/// flag and the option key of the field that holds it.
+#[spec_test(REQ_BP_parser_009)]
+fn parser_spec_req_bp_009_default_string_length_descriptor_names_flag_and_key() {
+    let descriptor = &CompilerOptions::DEFAULT_STRING_LENGTH_POLICY;
+
+    assert_eq!(descriptor.cli_flag, "--policy-default-string-length");
+    assert_eq!(descriptor.option_key, "policy_default_string_length");
+    // The key is the field's name, which the Debug output spells.
+    let debug = format!("{:?}", CompilerOptions::default());
+    assert!(
+        debug.contains("policy_default_string_length: 254"),
+        "{debug}"
+    );
+}

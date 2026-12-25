@@ -750,7 +750,7 @@ fn mcp_spec_req_tol_062_list_options_returns_flags() {
     for flag in &response.flags {
         assert!(!flag.id.is_empty(), "flag id must be non-empty");
         match flag.flag_type.as_str() {
-            "bool" => assert!(flag.allowed_values.is_none()),
+            "bool" | "integer" => assert!(flag.allowed_values.is_none()),
             "enum" => assert!(
                 flag.allowed_values.as_ref().is_some_and(|v| !v.is_empty()),
                 "enum flag {} must list its allowed values",
@@ -791,6 +791,7 @@ fn mcp_spec_req_tol_063_option_ids_match_compiler_options_fields() {
             pd.option_key
         );
     }
+    assert!(flag_ids.contains(&CompilerOptions::DEFAULT_STRING_LENGTH_POLICY.option_key));
 }
 
 // ===========================================================================

@@ -115,6 +115,17 @@ fn extract_compiler_options(initialize_params: &InitializeParams) -> CompilerOpt
                 }
             }
         }
+
+        // The default string length takes a length, a number from 0 to
+        // 65535, rather than an alternative's name.
+        let length_policy = &CompilerOptions::DEFAULT_STRING_LENGTH_POLICY;
+        let key = to_lower_camel_case(length_policy.option_key);
+        if let Some(value) = opts.get(&key) {
+            match value.as_u64().and_then(|n| u16::try_from(n).ok()) {
+                Some(length) => options.policy_default_string_length = length,
+                None => debug!("Ignoring {key} {value} in initializationOptions: not a length"),
+            }
+        }
         options
     } else {
         CompilerOptions::default()
@@ -841,6 +852,25 @@ mod test {
                 );
             }
         }
+    }
+
+    #[test]
+    fn extract_compiler_options_when_default_string_length_set_then_replaces_profile_selection() {
+        let params = params_with_init_options(
+            serde_json::json!({ "profile": "twincat", "policyDefaultStringLength": 1000 }),
+        );
+        let options = super::extract_compiler_options(&params);
+        assert_eq!(options.policy_default_string_length, 1000);
+    }
+
+    #[test]
+    fn extract_compiler_options_when_default_string_length_not_a_length_then_profile_selection_kept(
+    ) {
+        let params = params_with_init_options(
+            serde_json::json!({ "profile": "twincat", "policyDefaultStringLength": 70000 }),
+        );
+        let options = super::extract_compiler_options(&params);
+        assert_eq!(options.policy_default_string_length, 80);
     }
 
     #[test]
