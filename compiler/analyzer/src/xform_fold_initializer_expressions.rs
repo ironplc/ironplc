@@ -249,8 +249,8 @@ impl KnownConstants {
     /// else, a variable's name included, which does not reduce.
     fn type_size(&self, kind: &ExprKind) -> Option<Result<u128, String>> {
         let sizes = self.type_sizes.as_ref()?;
-        let name = sizeof_operand(kind)?;
-        match sizes.size_of(name, &self.scope.current(), &ResolvedConstants) {
+        let operand = sizeof_operand(kind)?;
+        match sizes.size_of(operand, &self.scope.current(), &ResolvedConstants) {
             Ok(size) => Some(Ok(size)),
             Err(SizeError::NotAType) => None,
             Err(SizeError::Unsupported(reason)) => Some(Err(reason)),

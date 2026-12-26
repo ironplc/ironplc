@@ -1,6 +1,7 @@
 //! The size in bytes that `SIZEOF` gives a type named in a constant
 //! expression: an array bound (`ARRAY[0..SIZEOF(ST_Rec) - 1] OF BYTE`) or a
-//! `VAR CONSTANT` initializer (`K : UDINT := SIZEOF(ST_Rec);`).
+//! `VAR CONSTANT` initializer (`K : UDINT := SIZEOF(LREAL);`). The type is
+//! one the program declares or an elementary one.
 //!
 //! The size is the one TwinCAT gives, so that an array sized from it
 //! matches TwinCAT's (ADR-0036). It is computed from the type declarations
@@ -33,16 +34,27 @@ use ironplc_dsl::textual::*;
 use ironplc_parser::options::CompilerOptions;
 
 use crate::constant_reference::ConstantReference;
+use crate::semantic_type::SemanticType;
 use crate::symbol_environment::{ScopeKind, SymbolEnvironment};
+use crate::type_environment::elementary_type;
 use crate::xform_resolve_symbol_and_function_environment::declared_names;
 
 /// How deeply type declarations may name one another before the sizing
 /// gives up, as a guard against a cycle the toposort reports later.
 const MAX_DEPTH: usize = 32;
 
-/// The type that `kind` asks the size of, when `kind` is exactly `SIZEOF`
-/// of a bare name (`SIZEOF(ST_Rec)`), written without a library prefix.
-pub(crate) fn sizeof_operand(kind: &ExprKind) -> Option<&Id> {
+/// What a `SIZEOF` that may be a constant asks the size of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum SizeofOperand<'a> {
+    /// A bare name (`ST_Rec`), which means a type unless a variable hides it.
+    Name(&'a Id),
+    /// An elementary type (`LREAL`), whose name is a keyword.
+    Type(&'a TypeName),
+}
+
+/// What `kind` asks the size of, when `kind` is exactly `SIZEOF` of a bare
+/// name or of an elementary type, written without a library prefix.
+pub(crate) fn sizeof_operand(kind: &ExprKind) -> Option<SizeofOperand<'_>> {
     let ExprKind::Function(function) = kind else {
         return None;
     };
@@ -50,12 +62,13 @@ pub(crate) fn sizeof_operand(kind: &ExprKind) -> Option<&Id> {
         return None;
     }
     match function.param_assignment.as_slice() {
-        [ParamAssignmentKind::PositionalInput(input)] => {
-            match ConstantReference::of(&input.expr.kind)? {
-                ConstantReference::Bare(id) => Some(id),
+        [ParamAssignmentKind::PositionalInput(input)] => match &input.expr.kind {
+            ExprKind::TypeName(type_name) => Some(SizeofOperand::Type(type_name)),
+            kind => match ConstantReference::of(kind)? {
+                ConstantReference::Bare(name) => Some(SizeofOperand::Name(name)),
                 ConstantReference::InList { .. } | ConstantReference::Field { .. } => None,
-            }
-        }
+            },
+        },
         _ => None,
     }
 }
@@ -125,25 +138,30 @@ impl DeclaredSizes {
         }
     }
 
-    /// The size in bytes TwinCAT gives the type that `name`, written in the
-    /// scope `from`, means.
+    /// The size in bytes TwinCAT gives the type that `operand`, written in
+    /// the scope `from`, means.
     pub(crate) fn size_of(
         &self,
-        name: &Id,
+        operand: SizeofOperand,
         from: &ScopeKind,
         constants: &dyn ConstantValues,
     ) -> Result<u128, SizeError> {
-        if self.names.resolve_variable(name, from).declared().is_some() {
-            return Err(SizeError::NotAType);
-        }
-        let decl = self.types.get(name).ok_or(SizeError::NotAType)?;
-        Sizer {
+        let sizer = Sizer {
             types: &self.types,
             constants,
             default_string_length: self.default_string_length,
-        }
-        .declaration(decl, 0)
-        .map(|layout| layout.size)
+        };
+        let layout = match operand {
+            SizeofOperand::Type(type_name) => sizer.named(type_name, 0)?,
+            SizeofOperand::Name(name) => {
+                if self.names.resolve_variable(name, from).declared().is_some() {
+                    return Err(SizeError::NotAType);
+                }
+                let decl = self.types.get(name).ok_or(SizeError::NotAType)?;
+                sizer.declaration(decl, 0)?
+            }
+        };
+        Ok(layout.size)
     }
 }
 
@@ -285,22 +303,21 @@ impl Sizer<'_> {
         value.ok_or_else(|| SizeError::Unsupported("an array bound that is not known".into()))
     }
 
-    /// The layout of an elementary type, as TwinCAT stores it: a time or date
-    /// of the short family in 4 bytes and one of the long family in 8.
+    /// The layout of an elementary type: the bytes of the width it states,
+    /// and one byte for a `BOOL`.
     fn elementary(&self, elementary: &ElementaryTypeName) -> Result<Layout, SizeError> {
-        use ElementaryTypeName::*;
         match elementary {
-            BOOL | SINT | USINT | BYTE => Ok(Layout::scalar(1)),
-            INT | UINT | WORD => Ok(Layout::scalar(2)),
-            DINT | UDINT | DWORD | REAL | TIME | DATE | TimeOfDay | DateAndTime => {
-                Ok(Layout::scalar(4))
+            ElementaryTypeName::BOOL => Ok(Layout::scalar(1)),
+            ElementaryTypeName::STRING => self.string(&StringType::String, None),
+            ElementaryTypeName::WSTRING => self.string(&StringType::WString, None),
+            ElementaryTypeName::BIT => unsupported("a BIT member"),
+            with_width => {
+                let name = TypeName::from_id(&with_width.as_id());
+                match elementary_type(&name).and_then(SemanticType::bit_width) {
+                    Some(bits) => Ok(Layout::scalar(u128::from(bits / 8))),
+                    None => unsupported(format!("'{name}', which IronPLC does not size")),
+                }
             }
-            LINT | ULINT | LWORD | LREAL | LTIME | LDATE | LTimeOfDay | LDateAndTime => {
-                Ok(Layout::scalar(8))
-            }
-            STRING => self.string(&StringType::String, None),
-            WSTRING => self.string(&StringType::WString, None),
-            BIT => unsupported("a BIT member"),
         }
     }
 

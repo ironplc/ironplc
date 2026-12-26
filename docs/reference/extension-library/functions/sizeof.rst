@@ -102,10 +102,11 @@ multiple of its largest member's alignment. Such a size is the same whatever
 :doc:`P9997 </reference/compiler/problems/P9997>` rather than a size that
 might differ from TwinCAT's.
 
-Only the name of a type the program declares is a constant. ``SIZEOF`` of a
-variable or of an elementary type name such as ``DINT`` is not: in a bound it
-is error :doc:`P4117 </reference/compiler/problems/P4117>`, and in an
-initializer error :doc:`P4038 </reference/compiler/problems/P4038>`.
+The type may be one the program declares or an elementary type such as
+``LREAL``. ``SIZEOF`` of a variable is not a constant, and a variable hides a
+type of the same name: in a bound it is error
+:doc:`P4117 </reference/compiler/problems/P4117>`, and in an initializer error
+:doc:`P4038 </reference/compiler/problems/P4038>`.
 
 Enabling
 --------

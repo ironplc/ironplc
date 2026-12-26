@@ -77,6 +77,19 @@ fn apply_when_initializer_is_sizeof_structure_then_constant_is_its_size() {
 }
 
 #[test]
+fn apply_when_initializer_is_sizeof_elementary_type_then_constant_is_its_size() {
+    let source = program("K : UDINT := SIZEOF(LREAL);");
+    let (library, context) = parse_and_resolve_types_with_options(&source, &opts());
+
+    assert!(
+        context.diagnostics().is_empty(),
+        "{:?}",
+        context.diagnostics()
+    );
+    assert_eq!(8, integer_value(&library, "K"));
+}
+
+#[test]
 fn apply_when_initializer_uses_sizeof_and_other_constant_then_constant_folds() {
     let source = program("EXTRA : USINT := 4; K : UDINT := 10 * (SIZEOF(ST_Rec) + EXTRA);");
     let (library, context) = parse_and_resolve_types_with_options(&source, &opts());

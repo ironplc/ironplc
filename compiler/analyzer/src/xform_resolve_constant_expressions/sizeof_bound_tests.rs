@@ -72,6 +72,7 @@ fn upper_bound(lib: &Library) -> (bool, u128) {
 #[case::sizeof_minus_one("SIZEOF(ST_Rec) - 1", 7)]
 #[case::sizeof_with_own_constant("(10 * (SIZEOF(ST_Rec) + PER)) - 1", 119)]
 #[case::sizeof_lower_case("sizeof(ST_Rec)", 8)]
+#[case::sizeof_elementary_type("SIZEOF(LREAL) + SIZEOF(INT)", 10)]
 #[case::sizeof_with_constant_string_length("SIZEOF(ST_Str)", 8)]
 fn apply_when_bound_uses_sizeof_of_type_then_resolves_to_value(
     #[case] upper: &str,
@@ -103,13 +104,15 @@ fn apply_when_bound_uses_sizeof_of_padded_structure_then_not_supported() {
     assert_eq!(codes, vec![NOT_SUPPORTED_CODE]);
 }
 
-#[test]
-fn apply_when_bound_uses_sizeof_and_sizeof_disabled_then_p4117() {
+#[rstest]
+#[case::declared_type("SIZEOF(ST_Rec)")]
+#[case::elementary_type("SIZEOF(LREAL)")]
+fn apply_when_bound_uses_sizeof_and_sizeof_disabled_then_p4117(#[case] upper: &str) {
     let options = CompilerOptions {
         allow_sizeof: false,
         ..twincat()
     };
-    let (_, diagnostics) = apply(library("SIZEOF(ST_Rec)"), &options).unwrap();
+    let (_, diagnostics) = apply(library(upper), &options).unwrap();
 
     let codes: Vec<_> = diagnostics.iter().map(|d| d.code.as_str()).collect();
     assert_eq!(codes, vec![Problem::ArrayBoundNotConstantExpression.code()]);

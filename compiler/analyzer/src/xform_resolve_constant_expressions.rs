@@ -31,7 +31,9 @@ use crate::constant_folding::{
     fold_error_to_diagnostic, fold_integer_binary, integer_value, FoldError,
 };
 use crate::constant_reference::ConstantReference;
-use crate::declared_size::{sizeof_operand, ConstantValues, DeclaredSizes, SizeError};
+use crate::declared_size::{
+    sizeof_operand, ConstantValues, DeclaredSizes, SizeError, SizeofOperand,
+};
 use crate::symbol_environment::ScopeTracker;
 
 /// Stored information about an integer constant.
@@ -318,18 +320,18 @@ impl ConstantResolver {
                 )),
             },
             ExprKind::Function(_) => match sizeof_operand(&expr.kind) {
-                Some(name) => self.type_size(name, expr),
+                Some(operand) => self.type_size(operand, expr),
                 None => Err(not_constant_bound(expr)),
             },
             _ => Err(not_constant_bound(expr)),
         }
     }
 
-    /// The size of the type `name`, as `SIZEOF(name)`, the whole of
+    /// The size of the type `operand`, as `SIZEOF(operand)`, the whole of
     /// `expr`, gives it (see `declared_size`). A name that is not a type
     /// is no constant (P4117); a type whose size IronPLC does not compute
     /// is not supported.
-    fn type_size(&self, name: &Id, expr: &Expr) -> Result<i128, Diagnostic> {
+    fn type_size(&self, operand: SizeofOperand, expr: &Expr) -> Result<i128, Diagnostic> {
         let Some(sizes) = &self.type_sizes else {
             return Err(not_constant_bound(expr));
         };
@@ -339,12 +341,15 @@ impl ConstantResolver {
             constants: self.scopes.first().unwrap_or(&self.constants),
             in_gvls: &self.in_gvls,
         };
-        match sizes.size_of(name, &self.scope.current(), &globals) {
+        match sizes.size_of(operand, &self.scope.current(), &globals) {
             Ok(size) => i128::try_from(size)
                 .map_err(|_| fold_error_to_diagnostic(FoldError::Overflow, expr.span())),
             Err(SizeError::NotAType) => Err(Diagnostic::problem(
                 Problem::ArrayBoundNotConstantExpression,
-                Label::span(expr.span(), format!("'{name}' does not name a type here")),
+                Label::span(
+                    expr.span(),
+                    "The operand of SIZEOF does not name a type here",
+                ),
             )),
             Err(SizeError::Unsupported(reason)) => Err(Diagnostic::not_supported(Label::span(
                 expr.span(),

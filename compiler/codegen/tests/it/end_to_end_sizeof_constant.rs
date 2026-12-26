@@ -4,10 +4,10 @@
 //! with `--allow-constant-initializer-expressions`; and by the dialects
 //! that include them.
 
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Dialect, Profile};
 use rstest::rstest;
 
-use crate::common::Snapshot;
+use crate::common::{assert_run_with, Snapshot};
 
 fn flagged() -> CompilerOptions {
     CompilerOptions {
@@ -54,4 +54,29 @@ END_PROGRAM
 
     assert_eq!(516, snapshot.read_as::<u32>("size"));
     assert_eq!(42, snapshot.read_as::<u8>("last"));
+}
+
+/// A string type without a length has the size as a constant that a
+/// variable of it has when the program runs.
+#[rstest]
+#[case::string("STRING", 81)]
+#[case::wide_string("WSTRING", 162)]
+fn end_to_end_when_sizeof_of_string_without_length_is_constant_then_size_of_a_variable(
+    #[case] string: &str,
+    #[case] size: i32,
+) {
+    let source = format!(
+        "TYPE Text : {string}; END_TYPE
+         PROGRAM main
+           VAR CONSTANT K : DINT := SIZEOF(Text); END_VAR
+           VAR v : Text; of_constant : DINT; of_variable : DINT; END_VAR
+           of_constant := K;
+           of_variable := SIZEOF(v);
+         END_PROGRAM"
+    );
+    assert_run_with::<i32>(
+        &source,
+        &CompilerOptions::from_profile(Profile::TwinCat),
+        &[("of_constant", size), ("of_variable", size)],
+    );
 }

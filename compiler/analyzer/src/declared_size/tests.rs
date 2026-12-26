@@ -23,7 +23,11 @@ fn size_of_t(types: &str) -> Result<u128, SizeError> {
 /// The size of the type `T` that `types` declares, under `options`.
 fn size_of_t_with(types: &str, options: &CompilerOptions) -> Result<u128, SizeError> {
     let lib = parse_program(types, &FileId::default(), options).unwrap();
-    DeclaredSizes::of(&lib, options).size_of(&Id::from("T"), &ScopeKind::Global, &NIsNine)
+    DeclaredSizes::of(&lib, options).size_of(
+        SizeofOperand::Name(&Id::from("T")),
+        &ScopeKind::Global,
+        &NIsNine,
+    )
 }
 
 fn is_unsupported(result: Result<u128, SizeError>) -> bool {
@@ -178,7 +182,11 @@ END_FUNCTION_BLOCK";
     let lib = parse_program(source, &FileId::default(), &options).unwrap();
     let scope = ScopeKind::Named(ScopePath::new(scope.iter().map(|s| Id::from(s)).collect()));
 
-    let size = DeclaredSizes::of(&lib, &options).size_of(&Id::from("Rec"), &scope, &NIsNine);
+    let size = DeclaredSizes::of(&lib, &options).size_of(
+        SizeofOperand::Name(&Id::from("Rec")),
+        &scope,
+        &NIsNine,
+    );
 
     assert_eq!(size, expected);
 }
@@ -219,5 +227,18 @@ fn sizeof_operand_when_expression_then_name_of_bare_operand(
     #[case] kind: ExprKind,
     #[case] expected: Option<&str>,
 ) {
-    assert_eq!(sizeof_operand(&kind), expected.map(Id::from).as_ref());
+    let expected = expected.map(Id::from);
+
+    assert_eq!(
+        sizeof_operand(&kind),
+        expected.as_ref().map(SizeofOperand::Name)
+    );
+}
+
+#[test]
+fn sizeof_operand_when_elementary_type_then_type() {
+    let lreal = TypeName::from("LREAL");
+    let kind = call(None, "SIZEOF", vec![ExprKind::TypeName(lreal.clone())]);
+
+    assert_eq!(sizeof_operand(&kind), Some(SizeofOperand::Type(&lreal)));
 }
