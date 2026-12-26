@@ -13,6 +13,7 @@ mod array_of_array_initializers;
 mod array_of_structure_initializers;
 mod array_subrange_element;
 mod array_type_initializers;
+mod boolean_literals;
 mod case;
 mod case_empty_else;
 mod conditional_return;

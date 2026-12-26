@@ -32,7 +32,7 @@ recorded as decided (see *Decisions*).
 |---|---|
 | Where `BIT` is allowed | The type of a structure member, of a union member, and of a function block's variable. Anywhere else is P2050. |
 | How `BIT` combines with `BOOL` | `BIT` is a type of its own. A `BOOL` value is not a `BIT` value nor the reverse; `TRUE` and `FALSE` are both. |
-| Integer initializers | As for `BOOL`: `0` and `1` initialize a `BIT` under `--allow-int-to-bool-initializer`. |
+| Integer literals | As for `BOOL`: `0` and `1` are `FALSE` and `TRUE` where a `BIT` is stored ([ADR-0086](../adrs/0086-integer-literals-0-and-1-are-boolean-data-where-a-bool-is-stored.md)). |
 | `ADR` and `SIZEOF` of a `BIT` | Accepted. |
 | Generic types | `BIT` matches `ANY` and no other generic type. |
 | Packing | Not yet. A `BIT` is stored as a `BOOL`; packing is a follow-up. |
@@ -62,6 +62,8 @@ keyword only under `--allow-long-time-types`.
 **REQ-BIT-analyzer-003** Assigning a `BOOL` value to a `BIT`, or a `BIT` value to a `BOOL`, is P4035; assigning a `BIT` value to a `BIT` has no problem.
 
 **REQ-BIT-analyzer-004** Assigning `TRUE` or `FALSE` to a `BIT` has no problem.
+
+**REQ-BIT-analyzer-014** An integer literal stored in a `BIT` is judged as one stored in a `BOOL` (REQ-ETR-analyzer-019 to 022): `b := 1`, a function block input `p := 1` and the initial value `1` have no problem, `b := 2` is P2053, and `b := INT#1`, `b := -1` and `b := NOT 1` are P4035.
 
 **REQ-BIT-analyzer-005** A `BIT` operand of a Boolean operator (`AND`, `OR`, `XOR`, `NOT`) or the condition of an `IF` is a problem, as an operand of any other type that is not `BOOL` or a bit string is; comparing two `BIT` values for equality has no problem.
 

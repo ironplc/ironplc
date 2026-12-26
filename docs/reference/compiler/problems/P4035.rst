@@ -68,6 +68,11 @@ type conversion:
        flag := value > 0.0;  (* comparison yields BOOL *)
    END_PROGRAM
 
+The literals ``0`` and ``1`` stand for a ``BOOL``, but a number with a sign or a
+prefix (``-1``, ``INT#1``) and the result of an operation on numbers
+(``NOT 1``) do not, so assigning one to a ``BOOL`` is this error too. Assigning
+another literal, as in ``flag := 2``, is :doc:`P2053 <P2053>`.
+
 Assigning a whole array to a single variable is the same error:
 
 .. code-block::

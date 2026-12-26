@@ -16,13 +16,13 @@ use ironplc_dsl::common::{
     Boolean, BooleanLiteral, ConstantKind, EnumeratedValue, Integer, IntegerLiteral, RealLiteral,
     SignedInteger,
 };
-use ironplc_dsl::core::{Located, SourceSpan};
+use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::time::{DateAndTimeLiteral, DateLiteral, DurationLiteral, TimeOfDayLiteral};
 
 use super::value::Value;
-use crate::semantic_type::{ByteSized, SemanticType};
+use crate::constant_value;
+use crate::semantic_type::SemanticType;
 use crate::semantic_type_temporal::width;
-use crate::value_range;
 
 /// The value a scalar of `representation` starts with when nothing
 /// declares one: `FALSE`, zero, an enumeration's default member, or a
@@ -78,7 +78,9 @@ pub(super) fn from_constant(
     constant: &ConstantKind,
     representation: &SemanticType,
 ) -> Option<Value> {
-    convert(constant, representation).map(Value::Constant)
+    constant_value::of(constant, representation)
+        .ok()
+        .map(Value::Constant)
 }
 
 /// `value` as a value of the enumeration `representation`, when it is one
@@ -91,75 +93,6 @@ pub(super) fn from_enumerated_value(
         .enumeration_members()?
         .contains(&value.value)
         .then(|| Value::Enumerated(value.clone()))
-}
-
-/// Converts `constant` to the literal `representation` stores it as.
-fn convert(constant: &ConstantKind, representation: &SemanticType) -> Option<ConstantKind> {
-    match representation {
-        SemanticType::Bool => match constant {
-            ConstantKind::Boolean(_) => Some(constant.clone()),
-            // `b : BOOL := 1` where an integer initializer for a BOOL is
-            // allowed; anywhere else a rule reports it.
-            ConstantKind::IntegerLiteral(literal) => {
-                let value = match i128::try_from(literal.value.clone()) {
-                    Ok(0) => Boolean::False,
-                    Ok(1) => Boolean::True,
-                    _ => return None,
-                };
-                Some(ConstantKind::Boolean(BooleanLiteral {
-                    value,
-                    span: constant.span(),
-                }))
-            }
-            _ => None,
-        },
-        SemanticType::Int { .. }
-        | SemanticType::UInt { .. }
-        | SemanticType::Bytes { .. }
-        | SemanticType::Subrange { .. } => {
-            let value = match constant {
-                ConstantKind::IntegerLiteral(literal) => {
-                    i128::try_from(literal.value.clone()).ok()?
-                }
-                ConstantKind::BitStringLiteral(literal) => {
-                    i128::try_from(literal.value.value).ok()?
-                }
-                _ => return None,
-            };
-            let (minimum, maximum) = value_range::of(representation)?;
-            (minimum..=maximum)
-                .contains(&value)
-                .then(|| constant.clone())
-        }
-        // An integer converts straight to the width it is stored at, so
-        // that a `REAL` is rounded once rather than through an `LREAL`.
-        SemanticType::Real { size } => match constant {
-            ConstantKind::RealLiteral(_) => Some(constant.clone()),
-            ConstantKind::IntegerLiteral(literal) => {
-                let integer = i128::try_from(literal.value.clone()).ok()?;
-                let value = match size {
-                    ByteSized::B64 => integer as f64,
-                    _ => f64::from(integer as f32),
-                };
-                Some(ConstantKind::RealLiteral(RealLiteral {
-                    value,
-                    data_type: None,
-                    span: constant.span(),
-                }))
-            }
-            _ => None,
-        },
-        // A time or date holds the literal of its family whose count its
-        // storage holds.
-        SemanticType::Time { .. }
-        | SemanticType::TimeOfDay { .. }
-        | SemanticType::Date { .. }
-        | SemanticType::DateAndTime { .. } => representation
-            .temporal_count(constant)
-            .is_some_and(|stored| value_range::fits(stored.count, stored.bits, stored.signed))
-            .then(|| constant.clone()),
-        _ => None,
-    }
 }
 
 /// The integer literal `value`, at `span`.
@@ -179,60 +112,8 @@ fn integer(value: i128, span: SourceSpan) -> ConstantKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::semantic_type::ByteSized;
     use ironplc_dsl::core::Located;
-
-    fn integer_literal(text: &str) -> ConstantKind {
-        ConstantKind::IntegerLiteral(IntegerLiteral {
-            value: SignedInteger::new(text, SourceSpan::range(3, 4)).unwrap(),
-            data_type: None,
-        })
-    }
-
-    #[test]
-    fn from_constant_when_integer_for_real_then_real_literal_at_same_span() {
-        let value = from_constant(
-            &integer_literal("3"),
-            &SemanticType::Real {
-                size: ByteSized::B32,
-            },
-        );
-
-        let Some(Value::Constant(ConstantKind::RealLiteral(literal))) = value else {
-            panic!("expected a real literal, got {value:?}");
-        };
-        assert_eq!(literal.value, 3.0);
-        assert_eq!(literal.span.start, 3);
-    }
-
-    #[test]
-    fn from_constant_when_value_outside_type_then_none() {
-        let value = from_constant(
-            &integer_literal("300"),
-            &SemanticType::Int {
-                size: ByteSized::B8,
-            },
-        );
-
-        assert!(value.is_none());
-    }
-
-    #[test]
-    fn from_constant_when_real_for_integer_then_none() {
-        let constant = ConstantKind::RealLiteral(RealLiteral {
-            value: 2.5,
-            data_type: None,
-            span: SourceSpan::default(),
-        });
-
-        let value = from_constant(
-            &constant,
-            &SemanticType::Int {
-                size: ByteSized::B16,
-            },
-        );
-
-        assert!(value.is_none());
-    }
 
     #[test]
     fn implicit_default_when_subrange_then_synthesized_lower_bound() {

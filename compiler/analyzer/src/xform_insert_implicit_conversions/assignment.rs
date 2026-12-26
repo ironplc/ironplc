@@ -209,9 +209,9 @@ impl ImplicitConversions<'_> {
         }
     }
 
-    /// The elementary type the target `target` is stored as, and its
-    /// operation width, when it is numeric.
-    pub(super) fn stored_as(&self, target: &Variable) -> Option<(TypeId, OperationWidth)> {
+    /// The elementary type the target `target` is stored as, when it is
+    /// numeric or a `BOOL`.
+    pub(super) fn stored_as(&self, target: &Variable) -> Option<TypeId> {
         let Variable::Symbolic(kind) = target else {
             return None;
         };
@@ -242,7 +242,7 @@ impl ImplicitConversions<'_> {
         };
         let types = self.context.types();
         let id = types.id_of(&types.elementary_type_name_for(representation.operated_as())?)?;
-        Some((id, self.stored_type(id)?.width))
+        (self.is_boolean(id) || self.stored_type(id).is_some()).then_some(id)
     }
 
     pub(super) fn type_of(&self, kind: &SymbolicVariableKind) -> Option<SemanticType> {
