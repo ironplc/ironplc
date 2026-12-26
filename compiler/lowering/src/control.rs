@@ -8,7 +8,8 @@ use ironplc_dsl::common::{EnumeratedValue, Integer, SignedIntegerRef};
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::textual::{
-    Case, CaseSelectionKind, Expr as AstExpr, For, If, Repeat, StmtKind as AstStmtKind, While,
+    Case, CaseSelectionKind, Expr as AstExpr, For, If, Repeat, StmtKind as AstStmtKind,
+    SymbolicVariableKind, While,
 };
 use ironplc_ir::lowered::{
     is_loop_control, CaseArm, CaseLabel, Const, Expr, ExprKind, ForParts, ScalarType, Stmt, UnaryOp,
@@ -135,10 +136,14 @@ impl Lowering<'_> {
     /// `FOR`, whose step is a nonzero constant (REQ-LOW-lowering-067).
     pub(crate) fn for_statement(&mut self, frame: &BodyFrame, stmt: &For) -> Lowered<Stmt> {
         let span = stmt.span();
-        let control = self.named_place(frame, &stmt.control, &stmt.control.span())?;
+        // Only a control variable named by a plain identifier is lowered.
+        let SymbolicVariableKind::Named(named) = &stmt.control else {
+            return Err(Unlowered::NotYet);
+        };
+        let control = self.named_place(frame, &named.name, &named.name.span())?;
         // What a `VAR_IN_OUT` refers to is not a control variable yet; what
         // a `VAR_OUTPUT` parameter refers to is (REQ-LOW-lowering-067).
-        if !is_loop_control(&control) || self.is_in_out(frame, &stmt.control) {
+        if !is_loop_control(&control) || self.is_in_out(frame, &named.name) {
             return Err(Unlowered::NotYet);
         }
         let ty = self

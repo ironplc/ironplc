@@ -1361,8 +1361,10 @@ pub enum CaseSelectionKind {
 /// See section 3.3.2.4.
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct For {
-    /// The variable that is assigned and contains the value for each loop iteration.
-    pub control: Id,
+    /// The variable that is assigned and contains the value for each loop
+    /// iteration. IEC 61131-3 requires a plain identifier here; the parser
+    /// builds a `Named` variable for one.
+    pub control: SymbolicVariableKind,
     pub from: Expr,
     pub to: Expr,
     pub step: Option<Expr>,
