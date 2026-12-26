@@ -290,10 +290,28 @@ impl Lowering<'_> {
         span: &SourceSpan,
     ) -> Lowered<TypeId> {
         let width = wide_width(size).ok_or(Unlowered::NotYet)?;
+        // The storage gives the count's signedness, which for an `LTIME` is
+        // the behavior policy's (ADR-0087); the width alone picks the member.
+        let operated = match width {
+            WideWidth::B32 => {
+                ironplc_ir::lowered::ScalarType::I32(ironplc_ir::lowered::Signedness::Signed)
+            }
+            WideWidth::B64 => {
+                ironplc_ir::lowered::ScalarType::I64(ironplc_ir::lowered::Signedness::Signed)
+            }
+        };
+        let signed = self
+            .temporal_storage(kind, operated)
+            .ok_or(Unlowered::NotYet)?
+            .signed;
         Ok(self.program.push_type(
             TypeEntry {
                 name,
-                kind: TypeKind::Temporal { kind, width },
+                kind: TypeKind::Temporal {
+                    kind,
+                    width,
+                    signed,
+                },
             },
             span,
         )?)

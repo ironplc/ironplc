@@ -128,7 +128,11 @@ impl ImplicitConversions<'_> {
             return;
         }
         if let ExprKind::Const(constant) = &mut expr.kind {
-            if let Ok(value) = constant_value::of(constant, &SemanticType::Bool) {
+            if let Ok(value) = constant_value::of(
+                constant,
+                &SemanticType::Bool,
+                self.context.compiler_options().temporal_policies(),
+            ) {
                 *constant = value;
             }
         }

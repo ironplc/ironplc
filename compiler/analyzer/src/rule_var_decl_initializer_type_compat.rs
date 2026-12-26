@@ -34,6 +34,7 @@
 //!    END_VAR
 //! END_PROGRAM
 //! ```
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use ironplc_dsl::{
     common::*,
     core::{Located, SourceSpan},
@@ -59,11 +60,12 @@ use ironplc_parser::options::CompilerOptions;
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     let mut diagnostics = run_rule(
         RuleInitializerTypeCompat {
             type_environment: context.types(),
+            temporal_policies: options.temporal_policies(),
             diagnostics: Vec::new(),
         },
         lib,
@@ -91,6 +93,8 @@ pub fn apply(
 
 struct RuleInitializerTypeCompat<'a> {
     type_environment: &'a TypeEnvironment,
+    /// The behavior policies that decide a time or date's storage.
+    temporal_policies: TemporalPolicies,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -115,7 +119,11 @@ fn fits_width(width: TemporalWidth, size: &ByteSized) -> bool {
 /// `target`. One of the right kind whose value the type cannot hold is
 /// reported by its value, by `rule_constant_range` and
 /// `rule_temporal_literal_range`.
-fn is_compatible(constant: &ConstantKind, target: &SemanticType) -> bool {
+fn is_compatible(
+    constant: &ConstantKind,
+    target: &SemanticType,
+    policies: TemporalPolicies,
+) -> bool {
     match (target, constant) {
         // A temporal literal names its own member of the family, so the size
         // is compared as well as the kind: `TIME#` initializes an `LTIME`
@@ -133,7 +141,7 @@ fn is_compatible(constant: &ConstantKind, target: &SemanticType) -> bool {
         // Complex types (Enumeration, Structure, Array, FunctionBlock, Function)
         // use different InitialValueAssignmentKind variants, not Simple.
         _ if !target.operated_as().is_primitive() => true,
-        _ => constant_value::of(constant, target) != Err(NotAValue::OtherKind),
+        _ => constant_value::of(constant, target, policies) != Err(NotAValue::OtherKind),
     }
 }
 
@@ -188,7 +196,8 @@ impl Visitor<Infallible> for RuleInitializerTypeCompat<'_> {
         if let InitialValueAssignmentKind::Simple(si) = &node.initializer {
             if let Some(constant) = &si.initial_value {
                 if let Some(type_attrs) = self.type_environment.get(&si.type_name) {
-                    if !is_compatible(constant, &type_attrs.representation) {
+                    if !is_compatible(constant, &type_attrs.representation, self.temporal_policies)
+                    {
                         self.diagnostics.push(
                             Diagnostic::problem(
                                 Problem::InitializerTypeMismatch,

@@ -784,7 +784,7 @@ impl<'a> VmRunning<'a> {
     /// Returns how long the VM has been running as of the most recently started
     /// scan cycle.
     ///
-    /// In milliseconds this is the number the program reads from
+    /// In nanoseconds this is the number the program reads from
     /// `__SYSTEM_UP_LTIME`, and it is tracked whether or not the container
     /// declares those globals — the VM always knows how long it has run, so a
     /// debugger can show time for a program compiled without

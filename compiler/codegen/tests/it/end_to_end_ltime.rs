@@ -2,8 +2,9 @@
 //!
 //! Each test verifies the full pipeline: parse -> compile -> VM execution
 //! for LTIME variables and LTIME# literals. LTIME is an IEC 61131-3
-//! Edition 3 (2013) feature that stores durations as 64-bit signed
-//! integers in milliseconds.
+//! Edition 3 (2013) feature that stores durations as 64-bit integers in
+//! nanoseconds, signed or unsigned as the storage policy selects (ADR-0087;
+//! see `end_to_end_ltime_storage.rs`).
 
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use rstest::rstest;

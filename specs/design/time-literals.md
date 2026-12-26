@@ -81,7 +81,7 @@ which applies because `LTIME` is a legal variable name in Edition 2. The Edition
 
 ## 5. Precision and Storage
 
-**REQ-TL-030** The parser preserves the full literal value in a `DurationLiteral` without precision loss. Nothing truncates it afterwards: a literal whose value is not a whole number of the unit its type stores (`T#1.5ms` in a `TIME`, which counts milliseconds) is reported by the analyzer as P2052 (`rule_temporal_literal_range`), and `TemporalStorage::of` (`compiler/dsl/src/temporal_storage.rs`) says what each type stores.
+**REQ-TL-030** The parser preserves the full literal value in a `DurationLiteral` without precision loss. Nothing truncates it afterwards: a literal whose value is not a whole number of the unit its type stores (`T#1.5ms` in a `TIME`, which counts milliseconds) is reported by the analyzer as P2052 (`rule_temporal_literal_range`), and `TemporalStorage::of` (`compiler/dsl/src/temporal_storage.rs`) says what each type stores: whole milliseconds for a `TIME` ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)) and nanoseconds for an `LTIME` ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)).
 
 ## 6. Edition Coverage
 

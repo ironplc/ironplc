@@ -260,9 +260,10 @@ State the virtual machine owns rather than your program:
    * - ``systemUptime``
      - ``LINT``
      - The virtual machine's monotonic clock, in milliseconds, as of the start
-       of the scan cycle you are paused in. This is the value a program reads
-       from ``__SYSTEM_UP_LTIME``, and the debugger shows it whether or not the
-       program was compiled with ``--allow-system-uptime-global``.
+       of the scan cycle you are paused in. This is the time a program reads
+       from ``__SYSTEM_UP_LTIME``, which counts it in nanoseconds, and the
+       debugger shows it whether or not the program was compiled with
+       ``--allow-system-uptime-global``.
 
 .. note::
 

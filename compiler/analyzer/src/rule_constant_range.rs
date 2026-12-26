@@ -197,7 +197,12 @@ impl RuleConstantRange<'_> {
     fn check_stored_constant(&mut self, constant: &ConstantKind, expected: &SemanticType) {
         if *expected != SemanticType::Bool {
             self.check_constant(constant, expected);
-        } else if constant_value::of(constant, expected) == Err(NotAValue::OutOfRange) {
+        } else if constant_value::of(
+            constant,
+            expected,
+            self.context.compiler_options().temporal_policies(),
+        ) == Err(NotAValue::OutOfRange)
+        {
             let span = constant.span();
             let diagnostic = Diagnostic::problem(
                 Problem::BooleanConstantNotZeroOrOne,
@@ -215,7 +220,12 @@ impl RuleConstantRange<'_> {
             // Every integer literal arrives here as a value, whatever radix
             // it was written in.
             ConstantKind::IntegerLiteral(_) | ConstantKind::BitStringLiteral(_) => {
-                if constant_value::of(constant, expected) == Err(NotAValue::OutOfRange) {
+                if constant_value::of(
+                    constant,
+                    expected,
+                    self.context.compiler_options().temporal_policies(),
+                ) == Err(NotAValue::OutOfRange)
+                {
                     self.report_out_of_range(constant, expected);
                 }
             }

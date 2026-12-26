@@ -17,8 +17,10 @@ use super::calendar;
 use crate::debug_section::iec_type_tag;
 use crate::{CharWidth, Slot};
 
-/// Nanoseconds in one millisecond, the unit `TIME` and `LTIME` are stored in
-/// ([ADR-0021](../../../../specs/adrs/0021-time-32bit-ltime-64bit.md)).
+/// Nanoseconds in one millisecond, the unit `TIME` is stored in
+/// ([ADR-0021](../../../../specs/adrs/0021-time-32bit-ltime-64bit.md)); an
+/// `LTIME` counts nanoseconds
+/// ([ADR-0087](../../../../specs/adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)).
 pub(super) const NANOS_PER_MILLISECOND: i128 = 1_000_000;
 
 /// A variable's value, by kind rather than by declared width: the width is in
@@ -105,7 +107,11 @@ pub enum ValueType {
     Real,
     Lreal,
     Time,
+    /// An `LTIME` compiled under `signed-ns`: a signed count of nanoseconds.
     Ltime,
+    /// An `LTIME` compiled under `unsigned-ns`: an unsigned count of
+    /// nanoseconds.
+    LtimeUnsigned,
     Date,
     Ldate,
     TimeOfDay,
@@ -153,6 +159,7 @@ impl ValueType {
             iec_type_tag::LREAL => ValueType::Lreal,
             iec_type_tag::TIME => ValueType::Time,
             iec_type_tag::LTIME => ValueType::Ltime,
+            iec_type_tag::LTIME_UNSIGNED => ValueType::LtimeUnsigned,
             iec_type_tag::DATE => ValueType::Date,
             iec_type_tag::LDATE => ValueType::Ldate,
             iec_type_tag::TIME_OF_DAY => ValueType::TimeOfDay,
@@ -195,7 +202,8 @@ impl ValueType {
             ValueType::Real => Value::Real(f64::from(slot.as_f32())),
             ValueType::Lreal => Value::Real(slot.as_f64()),
             ValueType::Time => Value::Duration(i128::from(slot.as_i32()) * NANOS_PER_MILLISECOND),
-            ValueType::Ltime => Value::Duration(i128::from(slot.as_i64()) * NANOS_PER_MILLISECOND),
+            ValueType::Ltime => Value::Duration(i128::from(slot.as_i64())),
+            ValueType::LtimeUnsigned => Value::Duration(i128::from(raw)),
             ValueType::Date => Value::Date(date(low_half)?),
             ValueType::Ldate => Value::Date(date(raw)?),
             ValueType::TimeOfDay => {
@@ -254,6 +262,7 @@ mod tests {
             (iec_type_tag::LREAL, ValueType::Lreal),
             (iec_type_tag::TIME, ValueType::Time),
             (iec_type_tag::LTIME, ValueType::Ltime),
+            (iec_type_tag::LTIME_UNSIGNED, ValueType::LtimeUnsigned),
             (iec_type_tag::DATE, ValueType::Date),
             (iec_type_tag::LDATE, ValueType::Ldate),
             (iec_type_tag::TIME_OF_DAY, ValueType::TimeOfDay),
@@ -352,7 +361,11 @@ mod tests {
         );
         assert_eq!(
             decode(ValueType::Ltime, i64::MIN as u64),
-            Ok(Value::Duration(i128::from(i64::MIN) * 1_000_000))
+            Ok(Value::Duration(i128::from(i64::MIN)))
+        );
+        assert_eq!(
+            decode(ValueType::LtimeUnsigned, u64::MAX),
+            Ok(Value::Duration(i128::from(u64::MAX)))
         );
     }
 

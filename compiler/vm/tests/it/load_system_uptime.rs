@@ -89,7 +89,11 @@ fn run_round_when_uptime_flag_set_and_two_variables_then_writes_uptime() {
     vm.run_round(Duration::from_micros(2_500_000)).unwrap();
 
     assert_eq!(vm.read_variable(VarIndex::new(0)).unwrap(), 2_500);
-    assert_eq!(vm.read_variable_i64(VarIndex::new(1)).unwrap(), 2_500);
+    // `__SYSTEM_UP_LTIME` counts nanoseconds (ADR-0087).
+    assert_eq!(
+        vm.read_variable_i64(VarIndex::new(1)).unwrap(),
+        2_500_000_000
+    );
 }
 
 fn time_of_day_container(num_variables: u16, flags: u8) -> ironplc_container::Container {

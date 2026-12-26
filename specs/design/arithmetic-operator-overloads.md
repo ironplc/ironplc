@@ -50,9 +50,9 @@ against its single row.
   two operation widths, operands promoted on load, results narrowed on store.
   The numeric codegen rule below is that model applied to an expression whose
   operands differ in width.
-- **[ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)** — `TIME` is 32-bit
-  and `LTIME` 64-bit, both in milliseconds, so the two widths of a temporal
-  family convert without a unit change.
+- **[ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)** — `TIME` is a
+  32-bit count of milliseconds; **[ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)** — `LTIME` is a 64-bit count of
+  nanoseconds, so widening a `TIME` to an `LTIME` multiplies it by 10^6.
 - **[ADR-0025](../adrs/0025-datetime-unsigned-representation.md)** — `DATE` and
   `DATE_AND_TIME` are stored as unsigned seconds and `TIME_OF_DAY` as unsigned
   milliseconds, and each long form stores the same unit as its short form, so

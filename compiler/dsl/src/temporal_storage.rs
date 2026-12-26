@@ -1,9 +1,11 @@
 //! What a temporal type stores: the unit its value counts, and how many bits
 //! of which signedness hold the count.
 //!
-//! A time or date value is an integer count. A duration or a time of day
-//! counts milliseconds (ADR-0021, ADR-0025); a date or a date and time counts
-//! seconds since 1970-01-01 (ADR-0025). [`TemporalStorage::of`] is the one
+//! A time or date value is an integer count. A `TIME` or a time of day
+//! counts milliseconds (ADR-0021, ADR-0025), an `LTIME` nanoseconds
+//! (ADR-0087), and a date or a date and time seconds since 1970-01-01
+//! (ADR-0025). Whether an `LTIME` is signed is a behavior policy
+//! ([`TemporalPolicies`]). [`TemporalStorage::of`] is the one
 //! place that says so: a literal gives its value exactly, in nanoseconds, and
 //! every stage that needs the count a type stores, whether to check a range,
 //! to initialize a variable or to convert between units, asks the storage of
@@ -23,9 +25,20 @@ pub enum TemporalFamily {
     DateAndTime,
 }
 
+/// The behavior policies that decide the storage of a temporal type
+/// (ADR-0049 rule 7): the compiler options select them, and every stage that
+/// asks [`TemporalStorage::of`] passes them on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TemporalPolicies {
+    /// Whether an `LTIME` is an unsigned count, rather than a signed one
+    /// (ADR-0087).
+    pub ltime_unsigned: bool,
+}
+
 /// The unit a temporal type counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TemporalUnit {
+    Nanoseconds,
     Milliseconds,
     Seconds,
 }
@@ -34,6 +47,7 @@ impl TemporalUnit {
     /// The nanoseconds in one unit.
     pub const fn nanoseconds(self) -> i128 {
         match self {
+            TemporalUnit::Nanoseconds => 1,
             TemporalUnit::Milliseconds => 1_000_000,
             TemporalUnit::Seconds => 1_000_000_000,
         }
@@ -50,19 +64,25 @@ pub struct TemporalStorage {
     /// How many bits hold the count: 32 for the short member, 64 for the
     /// long one.
     pub bits: u32,
-    /// Whether those bits are signed. A duration is signed because it can be
-    /// negative (ADR-0021); the calendar types are unsigned counts from the
-    /// epoch or from midnight (ADR-0025).
+    /// Whether those bits are signed. A `TIME` is signed because it can be
+    /// negative (ADR-0021), and an `LTIME` is as the policies select
+    /// (ADR-0087); the calendar types are unsigned counts from the epoch or
+    /// from midnight (ADR-0025).
     pub signed: bool,
 }
 
 impl TemporalStorage {
-    /// The storage of the `width` member of `family`.
-    pub fn of(family: TemporalFamily, width: TemporalWidth) -> Self {
-        let (unit, signed) = match family {
-            TemporalFamily::Duration => (TemporalUnit::Milliseconds, true),
-            TemporalFamily::TimeOfDay => (TemporalUnit::Milliseconds, false),
-            TemporalFamily::Date | TemporalFamily::DateAndTime => (TemporalUnit::Seconds, false),
+    /// The storage of the `width` member of `family`, under `policies`.
+    pub fn of(family: TemporalFamily, width: TemporalWidth, policies: TemporalPolicies) -> Self {
+        let (unit, signed) = match (family, width) {
+            (TemporalFamily::Duration, TemporalWidth::Short) => (TemporalUnit::Milliseconds, true),
+            (TemporalFamily::Duration, TemporalWidth::Long) => {
+                (TemporalUnit::Nanoseconds, !policies.ltime_unsigned)
+            }
+            (TemporalFamily::TimeOfDay, _) => (TemporalUnit::Milliseconds, false),
+            (TemporalFamily::Date | TemporalFamily::DateAndTime, _) => {
+                (TemporalUnit::Seconds, false)
+            }
         };
         Self {
             family,
@@ -124,13 +144,13 @@ impl ConstantKind {
     }
 
     /// The count a temporal literal holds and the storage its own type gives
-    /// it; `None` for any other constant.
-    pub fn temporal_stored_count(&self) -> Option<StoredCount> {
+    /// it under `policies`; `None` for any other constant.
+    pub fn temporal_stored_count(&self, policies: TemporalPolicies) -> Option<StoredCount> {
         match self {
-            ConstantKind::Duration(literal) => Some(literal.stored_count()),
-            ConstantKind::TimeOfDay(literal) => Some(literal.stored_count()),
-            ConstantKind::Date(literal) => Some(literal.stored_count()),
-            ConstantKind::DateAndTime(literal) => Some(literal.stored_count()),
+            ConstantKind::Duration(literal) => Some(literal.stored_count(policies)),
+            ConstantKind::TimeOfDay(literal) => Some(literal.stored_count(policies)),
+            ConstantKind::Date(literal) => Some(literal.stored_count(policies)),
+            ConstantKind::DateAndTime(literal) => Some(literal.stored_count(policies)),
             _ => None,
         }
     }
@@ -141,21 +161,51 @@ mod tests {
     use super::*;
 
     #[test]
-    fn of_when_duration_then_signed_milliseconds_of_width() {
+    fn of_when_time_then_signed_milliseconds() {
         assert_eq!(
             TemporalStorage {
                 family: TemporalFamily::Duration,
                 unit: TemporalUnit::Milliseconds,
-                bits: 64,
+                bits: 32,
                 signed: true,
             },
-            TemporalStorage::of(TemporalFamily::Duration, TemporalWidth::Long)
+            TemporalStorage::of(
+                TemporalFamily::Duration,
+                TemporalWidth::Short,
+                TemporalPolicies::default()
+            )
         );
     }
 
     #[test]
+    fn of_when_ltime_then_nanoseconds_signed_as_policy_selects() {
+        let signed = TemporalStorage::of(
+            TemporalFamily::Duration,
+            TemporalWidth::Long,
+            TemporalPolicies::default(),
+        );
+        assert_eq!(TemporalUnit::Nanoseconds, signed.unit);
+        assert_eq!(64, signed.bits);
+        assert!(signed.signed);
+
+        let unsigned = TemporalStorage::of(
+            TemporalFamily::Duration,
+            TemporalWidth::Long,
+            TemporalPolicies {
+                ltime_unsigned: true,
+            },
+        );
+        assert_eq!(TemporalUnit::Nanoseconds, unsigned.unit);
+        assert!(!unsigned.signed);
+    }
+
+    #[test]
     fn of_when_date_and_time_then_unsigned_seconds() {
-        let storage = TemporalStorage::of(TemporalFamily::DateAndTime, TemporalWidth::Short);
+        let storage = TemporalStorage::of(
+            TemporalFamily::DateAndTime,
+            TemporalWidth::Short,
+            TemporalPolicies::default(),
+        );
         assert_eq!(TemporalUnit::Seconds, storage.unit);
         assert_eq!(32, storage.bits);
         assert!(!storage.signed);
@@ -163,20 +213,32 @@ mod tests {
 
     #[test]
     fn is_exact_when_whole_units_then_true() {
-        let storage = TemporalStorage::of(TemporalFamily::Duration, TemporalWidth::Short);
+        let storage = TemporalStorage::of(
+            TemporalFamily::Duration,
+            TemporalWidth::Short,
+            TemporalPolicies::default(),
+        );
         assert!(storage.is_exact(-3_000_000));
         assert!(!storage.is_exact(1_500_000));
     }
 
     #[test]
     fn count_when_calendar_value_before_epoch_has_fraction_then_rounded_down() {
-        let storage = TemporalStorage::of(TemporalFamily::DateAndTime, TemporalWidth::Short);
+        let storage = TemporalStorage::of(
+            TemporalFamily::DateAndTime,
+            TemporalWidth::Short,
+            TemporalPolicies::default(),
+        );
         assert_eq!(-1, storage.count(-500_000_000).count);
     }
 
     #[test]
     fn count_when_fraction_of_unit_then_rounded_toward_zero() {
-        let storage = TemporalStorage::of(TemporalFamily::Duration, TemporalWidth::Short);
+        let storage = TemporalStorage::of(
+            TemporalFamily::Duration,
+            TemporalWidth::Short,
+            TemporalPolicies::default(),
+        );
         assert_eq!(1, storage.count(1_500_000).count);
         assert_eq!(-1, storage.count(-1_500_000).count);
     }

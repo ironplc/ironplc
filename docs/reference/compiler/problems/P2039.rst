@@ -7,8 +7,8 @@ P2039
 This error occurs when a duration literal names a length of time the type
 cannot hold.
 
-A duration is stored as a signed count of milliseconds, so the durations a
-program can write are the ones that count reaches:
+A duration is stored as an integer count, so the durations a program can
+write are the ones that count reaches:
 
 .. list-table:: Duration type ranges
    :header-rows: 1
@@ -21,13 +21,15 @@ program can write are the ones that count reaches:
      - 32-bit milliseconds
      - ``T#-24d20h31m23s648ms`` to ``T#24d20h31m23s647ms``
    * - **LTIME**
-     - 64-bit milliseconds
-     - about ±292 million years
+     - 64-bit nanoseconds
+     - about ±292 years, or 0 to about 584 years under the ``twincat``,
+       ``codesys`` and ``rusty`` profiles (see
+       :doc:`/reference/language/data-types/elementary/ltime`)
 
-The count is signed because a duration can be negative — subtracting one time
-from a later one gives a negative result.
+A ``TIME`` is signed because a duration can be negative — subtracting one
+time from a later one gives a negative result.
 
-A duration outside the range has no millisecond count to be stored as, so the
+A duration outside the range has no count to be stored as, so the
 compiler reports it rather than keeping the low bits, which would give a
 different duration than the one the program wrote — and often one with the
 opposite sign.

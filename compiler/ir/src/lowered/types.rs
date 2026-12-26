@@ -252,9 +252,14 @@ pub enum TypeKind {
     Real {
         width: WideWidth,
     },
+    /// A time or a date, a count in the unit its kind and width give it
+    /// (`TemporalStorage::of`). `signed` is whether the count is signed: a
+    /// `TIME`'s is, a date's or a time of day's is not, and an `LTIME`'s is
+    /// as the behavior policy selects (ADR-0087).
     Temporal {
         kind: TemporalKind,
         width: WideWidth,
+        signed: bool,
     },
     /// An enumeration, with its values in declaration order. Every
     /// enumeration is operated at the operation type of a `DINT`, as the
@@ -571,16 +576,9 @@ impl TypeTable {
             TypeKind::Real {
                 width: WideWidth::B64,
             } => Some(ScalarType::F64),
-            // A duration is signed; a date or a time of day counts forward
-            // from an epoch.
-            TypeKind::Temporal {
-                kind: TemporalKind::Time,
-                width,
-            } => Some(wide_integer(*width, Signedness::Signed)),
-            TypeKind::Temporal {
-                kind: TemporalKind::Date | TemporalKind::TimeOfDay | TemporalKind::DateAndTime,
-                width,
-            } => Some(wide_integer(*width, Signedness::Unsigned)),
+            TypeKind::Temporal { width, signed, .. } => {
+                Some(wide_integer(*width, signedness(*signed)))
+            }
             TypeKind::Subrange { base, .. } => self.operation_type(*base),
             TypeKind::Reference { .. } => Some(ScalarType::Ref),
             TypeKind::String(_)
@@ -740,12 +738,17 @@ impl TypeTable {
             (TypeKind::BitString { width }, TypeKind::BitString { width: other }) => width == other,
             (TypeKind::Real { width }, TypeKind::Real { width: other }) => width == other,
             (
-                TypeKind::Temporal { kind, width },
+                TypeKind::Temporal {
+                    kind,
+                    width,
+                    signed,
+                },
                 TypeKind::Temporal {
                     kind: other_kind,
                     width: other_width,
+                    signed: other_signed,
                 },
-            ) => kind == other_kind && width == other_width,
+            ) => kind == other_kind && width == other_width && signed == other_signed,
             (TypeKind::Enumeration { .. }, TypeKind::Enumeration { .. }) => true,
             (
                 TypeKind::Subrange { base, min, max },

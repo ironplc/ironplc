@@ -13,6 +13,7 @@
 
 use ironplc_dsl::common::{Boolean, BooleanLiteral, ConstantKind, IntegerLiteral, RealLiteral};
 use ironplc_dsl::core::Located;
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 
 use crate::semantic_type::{ByteSized, SemanticType};
 use crate::value_range;
@@ -30,10 +31,12 @@ pub(crate) enum NotAValue {
 
 /// `constant` as the literal `representation` stores, at the position the
 /// program wrote it: an integer literal for a `REAL` is a real literal, and
-/// one for a `BOOL` is `TRUE` or `FALSE`.
+/// one for a `BOOL` is `TRUE` or `FALSE`. A time or date is stored as
+/// `policies` decide (ADR-0087).
 pub(crate) fn of(
     constant: &ConstantKind,
     representation: &SemanticType,
+    policies: TemporalPolicies,
 ) -> Result<ConstantKind, NotAValue> {
     match (representation, constant) {
         (SemanticType::Bool, ConstantKind::Boolean(_))
@@ -73,7 +76,7 @@ pub(crate) fn of(
             _,
         ) => {
             let stored = representation
-                .temporal_count(constant)
+                .temporal_count(constant, policies)
                 .ok_or(NotAValue::OtherKind)?;
             in_range(
                 constant,
@@ -191,12 +194,20 @@ mod tests {
         #[case] representation: SemanticType,
         #[case] expected: ConstantKind,
     ) {
-        assert_eq!(of(&constant, &representation), Ok(expected));
+        assert_eq!(
+            of(&constant, &representation, TemporalPolicies::default()),
+            Ok(expected)
+        );
     }
 
     #[test]
     fn of_when_written_as_other_literal_then_same_span() {
-        let value = of(&integer_literal("1"), &SemanticType::Bool).unwrap();
+        let value = of(
+            &integer_literal("1"),
+            &SemanticType::Bool,
+            TemporalPolicies::default(),
+        )
+        .unwrap();
 
         assert_eq!((value.span().start, value.span().end), (3, 4));
     }
@@ -212,7 +223,10 @@ mod tests {
         #[case] constant: ConstantKind,
         #[case] representation: SemanticType,
     ) {
-        assert_eq!(of(&constant, &representation), Err(NotAValue::OutOfRange));
+        assert_eq!(
+            of(&constant, &representation, TemporalPolicies::default()),
+            Err(NotAValue::OutOfRange)
+        );
     }
 
     #[rstest]
@@ -223,6 +237,9 @@ mod tests {
         #[case] constant: ConstantKind,
         #[case] representation: SemanticType,
     ) {
-        assert_eq!(of(&constant, &representation), Err(NotAValue::OtherKind));
+        assert_eq!(
+            of(&constant, &representation, TemporalPolicies::default()),
+            Err(NotAValue::OtherKind)
+        );
     }
 }

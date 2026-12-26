@@ -7,7 +7,8 @@
 //! shows it through [`temporal_literal`]: the renderer, and MCP's JSON.
 //!
 //! Durations render in milliseconds rather than in the largest unit that fits
-//! (`T#1500ms`, not `T#1.5s`): the value is then exact, unit-stable across the
+//! (`T#1500ms`, not `T#1.5s`), with the part below a millisecond as a decimal
+//! fraction (`LTIME#1.5ms`): the value is then exact, unit-stable across the
 //! whole range, and reparses as the same literal. Note that IEC puts the sign
 //! after the `#` — `T#-250ms`, never `-T#250ms`.
 
@@ -26,10 +27,8 @@ use super::{Value, ValueType};
 /// date or a time of day.
 pub fn temporal_literal(value_type: ValueType, value: &Value) -> Option<String> {
     Some(match (value_type, value) {
-        (ValueType::Time, Value::Duration(nanos)) => {
-            format_duration("T", whole_milliseconds(*nanos))
-        }
-        (_, Value::Duration(nanos)) => format_duration("LTIME", whole_milliseconds(*nanos)),
+        (ValueType::Time, Value::Duration(nanos)) => format_duration("T", *nanos),
+        (_, Value::Duration(nanos)) => format_duration("LTIME", *nanos),
         (ValueType::Date, Value::Date(date)) => format_date("D", *date),
         (_, Value::Date(date)) => format_date("LDATE", *date),
         (ValueType::TimeOfDay, Value::TimeOfDay(time)) => format_time_of_day("TOD", *time),
@@ -40,15 +39,18 @@ pub fn temporal_literal(value_type: ValueType, value: &Value) -> Option<String> 
     })
 }
 
-/// A decoded duration in milliseconds, the unit durations render in. Exact for
-/// a duration decoded from a slot, which holds milliseconds.
-fn whole_milliseconds(nanos: i128) -> i64 {
-    (nanos / NANOS_PER_MILLISECOND) as i64
-}
-
-/// Renders a duration held as milliseconds: `T#-250ms`, `LTIME#10000ms`.
-fn format_duration(prefix: &str, ms: i64) -> String {
-    format!("{prefix}#{ms}ms")
+/// Renders a duration of `nanos` nanoseconds exactly, in milliseconds:
+/// `T#-250ms`, `LTIME#10000ms`, `LTIME#1.000002ms`.
+fn format_duration(prefix: &str, nanos: i128) -> String {
+    let sign = if nanos < 0 { "-" } else { "" };
+    let magnitude = nanos.unsigned_abs();
+    let unit = NANOS_PER_MILLISECOND.unsigned_abs();
+    let (ms, fraction) = (magnitude / unit, magnitude % unit);
+    if fraction == 0 {
+        return format!("{prefix}#{sign}{ms}ms");
+    }
+    let digits = format!("{fraction:06}");
+    format!("{prefix}#{sign}{ms}.{}ms", digits.trim_end_matches('0'))
 }
 
 /// Renders a date: `D#2024-01-15`.
@@ -123,15 +125,26 @@ mod tests {
     #[case(1500, "T#1500ms")]
     #[case(-250, "T#-250ms")]
     fn format_duration_when_milliseconds_then_sign_follows_the_hash(
-        #[case] ms: i64,
+        #[case] ms: i128,
         #[case] expected: &str,
     ) {
-        assert_eq!(format_duration("T", ms), expected);
+        assert_eq!(format_duration("T", ms * NANOS_PER_MILLISECOND), expected);
+    }
+
+    #[rstest]
+    #[case(1_000_002, "LTIME#1.000002ms")]
+    #[case(-1_500_000, "LTIME#-1.5ms")]
+    #[case(18_446_744_073_709_551_615, "LTIME#18446744073709.551615ms")]
+    fn format_duration_when_part_below_millisecond_then_exact_fraction(
+        #[case] nanos: i128,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(format_duration("LTIME", nanos), expected);
     }
 
     #[test]
     fn format_duration_when_ltime_then_uses_its_own_prefix() {
-        assert_eq!(format_duration("LTIME", 10_000), "LTIME#10000ms");
+        assert_eq!(format_duration("LTIME", 10_000_000_000), "LTIME#10000ms");
     }
 
     #[rstest]

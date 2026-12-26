@@ -6,6 +6,7 @@
 
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::{FileId, Id, Located};
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use ironplc_dsl::textual::ExprKind;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_parser::parse_program;
@@ -157,11 +158,23 @@ fn constant_text(constant: &ConstantKind) -> String {
     let text = match constant {
         ConstantKind::RealLiteral(literal) => format!("{:?}", literal.value),
         ConstantKind::Duration(literal) => {
-            format!("T#{}ms", literal.stored_count().count)
+            format!(
+                "T#{}ms",
+                literal.stored_count(TemporalPolicies::default()).count
+            )
         }
-        ConstantKind::TimeOfDay(literal) => format!("TOD#{}ms", literal.stored_count().count),
-        ConstantKind::Date(literal) => format!("D#{}s", literal.stored_count().count),
-        ConstantKind::DateAndTime(literal) => format!("DT#{}s", literal.stored_count().count),
+        ConstantKind::TimeOfDay(literal) => format!(
+            "TOD#{}ms",
+            literal.stored_count(TemporalPolicies::default()).count
+        ),
+        ConstantKind::Date(literal) => format!(
+            "D#{}s",
+            literal.stored_count(TemporalPolicies::default()).count
+        ),
+        ConstantKind::DateAndTime(literal) => format!(
+            "DT#{}s",
+            literal.stored_count(TemporalPolicies::default()).count
+        ),
         other => other.to_string(),
     };
     mark(constant.span().is_synthesized(), text)
