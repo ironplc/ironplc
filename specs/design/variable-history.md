@@ -58,6 +58,9 @@ and functional tests.
   ([Extension points](vm-variable-access.md#21-extension-points)). When it
   does, they are variables like any other here.
 - Updating while the debugger runs freely (§1).
+- A debug setting for the number of scans to keep. It is wanted, and it changes
+  only what the server passes to `History::new` (§2): the display already takes
+  the length from the server (§3.1).
 - Saving or exporting a history, and going back to an earlier scan's state.
 - Zoom, visible axes, triggers and several variables on one chart. The display
   is expected to grow, and uPlot has what most of these need (§5.2).
@@ -158,14 +161,17 @@ parsing the text.
 | **REQ-VH-vm-variables-012** | `REAL`, `LREAL` | The value; none for a NaN or an infinity |
 | **REQ-VH-vm-variables-013** | `TIME`, `LTIME` | Milliseconds, with a fraction |
 | **REQ-VH-vm-variables-014** | Enumerations | The number the member stands for; none for a number that is no member's |
-| **REQ-VH-vm-variables-015** | Dates, times of day, dates and times | None |
+| **REQ-VH-vm-variables-015** | `DATE`, `LDATE`, `DATE_AND_TIME`, `LDATE_AND_TIME` | Whole seconds since 1970-01-01 |
+| **REQ-VH-vm-variables-009** | `TIME_OF_DAY`, `LTIME_OF_DAY` | Whole milliseconds since midnight |
 | **REQ-VH-vm-variables-016** | `STRING`, `WSTRING` | A number that stands for the content (below) |
 | **REQ-VH-vm-variables-017** | Any type the API does not read | None, and no history |
 
 A number is an `f64`, so a 64-bit integer beyond 2^53 is drawn at the nearest
 one. Its text is exact.
 
-Dates have a history without a picture: a clock always draws the same slope.
+A date or time is drawn as that integer. It is shown to a person as text, like
+every other value: the Value column and hover give `D#2026-12-26`, not the count
+of seconds.
 
 A string has no number of its own, so the `History` gives each distinct content
 one. The sparkline then steps whenever the content changes, and returns to the
@@ -236,7 +242,8 @@ No arguments. The answer lists the variables, once per program:
     { "name": "Buzzer", "typeName": "BOOL", "chart": "stepped" },
     { "name": "Level",  "typeName": "REAL", "chart": "line" },
     { "name": "Label",  "typeName": "STRING", "chart": "stepped" },
-    { "name": "Started", "typeName": "DATE_AND_TIME" } ] }
+    { "name": "Started", "typeName": "DATE_AND_TIME", "chart": "line" },
+    { "name": "Pulse", "typeName": "TON" } ] }
 ```
 
 `scans` is the capacity of the history. `chart` is `stepped` for a `BOOL`, an
@@ -364,14 +371,13 @@ screen then has no sparkline.
 |--------|----------|
 | Variable | Name and type, in the order of `ironplc/variableList` |
 | Value | The text of the current value |
-| History | The sparkline, or text |
+| History | The sparkline |
 
 Every listed variable is shown, a type without a sparkline included:
 
 | Type | History column |
 |------|----------------|
 | With a number (§2.1) | Sparkline |
-| Dates | *Changed 12 scans ago*, or *No change* |
 | Structures, arrays, function block instances, references | Empty |
 
 For a large program:
@@ -501,6 +507,7 @@ data and never markup.
 | Points | One per step answer | One per scan |
 | Numbers | Parsed from the text | From the variable access API |
 | Enumerations, strings | No sparkline | Stepped sparkline |
+| Dates and times of day | No sparkline | Sparkline |
 | Reading without the picture | None | Text alternative and list of points |
 
 ## 7. Amendments to other documents
