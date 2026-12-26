@@ -1644,6 +1644,15 @@ method's `VAR_OUTPUT` parameter does. A `FOR` whose step is not a constant,
 and one whose control variable is a `VAR_IN_OUT`, is reported as P9999, as it
 is today.
 
+**REQ-LOW-lowering-237** `control` may also be an element, by subscripts that
+are all constants, of an array that is a variable or a field of the current
+instance: a `FOR` that counts with an array element (under
+`--allow-array-element-for-control`) lowers to a `For` whose `control` is
+that element. The analyzer holds each such subscript to an integer literal
+(P4135), so the element is the same one on every iteration. An element of
+what a `VAR_IN_OUT` refers to is reported as P9999, as the `VAR_IN_OUT`
+itself is.
+
 The analyzer holds the control variable to an integer, `ANY_INT` or a subrange
 of one (P4091), so a `For` never counts with a real, a bit string, a duration,
 a `BOOL` or an enumeration; and it holds a constant step to a nonzero value

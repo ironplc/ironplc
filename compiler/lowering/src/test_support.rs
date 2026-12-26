@@ -160,6 +160,7 @@ pub(crate) fn options() -> CompilerOptions {
         allow_function_call_statement: true,
         allow_function_without_return_type: true,
         allow_array_element_fb_call: true,
+        allow_array_element_for_control: true,
         allow_input_constant: true,
         base_set: BaseSetName::Iec61131_3Ed3,
         allow_integer_bit_shift: true,

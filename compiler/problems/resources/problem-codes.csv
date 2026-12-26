@@ -212,3 +212,5 @@ P4129,VariableLengthArrayPlacement,"Variable-length array is allowed only as a V
 P4130,ArrayBoundArgumentInvalid,LOWER_BOUND or UPPER_BOUND argument is not a variable-length array or a literal number of one of its dimensions
 P4131,IntegerBitShiftNotAllowed,Shifting or rotating an integer requires choosing a dialect or --allow-integer-bit-shift flag
 P4133,BitStringCaseSelectorNotAllowed,Selecting on a bit string in a CASE requires choosing a dialect or --allow-bit-string-case-selector flag
+P4134,ArrayElementForControlNotAllowed,An array element as the control variable of a FOR loop requires choosing a dialect or --allow-array-element-for-control flag
+P4135,ForControlSubscriptNotLiteral,A subscript of the array element that is the control variable of a FOR loop is not an integer literal
