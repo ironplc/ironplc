@@ -33,8 +33,9 @@ fn micros(count: u64) -> u64 {
     count * 1_000_000
 }
 
-/// REQ-BSD-codegen-006: under `codesys` and `twincat`, `TIME()` is the uptime,
-/// whatever the time of day.
+/// Under `codesys` and `twincat`, `TIME()` is the uptime, whatever the time of
+/// day.
+#[spec_test_macro::spec_test(REQ_BSD_codegen_006)]
 #[rstest]
 #[case::codesys(Profile::Codesys)]
 #[case::twincat(Profile::TwinCat)]
@@ -55,8 +56,8 @@ fn end_to_end_when_codesys_or_twincat_time_then_uptime(#[case] profile: Profile)
     );
 }
 
-/// REQ-BSD-codegen-007: under `rusty`, `TIME()` is the time since midnight.
-#[test]
+/// Under `rusty`, `TIME()` is the time since midnight.
+#[spec_test_macro::spec_test(REQ_BSD_codegen_007)]
 fn end_to_end_when_rusty_time_then_time_since_midnight() {
     let options = CompilerOptions::from_profile(Profile::Rusty);
     run_scans(INTERVAL, &options, |session| {
@@ -71,9 +72,9 @@ fn end_to_end_when_rusty_time_then_time_since_midnight() {
     });
 }
 
-/// REQ-BSD-codegen-007: at midnight, `TIME()` starts again at zero, so an
-/// interval across midnight is a day short.
-#[test]
+/// At midnight, `TIME()` starts again at zero, so an interval across midnight
+/// is a day short.
+#[spec_test_macro::spec_test(REQ_BSD_codegen_007)]
 fn end_to_end_when_rusty_time_passes_midnight_then_starts_at_zero() {
     let options = CompilerOptions::from_profile(Profile::Rusty);
     run_scans(INTERVAL, &options, |session| {
@@ -114,7 +115,8 @@ fn end_to_end_when_time_wraps_then_difference_is_the_interval() {
     });
 }
 
-/// REQ-BSD-codegen-008: every call in one scan gives one value.
+/// Every call in one scan gives one value.
+#[spec_test_macro::spec_test(REQ_BSD_codegen_008)]
 #[rstest]
 #[case::codesys(Profile::Codesys)]
 #[case::twincat(Profile::TwinCat)]

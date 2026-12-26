@@ -332,7 +332,7 @@ program's own files still parse under the program's options.
   IEC base set selected it is undeclared, and a program may declare it.
 - **REQ-BSD-analyzer-026** A compilation has the globals its base set's
   `system_globals` names under every dialect, and the globals its flags allow.
-- **REQ-BSD-base-sets-004** `system_globals` takes `uptime` and `time-of-day`,
+- **REQ-BSD-base-sets-005** `system_globals` takes `uptime` and `time-of-day`,
   and a file with any other name in it does not parse.
 - **REQ-BSD-codegen-006** With `codesys` or `twincat` selected, `TIME()` is
   the uptime of the scan.
