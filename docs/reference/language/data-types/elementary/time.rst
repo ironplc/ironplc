@@ -23,7 +23,10 @@ seconds (``s``), milliseconds (``ms``). Units are case-insensitive,
 so ``T#5S`` and ``T#5s`` are equivalent. The prefix ``T#`` (or
 ``TIME#``) is likewise case-insensitive.
 
-.. include:: ../../../../includes/duration-whole-milliseconds.rst
+A ``TIME`` counts whole milliseconds, so a literal with a part finer than a
+millisecond, such as ``T#1.5ms``, is not a value the type holds. It is
+reported as :doc:`P2052 </reference/compiler/problems/P2052>` rather than cut
+to ``T#1ms``.
 
 A duration is stored as a signed count of milliseconds, so a ``TIME`` holds
 about ±24.8 days; a literal outside that is reported as

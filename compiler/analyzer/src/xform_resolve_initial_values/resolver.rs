@@ -12,6 +12,7 @@
 //! representation of an `INT` -- so a declared default is read from the
 //! type's declaration, which the resolver keeps by id.
 
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use std::collections::{HashMap, HashSet};
 
 use ironplc_container::CharWidth;
@@ -101,11 +102,13 @@ pub struct TypeDefaults {
 impl TypeDefaults {
     /// Resolves the default of every type `library` declares, where a
     /// string declared without a length holds `default_string_length`
-    /// characters.
+    /// characters and a time or date is stored as `temporal_policies`
+    /// decide.
     pub(crate) fn of(
         types: &TypeEnvironment,
         library: &Library,
         default_string_length: u16,
+        temporal_policies: TemporalPolicies,
     ) -> Self {
         let declarations = Declarations::of(types, library);
         let defaults = {
@@ -115,6 +118,7 @@ impl TypeDefaults {
                 defaults: HashMap::new(),
                 resolving: HashSet::new(),
                 default_string_length,
+                temporal_policies,
             };
             for id in declarations.ids() {
                 resolver.type_default(id);
@@ -140,16 +144,20 @@ pub(super) struct Resolver<'a> {
     resolving: HashSet<TypeId>,
     /// The most characters a string declared without a length holds.
     default_string_length: u16,
+    /// The behavior policies that decide each temporal type's storage.
+    temporal_policies: TemporalPolicies,
 }
 
 impl<'a> Resolver<'a> {
     /// A resolver for `types`, starting from the defaults of the declared
     /// types in `type_defaults`, where a string declared without a length
-    /// holds `default_string_length` characters.
+    /// holds `default_string_length` characters and a time or date is
+    /// stored as `temporal_policies` decide.
     pub(super) fn new(
         types: &'a TypeEnvironment,
         type_defaults: &'a TypeDefaults,
         default_string_length: u16,
+        temporal_policies: TemporalPolicies,
     ) -> Self {
         Self {
             types,
@@ -157,6 +165,7 @@ impl<'a> Resolver<'a> {
             defaults: type_defaults.defaults.clone(),
             resolving: HashSet::new(),
             default_string_length,
+            temporal_policies,
         }
     }
 
@@ -673,7 +682,7 @@ impl<'a> Resolver<'a> {
             ConstantKind::CharacterString(literal) => {
                 string_value(literal, place, self.default_string_length)
             }
-            _ => scalar::from_constant(constant, &place.representation),
+            _ => scalar::from_constant(constant, &place.representation, self.temporal_policies),
         }
     }
 

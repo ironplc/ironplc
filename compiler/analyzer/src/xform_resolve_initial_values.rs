@@ -109,6 +109,7 @@ pub fn apply(library: Library, context: &SemanticContext) -> Library {
         context.types(),
         context.type_defaults(),
         context.compiler_options().policy_default_string_length,
+        context.compiler_options().temporal_policies(),
     );
     let mut folder = InitialValueFolder {
         types: context.types(),

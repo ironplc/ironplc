@@ -2,6 +2,7 @@
 
 status: accepted
 date: 2026-03-11
+amended: 2026-12-26 (the LTIME half is superseded by ADR-0087)
 
 ## Context and Problem Statement
 
@@ -102,4 +103,11 @@ number of the unit its type stores is reported as P2052, so `T#1.5ms` is an
 error rather than 1 ms (decided by the maintainer in #2992). The storage this
 ADR chose is unchanged by that; #2992 also tracks making the storage of `TIME`
 and `LTIME` a behavior policy.
+
+### Postscript: LTIME counts nanoseconds (2026-12-26)
+
+[ADR-0087](0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)
+supersedes this decision for `LTIME`, which now counts nanoseconds, signed or
+unsigned as a behavior policy selects. The storage of `TIME` this ADR chose
+is unchanged.
 

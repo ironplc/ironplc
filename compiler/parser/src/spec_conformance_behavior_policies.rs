@@ -14,7 +14,7 @@ use spec_test_macro::spec_test;
 
 use crate::options::{
     BcdInvalidDigit, BcdOverflow, CompilerOptions, EnEno, FTrigFirstCall, LibraryGlobalConflict,
-    Profile, SetPolicyError, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
+    LtimeStorage, Profile, SetPolicyError, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
 };
 
 fn selected(options: &CompilerOptions) -> (StringToNumNonNumeric, StringToNumFailure) {
@@ -108,7 +108,8 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
             "policy_bcd_overflow",
             "policy_en_eno",
             "policy_shr_negative",
-            "policy_library_global_conflict"
+            "policy_library_global_conflict",
+            "policy_ltime_storage"
         ]
     );
     let defaults = CompilerOptions::default();
@@ -302,5 +303,32 @@ fn parser_spec_req_bp_015_codesys_family_selects_library_global_conflict_project
     assert_eq!(
         CompilerOptions::from_profile(profile).policy_library_global_conflict,
         LibraryGlobalConflict::ProjectFirst
+    );
+}
+
+/// REQ-BP-parser-016: the default options and the strict profiles count an
+/// `LTIME` as signed nanoseconds.
+#[spec_test(REQ_BP_parser_016)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
+fn parser_spec_req_bp_016_strict_profiles_select_ltime_signed_ns(#[case] options: CompilerOptions) {
+    assert_eq!(
+        options.policy_ltime_storage,
+        LtimeStorage::SignedNanoseconds
+    );
+}
+
+/// REQ-BP-parser-017: the vendor profiles count an `LTIME` as unsigned
+/// nanoseconds.
+#[spec_test(REQ_BP_parser_017)]
+#[rstest]
+fn parser_spec_req_bp_017_vendor_profiles_select_ltime_unsigned_ns(
+    #[values(Profile::Rusty, Profile::Codesys, Profile::TwinCat)] profile: Profile,
+) {
+    assert_eq!(
+        CompilerOptions::from_profile(profile).policy_ltime_storage,
+        LtimeStorage::UnsignedNanoseconds
     );
 }

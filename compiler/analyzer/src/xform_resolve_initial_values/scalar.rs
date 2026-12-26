@@ -17,6 +17,7 @@ use ironplc_dsl::common::{
     SignedInteger,
 };
 use ironplc_dsl::core::SourceSpan;
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use ironplc_dsl::time::{DateAndTimeLiteral, DateLiteral, DurationLiteral, TimeOfDayLiteral};
 
 use super::value::Value;
@@ -73,12 +74,13 @@ pub(super) fn implicit_default(representation: &SemanticType) -> Option<Value> {
 }
 
 /// `constant` as a value of `representation`, the type of the place it
-/// initializes.
+/// initializes, where a time or date is stored as `policies` decide.
 pub(super) fn from_constant(
     constant: &ConstantKind,
     representation: &SemanticType,
+    policies: TemporalPolicies,
 ) -> Option<Value> {
-    constant_value::of(constant, representation)
+    constant_value::of(constant, representation, policies)
         .ok()
         .map(Value::Constant)
 }

@@ -91,14 +91,18 @@ impl VmRunning<'_> {
         // discarded rather than unwrapped so this path has no panic.
         if has_uptime(self.container) {
             let time_ms = (uptime_us / 1000) as i64;
+            // An `LTIME` counts nanoseconds under every behavior policy
+            // (ADR-0087), signed or not, so the VM writes it the same way
+            // whatever the program was compiled under.
+            let time_ns = uptime_us.saturating_mul(1000) as i64;
             // __SYSTEM_UP_TIME at VarIndex(0): i32 milliseconds (wrapping)
             let _ = self
                 .variables
                 .store(VarIndex::new(0), Slot::from_i32(time_ms as i32));
-            // __SYSTEM_UP_LTIME at VarIndex(1): i64 milliseconds (non-wrapping)
+            // __SYSTEM_UP_LTIME at VarIndex(1): i64 nanoseconds (non-wrapping)
             let _ = self
                 .variables
-                .store(VarIndex::new(1), Slot::from_i64(time_ms));
+                .store(VarIndex::new(1), Slot::from_i64(time_ns));
         }
         if let Some(slot) = time_of_day_slot(self.container) {
             // Each term is under a day, so the sum cannot overflow, and a

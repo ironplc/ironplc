@@ -254,6 +254,7 @@ impl Lowering<'_> {
         // The analyzer recorded the target as the type of the call.
         let target = self.typed(expr)?;
         let to = target.scalar()?;
+        let value_expr = value;
         let value = self.expr(frame, value)?;
         if to == ScalarType::Bool {
             let zero = Expr::integer(0, value.ty(), span.clone())?;
@@ -267,11 +268,7 @@ impl Lowering<'_> {
         } else {
             value
         };
-        let value = if value.ty() == to {
-            value
-        } else {
-            Expr::convert(value, to, span.clone())?
-        };
+        let value = self.convert_value(value, value_expr, expr, to, &span)?;
         match self.program.types().narrowed_storage(target.ty) {
             Some(width) => Ok(Expr::truncate(width, value, span)?),
             None => Ok(value),

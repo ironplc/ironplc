@@ -8,15 +8,15 @@
 //! silently stored as 1 ms or as 10:00:00 (#2992).
 //!
 //! A temporal value is an integer count in a fixed unit: milliseconds for a
-//! duration or a time of day, seconds since 1970-01-01 for a date or a
-//! date-and-time. The literal's type decides how wide that count is and
+//! `TIME` or a time of day, nanoseconds for an `LTIME`, seconds since
+//! 1970-01-01 for a date or a date-and-time. The literal's type decides how wide that count is and
 //! whether it is signed, so the same question answers all four families —
 //! *does this count fit the storage this type gives it?*
 //!
 //! | Type | Storage | Range |
 //! |---|---|---|
 //! | `TIME` | signed 32-bit ms | ±24.8 days |
-//! | `LTIME` | signed 64-bit ms | ±292 million years |
+//! | `LTIME` | 64-bit ns, signed or unsigned as `policy_ltime_storage` selects (ADR-0087) | ±292 years, or 0 to 584 years |
 //! | `DATE`, `DATE_AND_TIME` | unsigned 32-bit s | 1970-01-01 to 2106-02-07 |
 //! | `LDATE`, `LDATE_AND_TIME` | unsigned 64-bit s | 1970-01-01 onwards |
 //! | `TIME_OF_DAY`, `LTIME_OF_DAY` | unsigned ms | bounded by construction |
@@ -69,7 +69,7 @@ use ironplc_dsl::{
     common::{ElementaryTypeName, Library},
     core::SourceSpan,
     diagnostic::{Diagnostic, Label},
-    temporal_storage::{TemporalStorage, TemporalUnit},
+    temporal_storage::{TemporalPolicies, TemporalStorage, TemporalUnit},
     time::{DateAndTimeLiteral, DateLiteral, DurationLiteral, StoredCount, TimeOfDayLiteral},
     visitor::Visitor,
 };
@@ -87,10 +87,11 @@ use crate::{
 pub fn apply(
     lib: &Library,
     _context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     run_rule(
         RuleTemporalLiteralRange {
+            policies: options.temporal_policies(),
             diagnostics: Vec::new(),
         },
         lib,
@@ -98,6 +99,8 @@ pub fn apply(
 }
 
 struct RuleTemporalLiteralRange {
+    /// The behavior policies that decide each type's storage (ADR-0087).
+    policies: TemporalPolicies,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -154,6 +157,7 @@ impl RuleTemporalLiteralRange {
 
         let type_name = type_name.to_string();
         let unit = match storage.unit {
+            TemporalUnit::Nanoseconds => "nanoseconds",
             TemporalUnit::Milliseconds => "milliseconds",
             TemporalUnit::Seconds => "seconds",
         };
@@ -172,7 +176,7 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
     type Value = ();
 
     fn visit_duration_literal(&mut self, node: &DurationLiteral) -> Result<(), Infallible> {
-        let stored = node.stored_count();
+        let stored = node.stored_count(self.policies);
         self.check(
             stored,
             node.type_name(),
@@ -181,7 +185,7 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
             &node.span,
         );
         self.check_exact(
-            node.storage(),
+            node.storage(self.policies),
             node.nanoseconds(),
             node.type_name(),
             node.to_string(),
@@ -192,14 +196,14 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
 
     fn visit_time_of_day_literal(&mut self, node: &TimeOfDayLiteral) -> Result<(), Infallible> {
         self.check(
-            node.stored_count(),
+            node.stored_count(self.policies),
             node.type_name(),
             node.daytime_text(),
             Problem::DurationLiteralOutOfRange,
             &node.span,
         );
         self.check_exact(
-            node.storage(),
+            node.storage(self.policies),
             node.nanoseconds(),
             node.type_name(),
             node.to_string(),
@@ -211,7 +215,7 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
     fn visit_date_literal(&mut self, node: &DateLiteral) -> Result<(), Infallible> {
         let (year, month, day) = node.ymd();
         self.check(
-            node.stored_count(),
+            node.stored_count(self.policies),
             node.type_name(),
             format!("{year}-{month:02}-{day:02}"),
             Problem::DateLiteralOutOfRange,
@@ -223,14 +227,14 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
     fn visit_date_and_time_literal(&mut self, node: &DateAndTimeLiteral) -> Result<(), Infallible> {
         let (year, month, day) = node.ymd();
         self.check(
-            node.stored_count(),
+            node.stored_count(self.policies),
             node.type_name(),
             format!("{year}-{month:02}-{day:02}-{}", node.daytime_text()),
             Problem::DateLiteralOutOfRange,
             &node.span,
         );
         self.check_exact(
-            node.storage(),
+            node.storage(self.policies),
             node.nanoseconds(),
             node.type_name(),
             node.to_string(),
@@ -243,7 +247,17 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
 #[cfg(test)]
 mod tests {
     use crate::test_helpers::edition3_options;
+    use ironplc_parser::options::{CompilerOptions, LtimeStorage};
     use ironplc_problems::Problem;
+
+    /// Edition 3, with an `LTIME` stored as an unsigned count, as the
+    /// TwinCAT, CODESYS and RuSTy profiles select.
+    fn unsigned_ltime_options() -> CompilerOptions {
+        CompilerOptions {
+            policy_ltime_storage: LtimeStorage::UnsignedNanoseconds,
+            ..edition3_options()
+        }
+    }
 
     // The 64-bit members need Edition 3: `LTIME`, `LDATE`, `LTOD` and `LDT`
     // are Edition 3 keywords, and are identifiers without them.
@@ -406,6 +420,73 @@ END_PROGRAM",
         edition3_options()
     );
 
+    // --- An `LTIME` counts nanoseconds, signed or not as the policy says ---
+    //
+    // The signed maximum is 2^63 - 1 ns, 106751d23h47m16s854.775807ms; the
+    // unsigned maximum 2^64 - 1 ns, 213503d23h34m33s709.551615ms (ADR-0087).
+
+    rule_ok!(
+        apply_when_signed_ltime_is_last_whole_millisecond_then_ok,
+        "
+PROGRAM main
+VAR
+    t : LTIME := LTIME#106751d23h47m16s854ms;
+    n : LTIME := LTIME#-106751d23h47m16s854ms;
+END_VAR
+END_PROGRAM",
+        edition3_options()
+    );
+
+    rule_err_at!(
+        apply_when_signed_ltime_is_past_its_range_then_error,
+        "
+PROGRAM main
+VAR
+    t : LTIME := LTIME#106751d23h47m16s855ms;
+END_VAR
+END_PROGRAM",
+        Problem::DurationLiteralOutOfRange,
+        "LTIME#106751d23h47m16s855ms",
+        edition3_options()
+    );
+
+    rule_ok!(
+        apply_when_unsigned_ltime_is_largest_twincat_whole_millisecond_then_ok,
+        "
+PROGRAM main
+VAR
+    t : LTIME := LTIME#213503d23h34m33s709ms;
+END_VAR
+END_PROGRAM",
+        unsigned_ltime_options()
+    );
+
+    rule_err_at!(
+        apply_when_unsigned_ltime_is_past_its_range_then_error,
+        "
+PROGRAM main
+VAR
+    t : LTIME := LTIME#213503d23h34m33s710ms;
+END_VAR
+END_PROGRAM",
+        Problem::DurationLiteralOutOfRange,
+        "LTIME#213503d23h34m33s710ms",
+        unsigned_ltime_options()
+    );
+
+    rule_err_at!(
+        apply_when_unsigned_ltime_is_negative_then_error,
+        "
+PROGRAM main
+VAR
+    t : LTIME := LTIME#-1ms;
+END_VAR
+END_PROGRAM",
+        Problem::DurationLiteralOutOfRange,
+        "LTIME#-1ms",
+        unsigned_ltime_options()
+    );
+
     // A 64-bit date is still bounded below by the epoch: the count is
     // unsigned at both widths.
     rule_err!(
@@ -534,16 +615,16 @@ END_PROGRAM",
         "T#-0.25ms"
     );
 
-    rule_err_at!(
-        apply_when_long_duration_has_fraction_of_millisecond_then_not_exact,
+    // An `LTIME` counts nanoseconds (ADR-0087), so a fraction of a
+    // millisecond is a value it holds.
+    rule_ok!(
+        apply_when_long_duration_has_fraction_of_millisecond_then_ok,
         "
 PROGRAM main
 VAR
     t : LTIME := LTIME#1.5ms;
 END_VAR
 END_PROGRAM",
-        Problem::TemporalLiteralNotExact,
-        "LTIME#1.5ms",
         edition3_options()
     );
 

@@ -224,6 +224,7 @@ mod end_to_end_loops;
 mod end_to_end_lowered_init;
 mod end_to_end_lowered_prologue;
 mod end_to_end_ltime;
+mod end_to_end_ltime_storage;
 mod end_to_end_math;
 mod end_to_end_max;
 mod end_to_end_max_float;

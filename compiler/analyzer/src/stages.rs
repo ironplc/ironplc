@@ -312,6 +312,7 @@ pub(crate) fn resolve_types_with_library_files(
         &type_environment,
         &library,
         options.policy_default_string_length,
+        options.temporal_policies(),
     );
 
     // Best effort: a repeated declaration name is diagnosed here, by the

@@ -73,7 +73,7 @@ Per-file source integrity lives in the debug section's `SOURCE_FILE_TABLE` (tag 
 | Requirement | Offset | Field | Type | Description |
 |-------------|--------|-------|------|-------------|
 | **REQ-CF-container-002** | 0 | magic | u32 | `0x49504C43` ("IPLC" in ASCII) |
-| **REQ-CF-container-003** | 4 | format_version | u16 | Container format version (currently 5; bumped to 2 from 1 by ADR-0033 opcode-encoding migration, then to 3 by ADR-0035 WSTRING string-header/constant-pool encoding tags, then to 4 by ADR-0054 explicit array element stride, then to 5 by retiring the BCD and `STRING_TO_*` builtin func_ids from before [behavior policies](behavior-policies.md)) |
+| **REQ-CF-container-003** | 4 | format_version | u16 | Container format version (currently 6; bumped to 2 from 1 by ADR-0033 opcode-encoding migration, then to 3 by ADR-0035 WSTRING string-header/constant-pool encoding tags, then to 4 by ADR-0054 explicit array element stride, then to 5 by retiring the BCD and `STRING_TO_*` builtin func_ids from before [behavior policies](behavior-policies.md), then to 6 by ADR-0087, under which the `LTIME` debug type tag counts nanoseconds) |
 | | 6 | profile | u8 | Reserved for future VM profile definitions; must be zero |
 | **REQ-CF-container-007** | 7 | flags | u8 | Bit 0: has system uptime variables (`FLAG_HAS_SYSTEM_UPTIME`), which occupy variable slots 0 and 1, so a container setting it must declare at least two variables (rejected at load with trap `V9019` otherwise); Bit 1: has debug section (`FLAG_HAS_DEBUG_SECTION`); Bit 2: has type section (`FLAG_HAS_TYPE_SECTION`); Bit 3: has the time of day variable (`FLAG_HAS_SYSTEM_TIME_OF_DAY`), in slot 2 when bit 0 is set and in slot 0 otherwise, which must be declared likewise; bits 4–7 reserved. No bit indicates a signature section (see below) |
 | | 8 | content_hash | [u8; 32] | BLAKE3 over the masked header, task table, type section, constant pool and code section (see Content Hash Scope). All zeros means no hash was computed |
@@ -471,7 +471,7 @@ iec_type_tag encoding:
 | 15 | STRING | Latin-1 string |
 | 16 | WSTRING | UTF-16 string |
 | 17 | TIME | Duration |
-| 18 | LTIME | Long duration |
+| 18 | LTIME | Long duration: a signed count of nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) |
 | 19 | DATE | Calendar date |
 | 20 | LDATE | Long calendar date |
 | 21 | TIME_OF_DAY | Time of day |
@@ -482,6 +482,7 @@ iec_type_tag encoding:
 | 26 | ARRAY | As STRUCT; includes an array of structures |
 | 27 | FB_INSTANCE | As STRUCT |
 | 28 | BIT | As BOOL ([ADR-0072](../adrs/0072-bit-is-an-elementary-type-with-debug-tag-28.md)) |
+| 29 | LTIME_UNSIGNED | Long duration: an unsigned count of nanoseconds (ADR-0087) |
 | 255 | OTHER | Fallback; use type_name for display |
 
 Tags 25-27 mark a variable whose slot holds a data-region offset rather than
@@ -762,7 +763,7 @@ Per-variable migration (adding a variable while preserving others) is an advance
 
 ## Versioning
 
-The `format_version` field allows future changes to the container format. The VM must reject versions it does not support. The current version is 5 (`FORMAT_VERSION`; see the header table for the history), and the reader rejects any other value.
+The `format_version` field allows future changes to the container format. The VM must reject versions it does not support. The current version is 6 (`FORMAT_VERSION`; see the header table for the history), and the reader rejects any other value.
 
 Rules for version increments:
 - Adding new optional sections → minor version (backward compatible)
