@@ -114,7 +114,8 @@ information from your build of :program:`ironplcc`.
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-continue``, and ``--allow-variable-length-arrays``.
+   ``--allow-continue``, ``--allow-variable-length-arrays``, and
+   ``--allow-sub-millisecond-units``.
 
 
 **rusty**
@@ -186,8 +187,9 @@ information from your build of :program:`ironplcc`.
    ``--allow-array-subrange-element``,
    ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
    ``--allow-input-constant``, ``--allow-bit-type``,
-   ``--allow-variable-length-arrays``, and
-   ``--allow-time-of-day-without-seconds``.
+   ``--allow-variable-length-arrays``,
+   ``--allow-time-of-day-without-seconds``, and
+   ``--allow-sub-millisecond-units``.
 
 
 **twincat**
@@ -239,8 +241,9 @@ information from your build of :program:`ironplcc`.
    ``--allow-in-out-constant``, ``--allow-input-constant``,
    ``--allow-bit-type``, ``--allow-array-element-fb-call``,
    ``--allow-array-element-for-control``,
-   ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``, and
-   ``--allow-time-of-day-without-seconds``.
+   ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``,
+   ``--allow-time-of-day-without-seconds``, and
+   ``--allow-sub-millisecond-units``.
 
 
 Editions are additive — enabling a later edition includes all features from

@@ -736,4 +736,41 @@ END_PROGRAM",
         Problem::TemporalLiteralNotExact,
         "T#0.5ms"
     );
+
+    // --- `us` and `ns` parts (REQ-TL-014), which Edition 3 enables ---
+
+    rule_err_at!(
+        apply_when_time_has_microseconds_finer_than_millisecond_then_not_exact,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#1ms500us;
+END_VAR
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "T#1ms500us",
+        edition3_options()
+    );
+
+    rule_ok!(
+        apply_when_time_microseconds_come_to_whole_milliseconds_then_ok,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#999us1000ns;
+END_VAR
+END_PROGRAM",
+        edition3_options()
+    );
+
+    rule_ok!(
+        apply_when_ltime_has_microseconds_and_nanoseconds_then_ok,
+        "
+PROGRAM main
+VAR
+    t : LTIME := LTIME#1000D15H23M12S34MS2US44NS;
+END_VAR
+END_PROGRAM",
+        edition3_options()
+    );
 }
