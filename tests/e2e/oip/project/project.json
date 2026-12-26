@@ -1,0 +1,8 @@
+{
+  "version": 9,
+  "name": "IronPLC OIP end-to-end",
+  "scene": "scene.json",
+  "tests": [
+    "tests/belt-stops.test.json"
+  ]
+}

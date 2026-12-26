@@ -1,0 +1,68 @@
+name: Open Industry Project E2E
+# End-to-end test of IronPLC's OIP controller module against a pinned version of
+# the Open Industry Project (OIP). Installs the published compiler, compiles the
+# fixture in tests/e2e/oip with --output-format oip, fetches OIP at the pinned
+# commit, and runs OIP's check-module and headless test-project on the result.
+#
+# The pin is `oip_commit` in the root justfile, and the bulk of the test lives in
+# the `oip-e2e` recipe there, so a workflow_dispatch run exercises the branch's
+# changes directly. OIP's tools run in Node, so this needs no display or browser.
+#
+# Runs as part of deployment.yaml (in parallel with the other end-to-end tests,
+# gating publish-website). Can also be run manually via the Actions tab
+# (workflow_dispatch) or locally with `just oip-e2e <version>`.
+on:
+  workflow_call:
+    inputs:
+      compiler-version:
+        required: true
+        type: string
+        description: 'Bare release version to test, without the "v" prefix (e.g. 0.265.0). Must be a release that has OIP output.'
+      oip-commit:
+        required: false
+        type: string
+        default: ""
+        description: 'Full OIP commit SHA to try instead of the pin. Empty uses the pin in the justfile.'
+  # Allow running manually against any branch from the Actions tab.
+  workflow_dispatch:
+    inputs:
+      compiler-version:
+        required: true
+        type: string
+        description: 'Bare release version to test, without the "v" prefix (e.g. 0.265.0). Must be a release that has OIP output.'
+      oip-commit:
+        required: false
+        type: string
+        default: ""
+        description: 'Full OIP commit SHA to try instead of the pin. Empty uses the pin in the justfile.'
+
+permissions:
+  contents: read
+
+jobs:
+  oip-e2e:
+    name: Open Industry Project E2E Job
+    runs-on: ubuntu-latest
+    steps:
+      # Fetch the test fixture and justfile recipes.
+      - name: Checkout HEAD
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Configure the execution environment.
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: just
+      # The Node major version OIP's .nvmrc names at the pinned commit. The
+      # recipe checks it against the commit it fetches, so a pin that needs a
+      # newer Node fails with that reason.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # Install the published compiler and run the OIP end-to-end test. Inputs
+      # go through the environment rather than into the script text.
+      - name: OIP end-to-end test
+        env:
+          COMPILER_VERSION: ${{ inputs.compiler-version }}
+          OIP_COMMIT: ${{ inputs.oip-commit }}
+        run: just oip-e2e "$COMPILER_VERSION" "$OIP_COMMIT"
