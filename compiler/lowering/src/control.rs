@@ -136,11 +136,28 @@ impl Lowering<'_> {
     /// `FOR`, whose step is a nonzero constant (REQ-LOW-lowering-067).
     pub(crate) fn for_statement(&mut self, frame: &BodyFrame, stmt: &For) -> Lowered<Stmt> {
         let span = stmt.span();
-        // Only a control variable named by a plain identifier is lowered.
-        let SymbolicVariableKind::Named(named) = &stmt.control else {
-            return Err(Unlowered::NotYet);
+        // A control variable named by a plain identifier, or an element of
+        // an array so named (REQ-LOW-lowering-237).
+        let (named, control) = match &stmt.control {
+            SymbolicVariableKind::Named(named) => (
+                named,
+                self.named_place(frame, &named.name, &named.name.span())?,
+            ),
+            SymbolicVariableKind::Array(element) => {
+                // The parser subscripts only a plain identifier here.
+                let SymbolicVariableKind::Named(named) = element.subscripted_variable.as_ref()
+                else {
+                    return Err(Unlowered::NotYet);
+                };
+                (named, self.symbolic_place(frame, &stmt.control)?)
+            }
+            SymbolicVariableKind::Structured(_)
+            | SymbolicVariableKind::BitAccess(_)
+            | SymbolicVariableKind::PartialAccess(_)
+            | SymbolicVariableKind::Deref(_)
+            | SymbolicVariableKind::SelfRef(_)
+            | SymbolicVariableKind::InList(_) => return Err(Unlowered::NotYet),
         };
-        let control = self.named_place(frame, &named.name, &named.name.span())?;
         // What a `VAR_IN_OUT` refers to is not a control variable yet; what
         // a `VAR_OUTPUT` parameter refers to is (REQ-LOW-lowering-067).
         if !is_loop_control(&control) || self.is_in_out(frame, &named.name) {

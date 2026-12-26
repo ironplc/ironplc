@@ -266,3 +266,36 @@ fn for_when_control_what_reference_refers_to_then_counts_it() {
         "for loop0 v7^ from (const i32s 1) to (const i32s 10) by 1\nend"
     );
 }
+
+/// REQ-LOW-lowering-237: the control of a `For` may be an element of an
+/// array by constant subscripts.
+#[test]
+fn for_when_control_element_by_constant_subscripts_then_counts_it() {
+    let (mut f, a) = with_array();
+    let scope = f.b.open_loop();
+    let control =
+        f.b.index(f.place(a), vec![int(2), int(0)], &span())
+            .unwrap();
+    let parts = for_parts(control, Const::I32(1), vec![]);
+    let stmt = f.b.for_(scope, parts, span()).unwrap();
+    assert_eq!(
+        stmt.to_string(),
+        "for loop0 v8[(const i32s 2), (const i32s 0)] from (const i32s 1) to (const i32s 10) by 1\nend"
+    );
+}
+
+/// REQ-LOW-lowering-237: an element whose subscript is not a constant is not
+/// the control of a `For`.
+#[test]
+fn for_when_control_element_by_read_subscript_then_internal_error() {
+    let (mut f, a) = with_array();
+    let scope = f.b.open_loop();
+    let control =
+        f.b.index(f.place(a), vec![int(2), f.read(f.dint)], &span())
+            .unwrap();
+    let parts = for_parts(control, Const::I32(1), vec![]);
+    assert!(is_internal_error_naming(
+        f.b.for_(scope, parts, span()),
+        "Stmt::for_"
+    ));
+}

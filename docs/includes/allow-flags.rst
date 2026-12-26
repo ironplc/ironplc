@@ -468,6 +468,16 @@
    output, such as ``timers[i].Q``, is always allowed. Enabled by
    ``--dialect=twincat``.
 
+``--allow-array-element-for-control``
+   Allow an element of an array as the control variable of a
+   :doc:`FOR </reference/language/structured-text/for>` loop, such as
+   ``FOR offset[1] := 0 TO 9 DO``. IEC 61131-3 counts with a variable named by
+   a plain identifier. Without this flag such a loop produces
+   :doc:`P4134 </reference/compiler/problems/P4134>`. Each subscript must be
+   an integer literal, or an expression of literals; any other subscript
+   produces :doc:`P4135 </reference/compiler/problems/P4135>`. Enabled by
+   ``--dialect=twincat``.
+
 ``--allow-enum-explicit-values``
    Allow a member of an :doc:`enumeration
    </reference/language/data-types/derived/enumerated-types>` declaration to

@@ -45,6 +45,15 @@ so the loop never ends. A step written as ``0``, as an expression that folds
 to zero, or as the name of a constant whose value is zero is an error
 (:doc:`P4093 </reference/compiler/problems/P4093>`).
 
+IEC 61131-3 requires the control variable to be a variable named by a plain
+identifier. With ``--allow-array-element-for-control``, the control variable
+may also be an element of an array whose subscripts are integer literals,
+such as ``FOR offset[1] := 0 TO 9 DO``; the loop assigns that element on each
+iteration. Without the flag such a loop is an error
+(:doc:`P4134 </reference/compiler/problems/P4134>`), and with it a subscript
+that is not a literal is an error
+(:doc:`P4135 </reference/compiler/problems/P4135>`).
+
 IEC 61131-3 allows any integer expression as the step, but IronPLC compiles
 only a literal step, or an expression of literals such as ``2 * 3``. A step
 read from a variable, or one that names a constant, passes analysis but is

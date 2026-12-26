@@ -289,6 +289,11 @@ END_CONFIGURATION"
     opts_with_union
 )]
 #[case::subscript_interior("v := grid[·1·,·2·];", in_program, CompilerOptions::default)]
+#[case::array_element_for_control(
+    "FOR o·[·1·]·:=·0 TO 3 DO v := 1; END_FOR;",
+    in_program,
+    CompilerOptions::default
+)]
 #[case::array_element_fb_call("t·[·1·]·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
 #[case::deref_fb_call("p·^·^·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
 #[case::function_arguments("v := ADD(·1·,·2·);", in_program, CompilerOptions::default)]

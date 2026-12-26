@@ -439,6 +439,12 @@ struct FileArgs {
     /// of IEC 61131-3, which calls an instance by its name alone.
     #[arg(long)]
     allow_array_element_fb_call: bool,
+    /// Allow an element of an array, with integer literal subscripts, as the
+    /// control variable of a `FOR` loop (e.g. `FOR offset[1] := 0 TO 9 DO`).
+    /// This is a dialect extension not part of IEC 61131-3, which counts
+    /// with a plain identifier.
+    #[arg(long)]
+    allow_array_element_for_control: bool,
     /// Allow a function block instance declared in a function's `VAR` or
     /// `VAR_TEMP`, which starts again on every call of the function, and
     /// calls of it. A `VAR_TEMP` instance also needs
@@ -656,6 +662,7 @@ impl FileArgs {
         options.allow_time_of_day_without_seconds |= self.allow_time_of_day_without_seconds;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
+        options.allow_array_element_for_control |= self.allow_array_element_for_control;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;

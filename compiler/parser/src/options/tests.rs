@@ -264,6 +264,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_input_constant",
             "allow_bit_type",
             "allow_array_element_fb_call",
+            "allow_array_element_for_control",
             "allow_function_fb_instances",
             "allow_variable_length_arrays",
             "allow_time_of_day_without_seconds",
