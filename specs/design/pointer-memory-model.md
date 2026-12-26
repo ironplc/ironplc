@@ -33,6 +33,8 @@ Two things hold under every option:
 
 So **an access through a pointer never reads or writes anything but the variable the pointer names**: the compiler refuses it, and where the compiler misses it, it traps.
 
+**Option C is chosen.** TcUnit needs what only C gives ([Comparison](#comparison)). Options A and B stay in this document as the alternatives it was chosen over.
+
 Which variable a pointer names is a separate matter, and in two cases it is not the one the program means: a pointer used after the call whose variable it names ([below](#a-pointer-to-a-variable-that-lives-only-during-a-call)), and a pointer to a field of a function block, which names a copy that every instance shares ([issue 2120](https://github.com/ironplc/ironplc/issues/2120)). No option changes the second.
 
 A pointer is not the only way a program reads a variable as another type. A union does it ([ADR-0073](../adrs/0073-a-union-is-a-type-of-the-lowered-program.md), proposed), and so does a copy with `MEMCPY`. This design gives all three one answer to the question underneath them: [what the bytes of a value are](#the-bytes-of-a-value).
@@ -53,15 +55,22 @@ The OSCAT Basic 3.31 library, checked with the `twincat` dialect, reports 132 er
 
 The counts are of errors, not of files that would then compile. A file can have several of them, and fixing one can uncover another.
 
-TcUnit 1.3.1, which the TwinCAT work aims to run without changing it ([TcUnit support](tcunit-support.md)), uses:
+TcUnit 1.3.1, which the TwinCAT work aims to run without changing it ([TcUnit support](tcunit-support.md)), is compiled with the `twincat` profile. Its library, read at tag `1.3.1`, does this with pointers:
 
-- pointers (`POINTER TO`, `ADR`, `^`), `MEMCPY` and `SIZEOF`;
-- `ANY` parameters, and a union with string members that it fills with `ADR` and `MEMCPY` (ADR-0073);
-- `{attribute 'pack_mode'}`, which sets how a structure's fields are packed.
+| What TcUnit does | Where |
+|---|---|
+| Walks a string, and an array of bytes, one byte at a time. A `POINTER TO BYTE` is set from `ADR`, moved with `p := p + 1` and `ADR(s) + n`, read until a zero byte, written through, and ended with a zero byte | The buffer its XML report is built in |
+| Indexes a pointer (`p[i]`), and compares one with `0` | That buffer, and the comparison of two `ANY` values byte by byte |
+| Gives the address of a value of any elementary type, or of a string, where a `POINTER TO BYTE` is expected | Every typed assertion |
+| Copies bytes with `MEMCPY`: an elementary value, or a string by the size of its variable, into a local variable or into a member of a union | The assertions, and the union ADR-0073 describes |
+| Copies a structure declared with `{attribute 'pack_mode' := '1'}` into an array of bytes and back, through a library block given `ADR` and `SIZEOF` of each | Its message queue, with `FB_MemRingBuffer` of `Tc2_Utilities` |
+| Takes the address of a method's input, output, local variable and result, of a function's result, and of a property's value, and uses it before the call returns | The assertions, the buffer, file access, and the message queue |
+| Keeps the address of a function block's own variable in another function block, which follows it in later calls. The pointer names that instance's variable only where a function block's variables are used in place ([issue 2120](https://github.com/ironplc/ironplc/issues/2120)) | The buffer |
+| Keeps a `POINTER TO` a function block in a global array, filled from `THIS` in the block that every test suite extends. It compares two such pointers, calls methods through them, and calls the block itself through them | Its runner |
 
-These come from those two records. TcUnit's source was not read for this document.
+Every pointer TcUnit stores comes from `ADR`, `THIS`, another pointer, the `pValue` of an `ANY`, or arithmetic on one of these. It does not turn a number into a pointer, subtract one pointer from another, or use `PVOID`.
 
-So an option is judged by OSCAT's five patterns and by one more: copying bytes from one variable to another.
+So an option is judged by OSCAT's five patterns and by what TcUnit does. TcUnit has four of the five, with a method's input where OSCAT has a function's, and without the array with other bounds. It copies bytes from one variable to another as well.
 
 ## What the vendors document
 
@@ -226,16 +235,19 @@ The [object table](#what-the-check-needs) gains two things for each entry: how m
 - `p + n` and `p - n` add bytes to the address. The result may lie outside the variable; using it for an access traps.
 - `p - q` is a `DWORD`, the difference of the addresses.
 - `p = q`, `p < q` and the like compare the addresses.
-- A pointer assigned to a `DWORD`, or compared with one, gives its 32-bit address. So `last := p + n` with `last` a `DWORD`, then `p <= last`, works.
+- A pointer assigned to a `DWORD`, or compared with one, gives its 32-bit address. So `last := p + n` with `last` a `DWORD`, then `p <= last`, works, and `p = 0` is true of `NULL` and of no other pointer.
 - A `DWORD` assigned to a pointer is refused. The number no longer says which variable it came from, so an access could not be checked.
 - `p^` of an elementary type reads or writes that type's bytes at the address. It traps unless all of them are in the variable.
 - `p^` of a structure type, and `p^.x`, read or write the bytes of the structure, or of its field, at the address. So a structure can be laid over a buffer of bytes.
 - `p^` of a string type needs a string variable of the same encoding, and traps on any other. It reads from the address to the string's end. A store stops where the variable's capacity ends, as an ordinary store to a string does.
+- `p^` of a function block type calls the instance or one of its methods, or reaches one of its variables. It needs an instance of that block, or of a block that extends it, and traps on any other. TcUnit's runner reaches every test suite this way, through a pointer to the block they all extend. That block's body is empty, so TcUnit needs the call to run the body of the instance's own block. Which body such a call runs is the second phase of [ADR-0041](../adrs/0041-staged-method-and-interface-dispatch.md), which is not decided.
 - `ADR(a[i])` is the address of the element, and `p[i]` is `(p + i * SIZEOF(T))^`, as in CODESYS and TwinCAT ([issue 2532](https://github.com/ironplc/ironplc/issues/2532)).
 - `MEMCPY(dest, src, n)` copies `n` bytes, and traps unless the `n` bytes at each address lie inside one variable. `MEMSET` and `MEMCMP` are checked the same way. They are library functions, and [TcUnit support](tcunit-support.md) lists `MEMCPY` among those its compatibility libraries need. This design gives them the bytes and the limits; how they are declared is a separate design.
 - A `PVOID` is a pointer with no type. It can be passed, compared, and assigned to and from any pointer, and it cannot be followed. [ADR and POINTER TO](adr-and-pointer-to.md) left the name out until a library needed it, and a function that copies from any pointer does.
 
 A pointer to an array longer than its variable, such as `POINTER TO ARRAY[0..32000] OF BYTE`, becomes safe, because an index past the variable's real end traps. An argument to a call follows the same rules as an assignment, since most of these pointers are passed to functions.
+
+**Recommendation: the `twincat` dialect enables `--allow-ref-type-punning` and `--allow-ref-arithmetic`, as `codesys` and `rusty` do.** TcUnit is compiled with that dialect and needs both. The check is what makes that safe: an access the flags allow still cannot reach another variable.
 
 ### How the bytecode VM gives a variable its bytes
 
@@ -287,7 +299,9 @@ Every option carries the rule and the check, and with the check the object table
 | Work for each other backend, beside the check | None | A load and a store of the pointer's type | Pointer operations, and the bytes of each value |
 | Size, beside the check | Small | Medium | Large |
 
-**Recommendation: option C, with one type of reference and bytes translated on access.** Most of what OSCAT needs is walking a buffer byte by byte, and TcUnit needs to copy bytes between variables; neither A nor B gives any of that. B is the place to stop if neither is a goal. The rule and the check are part of each option, and C widens what they accept without undoing them. A and B do not save the object table or the new container version, which the check needs under any option. They save the pointer operations and the bytes of each value.
+**Option C is chosen.** TcUnit walks a buffer byte by byte and copies bytes between variables, and most of what OSCAT needs is the same. Neither A nor B gives any of that. The rule and the check are part of each option, and C widens what they accept without undoing them. A and B do not save the object table or the new container version, which the check needs under any option. They save the pointer operations and the bytes of each value.
+
+Within option C, this document recommends one type of reference, and bytes translated on access.
 
 ## A pointer to a variable that lives only during a call
 
@@ -295,17 +309,19 @@ This is a separate choice, and 32 of the 132 OSCAT errors depend on it under eve
 
 A function's inputs, outputs and local variables exist only during the call, and so do a method's, and any `VAR_TEMP`. P2029 refuses `ADR` of a function's input. `--allow-ref-stack-variables`, which `codesys` and `rusty` enable, turns that check off. Two needs pull apart: [issue 2122](https://github.com/ironplc/ironplc/issues/2122) shows that P2029 misses a function's locals, a method's variables and `VAR_IN_OUT`, and asks for more to be refused, while OSCAT takes the address of an input and uses it before the function returns.
 
+TcUnit does the same with a method's input, output, local variable and result, and with a property's value. It also gives some of these addresses to the inputs of a library block. The inputs keep them after the method returns, and each call gives the block the addresses that call uses.
+
 The danger is not taking the address but using it after the call. On the bytecode VM such a pointer reads whatever a later call left there; on a backend with a real stack it reads freed memory. So the options are:
 
-1. **Refuse the address**, and extend that to the variables issue 2122 lists. Simple and safe. The 32 errors stay.
-2. **Refuse letting it escape**, at compile time. `ADR` of such a variable is allowed, and the pointer may be held only in a variable that also lives only during the call. Storing it in the result, an output, a `VAR_IN_OUT`, a global, a field, or through another pointer is P2029. So is passing it to a function that itself lets that parameter escape. The analyzer must follow a pointer through assignments and calls, and refuses a program when it cannot tell. It also refuses a function that returns the address of its own `VAR_IN_OUT`, which REQ-PTR-codegen-531 requires today.
+1. **Refuse the address**, and extend that to the variables issue 2122 lists. Simple and safe. The 32 errors stay, and TcUnit does not compile.
+2. **Refuse letting it escape**, at compile time. `ADR` of such a variable is allowed, and the pointer may be held only in a variable that also lives only during the call. Storing it in the result, an output, a `VAR_IN_OUT`, a global, a field, or through another pointer is P2029. So is passing it to a function that itself lets that parameter escape. The analyzer must follow a pointer through assignments and calls, and refuses a program when it cannot tell. It also refuses a function that returns the address of its own `VAR_IN_OUT`, which REQ-PTR-codegen-531 requires today. And it refuses TcUnit, which stores the address of a method's local variable in an input of a library block.
 3. **Check when the pointer is used**, at run time, beside [the check every option needs](#the-check-every-option-needs). The object table says which function such a variable belongs to, and the reference carries a count, so every option can do it. A function, method or body whose variables have their address taken counts its calls. `ADR` of such a variable puts the count in the pointer, and an access traps unless that same call is still running. So the pointer works in the function and in everything it calls, and traps once the function has returned. Comparing or copying the pointer never traps; only following it does.
 4. **Allow it unchecked**, which is what the flag does today. A pointer used after the call is wrong without any message.
 
 **Recommendation: the flag chooses between refusing and checking, and nothing turns the check off.**
 
 - Without the flag: 1, as issue 2122 asks. That covers `ADR` of a `VAR_IN_OUT`, so REQ-PTR-codegen-531 then holds only with the flag.
-- With the flag: 3, under every option. 2 is a compile-time rule with nothing behind it, which is what the check every option needs exists to avoid.
+- With the flag: 3. TcUnit compiles only under 3 and 4, and 4 checks nothing.
 - The `twincat` dialect enables the flag, as `codesys` and `rusty` do.
 
 Issue 2122 and OSCAT then no longer conflict. The first is the rule without the flag, and OSCAT compiles with the flag and is checked.
@@ -320,14 +336,16 @@ Under 3:
 
 ## Open questions
 
-The check, and the rules of the chosen option, get requirement IDs when the option is chosen; this comparison has none.
+This document has no requirement IDs. The check and the rules of option C get them once the choices this document recommends, and the questions below that change a rule, are settled.
 
-- Which class the code of [the trap](#the-trap) belongs to under options A and B. A `V9` code reports a fault of the compiler or the VM, and a `V4` code a fault in the program. [Issue 2527](https://github.com/ironplc/ironplc/issues/2527) asks the same of V9005, which a made-up reference reaches today.
+- Which class the code of [the trap](#the-trap) belongs to under options A and B. A `V9` code reports a fault of the compiler or the VM, and a `V4` code a fault in the program. [Issue 2527](https://github.com/ironplc/ironplc/issues/2527) asks the same of V9005, which a made-up reference reaches today. Under option C the question is about a reference that names no entry, which no program the compiler accepts can make.
 - What the check costs when a program runs. Every access through a reference pays it, and it has not been measured.
 - Whether a backend that compiles a program to machine code may leave out a check it can prove never fails, as a compiler removes a bounds check on an array. The bytecode VM makes every check.
-- Whether OSCAT or TcUnit turns a `DWORD` back into a pointer. Option C refuses it. The address ranges would also allow finding the variable from the address, at the cost that a program could then reach any variable whose address it computes.
+- Whether a pointer to a function block may be bound to an instance of a block that extends it. The rule refuses it (REQ-IC-analyzer-156), while a `VAR_IN_OUT` accepts such an instance (REQ-IC-analyzer-152). TcUnit's own library does not need the binding, since it stores `THIS`, but the check has to accept such an instance either way.
+- What the `pValue` of an `ANY` argument names, and how long it lasts, above all when the argument is not a variable.
+- What the bytes of a string after its first zero read as. Writing over the zero lengthens the string to the next one, so these bytes decide how long it becomes. TcUnit appends to a string that way, and copies a string by the size of its variable.
+- Whether OSCAT turns a `DWORD` back into a pointer. TcUnit does not. Option C refuses it. The address ranges would also allow finding the variable from the address, at the cost that a program could then reach any variable whose address it computes.
 - How the 44 mismatched pointers divide between same-size pairs, string bytes, wider or narrower views, and pointers kept in a `DWORD`.
-- What TcUnit copies with `MEMCPY`, and what its `ANY` parameters need from a pointer.
 - What the vendors' compilers do with `ADR` of a function's input. The pages do not say; compiling a small program with each would.
 - Which packing limit the `codesys` dialect uses when a structure has no `pack_mode`.
 - Whether a value written one byte at a time into an enumeration or a subrange should trap before the last byte is written.
