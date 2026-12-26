@@ -546,8 +546,9 @@ impl ImplicitConversions<'_> {
     }
 
     /// Types the literals of the bounds and step of `node` by its control
-    /// variable.
+    /// variable, and those of the control variable's subscripts.
     pub(super) fn type_for_literals(&self, node: &mut For) {
+        self.type_symbolic_literals(&mut node.control);
         let control = self.control_at(node);
         self.type_literals(&mut node.from, control);
         self.type_literals(&mut node.to, control);

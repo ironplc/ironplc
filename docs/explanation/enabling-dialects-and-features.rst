@@ -238,6 +238,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
    ``--allow-in-out-constant``, ``--allow-input-constant``,
    ``--allow-bit-type``, ``--allow-array-element-fb-call``,
+   ``--allow-array-element-for-control``,
    ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``, and
    ``--allow-time-of-day-without-seconds``.
 

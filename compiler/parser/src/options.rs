@@ -699,6 +699,11 @@ define_compiler_options! {
     [TwinCat],
     allow_array_element_fb_call,
 
+    "Allow an element of an array, with literal subscripts, as the control variable of a FOR loop, e.g. FOR offset[1] := 0 TO 9 DO",
+    "--allow-array-element-for-control",
+    [TwinCat],
+    allow_array_element_for_control,
+
     "Allow a function block instance declared in a function's VAR or VAR_TEMP, which starts again on every call of the function",
     "--allow-function-fb-instances",
     [TwinCat],

@@ -1,0 +1,48 @@
+=====
+P4135
+=====
+
+.. problem-summary:: P4135
+
+This error occurs when the control variable of a ``FOR`` loop is an element of
+an array, under ``--allow-array-element-for-control``, and one of its
+subscripts is not an integer literal, such as ``FOR offset[i] := 0 TO 9 DO``.
+
+A subscript that is not a literal could be read once, when the loop starts,
+or again on each iteration, and the two count with different elements when
+the body changes it. The toolchains that accept an array element as the
+control variable do not document which they do, so IronPLC accepts only a
+subscript whose value is fixed: an integer literal, or an expression of
+literals such as ``2 - 1``.
+
+Example
+-------
+
+The following code will generate error P4135:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       offset : ARRAY[1..2] OF DINT;
+       i : DINT := 1;
+       n : DINT;
+   END_VAR
+       FOR offset[i] := 0 TO 9 DO
+           n := n + 1;
+       END_FOR;
+   END_PROGRAM
+
+To fix this error, write the subscript as a literal:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       offset : ARRAY[1..2] OF DINT;
+       n : DINT;
+   END_VAR
+       FOR offset[1] := 0 TO 9 DO
+           n := n + 1;
+       END_FOR;
+   END_PROGRAM

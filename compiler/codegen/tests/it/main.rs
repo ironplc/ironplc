@@ -84,6 +84,7 @@ mod end_to_end_arith_identity;
 mod end_to_end_arithmetic_overloads;
 mod end_to_end_array;
 mod end_to_end_array_bound_expressions;
+mod end_to_end_array_element_for_control;
 mod end_to_end_array_of_array_initializer;
 mod end_to_end_array_of_arrays;
 mod end_to_end_array_of_instances;
