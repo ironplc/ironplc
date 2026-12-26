@@ -198,6 +198,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nt : TIME;\nEND_VAR\nt := __SYSTEM_UP_TIME;\nEND_PROGRAM",
         project_files: &[],
     },
+    // Implicit __SYSTEM_TIME_OF_DAY global, seeded only when the flag is on
+    // (P4007).
+    FlagFixture {
+        key: "allow_system_time_of_day_global",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TIME_OF_DAY;\nEND_VAR\nt := __SYSTEM_TIME_OF_DAY;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // Cross-family widening: a BYTE arg to a strictly wider INT parameter
     // (P4026) is only allowed when the flag is on.
     FlagFixture {

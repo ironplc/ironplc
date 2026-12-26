@@ -10,7 +10,7 @@
 //! The guard finds the backends itself, so a new backend is checked from its
 //! first commit without registering here: a backend is a workspace member
 //! whose `[dependencies]` name `ironplc-ir`, other than a crate that builds or
-//! drives the pipeline.
+//! drives the pipeline, or packages a backend's output for a host.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -29,6 +29,16 @@ const PIPELINE: &[&str] = &[
     "ironplc-analyzer",
     "ironplc-lowering",
     "ironplc-project",
+];
+
+/// The crates that package the bytecode backend's output for a host. They read
+/// the lowered program only for what the container does not record (names and
+/// direct addresses), so they may depend on the bytecode target, but, like a
+/// backend, on no front-end crate and no backend.
+const PACKAGERS: &[&str] = &[
+    // Writes the OIP controller module and its manifest from the container
+    // and the lowered program (`specs/design/oip-controller-module.md`).
+    "ironplc-oip",
 ];
 
 /// The crates that hold the syntax tree or analysis, or build the lowered
@@ -60,8 +70,9 @@ fn violations(crates: &BTreeMap<String, Vec<String>>) -> Vec<String> {
         for dep in &crates[*backend] {
             let front_end = FRONT_END.contains(&dep.as_str());
             let other_backend = backends.contains(&dep);
-            let other_target =
-                backend.as_str() != BYTECODE_BACKEND && BYTECODE_TARGET.contains(&dep.as_str());
+            let may_use_bytecode_target =
+                backend.as_str() == BYTECODE_BACKEND || PACKAGERS.contains(&backend.as_str());
+            let other_target = !may_use_bytecode_target && BYTECODE_TARGET.contains(&dep.as_str());
             if front_end || other_backend || other_target {
                 out.push(format!("{backend} depends on {dep}"));
             }
@@ -160,5 +171,34 @@ fn violations_when_bytecode_target_then_only_bytecode_backend_may_depend_on_it()
     assert_eq!(
         violations(&crates),
         vec!["ironplc-wasm depends on ironplc-vm"]
+    );
+}
+
+#[test]
+fn violations_when_packager_depends_on_bytecode_target_then_none() {
+    let crates = crates(&[(
+        "ironplc-oip",
+        &["ironplc-ir", "ironplc-container", "ironplc-vm"],
+    )]);
+
+    assert!(violations(&crates).is_empty());
+}
+
+#[test]
+fn violations_when_packager_depends_on_front_end_or_backend_then_reports_it() {
+    let crates = crates(&[
+        ("ironplc-codegen", &["ironplc-ir"]),
+        (
+            "ironplc-oip",
+            &["ironplc-ir", "ironplc-analyzer", "ironplc-codegen"],
+        ),
+    ]);
+
+    assert_eq!(
+        violations(&crates),
+        vec![
+            "ironplc-oip depends on ironplc-analyzer",
+            "ironplc-oip depends on ironplc-codegen"
+        ]
     );
 }

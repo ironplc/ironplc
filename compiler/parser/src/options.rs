@@ -490,6 +490,11 @@ define_compiler_options! {
     [Rusty],
     allow_system_uptime_global,
 
+    "Expose __SYSTEM_TIME_OF_DAY as an implicit VAR_GLOBAL (runtime time since midnight, UTC)",
+    "--allow-system-time-of-day-global",
+    [Rusty],
+    allow_system_time_of_day_global,
+
     "Allow implicit widening from a bit-string type to a strictly wider integer type (BYTE->INT)",
     "--allow-cross-family-widening",
     [Rusty, Codesys, TwinCat],

@@ -96,6 +96,7 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_ref_type_punning",
             "allow_sizeof",
             "allow_system_uptime_global",
+            "allow_system_time_of_day_global",
             "allow_cross_family_widening",
             "allow_cross_family_conversion",
             "allow_untyped_int_to_bit_string",

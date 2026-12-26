@@ -12,7 +12,8 @@ use std::path::Path;
 use ironplc_container::opcode;
 use ironplc_container::opcode::{DecodeStop, DecodedInstruction, Instruction, Operand};
 use ironplc_container::{
-    ConstType, Container, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
+    ConstType, Container, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_TIME_OF_DAY,
+    FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
 };
 use serde_json::{json, Value};
 
@@ -65,6 +66,7 @@ fn disassemble_header(container: &Container) -> Value {
         "flags": {
             "raw": flags,
             "hasSystemUptime": (flags & FLAG_HAS_SYSTEM_UPTIME) != 0,
+            "hasSystemTimeOfDay": (flags & FLAG_HAS_SYSTEM_TIME_OF_DAY) != 0,
             // No flag bit marks a signature section; its directory entry does.
             "hasContentSignature": h.sig_section_offset != 0,
             "hasDebugSection": (flags & FLAG_HAS_DEBUG_SECTION) != 0,
@@ -572,11 +574,23 @@ mod tests {
     }
 
     #[test]
+    fn disassemble_when_time_of_day_flag_set_then_reports_time_of_day() {
+        let mut container = ContainerBuilder::new().num_variables(1).build();
+        container.header.flags |= FLAG_HAS_SYSTEM_TIME_OF_DAY;
+
+        let result = disassemble(&container);
+
+        assert_eq!(result["header"]["flags"]["hasSystemTimeOfDay"], true);
+        assert_eq!(result["header"]["flags"]["hasSystemUptime"], false);
+    }
+
+    #[test]
     fn disassemble_when_system_uptime_flag_set_then_reports_uptime_not_signature() {
         let mut container = steel_thread_container();
         container.header.flags |= FLAG_HAS_SYSTEM_UPTIME;
         let result = disassemble(&container);
         assert_eq!(result["header"]["flags"]["hasSystemUptime"], true);
+        assert_eq!(result["header"]["flags"]["hasSystemTimeOfDay"], false);
         assert_eq!(result["header"]["flags"]["hasContentSignature"], false);
     }
 

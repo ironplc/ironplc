@@ -49,6 +49,35 @@ RuSTy's built-in functions take some operands that IEC 61131-3's do not, such
 as a ``REAL`` operand of ``MOD``. IronPLC declares those functions as IEC
 61131-3 does.
 
+Functions
+---------
+
+Besides the standard functions, the base set declares this one.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 30 45
+
+   * - Name
+     - Signature
+     - Description
+   * - ``TIME``
+     - ``TIME() : TIME``
+     - The time since midnight, UTC.
+
+Every call in one scan returns the same value, so a loop that waits for
+``TIME()`` to change never ends. At midnight ``TIME()`` starts again at zero,
+so an interval measured across midnight comes out a day short, as a negative
+time. To measure an interval that may cross midnight, use a timer such as
+``TON``, or read ``__SYSTEM_UP_TIME``.
+
+RuSTy's manual does not say which time zone's midnight it means. IronPLC uses
+UTC, which the manual uses for dates.
+
+``TIME`` reads
+:doc:`__SYSTEM_TIME_OF_DAY </reference/extension-library/variables/system-time-of-day>`,
+so a program that selects this base set has that variable.
+
 Independence
 ------------
 

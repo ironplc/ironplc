@@ -23,6 +23,7 @@ export function createTestHeader(overrides?: Partial<DisassemblyHeader>): Disass
     formatVersion: 1,
     flags: {
       hasSystemUptime: false,
+      hasSystemTimeOfDay: false,
       hasContentSignature: false,
       hasDebugSection: false,
       hasTypeSection: false,

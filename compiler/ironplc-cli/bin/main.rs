@@ -243,6 +243,11 @@ struct FileArgs {
     #[arg(long)]
     allow_system_uptime_global: bool,
 
+    /// Expose __SYSTEM_TIME_OF_DAY (TIME_OF_DAY) as an implicit VAR_GLOBAL
+    /// containing the time since midnight, UTC.
+    #[arg(long)]
+    allow_system_time_of_day_global: bool,
+
     /// Allow implicit widening from a bit-string type to a strictly wider
     /// integer type (e.g. BYTE→INT). This is an extension.
     #[arg(long)]
@@ -607,6 +612,7 @@ impl FileArgs {
         options.allow_ref_type_punning |= self.allow_ref_type_punning;
         options.allow_sizeof |= self.allow_sizeof;
         options.allow_system_uptime_global |= self.allow_system_uptime_global;
+        options.allow_system_time_of_day_global |= self.allow_system_time_of_day_global;
         options.allow_cross_family_widening |= self.allow_cross_family_widening;
         options.allow_cross_family_conversion |= self.allow_cross_family_conversion;
         options.allow_implicit_integer_conversion |= self.allow_implicit_integer_conversion;
@@ -692,8 +698,21 @@ enum Action {
         file_args: FileArgs,
 
         /// Output file path for the compiled bytecode container (.iplc).
+        /// With `--output-format oip`, the module and its manifest are
+        /// written beside it with the extensions .wasm and .json.
         #[arg(short, long)]
         output: PathBuf,
+
+        /// What to write: a bytecode container (`iplc`), or a WebAssembly
+        /// controller module and its manifest for the Open Industry Project
+        /// simulator (`oip`, experimental).
+        #[arg(long = "output-format", value_enum, default_value_t = cli::OutputFormat::Iplc)]
+        output_format: cli::OutputFormat,
+
+        /// With `--output-format oip`, the fuel the module gives each scan: a
+        /// scan that spends it ends with V4010. Defaults to 250000.
+        #[arg(long = "oip-fuel-per-scan", value_parser = clap::value_parser!(u64).range(1..))]
+        oip_fuel_per_scan: Option<u64>,
 
         /// Activate a compatibility library by name (repeatable), e.g.
         /// `--library Tc2_System`. See `check --library`.
@@ -770,11 +789,17 @@ pub fn main() -> Result<(), String> {
         Action::Compile {
             file_args,
             output,
+            output_format,
+            oip_fuel_per_scan,
             libraries,
             ignored_libraries,
         } => cli::compile(
             &file_args.files,
             &output,
+            cli::OutputOptions {
+                format: output_format,
+                oip_fuel_per_scan,
+            },
             file_args.compiler_options(),
             &libraries,
             &ignored_libraries,

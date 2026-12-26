@@ -31,8 +31,9 @@
 
 ``--allow-time-as-function-name``
    Allow ``TIME`` to be used as a function name (e.g., ``TIME()``).
-   Required for OSCAT compatibility where ``TIME()`` reads the PLC system
-   clock. This is an extension, not part of the IEC 61131-3 standard.
+   Required for programs such as the OSCAT library that call the vendor
+   function ``TIME()``, which the ``codesys``, ``twincat`` and ``rusty``
+   :doc:`base sets </reference/base-sets/index>` declare. This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-long-time-types``
    Allow the IEC 61131-3:2013 long-time-type keywords
@@ -120,6 +121,12 @@
    Expose ``__SYSTEM_UP_TIME`` (``TIME``) and ``__SYSTEM_UP_LTIME``
    (``LTIME``) as implicit ``VAR_GLOBAL`` values holding the VM's monotonic
    uptime. This is an IronPLC runtime convention.
+
+``--allow-system-time-of-day-global``
+   Expose ``__SYSTEM_TIME_OF_DAY`` (``TIME_OF_DAY``) as an implicit
+   ``VAR_GLOBAL`` value holding the time since midnight, UTC. This is an
+   IronPLC runtime convention. See
+   :doc:`/reference/extension-library/variables/system-time-of-day`.
 
 ``--allow-cross-family-widening``
    Allow implicit widening from a bit-string type to a strictly wider
