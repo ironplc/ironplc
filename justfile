@@ -605,3 +605,115 @@ opencode-e2e compiler-version="" model="qwen2.5:1.5b":
 opencode-e2e compiler-version="" model="qwen2.5:1.5b":
   @echo "opencode-e2e is Unix-only"
   exit 1
+
+# Open Industry Project (OIP) end-to-end test - Unix only.
+#
+# Proves that IronPLC's OIP controller module works with a pinned version of
+# OIP, the way a user's CI would use it: compile an existing Structured Text
+# program with `--output-format oip`, then run OIP's own tools on the result.
+# See tests/e2e/oip/README.md for the fixture, and
+# specs/design/oip-controller-module.md for the module.
+#
+# OIP is fetched at oip_commit below, never copied into this repository. The
+# pin is a full commit SHA because a tag can move. OIP had no release or tag
+# when this commit was pinned, so there is no name to record beside it. Change
+# the pin only in a pull request of its own, after
+# `just oip-e2e-test <ironplcc> <new-commit>` passes.
+oip_commit := "cd4b1d420df19aea7884d25b668b9ac65b511ae1"
+
+# Structured like library-e2e: install the published compiler, then run the
+# test recipe on it. Runs in deployment.yaml (via partial_oip_e2e.yaml). Also
+# runnable manually, or from the Actions tab via partial_oip_e2e.yaml's
+# workflow_dispatch.
+#
+# compiler-version: a required, bare release version like "0.265.0" (no
+#                   leading "v"). It must be a release that has OIP output.
+# oip-commit:       empty (the default) to use oip_commit; otherwise a full OIP
+#                   commit SHA to try without changing the pin.
+[unix]
+oip-e2e compiler-version oip-commit="":
+  @just _install-script-smoke-clean
+  @just _install-script-smoke-run "{{compiler-version}}"
+  @just oip-e2e-test "$HOME/.ironplc/bin/ironplcc" "{{oip-commit}}"
+
+# The test itself, against any ironplcc: the installed one above, or one built
+# from source (`just oip-e2e-test compiler/target/release/ironplcc`). Needs git,
+# and the Node version OIP's .nvmrc names at the commit, on the PATH. Nothing
+# here needs a display or a browser: OIP's check-module and test-project run in
+# Node.
+#
+# ironplcc:   path to the compiler to test.
+# oip-commit: empty (the default) to use oip_commit; otherwise a full OIP
+#             commit SHA to try without changing the pin.
+[unix]
+oip-e2e-test ironplcc oip-commit="":
+  #!/usr/bin/env sh
+  set -eu
+  fixture="$PWD/tests/e2e/oip"
+  work="$PWD/target/oip-e2e"
+  ironplcc="$(cd "$(dirname -- "{{ironplcc}}")" && pwd)/$(basename -- "{{ironplcc}}")"
+  commit="{{oip-commit}}"
+  [ -n "$commit" ] || commit="{{oip_commit}}"
+  # A branch name or a short SHA would make the result depend on when it ran.
+  if ! printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+    echo "FAIL: the OIP commit must be a full 40-character SHA, got '$commit'" >&2
+    exit 1
+  fi
+  rm -rf "$work"
+  mkdir -p "$work/out"
+
+  echo "== Compile the fixture with $ironplcc"
+  "$ironplcc" version
+  "$ironplcc" compile --output-format oip -o "$work/out/line.wasm" "$fixture/main.st"
+
+  echo "== Fetch OIP at $commit"
+  git init -q "$work/oip"
+  cd "$work/oip"
+  git remote add origin https://github.com/Open-Industry-Project/Open-Industry-Project.git
+  git fetch -q --depth 1 origin "$commit"
+  git -c advice.detachedHead=false checkout -q FETCH_HEAD
+  # OIP names the Node major version it needs in .nvmrc. Say so plainly rather
+  # than let npm or one of its scripts fail in a way that hides the cause.
+  want="$(tr -d ' v\r\n' < .nvmrc)"
+  have="$(node -p 'process.versions.node.split(".")[0]')"
+  if [ "$have" -lt "${want%%.*}" ]; then
+    echo "FAIL: OIP at $commit needs Node $want; node on the PATH is $(node --version)" >&2
+    exit 1
+  fi
+  npm ci --no-audit --no-fund
+
+  echo "== check-module: the module conforms to controller module interface 1"
+  npm run check-module -- "$work/out/line.wasm" "$work/out/line.json" | tee "$work/check-module.log"
+  grep -q 'it conforms to controller module interface 1' "$work/check-module.log" \
+    || { echo "FAIL: check-module did not report that the module conforms" >&2; exit 1; }
+
+  echo "== test-project: the fixture's project test passes with the module"
+  npm run test-project -- "$fixture/project" --module "$work/out/line.wasm" --manifest "$work/out/line.json" \
+    --junit "$work/pass.xml"
+  # Exit 0 also means "no tests", so require the one test to have run and passed.
+  grep -q '<testsuites [^>]*tests="1" failures="0" errors="0"' "$work/pass.xml" \
+    || { echo "FAIL: test-project did not run and pass the fixture's test" >&2; cat "$work/pass.xml" >&2; exit 1; }
+
+  echo "== test-project: a wrong expectation fails"
+  # A runner that passes everything would pass the step above. This test expects
+  # the belt to still run after it has stopped, so the runner must report a
+  # failed check, which is exit 1. Exit 3 means it could not run the test at all.
+  status=0
+  npm run test-project -- "$fixture/project" --only must-fail/wrong-expectation.test.json \
+    --module "$work/out/line.wasm" --manifest "$work/out/line.json" --junit "$work/fail.xml" || status=$?
+  if [ "$status" -ne 1 ] || ! grep -q '<testsuites [^>]*tests="1" failures="1" errors="0"' "$work/fail.xml"; then
+    echo "FAIL: test-project should have failed the wrong expectation with exit 1, got exit $status" >&2
+    cat "$work/fail.xml" >&2 || true
+    exit 1
+  fi
+  echo "== OIP end-to-end test passed against OIP $commit"
+
+[windows]
+oip-e2e compiler-version oip-commit="":
+  @echo "oip-e2e is Unix-only"
+  exit 1
+
+[windows]
+oip-e2e-test ironplcc oip-commit="":
+  @echo "oip-e2e-test is Unix-only"
+  exit 1

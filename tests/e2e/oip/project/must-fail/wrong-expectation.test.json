@@ -1,0 +1,10 @@
+{
+  "name": "a wrong expectation fails",
+  "duration": 3,
+  "inputs": [
+    { "at": 1, "tag": "Line.Eye", "value": true }
+  ],
+  "checks": [
+    { "at": 2.5, "tag": "Line.Run", "equals": true }
+  ]
+}
