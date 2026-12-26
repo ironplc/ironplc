@@ -24,24 +24,25 @@ use std::path::Path;
 use std::time::Duration;
 
 use ironplc_container::debug_section::DebugSection;
-use ironplc_container::{Container, VarIndex};
+use ironplc_container::Container;
 use ironplc_vm::{
     has_freewheeling_task, interval_from_ms, interval_us, resolve_cycle_time, DebuggerHook,
     PauseReason, RoundOutcome, StepMode, VmBuffers, VmRunning, DEFAULT_FREEWHEELING_INTERVAL,
 };
-use serde::Serialize;
+use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 
 use super::breakpoints::SourceBreakpoints;
 use super::debug_info;
 use super::framing;
 use super::launch;
+use super::scopes::Scopes;
 use super::state::{self, Command, Phase};
 use super::types::{
     Breakpoint, Capabilities, ContinueResponseBody, Event, LaunchRequestArguments, Request,
-    Response, Scope, ScopesResponseBody, SetBreakpointsArguments, SetBreakpointsResponseBody,
-    Source, StackFrame, StackTraceResponseBody, StoppedEventBody, Thread, ThreadsResponseBody,
-    Variable, VariablesArguments, VariablesResponseBody,
+    Response, ScopesArguments, ScopesResponseBody, SetBreakpointsArguments,
+    SetBreakpointsResponseBody, Source, StackFrame, StackTraceResponseBody, StoppedEventBody,
+    Thread, ThreadsResponseBody, VariablesArguments, VariablesResponseBody,
 };
 
 /// The id of the single synthetic thread the v1 server exposes.
@@ -51,18 +52,6 @@ const THREAD_ID: i64 = 1;
 /// task: an older container, or the implicit task of a program declared
 /// without a `CONFIGURATION`.
 const UNNAMED_THREAD: &str = "plc";
-
-/// The `variablesReference` handle for the `Program` scope: the program's ST
-/// variables. Non-zero so DAP treats it as expandable; the (flat) list of
-/// program variables is returned for it. Structured expansion (nested FB fields)
-/// is a later phase, so every returned
-/// [`Variable`](super::types::Variable) has `variablesReference: 0`.
-const PROGRAM_REF: i64 = 1;
-
-/// The `variablesReference` handle for the `Runtime` scope: VM-level state that
-/// is not a program variable. Keeping it in its own scope means a synthetic
-/// entry can never collide with an ST variable of the same name.
-const RUNTIME_REF: i64 = 2;
 
 /// The DAP `message` returned for any request that is illegal in the current
 /// phase or not supported by this server slice.
@@ -281,6 +270,7 @@ fn launched_session<R: BufRead, W: Write>(
     )?;
 
     let debug = container.debug_section.as_ref();
+    let scopes = Scopes::new(&container);
     let mut breakpoints = SourceBreakpoints::default();
     // The session opens in `Configuring`: the client sets breakpoints and then
     // sends `configurationDone` to begin the run.
@@ -452,47 +442,11 @@ fn launched_session<R: BufRead, W: Write>(
                 send(writer, &Response::success(take_seq(seq), &request, body))?;
             }
             Some(Command::Scopes) if legal_here => {
-                // Two scopes: the program's own variables, and VM-level runtime
-                // state. The client re-requests both at every stop, so the
-                // runtime values track execution without any polling.
-                let body = serde_json::to_value(ScopesResponseBody {
-                    scopes: vec![
-                        Scope {
-                            // Not "Variables": DAP clients render scopes inside
-                            // a pane already titled Variables, so that name
-                            // reads as Variables > Variables. The scope names
-                            // what kind of state it holds -- the program's, as
-                            // against the VM's.
-                            name: "Program".to_string(),
-                            variables_reference: PROGRAM_REF,
-                            expensive: false,
-                        },
-                        Scope {
-                            name: "Runtime".to_string(),
-                            variables_reference: RUNTIME_REF,
-                            expensive: false,
-                        },
-                    ],
-                })
-                .ok();
+                let body = scopes_body(&scopes, &running, &request);
                 send(writer, &Response::success(take_seq(seq), &request, body))?;
             }
             Some(Command::Variables) if legal_here => {
-                // Dispatch on the handle the client asked for. Before the
-                // `Runtime` scope existed this argument was ignored and the
-                // program variables were returned for *any* reference; a
-                // reference we never handed out now yields an empty list
-                // rather than a plausible-looking wrong answer.
-                let reference = request
-                    .arguments
-                    .as_ref()
-                    .and_then(|v| serde_json::from_value::<VariablesArguments>(v.clone()).ok())
-                    .map_or(PROGRAM_REF, |a| a.variables_reference);
-                let body = match reference {
-                    PROGRAM_REF => program_variables_body(&running, debug),
-                    RUNTIME_REF => runtime_variables_body(&running),
-                    _ => serde_json::to_value(VariablesResponseBody { variables: vec![] }).ok(),
-                };
+                let body = variables_body(&scopes, &running, &request);
                 send(writer, &Response::success(take_seq(seq), &request, body))?;
             }
             Some(Command::Continue) if legal_here => {
@@ -679,51 +633,31 @@ fn stack_trace_body(running: &VmRunning, debug: Option<&DebugSection>) -> Option
     .ok()
 }
 
-/// Builds the `Program` scope's contents: every program variable slot, rendered
-/// by [`debug_info`] with its VAR_NAME name/type and a value formatted per its
-/// IEC type tag (STRING values are read from the data region).
-///
-/// The list is unfiltered — locals and globals together — which is why the scope
-/// is named `Program` rather than `Locals`. Splitting it by `var_section` into
-/// Locals / Inputs / Outputs / In-Out / Globals is the design's end state; the
-/// data for it is already in `VarNameEntry::var_section`.
-fn program_variables_body(running: &VmRunning, debug: Option<&DebugSection>) -> Option<Value> {
-    let count = running.num_variables();
-    let values: Vec<u64> = (0..count)
-        .map(|i| running.read_variable_raw(VarIndex::new(i)).unwrap_or(0))
-        .collect();
-    let variables = debug_info::render_variables(debug, &values, running.data_region());
+/// Builds the `scopes` response body for the frame the request names, whose
+/// id is its index in [`VmRunning::debug_frames`] (see [`stack_trace_body`]).
+/// A request that names no frame gets the innermost one's.
+fn scopes_body(scopes: &Scopes, running: &VmRunning, request: &Request) -> Option<Value> {
+    let frame = match arguments::<ScopesArguments>(request) {
+        Some(args) => usize::try_from(args.frame_id).unwrap_or(usize::MAX),
+        None => running.debug_frames().len().saturating_sub(1),
+    };
+    serde_json::to_value(ScopesResponseBody {
+        scopes: scopes.of_frame(running, frame),
+    })
+    .ok()
+}
+
+/// Builds the `variables` response body for the scope the request names.
+fn variables_body(scopes: &Scopes, running: &VmRunning, request: &Request) -> Option<Value> {
+    let variables = arguments::<VariablesArguments>(request)
+        .map(|args| scopes.variables(running, args.variables_reference))
+        .unwrap_or_default();
     serde_json::to_value(VariablesResponseBody { variables }).ok()
 }
 
-/// Builds the `Runtime` scope's contents: VM-level state that is not a program
-/// variable — the completed-scan-cycle count and the VM's monotonic uptime,
-/// which the client re-reads at every stop, so they are simply on screen rather
-/// than behind a "show me" button. Cycle timing and next-due can join this list
-/// without adding another scope.
-fn runtime_variables_body(running: &VmRunning) -> Option<Value> {
-    let variables = vec![
-        Variable {
-            name: "scanCount".to_string(),
-            value: running.scan_count().to_string(),
-            // The VM counter is a u64; ULINT is its IEC 61131-3 spelling.
-            type_name: Some("ULINT".to_string()),
-            variables_reference: 0,
-        },
-        Variable {
-            name: "systemUptime".to_string(),
-            // How long the VM has run as of the current scan cycle, rendered in
-            // milliseconds. The VM tracks it whether or not the program
-            // declares the uptime globals, so this shows time even for a
-            // program compiled without `--allow-system-uptime-global`.
-            value: (running.uptime().as_millis() as i64).to_string(),
-            // The same i64 milliseconds `__SYSTEM_UP_LTIME` holds; LINT is its
-            // IEC 61131-3 spelling.
-            type_name: Some("LINT".to_string()),
-            variables_reference: 0,
-        },
-    ];
-    serde_json::to_value(VariablesResponseBody { variables }).ok()
+/// The arguments of `request`, or `None` when it has none of the shape `T`.
+fn arguments<T: DeserializeOwned>(request: &Request) -> Option<T> {
+    serde_json::from_value(request.arguments.clone()?).ok()
 }
 
 #[cfg(test)]
@@ -739,6 +673,12 @@ mod tests {
     };
     use serde_json::{json, Value};
     use std::io::Cursor;
+
+    /// The `variablesReference` of the outermost frame's `Locals` scope.
+    const MAIN_LOCALS: i64 = 3;
+
+    /// The `variablesReference` of the `Runtime` scope.
+    const RUNTIME: i64 = 2;
 
     fn a_var_name() -> VarNameEntry {
         VarNameEntry {
@@ -1424,7 +1364,7 @@ mod tests {
             json!({"seq": 7, "type": "request", "command": "scopes",
                    "arguments": {"frameId": 0}}),
             json!({"seq": 8, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 1}}),
+                   "arguments": {"variablesReference": MAIN_LOCALS}}),
             json!({"seq": 9, "type": "request", "command": "continue",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 10, "type": "request", "command": "disconnect"}),
@@ -1461,7 +1401,7 @@ mod tests {
         let sc = responses(&out, "scopes");
         assert_eq!(
             sc[0]["body"]["scopes"][0]["variablesReference"],
-            PROGRAM_REF
+            MAIN_LOCALS
         );
 
         // The single program variable is rendered with its source name and
@@ -1502,17 +1442,17 @@ mod tests {
             json!({"seq": 4, "type": "request", "command": "configurationDone"}),
             // Scan 1 paused: inspect, then continue to scan 2.
             json!({"seq": 5, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 1}}),
+                   "arguments": {"variablesReference": MAIN_LOCALS}}),
             json!({"seq": 6, "type": "request", "command": "continue",
                    "arguments": {"threadId": 1}}),
             // Scan 2 paused: inspect, then continue to scan 3.
             json!({"seq": 7, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 1}}),
+                   "arguments": {"variablesReference": MAIN_LOCALS}}),
             json!({"seq": 8, "type": "request", "command": "continue",
                    "arguments": {"threadId": 1}}),
             // Scan 3 paused: inspect, then tear down.
             json!({"seq": 9, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 1}}),
+                   "arguments": {"variablesReference": MAIN_LOCALS}}),
             json!({"seq": 10, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -1542,7 +1482,7 @@ mod tests {
                    "arguments": {"program": path, "stopOnEntry": true}}),
             json!({"seq": 3, "type": "request", "command": "configurationDone"}),
             json!({"seq": 4, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 1}}),
+                   "arguments": {"variablesReference": MAIN_LOCALS}}),
             json!({"seq": 5, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -1566,7 +1506,7 @@ mod tests {
                    "arguments": {"program": path, "stopOnEntry": true}}),
             json!({"seq": 3, "type": "request", "command": "configurationDone"}),
             json!({"seq": 4, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 5, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -1577,7 +1517,7 @@ mod tests {
     }
 
     #[test]
-    fn serve_when_scopes_requested_then_offers_variables_and_runtime() {
+    fn serve_when_scopes_requested_then_offers_groups_with_variables_and_runtime() {
         let (_file, path) = incrementing_scan_container_file();
         let out = run_server(&[
             json!({"seq": 1, "type": "request", "command": "initialize"}),
@@ -1592,7 +1532,7 @@ mod tests {
         let scopes = &responses(&out, "scopes")[0]["body"]["scopes"];
         // Not "Variables" -- that would render as Variables > Variables inside
         // the client's variables pane.
-        assert_eq!(scopes[0]["name"], "Program");
+        assert_eq!(scopes[0]["name"], "Locals");
         assert_eq!(scopes[1]["name"], "Runtime");
         // The two scopes must be addressable independently.
         assert_ne!(
@@ -1615,11 +1555,11 @@ mod tests {
                                  "breakpoints": [{"line": 11}]}}),
             json!({"seq": 4, "type": "request", "command": "configurationDone"}),
             json!({"seq": 5, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 6, "type": "request", "command": "continue",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 7, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 8, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -1654,7 +1594,7 @@ mod tests {
                    "arguments": {"program": path, "stopOnEntry": true}}),
             json!({"seq": 3, "type": "request", "command": "configurationDone"}),
             json!({"seq": 4, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 5, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -1679,11 +1619,11 @@ mod tests {
                                  "breakpoints": [{"line": 11}]}}),
             json!({"seq": 4, "type": "request", "command": "configurationDone"}),
             json!({"seq": 5, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 6, "type": "request", "command": "continue",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 7, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 8, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -1733,7 +1673,7 @@ mod tests {
             json!({"seq": seq, "type": "request", "command": "continue",
                    "arguments": {"threadId": 1}}),
             json!({"seq": seq + 1, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
         ]
     }
 
@@ -1757,7 +1697,7 @@ mod tests {
         // configuration. The rate is the task's, which is also the rate `run`
         // works from, so the two agree on when a timer elapses.
         let mut body = vec![json!({"seq": 5, "type": "request", "command": "variables",
-                                   "arguments": {"variablesReference": 2}})];
+                                   "arguments": {"variablesReference": RUNTIME}})];
         body.extend(resume_and_read_uptime(6));
         let out = timed_session(100_000, 11, &body);
 
@@ -1777,7 +1717,7 @@ mod tests {
         // cycle finishes between the two readings.
         let mut body = vec![
             json!({"seq": 5, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 6, "type": "request", "command": "next",
                    "arguments": {"threadId": 1}}),
         ];
@@ -2021,7 +1961,7 @@ mod tests {
             json!({"seq": 6, "type": "request", "command": "stackTrace",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 7, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 8, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -2094,9 +2034,9 @@ mod tests {
             json!({"seq": 5, "type": "request", "command": "stackTrace",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 6, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 1}}),
+                   "arguments": {"variablesReference": MAIN_LOCALS}}),
             json!({"seq": 7, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 8, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -2136,15 +2076,15 @@ mod tests {
             json!({"seq": 4, "type": "request", "command": "ironplc/stepScan",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 5, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 6, "type": "request", "command": "ironplc/stepScan",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 7, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 8, "type": "request", "command": "ironplc/stepScan",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 9, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 10, "type": "request", "command": "disconnect"}),
         ]);
 
@@ -2204,7 +2144,7 @@ mod tests {
             json!({"seq": 6, "type": "request", "command": "stackTrace",
                    "arguments": {"threadId": 1}}),
             json!({"seq": 7, "type": "request", "command": "variables",
-                   "arguments": {"variablesReference": 2}}),
+                   "arguments": {"variablesReference": RUNTIME}}),
             json!({"seq": 8, "type": "request", "command": "disconnect"}),
         ]);
 

@@ -1,20 +1,16 @@
 //! The single Layer-1-coupled corner of the DAP server.
 //!
 //! Everything that maps between the debugger's `(FunctionId, bytecode_offset)`
-//! space and *source* coordinates — source line → offset for breakpoints,
-//! frame → name/source location for stack traces, and variable slot →
-//! name/type/value for inspection — lives here and nowhere else. The rest of
-//! the server speaks only in resolved values, so the debug section (line map,
-//! VAR_NAME, FUNC_NAME, STRING layouts, source file table, `debug_format`) is
-//! a dependency of exactly one module.
+//! space and *source* coordinates — source line → offset for breakpoints and
+//! frame → name/source location for stack traces — lives here and nowhere
+//! else. The rest of the server speaks only in resolved values, so the line
+//! map, FUNC_NAME and the source file table are a dependency of exactly one
+//! module. Variables are resolved by [`scopes`](super::scopes).
 
 use std::path::{Path, PathBuf};
 
-use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::debug_section::{DebugSection, SourceFileEntry};
 use ironplc_container::{FunctionId, SourceColumn, SourceFileId, SourceLine};
-
-use super::types::Variable;
 
 /// A source breakpoint resolved against the line map.
 #[derive(Debug, PartialEq, Eq)]
@@ -269,48 +265,11 @@ pub fn resolve_frame(
     }
 }
 
-/// Render a run of variable slots for a `variables` response.
-///
-/// `values[i]` is the raw 64-bit slot for variable index `i`; `data_region`
-/// backs STRING and WSTRING reads.
-///
-/// Naming and value rendering both come from
-/// [`VariableRenderer`](ironplc_container::debug_format::VariableRenderer) —
-/// the one place that formats a variable for display
-/// (`specs/design/variable-value-rendering.md`) — so the debugger pane agrees
-/// with `--dump-vars` and the playground. A slot with no VAR_NAME entry keeps
-/// the `var[i]` / signed-decimal fallback, so the pane never goes blank.
-pub fn render_variables(
-    debug: Option<&DebugSection>,
-    values: &[u64],
-    data_region: &[u8],
-) -> Vec<Variable> {
-    let renderer = VariableRenderer::from_debug_section(debug);
-    values
-        .iter()
-        .enumerate()
-        .map(|(i, &raw)| {
-            let index = i as u16;
-            Variable {
-                name: renderer.name(index),
-                value: renderer.render(index, raw, data_region).text,
-                type_name: renderer.var(index).map(|info| info.type_name.clone()),
-                variables_reference: 0,
-            }
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ironplc_container::debug_section::{
-        iec_type_tag, var_section, FuncNameEntry, LineMapEntry, SourceFileEntry, StringLayoutEntry,
-        VarNameEntry,
-    };
-    use ironplc_container::{
-        SourceColumn, SourceFileId, SourceLine, VarIndex, VALUE_INVALID, VALUE_UNAVAILABLE,
-    };
+    use ironplc_container::debug_section::{FuncNameEntry, LineMapEntry, SourceFileEntry};
+    use ironplc_container::{SourceColumn, SourceFileId, SourceLine};
 
     fn line_entry(function_id: FunctionId, offset: u16, file: u16, line: u16) -> LineMapEntry {
         LineMapEntry {
@@ -326,17 +285,6 @@ mod tests {
         SourceFileEntry {
             path: path.into(),
             content_hash: [0u8; ironplc_container::debug_section::SOURCE_FILE_HASH_LEN],
-        }
-    }
-
-    fn var_name(index: u16, tag: u8, name: &str, type_name: &str) -> VarNameEntry {
-        VarNameEntry {
-            var_index: VarIndex::new(index),
-            function_id: FunctionId::GLOBAL_SCOPE,
-            var_section: var_section::VAR,
-            iec_type_tag: tag,
-            name: name.into(),
-            type_name: type_name.into(),
         }
     }
 
@@ -597,128 +545,5 @@ mod tests {
         assert_eq!(info.line.raw(), 0);
         assert_eq!(info.column.raw(), 0);
         assert!(info.source.is_none());
-    }
-
-    #[test]
-    fn render_variables_when_entries_present_then_named_and_typed() {
-        let debug = DebugSection {
-            var_names: vec![
-                var_name(0, iec_type_tag::DINT, "counter", "DINT"),
-                var_name(1, iec_type_tag::BOOL, "running", "BOOL"),
-                var_name(2, iec_type_tag::REAL, "ratio", "REAL"),
-            ],
-            ..DebugSection::default()
-        };
-        let vars = render_variables(Some(&debug), &[42, 1, 1.5f32.to_bits() as u64], &[]);
-        assert_eq!(vars[0].name, "counter");
-        assert_eq!(vars[0].value, "42");
-        assert_eq!(vars[0].type_name.as_deref(), Some("DINT"));
-        assert_eq!(vars[1].name, "running");
-        assert_eq!(vars[1].value, "TRUE");
-        assert_eq!(vars[2].name, "ratio");
-        assert_eq!(vars[2].value, "1.5");
-    }
-
-    #[test]
-    fn render_variables_when_slot_has_no_entry_then_indexed_fallback() {
-        let debug = DebugSection {
-            var_names: vec![var_name(0, iec_type_tag::DINT, "counter", "DINT")],
-            ..DebugSection::default()
-        };
-        let vars = render_variables(Some(&debug), &[7, 0xFFFF_FFFF], &[]);
-        assert_eq!(vars[0].name, "counter");
-        // Slot 1 has no VAR_NAME entry: passthrough name and i32 rendering.
-        assert_eq!(vars[1].name, "var[1]");
-        assert_eq!(vars[1].value, "-1");
-        assert!(vars[1].type_name.is_none());
-    }
-
-    #[test]
-    fn render_variables_when_no_debug_then_all_indexed_fallback() {
-        let vars = render_variables(None, &[10], &[]);
-        assert_eq!(vars[0].name, "var[0]");
-        assert_eq!(vars[0].value, "10");
-    }
-
-    #[test]
-    fn render_variables_when_string_then_reads_data_region() {
-        let debug = DebugSection {
-            var_names: vec![var_name(0, iec_type_tag::STRING, "msg", "STRING")],
-            string_layouts: vec![StringLayoutEntry {
-                var_index: VarIndex::new(0),
-                data_offset: 0,
-                max_length: 8,
-            }],
-            ..DebugSection::default()
-        };
-        // [max_len=8][cur_len=2][char_width=1]"hi" + unused capacity.
-        let mut data = vec![8, 0, 2, 0, 1, 0];
-        data.extend_from_slice(b"hi");
-        data.extend_from_slice(&[0; 6]);
-        let vars = render_variables(Some(&debug), &[0], &data);
-        assert_eq!(vars[0].value, "'hi'");
-    }
-
-    #[test]
-    fn render_variables_when_string_layout_out_of_bounds_then_placeholder() {
-        let debug = DebugSection {
-            var_names: vec![var_name(0, iec_type_tag::STRING, "msg", "STRING")],
-            string_layouts: vec![StringLayoutEntry {
-                var_index: VarIndex::new(0),
-                data_offset: 100, // past the end of the 4-byte region below
-                max_length: 8,
-            }],
-            ..DebugSection::default()
-        };
-        let vars = render_variables(Some(&debug), &[0], &[0, 0, 0, 0]);
-        assert_eq!(vars[0].value, VALUE_INVALID);
-    }
-
-    #[test]
-    fn render_variables_when_string_length_out_of_bounds_then_placeholder() {
-        let debug = DebugSection {
-            var_names: vec![var_name(0, iec_type_tag::STRING, "msg", "STRING")],
-            string_layouts: vec![StringLayoutEntry {
-                var_index: VarIndex::new(0),
-                data_offset: 0,
-                max_length: 8,
-            }],
-            ..DebugSection::default()
-        };
-        // cur_len (40) reads past the end of the region.
-        let vars = render_variables(Some(&debug), &[0], &[8, 0, 40, 0, 1, 0, b'h', b'i']);
-        assert_eq!(vars[0].value, VALUE_INVALID);
-    }
-
-    #[test]
-    fn render_variables_when_string_has_no_layout_then_placeholder() {
-        let debug = DebugSection {
-            var_names: vec![var_name(0, iec_type_tag::STRING, "msg", "STRING")],
-            ..DebugSection::default()
-        };
-        let vars = render_variables(Some(&debug), &[0], &[]);
-        assert_eq!(vars[0].value, VALUE_UNAVAILABLE);
-    }
-
-    #[test]
-    fn render_variables_when_wstring_then_reads_data_region() {
-        let debug = DebugSection {
-            var_names: vec![var_name(0, iec_type_tag::WSTRING, "wmsg", "WSTRING")],
-            string_layouts: vec![StringLayoutEntry {
-                var_index: VarIndex::new(0),
-                data_offset: 0,
-                max_length: 8,
-            }],
-            ..DebugSection::default()
-        };
-        // [max_len=8][cur_len=2][char_width=2] then "hi" as UTF-16LE.
-        let data = vec![8, 0, 2, 0, 2, 0, b'h', 0, b'i', 0];
-        let vars = render_variables(Some(&debug), &[0], &data);
-        assert_eq!(vars[0].value, "\"hi\"");
-    }
-
-    #[test]
-    fn render_variables_when_no_slots_then_empty() {
-        assert!(render_variables(None, &[], &[]).is_empty());
     }
 }

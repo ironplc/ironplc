@@ -24,6 +24,7 @@ path = "src/dap_main.rs"
 
 [dependencies]
 ironplc-vm = { path = "../vm", version = "0.264.0" }
+ironplc-vm-variables = { path = "../vm-variables", version = "0.264.0" }
 ironplc-container = { path = "../container", version = "0.264.0" }
 ironplc-cli-support = { path = "../cli-support", version = "0.264.0" }
 clap = { version = "4.6", features = ["derive", "wrap_help"] }

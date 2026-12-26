@@ -929,42 +929,15 @@ impl<'a> VmRunning<'a> {
 
 ### Variable Inspection
 
-When paused, the debugger inspects variables using debug info plus the topmost frame's `function_id`:
+When paused, the debugger inspects variables using debug info plus the selected frame's `function_id`:
 
-```rust
-impl DebuggerHook<'_> {
-    pub fn inspect_variables(
-        &self,
-        variables: &VariableTable,
-        function_id: FunctionId,
-        scope_filter: ScopeFilter,
-    ) -> Vec<NamedVariable> {
-        self.debug_info.var_names.iter()
-            .filter(|entry| {
-                let owned = entry.function_id == function_id
-                    || entry.function_id == FunctionId::GLOBAL_SCOPE;
-                owned && scope_filter.matches(entry.var_section)
-            })
-            .filter_map(|entry| {
-                let slot = variables.load(entry.var_index).ok()?;
-                Some(NamedVariable {
-                    name: entry.name.clone(),
-                    type_name: entry.type_name.clone(),
-                    var_section: entry.var_section,
-                    index: entry.var_index,
-                    value: format_value(slot, entry.iec_type_tag),
-                })
-            })
-            .collect()
-    }
+- the program's body: the program's variables, `Variables::iter_in`;
+- a function, function block or method: the variables recorded for its
+  `function_id`, `Variables::iter_function`;
+- in every frame, the globals.
 
-    pub fn function_name(&self, function_id: FunctionId) -> Option<&str> {
-        self.debug_info.func_names.iter()
-            .find(|f| f.function_id == function_id)
-            .map(|f| f.name.as_str())
-    }
-}
-```
+See §Scopes for how they are grouped, and
+[Value-Level Variable Access](vm-variable-access.md) for the API.
 
 The "global" sentinel is `FunctionId::GLOBAL_SCOPE` (defined in `compiler/container/src/id_types.rs`), not a magic `0xFFFF`. Specs and tests must use the constant.
 
@@ -1125,8 +1098,8 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 | `configurationDone` | READY | Start VM: transition READY → RUNNING, call `run_round_debug` |
 | `threads` | RUNNING, PausedAt | One DAP thread for the single program instance (v1 hard limit: one instance, enforced at launch), named after the instance's task from the container's TASK_NAME debug sub-table (tag 13), or `plc` when the container records no name for it |
 | `stackTrace` | PausedAt | Walk `frames` top-to-bottom; for each frame produce `name = func_names[function_id]`, `line/column = line_map.lookup(function_id, pc)` |
-| `scopes` | PausedAt | IEC-specific scopes, filtered by `var_section` of the topmost frame's `function_id`, plus the `Runtime` scope (see §Scopes) |
-| `variables` | PausedAt | Dispatch on `variablesReference`: program scopes read from `VariableTable` and format per `iec_type_tag`; the `Runtime` scope reports VM state — scan count and uptime (see §Scopes) |
+| `scopes` | PausedAt | The variables of the requested frame's `function_id` and the globals, grouped by `var_section`, plus the `Runtime` scope (see §Scopes) |
+| `variables` | PausedAt | Dispatch on `variablesReference`: program scopes list and render through `ironplc-vm-variables`; the `Runtime` scope reports VM state — scan count and uptime (see §Scopes) |
 | `continue` | PausedAt (non-terminal) | Clear step mode; re-enter `run_round_debug` |
 | `next` | PausedAt (non-terminal) | Set `StepMode::StepOver` (origin = current line, depth = current depth); re-enter |
 | `stepIn` | PausedAt (non-terminal) | Set `StepMode::StepIn`; re-enter |
@@ -1140,12 +1113,17 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 
 #### Scopes
 
-The `scopes` response returns the program's variable scopes plus one scope that
-is not a program scope at all:
+The `scopes` response groups the variables the requested frame (`frameId`) sees
+by the section that declares them, and adds one scope that is not a program
+scope at all:
 
 | Scope | Contents |
 |-------|----------|
-| `Program` | The program's ST variables, unfiltered — locals and globals together. (Splitting this into per-`var_section` scopes — Locals, Inputs, Outputs, In/Out, Globals — is the eventual shape; today it is one flat scope.) |
+| `Locals` | `VAR` and `VAR_TEMP` |
+| `Inputs` | `VAR_INPUT` |
+| `Outputs` | `VAR_OUTPUT`, and the result of a function or method |
+| `In/Out` | `VAR_IN_OUT` |
+| `Globals` | `VAR_GLOBAL`, whatever the frame |
 | `Runtime` | VM-level state that is not a program variable. Currently `scanCount` (type `ULINT`), the number of *completed* scan cycles, and `systemUptime` (type `LINT`), the VM's monotonic clock in milliseconds as of the start of the paused scan. |
 
 **Why `Runtime` is a scope rather than a button.** The scan count changes every
@@ -1156,20 +1134,48 @@ no UI affordance to press — and it works in any DAP client rather than only in
 VS Code. An earlier cut exposed it through an `ironplc.scanCount` toolbar button
 that raised a notification; that button is retired.
 
-**Why its own scope rather than an entry in `Program`.** A synthetic entry
-inside the program's variables would collide with an ST variable of the same
-name and would misrepresent VM state as program state.
+**A scope with nothing in it is left out**, `Runtime` excepted. Most frames have
+no variables of most kinds, and an empty node is one the user opens to learn
+that.
 
-**Why neither scope is called `Variables`.** DAP clients render scopes as nodes
+**The frame decides.** A frame shows the variables of the POU it runs and the
+globals. The slots of a function or function block hold the values of its latest
+call, so the variables of a POU without a frame on the stack mean nothing, and
+no frame shows them. Selecting a caller's frame shows the caller's variables. A
+`frameId` that names no frame gets `Runtime` alone.
+
+**`VAR_EXTERNAL`.** An external declaration takes no slot and has no entry of its
+own in the container. It refers to a global, which `Globals` shows in every
+frame.
+
+**Methods.** A method's frame shows the variables the method declares. Those of
+the function block instance it runs on are not shown, because the container does
+not record which block a method belongs to.
+
+**Unnamed slots.** A slot without a variable name, such as a temporary of the
+compiler, is not shown. A container that records no variable names at all has
+nothing to group by, so all of its slots are shown as `var[i]` in one scope
+called `Program`.
+
+**Where the variables come from.** The scopes list and render variables through
+`ironplc-vm-variables` ([Value-Level Variable Access](vm-variable-access.md)
+§1.1.3 and §1.7).
+
+**Why `Runtime` is its own scope.** A synthetic entry inside the program's
+variables would collide with an ST variable of the same name and would
+misrepresent VM state as program state.
+
+**Why no scope is called `Variables`.** DAP clients render scopes as nodes
 *inside* a pane that is already titled Variables, so a scope by that name reads
-as `Variables > Variables`. A scope name should say what kind of state it holds:
-`Program` (the program's) against `Runtime` (the VM's). `Locals` would be the
-conventional name but is inaccurate here — the scope is unfiltered and includes
-globals — and would have to be corrected when the `var_section` split lands.
+as `Variables > Variables`.
 
-Because there is now more than one scope, `variables` dispatches on the
-requested `variablesReference`. A reference the server never issued returns an
-empty list rather than defaulting to the program variables.
+**References.** `variables` dispatches on the requested `variablesReference`. A
+scope's reference is computed from the frame's index and the scope, so it needs
+no table and means the same thing for as long as the frame exists. Scopes use
+the references below 2^20, which the largest call depth cannot exceed; handles
+allocated at a stop, such as those for aggregates
+([Variable Inspection Model](variable-inspection-model.md) §4), start at 2^20. A
+reference that names nothing returns an empty list.
 
 **Why `systemUptime` does not depend on the uptime globals.** `__SYSTEM_UP_TIME`
 and `__SYSTEM_UP_LTIME` are written only when the program was compiled with
