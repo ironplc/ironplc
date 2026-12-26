@@ -1,0 +1,467 @@
+# Design: Variable History in VS Code
+
+status: approved
+date: 2026-12-26
+
+## Overview
+
+A PLC program runs over and over, so the question a person asks of a variable
+is rarely only "what is it now?" but "what has it been doing?". The playground
+answers with a sparkline beside each value. This design gives the VS Code
+extension the same kind of display, named **Variable History**: a table of the
+program's variables with, for each, its value and a sparkline of its last
+scans.
+
+One display serves both ways the extension runs a program:
+
+- **Run Program**, where it updates while the program runs;
+- **the debugger**, where each stop shows the scans that led up to it.
+
+It builds on:
+
+- **[Value-Level Variable Access](vm-variable-access.md)**: the
+  `ironplc-vm-variables` API, the one path for reading a value
+- **[Variable Value Rendering](variable-value-rendering.md)**: the text a value
+  is shown as
+- **[Debugger Support](debugger-support.md)**: the DAP server and its
+  single-threaded loop
+
+### Decisions
+
+The project maintainer made these on 2026-12-26.
+
+| Question | Answer | Why |
+|----------|--------|-----|
+| Which surface? | Run Program and the debugger, with one display | A person learns one display, and the scans before a breakpoint are what a debugger cannot otherwise show |
+| Where in VS Code? | The bottom panel | It is wide enough for sparklines, it leaves the code visible, and it is where Run Program's output appears today |
+| What is the horizontal axis? | Program time, with one evenly spaced point per scan | A debugged program can sit stopped for minutes between two scans, and then runs far faster than real time (§1) |
+| What happens to the *IronPLC Run* output channel? | Variable History replaces it | Two places would show the same values |
+| What does a new extension do with an older `ironplcc`? | It runs the program and shows values without sparklines (§3.4) | VS Code updates the extension by itself; people update `ironplcc` by hand |
+
+### Requirements and conformance
+
+Testable claims carry `REQ-VH-<crate>-NNN` identifiers per
+[Development Standards — Design Requirement](../steering/development-standards.md#design-requirement).
+`VH` is for **V**ariable **H**istory. The crate slugs are `vm-variables`
+(recording), `vm-cli` (the debug server) and `cli` (the language server). The
+VS Code extension is not a Rust crate, so its behavior (§4 and §5) carries no
+identifiers; its rules are written to be tested by the extension's own unit
+and functional tests.
+
+### Out of scope
+
+- The playground. It keeps its own display (§6).
+- History of array elements, structure fields, the fields of function block
+  instances, and the variables of functions and function block bodies. The
+  variable access API does not reach them
+  ([Extension points](vm-variable-access.md#21-extension-points)). When it
+  does, they are variables like any other here.
+- Updating while the debugger runs freely (§1).
+- Saving or exporting a history, and going back to an earlier scan's state.
+- Triggers, cursors and several variables on one axis. This is a glance at
+  each variable, not an oscilloscope.
+
+## 1. What a history is
+
+The history of a variable is its value at the end of each recent **scan**.
+
+- **One point per scan, not per interval of real time.** The output channel
+  this replaces shows a value every 500 ms. At one scan every 100 ms that
+  misses four scans in five, and a pulse that lasts one scan is often exactly
+  what the person is looking for.
+- **The axis is program time**, the clock the program's timers read. Both
+  surfaces advance it by a fixed step per scan, so evenly spaced scans and
+  program time are the same axis, and it can be labelled with either.
+
+Real time would not work in the debugger. A pause to read the code would fill
+the chart. And between stops the debugger does not wait for the clock: with a
+six-variable program it completes about two million scans a second, so half a
+second of real time can hold a day of program time. For the same reason the
+display does not move while the debugger runs freely. The last 200 scans would
+be replaced thousands of times between two redraws. What is worth seeing is
+the 200 scans before the stop.
+
+In Run Program a scan starts every 100 ms and program time advances by 100 ms,
+so the display moves as the playground's does.
+
+When the debugger stops inside a scan, the variables hold values of a scan that
+has not finished. That is the **current value**. It is shown as the value, and
+at the end of the sparkline as a mark of its own, but it is not part of the
+history until the scan completes.
+
+## 2. Recording
+
+`ironplc-vm-variables` gains a `History`. The language server and the debug
+server each own one per program and record into it; neither has recording code
+of its own.
+
+```rust
+pub struct History { /* private */ }
+
+impl History {
+    /// A history of the variables `Variables::iter` lists.
+    pub fn new(container: &Container) -> Result<History, AccessError>;
+
+    /// Records the values `vm` holds as those at the end of `scan`, which ran
+    /// at `program_time`.
+    pub fn record(&mut self, vm: &impl VariableView, scan: u64, program_time: Duration);
+
+    /// What changed after scan `after`, or in every recorded scan for `None`.
+    pub fn changes(&self, variable: &Variable, after: Option<u64>) -> Changes;
+}
+```
+
+It belongs in this crate because recording copies storage, and only this crate
+may know how a value is stored
+([One path for values](vm-variable-access.md#2-one-path-for-values)). `record`
+copies the slots as they are and decodes nothing. `changes` decodes, for the
+variables someone is looking at. A scan therefore pays for a copy, and never
+for text or numbers nobody sees.
+
+**REQ-VH-vm-variables-001** A `History` covers the variables `Variables::iter`
+lists, and no others.
+
+**REQ-VH-vm-variables-002** For a variable that is not a string, `changes` yields a point for the oldest recorded
+scan and then one for each scan at whose end the variable held a different
+value from the scan before. A variable that never changes has one point.
+
+**REQ-VH-vm-variables-003** A point holds the scan, the program time the scan
+ran at, the value's number (§2.1) and the value's text, which is the text
+`VariableRenderer` gives for the same value.
+
+**REQ-VH-vm-variables-004** With `after`, `changes` yields only the points of
+later scans. If scans between `after` and the oldest recorded scan have been
+dropped, it yields every point it has, starting with one for the oldest
+recorded scan.
+
+**REQ-VH-vm-variables-005** Recording never fails and changes nothing in the
+VM.
+
+### 2.1 Numbers
+
+A sparkline needs a number. It comes from the typed `Value`, never from
+parsing the text.
+
+| Requirement | Declared type | Number |
+|-------------|---------------|--------|
+| **REQ-VH-vm-variables-010** | `BOOL` | 0 or 1 |
+| **REQ-VH-vm-variables-011** | Integers, subranges and bit strings | The value |
+| **REQ-VH-vm-variables-012** | `REAL`, `LREAL` | The value; none for a NaN or an infinity |
+| **REQ-VH-vm-variables-013** | `TIME`, `LTIME` | Milliseconds, with a fraction |
+| **REQ-VH-vm-variables-014** | Enumerations | The number the member stands for; none for a number that is no member's |
+| **REQ-VH-vm-variables-015** | Dates, times of day, dates and times | None |
+| **REQ-VH-vm-variables-016** | `STRING`, `WSTRING` | None |
+| **REQ-VH-vm-variables-017** | Any type the API does not read | None, and no history |
+
+A number is an `f64`, so a 64-bit integer beyond 2^53 is drawn at the nearest
+one. Its text is exact.
+
+Dates have a history without a picture: a clock always draws the same slope.
+Strings record only when they last changed. Keeping their text for every scan
+would cost up to 128 KB per string per scan.
+
+**REQ-VH-vm-variables-018** For a string, `changes` yields at most one point:
+the last recorded scan at whose end its content had changed, with the text it
+held then.
+
+### 2.2 Limits
+
+**REQ-VH-vm-variables-020** A `History` keeps the last 200 scans. An older scan
+is dropped when a newer one is recorded.
+
+**REQ-VH-vm-variables-021** The recorded slots take at most 16 MiB. A program
+with too many variables for 200 scans in that space keeps as many scans as
+fit, which is at least 32.
+
+A slot is 8 bytes, so 1,000 variables take 1.6 MB, and the full 200 scans fit
+for up to 10,485. The variable table holds at most 65,535 slots, which is where
+32 comes from. The space is allocated once, when the `History` is created.
+Strings add one copy of the content of each.
+
+200 scans is 20 seconds at 100 ms per scan, and a sparkline in the panel is
+wide enough to give each scan at least a pixel.
+
+### 2.3 Cost
+
+Measured by copying every slot into a 200-scan buffer after each scan in the
+debug server's loop, in a release build: a six-variable program went from about
+2.3 to 2.1 million scans a second, and one with 1,000 variables, each assigned
+in every scan, from about 27,000 to 25,000. That is 7 to 11% of a debug
+session's free run. Comparing strings is not in that figure: it grows with the
+length of the program's strings. `ironplcvm` and the VM itself record nothing and are
+unchanged.
+
+The debugger therefore always records. A setting to turn it off would save
+little, and a history switched on after the interesting stop is empty.
+
+## 3. Getting the history to the extension
+
+Both servers answer the same two requests with the same bodies: the language
+server as LSP requests, the debug server as custom DAP requests. The extension
+has one client for both.
+
+### 3.1 `ironplc/variableList`
+
+No arguments. The answer lists the variables, once per program:
+
+```json
+{ "variables": [
+    { "name": "Buzzer", "typeName": "BOOL", "chart": "stepped" },
+    { "name": "Level",  "typeName": "REAL", "chart": "line" },
+    { "name": "Label",  "typeName": "STRING" } ] }
+```
+
+`chart` is `stepped` for a `BOOL` and an enumeration, whose values have
+nothing between them, `line` for the other types with a number, and absent for
+a type without one.
+
+### 3.2 `ironplc/variableHistory`
+
+```json
+{ "names": ["Buzzer", "Label"], "after": 412 }
+```
+
+```json
+{ "firstScan": 218, "lastScan": 417, "firstTimeMs": 21700, "lastTimeMs": 41600,
+  "variables": [
+    { "name": "Buzzer", "value": "FALSE",
+      "points": [ { "scan": 416, "timeMs": 41500, "number": 1, "text": "TRUE" },
+                  { "scan": 417, "timeMs": 41600, "number": 0, "text": "FALSE" } ],
+      "current": 0 },
+    { "name": "Label", "value": "'ok'", "points": [] } ] }
+```
+
+`value` is the text of the variable's current value and `current` its number.
+`after` is the last scan the client already has; without it the answer covers
+every recorded scan. A client that finds `firstScan` later than its `after`
+discards what it holds, because the scans between are gone.
+
+The client names the variables it wants, so that a stop in a program with
+thousands of variables sends only the rows on screen. Asking with `after`
+means that a step within a scan sends no points at all.
+
+A name identifies one variable: `Variables::iter` lists no two whose names
+match without regard to case.
+
+### 3.3 The servers
+
+| Requirement | Server | Claim |
+|-------------|--------|-------|
+| **REQ-VH-cli-001** | Language | Records the initial values as scan 0 on `ironplc/run`, and every scan of `ironplc/step`, whatever the number of scans it asks for |
+| **REQ-VH-cli-002** | Language | Answers both requests while a program is loaded, one that has faulted included, and with an error when none is |
+| **REQ-VH-cli-003** | Language | A new `ironplc/run` starts an empty history |
+| **REQ-VH-cli-004** | Language | The answer to a successful `ironplc/run` holds `"history": true` |
+| **REQ-VH-cli-005** | Language | The rest of the answers to `ironplc/run` and `ironplc/step` is what it is without this design, so an older extension sees no difference |
+| **REQ-VH-vm-cli-001** | Debug | Records the initial values as scan 0 before the first scan, and every scan that completes, whether or not the session stops there |
+| **REQ-VH-vm-cli-002** | Debug | Does not record a scan that a stop or a runtime fault interrupted. A paused scan is recorded once, when it completes |
+| **REQ-VH-vm-cli-003** | Debug | Answers both requests at every stop at which it answers `variables`, and refuses them in every other phase |
+| **REQ-VH-vm-cli-004** | Debug | `value` and `current` are what the variable holds at the stop, which within a scan can differ from its last point |
+
+A scan is complete when `run_round_debug` reports `RoundOutcome::Completed` or
+`RoundOutcome::PausedAfterScan`. Anything the debug server itself writes at the
+end of a scan, such as a value it holds a variable at, is written before the
+scan is recorded, so the history shows what the next scan starts from.
+
+The debug server stays single-threaded and sends nothing while the program
+runs. It records during the run and answers at the next stop. Sending events
+during the run would be possible, because only reading requests has to wait,
+but §1 is why there is nothing useful to send.
+
+### 3.4 An older compiler
+
+`"history": true` in the answer to `ironplc/run` tells the extension that the
+language server records. It has to be asked for this way because a server
+without these requests does not answer them at all.
+
+Without it, the extension fills the table from the variables that each
+`ironplc/step` answer carries, with values and no sparklines, and shows one
+line: *Update IronPLC to see variable history.* An older debug server refuses
+the requests, and the display then holds only that line. Debugging itself is
+unaffected.
+
+## 4. The display
+
+### 4.1 Place
+
+Variable History is a webview view in a view container of its own, *IronPLC*,
+in the bottom panel. A person can drag it to a side bar, and VS Code remembers
+where.
+
+- The view appears once a program has been run or debugged in the window. A
+  person who only edits never sees an empty tab.
+- *Run Program* brings it to the front, as it does the output channel today.
+  Keyboard focus stays in the editor.
+- Starting the debugger does not bring it to the front, because VS Code already
+  chooses what to show there. *IronPLC: Show Variable History*
+  (`ironplc.showVariableHistory`) does.
+
+It complements the Variables view and does not replace it. That view is VS
+Code's own: it cannot hold a picture, and it is empty while the program runs.
+It remains the place to expand a value into its parts.
+
+It does replace the *IronPLC Run* output channel, which is removed. A failure
+to start, or a runtime fault, appears at the top of the display as well as in
+the notification it raises today. The table lists named program variables and
+globals. The channel also listed the compiler's unnamed scratch slots, as
+`var[N]`, and the slots of functions and function block bodies; those are no
+longer shown for Run Program. The quickstart pages that show the channel, and
+their screenshots, show the view instead.
+
+### 4.2 One program at a time
+
+The display follows the program started most recently, by either surface. Its
+header names the program and says whether it is running, paused, stopped at a
+fault or ended, and what the sparklines cover, such as *200 scans (20 s)*.
+
+| State | What is shown |
+|-------|---------------|
+| Run Program, running | New points every 500 ms |
+| Run Program, paused | Everything up to the pause |
+| Debugger, stopped | Everything up to the stop, and the current values |
+| Debugger, running | The last stop's contents, dimmed, and *Running* |
+| Fault | Everything up to the last complete scan, the values at the fault, and the message |
+| Ended | What was last shown, until the next program starts |
+
+When Run Program is stopped, the extension asks for every variable's history
+before it ends the program, so rows that were off screen can still be scrolled
+to. A debug session can end without a stop, at its `scanLimit` for example.
+The display then keeps the last stop's contents, and a row that was not on
+screen then has no sparkline.
+
+### 4.3 Rows
+
+| Column | Contents |
+|--------|----------|
+| Variable | Name and type, in the order of `ironplc/variableList` |
+| Value | The text of the current value |
+| History | The sparkline, or text |
+
+Every listed variable is shown, a type without a sparkline included:
+
+| Type | History column |
+|------|----------------|
+| With a number (§2.1) | Sparkline |
+| Dates and strings | *Changed 12 scans ago*, or *No change* |
+| Structures, arrays, function block instances, references | Empty |
+
+For a large program:
+
+- A filter box narrows the rows to names that contain the text, without regard
+  to case.
+- A pin on a row keeps it at the top, above the filter. Pins are kept by name
+  for the workspace, so they survive an edit and a new run.
+- Only rows on screen are asked for and drawn.
+
+Rows and sparklines are updated in place. They are rebuilt only when the list
+of variables changes. Rebuilding on every update is what
+[issue 993](https://github.com/ironplc/ironplc/issues/993) fixed in the
+playground.
+
+### 4.4 Sparklines
+
+- All sparklines have the same horizontal axis: oldest recorded scan at the
+  left, newest at the right. Until 200 scans have run, the line grows from the
+  left.
+- Each has its own vertical range, from its smallest to its largest number in
+  view. A `BOOL` always spans 0 to 1. A value that does not change is a line
+  at mid-height.
+- A scan without a number is a gap.
+- **No scan is lost to width.** Where several scans share a pixel column, the
+  column spans the smallest to the largest of them, so that a one-scan pulse
+  shows at any width.
+- A current value that belongs to an unfinished scan (§1) is a dot after the
+  end of the line.
+
+Pointing at a sparkline shows the scan, its program time and the value's text
+there, taken from the points. The extension formats no value itself.
+
+## 5. The extension
+
+### 5.1 Structure
+
+| Part | Holds | Imports `vscode` |
+|------|-------|------------------|
+| Client | The two requests, over the language client or a debug session | No |
+| Model | The rows, points, state and pins; merging an answer into what is held | No |
+| View provider | The webview, its visibility, and messages to and from it | Yes |
+| Webview script | The table and the sparklines | No, it runs in the webview |
+
+The model is in the extension and not in the webview, because VS Code discards
+a hidden webview. When the view is shown again the extension sends it the
+whole model. `retainContextWhenHidden` is not used: it keeps the page in memory
+for as long as it is hidden.
+
+`RunSession` keeps its timers: a step every 100 ms and an update every 500 ms.
+The update asks for the history of the rows on screen. A debug session is
+followed through a `DebugAdapterTracker`, which sees `stopped`, `continued` and
+`terminated`.
+
+### 5.2 Drawing, and the playground
+
+A sparkline is an SVG path that the webview script makes from the points. The
+extension gains no runtime dependency.
+
+The playground draws with uPlot, and the two do not share drawing code:
+
+- uPlot draws on a canvas. A canvas does not follow a theme by itself: every
+  chart would need its colours resolved and be redrawn at each theme change.
+  An SVG path takes its colour from the stylesheet.
+- The playground plots samples of parsed text against real time. This display
+  plots points per scan with numbers from the API. What they could share is
+  the drawing of one line, which is a small function.
+- uPlot is 51 KB minified. The path function is the only part of a chart
+  needed here, with no axes, legend, zoom or cursors.
+
+If the playground moves to `History`, which the WebAssembly crate can use as
+the servers do, the path function is what to share.
+
+### 5.3 The webview's content security policy
+
+The names, types and values in the table come from the program, so they are
+data and never markup.
+
+- The policy is `default-src 'none'`, with styles from the extension's own
+  files and scripts by nonce. It has no `unsafe-inline` or `unsafe-eval`, and
+  no remote source.
+- `localResourceRoots` is only the folder of the webview's built files.
+- The script writes program text with `textContent` and attributes, never
+  `innerHTML`.
+- The script is bundled by esbuild as a second entry point.
+
+### 5.4 Themes and accessibility
+
+- Every colour is a VS Code theme variable: `--vscode-charts-blue` for the
+  line, and the panel's own foreground, background and borders. Light, dark
+  and high contrast themes work without a colour of our own. The line is the
+  only series in its chart, so no meaning rests on its colour.
+- The table is an HTML table with column headers, so a screen reader reads a
+  row as name, value and history.
+- Each sparkline has a text alternative that says what the picture does: *10
+  changes in 200 scans, from FALSE to TRUE, last changed 3 scans ago*. The
+  range uses the texts of the points with the smallest and largest numbers.
+- Enter on a row, or a click, opens the list of its points: scan, program time
+  and value, newest first. This is the history without the picture, and gives
+  exact values that a sparkline cannot.
+- Rows, pins and the filter can be reached and used by keyboard, with a visible
+  focus.
+- Updates are not announced. A live region changing every 500 ms would make a
+  screen reader unusable.
+- Nothing is animated.
+
+## 6. How it differs from the playground
+
+| | Playground | Variable History |
+|---|-----------|------------------|
+| Axis | Real time, 5 seconds | Program time, 200 scans |
+| Points | One per step answer | One per scan |
+| Numbers | Parsed from the text | From the variable access API |
+| Enumerations | No sparkline | Stepped sparkline |
+| Reading without the picture | None | Text alternative and list of points |
+
+## 7. Amendments to other documents
+
+| Document | Section | Change |
+|----------|---------|--------|
+| [Debugger Support](debugger-support.md) | Single-threaded DAP loop; Custom DAP Requests; Layer 4; Out of Scope | The server records each completed scan; the two requests; the display; how a history differs from time-travel debugging |
+| [Value-Level Variable Access](vm-variable-access.md) | §1 The API | `History` belongs to the same crate |
+| [Variable Inspection Model](variable-inspection-model.md) | Scope | The LSP run panel is Variable History |
