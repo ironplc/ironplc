@@ -5,10 +5,13 @@ date: 2026-12-26
 
 ## Context and Problem Statement
 
-A user watches and changes an IronPLC program that runs as a controller module
-inside the Open Industry Project (OIP) simulator, from VS Code
-([Live View of a Program Running in OIP](../design/oip-live-view.md)). The
-experience Garret decided asks for F5 with an OIP launch configuration, a
+An IronPLC project is tested against a simulated plant in CI: OIP's project
+tests run the program as a controller module against a scene, headless, in
+simulated time. When a test fails, the user opens it in live view: from
+VS Code, they watch and change the program running inside the Open Industry
+Project (OIP) simulator, at the moment the test failed
+([Plant Tests and Live View in OIP from VS Code](../design/oip-live-view.md)).
+The experience Garret decided asks for F5 with an OIP launch configuration, a
 toolbar that pauses, resumes and steps the simulation, and values beside the
 variables in the source that update several times a second while the line
 runs.
