@@ -8,9 +8,11 @@ date: 2026-12-26
 ### Who this is for
 
 What this design brings is testing vendor code: controller code written for a
-vendor's toolchain, tested as it is. TwinCAT is the vendor IronPLC targets
-today, so this document describes TwinCAT; the same holds for any vendor whose
-code IronPLC reads.
+vendor's toolchain, tested as it is. IronPLC targets two vendors today,
+TwinCAT and RuSTy. This document uses TwinCAT as its example. The same holds
+for RuSTy code, which is written in RuSTy's dialect and calls RuSTy's built-in
+functions (IronPLC's `rusty` dialect and base set), and for any vendor IronPLC
+targets later.
 
 A team writes its controller code for TwinCAT and ships it with TwinCAT. It
 wants to test that code against a simulated plant in CI: on Linux, on every
