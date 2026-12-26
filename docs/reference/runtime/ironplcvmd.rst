@@ -170,7 +170,15 @@ container built ahead of time.
 
 Set breakpoints with ``setBreakpoints`` using the path of the source file, not
 the container. The container records the file each line came from, and the
-server matches the requested path against those records.
+server matches the requested path against those records:
+
+* If the recorded file and the requested file both exist on the server's
+  machine, they must be the same file. A breakpoint in another file with the
+  same name is unverified.
+* If either does not exist there, such as when the container was built on
+  another machine, the server matches by file name. If the program was built
+  from several files with that name, the one whose parent folders match best
+  is used.
 
 Build a container to debug with :program:`ironplcc`:
 

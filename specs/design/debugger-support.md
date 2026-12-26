@@ -747,6 +747,16 @@ pub type BreakpointId = u32;
 
 **Breakpoint resolution.** The DAP client sends breakpoints as source line numbers. The DAP server resolves each line to the nearest `LineMapEntry` with `source_line >= requested_line` for the appropriate function, **after** optimization (see §Optimizer Contract). The resolved line is reported back in the DAP `Breakpoint` response so the client highlights the actual stop line, which may differ from the requested line.
 
+**Source file matching.** A client sends breakpoints for every file in the workspace, including files the program was not built from, so the DAP server decides which SOURCE_FILE_TABLE entries (tag 6) the requested path refers to:
+
+1. An entry with exactly the requested path is the same file.
+2. When the recorded path and the requested path both exist on the server's machine, they are the same file only if their canonical paths are equal. Otherwise the entry does not match, even when the file names are equal.
+3. When either path does not exist there, the container was built elsewhere, its sources have moved, or the editor runs on another machine. The paths cannot be compared, so the entry matches if the file names are equal.
+
+Of the entries that match, the same file wins over a match by name, and a name match that shares more trailing path components wins over one that shares fewer. A breakpoint in a file with no matching entry is unverified.
+
+Rule 3 is looser than most debuggers, which compare full paths and need the user to configure a path mapping for a program built elsewhere. IronPLC binds such a container without configuration. The cost is that a breakpoint in another file of the same name can still bind to it. The per-file content hash does not decide a match: an edit since the build, or a checkout that converts line endings, changes the hash of a file that is still the right one, and every breakpoint in it would stop binding.
+
 **Logpoint vs. breakpoint.** A breakpoint with a `log_message` is a logpoint: it never pauses, it only formats and emits. Internally it lives in the same sorted Vec as breakpoints, but the `DebuggerHook` checks `log_message` first and continues without returning `HookAction::Pause`. This means setting a logpoint costs the same as setting a breakpoint and uses the same `setBreakpoints` DAP request.
 
 ### Step Modes
