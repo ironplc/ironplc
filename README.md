@@ -55,7 +55,7 @@ to write your first PLC program.
 * [**Multiple source formats**](https://www.ironplc.com/reference/compiler/source-formats/index.html) —
   Structured Text (`.st`, `.iec`), PLCopen XML (`.xml`), and TwinCAT
   (`.TcPOU`, `.TcGVL`, `.TcDUT`, `.TcTTO`)
-* [**AI agent support**](https://www.ironplc.com/how-to-guides/ai-agents/index.html) —
+* [**AI agent support**](https://www.ironplc.com/how-to-guides/integrations/ai-agents/index.html) —
   an MCP server that lets tools like Claude call the IronPLC compiler
 * [**Interactive playground**](https://playground.ironplc.com) —
   try IronPLC in the browser with no install

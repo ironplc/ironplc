@@ -16,7 +16,7 @@ you are coming from.
       New to IEC 61131-3 or IronPLC? Start here.
 
    .. grid-item-card:: Coming from Beremiz
-      :link: beremiz/index
+      :link: coming-from/beremiz/index
       :link-type: doc
 
       Use IronPLC alongside your Beremiz workflow.
@@ -24,13 +24,13 @@ you are coming from.
 .. grid:: 2
 
    .. grid-item-card:: Coming from TwinCAT
-      :link: twincat/index
+      :link: coming-from/twincat/index
       :link-type: doc
 
       Use IronPLC alongside Beckhoff TwinCAT 3.
 
    .. grid-item-card:: Using AI Agents
-      :link: ai-agents/index
+      :link: integrations/ai-agents/index
       :link-type: doc
 
       Use an AI coding agent with IronPLC's MCP server.
@@ -48,8 +48,8 @@ you are coming from.
    :hidden:
 
    Getting Started <getting-started/index>
-   Coming from Beremiz <beremiz/index>
-   Coming from TwinCAT <twincat/index>
-   Using AI Agents <ai-agents/index>
+   Coming from Beremiz <coming-from/beremiz/index>
+   Coming from TwinCAT <coming-from/twincat/index>
+   Using AI Agents <integrations/ai-agents/index>
    Update IronPLC on your computer <update>
    Troubleshoot the Editor Extension <troubleshoot-editor>

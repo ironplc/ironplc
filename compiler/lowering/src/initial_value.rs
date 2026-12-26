@@ -499,18 +499,17 @@ impl Reader<'_> {
                     Scalar::Real32(literal.value as f32)
                 }
             },
-            (ConstantKind::Duration(literal), SemanticType::Time { .. }) => {
-                Scalar::Integer(literal.interval.whole_milliseconds())
-            }
-            (ConstantKind::TimeOfDay(literal), SemanticType::TimeOfDay { .. }) => {
-                Scalar::Integer(i128::from(literal.whole_milliseconds()))
-            }
-            (ConstantKind::Date(literal), SemanticType::Date { .. }) => {
-                Scalar::Integer(i128::from(literal.seconds_since_epoch()))
-            }
-            (ConstantKind::DateAndTime(literal), SemanticType::DateAndTime { .. }) => {
-                Scalar::Integer(i128::from(literal.seconds_since_epoch()))
-            }
+            // A time or date is the count its storage gives the literal.
+            (
+                ConstantKind::Duration(_)
+                | ConstantKind::TimeOfDay(_)
+                | ConstantKind::Date(_)
+                | ConstantKind::DateAndTime(_),
+                _,
+            ) => match storage.temporal_count(constant) {
+                Some(stored) => Scalar::Integer(stored.count),
+                None => return Err(self.error("Initial value is not a literal of its type")),
+            },
             _ => return Err(self.error("Initial value is not a literal of its type")),
         };
         Ok(InitialValue::Scalar(ScalarValue { storage, value }))

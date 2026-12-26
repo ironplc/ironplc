@@ -130,6 +130,7 @@ mod rule_variable_length_array_argument;
 mod scoped_table;
 mod semantic_context;
 pub mod semantic_type;
+mod semantic_type_temporal;
 pub mod stages;
 pub mod standard_function_block;
 mod string_similarity;

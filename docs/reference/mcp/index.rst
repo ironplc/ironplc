@@ -10,7 +10,7 @@ validate, and compile IEC 61131-3 programs without invoking
 :program:`ironplcc` directly.
 
 For an end-to-end walkthrough of connecting an AI agent to IronPLC, see
-:doc:`/how-to-guides/ai-agents/write-plc-programs-with-an-ai-agent`.
+:doc:`/how-to-guides/integrations/ai-agents/write-plc-programs-with-an-ai-agent`.
 
 .. toctree::
    :maxdepth: 1

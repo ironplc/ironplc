@@ -157,11 +157,11 @@ fn constant_text(constant: &ConstantKind) -> String {
     let text = match constant {
         ConstantKind::RealLiteral(literal) => format!("{:?}", literal.value),
         ConstantKind::Duration(literal) => {
-            format!("T#{}ms", literal.interval.whole_milliseconds())
+            format!("T#{}ms", literal.stored_count().count)
         }
-        ConstantKind::TimeOfDay(literal) => format!("TOD#{}ms", literal.whole_milliseconds()),
-        ConstantKind::Date(literal) => format!("D#{}s", literal.seconds_since_epoch()),
-        ConstantKind::DateAndTime(literal) => format!("DT#{}s", literal.seconds_since_epoch()),
+        ConstantKind::TimeOfDay(literal) => format!("TOD#{}ms", literal.stored_count().count),
+        ConstantKind::Date(literal) => format!("D#{}s", literal.stored_count().count),
+        ConstantKind::DateAndTime(literal) => format!("DT#{}s", literal.stored_count().count),
         other => other.to_string(),
     };
     mark(constant.span().is_synthesized(), text)

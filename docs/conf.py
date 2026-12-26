@@ -168,9 +168,21 @@ ironplc_redirects = {
     "compiler/problems/P0046.html": _problems_index,
     "compiler/problems/P0048.html": _problems_index,
 
-    # Beremiz and TwinCAT how-to guides moved into per-tool subdirectories.
-    "how-to-guides/check-beremiz-projects.html": "how-to-guides/beremiz/check-beremiz-projects.html",
-    "how-to-guides/check-twincat-projects.html": "how-to-guides/twincat/check-twincat-projects.html",
+    # Beremiz and TwinCAT how-to guides moved into per-tool subdirectories,
+    # then under coming-from/.
+    "how-to-guides/check-beremiz-projects.html": "how-to-guides/coming-from/beremiz/check-beremiz-projects.html",
+    "how-to-guides/check-twincat-projects.html": "how-to-guides/coming-from/twincat/check-twincat-projects.html",
+
+    # How-to sections grouped: tools people move from under coming-from/,
+    # tools used alongside IronPLC under integrations/.
+    "how-to-guides/beremiz/index.html": "how-to-guides/coming-from/beremiz/index.html",
+    "how-to-guides/beremiz/check-beremiz-projects.html": "how-to-guides/coming-from/beremiz/check-beremiz-projects.html",
+    "how-to-guides/twincat/index.html": "how-to-guides/coming-from/twincat/index.html",
+    "how-to-guides/twincat/check-twincat-projects.html": "how-to-guides/coming-from/twincat/check-twincat-projects.html",
+    "how-to-guides/twincat/run-twincat-projects.html": "how-to-guides/coming-from/twincat/run-twincat-projects.html",
+    "how-to-guides/twincat/use-beckhoff-libraries.html": "how-to-guides/coming-from/twincat/use-beckhoff-libraries.html",
+    "how-to-guides/ai-agents/index.html": "how-to-guides/integrations/ai-agents/index.html",
+    "how-to-guides/ai-agents/write-plc-programs-with-an-ai-agent.html": "how-to-guides/integrations/ai-agents/write-plc-programs-with-an-ai-agent.html",
 
     # Data types split into elementary/ and derived/ subdirectories.
     "reference/language/data-types/dint.html": "reference/language/data-types/elementary/dint.html",

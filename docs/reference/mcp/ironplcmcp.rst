@@ -53,7 +53,7 @@ Desktop's :file:`claude_desktop_config.json`:
 
 For step-by-step configuration of Claude Desktop, Cline, and Claude Code,
 see
-:doc:`/how-to-guides/ai-agents/write-plc-programs-with-an-ai-agent`.
+:doc:`/how-to-guides/integrations/ai-agents/write-plc-programs-with-an-ai-agent`.
 
 Exit Status
 ===========
@@ -70,6 +70,6 @@ See Also
 
 * :doc:`overview` --- MCP server overview
 * :doc:`tools` --- Tool reference
-* :doc:`/how-to-guides/ai-agents/write-plc-programs-with-an-ai-agent`
+* :doc:`/how-to-guides/integrations/ai-agents/write-plc-programs-with-an-ai-agent`
   --- Configuring an AI agent to use IronPLC
 * :doc:`/reference/compiler/ironplcc` --- IronPLC compiler

@@ -69,7 +69,7 @@ reference you do not name is handled as before. In the editor, list the
 names in the ``ironplc.ignoredLibraries`` setting
 (:doc:`/reference/editor/settings`).
 
-.. include:: ../../includes/ignore-library-risk.rst
+.. include:: ../../../includes/ignore-library-risk.rst
 
 -------------------------------------------
 Activate a Library for Loose Files
@@ -124,7 +124,7 @@ library's source must be part of the solution you check.
 About the Compatibility Libraries
 -------------------------------------------
 
-.. include:: ../../includes/compat-library-independence.rst
+.. include:: ../../../includes/compat-library-independence.rst
 
 -------------------------------------------
 See Also
