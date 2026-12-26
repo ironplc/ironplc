@@ -1,4 +1,4 @@
-# Design: Plant Tests for Unchanged TwinCAT Code, with Live View in OIP
+# Design: Plant Tests for Unchanged Vendor Code, with Live View in OIP
 
 status: proposed
 date: 2026-12-26
@@ -6,6 +6,11 @@ date: 2026-12-26
 ## Overview
 
 ### Who this is for
+
+What this design brings is testing vendor code: controller code written for a
+vendor's toolchain, tested as it is. TwinCAT is the vendor IronPLC targets
+today, so this document describes TwinCAT; the same holds for any vendor whose
+code IronPLC reads.
 
 A team writes its controller code for TwinCAT and ships it with TwinCAT. It
 wants to test that code against a simulated plant in CI: on Linux, on every

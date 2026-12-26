@@ -11,7 +11,7 @@ IronPLC compiles it to a controller module, and the Open Industry Project
 time. When a test fails, the user opens it in live view: from VS Code, they
 watch the program running inside OIP, with values beside the TwinCAT source,
 at the moment the test failed
-([Plant Tests for Unchanged TwinCAT Code, with Live View in OIP](../design/oip-live-view.md)).
+([Plant Tests for Unchanged Vendor Code, with Live View in OIP](../design/oip-live-view.md)).
 The experience Garret decided asks for F5 with an OIP launch configuration, a
 toolbar that pauses, resumes and steps the simulation, and values beside the
 variables in the source that update several times a second while the line
