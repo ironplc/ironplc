@@ -25,6 +25,7 @@ use ironplc_container::{FunctionId, LineMapEntry, SourceFileId, SOURCE_FILE_HASH
 use ironplc_dsl::core::FileId;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_parser::parse_program;
+use rstest::rstest;
 
 /// `SourceLookup` impl backed by an in-memory map. Mirrors the
 /// adapter the CLI uses.
@@ -203,4 +204,33 @@ fn line_map_when_function_and_block_statements_then_each_line_covered() {
     assert!(lines_of(&container, "COUNT").contains(&7));
     let main = lines_of(&container, "main");
     assert!(main.contains(&11) && main.contains(&12), "{main:?}");
+}
+
+/// The lines the scan body's instructions belong to, in bytecode order.
+fn scan_lines(body: &str) -> Vec<u16> {
+    let source = format!("PROGRAM main\nVAR i : INT; n : INT; END_VAR\n{body}END_PROGRAM\n");
+    let (container, _) = compile_with_source(&source);
+    let debug = container.debug_section.as_ref().unwrap();
+    debug
+        .line_map
+        .iter()
+        .filter(|e| e.function_id == FunctionId::SCAN)
+        .map(|e| e.source_line.raw())
+        .collect()
+}
+
+/// A loop tests its condition, and a `FOR` increments, after the body. Those
+/// instructions belong to the loop's line: on the body's last line, a debugger
+/// stepping over a one-line body would run every iteration at once.
+#[rstest]
+#[case::for_loop("FOR i := 1 TO 9 DO\nn := n + i;\nEND_FOR;\n", vec![3, 4, 3])]
+#[case::while_with_fused_test("WHILE i < 9 DO\ni := i + 1;\nEND_WHILE;\n", vec![3, 4, 3])]
+#[case::while_with_general_test("WHILE i < n DO\ni := i + 1;\nEND_WHILE;\n", vec![3, 4, 3])]
+#[case::repeat_with_fused_test("REPEAT\ni := i + 1;\nUNTIL i > 9\nEND_REPEAT;\n", vec![4, 5])]
+#[case::repeat_with_general_test("REPEAT\ni := i + 1;\nUNTIL i > n\nEND_REPEAT;\n", vec![4, 5])]
+fn line_map_when_loop_tests_after_its_body_then_test_is_on_the_loops_line(
+    #[case] body: &str,
+    #[case] expected: Vec<u16>,
+) {
+    assert_eq!(scan_lines(body), expected);
 }

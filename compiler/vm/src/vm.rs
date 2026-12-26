@@ -354,12 +354,12 @@ pub enum Phase {
 pub enum RoundOutcome {
     /// The scan completed; call again to run the next scan.
     Completed,
-    /// A scan step ran the cycle out: the scan completed (outputs flushed,
+    /// A step ran the cycle out: the scan completed (outputs flushed,
     /// `scan_count` advanced) and stopped there because the hook reported
-    /// [`DebugHook::stepping_scan`](crate::debug_hook::DebugHook::stepping_scan).
+    /// [`DebugHook::step_in_flight`](crate::debug_hook::DebugHook::step_in_flight).
     ///
     /// The frame stack has drained at this boundary, so there is nothing to
-    /// inspect *at* it; a driver presenting a scan step to a user runs one more
+    /// inspect *at* it; a driver presenting the step to a user runs one more
     /// round with the landing armed (`DebuggerHook::land_scan_step`) to stop at
     /// the first instruction of the new scan. Intra-scan stops report
     /// [`RoundOutcome::Paused`] instead.
@@ -567,12 +567,12 @@ impl<'a> VmRunning<'a> {
             ExecuteOutcome::Completed => {
                 self.scan_count = self.scan_count.saturating_add(1);
                 self.phase = Phase::CompletedScan;
-                // A scan step's landing is this boundary, which no
-                // per-instruction hook can see; ask the hook whether one is in
-                // flight and report it here. The phase stays `CompletedScan`
+                // A step that reaches this boundary has no instruction left to
+                // land on, and no per-instruction hook can see the boundary;
+                // ask the hook whether one is in flight and report it here. The phase stays `CompletedScan`
                 // either way: the cycle really did finish, so the next call
                 // starts a fresh scan rather than resuming this one.
-                if hook.stepping_scan() {
+                if hook.step_in_flight() {
                     Ok(RoundOutcome::PausedAfterScan)
                 } else {
                     Ok(RoundOutcome::Completed)
