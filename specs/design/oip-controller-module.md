@@ -48,7 +48,7 @@ manifest. The output is documented as experimental, as OIP's interface is.
 
 The module's boundary with OIP, its exports, its imports and the two regions
 of §2.2, is `compiler/oip-module/src/ffi.rs`, the one module in IronPLC allowed
-`unsafe` ([ADR-0081](../adrs/0081-the-oip-module-wrapper-may-use-unsafe-in-its-ffi-module.md)).
+`unsafe` ([ADR-0085](../adrs/0085-the-oip-module-wrapper-may-use-unsafe-in-its-ffi-module.md)).
 It holds thin shims over the safe code, which decides everything and is tested
 on the host.
 

@@ -168,9 +168,9 @@ fn from_toml_when_no_function_then_none() {
     assert!(base_set.functions().is_empty());
 }
 
-/// REQ-BSD-base-sets-004: `system_globals` names the globals the sources
-/// read; an unknown one does not parse.
-#[test]
+/// `system_globals` names the globals the sources read; an unknown one does
+/// not parse.
+#[spec_test_macro::spec_test(REQ_BSD_base_sets_005)]
 fn from_toml_when_system_globals_then_reads_them_else_error() {
     let text = format!("{VALID}system_globals = [\"uptime\", \"time-of-day\"]\n");
     let base_set = BaseSet::from_toml(&text, "x").unwrap();

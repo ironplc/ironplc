@@ -2,7 +2,7 @@
 //! regions of memory `ironplcc` and OIP reach by address.
 //!
 //! This is the only module in IronPLC allowed `unsafe`
-//! (ADR-0081): a Wasm export needs an unmangled symbol, and calling an import
+//! (ADR-0085): a Wasm export needs an unmangled symbol, and calling an import
 //! is an `unsafe` operation. Every item here is a thin shim over the safe
 //! [`Instance`](crate::controller::Instance); none holds any logic of its own.
 

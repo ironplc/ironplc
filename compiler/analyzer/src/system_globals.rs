@@ -63,3 +63,63 @@ pub fn system_globals(options: &CompilerOptions) -> impl Iterator<Item = &'stati
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ironplc_parser::options::{BaseSetName, Dialect};
+    use rstest::rstest;
+
+    const UPTIME: [&str; 2] = ["__SYSTEM_UP_TIME", "__SYSTEM_UP_LTIME"];
+    const TIME_OF_DAY: &str = "__SYSTEM_TIME_OF_DAY";
+
+    fn names(options: &CompilerOptions) -> Vec<&'static str> {
+        system_globals(options).map(|global| global.name).collect()
+    }
+
+    /// Under every dialect a compilation has the globals its base set names,
+    /// and each flag adds its own.
+    #[spec_test_macro::spec_test(REQ_BSD_analyzer_026)]
+    #[rstest]
+    #[case::iec_ed2(BaseSetName::Iec61131_3Ed2, &[])]
+    #[case::iec_ed3(BaseSetName::Iec61131_3Ed3, &[])]
+    #[case::codesys(BaseSetName::Codesys, &UPTIME)]
+    #[case::twincat(BaseSetName::TwinCat, &UPTIME)]
+    #[case::rusty(BaseSetName::Rusty, &[TIME_OF_DAY])]
+    fn system_globals_when_base_set_and_flags_then_globals_of_both(
+        #[case] base_set: BaseSetName,
+        #[case] of_base_set: &[&str],
+    ) {
+        for dialect in Dialect::ALL {
+            let no_flags = CompilerOptions {
+                base_set,
+                allow_system_uptime_global: false,
+                allow_system_time_of_day_global: false,
+                ..CompilerOptions::from_dialect(*dialect)
+            };
+            assert_eq!(names(&no_flags), of_base_set, "{dialect}");
+
+            let uptime = names(&CompilerOptions {
+                allow_system_uptime_global: true,
+                ..no_flags
+            });
+            assert!(uptime.starts_with(&UPTIME), "{dialect}: {uptime:?}");
+            assert_eq!(
+                uptime.contains(&TIME_OF_DAY),
+                of_base_set.contains(&TIME_OF_DAY),
+                "{dialect}"
+            );
+
+            let time_of_day = names(&CompilerOptions {
+                allow_system_time_of_day_global: true,
+                ..no_flags
+            });
+            assert!(time_of_day.ends_with(&[TIME_OF_DAY]), "{dialect}");
+            assert_eq!(
+                time_of_day.contains(&UPTIME[0]),
+                of_base_set.contains(&UPTIME[0]),
+                "{dialect}"
+            );
+        }
+    }
+}
