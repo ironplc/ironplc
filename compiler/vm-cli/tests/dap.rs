@@ -2,7 +2,8 @@
 //! server (Phase 4.3). These spawn the real binary and drive the
 //! `initialize` → `launch` → `disconnect` path over stdin/stdout, asserting
 //! the framed responses and events, plus the two launch-precondition failures
-//! (`NoDebugInfo`, `MultiInstanceUnsupported`).
+//! (`NoDebugInfo`, `MultiInstanceUnsupported`), and the stop at a trap in a
+//! compiled program.
 //!
 //! These spawn `ironplcvmd`, so they also serve as the regression test for the
 //! binary being built at all: it is no longer behind a feature gate, and a
@@ -441,5 +442,146 @@ fn ironplcvmd_when_step_in_then_visits_the_called_functions_line() {
     assert_eq!(
         lines_when_stepping(STEPPING_PROGRAM, "stepIn", 5),
         vec![10, 11, 12, 3, 12, 11]
+    );
+}
+
+// --- Traps: the session stops where the program failed. ---------------------
+
+/// Runs `source` until it traps and returns the session's messages, with the
+/// call stack, variables, a refused `continue` and the `disconnect`.
+fn run_until_trap(source: &str) -> Vec<Value> {
+    let container = write_container(&compile_to_container(source));
+    let path = container.path().to_string_lossy().into_owned();
+    run_dap(&[
+        json!({"seq": 1, "type": "request", "command": "initialize"}),
+        json!({"seq": 2, "type": "request", "command": "launch",
+               "arguments": {"program": path}}),
+        json!({"seq": 3, "type": "request", "command": "configurationDone"}),
+        json!({"seq": 4, "type": "request", "command": "stackTrace",
+               "arguments": {"threadId": 1}}),
+        json!({"seq": 5, "type": "request", "command": "variables",
+               "arguments": {"variablesReference": 1}}),
+        json!({"seq": 6, "type": "request", "command": "continue",
+               "arguments": {"threadId": 1}}),
+        json!({"seq": 7, "type": "request", "command": "disconnect"}),
+    ])
+}
+
+fn response<'a>(messages: &'a [Value], command: &str) -> &'a Value {
+    messages
+        .iter()
+        .find(|m| m["type"] == "response" && m["command"] == command)
+        .unwrap()
+}
+
+/// The call stack as `(POU, line)`, innermost first.
+fn call_stack(messages: &[Value]) -> Vec<(String, i64)> {
+    response(messages, "stackTrace")["body"]["stackFrames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["name"].as_str().unwrap().to_uppercase(),
+                f["line"].as_i64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn ironplcvmd_when_program_traps_then_stops_inspects_refuses_continue_and_disconnects() {
+    let messages = run_until_trap(
+        "PROGRAM main
+VAR
+  a : INT := 3;
+  z : INT;
+END_VAR
+  a := a + 1;
+  a := a / z;
+END_PROGRAM
+",
+    );
+
+    let stopped = messages.iter().find(|m| m["event"] == "stopped").unwrap();
+    assert_eq!(stopped["body"]["reason"], "exception");
+    assert_eq!(
+        stopped["body"]["text"],
+        "V4001 - runtime error: divide by zero (task 0, instance 0)"
+    );
+    assert_eq!(call_stack(&messages), vec![("MAIN".to_string(), 7)]);
+    // `a` keeps line 6's result: the failing assignment did not happen.
+    let variables = &response(&messages, "variables")["body"]["variables"];
+    let a = variables
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "a")
+        .unwrap();
+    assert_eq!(a["value"], "4");
+    assert_eq!(response(&messages, "continue")["success"], false);
+    assert_eq!(
+        response(&messages, "continue")["message"],
+        "requestNotApplicable"
+    );
+    assert_eq!(response(&messages, "disconnect")["success"], true);
+}
+
+#[test]
+fn ironplcvmd_when_trap_in_function_then_call_stack_shows_failing_and_calling_lines() {
+    let messages = run_until_trap(
+        "FUNCTION divide : INT
+VAR_INPUT
+  n : INT;
+  d : INT;
+END_VAR
+  divide := n / d;
+END_FUNCTION
+
+PROGRAM main
+VAR
+  a : INT := 3;
+  z : INT;
+END_VAR
+  a := divide(n := a, d := z);
+  a := a + 1;
+END_PROGRAM
+",
+    );
+
+    assert_eq!(
+        call_stack(&messages),
+        vec![("DIVIDE".to_string(), 6), ("MAIN".to_string(), 14)]
+    );
+}
+
+#[test]
+fn ironplcvmd_when_trap_in_function_block_then_call_stack_shows_failing_and_calling_lines() {
+    let messages = run_until_trap(
+        "FUNCTION_BLOCK divider
+VAR_INPUT
+  d : INT;
+END_VAR
+VAR
+  q : INT;
+END_VAR
+  q := 1;
+  q := q / d;
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+  fb : divider;
+  a : INT;
+END_VAR
+  fb(d := 0);
+  a := a + 1;
+END_PROGRAM
+",
+    );
+
+    assert_eq!(
+        call_stack(&messages),
+        vec![("DIVIDER".to_string(), 9), ("MAIN".to_string(), 17)]
     );
 }

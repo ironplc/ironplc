@@ -593,7 +593,7 @@ pub enum ExecuteOutcome {
 }
 ```
 
-A trap remains an `Err(Trap)` and is *not* a Paused result. The outer scan-cycle loop converts a trap into either a fault (no debugger) or a "trap pause" (debugger present and trap-breakpoints enabled — see §Trap Breakpoints).
+A trap remains an `Err(Trap)` and is *not* a Paused result. The frame stack outlives it: the frames live at the trap stay readable, and the top frame's `pc` is the offset of the instruction that trapped. `run_round_debug` returns the trap as a `FaultContext`, and the DAP server stops there (see §Stopping on a Trap).
 
 #### Operand-stack invariants under pause
 
@@ -658,7 +658,8 @@ pub enum PauseReason {
     Step,
     // No `UserPause` variant in v1: the DAP `pause` request is unsupported
     // (see §Single-threaded DAP loop). All pause origins are VM-internal.
-    Trap(Trap),
+    // No `Trap` variant either: a trap cannot be resumed, so it is an
+    // `Err(Trap)` and not a pause (see §`ExecuteOutcome`).
 }
 ```
 
@@ -829,7 +830,7 @@ The natural stop points are:
 | Step landing | `DebuggerHook` returns `HookAction::Pause(Step)` |
 | Scan boundary | `run_round_debug` returns `RoundOutcome::Completed` (one complete scan finished) |
 | Step past the end of the scan (every Step Scan, and any other step off the last line) | `run_round_debug` returns `RoundOutcome::PausedAfterScan`, and the loop stops on the following round's first instruction (frames have drained at the boundary itself) |
-| Trap | `Err(Trap)` from the dispatch loop, with trap-bp enabled |
+| Trap | `Err(Trap)` from the dispatch loop |
 | Disconnect timer | `scanLimit` reached (launch-config; runaway prevention) |
 
 **No pause-while-running.** The DAP `pause` request is **not supported in v1** — it returns `requestNotApplicable`. Users who want to interrupt a running program either set a breakpoint in advance, use a `scanLimit` to bound execution, or use `disconnect` to terminate. This is a deliberate v1 cut (see §v1 Scope Decisions); it eliminates the entire two-thread / `ArcSwap` / `AtomicBool` machinery from the original design.
@@ -1055,11 +1056,10 @@ The VM's `Phase` enum gains paused sub-states. All DAP requests are evaluated ag
                                           RUNNING
 
    Trap path:
-        RUNNING ── trap ──► (debugger attached + trap-bp) ──► PausedAt(Trap)
-                          ── (otherwise) ─────────────────► FAULTED ──► EXITED
+        RUNNING ── trap ──► FAULTED ── disconnect ──► EXITED
 
-   PausedAt(Trap) is a *terminal pause*: only inspection requests
-   (variables, stackTrace, evaluate) and `disconnect` are legal. Continue
+   FAULTED is a *terminal* stop: only inspection requests (threads,
+   stackTrace, scopes, variables) and `disconnect` are legal. Continue
    and stepping are rejected. Disconnect transitions to EXITED.
 
    v1 omits a RUNNING → PausedAt edge for an interactive `pause` request:
@@ -1121,12 +1121,11 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 | `initialize` | (any) | Return capabilities |
 | `launch` | READY | Load container, validate single-instance precondition (else `MultiInstanceUnsupported`), allocate VM |
 | `setBreakpoints` | READY, PausedAt | Resolve source lines via line map; replace the breakpoints of the request's `source` and leave those of other sources armed. A client sends one request per file that has breakpoints, including files the program was not built from. Logpoints (entries with `logMessage`) and breakpoints share this request. **Queued while RUNNING** and applied at the next natural stop point (see §Single-threaded DAP loop). |
-| `setExceptionBreakpoints` | READY, PausedAt | Toggle `traps` filter for trap pauses |
 | `configurationDone` | READY | Start VM: transition READY → RUNNING, call `run_round_debug` |
-| `threads` | RUNNING, PausedAt | One DAP thread for the single program instance (v1 hard limit: one instance, enforced at launch), named after the instance's task from the container's TASK_NAME debug sub-table (tag 13), or `plc` when the container records no name for it |
-| `stackTrace` | PausedAt | Walk `frames` top-to-bottom; for each frame produce `name = func_names[function_id]`, `line/column = line_map.lookup(function_id, pc)` |
-| `scopes` | PausedAt | IEC-specific scopes, filtered by `var_section` of the topmost frame's `function_id`, plus the `Runtime` scope (see §Scopes) |
-| `variables` | PausedAt | Dispatch on `variablesReference`: program scopes read from `VariableTable` and format per `iec_type_tag`; the `Runtime` scope reports VM state — scan count and uptime (see §Scopes) |
+| `threads` | PausedAt, FAULTED | One DAP thread for the single program instance (v1 hard limit: one instance, enforced at launch), named after the instance's task from the container's TASK_NAME debug sub-table (tag 13), or `plc` when the container records no name for it |
+| `stackTrace` | PausedAt, FAULTED | Walk `frames` top-to-bottom; for each frame produce `name = func_names[function_id]`, `line/column = line_map.lookup(function_id, pc)` |
+| `scopes` | PausedAt, FAULTED | IEC-specific scopes, filtered by `var_section` of the topmost frame's `function_id`, plus the `Runtime` scope (see §Scopes) |
+| `variables` | PausedAt, FAULTED | Dispatch on `variablesReference`: program scopes read from `VariableTable` and format per `iec_type_tag`; the `Runtime` scope reports VM state — scan count and uptime (see §Scopes) |
 | `continue` | PausedAt (non-terminal) | Clear step mode; re-enter `run_round_debug` |
 | `next` | PausedAt (non-terminal) | Set `StepMode::StepOver` (origin = current line, depth = current depth); re-enter |
 | `stepIn` | PausedAt (non-terminal) | Set `StepMode::StepIn`; re-enter |
@@ -1136,7 +1135,7 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 | `disconnect` | (any) | Drop VM, exit |
 | `evaluate` | PausedAt | Bare-identifier lookup in v1 (see §Evaluate scope below) |
 
-**Terminal vs non-terminal pause.** `PausedAt(Trap(_))` is terminal: continue/step are rejected. Every other `PausedAt` is non-terminal.
+**Terminal vs non-terminal stop.** `FAULTED` is terminal: continue/step are rejected. Every `PausedAt` is non-terminal.
 
 #### Scopes
 
@@ -1223,23 +1222,24 @@ The DAP server advertises these capabilities in the `initialize` response:
     "supportsLogPoints": true,
     "supportsEvaluateForHovers": true,
     "supportsTerminateRequest": true,
-    "supportsSteppingGranularity": false,
-    "exceptionBreakpointFilters": [
-        {
-            "filter": "traps",
-            "label": "VM Traps",
-            "description": "Break on VM traps (divide by zero, overflow, etc.)",
-            "default": true
-        }
-    ]
+    "supportsSteppingGranularity": false
 }
 ```
 
 Note that `supportsSetVariable` is **false** for v1 (variable forcing deferred — see §Variable forcing: not in v1) and `supportsLogPoints` is **true** (§Logpoints replaces forcing as the v1 obs feature). The `pause` request is omitted entirely and returns `requestNotApplicable` (see §Single-threaded DAP loop).
 
-### Trap Breakpoints
+### Stopping on a Trap
 
-When "VM Traps" is enabled (the default), the VM pauses on any trap instead of transitioning to FAULTED. The DAP server sends a `stopped` event with `reason: "exception"` and includes the trap details. The user can inspect variables at the point of failure, then disconnect.
+Every trap in a scan stops the session. The DAP server sends:
+
+1. An `output` event in the `stderr` category with the trap's message, so the debug console keeps it after the stop.
+2. A `stopped` event with `reason: "exception"` and the same message in `text`, which VS Code shows in the editor at the failing line.
+
+The message is worded as `ironplcvm run` reports the same trap: problem code, description, and the task and program instance. The user can inspect the call stack and variables at the point of failure, then disconnect.
+
+A trap in the init function is not a stop. It happens before the first scan, while the `launch` request is being served, and fails that request.
+
+**Why there is no exception filter.** DAP lets a server offer `exceptionBreakpointFilters`, which the client toggles with `setExceptionBreakpoints`. An earlier version of this design had a "VM Traps" filter, on by default. A filter is useful where a program can carry on after an exception. A trapped VM cannot, so turning the filter off could only end the session sooner, with less to look at.
 
 ## Layer 4: VS Code Integration
 
@@ -1417,7 +1417,7 @@ The phasing is reorganized so that the iterative-dispatch rewrite (the prerequis
 - Step-out from inside a callee: lands on the line after the CALL in the caller, depth = origin − 1.
 - Pause/Resume parity: from a corpus of programs, pause at every instruction boundary, resume, assert final `variables` and `data_region` are bitwise identical to an unpaused run.
 - No overhead with `NoopDebugHook`: a `criterion` bench shows < 1% delta vs main on the existing benchmark suite.
-- Trap during debug: with trap-bp enabled, transitions to `PausedAt(Trap)`; only inspection requests are accepted; `continue`/`step` return `requestNotApplicable`; `disconnect` cleanly tears down.
+- Trap during debug: transitions to `Phase::Faulted`; the frames live at the trap stay readable, with the top frame's `pc` at the instruction that trapped, in the entry function and in a callee.
 
 ### Phase 4: DAP Server
 
@@ -1448,7 +1448,7 @@ This supersedes the original decision to feature-gate DAP behind `--features dap
 - Integration: send `setBreakpoints` while RUNNING, verify it is queued and applied at the next breakpoint hit / scan boundary (no immediate effect mid-instruction — that's expected per §Single-threaded DAP loop).
 - Integration: send `pause` while RUNNING, verify it returns `requestNotApplicable` (v1 cut).
 - Integration: set a logpoint via `setBreakpoints` with `logMessage`, verify the VM does not pause and the formatted message appears as an `output` event.
-- Integration: trigger a trap with trap-bp enabled, verify `stopped` event with `reason: exception` and `disconnect` returns cleanly.
+- Integration: trigger a trap, verify the `stopped` event with `reason: exception` and the trap's message; `stackTrace` reports the failing line, in the program, a function and a function block; `continue`/`step` return `requestNotApplicable`; `disconnect` returns cleanly.
 
 ### Phase 5: VS Code Integration
 

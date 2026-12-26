@@ -143,6 +143,19 @@ impl<'a> FrameStack<'a> {
         Ok(())
     }
 
+    /// Push `callee`, first moving the caller's `pc` to `return_pc`.
+    ///
+    /// Returns [`Trap::CallStackOverflow`] when the backing slice is full, and
+    /// then leaves the caller's `pc` alone, so it still names the call that
+    /// trapped.
+    pub fn push_callee(&mut self, return_pc: usize, callee: Frame) -> Result<(), Trap> {
+        self.push(callee)?;
+        if let Some(caller) = self.len.checked_sub(2) {
+            self.slots[caller].pc = return_pc;
+        }
+        Ok(())
+    }
+
     /// Pop the topmost frame, returning it. `None` if the stack is empty.
     pub fn pop(&mut self) -> Option<Frame> {
         if self.len == 0 {
@@ -234,6 +247,30 @@ mod tests {
         stack.push(frame(1, 0)).unwrap();
         stack.push(frame(2, 0)).unwrap();
         assert_eq!(stack.push(frame(3, 0)), Err(Trap::CallStackOverflow));
+    }
+
+    #[test]
+    fn frame_stack_push_callee_when_room_then_caller_holds_return_pc() {
+        let mut buf = [frame(0, 0); 2];
+        let mut stack = FrameStack::new(&mut buf);
+        stack.push(frame(1, 10)).unwrap();
+
+        stack.push_callee(15, frame(2, 0)).unwrap();
+
+        assert_eq!(stack.pop().unwrap().function_id, FunctionId::new(2));
+        assert_eq!(stack.top().unwrap().pc, 15);
+    }
+
+    #[test]
+    fn frame_stack_push_callee_when_at_capacity_then_traps_with_caller_pc_unmoved() {
+        let mut buf = [frame(0, 0); 1];
+        let mut stack = FrameStack::new(&mut buf);
+        stack.push(frame(1, 10)).unwrap();
+
+        let result = stack.push_callee(15, frame(2, 0));
+
+        assert_eq!(result, Err(Trap::CallStackOverflow));
+        assert_eq!(stack.top().unwrap().pc, 10);
     }
 
     #[test]
