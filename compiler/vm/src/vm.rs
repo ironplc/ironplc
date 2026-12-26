@@ -494,8 +494,9 @@ impl<'a> VmRunning<'a> {
     /// paused instance from exactly where it stopped.
     ///
     /// A trap still surfaces through the fault path: the method returns
-    /// `Err(FaultContext)` and sets the phase to [`Phase::Faulted`], exactly
-    /// as `run_round` does.
+    /// `Err(FaultContext)`, as `run_round` does, and sets the phase to
+    /// [`Phase::Faulted`]. The frames live at the trap stay readable through
+    /// [`debug_frames`](Self::debug_frames).
     ///
     /// **Intentionally bypasses the scheduler and watchdog.** `run_round`
     /// consults the [`TaskScheduler`] to pick ready tasks, records execution
@@ -545,18 +546,19 @@ impl<'a> VmRunning<'a> {
 
         let frame_count_in = self.debug_frame_count;
         let temp_alloc_next_in = self.debug_temp_alloc_next;
-        let (outcome, frame_count, temp_alloc_next) = self
-            .run_instance(0, uptime_us, frame_count_in, temp_alloc_next_in, hook)
-            .map_err(|trap| {
-                self.phase = Phase::Faulted;
-                FaultContext {
-                    trap,
-                    task_id,
-                    instance_id,
-                }
-            })?;
-        self.debug_frame_count = frame_count;
-        self.debug_temp_alloc_next = temp_alloc_next;
+        let run = self.run_instance(0, uptime_us, frame_count_in, temp_alloc_next_in, hook);
+        // Stored before a trap propagates, so `debug_frames` shows the call
+        // stack the program trapped in.
+        self.debug_frame_count = run.frame_count;
+        self.debug_temp_alloc_next = run.temp_alloc_next;
+        let outcome = run.outcome.map_err(|trap| {
+            self.phase = Phase::Faulted;
+            FaultContext {
+                trap,
+                task_id,
+                instance_id,
+            }
+        })?;
 
         match outcome {
             ExecuteOutcome::Paused(reason) => {
@@ -610,8 +612,9 @@ impl<'a> VmRunning<'a> {
 
             // Production scan: run the instance to completion with the
             // zero-cost hook and fresh (non-resumable) frame state.
-            let (outcome, _, _) = self
+            let outcome = self
                 .run_instance(pi, uptime_us, 0, 0, &mut NoopDebugHook)
+                .outcome
                 .map_err(|trap| FaultContext {
                     trap,
                     task_id,
@@ -656,8 +659,8 @@ impl<'a> VmRunning<'a> {
     /// The caller owns all scheduling, watchdog, and instance-selection
     /// policy; this method only builds the instance's [`VariableScope`] and
     /// runs it. `frame_count` / `temp_alloc_next` are the resume state on
-    /// entry; the returned pair is the state after this run (advanced only
-    /// when the run paused mid-instance).
+    /// entry; the returned [`InstanceRun`] carries the state after this run,
+    /// whether it completed, paused or trapped.
     fn run_instance<H: DebugHook>(
         &mut self,
         instance_index: usize,
@@ -665,7 +668,7 @@ impl<'a> VmRunning<'a> {
         frame_count: usize,
         temp_alloc_next: u16,
         hook: &mut H,
-    ) -> Result<(ExecuteOutcome<H::Pause>, usize, u16), Trap> {
+    ) -> InstanceRun<H::Pause> {
         let entry_function_id = self.program_instances[instance_index].entry_function_id;
         let var_table_offset = self.program_instances[instance_index].var_table_offset;
         let var_table_count = self.program_instances[instance_index].var_table_count;
@@ -676,7 +679,16 @@ impl<'a> VmRunning<'a> {
             instance_count: var_table_count,
         };
 
-        let mut frame_count = frame_count;
+        let mut frame_stack = match FrameStack::resume(self.frames, frame_count) {
+            Ok(frame_stack) => frame_stack,
+            Err(trap) => {
+                return InstanceRun {
+                    outcome: Err(trap),
+                    frame_count: 0,
+                    temp_alloc_next,
+                }
+            }
+        };
         let mut temp_alloc_next = temp_alloc_next;
         let mut fuel = self.fuel.counter();
         let outcome = execute_with_hook(
@@ -686,21 +698,25 @@ impl<'a> VmRunning<'a> {
             self.data_region,
             self.temp_buf,
             self.max_temp_buf_bytes,
-            self.frames,
+            &mut frame_stack,
             &scope,
             uptime_us,
             entry_function_id,
-            &mut frame_count,
             &mut temp_alloc_next,
             &mut fuel,
             #[cfg(feature = "profiling")]
             &mut self.profile,
             hook,
         );
-        // Settle before propagating a trap, so a faulted VM reports the fuel
-        // that remained when it trapped.
+        // Settle whether or not the run trapped, so a faulted VM reports the
+        // fuel that remained when it trapped.
+        let frame_count = frame_stack.len();
         self.fuel.settle(fuel);
-        Ok((outcome?, frame_count, temp_alloc_next))
+        InstanceRun {
+            outcome,
+            frame_count,
+            temp_alloc_next,
+        }
     }
 
     /// Number of values currently on the operand stack.
@@ -723,11 +739,16 @@ impl<'a> VmRunning<'a> {
         self.phase
     }
 
-    /// The live call frames of a paused instance, outermost first.
+    /// The live call frames of a paused or trapped instance, outermost first.
     ///
-    /// Empty unless the VM is paused ([`Phase::PausedAt`]). Lets a debugger
-    /// walk the stack — each [`Frame`] carries its `function_id` and `pc`
-    /// so `(function_id, pc)` pairs can be resolved against debug info.
+    /// Empty unless [`run_round_debug`](Self::run_round_debug) left the VM
+    /// paused ([`Phase::PausedAt`]) or trapped ([`Phase::Faulted`]). Lets a
+    /// debugger walk the stack — each [`Frame`] carries its `function_id` and
+    /// `pc` so `(function_id, pc)` pairs can be resolved against debug info.
+    ///
+    /// The last frame's `pc` is the instruction the VM stopped at: the next to
+    /// execute after a pause, the one that failed after a trap. Every other
+    /// frame's `pc` is its return address, *past* the call it is waiting on.
     pub fn debug_frames(&self) -> &[Frame] {
         &self.frames[..self.debug_frame_count]
     }
@@ -1140,7 +1161,7 @@ fn execute(
     // Fresh, non-resumable run: the frame stack starts empty (so the entry
     // frame is pushed) and no temp-buffer allocations carry over. The noop
     // hook's pause type is uninhabited, so `Completed` is the only outcome.
-    let mut frame_count = 0usize;
+    let mut frame_stack = FrameStack::new(frames);
     let mut temp_alloc_next = 0u16;
     match execute_with_hook(
         container,
@@ -1149,11 +1170,10 @@ fn execute(
         data_region,
         temp_buf,
         max_temp_buf_bytes,
-        frames,
+        &mut frame_stack,
         entry_scope,
         uptime_us,
         entry_function_id,
-        &mut frame_count,
         &mut temp_alloc_next,
         fuel,
         #[cfg(feature = "profiling")]
@@ -1163,6 +1183,19 @@ fn execute(
         ExecuteOutcome::Completed => Ok(()),
         ExecuteOutcome::Paused(never) => match never {},
     }
+}
+
+/// What one [`VmRunning::run_instance`] call left behind.
+///
+/// The resume state sits beside the outcome, not inside its `Ok`, because a
+/// trap leaves frames too: they are where the program failed.
+struct InstanceRun<P> {
+    /// How the run ended, or the trap that ended it.
+    outcome: Result<ExecuteOutcome<P>, Trap>,
+    /// Frames still live. After a trap, the call stack that trapped.
+    frame_count: usize,
+    /// Temp-buffer allocator position to resume from after a pause.
+    temp_alloc_next: u16,
 }
 
 /// Outcome of an [`execute_with_hook`] invocation.
@@ -1196,6 +1229,11 @@ pub enum ExecuteOutcome<P = PauseReason> {
 /// carries its own function id so `hook.before_instruction` can resolve
 /// `(function_id, pc)` pairs across nested frames.
 ///
+/// `frame_stack` holds the frames to resume from, or none for a fresh run. It
+/// is the caller's so that the frames live at a trap outlast the call: the top
+/// frame's `pc` is then the instruction that trapped (see the dispatch-loop
+/// invariant in the body).
+///
 /// `fuel` is the fuel for this run: each taken jump and each call spends one
 /// (see [`spend_fuel`]). The caller stores what is left whether the run
 /// completes, pauses or traps.
@@ -1211,11 +1249,10 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
     data_region: &mut [u8],
     temp_buf: &mut [u8],
     max_temp_buf_bytes: usize,
-    frames: &mut [Frame],
+    frame_stack: &mut FrameStack,
     entry_scope: &VariableScope,
     uptime_us: u64,
     entry_function_id: FunctionId,
-    frame_count: &mut usize,
     temp_alloc_next: &mut u16,
     fuel: &mut u64,
     #[cfg(feature = "profiling")] profile: &mut InstructionProfile,
@@ -1225,7 +1262,6 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
     // Restore the temp-buffer bump position captured at the last pause. On a
     // fresh run this is 0 (nothing allocated yet).
     temp_alloc.rewind_to(*temp_alloc_next);
-    let mut frame_stack = FrameStack::resume(frames, *frame_count)?;
     if frame_stack.is_empty() {
         // Fresh run: push the entry frame. When resuming a paused instance
         // the frame stack is non-empty and the entry frame (plus any deeper
@@ -1254,14 +1290,18 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
     // invariant:
     //   1. Normal opcodes: `pc_dirty` stays true, so the end-of-iteration
     //      writeback stores `pc` into the (unchanged) top frame.
-    //   2. CALL / FB_CALL: manually store the caller's advanced `pc`, push the
-    //      callee frame with `pc: 0`, then clear `pc_dirty` — the top frame is
-    //      no longer the one we snapshotted, so the default writeback must not
-    //      run.
+    //   2. CALL / FB_CALL: `push_callee` stores the caller's advanced `pc` and
+    //      pushes the callee frame with `pc: 0`; then clear `pc_dirty` — the
+    //      top frame is no longer the one we snapshotted, so the default
+    //      writeback must not run.
     //   3. RET / RET_VOID / fall-off-end: pop via `handle_frame_return` (the
     //      revealed caller's `pc` is already correct), then clear `pc_dirty`.
     //   4. Pause: store the *un-advanced* `pc` so the paused opcode re-executes
     //      on resume, then return `Paused` without reaching the writeback.
+    //
+    // A trap reconciles nothing, on purpose: the frame's stale `pc` is still
+    // the offset of the opcode that trapped, which is what a debugger reports.
+    // So a fallible step must not run after `pc` is committed.
     while let Some(top) = frame_stack.top() {
         // Snapshot the top frame's authoritative `pc` into the working copy.
         // The fields are copied out so the borrow of `frame_stack` ends here.
@@ -1277,13 +1317,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             // checks this point as a return site, and codegen runs it over
             // every container it emits, so an emitted body cannot reach here
             // with a non-empty operand stack.
-            handle_frame_return(
-                &mut temp_alloc,
-                &mut frame_stack,
-                data_region,
-                variables,
-                hook,
-            )?;
+            handle_frame_return(&mut temp_alloc, frame_stack, data_region, variables, hook)?;
             continue;
         }
 
@@ -1298,8 +1332,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 // not yet run `pc += 1`), so the paused opcode re-executes on
                 // resume. The frame stack and temp-allocator position are
                 // preserved so the caller can resume this instance later.
-                commit_pc(&mut frame_stack, pc)?;
-                *frame_count = frame_stack.len();
+                commit_pc(frame_stack, pc)?;
                 *temp_alloc_next = temp_alloc.next();
                 return Ok(ExecuteOutcome::Paused(reason));
             }
@@ -1715,19 +1748,18 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 }
 
                 // Save the caller's pc (already advanced past the CALL's
-                // operand bytes) on its frame, then push the callee's frame.
-                // `FrameStack::push` returns Trap::CallStackOverflow on
-                // capacity overflow — same trap as the old depth-counter
-                // check.
-                commit_pc(&mut frame_stack, pc)?;
+                // operand bytes) on its frame and push the callee's frame.
                 hook.before_call(func_id);
-                frame_stack.push(Frame {
-                    function_id: func_id,
-                    pc: 0,
-                    scope: func_scope,
-                    temp_alloc_mark: temp_alloc.next(),
-                    fb_return: None,
-                })?;
+                frame_stack.push_callee(
+                    pc,
+                    Frame {
+                        function_id: func_id,
+                        pc: 0,
+                        scope: func_scope,
+                        temp_alloc_mark: temp_alloc.next(),
+                        fb_return: None,
+                    },
+                )?;
                 // Reconcile #2: caller pc stored above, callee pushed with
                 // pc: 0 — the snapshotted frame is no longer on top.
                 pc_dirty = false;
@@ -1736,13 +1768,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 // Return value is already on the operand stack; just unwind
                 // this frame and let the caller frame (or outer-loop exit)
                 // resume.
-                handle_frame_return(
-                    &mut temp_alloc,
-                    &mut frame_stack,
-                    data_region,
-                    variables,
-                    hook,
-                )?;
+                handle_frame_return(&mut temp_alloc, frame_stack, data_region, variables, hook)?;
                 // Reconcile #3: frame popped; the revealed caller's pc is
                 // already correct.
                 pc_dirty = false;
@@ -2628,19 +2654,21 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                         // `fb_return` records what `handle_frame_return`
                         // needs to copy variable slots back to the data
                         // region after the FB body returns.
-                        commit_pc(&mut frame_stack, pc)?;
                         hook.before_call(func_id);
-                        frame_stack.push(Frame {
-                            function_id: func_id,
-                            pc: 0,
-                            scope: func_scope,
-                            temp_alloc_mark: temp_alloc.next(),
-                            fb_return: Some(FbCallReturn {
-                                instance_start,
-                                var_offset: var_off,
-                                num_fields,
-                            }),
-                        })?;
+                        frame_stack.push_callee(
+                            pc,
+                            Frame {
+                                function_id: func_id,
+                                pc: 0,
+                                scope: func_scope,
+                                temp_alloc_mark: temp_alloc.next(),
+                                fb_return: Some(FbCallReturn {
+                                    instance_start,
+                                    var_offset: var_off,
+                                    num_fields,
+                                }),
+                            },
+                        )?;
                         // Reconcile #2: caller pc stored above, FB frame
                         // pushed with pc: 0 — snapshotted frame no longer top.
                         pc_dirty = false;
@@ -2698,19 +2726,21 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     instance_count: func.num_locals,
                 };
 
-                commit_pc(&mut frame_stack, pc)?;
                 hook.before_call(function_id);
-                frame_stack.push(Frame {
-                    function_id,
-                    pc: 0,
-                    scope: func_scope,
-                    temp_alloc_mark: temp_alloc.next(),
-                    fb_return: Some(FbCallReturn {
-                        instance_start,
-                        var_offset: field_var_off,
-                        num_fields,
-                    }),
-                })?;
+                frame_stack.push_callee(
+                    pc,
+                    Frame {
+                        function_id,
+                        pc: 0,
+                        scope: func_scope,
+                        temp_alloc_mark: temp_alloc.next(),
+                        fb_return: Some(FbCallReturn {
+                            instance_start,
+                            var_offset: field_var_off,
+                            num_fields,
+                        }),
+                    },
+                )?;
                 pc_dirty = false;
             }
             // --- Array opcodes ---
@@ -2925,13 +2955,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     .copy_from_slice(&value_slot.as_i64().to_le_bytes());
             }
             opcode::RET_VOID => {
-                handle_frame_return(
-                    &mut temp_alloc,
-                    &mut frame_stack,
-                    data_region,
-                    variables,
-                    hook,
-                )?;
+                handle_frame_return(&mut temp_alloc, frame_stack, data_region, variables, hook)?;
                 // Reconcile #3: frame popped; the revealed caller's pc is
                 // already correct.
                 pc_dirty = false;
@@ -2946,14 +2970,13 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             // the frame we snapshotted at the top of the iteration. Push/pop
             // arms cleared `pc_dirty`, so this never clobbers a newly-pushed
             // callee's `pc: 0` or a freshly-popped caller's already-correct pc.
-            commit_pc(&mut frame_stack, pc)?;
+            commit_pc(frame_stack, pc)?;
         }
     }
 
-    // The frame stack drained: the program returned. Record the (empty)
-    // frame count and temp-allocator position so a subsequent fresh scan
-    // starts from a clean slate.
-    *frame_count = frame_stack.len();
+    // The frame stack drained: the program returned. Record the
+    // temp-allocator position so a subsequent fresh scan starts from a clean
+    // slate.
     *temp_alloc_next = temp_alloc.next();
     Ok(ExecuteOutcome::Completed)
 }
@@ -2961,9 +2984,9 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
 /// Commit the dispatch loop's working `pc` back onto the topmost frame.
 ///
 /// This is the single "store pc to the frame" operation behind every
-/// reconcile point in [`execute_with_hook`] (the normal end-of-iteration
-/// writeback, the CALL / FB_CALL caller-save, and the pause path). Folding
-/// them here keeps all four spellings identical and greppable.
+/// reconcile point in [`execute_with_hook`] that leaves the top frame on top
+/// (the normal end-of-iteration writeback and the pause path). A call commits
+/// its caller's `pc` through [`FrameStack::push_callee`] instead.
 ///
 /// Every caller holds the loop invariant that a frame is live at the commit
 /// point, but none holds a reference to it: the same iteration pushes and

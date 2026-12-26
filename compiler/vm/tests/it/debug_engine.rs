@@ -5,6 +5,7 @@
 use crate::common::{single_function_container, steel_thread_container, VmBuffers};
 use core::time::Duration;
 use ironplc_container::{opcode, ContainerBuilder, FunctionId, VarIndex};
+use ironplc_vm::error::Trap;
 use ironplc_vm::{
     BreakpointTable, DebugHook, DebuggerHook, HookAction, PauseReason, Phase, RoundOutcome,
 };
@@ -313,8 +314,127 @@ fn run_round_debug_when_trap_then_returns_fault_and_phase_faulted() {
     let table = BreakpointTable::new();
     let mut hook = DebuggerHook::new(&table);
     let err = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap_err();
-    assert_eq!(err.trap, ironplc_vm::error::Trap::InvalidInstruction(0xFF));
+    assert_eq!(err.trap, Trap::InvalidInstruction(0xFF));
     assert_eq!(vm.phase(), Phase::Faulted);
+}
+
+/// Runs one debug round of `container`, which must trap, and returns the trap
+/// with the `(function, pc)` of each frame it left, outermost first.
+fn trap_and_frames(container: &ironplc_container::Container) -> (Trap, Vec<(FunctionId, usize)>) {
+    let mut b = VmBuffers::from_container(container);
+    let mut vm = crate::common::load_and_start(container, &mut b).unwrap();
+    let table = BreakpointTable::new();
+    let mut hook = DebuggerHook::new(&table);
+    let fault = vm.run_round_debug(Duration::ZERO, &mut hook).unwrap_err();
+    let frames = vm
+        .debug_frames()
+        .iter()
+        .map(|f| (f.function_id, f.pc))
+        .collect();
+    (fault.trap, frames)
+}
+
+/// Divides by zero at offset 2.
+const DIVIDE_BY_ZERO: [u8; 4] = [
+    opcode::LOAD_TRUE,
+    opcode::LOAD_FALSE,
+    opcode::DIV_I32,
+    opcode::RET_VOID,
+];
+
+#[test]
+fn debug_frames_when_trap_in_entry_then_pc_is_the_failing_instruction() {
+    let c = call_container(&DIVIDE_BY_ZERO, &[], 1, &[]);
+
+    let (trap, frames) = trap_and_frames(&c);
+
+    assert_eq!(trap, Trap::DivideByZero);
+    assert_eq!(frames, vec![(FunctionId::SCAN, 2)]);
+}
+
+#[test]
+fn debug_frames_when_trap_has_operand_bytes_then_pc_is_the_opcode() {
+    // The variable index is out of range, which the VM finds only after it
+    // has read the operand bytes.
+    let scan = [
+        opcode::LOAD_TRUE,
+        opcode::STORE_VAR_I32,
+        0x63,
+        0x00,
+        opcode::RET_VOID,
+    ];
+    let c = call_container(&scan, &[], 1, &[]);
+
+    let (_, frames) = trap_and_frames(&c);
+
+    assert_eq!(frames, vec![(FunctionId::SCAN, 1)]);
+}
+
+#[test]
+fn debug_frames_when_trap_in_callee_then_caller_is_beneath() {
+    #[rustfmt::skip]
+    let scan = [
+        opcode::CALL, 0x02, 0x00, 0x01, 0x00,
+        opcode::RET_VOID,
+    ];
+    let c = call_container(&scan, &[(&DIVIDE_BY_ZERO, 2, 0, 0)], 1, &[]);
+
+    let (trap, frames) = trap_and_frames(&c);
+
+    assert_eq!(trap, Trap::DivideByZero);
+    // The caller holds its return address, just past the five-byte CALL.
+    assert_eq!(frames, vec![(FunctionId::SCAN, 5), (FunctionId::new(2), 2)]);
+}
+
+#[test]
+fn debug_frames_when_call_overflows_frame_stack_then_pc_is_the_call() {
+    // `call_container` allows two frames: SCAN and one callee. The callee's
+    // own call has nowhere to go.
+    #[rustfmt::skip]
+    let scan = [
+        opcode::CALL, 0x02, 0x00, 0x01, 0x00,
+        opcode::RET_VOID,
+    ];
+    #[rustfmt::skip]
+    let callee = [
+        opcode::LOAD_TRUE,
+        opcode::POP,
+        opcode::CALL, 0x03, 0x00, 0x01, 0x00,
+        opcode::RET_VOID,
+    ];
+    let c = call_container(
+        &scan,
+        &[(&callee, 1, 0, 0), (&[opcode::RET_VOID], 0, 0, 0)],
+        1,
+        &[],
+    );
+
+    let (trap, frames) = trap_and_frames(&c);
+
+    assert_eq!(trap, Trap::CallStackOverflow);
+    assert_eq!(frames, vec![(FunctionId::SCAN, 5), (FunctionId::new(2), 2)]);
+}
+
+#[test]
+fn debug_frames_when_trap_after_resume_then_replaces_the_paused_frames() {
+    #[rustfmt::skip]
+    let scan = [
+        opcode::CALL, 0x02, 0x00, 0x01, 0x00,
+        opcode::RET_VOID,
+    ];
+    let c = call_container(&scan, &[(&DIVIDE_BY_ZERO, 2, 0, 0)], 1, &[]);
+    let mut b = VmBuffers::from_container(&c);
+    let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
+    let table = BreakpointTable::new();
+    let mut hook = DebuggerHook::new(&table);
+    hook.stop_on_entry();
+    vm.run_round_debug(Duration::ZERO, &mut hook).unwrap();
+    assert_eq!(vm.debug_frames().len(), 1);
+
+    vm.run_round_debug(Duration::ZERO, &mut hook).unwrap_err();
+
+    assert_eq!(vm.debug_frames().len(), 2);
+    assert_eq!(vm.debug_frames()[1].pc, 2);
 }
 
 /// Container whose scan calls a doubling function, with fixed offsets used by
