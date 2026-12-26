@@ -20,13 +20,18 @@ p^ := 16#41;    (* would leave s no longer a valid string *)
 END_PROGRAM
 ```
 
-This document gives the rule that refuses it, which every option needs, and compares three options for what a pointer may do beyond it:
+This document gives the rule that refuses it and the run-time check that stands behind the rule, and compares three options for what a pointer may do beyond them:
 
 - **A. Refuse.** A pointer refers to a variable of its own type. Anything else is reported as not supported.
 - **B. Same size.** A pointer may also view a variable as another elementary type of the same size, such as a `REAL` as a `DWORD`.
-- **C. Byte offset.** A pointer names a variable and a byte in it, so arithmetic, walking a string and copying bytes with `MEMCPY` work, and every access is checked against the variable.
+- **C. Byte offset.** A pointer names a variable and a byte in it, so arithmetic, walking a string and copying bytes with `MEMCPY` work.
 
-One rule holds for all of them: **an access outside the variable a pointer names traps, or does not compile. It never reads or writes another variable.**
+Two things hold under every option:
+
+- **[The rule](#the-rule-every-option-needs).** The compiler binds a pointer only to a variable that is held as the pointer's type is, and refuses anything else.
+- **[The check](#the-check-every-option-needs).** When the program runs, every access through a pointer is checked against the variable the pointer names, and one that does not fit traps. The check does not rely on the rule, and nothing turns it off.
+
+So **an access through a pointer never reads or writes anything but the variable the pointer names**: the compiler refuses it, and where the compiler misses it, it traps.
 
 Which variable a pointer names is a separate matter, and in two cases it is not the one the program means: a pointer used after the call whose variable it names ([below](#a-pointer-to-a-variable-that-lives-only-during-a-call)), and a pointer to a field of a function block, which names a copy that every instance shares ([issue 2120](https://github.com/ironplc/ironplc/issues/2120)). No option changes the second.
 
@@ -106,7 +111,7 @@ Option A needs none of this. Option B needs the first two rows. Option C needs a
 
 **A pointer or reference may be bound to a variable only when what it refers to and the variable are held the same way.** Anything else is refused (P2032), whichever flags are on. `--allow-ref-type-punning` lets two named types differ within that limit; without it they must be the same. [Implicit Conversions](implicit-conversions.md#references) says which types are held the same way, and holds the requirements.
 
-By their bytes, any two elementary types of the same size could view each other. The bytecode VM cannot honour every such pair. It holds an elementary value in a 64-bit slot, and extends an 8-bit or 16-bit value by its own type's sign. A store through a pointer writes the slot the way the pointer's type holds it, because the store does not know the variable's type. So until a pointer knows its variable, which options B and C add, the rule allows only the pairs that are held identically. An `INT` holding -1 read through a `POINTER TO WORD` would give a `WORD` larger than `16#FFFF`, and `16#FF` written into a `BOOL` a value that is equal to neither `TRUE` nor `FALSE`.
+By their bytes, any two elementary types of the same size could view each other. The bytecode VM cannot honour every such pair. It holds an elementary value in a 64-bit slot, and extends an 8-bit or 16-bit value by its own type's sign. A store through a pointer writes the slot the way the pointer's type holds it. Options B and C change that: the store follows the way the variable is held, which [the check](#the-check-every-option-needs) reads. Until then the rule allows only the pairs that are held identically. An `INT` holding -1 read through a `POINTER TO WORD` would give a `WORD` larger than `16#FFFF`, and `16#FF` written into a `BOOL` a value that is equal to neither `TRUE` nor `FALSE`.
 
 A pointer or reference is viewed only as a pointer to the same type, at every level. Viewing a pointer as a `DWORD`, or as a pointer to another type, lets a program store a reference that names no variable, or one that names a variable of another type ([issue 2527](https://github.com/ironplc/ironplc/issues/2527)).
 
@@ -116,6 +121,57 @@ The rule is one relation, and every way of storing a reference asks it: an assig
 
 An argument to a call needs exactly the parameter's type (P4026), which is stricter.
 
+## The check every option needs
+
+The compiler asks the rule once, where a reference is stored. If that were all, one store that does not ask it, or one flag that sets it aside, would let an access reach another variable with nothing to stop it. [ADR-0005](../adrs/0005-safety-first-design-principle.md) asks for more than that of the VM: where a design relies on the compiler always producing correct output, prefer one that the VM can check for itself. So a check stands behind the rule:
+
+**Every access through a pointer or reference is checked when it runs, against the variable the reference names. An access that does not fit that variable traps.**
+
+- **Against the variable itself.** The check compares what the access says it reads or writes with what the program file records about the variable: where it is stored, where it ends, and how it is held. It does not take the reference's declared type as a description of the variable, and it does not depend on any store having asked the rule. A value that no `ADR` or `REF` made, used as a reference, names a variable on record or none, and is checked like any other.
+- **For every reference.** A `POINTER TO`, a `REF_TO` and a `REFERENCE TO` are checked, and so are the references the compiler makes for itself, such as a `VAR_IN_OUT` argument. The check is made where a reference is followed, whoever made the reference.
+- **Always.** No flag, dialect or option turns the check off, and it is not left out on the strength of the rule.
+
+### What fits
+
+The check asks the question the rule asks. The rule asks it of two declared types, where a reference is stored. The check asks it of the access and the variable, where the reference is followed. Each option widens the two together:
+
+| Option | An access fits when |
+|---|---|
+| A. Refuse | What it reads or writes lies inside the variable, and is held there the way the access's type is held. |
+| B. Same size | As in A. An elementary value may also be read or written as another elementary type of the same size, and a store then leaves it held the variable's way. |
+| C. Byte offset | Every byte it reads or writes is a byte of the variable. A string, and a value that has no bytes, are accessed only as [the operations](#what-operations-mean) allow. |
+
+So an index through a pointer to an array is checked against the variable's own elements as well as against the bounds of the pointer's type, and a store to a string stops at the variable's own capacity (REQ-RT-vm-002).
+
+The rule also refuses what is only a matter of the language: two types with different names that are held alike, where type punning is off. The check cannot see a type's name and does not need to. It refuses every access that would give a value the variable does not hold, or would write outside it.
+
+### What the check needs
+
+- **A record of each variable.** The program file lists, in an *object table*, each variable a reference can name: where it is stored, where it ends, and how it is held, down to each element and field. That is every variable whose address the program takes, and every variable the compiler refers to by a reference of its own. Taking the address of a `VAR_IN_OUT` takes the address of the caller's variable, so the variables passed there are listed too. A whole array or structure is one entry.
+- **A reference that names its entry.** A reference says which entry it names, and which place in it: the variable itself, an element, or a field. Today a reference is a slot number or an offset into storage, which says nothing about the variable there.
+- **An access that says what it reads or writes.** Each instruction that follows a reference states how the value it reads or writes is held. Today `LOAD_INDIRECT` and `STORE_INDIRECT` state nothing.
+- **A table that is checked when the program is loaded.** Each entry lies inside the storage it names, and describes it by types the program file declares. The check is only as good as the table, so these checks are made at load even if no other [verifier rule](bytecode-verifier-rules.md) runs then.
+
+On the bytecode VM the instructions that follow a reference are `LOAD_INDIRECT` and `STORE_INDIRECT`, `LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF`, `STR_LOAD_ARRAY_DEREF` and `STR_STORE_ARRAY_DEREF`, and `COPY_REGION_DEREF`. Each makes the check, and so does any instruction added later that follows a reference, or that turns one into the base other instructions work from. The bytecode backend also reads a scalar output of a call through a reference ([Lowered Program](lowered-program.md)), so that read is checked, and the output is listed.
+
+### What it costs
+
+- **The container format** has a new version under every option, for the table and for what an instruction states.
+- **Each access through a reference** looks up its entry and compares, in every program. A program that only passes a `VAR_IN_OUT` argument pays it too. The cost has not been measured.
+- **Every backend** traps on the same accesses. A bare machine address is not enough: a backend carries the variable's limits, and how it is held, beside the address, or uses the same table.
+
+### The trap
+
+An access that does not fit traps with a code of its own, and so does a reference that names no entry. A null reference keeps its code (V4004).
+
+Under option C a program the compiler accepts can reach the trap, so there it is a fault in the program. Under options A and B the rule refuses every such program, so reaching the trap means that the compiler let something through, or that the program file is not as the compiler wrote it. Which class of code reports that is an [open question](#open-questions).
+
+### What the check does not answer
+
+The check says whether an access fits the variable a reference names. It does not say whether that is the variable the program means: the two cases in the [overview](#overview) are separate, and what to do about [a variable that lives only during a call](#a-pointer-to-a-variable-that-lives-only-during-a-call) is a choice of its own.
+
+It also does not judge an access that uses no reference. An instruction that names its variable and its type itself is as the compiler wrote it, and checking that is what bytecode verification ([ADR-0006](../adrs/0006-bytecode-verification-requirement.md)) is for.
+
 ## Option A: refuse
 
 `--allow-ref-type-punning` and `--allow-ref-arithmetic` are removed, and a pointer refers only to a variable of its own type. The messages for a pointer to another type (P2032), arithmetic (P2033) and ordering (P2035) say that IronPLC does not support it, since the program is valid for the product it was written for.
@@ -124,10 +180,10 @@ An argument to a call needs exactly the parameter's type (P4026), which is stric
 |---|---|
 | **OSCAT patterns** | None. |
 | **`MEMCPY`** | Cannot be supported: no value has bytes. |
-| **Bounds checks** | No change. An array pointer's bounds never exceed its variable's, so the check of the index is enough. |
-| **Bytecode verifier** | The proposed rule R0303, which says that a reference's type matches its variable's, holds for every program. |
-| **Other backends** | No change. A reference is always a typed address of a whole variable. |
-| **Size** | Small: the dialects' flags, the store relation in the analyzer, the messages, and documentation. |
+| **Run-time check** | The check every option needs, and no more. The rule keeps a pointer's type and bounds inside its variable's, so no access fails the check in a program the rule accepts. |
+| **Bytecode verifier** | The proposed rule R0303, which says that a reference's type matches its variable's, can hold for every program. It is a second check beside the run-time one, which does not depend on it. |
+| **Other backends** | The check, and nothing beyond it. A reference is always a typed address of a whole variable, an element or a field. |
+| **Size, beside the check** | Small: the dialects' flags, the store relation in the analyzer, the messages, and documentation. |
 
 It also stops programs that work today, such as a `REAL` read as a `DWORD`.
 
@@ -137,20 +193,20 @@ A pointer may view an elementary variable as another elementary type of the same
 
 `--allow-ref-type-punning` allows it. The `twincat` dialect enables the flag too, since TwinCAT programs use the same idiom, and an argument to a call is judged by the same rule as an assignment. Arithmetic is refused as in option A.
 
-To honour every same-size pair, a store through a pointer has to leave the variable held the way its own type holds it. So `ADR` records how its variable is held, in a few of the bits a reference does not use, and the store follows that. A read keeps the bytes of the pointer's type and extends them as that type does, as a read of a union member does.
+To honour every same-size pair, a store through a pointer has to leave the variable held the way its own type holds it. The check already reads how the variable is held, and the store follows that. A read keeps the bytes of the pointer's type and extends them as that type does, as a read of a union member does.
 
 | | |
 |---|---|
 | **OSCAT patterns** | The part of the 44 that views a value as another type of the same size, such as a `REAL` as a `DWORD`. The counts above do not separate that part. A pointer to a string's bytes, a `BYTE` pointer used as a `DWORD` pointer, and a pointer kept in a `DWORD` stay errors. The one array with other bounds is accepted. |
-| **`MEMCPY`** | Cannot be supported: only elementary values have bytes, and a pointer does not know its variable's size. |
-| **Bounds checks** | No change, for the same reason as option A. |
-| **Bytecode verifier** | R0303 compares sizes instead of types. |
-| **Other backends** | Small. The pairs follow from the bytes of a value, so every backend gives the same result. A backend that holds each type at its own width needs only a load and a store of the pointer's type. |
-| **Size** | Medium: how a reference records its variable, the load and the store through a pointer in each backend, the `twincat` dialect, the check of a call's arguments, and documentation. |
+| **`MEMCPY`** | Cannot be supported beyond one elementary value: nothing else has bytes. |
+| **Run-time check** | As in option A, with the same-size pairs added to what fits. |
+| **Bytecode verifier** | As in option A, with R0303 comparing sizes instead of types. |
+| **Other backends** | Small, beside the check. The pairs follow from the bytes of a value, so every backend gives the same result. A backend that holds each type at its own width needs only a load and a store of the pointer's type. |
+| **Size, beside the check** | Medium: the load and the store through a pointer in each backend, the `twincat` dialect, the check of a call's arguments, and documentation. |
 
 ## Option C: a pointer with a byte offset
 
-A pointer holds **which variable** it was taken from and **an address** in it. Arithmetic changes the address and never the variable. A third part, the call, is for a variable that [lives only during a call](#a-pointer-to-a-variable-that-lives-only-during-a-call).
+Under every option a reference says **which variable** it names. Here the place in that variable is **an address**, which arithmetic can change. Arithmetic never changes the variable. A third part, the call, is for a variable that [lives only during a call](#a-pointer-to-a-variable-that-lives-only-during-a-call).
 
 ```
  63            48 47            32 31                              0
@@ -159,11 +215,9 @@ A pointer holds **which variable** it was taken from and **an address** in it. A
 +----------------+----------------+---------------------------------+
 ```
 
-The compiler lists in an *object table* each variable whose address the program takes: where it is stored, how many bytes it has, how its bytes map to storage, and, for a variable that lives only during a call, which function it belongs to. Taking the address of a `VAR_IN_OUT` takes the address of the caller's variable, so the variables passed there are listed too.
+The [object table](#what-the-check-needs) gains two things for each entry: how many bytes the variable has and how they map to storage, and a range of 32-bit addresses. The ranges do not overlap, and at least one unused address lies between two of them, so the address one past the end of a variable is never the start of another.
 
-A whole array or structure is one entry. `ADR(a[i])` and `ADR(s.x)` name that entry, at the address of the element or the field. So a pointer may move between the elements and fields of one variable, and never out of it. A field of a function block is a variable of its own.
-
-The compiler also gives each entry a range of 32-bit addresses. The ranges do not overlap, and at least one unused address lies between two of them, so the address one past the end of a variable is never the start of another. The table is what a pointer needs in order to know its limits.
+`ADR(a[i])` and `ADR(s.x)` name the entry of the whole array or structure, at the address of the element or the field. So a pointer may move between the elements and fields of one variable, and never out of it. A field of a function block is a variable of its own.
 
 `NULL` has address 0 and names no variable. Adding to it changes the address, but it still names no variable, so an access through it always traps.
 
@@ -204,23 +258,23 @@ How a string is stored does not change. Its characters are already bytes, one af
 |---|---|
 | **OSCAT patterns** | The arithmetic (48), the comparisons (7), the array bounds (1), and of the 44 every one that does not turn a `DWORD` back into a pointer. The counts above do not show whether any does. |
 | **`MEMCPY`** | A checked copy of bytes. The bytes of strings, arrays and structures are also the rule ADR-0073 needs for the union members it leaves for later. |
-| **Bounds checks** | Stronger than in A and B, where a pointer is checked only against the program's storage as a whole. Each access is checked against its own variable. An array index is checked against the pointer's bounds and then against the variable. A new trap reports an access outside the variable; it is a fault in the program, so it is a `V4` code. |
-| **Bytecode verifier** | R0303 cannot hold, because the type behind a pointer is known only at run time; the run-time check replaces it. The verifier gains the checks that make the table safe to rely on: each entry lies inside the storage it names, and each pointer instruction names a known type. The table needs those checks when a program is loaded, even if no other verifier rule runs then. |
-| **Other backends** | The largest cost. The lowered program needs operations for pointer addition, difference and comparison, for a load and a store of a type through a pointer, and for a copy of bytes, each with the one meaning above. Every backend must trap on the same accesses, so a bare machine address is not enough: it carries the variable's limits beside the address, or uses the same table. It must also give each value the bytes above, whatever its own layout is. |
-| **Size** | Large: the analyzer, the lowered program and lowering, code generation, the container format (a new version, with the table), the VM, the debugger's view of a pointer, the layout of structures, and documentation. |
-
-One cost falls on programs that use no arithmetic: an access through any pointer looks up the table. It has not been measured.
+| **Run-time check** | The check every option needs, made of bytes. Here a program the compiler accepts can fail it, by its own arithmetic: an access through a pointer that has walked past the end of its variable traps. That is a fault in the program, so the trap is a `V4` code. |
+| **Bytecode verifier** | R0303 cannot hold, because the type behind a pointer is known only at run time. The run-time check stands alone. |
+| **Other backends** | The largest cost. Beside the check, the lowered program needs operations for pointer addition, difference and comparison, for a load and a store of a type through a pointer, and for a copy of bytes, each with the one meaning above. A backend must also give each value the bytes above, whatever its own layout is. |
+| **Size, beside the check** | Large: the analyzer, the lowered program and lowering, code generation, the VM's accesses by byte, the debugger's view of a pointer, the layout of structures, and documentation. |
 
 ## One type of reference or two
 
-Options A and B leave a reference what it is. Option C does not, and the choice it forces is not about pointers alone. `REF_TO INT` and `POINTER TO INT` are one type, and [ADR-0069](../adrs/0069-a-references-kind-is-part-of-its-type.md) (proposed) keeps them one while leaving open "whether CODESYS pointers ever need a kind of their own". So a `REF_TO INT` can be assigned a `POINTER TO INT` that arithmetic has moved.
+The check changes what every reference holds, under every option: it names an entry of the object table. Option C goes further, since arithmetic can move a pointer, and the choice that forces is not about pointers alone. `REF_TO INT` and `POINTER TO INT` are one type, and [ADR-0069](../adrs/0069-a-references-kind-is-part-of-its-type.md) (proposed) keeps them one while leaving open "whether CODESYS pointers ever need a kind of their own". So a `REF_TO INT` can be assigned a `POINTER TO INT` that arithmetic has moved.
 
-1. **One type.** Every reference has option C's form. What a program may do with one is still decided by the flags: without `--allow-ref-arithmetic` and `--allow-ref-type-punning` a program cannot move a reference or view another type through it. Every reference in such a program names a variable, an element or a field of its own type, so the run-time check cannot fail and a backend may leave it out. The cost is that R0303 is replaced for every reference, standard ones included.
-2. **A pointer type of its own.** Only `POINTER TO` has a byte offset. `REF_TO` and `REFERENCE TO` stay typed references to a whole variable, and R0303 holds for them. The cost is a second kind of reference, which amends ADR-0069, and rules between the two: a reference converts to a pointer freely, and a pointer converts to a reference only with a run-time check that it names the start of a variable of that type. The `rusty` dialect allows arithmetic on `REF_TO`, so there `REF_TO` would be the pointer kind.
+1. **One type.** Every reference has option C's form. What a program may do with one is still decided by the flags: without `--allow-ref-arithmetic` and `--allow-ref-type-punning` a program cannot move a reference or view another type through it. Every reference in such a program names a variable, an element or a field of its own type, so the check finds nothing to refuse there. It is made all the same. The cost is that R0303 cannot hold for any reference, standard ones included.
+2. **A pointer type of its own.** Only `POINTER TO` has a byte offset. `REF_TO` and `REFERENCE TO` stay typed references to a whole variable, an element or a field, checked as in option A, and R0303 can hold for them. The cost is a second kind of reference, which amends ADR-0069, and rules between the two: a reference converts to a pointer freely, and a pointer converts to a reference only with a run-time check that it names the start of a variable of that type. The `rusty` dialect allows arithmetic on `REF_TO`, so there `REF_TO` would be the pointer kind.
 
-**Recommendation: one type.** It needs no rules between two kinds, and a program that uses no pointer arithmetic keeps the guarantee it has today, by what its flags allow instead of by a second type.
+**Recommendation: one type.** It needs no rules between two kinds, and a program that uses no pointer arithmetic keeps the guarantee the rule gives it, by what its flags allow instead of by a second type.
 
 ## Comparison
+
+Every option carries the rule and the check, and with the check the object table, a new version of the container format, and a test on each access through a reference. The table compares what each option adds.
 
 | | A. Refuse | B. Same size | C. Byte offset |
 |---|---|---|---|
@@ -228,14 +282,12 @@ Options A and B leave a reference what it is. Option C does not, and the choice 
 | Walk a string by pointer | No | No | Yes |
 | `REAL` as `DWORD` | No | Yes | Yes |
 | Copy bytes with `MEMCPY`, as TcUnit does | No | No | Yes |
-| Access outside the variable | Does not compile, or the array index traps | Does not compile, or the array index traps | Traps |
-| A pointer used after its call returns | Compile-time rule only | Compile-time rule only | Can trap |
-| Verifier rule R0303 | Holds | Compares sizes | Replaced by a run-time check, for every reference |
-| Work for each other backend | None | A load and a store of the pointer's type | Pointer operations, limits, and the bytes of each value |
-| Container format | Same | Same layout; a reference gains bits | New version |
-| Size | Small | Medium | Large |
+| An access that does not fit its variable | Does not compile; traps if the compiler misses it | Does not compile; traps if the compiler misses it | Traps |
+| Verifier rule R0303, beside the run-time check | Can hold | Can hold, comparing sizes | Cannot hold |
+| Work for each other backend, beside the check | None | A load and a store of the pointer's type | Pointer operations, and the bytes of each value |
+| Size, beside the check | Small | Medium | Large |
 
-**Recommendation: option C, with one type of reference and bytes translated on access.** Most of what OSCAT needs is walking a buffer byte by byte, and TcUnit needs to copy bytes between variables; neither A nor B gives any of that. B is the place to stop if neither is a goal. The rule every option needs is part of each, and C widens what it accepts without undoing it.
+**Recommendation: option C, with one type of reference and bytes translated on access.** Most of what OSCAT needs is walking a buffer byte by byte, and TcUnit needs to copy bytes between variables; neither A nor B gives any of that. B is the place to stop if neither is a goal. The rule and the check are part of each option, and C widens what they accept without undoing them. A and B do not save the object table or the new container version, which the check needs under any option. They save the pointer operations and the bytes of each value.
 
 ## A pointer to a variable that lives only during a call
 
@@ -247,13 +299,13 @@ The danger is not taking the address but using it after the call. On the bytecod
 
 1. **Refuse the address**, and extend that to the variables issue 2122 lists. Simple and safe. The 32 errors stay.
 2. **Refuse letting it escape**, at compile time. `ADR` of such a variable is allowed, and the pointer may be held only in a variable that also lives only during the call. Storing it in the result, an output, a `VAR_IN_OUT`, a global, a field, or through another pointer is P2029. So is passing it to a function that itself lets that parameter escape. The analyzer must follow a pointer through assignments and calls, and refuses a program when it cannot tell. It also refuses a function that returns the address of its own `VAR_IN_OUT`, which REQ-PTR-codegen-531 requires today.
-3. **Check when the pointer is used**, at run time. This needs option C. A function, method or body whose variables have their address taken counts its calls. `ADR` of such a variable puts the count in the pointer, and an access traps unless that same call is still running. So the pointer works in the function and in everything it calls, and traps once the function has returned. Comparing or copying the pointer never traps; only following it does.
+3. **Check when the pointer is used**, at run time, beside [the check every option needs](#the-check-every-option-needs). The object table says which function such a variable belongs to, and the reference carries a count, so every option can do it. A function, method or body whose variables have their address taken counts its calls. `ADR` of such a variable puts the count in the pointer, and an access traps unless that same call is still running. So the pointer works in the function and in everything it calls, and traps once the function has returned. Comparing or copying the pointer never traps; only following it does.
 4. **Allow it unchecked**, which is what the flag does today. A pointer used after the call is wrong without any message.
 
 **Recommendation: the flag chooses between refusing and checking, and nothing turns the check off.**
 
 - Without the flag: 1, as issue 2122 asks. That covers `ADR` of a `VAR_IN_OUT`, so REQ-PTR-codegen-531 then holds only with the flag.
-- With the flag: 3 under option C, and 2 under option A or B.
+- With the flag: 3, under every option. 2 is a compile-time rule with nothing behind it, which is what the check every option needs exists to avoid.
 - The `twincat` dialect enables the flag, as `codesys` and `rusty` do.
 
 Issue 2122 and OSCAT then no longer conflict. The first is the rule without the flag, and OSCAT compiles with the flag and is checked.
@@ -268,8 +320,11 @@ Under 3:
 
 ## Open questions
 
-The rules of the chosen option get requirement IDs when it is chosen; this comparison has none.
+The check, and the rules of the chosen option, get requirement IDs when the option is chosen; this comparison has none.
 
+- Which class the code of [the trap](#the-trap) belongs to under options A and B. A `V9` code reports a fault of the compiler or the VM, and a `V4` code a fault in the program. [Issue 2527](https://github.com/ironplc/ironplc/issues/2527) asks the same of V9005, which a made-up reference reaches today.
+- What the check costs when a program runs. Every access through a reference pays it, and it has not been measured.
+- Whether a backend that compiles a program to machine code may leave out a check it can prove never fails, as a compiler removes a bounds check on an array. The bytecode VM makes every check.
 - Whether OSCAT or TcUnit turns a `DWORD` back into a pointer. Option C refuses it. The address ranges would also allow finding the variable from the address, at the cost that a program could then reach any variable whose address it computes.
 - How the 44 mismatched pointers divide between same-size pairs, string bytes, wider or narrower views, and pointers kept in a `DWORD`.
 - What TcUnit copies with `MEMCPY`, and what its `ANY` parameters need from a pointer.
