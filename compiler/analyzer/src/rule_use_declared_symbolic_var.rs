@@ -298,6 +298,28 @@ END_FUNCTION_BLOCK"
     );
 
     #[test]
+    fn apply_when_for_control_variable_undeclared_then_error() {
+        let program = "
+PROGRAM main
+VAR
+n : DINT;
+END_VAR
+
+FOR k := 0 TO 3 DO
+n := n + 1;
+END_FOR;
+END_PROGRAM";
+
+        let diagnostics = rule_diagnostics(apply, program, &CompilerOptions::default());
+
+        assert_eq!(
+            diagnostic_codes(&diagnostics),
+            [Problem::VariableUndefined.code()]
+        );
+        assert!(diagnostics[0].described.contains(&"variable=k".to_owned()));
+    }
+
+    #[test]
     fn apply_when_typo_in_variable_name_then_suggests_closest_match() {
         let program = "
 FUNCTION_BLOCK LOGGER
