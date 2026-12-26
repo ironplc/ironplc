@@ -168,6 +168,10 @@ The calendar values are types of the [`time`](https://docs.rs/time) crate.
 `ironplc-vm-variables` re-exports `time`, so a caller builds them with the
 version the API uses.
 
+The crate also holds `History`, which records the values of the variables
+`Variables::iter` lists at the end of each scan and reads back the recent
+ones. [Variable History](variable-history.md) §2 specifies it.
+
 A `Variable` is an owned handle: it holds whatever IronPLC needs to reach the
 variable, and none of it is public. The same handle reads and writes, and works
 the same whether the value lives in a slot or in the data region.
