@@ -114,6 +114,41 @@ mod tests {
     }
 
     #[test]
+    fn num_to_str_when_i64_min_then_writes_decimal_text() {
+        let mut alloc = TempBufAllocator::new(64);
+        let mut temp_buf = [0u8; 64];
+
+        num_to_str(i64::MIN, &mut alloc, &mut temp_buf, 64).unwrap();
+
+        assert_eq!(text_at(&temp_buf, 0), b"-9223372036854775808");
+    }
+
+    #[test]
+    fn num_to_str_when_u64_max_then_writes_decimal_text() {
+        let mut alloc = TempBufAllocator::new(64);
+        let mut temp_buf = [0u8; 64];
+
+        num_to_str(u64::MAX, &mut alloc, &mut temp_buf, 64).unwrap();
+
+        assert_eq!(text_at(&temp_buf, 0), b"18446744073709551615");
+    }
+
+    #[test]
+    fn num_to_str_when_f64_text_longest_then_writes_whole_text() {
+        const BYTES: usize = STRING_HEADER_BYTES + 512;
+        // The longest text of any f64, and the longest of a large one.
+        for value in [-2.225_073_858_507_201e-308, -f64::MAX, 5e-324, 1e300] {
+            let mut alloc = TempBufAllocator::new(BYTES);
+            let mut temp_buf = [0u8; BYTES];
+
+            num_to_str(value, &mut alloc, &mut temp_buf, BYTES).unwrap();
+
+            let expected = std::format!("{}", value);
+            assert_eq!(text_at(&temp_buf, 0), expected.as_bytes());
+        }
+    }
+
+    #[test]
     fn num_to_str_when_no_temp_buffer_then_trap() {
         let mut alloc = TempBufAllocator::new(0);
         let mut temp_buf = [0u8; 0];

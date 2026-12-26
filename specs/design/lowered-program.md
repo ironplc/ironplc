@@ -2727,7 +2727,13 @@ one of `INSERT` below 0 as 0, and a position past the end as the end. A
 conversion from a `STRING` reads a number as the policies its variant names
 say, and the number is one its target type holds; a conversion to a `STRING`
 writes an integer's decimal digits, after a `-` when it is negative, and a
-`REAL` as the shortest decimal that reads back as it, without an exponent.
+`REAL` or `LREAL` as the shortest decimal that reads back as it, without an
+exponent.
+
+**REQ-LOW-codegen-233** A conversion to a `STRING` writes the whole text of
+its number into its result and cuts it only at the result's capacity: the
+text of an `LREAL` of 1e300 is 301 digits, and the result holds as many of
+them as its capacity does.
 
 A real function such as `SIN` or `EXP` is computed with the target's own
 primitive: Rust's `f64` methods on the bytecode VM (`vm/src/builtin.rs`), and
