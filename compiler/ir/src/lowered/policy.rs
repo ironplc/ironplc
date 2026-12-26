@@ -50,6 +50,16 @@ pub enum FirstCall {
     NoEdge,
 }
 
+/// Whether a timer's `PT` and `ET`, `TIME`s, are signed or unsigned counts
+/// of milliseconds, as the behavior policy for `TIME` selects (ADR-0088).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TimerCount {
+    /// A signed count, as `signed-ms` stores a `TIME`.
+    Signed,
+    /// An unsigned count, as `unsigned-ms` stores a `TIME`.
+    Unsigned,
+}
+
 /// What `BCD_TO_INT` does with a bit string that has a nibble above 9, so
 /// is not BCD.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

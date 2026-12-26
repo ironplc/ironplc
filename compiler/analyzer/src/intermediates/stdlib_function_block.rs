@@ -13,7 +13,7 @@
 use ironplc_dsl::core::Id;
 
 use crate::semantic_type::{ByteSized, FunctionBlockVarType, SemanticType};
-use crate::standard_function_block::{CounterWidth, FirstCall, StandardFunctionBlock};
+use crate::standard_function_block::{CounterWidth, FirstCall, StandardFunctionBlock, TimerCount};
 use crate::type_attributes::TypeAttributes;
 
 // Type constants for common types used in stdlib function blocks
@@ -310,7 +310,7 @@ fn leak_lowercase(s: &str) -> &'static str {
 fn build_ton() -> StandardBlock {
     use FunctionBlockVarType::*;
     build_function_block(
-        StandardFunctionBlock::Ton,
+        StandardFunctionBlock::Ton(TimerCount::Signed),
         "TON",
         &[
             ("IN", bool_type(), Input),  // Timer input
@@ -328,7 +328,7 @@ fn build_ton() -> StandardBlock {
 fn build_tof() -> StandardBlock {
     use FunctionBlockVarType::*;
     build_function_block(
-        StandardFunctionBlock::Tof,
+        StandardFunctionBlock::Tof(TimerCount::Signed),
         "TOF",
         &[
             ("IN", bool_type(), Input),  // Timer input
@@ -345,7 +345,7 @@ fn build_tof() -> StandardBlock {
 fn build_tp() -> StandardBlock {
     use FunctionBlockVarType::*;
     build_function_block(
-        StandardFunctionBlock::Tp,
+        StandardFunctionBlock::Tp(TimerCount::Signed),
         "TP",
         &[
             ("IN", bool_type(), Input),  // Timer input
@@ -526,7 +526,7 @@ mod tests {
                 .map(|(name, block)| (name, block.attributes.standard_block))
                 .collect();
         assert!(identities.iter().all(|(_, block)| block.is_some()));
-        assert!(identities.contains(&("ton", Some(StandardFunctionBlock::Ton))));
+        assert!(identities.contains(&("ton", Some(StandardFunctionBlock::Ton(TimerCount::Signed)))));
         assert!(identities.contains(&("r_trig", Some(StandardFunctionBlock::RTrig))));
         assert!(identities.contains(&("ctu", Some(StandardFunctionBlock::Ctu(CounterWidth::Int)))));
         assert!(identities.contains(&(

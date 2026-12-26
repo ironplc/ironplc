@@ -315,6 +315,7 @@ mod end_to_end_temporal_widening;
 mod end_to_end_this_value;
 mod end_to_end_time_function;
 mod end_to_end_time_functions;
+mod end_to_end_time_storage;
 mod end_to_end_traps;
 mod end_to_end_trig;
 mod end_to_end_trunc;

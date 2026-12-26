@@ -339,6 +339,7 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
             ("policy_shr_negative", "trap"),
             ("policy_library_global_conflict", "ambiguous"),
             ("policy_ltime_storage", "signed-ns"),
+            ("policy_time_storage", "signed-ms"),
         ],
     );
 }
@@ -362,6 +363,7 @@ fn rusty_profile_selects_reject_and_zero() {
             ("policy_shr_negative", "sign-fill"),
             ("policy_library_global_conflict", "ambiguous"),
             ("policy_ltime_storage", "unsigned-ns"),
+            ("policy_time_storage", "unsigned-ms"),
         ],
     );
 }
@@ -392,6 +394,7 @@ fn codesys_family_profiles_select_ignore_trailing_and_zero(
             ("policy_shr_negative", "sign-fill"),
             ("policy_library_global_conflict", "project-first"),
             ("policy_ltime_storage", "unsigned-ns"),
+            ("policy_time_storage", "unsigned-ms"),
         ],
     );
 }

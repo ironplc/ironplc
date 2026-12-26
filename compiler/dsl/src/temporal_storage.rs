@@ -30,6 +30,9 @@ pub enum TemporalFamily {
 /// asks [`TemporalStorage::of`] passes them on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TemporalPolicies {
+    /// Whether a `TIME` is an unsigned count, rather than a signed one
+    /// (ADR-0088).
+    pub time_unsigned: bool,
     /// Whether an `LTIME` is an unsigned count, rather than a signed one
     /// (ADR-0087).
     pub ltime_unsigned: bool,
@@ -64,10 +67,9 @@ pub struct TemporalStorage {
     /// How many bits hold the count: 32 for the short member, 64 for the
     /// long one.
     pub bits: u32,
-    /// Whether those bits are signed. A `TIME` is signed because it can be
-    /// negative (ADR-0021), and an `LTIME` is as the policies select
-    /// (ADR-0087); the calendar types are unsigned counts from the epoch or
-    /// from midnight (ADR-0025).
+    /// Whether those bits are signed. A `TIME` (ADR-0088) and an `LTIME`
+    /// (ADR-0087) are as the policies select; the calendar types are
+    /// unsigned counts from the epoch or from midnight (ADR-0025).
     pub signed: bool,
 }
 
@@ -75,7 +77,9 @@ impl TemporalStorage {
     /// The storage of the `width` member of `family`, under `policies`.
     pub fn of(family: TemporalFamily, width: TemporalWidth, policies: TemporalPolicies) -> Self {
         let (unit, signed) = match (family, width) {
-            (TemporalFamily::Duration, TemporalWidth::Short) => (TemporalUnit::Milliseconds, true),
+            (TemporalFamily::Duration, TemporalWidth::Short) => {
+                (TemporalUnit::Milliseconds, !policies.time_unsigned)
+            }
             (TemporalFamily::Duration, TemporalWidth::Long) => {
                 (TemporalUnit::Nanoseconds, !policies.ltime_unsigned)
             }
@@ -193,6 +197,7 @@ mod tests {
             TemporalWidth::Long,
             TemporalPolicies {
                 ltime_unsigned: true,
+                ..TemporalPolicies::default()
             },
         );
         assert_eq!(TemporalUnit::Nanoseconds, unsigned.unit);

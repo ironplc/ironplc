@@ -59,7 +59,8 @@ pub mod iec_type_tag {
     pub const LWORD: u8 = 14;
     pub const STRING: u8 = 15;
     pub const WSTRING: u8 = 16;
-    /// A `TIME`: a signed 32-bit count of milliseconds.
+    /// A `TIME` compiled under the `signed-ms` behavior policy: a signed
+    /// 32-bit count of milliseconds.
     pub const TIME: u8 = 17;
     /// An `LTIME` compiled under the `signed-ns` behavior policy: a signed
     /// 64-bit count of nanoseconds (ADR-0087).
@@ -85,6 +86,10 @@ pub mod iec_type_tag {
     /// An `LTIME` compiled under the `unsigned-ns` behavior policy: an
     /// unsigned 64-bit count of nanoseconds (ADR-0087).
     pub const LTIME_UNSIGNED: u8 = 29;
+    /// A `TIME` compiled under the `unsigned-ms` behavior policy: an
+    /// unsigned 32-bit count of milliseconds (ADR-0088). [`TIME`] is the
+    /// signed one.
+    pub const TIME_UNSIGNED: u8 = 30;
     /// Anything else. The slot may or may not hold the value; `type_name`
     /// carries whatever the compiler knew. A variable tagged here may hold its
     /// value, which is why the aggregate tags above are distinct rather than

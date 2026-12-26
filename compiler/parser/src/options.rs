@@ -20,7 +20,8 @@ pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 mod profile;
 pub use ironplc_container::policy::{
     BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, LibraryGlobalConflict,
-    LtimeStorage, ShrNegative, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
+    LtimeStorage, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
+    UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
 
@@ -205,9 +206,10 @@ impl CompilerOptions {
 
     /// The behavior policies that decide the storage of a temporal type,
     /// as [`TemporalStorage::of`](ironplc_dsl::temporal_storage::TemporalStorage::of)
-    /// takes them (ADR-0087).
+    /// takes them (ADR-0087, ADR-0088).
     pub fn temporal_policies(&self) -> ironplc_dsl::temporal_storage::TemporalPolicies {
         ironplc_dsl::temporal_storage::TemporalPolicies {
+            time_unsigned: self.policy_time_storage == TimeStorage::UnsignedMilliseconds,
             ltime_unsigned: self.policy_ltime_storage == LtimeStorage::UnsignedNanoseconds,
         }
     }
@@ -777,6 +779,12 @@ define_compiler_options! {
         LtimeStorage,
         [Rusty => UnsignedNanoseconds, Codesys => UnsignedNanoseconds, TwinCat => UnsignedNanoseconds],
         policy_ltime_storage,
+
+        "Whether a TIME, a 32-bit count of milliseconds, is signed",
+        "--policy-time-storage",
+        TimeStorage,
+        [Rusty => UnsignedMilliseconds, Codesys => UnsignedMilliseconds, TwinCat => UnsignedMilliseconds],
+        policy_time_storage,
     }
 }
 

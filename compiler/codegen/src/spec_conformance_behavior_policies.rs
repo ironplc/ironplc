@@ -417,3 +417,61 @@ END_PROGRAM";
         assert_eq!(tag_of("lt"), Some(ltime_tag), "{storage:?}");
     }
 }
+
+/// REQ-BP-codegen-008: a `TIME` variable carries the debug type tag of the
+/// storage policy it was compiled under, and a timer the `FB_CALL` type id.
+#[spec_test(REQ_BP_codegen_008)]
+fn codegen_spec_req_bp_008_time_debug_tag_and_timer_type_id_follow_storage_policy() {
+    use ironplc_container::debug_section::iec_type_tag;
+    use ironplc_container::policy::TimeStorage;
+
+    let source = "PROGRAM main
+VAR
+    t : TIME;
+    on_delay : TON;
+    off_delay : TOF;
+    pulse : TP;
+END_VAR
+    on_delay(IN := TRUE, PT := t);
+    off_delay(IN := TRUE, PT := t);
+    pulse(IN := TRUE, PT := t);
+END_PROGRAM";
+    for (storage, time_tag) in [
+        (TimeStorage::SignedMilliseconds, iec_type_tag::TIME),
+        (
+            TimeStorage::UnsignedMilliseconds,
+            iec_type_tag::TIME_UNSIGNED,
+        ),
+    ] {
+        let options = CompilerOptions {
+            policy_time_storage: storage,
+            ..CompilerOptions::default()
+        };
+        let library = ironplc_parser::parse_program(source, &FileId::default(), &options).unwrap();
+        let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+        let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
+
+        let tag = container
+            .debug_section
+            .as_ref()
+            .unwrap()
+            .var_names
+            .iter()
+            .find(|entry| entry.name == "t")
+            .map(|entry| entry.iec_type_tag);
+        assert_eq!(tag, Some(time_tag), "{storage:?}");
+
+        let code = container
+            .code
+            .get_function_bytecode(FunctionId::new(1))
+            .unwrap();
+        for type_id in opcode::fb_type::timers(storage) {
+            let operand = type_id.to_le_bytes();
+            assert!(
+                code.windows(3)
+                    .any(|w| w == [opcode::FB_CALL, operand[0], operand[1]]),
+                "{storage:?}: no FB_CALL of {type_id:#06x}"
+            );
+        }
+    }
+}

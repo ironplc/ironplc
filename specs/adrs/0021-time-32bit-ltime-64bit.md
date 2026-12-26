@@ -3,6 +3,7 @@
 status: accepted
 date: 2026-03-11
 amended: 2026-12-26 (the LTIME half is superseded by ADR-0087)
+amended: 2026-12-26 (TIME's sign is a behavior policy, per ADR-0088)
 
 ## Context and Problem Statement
 
@@ -110,4 +111,11 @@ and `LTIME` a behavior policy.
 supersedes this decision for `LTIME`, which now counts nanoseconds, signed or
 unsigned as a behavior policy selects. The storage of `TIME` this ADR chose
 is unchanged.
+
+### Postscript: TIME's sign is a behavior policy (2026-12-26)
+
+[ADR-0088](0088-time-sign-is-a-behavior-policy.md) makes whether a `TIME` is
+signed a behavior policy: signed by default, as this ADR chose, and unsigned
+under the TwinCAT, CODESYS and RuSTy profiles. A `TIME` still counts
+milliseconds.
 

@@ -507,7 +507,9 @@ END_PROGRAM
     let user = pou(&program, "CTU_UINT");
     assert_eq!(
         program.standard_block(ton),
-        Some(StandardFunctionBlock::Ton)
+        Some(StandardFunctionBlock::Ton(
+            ironplc_ir::lowered::TimerCount::Signed
+        ))
     );
     assert_eq!(program.standard_block(user), None);
 
@@ -515,7 +517,9 @@ END_PROGRAM
 
     assert_eq!(
         whole.pous().standard_block(ton),
-        Some(StandardFunctionBlock::Ton)
+        Some(StandardFunctionBlock::Ton(
+            ironplc_ir::lowered::TimerCount::Signed
+        ))
     );
     assert!(whole.parts(ton).is_none());
     assert!(whole.parts(user).is_some());
