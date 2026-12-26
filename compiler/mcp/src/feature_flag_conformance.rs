@@ -319,6 +319,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nx : DINT;\ny : DINT;\nEND_VAR\nCASE x OF\n16#D012: y := 1;\nEND_CASE;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `CASE b OF` on a BYTE: rejected (P4133) when the flag is off.
+    FlagFixture {
+        key: "allow_bit_string_case_selector",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nb : BYTE;\ny : DINT;\nEND_VAR\nCASE b OF\n1: y := 1;\nEND_CASE;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // The STRING(n) parenthesis length delimiter. The grammar accepts it
     // unconditionally; a token-stream rule rejects it (P4042) when the flag
     // is off. The standard STRING[n] bracket form is always accepted.

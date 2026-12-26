@@ -38,11 +38,16 @@ selector's type can hold, whatever radix it is written in. A label outside
 that range is reported as :doc:`P2026 </reference/compiler/problems/P2026>`.
 
 The selector expression must be of an integer type, a subrange of one, or an
-enumeration type. A selector of any other type, such as ``REAL`` or ``WORD``,
+enumeration type. A selector of any other type, such as ``REAL`` or ``BOOL``,
 is reported as :doc:`P4053 </reference/compiler/problems/P4053>`.
 
+A ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` selector, compared as the unsigned
+integer of its width, is an extension; without the
+``--allow-bit-string-case-selector`` flag it is reported as
+:doc:`P4133 </reference/compiler/problems/P4133>`.
+
 Each label must be a value of the selector's type. An enumerated value that
-labels a ``CASE`` on an integer is reported as
+labels a ``CASE`` on an integer or a bit string is reported as
 :doc:`P4101 </reference/compiler/problems/P4101>`, and one that is not a
 value of the selector's enumeration is reported as
 :doc:`P2006 </reference/compiler/problems/P2006>`.

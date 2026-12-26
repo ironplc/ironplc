@@ -333,6 +333,11 @@ struct FileArgs {
     #[arg(long)]
     allow_radix_case_labels: bool,
 
+    /// Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE
+    /// statement. This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_bit_string_case_selector: bool,
+
     /// Allow the STRING(n)/WSTRING(n) parenthesis length delimiter in addition
     /// to the standard STRING[n]/WSTRING[n] brackets. This is a dialect
     /// extension not part of the IEC 61131-3 standard.
@@ -633,6 +638,7 @@ impl FileArgs {
         options.allow_constant_initializer_expressions |=
             self.allow_constant_initializer_expressions;
         options.allow_radix_case_labels |= self.allow_radix_case_labels;
+        options.allow_bit_string_case_selector |= self.allow_bit_string_case_selector;
         options.allow_paren_string_length |= self.allow_paren_string_length;
         options.allow_radix_subrange_bounds |= self.allow_radix_subrange_bounds;
         options.allow_conditional_return |= self.allow_conditional_return;

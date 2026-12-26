@@ -10,9 +10,10 @@ its labels is a name, such as an enumerated value.
 A ``CASE`` compares the selector with each label, so each label must be a
 value of the selector's type. When the selector is an integer (``INT``,
 ``DINT``, a subrange of an integer type, or an integer literal), its labels
-are integers and integer ranges. An enumerated value such as ``Fill`` is a
-value of its enumeration, not an integer. A name that nothing declares is not
-a value of any type.
+are integers and integer ranges. So are the labels of a bit string, such as a
+``BYTE``, where the dialect selects on one. An enumerated value such as
+``Fill`` is a value of its enumeration, not an integer. A name that nothing
+declares is not a value of any type.
 
 Example
 -------
@@ -73,3 +74,4 @@ See Also
 - :doc:`P2045` — a label is written with an enumeration other than the
   selector's type
 - :doc:`P4053` — the selector is not an integer or an enumeration
+- :doc:`P4133` — the selector is a bit string

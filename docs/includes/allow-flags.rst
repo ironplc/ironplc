@@ -267,6 +267,14 @@
    produces :doc:`P4041 </reference/compiler/problems/P4041>`. A plain
    decimal label (``5:``) is standard syntax and is always allowed.
 
+``--allow-bit-string-case-selector``
+   Allow a ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` as the selector of a
+   ``CASE`` statement, compared as the unsigned integer of its width. IEC
+   61131-3 selects on an integer or an enumeration only. Without this flag, a
+   bit-string selector produces
+   :doc:`P4133 </reference/compiler/problems/P4133>`. This is an extension
+   supported by CODESYS and TwinCAT.
+
 ``--allow-paren-string-length``
    Allow a string type's maximum length to be delimited with parentheses
    (``STRING(255)``, ``WSTRING(100)``) in addition to the standard square
