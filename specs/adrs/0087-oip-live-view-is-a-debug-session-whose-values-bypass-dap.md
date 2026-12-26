@@ -5,12 +5,13 @@ date: 2026-12-26
 
 ## Context and Problem Statement
 
-An IronPLC project is tested against a simulated plant in CI: OIP's project
-tests run the program as a controller module against a scene, headless, in
-simulated time. When a test fails, the user opens it in live view: from
-VS Code, they watch and change the program running inside the Open Industry
-Project (OIP) simulator, at the moment the test failed
-([Plant Tests and Live View in OIP from VS Code](../design/oip-live-view.md)).
+A team's TwinCAT code is tested, unchanged, against a simulated plant in CI:
+IronPLC compiles it to a controller module, and the Open Industry Project
+(OIP) simulator's project tests run it against a scene, headless, in simulated
+time. When a test fails, the user opens it in live view: from VS Code, they
+watch the program running inside OIP, with values beside the TwinCAT source,
+at the moment the test failed
+([Plant Tests for Unchanged TwinCAT Code, with Live View in OIP](../design/oip-live-view.md)).
 The experience Garret decided asks for F5 with an OIP launch configuration, a
 toolbar that pauses, resumes and steps the simulation, and values beside the
 variables in the source that update several times a second while the line
@@ -41,7 +42,7 @@ What does an OIP live view use DAP for, if anything?
 
 * A debug session whose adapter runs in the VS Code extension and carries the
   lifecycle and simulation control; values are shown by the VS Code extension's
-  own decorations and tree view.
+  own editor decorations.
 * No debug session: commands, a status bar and the panel's title buttons.
 * Everything through DAP, values included.
 * A separate debug adapter process that talks to the live link.
@@ -58,8 +59,8 @@ values to a display that works while the simulation runs.
   `restart` (send the program again) and `disconnect`. While the simulation is
   paused, it also answers `scopes`, `variables` and `evaluate` from the same
   values the VS Code extension shows.
-* Live values never go through DAP. Editor decorations and a Live Values tree
-  view read them from the VS Code extension's own model of what OIP reported.
+* Live values never go through DAP. Editor decorations read them from the
+  VS Code extension's own model of what OIP reported.
 * `setBreakpoints` answers every breakpoint unverified, until OIP can pause a
   simulation inside a scan.
 
