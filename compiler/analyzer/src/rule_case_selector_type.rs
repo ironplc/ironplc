@@ -1,4 +1,5 @@
-//! Semantic rule that a `CASE` selector is an integer or an enumeration.
+//! Semantic rule that a `CASE` selector is an integer, an enumeration or,
+//! with `--allow-bit-string-case-selector`, a bit string.
 //!
 //! IEC 61131-3 defines the `CASE` statement over an expression that "shall
 //! evaluate to a variable of type `ANY_INT` or enumerated data type" (see
@@ -7,20 +8,25 @@
 //! selector to the same set: a signed or unsigned integer, a subrange (which
 //! narrows an integer type), or an enumeration.
 //!
-//! Every other type is reported, whether or not the backend could compare
-//! it. A `REAL` has no integer labels to select between. A bit string
-//! (`BYTE`, `WORD`, `DWORD`, `LWORD`) is a pattern rather than a magnitude,
-//! and the standard does not list it; a program that selects on one compiled
-//! before this rule existed, but should not have. The bit-string *label*
-//! extension (`--allow-radix-case-labels`) is unaffected: it pairs a
-//! radix-prefixed label with an integer selector.
+//! A bit string (`BYTE`, `WORD`, `DWORD`, `LWORD`) is a pattern rather than a
+//! magnitude, and the standard does not list it. CODESYS and TwinCAT count
+//! the four among their integer types, so a bit string is accepted with
+//! `--allow-bit-string-case-selector`, as the unsigned integer of its width,
+//! and reported as P4133, which names the flag, without it (ADR-0084). The
+//! radix-prefixed *label* is an extension of its own
+//! (`--allow-radix-case-labels`), whatever the selector is.
+//!
+//! Every other type is reported as P4053 in every dialect, whether or not the
+//! backend could compare it. A `REAL` has no integer labels to select
+//! between, and a `BOOL` is not a number.
 //!
 //! An untyped literal has no type of its own until the place it is used
 //! gives it one (ADR-0028). An untyped integer literal, `CASE 1 OF`, is
 //! `ANY_INT`, which a `CASE` selects on, and is accepted. An untyped real
 //! literal, `CASE 1.5 OF`, is `ANY_REAL`, a real whatever it spells, and is
 //! reported: a `CASE` has no real type to give it, and no integer label can
-//! be compared with it.
+//! be compared with it. A bitwise operation on untyped literals,
+//! `CASE 6 AND 3 OF`, is a bit string, and is treated as one.
 //!
 //! A selector whose type the analyzer did not resolve is skipped rather
 //! than reported.
@@ -63,7 +69,7 @@
 //!     CASE level OF          (* P4053: REAL is not an integer *)
 //!         1: alarm := TRUE;
 //!     END_CASE;
-//!     CASE flags OF          (* P4053: WORD is a bit string *)
+//!     CASE flags OF          (* P4133 on a WORD without the flag *)
 //!         1: alarm := TRUE;
 //!     END_CASE;
 //!     CASE 1.5 OF            (* P4053: a real literal is a real *)
@@ -94,11 +100,12 @@ use crate::{
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     run_rule(
         RuleCaseSelectorType {
             type_environment: context.types(),
+            options,
             diagnostics: Vec::new(),
         },
         lib,
@@ -106,23 +113,26 @@ pub fn apply(
 }
 
 /// Returns true if a `CASE` may select on a value of this type: `ANY_INT`,
-/// a subrange of one, or an enumeration.
+/// a subrange of one, an enumeration, or a bit string where `options` admits
+/// one.
 ///
 /// `rule_case_label_type` asks the same question to find the selectors
 /// whose labels are integers, so that a selector this rule reports does not
 /// have its labels reported as well.
-pub(crate) fn is_selectable(representation: &SemanticType) -> bool {
-    matches!(
-        representation,
+pub(crate) fn is_selectable(representation: &SemanticType, options: &CompilerOptions) -> bool {
+    match representation {
         SemanticType::Int { .. }
-            | SemanticType::UInt { .. }
-            | SemanticType::Subrange { .. }
-            | SemanticType::Enumeration { .. }
-    )
+        | SemanticType::UInt { .. }
+        | SemanticType::Subrange { .. }
+        | SemanticType::Enumeration { .. } => true,
+        SemanticType::Bytes { .. } => options.allow_bit_string_case_selector,
+        _ => false,
+    }
 }
 
 struct RuleCaseSelectorType<'a> {
     type_environment: &'a TypeEnvironment,
+    options: &'a CompilerOptions,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -133,25 +143,37 @@ impl DiagnosticVisitor for RuleCaseSelectorType<'_> {
 }
 
 impl RuleCaseSelectorType<'_> {
-    /// The type of `selector`, as a diagnostic shows it, when a `CASE`
-    /// cannot select on it; `None` when it can or when the type is not known.
-    fn unselectable_type(&self, selector: &Expr) -> Option<String> {
-        if let Some(representation) = self.type_environment.representation_of_expr(selector) {
-            if is_selectable(representation) {
-                return None;
-            }
-        }
+    /// The problem with `selector` and its type, as a diagnostic shows it,
+    /// when a `CASE` cannot select on it; `None` when it can or when the type
+    /// is not known.
+    fn problem_with(&self, selector: &Expr) -> Option<(Problem, String)> {
         match selector.expr_type.as_ref()? {
             ExprType::Concrete(id) | ExprType::Inferred(id) => {
-                Some(value_type::describe(self.type_environment, *id))
+                let representation = self.type_environment.representation_of_expr(selector);
+                if representation.is_some_and(|ty| is_selectable(ty, self.options)) {
+                    return None;
+                }
+                let problem = match representation {
+                    Some(SemanticType::Bytes { .. }) => Problem::BitStringCaseSelectorNotAllowed,
+                    _ => Problem::CaseSelectorTypeInvalid,
+                };
+                Some((problem, value_type::describe(self.type_environment, *id)))
             }
             // An untyped real literal is a real whatever type its context
-            // would give it, and a `CASE` has no real type to give it; a
-            // bitwise operation on literals is a bit string, which a `CASE`
-            // does not select on either.
-            ExprType::Literal(
-                generic @ (GenericTypeName::AnyReal | GenericTypeName::UntypedBitString),
-            ) => Some(generic.as_str().to_string()),
+            // would give it, and a `CASE` has no real type to give it.
+            ExprType::Literal(generic @ GenericTypeName::AnyReal) => Some((
+                Problem::CaseSelectorTypeInvalid,
+                generic.as_str().to_string(),
+            )),
+            // A bitwise operation on untyped literals is a bit string.
+            ExprType::Literal(generic @ GenericTypeName::UntypedBitString) => {
+                (!self.options.allow_bit_string_case_selector).then(|| {
+                    (
+                        Problem::BitStringCaseSelectorNotAllowed,
+                        generic.as_str().to_string(),
+                    )
+                })
+            }
             // An untyped integer literal is `ANY_INT`, which a `CASE`
             // selects on; the other categories are not a literal's.
             ExprType::Literal(_) | ExprType::Null | ExprType::Error => None,
@@ -163,13 +185,10 @@ impl Visitor<Infallible> for RuleCaseSelectorType<'_> {
     type Value = ();
 
     fn visit_case(&mut self, node: &Case) -> Result<Self::Value, Infallible> {
-        if let Some(actual) = self.unselectable_type(&node.selector) {
+        if let Some((problem, actual)) = self.problem_with(&node.selector) {
             self.diagnostics.push(
-                Diagnostic::problem(
-                    Problem::CaseSelectorTypeInvalid,
-                    Label::span(node.selector.span(), "CASE selector"),
-                )
-                .with_context("actual", &actual.to_string()),
+                Diagnostic::problem(problem, Label::span(node.selector.span(), "CASE selector"))
+                    .with_context("actual", &actual),
             );
         }
         node.recurse_visit(self)
@@ -179,8 +198,8 @@ impl Visitor<Infallible> for RuleCaseSelectorType<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_helpers::diagnostic_codes;
-    use crate::test_helpers::rule_diagnostics;
+    use crate::test_helpers::{codes, diagnostic_codes, rule_codes, rule_diagnostics};
+    use ironplc_parser::options::Dialect;
     use rstest::rstest;
 
     /// A program whose only `CASE` selects on `sel`, declared as
@@ -221,10 +240,6 @@ END_PROGRAM"
     #[case::real("REAL")]
     #[case::lreal("LREAL")]
     #[case::bool("BOOL")]
-    #[case::byte("BYTE")]
-    #[case::word("WORD")]
-    #[case::dword("DWORD")]
-    #[case::lword("LWORD")]
     #[case::string("STRING")]
     #[case::wstring("WSTRING")]
     #[case::time("TIME")]
@@ -241,6 +256,125 @@ END_PROGRAM"
         assert_eq!(
             diagnostic_codes(&diagnostics),
             [Problem::CaseSelectorTypeInvalid.code()]
+        );
+    }
+
+    /// No dialect selects on a type that is neither an integer, an
+    /// enumeration nor a bit string.
+    #[rstest]
+    fn apply_when_selector_is_not_integer_in_any_dialect_then_p4053(
+        #[values("REAL", "LREAL", "BOOL", "STRING", "WSTRING", "TIME", "DATE")] declared_type: &str,
+        #[values(
+            Dialect::Iec61131_3Ed2,
+            Dialect::Iec61131_3Ed3,
+            Dialect::Rusty,
+            Dialect::Codesys,
+            Dialect::TwinCat
+        )]
+        dialect: Dialect,
+    ) {
+        assert_eq!(
+            rule_codes(
+                apply,
+                &program_selecting_on(declared_type),
+                &CompilerOptions::from_dialect(dialect)
+            ),
+            codes(&[Problem::CaseSelectorTypeInvalid])
+        );
+    }
+
+    fn opts_with_bit_string_selector() -> CompilerOptions {
+        CompilerOptions {
+            allow_bit_string_case_selector: true,
+            ..CompilerOptions::default()
+        }
+    }
+
+    #[rstest]
+    fn apply_when_selector_is_bit_string_and_flag_disabled_then_p4133(
+        #[values("BYTE", "WORD", "DWORD", "LWORD")] declared_type: &str,
+        #[values(Dialect::Iec61131_3Ed2, Dialect::Iec61131_3Ed3, Dialect::Rusty)] dialect: Dialect,
+    ) {
+        assert_eq!(
+            rule_codes(
+                apply,
+                &program_selecting_on(declared_type),
+                &CompilerOptions::from_dialect(dialect)
+            ),
+            codes(&[Problem::BitStringCaseSelectorNotAllowed])
+        );
+    }
+
+    #[rstest]
+    fn apply_when_selector_is_bit_string_and_flag_enabled_then_ok(
+        #[values("BYTE", "WORD", "DWORD", "LWORD")] declared_type: &str,
+        #[values(
+            opts_with_bit_string_selector(),
+            CompilerOptions::from_dialect(Dialect::Codesys),
+            CompilerOptions::from_dialect(Dialect::TwinCat)
+        )]
+        options: CompilerOptions,
+    ) {
+        assert_eq!(
+            rule_codes(apply, &program_selecting_on(declared_type), &options),
+            codes(&[])
+        );
+    }
+
+    /// The flag admits a bit string and nothing else.
+    #[rstest]
+    #[case::bool("BOOL")]
+    #[case::real("REAL")]
+    #[case::string("STRING")]
+    #[case::time("TIME")]
+    fn apply_when_selector_is_not_bit_string_and_flag_enabled_then_p4053(
+        #[case] declared_type: &str,
+    ) {
+        assert_eq!(
+            rule_codes(
+                apply,
+                &program_selecting_on(declared_type),
+                &opts_with_bit_string_selector()
+            ),
+            codes(&[Problem::CaseSelectorTypeInvalid])
+        );
+    }
+
+    /// A selector is judged by its type, whatever expression has it. A
+    /// bitwise operation on untyped literals is a bit string too.
+    #[rstest]
+    #[case::alias("flags")]
+    #[case::array_element("bytes[1]")]
+    #[case::bitwise("b AND 16#0F")]
+    #[case::bitwise_on_literals("6 AND 3")]
+    #[case::typed_literal("BYTE#2")]
+    fn apply_when_selector_expression_is_bit_string_then_p4133_unless_flag(#[case] selector: &str) {
+        let program = format!(
+            "
+TYPE
+    Flags : WORD;
+END_TYPE
+
+PROGRAM main
+VAR
+    flags : Flags;
+    bytes : ARRAY [1..2] OF BYTE;
+    b : BYTE;
+    y : INT;
+END_VAR
+    CASE {selector} OF
+        1: y := 1;
+    END_CASE;
+END_PROGRAM"
+        );
+
+        assert_eq!(
+            rule_codes(apply, &program, &CompilerOptions::default()),
+            codes(&[Problem::BitStringCaseSelectorNotAllowed])
+        );
+        assert_eq!(
+            rule_codes(apply, &program, &opts_with_bit_string_selector()),
+            codes(&[])
         );
     }
 

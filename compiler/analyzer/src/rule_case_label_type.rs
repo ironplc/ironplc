@@ -1,14 +1,15 @@
-//! Semantic rule that a `CASE` on an integer does not label a statement
-//! group with an enumerated value.
+//! Semantic rule that a `CASE` on an integer or a bit string does not label a
+//! statement group with an enumerated value.
 //!
 //! The parser reads a label written as a bare name (`red:`) as an
 //! enumerated value, whatever the selector is. When the selector is an
 //! enumeration, `rule_use_declared_enumerated_value` checks that the name
 //! is one of its values (`P2006`). When the selector is an integer (an
 //! `ANY_INT` type, a subrange of one, or an untyped integer literal), its
-//! labels are integers. An enumerated value is a value of its enumeration,
-//! not of the selector's type, and a name that nothing declares is a value
-//! of no type. This rule reports both (`P4101`).
+//! labels are integers. So are those of a bit string, which a `CASE` selects
+//! on with `--allow-bit-string-case-selector`. An enumerated value is a value
+//! of its enumeration, not of the selector's type, and a name that nothing
+//! declares is a value of no type. This rule reports both (`P4101`).
 //!
 //! A name that is a variable in scope, such as a `VAR CONSTANT`, is
 //! skipped. Edition 3 allows a constant expression as a label, and what a
@@ -18,9 +19,9 @@
 //! A label written with its type (`E_Color#red`) names an enumeration,
 //! which `rule_use_declared_enumerated_value` reports on an integer
 //! selector (`P2045`). A selector a `CASE` cannot select on, such as a
-//! `REAL`, is reported by `rule_case_selector_type` (`P4053`), and its
-//! labels are not checked here. A selector whose type the analyzer did not
-//! resolve is skipped.
+//! `REAL`, is reported by `rule_case_selector_type` (`P4053`, or `P4133` for a
+//! bit string without the flag), and its labels are not checked here. A
+//! selector whose type the analyzer did not resolve is skipped.
 //!
 //! ## Passes
 //!
@@ -84,11 +85,12 @@ use crate::{
 pub fn apply(
     lib: &Library,
     context: &SemanticContext,
-    _options: &CompilerOptions,
+    options: &CompilerOptions,
 ) -> SemanticResult {
     run_rule(
         RuleCaseLabelType {
             context,
+            options,
             scope: ScopeTracker::default(),
             diagnostics: Vec::new(),
         },
@@ -98,6 +100,7 @@ pub fn apply(
 
 struct RuleCaseLabelType<'a> {
     context: &'a SemanticContext,
+    options: &'a CompilerOptions,
     /// Where the traversal is, to look the name of a label up.
     scope: ScopeTracker,
     diagnostics: Vec<Diagnostic>,
@@ -111,20 +114,26 @@ impl DiagnosticVisitor for RuleCaseLabelType<'_> {
 
 impl RuleCaseLabelType<'_> {
     /// The type of `selector`, as a diagnostic shows it, when it is an
-    /// integer that a `CASE` selects on; `None` when it is an enumeration,
-    /// a type a `CASE` cannot select on, or a type that is not known.
-    fn integer_type(&self, selector: &Expr) -> Option<String> {
+    /// integer or a bit string that a `CASE` selects on, whose labels are
+    /// integers; `None` when it is an enumeration, a type a `CASE` cannot
+    /// select on, or a type that is not known.
+    fn integer_labelled_type(&self, selector: &Expr) -> Option<String> {
         let types = self.context.types();
         match selector.expr_type.as_ref()? {
             ExprType::Concrete(id) | ExprType::Inferred(id) => {
                 let representation = &types.get_by_id(*id)?.representation;
-                (is_selectable(representation) && !representation.is_enumeration())
+                (is_selectable(representation, self.options) && !representation.is_enumeration())
                     .then(|| value_type::describe(types, *id))
             }
             // An untyped integer literal is shown as `ANY_INT`.
             ExprType::Literal(
                 generic @ (GenericTypeName::AnyInt | GenericTypeName::UnsignedIntLiteral),
             ) => Some(generic.as_str().to_string()),
+            // A bitwise operation on untyped literals is a bit string.
+            ExprType::Literal(generic @ GenericTypeName::UntypedBitString) => self
+                .options
+                .allow_bit_string_case_selector
+                .then(|| generic.as_str().to_string()),
             ExprType::Literal(_) | ExprType::Null | ExprType::Error => None,
         }
     }
@@ -153,7 +162,7 @@ impl Visitor<Infallible> for RuleCaseLabelType<'_> {
     }
 
     fn visit_case(&mut self, node: &Case) -> Result<Self::Value, Infallible> {
-        if let Some(expected) = self.integer_type(&node.selector) {
+        if let Some(expected) = self.integer_labelled_type(&node.selector) {
             for selection in node
                 .statement_groups
                 .iter()
@@ -329,6 +338,42 @@ END_PROGRAM",
         /// `rule_case_selector_type` reports the selector.
         apply_when_selector_is_not_selectable_then_ok,
         &program_with_label("REAL", "red")
+    );
+
+    fn opts_with_bit_string_selector() -> CompilerOptions {
+        CompilerOptions {
+            allow_bit_string_case_selector: true,
+            ..CompilerOptions::default()
+        }
+    }
+
+    /// With the flag a bit string is selected on as an integer is, so its
+    /// labels are integers too. Without it, `rule_case_selector_type` reports
+    /// the selector and this rule leaves its labels alone.
+    #[rstest]
+    fn apply_when_label_is_enumerated_value_on_bit_string_then_p4101_only_with_flag(
+        #[values("BYTE", "WORD", "DWORD", "LWORD")] selector_type: &str,
+    ) {
+        let program = program_with_label(selector_type, "red");
+
+        assert_eq!(
+            rule_codes(apply, &program, &opts_with_bit_string_selector()),
+            [Problem::CaseLabelTypeMismatch.code()]
+        );
+        assert_eq!(codes_of(&program), Vec::<String>::new());
+    }
+
+    rule_err!(
+        apply_when_label_is_enumerated_value_on_bitwise_operation_on_literals_then_p4101,
+        &program_with_label("INT", "red").replace("CASE sel", "CASE 6 AND 3"),
+        [Problem::CaseLabelTypeMismatch],
+        opts_with_bit_string_selector()
+    );
+
+    rule_ok!(
+        apply_when_labels_are_integers_on_bit_string_selector_then_ok,
+        &program_with_label("BYTE", "1, 2..5"),
+        opts_with_bit_string_selector()
     );
 
     rule_ok!(

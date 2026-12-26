@@ -116,6 +116,7 @@ mod end_to_end_call_outputs;
 mod end_to_end_call_result_width;
 mod end_to_end_call_semantics;
 mod end_to_end_case;
+mod end_to_end_case_bit_string;
 mod end_to_end_case_empty_else;
 mod end_to_end_cmp;
 mod end_to_end_comparison_width;
