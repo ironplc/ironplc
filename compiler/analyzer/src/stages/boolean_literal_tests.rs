@@ -9,7 +9,7 @@ use ironplc_parser::options::{CompilerOptions, Dialect};
 use rstest::rstest;
 use spec_test_macro::spec_test;
 
-const NOT_ZERO_OR_ONE: &str = "P2052";
+const NOT_ZERO_OR_ONE: &str = "P2053";
 const ARGUMENT_TYPE: &str = "P4026";
 const RETURN_TYPE: &str = "P4027";
 const ASSIGNMENT_TYPE: &str = "P4035";

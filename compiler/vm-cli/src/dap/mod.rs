@@ -11,6 +11,7 @@
 //! `initialize`/`launch`/`disconnect` handshake. The run/stop loop that drives
 //! execution arrives in a later commit.
 
+pub mod breakpoints;
 pub mod debug_info;
 pub mod framing;
 pub mod launch;

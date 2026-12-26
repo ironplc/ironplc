@@ -333,7 +333,7 @@ pub(crate) fn of(types: &TypeEnvironment, expr: &Expr) -> Option<ValueType> {
 /// (`SEL(c, 0, 1)`, `MOVE(1)`).
 ///
 /// Whether the literal is 0 or 1 is not asked here: `2` is a literal too, and
-/// is reported by its value (P2052) rather than by its type.
+/// is reported by its value (P2053) rather than by its type.
 ///
 /// The category of `expr` is not enough to tell. A selection has the category
 /// of its first input, so `SEL(c, 0, TRUNC(r))` has a literal's although the
@@ -395,7 +395,7 @@ fn is_literal_of_boolean_type(expected: &TypeName, expr: &Expr, options: &Compil
 ///
 /// This is [`check_by_type`], and also the literals a Boolean type accepts
 /// although their own type is another: `0` and `1` where a `BOOL` is stored
-/// (ADR-0086). A number other than those is reported by its value (P2052).
+/// (ADR-0086). A number other than those is reported by its value (P2053).
 pub(crate) fn check(
     types: &TypeEnvironment,
     expected: &TypeName,

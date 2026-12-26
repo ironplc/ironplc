@@ -63,7 +63,7 @@ keyword only under `--allow-long-time-types`.
 
 **REQ-BIT-analyzer-004** Assigning `TRUE` or `FALSE` to a `BIT` has no problem.
 
-**REQ-BIT-analyzer-014** An integer literal stored in a `BIT` is judged as one stored in a `BOOL` (REQ-ETR-analyzer-019 to 022): `b := 1`, a function block input `p := 1` and the initial value `1` have no problem, `b := 2` is P2052, and `b := INT#1`, `b := -1` and `b := NOT 1` are P4035.
+**REQ-BIT-analyzer-014** An integer literal stored in a `BIT` is judged as one stored in a `BOOL` (REQ-ETR-analyzer-019 to 022): `b := 1`, a function block input `p := 1` and the initial value `1` have no problem, `b := 2` is P2053, and `b := INT#1`, `b := -1` and `b := NOT 1` are P4035.
 
 **REQ-BIT-analyzer-005** A `BIT` operand of a Boolean operator (`AND`, `OR`, `XOR`, `NOT`) or the condition of an `IF` is a problem, as an operand of any other type that is not `BOOL` or a bit string is; comparing two `BIT` values for equality has no problem.
 

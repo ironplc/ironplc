@@ -84,7 +84,7 @@ accepted, as `v : BYTE := INT#1` and `[INT#1, INT#0]` already were, because a
 declaration's constant is stored as a value of the declared type whatever its
 prefix.
 
-**Another number is P2052.** `x := 2` and `v : BOOL := -1` report "Integer
+**Another number is P2053.** `x := 2` and `v : BOOL := -1` report "Integer
 literal stored as a BOOL or BIT is not 0 or 1". P2026 reports a constant outside
 the range of its type, and names a minimum and a maximum; a `BOOL` holds no
 range of integers.
@@ -108,7 +108,7 @@ that have the type.
 * Bad, because `x := 1` is accepted and `x = 1` is not, which has to be
   explained. P4049 names the operand types, and the page of `BOOL` states the
   rule.
-* Neutral, because `x := 2` reports P2052 where it reported P4035, P4026 or
+* Neutral, because `x := 2` reports P2053 where it reported P4035, P4026 or
   P4022.
 
 ## Pros and Cons of the Options

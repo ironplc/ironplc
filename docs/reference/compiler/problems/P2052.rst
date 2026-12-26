@@ -4,11 +4,28 @@ P2052
 
 .. problem-summary:: P2052
 
-This error occurs when an integer literal is stored as a ``BOOL`` or a ``BIT``
-and is not 0 or 1.
+This error occurs when a time or date literal has a part finer than the unit
+its type stores.
 
-The literals ``0`` and ``1`` stand for ``FALSE`` and ``TRUE``. Any other number
-stands for neither, so the compiler reports it rather than choose one.
+Each time and date type stores a whole number of one unit:
+
+.. list-table:: The unit each type stores
+   :header-rows: 1
+   :stub-columns: 1
+
+   * - Type
+     - Unit
+   * - **TIME**, **LTIME**
+     - milliseconds
+   * - **TIME_OF_DAY**, **LTIME_OF_DAY**
+     - milliseconds since midnight
+   * - **DATE_AND_TIME**, **LDATE_AND_TIME**
+     - seconds since 1970-01-01
+
+A literal with a smaller part, such as ``T#1.5ms`` or
+``DT#2024-01-15-14:30:00.5``, has no whole count to be stored as. The compiler
+reports it rather than drop the smaller part, which would store a different
+value from the one the program wrote.
 
 Example
 -------
@@ -19,68 +36,36 @@ The following code will generate error P2052:
 
    PROGRAM main
        VAR
-           ready : BOOL := 1;
-           running : BOOL;
+           settle : TIME := T#1.5ms;
        END_VAR
-
-       running := 2;  (* Error: 2 is neither FALSE nor TRUE *)
    END_PROGRAM
 
-To fix this error, write the value you mean:
+A ``TIME`` counts whole milliseconds, so it cannot hold a millisecond and a
+half.
+
+To fix this error, write a value the type holds:
 
 .. playground::
 
    PROGRAM main
        VAR
-           ready : BOOL := 1;
-           running : BOOL;
+           settle : TIME := T#2ms;
        END_VAR
-
-       running := TRUE;
    END_PROGRAM
 
-If the variable is meant to hold a number, declare it with an integer type:
+A fraction of a larger unit is fine when it comes to whole units:
+``T#1.5s`` is 1500 milliseconds.
 
-.. playground::
+The literal names its own type
+------------------------------
 
-   PROGRAM main
-       VAR
-           speed : INT;
-       END_VAR
-
-       speed := 2;
-   END_PROGRAM
-
-Where the check applies
------------------------
-
-A literal is checked wherever it is stored as a ``BOOL``: in an assignment, an
-argument of a function, an input of a function block, an initial value, an
-element of an array initializer, a field of a structure initializer and the
-default of a type:
-
-.. playground::
-
-   TYPE
-       Flags : ARRAY[1..2] OF BOOL := [5, 0];  (* Error: 5 *)
-   END_TYPE
-
-   PROGRAM main
-       VAR
-           delay : TON;
-       END_VAR
-
-       delay(IN := 3, PT := T#1s);  (* Error: 3 *)
-   END_PROGRAM
-
-An initial value is checked by its value, whatever its sign or prefix:
-``BOOL := -1`` and ``BOOL := INT#2`` are reported too. In a statement, a number
-with a sign or a prefix is a value of another type, and assigning one is
-:doc:`P4035 <P4035>`.
+A literal is held to the unit of the type its *prefix* names, the way
+:doc:`P2039` holds it to that type's range.
 
 See Also
 --------
 
-- :doc:`/reference/language/data-types/elementary/bool` — where 0 and 1 stand
-  for a ``BOOL``
-- :doc:`P2026 <P2026>` — a constant outside the range of a numeric type
+- :doc:`/reference/language/data-types/elementary/time` — duration
+- :doc:`/reference/language/data-types/elementary/time-of-day` — time of day
+- :doc:`/reference/language/data-types/elementary/date-and-time` — date and time
+- :doc:`P2039` — a duration literal outside its type's range

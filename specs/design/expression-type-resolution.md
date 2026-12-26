@@ -202,11 +202,11 @@ constant is as a value of a type, `constant_value::of`.
 
 **REQ-ETR-analyzer-019** The integer literals `0` and `1`, decimal or based, written without a type prefix, are accepted in every dialect where a `BOOL` is stored: assigned to a variable, an array element, a field, a bit of a bit string (`w.0 := 1`) or a function's result; passed as an argument of a function or a method, as an input of a function block, or as a `BOOL` input of a standard function (`SEL(1, a, b)`, `BOOL_TO_INT(1)`); and selected, `x := SEL(c, 0, 1)`, `x := MAX(0, 1)` and `x := MOVE(1)`.
 
-**REQ-ETR-analyzer-020** Any other unsigned integer literal in one of those places reports P2052, once, and nothing else: `x := 2`, `f(2)` and `x := SEL(c, 0, 2)`.
+**REQ-ETR-analyzer-020** Any other unsigned integer literal in one of those places reports P2053, once, and nothing else: `x := 2`, `f(2)` and `x := SEL(c, 0, 2)`.
 
-**REQ-ETR-analyzer-021** A number that is not such a literal, or is not stored, is judged by its type, in every dialect, and reports no P2052 whatever its value: `x := -1`, `x := i`, `x := INT#1`, `x := 1.0`, `x := 1 + 1`, `x := NOT 1` and `x := 1 AND 0` report P4035, `f(-1)` P4026, `x := SEL(c, 0, TRUNC(r))` P4027, `c = 1` and `c AND 1` P4049, `IF 1` and `WHILE 0` P4072, and the label of `CASE c OF 2:` P4053.
+**REQ-ETR-analyzer-021** A number that is not such a literal, or is not stored, is judged by its type, in every dialect, and reports no P2053 whatever its value: `x := -1`, `x := i`, `x := INT#1`, `x := 1.0`, `x := 1 + 1`, `x := NOT 1` and `x := 1 AND 0` report P4035, `f(-1)` P4026, `x := SEL(c, 0, TRUNC(r))` P4027, `c = 1` and `c AND 1` P4049, `IF 1` and `WHILE 0` P4072, and the label of `CASE c OF 2:` P4053.
 
-**REQ-ETR-analyzer-022** An initial value of a `BOOL` that is an integer literal is judged by its value alone, whatever its prefix, as one of a `BYTE` is: `0`, `1` and `INT#1` are accepted, and `2`, `-1` and `INT#2` report P2052, for a variable, an element of an array initializer, a field of a structure or function block instance initializer, and the default of a type or a structure field.
+**REQ-ETR-analyzer-022** An initial value of a `BOOL` that is an integer literal is judged by its value alone, whatever its prefix, as one of a `BYTE` is: `0`, `1` and `INT#1` are accepted, and `2`, `-1` and `INT#2` report P2053, for a variable, an element of an array initializer, a field of a structure or function block instance initializer, and the default of a type or a structure field.
 
 **REQ-ETR-codegen-001** Where a `BOOL` is stored, the literal `0` is `FALSE` and `1` is `TRUE`.
 

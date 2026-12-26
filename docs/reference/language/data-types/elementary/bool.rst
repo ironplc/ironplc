@@ -33,7 +33,7 @@ Literals
 The integer literals ``1`` and ``0`` stand for ``TRUE`` and ``FALSE`` where a
 ``BOOL`` is stored: in an assignment, an argument, an input of a function
 block or an initial value. Any other number there is an error
-(:doc:`P2052 </reference/compiler/problems/P2052>`):
+(:doc:`P2053 </reference/compiler/problems/P2053>`):
 
 .. playground-with-program::
    :vars: ready : BOOL := 1; running : BOOL;

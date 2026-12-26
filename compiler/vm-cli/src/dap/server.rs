@@ -26,13 +26,13 @@ use std::time::Duration;
 use ironplc_container::debug_section::DebugSection;
 use ironplc_container::{Container, VarIndex};
 use ironplc_vm::{
-    has_freewheeling_task, interval_from_ms, interval_us, resolve_cycle_time, BreakpointTable,
-    DebuggerHook, PauseReason, RoundOutcome, StepMode, VmBuffers, VmRunning,
-    DEFAULT_FREEWHEELING_INTERVAL,
+    has_freewheeling_task, interval_from_ms, interval_us, resolve_cycle_time, DebuggerHook,
+    PauseReason, RoundOutcome, StepMode, VmBuffers, VmRunning, DEFAULT_FREEWHEELING_INTERVAL,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use super::breakpoints::SourceBreakpoints;
 use super::debug_info;
 use super::framing;
 use super::launch;
@@ -207,7 +207,7 @@ fn load_and_check(
 /// `specs/design/debugger-support.md` §"Single-threaded DAP loop (v1)"): when
 /// `Running`, it drives one `run_round_debug` and reacts to the outcome;
 /// otherwise it reads and services one client request. Because the
-/// [`BreakpointTable`] is mutated between rounds (a `setBreakpoints` at a
+/// [`SourceBreakpoints`] are mutated between rounds (a `setBreakpoints` at a
 /// pause) while the [`DebuggerHook`] borrows it during a round, the hook is
 /// built fresh per round; after a breakpoint pause the next hook is told to
 /// suppress that location once so `continue` makes forward progress.
@@ -280,7 +280,7 @@ fn launched_session<R: BufRead, W: Write>(
     )?;
 
     let debug = container.debug_section.as_ref();
-    let mut breakpoints = BreakpointTable::new();
+    let mut breakpoints = SourceBreakpoints::default();
     // The session opens in `Configuring`: the client sets breakpoints and then
     // sends `configurationDone` to begin the run.
     let mut phase = Phase::Configuring;
@@ -312,7 +312,7 @@ fn launched_session<R: BufRead, W: Write>(
     loop {
         if phase == Phase::Running {
             let outcome = {
-                let mut hook = DebuggerHook::new(&breakpoints);
+                let mut hook = DebuggerHook::new(breakpoints.table());
                 if suppress_bp {
                     hook.suppress_next_breakpoint();
                     suppress_bp = false;
@@ -582,29 +582,29 @@ fn stopped_event(seq: i64, reason: &'static str) -> Event {
     Event::new(seq, "stopped", body)
 }
 
-/// Applies a `setBreakpoints` request: replaces the breakpoint set and returns
-/// the response body echoing each requested breakpoint's resolved state.
+/// Applies a `setBreakpoints` request: replaces the breakpoints of the source
+/// it names and returns the response body echoing each requested breakpoint's
+/// resolved state.
 ///
-/// DAP `setBreakpoints` carries the full set for one source, so the table is
-/// cleared and rebuilt. v1 debugs a single source, so a table-wide clear is
-/// correct. Line→location resolution is delegated to [`debug_info`], which
-/// snaps each breakpoint forward to the nearest executable line; the response
-/// echoes the *bound* line so the editor moves the marker to where the
-/// breakpoint actually took effect.
+/// DAP `setBreakpoints` carries the full set for one source, so breakpoints
+/// set for other sources stay armed. Line→location resolution is delegated to
+/// [`debug_info`], which snaps each breakpoint forward to the nearest
+/// executable line; the response echoes the *bound* line so the editor moves
+/// the marker to where the breakpoint actually took effect.
 fn set_breakpoints(
     request: &Request,
     debug: Option<&DebugSection>,
-    breakpoints: &mut BreakpointTable,
+    breakpoints: &mut SourceBreakpoints,
 ) -> Option<Value> {
     let args: SetBreakpointsArguments = request
         .arguments
         .as_ref()
         .and_then(|v| serde_json::from_value(v.clone()).ok())?;
 
-    breakpoints.clear();
     let source_path = args.source.path.clone().unwrap_or_default();
     let source = Some(args.source.clone());
 
+    let mut locations = Vec::new();
     let resolved: Vec<Breakpoint> = args
         .breakpoints
         .iter()
@@ -617,9 +617,7 @@ fn set_breakpoints(
                 .and_then(|line| debug_info::resolve_breakpoint(debug, &source_path, line));
             match resolved {
                 Some(resolved) => {
-                    for (function_id, offset) in resolved.locations {
-                        breakpoints.add(function_id, offset);
-                    }
+                    locations.extend(resolved.locations);
                     Breakpoint {
                         verified: true,
                         line: Some(resolved.line),
@@ -636,6 +634,7 @@ fn set_breakpoints(
             }
         })
         .collect();
+    breakpoints.replace(&source_path, &locations);
 
     serde_json::to_value(SetBreakpointsResponseBody {
         breakpoints: resolved,
@@ -1846,6 +1845,72 @@ mod tests {
         // The malformed entries do not sink the valid one alongside them.
         assert_eq!(bps[2]["verified"], true);
         assert_eq!(bps[2]["line"], 10);
+    }
+
+    /// The `setBreakpoints` request for one source file.
+    fn set_breakpoints_request(seq: i64, path: &str, lines: &[i64]) -> Value {
+        let breakpoints: Vec<Value> = lines.iter().map(|line| json!({"line": line})).collect();
+        json!({"seq": seq, "type": "request", "command": "setBreakpoints",
+               "arguments": {"source": {"path": path}, "breakpoints": breakpoints}})
+    }
+
+    #[test]
+    fn serve_when_other_source_sets_breakpoints_then_keeps_first_sources_breakpoints() {
+        // VS Code sends one `setBreakpoints` per file that has breakpoints in
+        // the workspace, whether or not the program was built from that file.
+        // The request for a file the program does not contain must not drop
+        // the breakpoints an earlier request bound.
+        let (_file, path) = scan_container_file(&MULTI_STATEMENT_SCAN, 1, &MULTI_STATEMENT_LINES);
+        let out = run_server(&[
+            json!({"seq": 1, "type": "request", "command": "initialize"}),
+            json!({"seq": 2, "type": "request", "command": "launch",
+                   "arguments": {"program": path, "scanLimit": 1}}),
+            set_breakpoints_request(3, "demo.st", &[11]),
+            set_breakpoints_request(4, "other.st", &[12]),
+            json!({"seq": 5, "type": "request", "command": "configurationDone"}),
+            json!({"seq": 6, "type": "request", "command": "stackTrace",
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 7, "type": "request", "command": "disconnect"}),
+        ]);
+
+        let sbp = responses(&out, "setBreakpoints");
+        assert_eq!(sbp[0]["body"]["breakpoints"][0]["verified"], true);
+        assert_eq!(sbp[1]["body"]["breakpoints"][0]["verified"], false);
+
+        let stopped = events(&out, "stopped");
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(stopped[0]["body"]["reason"], "breakpoint");
+        assert_eq!(
+            responses(&out, "stackTrace")[0]["body"]["stackFrames"][0]["line"],
+            11
+        );
+    }
+
+    #[test]
+    fn serve_when_same_source_sets_breakpoints_again_then_replaces_them() {
+        // The request carries the file's complete set, so a line missing from
+        // the second request is a breakpoint the user removed.
+        let (_file, path) = scan_container_file(&MULTI_STATEMENT_SCAN, 1, &MULTI_STATEMENT_LINES);
+        let out = run_server(&[
+            json!({"seq": 1, "type": "request", "command": "initialize"}),
+            json!({"seq": 2, "type": "request", "command": "launch",
+                   "arguments": {"program": path, "scanLimit": 1}}),
+            set_breakpoints_request(3, "demo.st", &[11]),
+            set_breakpoints_request(4, "demo.st", &[13]),
+            json!({"seq": 5, "type": "request", "command": "configurationDone"}),
+            json!({"seq": 6, "type": "request", "command": "stackTrace",
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 7, "type": "request", "command": "continue",
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 8, "type": "request", "command": "disconnect"}),
+        ]);
+
+        assert_eq!(events(&out, "stopped").len(), 1);
+        assert_eq!(
+            responses(&out, "stackTrace")[0]["body"]["stackFrames"][0]["line"],
+            13
+        );
+        assert_eq!(events(&out, "terminated").len(), 1);
     }
 
     /// A scan of four single-byte-operand statements at the same call depth,
