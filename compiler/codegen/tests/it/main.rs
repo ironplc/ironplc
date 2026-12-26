@@ -275,6 +275,7 @@ mod end_to_end_radix_subrange_bound;
 mod end_to_end_ref;
 mod end_to_end_ref_to_array;
 mod end_to_end_reference_to;
+mod end_to_end_reference_view;
 mod end_to_end_replace;
 mod end_to_end_resource_globals;
 mod end_to_end_right;

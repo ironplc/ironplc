@@ -111,17 +111,22 @@ fn apply_when_null_stored_through_to_a_value_then_p2034(#[case] body: &str) {
     assert_eq!(codes(body), [Problem::NullRequiresReferenceType.code()]);
 }
 
+/// Type punning views a value as another type that is held the same way,
+/// and a reference is held as nothing else is.
 #[spec_test(REQ_IC_analyzer_133)]
 #[rstest]
 #[case::reference_to_a_reference("rr := r;")]
 #[case::reference_of_a_reference("r := REF(r);")]
-fn apply_when_level_differs_and_type_punning_allowed_then_ok(#[case] body: &str) {
+#[case::reference_to_another_type_through_a_reference("rr^ := rd;")]
+fn apply_when_level_differs_and_type_punning_allowed_then_p2032(#[case] body: &str) {
     let options = CompilerOptions {
         allow_ref_type_punning: true,
         ..edition3_options()
     };
-    let codes = rule_codes(super::apply, &program(body), &options);
-    assert!(codes.is_empty(), "{codes:?}");
+    assert_eq!(
+        rule_codes(super::apply, &program(body), &options),
+        [Problem::ReferenceTypeMismatch.code()]
+    );
 }
 
 /// A CODESYS program with a pointer to `INT` and a pointer to that pointer,

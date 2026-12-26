@@ -177,11 +177,12 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION MyFunc : INT\nVAR_INPUT\ninVal : INT;\nEND_VAR\nVAR\nr : REF_TO INT;\nEND_VAR\nr := REF(inVal);\nMyFunc := 0;\nEND_FUNCTION\nPROGRAM p\nEND_PROGRAM",
         project_files: &[],
     },
-    // Assigning between REF_TO of different base types (P2032, type punning).
+    // A reference to a variable of another type that is stored the same way
+    // (P2032, type punning).
     FlagFixture {
         key: "allow_ref_type_punning",
         prereqs: &["allow_ref_to"],
-        source: "PROGRAM Main\nVAR\nx : REAL;\nr : REF_TO INT;\nEND_VAR\nr := REF(x);\nEND_PROGRAM",
+        source: "PROGRAM Main\nVAR\nx : REAL;\nr : REF_TO DWORD;\nEND_VAR\nr := REF(x);\nEND_PROGRAM",
         project_files: &[],
     },
     // SIZEOF() operator — registered as a builtin only when the flag is on.

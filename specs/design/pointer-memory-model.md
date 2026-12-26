@@ -5,7 +5,7 @@ date: 2026-12-26
 
 ## Overview
 
-CODESYS and TwinCAT treat a pointer as a byte address. A program may point a `POINTER TO BYTE` at a `STRING`, add 1 to it to reach the next character, and compare it with a `DWORD`. In IronPLC a pointer names a whole variable ([ADR and POINTER TO](adr-and-pointer-to.md), [ADR-0017](../adrs/0017-unified-data-region.md), [ADR-0046](../adrs/0046-flat-variable-table-for-function-calls.md)), and an access through it reads or writes the variable as if it had the pointer's type. When the two types are stored differently, the access corrupts memory:
+CODESYS and TwinCAT treat a pointer as a byte address. A program may point a `POINTER TO BYTE` at a `STRING`, add 1 to it to reach the next character, and compare it with a `DWORD`. In IronPLC a pointer names a whole variable ([ADR and POINTER TO](adr-and-pointer-to.md), [ADR-0017](../adrs/0017-unified-data-region.md), [ADR-0046](../adrs/0046-flat-variable-table-for-function-calls.md)), and an access through it reads or writes the variable as if it had the pointer's type. When the two types are stored differently, such an access would give a value the variable does not hold, or write outside it, so IronPLC does not let the pointer be bound:
 
 ```iecst
 PROGRAM main
@@ -14,13 +14,13 @@ VAR
    p : POINTER TO BYTE;
    b : BYTE;
 END_VAR
-p := ADR(s);
-b := p^;        (* the string's header, not 'a' *)
-p^ := 16#41;    (* s is no longer a valid string *)
+p := ADR(s);    (* refused: a STRING is not stored as a BYTE is *)
+b := p^;        (* would read the string's header, not 'a' *)
+p^ := 16#41;    (* would leave s no longer a valid string *)
 END_PROGRAM
 ```
 
-This document gives the rule that stops the corruption, which every option needs, and compares three options for what a pointer may do beyond it:
+This document gives the rule that refuses it, which every option needs, and compares three options for what a pointer may do beyond it:
 
 - **A. Refuse.** A pointer refers to a variable of its own type. Anything else is reported as not supported.
 - **B. Same size.** A pointer may also view a variable as another elementary type of the same size, such as a `REAL` as a `DWORD`.
@@ -104,40 +104,17 @@ Option A needs none of this. Option B needs the first two rows. Option C needs a
 
 ## The rule every option needs
 
-**A pointer or reference may be bound to a variable only when what it refers to and the variable are held the same way.** Anything else is refused (P2032), whichever flags are on. `--allow-ref-type-punning` lets the elementary types differ within that limit; without it they must be the same.
+**A pointer or reference may be bound to a variable only when what it refers to and the variable are held the same way.** Anything else is refused (P2032), whichever flags are on. `--allow-ref-type-punning` lets two named types differ within that limit; without it they must be the same. [Implicit Conversions](implicit-conversions.md#references) says which types are held the same way, and holds the requirements.
 
-By their bytes, any two elementary types of the same size could view each other. The bytecode VM cannot honour every such pair yet. It holds an elementary value in a 64-bit slot, and extends an 8-bit or 16-bit value by its own type's sign. A store through a pointer writes the slot the way the pointer's type holds it, because the store does not know the variable's type. So until a pointer knows its variable, which options B and C add, the rule allows only the pairs that are held identically:
+By their bytes, any two elementary types of the same size could view each other. The bytecode VM cannot honour every such pair. It holds an elementary value in a 64-bit slot, and extends an 8-bit or 16-bit value by its own type's sign. A store through a pointer writes the slot the way the pointer's type holds it, because the store does not know the variable's type. So until a pointer knows its variable, which options B and C add, the rule allows only the pairs that are held identically. An `INT` holding -1 read through a `POINTER TO WORD` would give a `WORD` larger than `16#FFFF`, and `16#FF` written into a `BOOL` a value that is equal to neither `TRUE` nor `FALSE`.
 
-| Held as | Types |
-|---|---|
-| 32 bits | `DINT`, `UDINT`, `DWORD`, `REAL`, `TIME`, `DATE`, `TOD`, `DT` |
-| 64 bits | `LINT`, `ULINT`, `LWORD`, `LREAL`, and the long time and date types |
-| 16 bits, zero-extended | `UINT`, `WORD` |
-| 8 bits, zero-extended | `USINT`, `BYTE` |
-| A form of its own | `INT`, `SINT`, `BOOL` |
-
-An `INT` holding -1 read through a `POINTER TO WORD` gives a `WORD` larger than `16#FFFF`, and `16#FF` written into a `BOOL` gives a value that is equal to neither `TRUE` nor `FALSE`. That is why `INT` and `WORD`, or `BOOL` and `BYTE`, are not in one row.
-
-The 32-bit row needs every 32-bit value to fill the upper half of its slot the same way. A `REAL` has to follow the integers here: if its upper half is zero instead, a negative `REAL` read as a `DWORD`, converted to `DINT` and then to `LINT`, comes out positive.
-
-For the other types:
-
-- **Array.** The elements are held the same way and the pointer's array has no more elements than the variable. The bounds may differ: `ARRAY[0..1]` may view `ARRAY[1..2]`. A pointer to a longer array is refused, because the index is checked against the pointer's bounds and so can reach the next variable.
-- **String.** The encoding is the same. The capacity may differ, provided that a store through the pointer stops at the variable's own capacity, which the string's header holds. `POINTER TO STRING` is the usual way to point at a string of any length, and a store through it must not run on into the next variable. Strings in an array are the exception: their capacity must match, because it sets the distance between them.
-- **Structure, function block, enumeration, subrange.** Only the same type.
-- **Pointer or reference.** Only the same type at every level. Viewing a pointer as a `DWORD`, or as a pointer to another type, lets a program store a reference that names no variable, or one that names a variable of another type ([issue 2527](https://github.com/ironplc/ironplc/issues/2527)).
+A pointer or reference is viewed only as a pointer to the same type, at every level. Viewing a pointer as a `DWORD`, or as a pointer to another type, lets a program store a reference that names no variable, or one that names a variable of another type ([issue 2527](https://github.com/ironplc/ironplc/issues/2527)).
 
 ### One judgement for every store
 
-IronPLC has one relation that decides whether a value may be stored in a variable. An assignment, an output of a call and an input of a call all ask it ([Implicit Conversions](implicit-conversions.md)), so that the three cannot be judged differently. It does not judge a reference. Each statement that can store a reference has a check of its own instead, and three cases get past them, even where type punning is off:
+The rule is one relation, and every way of storing a reference asks it: an assignment, an initial value, `REF=`, the result of a function or method, and an output (`fb(q => p)`). A way of storing a reference that does not ask it can write to another variable, even where type punning is off, so any way added later asks it too.
 
-- an array type written in place, which has no name to compare (`POINTER TO ARRAY[0..3] OF DINT` bound to an `ARRAY[0..1] OF DINT`);
-- the result of a function or method;
-- an output (`fb(q => p)`).
-
-Each of the three can write to another variable. The rule above therefore belongs in that one relation. It then holds in every dialect and for every way a reference is stored: an assignment, an initial value, `REF=`, a result and an output, and any way added later.
-
-An argument to a call already needs exactly the parameter's type (P4026), which is stricter.
+An argument to a call needs exactly the parameter's type (P4026), which is stricter.
 
 ## Option A: refuse
 
@@ -156,7 +133,7 @@ It also stops programs that work today, such as a `REAL` read as a `DWORD`.
 
 ## Option B: same size
 
-A pointer may view an elementary variable as another elementary type of the same size, and an array of one as an array of the other. An access means what an access to a union member means: the pointer's type reads the variable's bytes. So `INT` as `WORD` and `BYTE` as `BOOL` work, beside the pairs in the table above.
+A pointer may view an elementary variable as another elementary type of the same size, and an array of one as an array of the other. An access means what an access to a union member means: the pointer's type reads the variable's bytes. So `INT` as `WORD` and `BYTE` as `BOOL` work, beside the pairs the rule allows.
 
 `--allow-ref-type-punning` allows it. The `twincat` dialect enables the flag too, since TwinCAT programs use the same idiom, and an argument to a call is judged by the same rule as an assignment. Arithmetic is refused as in option A.
 
@@ -258,7 +235,7 @@ Options A and B leave a reference what it is. Option C does not, and the choice 
 | Container format | Same | Same layout; a reference gains bits | New version |
 | Size | Small | Medium | Large |
 
-**Recommendation: option C, with one type of reference and bytes translated on access.** Most of what OSCAT needs is walking a buffer byte by byte, and TcUnit needs to copy bytes between variables; neither A nor B gives any of that. B is the place to stop if neither is a goal. The rule that stops the corruption is part of every option, and C widens what it accepts without undoing it.
+**Recommendation: option C, with one type of reference and bytes translated on access.** Most of what OSCAT needs is walking a buffer byte by byte, and TcUnit needs to copy bytes between variables; neither A nor B gives any of that. B is the place to stop if neither is a goal. The rule every option needs is part of each, and C widens what it accepts without undoing it.
 
 ## A pointer to a variable that lives only during a call
 

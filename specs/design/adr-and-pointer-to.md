@@ -168,7 +168,7 @@ not treat `PointerTo` as auto-dereferencing.
 
 - **REQ-PTR-analyzer-300** Reading through an explicit dereference of a `POINTER TO` variable (`value := p^;`) is accepted.
 - **REQ-PTR-analyzer-301** A bare use of a `POINTER TO` variable is not implicitly dereferenced, even when `allow_reference_to` is also enabled.
-- **REQ-PTR-analyzer-302** Binding a `POINTER TO T` variable to a reference of a different base type is rejected (P2032) unless `allow_ref_type_punning` is set.
+- **REQ-PTR-analyzer-302** Binding a `POINTER TO T` variable to a reference of a different base type is rejected (P2032) unless `allow_ref_type_punning` is set and the two types are held the same way (REQ-IC-analyzer-153).
 - **REQ-PTR-analyzer-303** Arithmetic on a `POINTER TO` value is rejected (P2033) unless `allow_ref_arithmetic` is set.
 - **REQ-PTR-analyzer-304** `NULL` may be assigned to a `POINTER TO` variable (when the `NULL` keyword is available via `allow_ref_to`).
 
@@ -208,7 +208,7 @@ behavior.
 - **REQ-PTR-analyzer-412** An `ADR` call with a number of arguments other than one is rejected (P2028).
 - **REQ-PTR-analyzer-413** An `ADR` operand that is not a variable (a literal or a call result) is rejected (P2028).
 - **REQ-PTR-analyzer-414** `ADR` of an array element is rejected (P2030); `ADR` of a structure field is rejected (P2028) — slot indices cannot name a sub-object.
-- **REQ-PTR-analyzer-415** Binding `ADR(x)` to a pointer whose target type differs from `typeof(x)` is rejected (P2032) unless `allow_ref_type_punning` is set.
+- **REQ-PTR-analyzer-415** Binding `ADR(x)` to a pointer whose target type differs from `typeof(x)` is rejected (P2032) unless `allow_ref_type_punning` is set and the two types are held the same way (REQ-IC-analyzer-153).
 - **REQ-PTR-analyzer-416** `ADR` of a stack-allocated variable (`VAR_TEMP`) is rejected (P2029) unless `allow_ref_stack_variables` is set.
 - **REQ-PTR-analyzer-417** A pointer to a pointer is declared and bound as CODESYS declares and binds it: `pp : POINTER TO POINTER TO INT` is accepted, `pp := ADR(p)` on a `POINTER TO INT` binds it, and `pp^^ := 3` and `i := pp^^` reach the `INT` through both.
 
@@ -287,7 +287,7 @@ an argument.
 - **REQ-PTR-parser-431** `THIS` with a member, a subscript or an argument list and no `^`, and `SUPER` without `^`, are syntax errors.
 - **REQ-PTR-analyzer-430** `THIS` in the body, a method or a property accessor of a function block has the type `POINTER TO` that block: it is assigned to, compared with and passed as such a pointer.
 - **REQ-PTR-analyzer-434** `THIS` as a value is accepted in the `rusty` dialect, where it is assigned to a `REF_TO` the enclosing block.
-- **REQ-PTR-analyzer-431** `THIS` assigned to a pointer to another type, or to a variable that is not a pointer, is rejected (P2032) unless `allow_ref_type_punning` is set.
+- **REQ-PTR-analyzer-431** `THIS` assigned to a pointer to another type, or to a variable that is not a pointer, is rejected (P2032), with `allow_ref_type_punning` set too: a function block is viewed as itself only (REQ-IC-analyzer-156).
 - **REQ-PTR-analyzer-432** `THIS` outside a function block is rejected (P4074).
 - **REQ-PTR-analyzer-433** Arithmetic on `THIS` is rejected (P2033) unless `allow_ref_arithmetic` is set, and `ADR(THIS)` is rejected (P2028).
 - **REQ-PTR-plc2plc-620** `THIS` as a value round-trips.

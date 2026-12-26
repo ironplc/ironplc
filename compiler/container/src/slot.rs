@@ -33,9 +33,16 @@ impl Slot {
         self.0 as i64
     }
 
-    /// Creates a slot from a 32-bit float (stored as bit pattern).
+    /// Creates a slot from a 32-bit float: its bit pattern, extended as a
+    /// 32-bit integer is ([`Self::from_i32`]).
+    ///
+    /// Every 32-bit value so fills the upper half of its slot the same way,
+    /// which is what lets a reference to one 32-bit type be bound to a
+    /// variable of another (`specs/design/implicit-conversions.md`,
+    /// "References"): a `REAL` read through a `POINTER TO DINT` is a `DINT`
+    /// held as any other is.
     pub fn from_f32(v: f32) -> Self {
-        Slot(v.to_bits() as u64)
+        Slot::from_i32(v.to_bits() as i32)
     }
 
     /// Extracts a 32-bit float from this slot.
@@ -84,6 +91,7 @@ impl Slot {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use spec_test_macro::spec_test;
 
     #[test]
     fn slot_from_i32_when_negative_then_roundtrips() {
@@ -114,6 +122,22 @@ mod tests {
         let raw = original.as_u64();
         let restored = Slot::from_u64(raw);
         assert_eq!(restored.as_f32(), 3.25_f32);
+    }
+
+    /// REQ-VA-container-016: a `REAL` fills its slot as the `DINT` of the
+    /// same 32 bits does, so the two are one stored value.
+    #[spec_test(REQ_VA_container_016)]
+    fn slot_from_f32_when_sign_bit_set_then_held_as_i32_of_same_bits() {
+        let real = Slot::from_f32(-1.0);
+
+        assert_eq!(real, Slot::from_i32((-1.0_f32).to_bits() as i32));
+        assert_eq!(real.as_i64(), -1_082_130_432);
+        assert_eq!(real.as_f32(), -1.0);
+    }
+
+    #[test]
+    fn slot_from_f32_when_sign_bit_clear_then_upper_half_is_zero() {
+        assert_eq!(Slot::from_f32(1.0).as_u64(), 0x3F80_0000);
     }
 
     #[test]
