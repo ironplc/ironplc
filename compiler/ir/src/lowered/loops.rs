@@ -11,7 +11,7 @@ use std::cell::Cell;
 use ironplc_dsl::core::SourceSpan;
 use ironplc_dsl::diagnostic::Diagnostic;
 
-use super::expr::{BinaryOp, CompareOp, Const, Expr};
+use super::expr::{BinaryOp, CompareOp, Const, Expr, ExprKind};
 use super::ids::LoopId;
 use super::invariant::broken;
 use super::place::{Place, Projection};
@@ -143,12 +143,19 @@ pub struct ForParts {
 ///
 /// Whether `place` can be a `For`'s control variable: a variable, a field of
 /// the current instance, or what a reference variable refers to, such as a
-/// function's `VAR_OUTPUT` parameter (REQ-LOW-lowering-067).
+/// function's `VAR_OUTPUT` parameter (REQ-LOW-lowering-067); or an element,
+/// by constant subscripts, of an array that is a variable or a field of the
+/// current instance (REQ-LOW-lowering-237).
 pub fn is_loop_control(place: &Place) -> bool {
-    matches!(
-        place.path(),
-        [] | [Projection::Deref] | [Projection::Deref, Projection::Field(_)]
-    )
+    match place.path() {
+        [] | [Projection::Deref] | [Projection::Deref, Projection::Field(_)] => true,
+        [Projection::Index(index)]
+        | [Projection::Deref, Projection::Field(_), Projection::Index(index)] => index
+            .subscripts()
+            .iter()
+            .all(|subscript| matches!(subscript.kind(), ExprKind::Const(_))),
+        _ => false,
+    }
 }
 
 /// `control` is a variable, a field of the current instance or what a
@@ -179,7 +186,7 @@ pub(crate) fn build_for(
     };
     if !is_loop_control(&control) {
         return refuse(format!(
-            "the control variable {control} is not a variable, a field of the instance or what a reference refers to"
+            "the control variable {control} is not a variable, a field of the instance, what a reference refers to or an element of an array by constant subscripts"
         ));
     }
     if from.ty() != ty || to.ty() != ty {

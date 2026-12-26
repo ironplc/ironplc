@@ -2820,7 +2820,17 @@ parser! {
         span: SourceSpan::join(&start.span, &end.span),
       }
     }
-    rule control_variable() -> SymbolicVariableKind = name:variable_identifier() { SymbolicVariableKind::Named(NamedVariable { name }) }
+    // IEC 61131-3 counts with a plain identifier. An element of an array
+    // (`FOR o[1] := ...`) is recognized here unconditionally, and
+    // `rule_for_control_allowed` enforces `--allow-array-element-for-control`
+    // for it (ADR-0040).
+    rule control_variable() -> SymbolicVariableKind = name:variable_identifier() subscripts:(_ s:subscript_list() { s })? {
+      let named = SymbolicVariableKind::Named(NamedVariable { name });
+      match subscripts {
+        Some(subscripts) => SymbolicVariableKind::Array(ArrayVariable { subscripted_variable: Box::new(named), subscripts }),
+        None => named,
+      }
+    }
     rule for_list() -> (Expr, Expr, Option<Expr>) = from:expression() _ tok(TokenType::To) _ to:expression() _ step:(tok(TokenType::By) _ s:expression() { s })? { (from, to, step) }
     rule while_statement() -> While = start:tok(TokenType::While) _ condition:expression() _ tok(TokenType::Do) _ body:statement_list() _ end:tok(TokenType::EndWhile) {
       While {

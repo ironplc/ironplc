@@ -297,6 +297,39 @@ fn lower_statement_when_output_is_loop_control_then_for() {
     );
 }
 
+/// REQ-LOW-lowering-237: an element, by constant subscripts, of a function's
+/// own array is a `FOR` loop's control variable.
+#[test]
+fn lower_statement_when_array_element_is_loop_control_then_for() {
+    let outcome = lower(
+        "FUNCTION COUNT : DINT VAR offset : ARRAY[1..2] OF DINT; END_VAR
+           FOR offset[2] := 1 TO 3 DO
+             COUNT := COUNT + 1;
+           END_FOR;
+         END_FUNCTION",
+        "COUNT",
+    );
+    assert_eq!(
+        outcome.statements,
+        ["for loop0 v0[(const i32s 2)] from (const i32s 1) to (const i32s 3) by 1\n  assign v1 (add i32s (read i32s v1) (const i32s 1))\nend"]
+    );
+}
+
+/// An element of what a `VAR_IN_OUT` refers to is not a `FOR` loop's control
+/// variable yet.
+#[test]
+fn lower_statement_when_element_of_in_out_is_loop_control_then_unsupported() {
+    let outcome = lower(
+        "FUNCTION FILL : DINT VAR_IN_OUT offset : ARRAY[1..2] OF DINT; END_VAR
+           FOR offset[1] := 1 TO 3 DO
+             FILL := FILL + 1;
+           END_FOR;
+         END_FUNCTION",
+        "FILL",
+    );
+    assert_eq!(outcome.statements, ["unsupported"]);
+}
+
 /// What a `VAR_IN_OUT` refers to is not a `FOR` loop's control variable yet,
 /// but has bits written as any other place does.
 #[test]

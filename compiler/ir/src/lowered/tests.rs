@@ -779,6 +779,23 @@ fn crate_root_when_read_then_denies_wildcard_enum_match_arm() {
     assert!(include_str!("../lib.rs").contains("#![deny(clippy::wildcard_enum_match_arm)]"));
 }
 
+/// An `ARRAY[1..5, 0..3] OF DINT` global, and the fixture it is added to.
+fn with_array() -> (Fixture, VarId) {
+    let mut f = fixture();
+    let element = f.ty(f.dint);
+    let array =
+        f.b.push_type(
+            entry(TypeKind::Array {
+                element,
+                dimensions: vec![(1, 5), (0, 3)],
+            }),
+            &span(),
+        )
+        .unwrap();
+    let var = f.b.push_variable(name("a"), Owner::Global, array).unwrap();
+    (f, var)
+}
+
 mod bits;
 
 mod calls;
