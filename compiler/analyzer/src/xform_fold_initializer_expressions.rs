@@ -59,6 +59,11 @@
 //! `xform_resolve_list_variables` has decided by then which names are a
 //! list's constant.
 //!
+//! With `--allow-sizeof`, `SIZEOF` of a type's name (`SIZEOF(ST_Rec)`) is
+//! a constant too: the type's size, as `declared_size` computes it. A type
+//! whose size that does not compute is reported as not supported, rather
+//! than as an expression that does not reduce.
+//!
 //! The same extension serves two more positions. A `TYPE` default
 //! (`TYPE MyInt : UDINT := C;`) is a `SimpleExpr` like a variable's and
 //! folds the same way. A string initializer (`s : STRING[20] := NAME;`) is
@@ -94,9 +99,13 @@ use ironplc_problems::Problem;
 
 use std::collections::HashMap;
 
-use crate::constant_folding::{fold_error_to_diagnostic, try_fold_binary, try_fold_unary};
+use crate::constant_folding::{
+    fold_error_to_diagnostic, make_integer_constant, try_fold_binary, try_fold_unary, FoldError,
+};
 use crate::constant_reference::ConstantReference;
+use crate::declared_size::{sizeof_operand, ConstantValues, DeclaredSizes, SizeError};
 use crate::scoped_table::{ScopedTable, Value};
+use crate::symbol_environment::ScopeTracker;
 use crate::type_compat::is_storable_as;
 use crate::type_environment::TypeEnvironment;
 
@@ -117,6 +126,12 @@ struct KnownConstants {
     scoped: ScopedTable<'static, Id, NamedConstant>,
     /// By list name, then by the constant's name in the list.
     in_lists: HashMap<Id, ScopedTable<'static, Id, NamedConstant>>,
+    /// The type declarations, for `SIZEOF` of a type's name, or `None` when
+    /// `--allow-sizeof` is off.
+    type_sizes: Option<DeclaredSizes>,
+    /// The scope the traversal is in, which decides whether a variable hides
+    /// a type of its name.
+    scope: ScopeTracker,
 }
 
 impl KnownConstants {
@@ -228,6 +243,20 @@ impl KnownConstants {
         self.scoped.exit();
     }
 
+    /// The size of the type that `kind` asks for, when `kind` is `SIZEOF` of
+    /// the name of a type (see `declared_size`) and `--allow-sizeof` is on:
+    /// the size, or why IronPLC does not compute it. `None` for anything
+    /// else, a variable's name included, which does not reduce.
+    fn type_size(&self, kind: &ExprKind) -> Option<Result<u128, String>> {
+        let sizes = self.type_sizes.as_ref()?;
+        let operand = sizeof_operand(kind)?;
+        match sizes.size_of(operand, &self.scope.current(), &ResolvedConstants) {
+            Ok(size) => Some(Ok(size)),
+            Err(SizeError::NotAType) => None,
+            Err(SizeError::Unsupported(reason)) => Some(Err(reason)),
+        }
+    }
+
     /// The constant that `kind` names, when it is exactly a reference to a
     /// known one: a bare name (`C`), or a list's constant (`GVL.C`).
     fn referenced_by(&self, kind: &ExprKind) -> Option<&NamedConstant> {
@@ -245,7 +274,7 @@ pub fn apply(
     options: &CompilerOptions,
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let mut folder = InitializerFolder {
-        constants: collect_constants(&lib),
+        constants: collect_constants(&lib, options),
         types,
         options,
         diagnostics: Vec::new(),
@@ -280,10 +309,14 @@ pub fn apply(
 ///
 /// A list declared twice under one name keeps the constants of both, the
 /// first value winning, as for a repeated top-level constant.
-fn collect_constants(lib: &Library) -> KnownConstants {
+fn collect_constants(lib: &Library, options: &CompilerOptions) -> KnownConstants {
     let mut constants = KnownConstants {
         scoped: ScopedTable::new(),
         in_lists: HashMap::new(),
+        type_sizes: options
+            .allow_sizeof
+            .then(|| DeclaredSizes::of(lib, options)),
+        scope: ScopeTracker::default(),
     };
 
     for element in &lib.elements {
@@ -347,6 +380,20 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, D
         ExprKind::Deref(inner) => {
             ExprKind::Deref(Box::new(substitute_and_fold(*inner, constants)?))
         }
+        // `SIZEOF` of a type's name is the type's size.
+        function @ ExprKind::Function(_) => match constants.type_size(&function) {
+            Some(Ok(size)) => match i128::try_from(size) {
+                Ok(size) => ExprKind::Const(make_integer_constant(size, span)),
+                Err(_) => return Err(fold_error_to_diagnostic(FoldError::Overflow, span)),
+            },
+            Some(Err(reason)) => {
+                return Err(Diagnostic::not_supported(Label::span(
+                    span,
+                    format!("SIZEOF of {reason}"),
+                )))
+            }
+            None => function,
+        },
         // A `LateBound` name is usually already resolved to `Variable` by
         // xform_resolve_late_bound_expr_kind (which runs before this pass
         // in the normal pipeline), but is handled here too so this pass does
@@ -365,6 +412,17 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, D
         expr_type: expr.expr_type,
         span: expr.span,
     })
+}
+
+/// The lengths and bounds of the type declarations this pass sees, which
+/// `xform_resolve_constant_expressions` has already reduced to literals: one
+/// that is not a literal is not known.
+struct ResolvedConstants;
+
+impl ConstantValues for ResolvedConstants {
+    fn value(&self, _constant: &ConstantRef) -> Option<u128> {
+        None
+    }
 }
 
 struct InitializerFolder<'a> {
@@ -535,6 +593,7 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
     /// from an absent arm.
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Diagnostic> {
         let constants = &mut self.constants;
+        constants.scope.enter(&node);
 
         match node {
             ScopeNode::Function(node) => constants.enter(&node.variables),
@@ -554,6 +613,7 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
 
     fn exit_scope(&mut self) {
         self.constants.exit();
+        self.constants.scope.exit();
     }
 }
 
@@ -568,3 +628,6 @@ mod tests;
 
 #[cfg(test)]
 mod chained_constant_tests;
+
+#[cfg(test)]
+mod sizeof_tests;

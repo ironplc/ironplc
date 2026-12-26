@@ -31,6 +31,10 @@ use crate::constant_folding::{
     fold_error_to_diagnostic, fold_integer_binary, integer_value, FoldError,
 };
 use crate::constant_reference::ConstantReference;
+use crate::declared_size::{
+    sizeof_operand, ConstantValues, DeclaredSizes, SizeError, SizeofOperand,
+};
+use crate::symbol_environment::ScopeTracker;
 
 /// Stored information about an integer constant.
 #[derive(Debug, Clone)]
@@ -67,11 +71,16 @@ pub fn apply(
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let constants = collect_constants(&lib);
     let in_gvls = collect_gvl_constants(&lib);
+    let type_sizes = options
+        .allow_sizeof
+        .then(|| DeclaredSizes::of(&lib, options));
 
     let mut resolver = ConstantResolver {
         constants,
         in_gvls,
         scopes: vec![],
+        type_sizes,
+        scope: ScopeTracker::default(),
         allow_constant_type_params: options.allow_constant_type_params,
         diagnostics: vec![],
     };
@@ -175,6 +184,33 @@ fn extract_integer_value(init: &InitialValueAssignmentKind) -> Option<u128> {
     }
 }
 
+/// The integer constants a reference can name.
+struct ConstantTable<'a> {
+    /// Those reached by a bare name.
+    constants: &'a HashMap<String, ConstantInfo>,
+    /// Those of each global variable list, by the list's name.
+    in_gvls: &'a HashMap<String, HashMap<String, ConstantInfo>>,
+}
+
+impl<'a> ConstantTable<'a> {
+    fn find(&self, reference: &ConstantReference) -> Option<&'a ConstantInfo> {
+        let key = |name: &Id| name.to_string().to_uppercase();
+        match reference {
+            ConstantReference::Bare(name) => self.constants.get(&key(name)),
+            ConstantReference::InList { list, name } => {
+                self.in_gvls.get(&key(list))?.get(&key(name))
+            }
+            ConstantReference::Field { .. } => None,
+        }
+    }
+}
+
+impl ConstantValues for ConstantTable<'_> {
+    fn value(&self, constant: &ConstantRef) -> Option<u128> {
+        self.find(&constant.into()).map(|info| info.value)
+    }
+}
+
 struct ConstantResolver {
     constants: HashMap<String, ConstantInfo>,
     /// The constants of each global variable list (GVL), by the GVL's name.
@@ -182,6 +218,12 @@ struct ConstantResolver {
     /// The constants known outside each scope the fold is inside, restored
     /// when the fold leaves it, innermost last.
     scopes: Vec<HashMap<String, ConstantInfo>>,
+    /// The type declarations, for `SIZEOF` of a type's name, or `None` when
+    /// `--allow-sizeof` is off.
+    type_sizes: Option<DeclaredSizes>,
+    /// The scope the fold is in, which decides whether a variable hides a
+    /// type of its name.
+    scope: ScopeTracker,
     /// Whether the `--allow-constant-type-params` extension is enabled.
     /// When false, a constant reference in a type parameter is rejected outright
     /// (P4029) rather than resolved.
@@ -197,16 +239,11 @@ impl ConstantResolver {
         reference: &ConstantReference,
         span: SourceSpan,
     ) -> Result<&ConstantInfo, Diagnostic> {
-        let key = |name: &Id| name.to_string().to_uppercase();
-        let found = match reference {
-            ConstantReference::Bare(name) => self.constants.get(&key(name)),
-            ConstantReference::InList { list, name } => self
-                .in_gvls
-                .get(&key(list))
-                .and_then(|constants| constants.get(&key(name))),
-            ConstantReference::Field { .. } => None,
+        let known = ConstantTable {
+            constants: &self.constants,
+            in_gvls: &self.in_gvls,
         };
-        found.ok_or_else(|| {
+        known.find(reference).ok_or_else(|| {
             Diagnostic::problem(
                 Problem::UndefinedConstantReference,
                 Label::span(span, format!("Constant '{reference}' is not defined")),
@@ -249,6 +286,8 @@ impl ConstantResolver {
     /// Those are the operators TwinCAT (XAE 4024.66) has been confirmed to
     /// accept in a bound; `/`, `MOD` and `**` have not been, so they are
     /// rejected rather than accepted on IronPLC's own authority (ADR-0036).
+    /// With `--allow-sizeof`, `SIZEOF` of a type's name is the type's size
+    /// (see `declared_size`), as TcUnit sizes a buffer from a record.
     /// Anything else does not reduce to a constant.
     fn evaluate_bound(&self, expr: &Expr) -> Result<i128, Diagnostic> {
         if let Some(reference) = ConstantReference::of(&expr.kind) {
@@ -280,7 +319,42 @@ impl ConstantResolver {
                     ),
                 )),
             },
+            ExprKind::Function(_) => match sizeof_operand(&expr.kind) {
+                Some(operand) => self.type_size(operand, expr),
+                None => Err(not_constant_bound(expr)),
+            },
             _ => Err(not_constant_bound(expr)),
+        }
+    }
+
+    /// The size of the type `operand`, as `SIZEOF(operand)`, the whole of
+    /// `expr`, gives it (see `declared_size`). A name that is not a type
+    /// is no constant (P4117); a type whose size IronPLC does not compute
+    /// is not supported.
+    fn type_size(&self, operand: SizeofOperand, expr: &Expr) -> Result<i128, Diagnostic> {
+        let Some(sizes) = &self.type_sizes else {
+            return Err(not_constant_bound(expr));
+        };
+        // A type declaration names the constants declared outside every POU,
+        // which are those known before the fold entered a scope.
+        let globals = ConstantTable {
+            constants: self.scopes.first().unwrap_or(&self.constants),
+            in_gvls: &self.in_gvls,
+        };
+        match sizes.size_of(operand, &self.scope.current(), &globals) {
+            Ok(size) => i128::try_from(size)
+                .map_err(|_| fold_error_to_diagnostic(FoldError::Overflow, expr.span())),
+            Err(SizeError::NotAType) => Err(Diagnostic::problem(
+                Problem::ArrayBoundNotConstantExpression,
+                Label::span(
+                    expr.span(),
+                    "The operand of SIZEOF does not name a type here",
+                ),
+            )),
+            Err(SizeError::Unsupported(reason)) => Err(Diagnostic::not_supported(Label::span(
+                expr.span(),
+                format!("SIZEOF of {reason}"),
+            ))),
         }
     }
 }
@@ -382,6 +456,7 @@ impl<E> Fold<E> for ConstantResolver {
     /// variables says so here, rather than being inferred from an absent
     /// arm.
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), E> {
+        self.scope.enter(&node);
         match node {
             ScopeNode::Function(node) => self.enter(&node.variables),
             ScopeNode::FunctionBlock(node) => self.enter(&node.variables),
@@ -401,6 +476,7 @@ impl<E> Fold<E> for ConstantResolver {
     }
 
     fn exit_scope(&mut self) {
+        self.scope.exit();
         if let Some(outer) = self.scopes.pop() {
             self.constants = outer;
         }
@@ -409,6 +485,9 @@ impl<E> Fold<E> for ConstantResolver {
 
 #[cfg(test)]
 mod bound_expression_tests;
+
+#[cfg(test)]
+mod sizeof_bound_tests;
 
 #[cfg(test)]
 mod tests;
