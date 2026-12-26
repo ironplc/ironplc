@@ -135,7 +135,7 @@ each listed name appears in the source, `.TcPOU` files included. A live view is
 a VS Code debug session, so F5, the debug toolbar and Restart work as users
 expect. Values never go through the Debug Adapter Protocol (DAP), because
 VS Code shows DAP values only while the debuggee is stopped
-([ADR-0087](../adrs/0087-oip-live-view-is-a-debug-session-whose-values-bypass-dap.md)).
+([ADR-0089](../adrs/0089-oip-live-view-is-a-debug-session-whose-values-bypass-dap.md)).
 The VS Code extension shows them as editor decorations.
 
 The Testing panel uses none of that: it runs OIP's test runner as a process,
@@ -362,7 +362,7 @@ project it expects, and the user opens it in OIP.
 
 A live view is a debug session of type `ironplc-oip`, with an adapter that
 runs inside the VS Code extension (`DebugAdapterInlineImplementation`). It
-starts no process. ADR-0087 gives the reasons. DAP carries the session's
+starts no process. ADR-0089 gives the reasons. DAP carries the session's
 lifecycle and the simulation control the debug toolbar already has buttons
 for. It never carries live values.
 
@@ -511,7 +511,7 @@ marker (§8). Hovering a value shows its full name and type.
 |----------------------|----------|
 | `BOOL` | `TRUE` or `FALSE` |
 | integer, bit string, `REAL`, `LREAL` | the number OIP sends, or its text (`NaN`, `Infinity`, or the digits of a 64-bit integer) |
-| `TIME`, `LTIME` | an IEC duration literal (`T#1s200ms`), from milliseconds |
+| `TIME`, `LTIME` | an IEC duration literal (`T#1s200ms`), from the manifest's `unit` |
 | `DATE`, `LDATE`, `TOD`, `LTOD`, `DT`, `LDT` | an IEC literal (`D#2026-12-26`, `TOD#08:30:00`, `DT#2026-12-26-08:30:00`), from the manifest's `unit` |
 | `STRING`, `WSTRING` | the text in single quotes |
 | an enumeration | the number, as the manifest lists it (REQ-OIP-oip-022) |
