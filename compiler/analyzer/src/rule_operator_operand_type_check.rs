@@ -4,7 +4,7 @@
 //! Three families are checked:
 //!
 //! - The arithmetic operators `+`, `-`, `*`, `/` and `MOD`, and the calls
-//!   `ADD`, `SUB`, `MUL` and `DIV`. IEC 61131-3 defines each as a numeric
+//!   `ADD`, `SUB`, `MUL`, `DIV` and `MOD`. IEC 61131-3 defines each as a numeric
 //!   overload (Table 24) and, for the first four, a set of typed overloads
 //!   on the time and date types (Table 30). The rule asks
 //!   [`resolve_arithmetic_overload`] whether any overload applies to the
@@ -82,7 +82,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::intermediates::arithmetic_overload::{
-    resolve_arithmetic_fold, resolve_arithmetic_overload, FoldFailure,
+    in_numeric_category, resolve_arithmetic_fold, resolve_arithmetic_overload, FoldFailure,
 };
 use crate::intermediates::operator_function_form::{
     form_of_operator, operator_function_form, FormOf, OperatorFunctionForm,
@@ -201,13 +201,15 @@ impl RuleOperatorOperandTypeCheck<'_> {
         }
     }
 
-    /// Reports P4049 when a call to `ADD`, `SUB`, `MUL` or `DIV`, folded from
-    /// the left, has a step no overload applies to, labelled at the name.
+    /// Reports P4049 when a call to `ADD`, `SUB`, `MUL`, `DIV` or `MOD`,
+    /// folded from the left, has a step no overload applies to, labelled at
+    /// the name.
     ///
-    /// Only these four are checked here: they are the arithmetic functions
-    /// with typed overloads, and the function-call rule leaves their inputs
-    /// to this one. `MOD(a, b)` has no overloads and is checked against its
-    /// signature by the function-call rule.
+    /// The function-call rule leaves the inputs of the first four, which have
+    /// typed overloads, to this one. `MOD` has none, so the function-call
+    /// rule reports an input outside its category (P4026), and this one only
+    /// a pair of inputs neither of which widens to the other: `MOD(d, u)` on
+    /// a `DINT` and a `UDINT`, as `d MOD u` is.
     fn check_arithmetic_call(&mut self, function: &Function) {
         let Some(form) = operator_function_form(&function.name.to_string()) else {
             return;
@@ -215,9 +217,6 @@ impl RuleOperatorOperandTypeCheck<'_> {
         let FormOf::Arithmetic(op) = &form.operator else {
             return;
         };
-        if form.typed_overloads().is_empty() {
-            return;
-        }
         let names: Option<Vec<Option<TypeName>>> = function
             .param_assignment
             .iter()
@@ -227,6 +226,14 @@ impl RuleOperatorOperandTypeCheck<'_> {
         let Some(names) = names else {
             return;
         };
+        if form.typed_overloads().is_empty()
+            && names
+                .iter()
+                .flatten()
+                .any(|name| !in_numeric_category(form, name, self.options))
+        {
+            return;
+        }
         let inputs: Vec<Option<&TypeName>> = names.iter().map(Option::as_ref).collect();
         if let Err(FoldFailure { left, right }) = resolve_arithmetic_fold(op, &inputs, self.options)
         {
@@ -678,8 +685,8 @@ END_PROGRAM"
     );
 
     rule_ok!(
-        /// MOD has no overloads, so its function form is left to the
-        /// function-call rule.
+        /// MOD has no typed overloads, so an argument outside its category
+        /// is left to the function-call rule.
         apply_when_mod_call_on_real_then_not_this_rule,
         "
 PROGRAM main

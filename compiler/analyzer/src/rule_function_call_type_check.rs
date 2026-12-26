@@ -47,7 +47,7 @@
 
 use ironplc_dsl::{
     common::*,
-    core::Located,
+    core::{Id, Located},
     diagnostic::{Diagnostic, Label},
     scope::ScopeNode,
     textual::*,
@@ -59,14 +59,20 @@ use std::convert::Infallible;
 
 use crate::{
     builtin_function::BuiltinFunction,
-    intermediates::operator_function_form::operator_function_form,
+    function_environment::FunctionSignature,
+    intermediates::{
+        arithmetic_overload::in_numeric_category,
+        bit_shift_operand,
+        operator_function_form::{operator_function_form, FormOf},
+    },
     result::SemanticResult,
     rule_string_encoding_compat,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
-    semantic_type::{ParameterType, SemanticType},
+    semantic_type::{ParameterType, SemanticFunctionParameter, SemanticType},
     symbol_environment::ScopeTracker,
-    value_type, variable_type,
+    value_type::{self, Mismatch},
+    variable_type,
 };
 use ironplc_parser::options::CompilerOptions;
 pub fn apply(
@@ -200,14 +206,55 @@ impl RuleFunctionCallTypeCheck<'_> {
             .inputs_of(&call.param_assignment)
             .any(|(param, argument)| {
                 param.param_type == return_type
-                    && value_type::check_parameter(
-                        self.context.types(),
-                        &param.param_type,
-                        argument,
-                        self.options,
-                    )
-                    .is_err()
+                    && self
+                        .check_argument(&call.name, signature, &param, argument)
+                        .is_err()
             })
+    }
+
+    /// Checks that `argument` may be passed to the parameter `param` of the
+    /// function `function`, whose signature is `signature`.
+    ///
+    /// A shift or rotate takes an integer or a bit-string count that its
+    /// signature does not, by the flags of
+    /// [`crate::intermediates::bit_shift_operand`]. An argument of `MOD(a, b)` is accepted when the operator `a MOD b`
+    /// takes it as an operand, so a bit string is with
+    /// `--allow-bit-string-arithmetic` although it is not in the `ANY_INT`
+    /// of the signature (ADR-0053).
+    fn check_argument(
+        &self,
+        function: &Id,
+        signature: &FunctionSignature,
+        param: &SemanticFunctionParameter,
+        argument: &Expr,
+    ) -> Result<(), Mismatch> {
+        let types = self.context.types();
+        let param_type = &param.param_type;
+        value_type::check_parameter(types, param_type, argument, self.options).or_else(|mismatch| {
+            let operand = argument
+                .expr_type
+                .as_ref()
+                .and_then(|expr_type| value_type::operand_type_name(types, expr_type));
+            if operand.as_ref().is_some_and(|operand| {
+                bit_shift_operand::accepted_by_flag(signature, &param.name, operand, self.options)
+            }) {
+                return Ok(());
+            }
+            // `ADD`, `SUB`, `MUL` and `DIV` have typed overloads, and their
+            // inputs are the operator rule's.
+            let is_operand = operator_function_form(function.original())
+                .filter(|form| {
+                    matches!(form.operator, FormOf::Arithmetic(_))
+                        && form.typed_overloads().is_empty()
+                })
+                .zip(operand)
+                .is_some_and(|(form, operand)| in_numeric_category(form, &operand, self.options));
+            if is_operand {
+                Ok(())
+            } else {
+                Err(mismatch)
+            }
+        })
     }
 
     /// A negated output assignment, `NOT q => v`, inverts a `BOOL`; on an
@@ -353,16 +400,21 @@ impl Visitor<Infallible> for RuleFunctionCallTypeCheck<'_> {
                     ExprKind::TypeName(type_name) => (signature.builtin_function
                         != Some(BuiltinFunction::Sizeof))
                     .then(|| format!("the type name {type_name}")),
-                    _ => value_type::check_parameter(
-                        types,
-                        &param.param_type,
-                        arg_expr,
-                        self.options,
-                    )
-                    .err()
-                    .map(|mismatch| mismatch.actual),
+                    _ => self
+                        .check_argument(&node.name, signature, &param, arg_expr)
+                        .err()
+                        .map(|mismatch| mismatch.actual),
                 };
-                if let Some(actual) = mismatch {
+                // An integer shifted without its flag is
+                // `rule_bit_shift_input_type`'s (P4131).
+                let shifted_integer = arg_expr
+                    .expr_type
+                    .as_ref()
+                    .and_then(|expr_type| value_type::operand_type_name(types, expr_type))
+                    .is_some_and(|operand| {
+                        bit_shift_operand::is_shifted_integer(signature, &param.name, &operand)
+                    });
+                if let Some(actual) = mismatch.filter(|_| !shifted_integer) {
                     let expected = value_type::describe_parameter(types, &param.param_type);
                     self.diagnostics.push(
                         Diagnostic::problem(

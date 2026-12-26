@@ -4,42 +4,40 @@ V4003
 
 .. problem-summary:: V4003
 
-A task exceeded the configured watchdog time limit (``max_scan_time``). This
-typically indicates an infinite loop or unexpectedly long computation.
+One cycle of a task took longer than its time limit.
 
-In the playground, this code is also reported when a scan takes longer than the
-configured step interval (a cycle overrun) — the same condition of a task not
-finishing within its allotted time.
+The playground reports this error when a cycle takes longer than the
+:guilabel:`Interval` setting. The time a cycle takes depends on the computer,
+so the same program can report this error on one computer and not on another.
+
+The runtime reports this error when a cycle takes longer than the task's
+watchdog timeout. The watchdog is off for every program that IronPLC compiles,
+so :program:`ironplcvm` does not report this error for them. See
+:doc:`/explanation/execution-cycle`.
+
+Both check the time after the cycle finishes, so a loop that never finishes
+does not cause this error. In the playground, such a loop reports
+:doc:`V4010` instead.
 
 Example
 -------
 
-The following code may generate error V4003:
-
-.. code-block::
-
-   PROGRAM Main
-   VAR
-       i : INT := 0;
-   END_VAR
-   WHILE i < 10 DO
-       (* Error: i is never incremented, loop never terminates *)
-   END_WHILE;
-   END_PROGRAM
-
-The ``WHILE`` loop never terminates because ``i`` is never incremented, causing
-the task to exceed the watchdog time limit.
-
-To fix this error, check loop termination conditions and ensure the loop variable
-is updated:
+The following code may generate error V4003. Set the playground's
+:guilabel:`Interval` to 10, then run it:
 
 .. playground::
 
    PROGRAM Main
    VAR
-       i : INT := 0;
+       i : DINT;
+       total : LREAL;
    END_VAR
-   WHILE i < 10 DO
-       i := i + 1;
-   END_WHILE;
+   (* Error: a million passes take longer than 10 ms *)
+   FOR i := 1 TO 1000000 DO
+       total := total + SQRT(DINT_TO_LREAL(i));
+   END_FOR;
    END_PROGRAM
+
+To fix this error, do less work in each cycle. The example in :doc:`V4010`
+shows how to spread a loop over several cycles. If the program really needs
+that much work in one cycle, increase the interval.

@@ -38,5 +38,13 @@ fn main() {
         "vm-variable-access.md",
         // The BIT data type (`REQ-BIT-codegen-*`): stored as a BOOL.
         "bit-data-type.md",
+        // Expression types (`REQ-ETR-codegen-*`): an integer literal stored in
+        // a BOOL.
+        "expression-type-resolution.md",
+        // Bit shift operands (`REQ-BS-codegen-*`): the values a shift of an
+        // integer gives.
+        "bit-shift-operands.md",
+        // Base sets and library definitions (`REQ-BSD-codegen-*`).
+        "base-sets-and-library-definitions.md",
     ]);
 }

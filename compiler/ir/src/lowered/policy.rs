@@ -71,3 +71,12 @@ pub enum DigitOverflow {
     /// Keep the low digits that fit, so 123 to a `BYTE` is `16#23`.
     LowDigits,
 }
+
+/// What `SHR` of a negative integer does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NegativeShift {
+    /// Trap (V4011).
+    Trap,
+    /// Fill the vacated positions with the sign bit, so `SHR(-8, 1)` is -4.
+    SignFill,
+}

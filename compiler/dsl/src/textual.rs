@@ -225,10 +225,12 @@ impl Located for StructuredVariable {
 ///
 /// The parser reads `GVL.nCount` as the field `nCount` of a variable named
 /// `GVL`, because it cannot tell a list's name from a variable's.
-/// `xform_resolve_late_bound_expr_kind` decides which it is once the
-/// symbol environment exists, and records a list's variable in this form,
-/// as a constant reached through a list in a bound is a
-/// [`ConstantRef`](crate::common::ConstantRef) with its list.
+/// `xform_resolve_list_variables` decides which it is, before any other pass
+/// looks a name up, and records a list's variable in this form, as a
+/// constant of a list in a bound is a
+/// [`ConstantRef`](crate::common::ConstantRef) with its list. A list's
+/// variable written by its name alone (`nCount`) has this form too, with the
+/// list at the position of the name.
 #[derive(Debug, PartialEq, Clone, Recurse)]
 pub struct ListVariable {
     /// The name of the list that declares the variable.
@@ -1361,8 +1363,10 @@ pub enum CaseSelectionKind {
 /// See section 3.3.2.4.
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct For {
-    /// The variable that is assigned and contains the value for each loop iteration.
-    pub control: Id,
+    /// The variable that is assigned and contains the value for each loop
+    /// iteration. The grammar takes a name alone, which may be one of a named
+    /// global variable list's variables.
+    pub control: SymbolicVariableKind,
     pub from: Expr,
     pub to: Expr,
     pub step: Option<Expr>,

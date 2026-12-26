@@ -25,6 +25,22 @@ END_PROGRAM
 );
 
 e2e_i32!(
+    end_to_end_when_bool_prefix_on_digit_then_its_value,
+    "
+PROGRAM main
+  VAR
+    x : BOOL := BOOL#1;
+    y : BOOL;
+    z : BOOL := TRUE;
+  END_VAR
+  y := BOOL#1;
+  z := BOOL#0;
+END_PROGRAM
+",
+    &[("x", 1), ("y", 1), ("z", 0)],
+);
+
+e2e_i32!(
     end_to_end_when_and_both_true_then_one,
     "
 PROGRAM main

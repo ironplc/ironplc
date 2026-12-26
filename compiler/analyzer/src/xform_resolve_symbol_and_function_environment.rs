@@ -63,6 +63,14 @@ pub fn apply(
     Ok((lib, diagnostics))
 }
 
+/// The names that `lib` declares, before any type is known: no symbol has a
+/// type id. A repeated name is left for [`apply`] to report.
+pub(crate) fn declared_names(lib: &Library) -> SymbolEnvironment {
+    let mut names = SymbolEnvironment::new();
+    resolve(lib, &mut names, &mut FunctionEnvironment::new(), None);
+    names
+}
+
 /// Populates the environments from `lib` without a type environment, so
 /// result variables record no type id.
 #[cfg(test)]
@@ -334,7 +342,7 @@ impl<'a> Visitor<Infallible> for EnvironmentResolver<'a> {
         // block the library declares (`rule_extends_base_declared` reports
         // any other), so a name that is not one is no scope on the lookup
         // chain and not `SUPER^`'s type.
-        let recorded = self.type_env.as_deref().is_some_and(|types| {
+        let recorded = self.type_env.as_deref().is_none_or(|types| {
             types
                 .id_of(&node.name)
                 .and_then(|block| types.base_of(block))

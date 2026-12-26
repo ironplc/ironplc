@@ -22,19 +22,19 @@ use crate::{
     rule_bit_and_partial_access_range, rule_bit_shift_input_type, rule_bit_type_placement,
     rule_call_input_type, rule_case_label_type, rule_case_radix_label, rule_case_selector_type,
     rule_comparison_operand_type, rule_condition_type, rule_constant_not_written,
-    rule_constant_range, rule_decl_struct_element_unique_names, rule_dotted_enum_value_allowed,
-    rule_edge_input_owner, rule_edge_input_type, rule_enable_variable, rule_enum_base_type_allowed,
-    rule_enum_explicit_value_allowed, rule_enumeration_values_unique, rule_extends_base_declared,
-    rule_extends_field_duplicated, rule_for_control_type, rule_for_step_nonzero,
-    rule_function_block_call_unsupported, rule_function_block_invocation,
-    rule_function_call_declared, rule_function_call_in_out_argument,
-    rule_function_call_statement_allowed, rule_function_call_type_check,
-    rule_function_call_without_result, rule_function_inputs_common_type,
-    rule_function_return_type_allowed, rule_in_out_constant_allowed,
-    rule_initializer_field_declared, rule_input_constant_allowed, rule_interface_conformance,
-    rule_interface_conversion, rule_keyword_name_allowed, rule_loop_control_inside_loop,
-    rule_member_qualifier_allowed, rule_member_qualifier_invalid, rule_method_call_declared,
-    rule_mixed_located_var_declarations, rule_no_top_level_var_global,
+    rule_constant_range, rule_decl_struct_element_unique_names, rule_declared_only,
+    rule_dotted_enum_value_allowed, rule_edge_input_owner, rule_edge_input_type,
+    rule_enable_variable, rule_enum_base_type_allowed, rule_enum_explicit_value_allowed,
+    rule_enumeration_values_unique, rule_extends_base_declared, rule_extends_field_duplicated,
+    rule_for_control_type, rule_for_step_nonzero, rule_function_block_call_unsupported,
+    rule_function_block_invocation, rule_function_call_declared,
+    rule_function_call_in_out_argument, rule_function_call_statement_allowed,
+    rule_function_call_type_check, rule_function_call_without_result,
+    rule_function_inputs_common_type, rule_function_return_type_allowed,
+    rule_in_out_constant_allowed, rule_initializer_field_declared, rule_input_constant_allowed,
+    rule_interface_conformance, rule_interface_conversion, rule_keyword_name_allowed,
+    rule_loop_control_inside_loop, rule_member_qualifier_allowed, rule_member_qualifier_invalid,
+    rule_method_call_declared, rule_mixed_located_var_declarations, rule_no_top_level_var_global,
     rule_operator_operand_type_check, rule_override_signature, rule_persistent_var_owner,
     rule_pou_hierarchy, rule_pou_member_allowed, rule_program_task_definition_exists,
     rule_program_var_hides_global, rule_qualified_name_allowed, rule_qualified_name_library,
@@ -51,16 +51,16 @@ use crate::{
     rule_variable_length_array_argument,
     semantic_context::SemanticContext,
     symbol_environment::{ScopeKind, SymbolEnvironment, SymbolKind},
-    system_globals::SYSTEM_UPTIME_GLOBALS,
+    system_globals::system_globals,
     type_environment::TypeEnvironment,
     xform_bind_call_arguments, xform_fold_constant_expressions, xform_fold_initializer_expressions,
-    xform_insert_implicit_conversions, xform_insert_implicit_deref, xform_int_to_bool_initializer,
-    xform_mark_unwritten_constants, xform_remove_unsigned_abs, xform_resolve_adr,
-    xform_resolve_constant_expressions, xform_resolve_decl_types, xform_resolve_expr_types,
-    xform_resolve_initial_values, xform_resolve_late_bound_expr_kind,
-    xform_resolve_late_bound_type_initializer, xform_resolve_self_method_calls,
-    xform_resolve_symbol_and_function_environment, xform_resolve_type_decl_environment,
-    xform_toposort_declarations,
+    xform_insert_implicit_conversions, xform_insert_implicit_deref, xform_mark_unwritten_constants,
+    xform_remove_unsigned_abs, xform_resolve_adr, xform_resolve_constant_expressions,
+    xform_resolve_decl_types, xform_resolve_expr_types, xform_resolve_initial_values,
+    xform_resolve_late_bound_expr_kind, xform_resolve_late_bound_type_initializer,
+    xform_resolve_list_variables::{self, ListNames},
+    xform_resolve_self_method_calls, xform_resolve_symbol_and_function_environment,
+    xform_resolve_type_decl_environment, xform_toposort_declarations,
 };
 
 /// Analyze runs semantic analysis on the set of files as a self-contained and complete unit.
@@ -226,19 +226,28 @@ pub(crate) fn resolve_types_with_library_files(
     let mut symbol_environment =
         SymbolEnvironment::new().with_bare_globals(options.allow_top_level_var_global);
 
-    // Register implicit system globals when the uptime feature is enabled.
-    if options.allow_system_uptime_global {
-        for global in &SYSTEM_UPTIME_GLOBALS {
-            symbol_environment
-                .insert_compiler_provided(
-                    &Id::from(global.name),
-                    SymbolKind::Variable,
-                    &ScopeKind::Global,
-                    type_environment.id_of(&TypeName::from(global.type_name)),
-                )
-                .map_err(|e| vec![e])?;
-        }
+    // Register the implicit system globals the compilation has.
+    for global in system_globals(options) {
+        symbol_environment
+            .insert_compiler_provided(
+                &Id::from(global.name),
+                SymbolKind::Variable,
+                &ScopeKind::Global,
+                type_environment.id_of(&TypeName::from(global.type_name)),
+            )
+            .map_err(|e| vec![e])?;
     }
+
+    // Record which names are variables of a named global variable list, before
+    // any other pass looks a name up.
+    let list_names = ListNames::of_library(
+        &library,
+        library_files,
+        options.policy_library_global_conflict,
+    );
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_list_variables::apply(lib, &list_names)
+    });
 
     // Resolve constant references in type parameters (STRING lengths, array bounds).
     // Must run before toposort so that concrete integer values are available.
@@ -273,6 +282,13 @@ pub(crate) fn resolve_types_with_library_files(
         });
     }
 
+    // The type of a variable says whether a name given as its initial value is
+    // an enumerated value or an expression. The names of the expressions that
+    // the pass above has made are now recorded as the others were.
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_list_variables::apply(lib, &list_names)
+    });
+
     // Fold constant-expression VAR initializers (e.g. `scaled : LREAL := SCALE*4.0;`)
     // back into ordinary literal initializers, or diagnose. Must run before
     // any other pass touches `InitialValueAssignmentKind::SimpleExpr`.
@@ -281,12 +297,6 @@ pub(crate) fn resolve_types_with_library_files(
     // reverting would leak `SimpleExpr` nodes to later passes.
     library = run_best_effort(library, &mut diagnostics, |lib| {
         xform_fold_initializer_expressions::apply(lib, &type_environment, options)
-    });
-
-    // Rewrite integer 0/1 initializers on BOOL variables to boolean literals.
-    // Short-circuits internally when allow_int_to_bool_initializer is false.
-    library = run_reverting_on_error(library, &mut diagnostics, |lib| {
-        xform_int_to_bool_initializer::apply(lib, &mut type_environment, options)
     });
 
     // Record the type id each declaration declares, entering types spelled
@@ -302,6 +312,7 @@ pub(crate) fn resolve_types_with_library_files(
         &type_environment,
         &library,
         options.policy_default_string_length,
+        options.temporal_policies(),
     );
 
     // Best effort: a repeated declaration name is diagnosed here, by the
@@ -460,6 +471,7 @@ pub(crate) fn semantic(
         rule_array_subrange_element_allowed::apply,
         rule_assignment_aggregate_type_compat::apply,
         rule_decl_struct_element_unique_names::apply,
+        rule_declared_only::apply,
         rule_range_limits::apply,
         rule_real_literal_range::apply,
         rule_enable_variable::apply,
@@ -578,12 +590,18 @@ mod base_set_tests;
 mod bit_type_tests;
 
 #[cfg(test)]
+mod boolean_literal_tests;
+
+#[cfg(test)]
 mod const_undeclared_type_tests;
 
 #[cfg(test)]
 mod integer_conversion_tests;
 #[cfg(test)]
 mod qualified_call_tests;
+
+#[cfg(test)]
+mod real_narrowing_tests;
 
 #[cfg(test)]
 mod union_tests;

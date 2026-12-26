@@ -28,6 +28,11 @@ pub const BUNDLED: &[&str] = &["Tc2_Standard"];
 fn bundled_text(name: &str) -> Option<&'static str> {
     match name {
         "Tc2_Standard" => Some(include_str!("../resources/definitions/Tc2_Standard.toml")),
+        // A definition only the analyzer's own tests activate, with the
+        // forms no bundled definition uses yet: inputs that give operand
+        // numbers, and entries that name no operation.
+        #[cfg(test)]
+        "IronPLC_Test" => Some(include_str!("library_definition/test_definition.toml")),
         _ => None,
     }
 }
@@ -52,8 +57,9 @@ pub struct LibraryDefinition {
 pub struct FunctionEntry {
     /// The name a program calls.
     pub name: String,
-    /// The name of the standard function whose operation the entry runs.
-    pub operation: String,
+    /// The name of the standard function whose operation the entry runs,
+    /// or `None` for an entry IronPLC declares but cannot run yet.
+    pub operation: Option<String>,
     /// The inputs, in the vendor's order.
     pub inputs: Vec<Field>,
     /// The return type.
@@ -66,8 +72,8 @@ pub struct BlockEntry {
     /// The name a program declares an instance with.
     pub name: String,
     /// The name of the standard function block whose operation the entry
-    /// runs.
-    pub operation: String,
+    /// runs, or `None` for an entry IronPLC declares but cannot run yet.
+    pub operation: Option<String>,
     /// For a counter, the type it counts in, where that is not the type the
     /// operation's name counts in.
     pub width: Option<String>,
@@ -84,6 +90,11 @@ pub struct BlockEntry {
 pub struct Field {
     pub name: String,
     pub field_type: EntryType,
+    /// For a function's input, which of the operation's operands it is,
+    /// counting from 1, where the vendor lists the inputs in another order
+    /// than the operation's. `None` for the operand at the input's own
+    /// position.
+    pub operand: Option<usize>,
 }
 
 /// The type of an entry's field or result.
@@ -179,7 +190,7 @@ pub(crate) fn function_entry(table: &Table) -> Result<FunctionEntry, String> {
     let name = reader.string("name")?;
     let in_entry = |message: String| format!("function {name}: {message}");
     let entry = FunctionEntry {
-        operation: reader.string("operation").map_err(in_entry)?,
+        operation: reader.optional_string("operation").map_err(in_entry)?,
         inputs: reader.fields("inputs").map_err(in_entry)?,
         returns: entry_type(&reader.string("returns").map_err(in_entry)?).map_err(in_entry)?,
         name: name.clone(),
@@ -193,7 +204,7 @@ fn block_entry(table: &Table) -> Result<BlockEntry, String> {
     let name = reader.string("name")?;
     let in_entry = |message: String| format!("function block {name}: {message}");
     let entry = BlockEntry {
-        operation: reader.string("operation").map_err(in_entry)?,
+        operation: reader.optional_string("operation").map_err(in_entry)?,
         width: reader.optional_string("width").map_err(in_entry)?,
         inputs: reader.fields("inputs").map_err(in_entry)?,
         outputs: reader.fields("outputs").map_err(in_entry)?,
@@ -201,6 +212,17 @@ fn block_entry(table: &Table) -> Result<BlockEntry, String> {
         name: name.clone(),
     };
     reader.finish().map_err(in_entry)?;
+    let fields = entry
+        .inputs
+        .iter()
+        .chain(&entry.outputs)
+        .chain(&entry.internals);
+    if let Some(field) = fields.into_iter().find(|field| field.operand.is_some()) {
+        return Err(in_entry(format!(
+            "field {} has an `operand`, which only a function's input has",
+            field.name
+        )));
+    }
     Ok(entry)
 }
 
@@ -259,6 +281,17 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// An operand number: an integer from 1.
+    fn optional_operand(&mut self, key: &'static str) -> Result<Option<usize>, String> {
+        match self.value(key) {
+            None => Ok(None),
+            Some(Value::Integer(number)) if *number >= 1 => usize::try_from(*number)
+                .map(Some)
+                .map_err(|_| format!("`{key}` is too large")),
+            Some(_) => Err(format!("`{key}` is not an integer from 1")),
+        }
+    }
+
     fn strings(&mut self, key: &'static str) -> Result<Vec<String>, String> {
         let Some(Value::Array(items)) = self.value(key) else {
             return Err(format!("{} has no list `{key}`", self.what));
@@ -302,8 +335,13 @@ impl<'a> Reader<'a> {
                 let mut reader = Reader::new(table, "a field");
                 let name = reader.string("name")?;
                 let field_type = entry_type(&reader.string("type")?)?;
+                let operand = reader.optional_operand("operand")?;
                 reader.finish()?;
-                Ok(Field { name, field_type })
+                Ok(Field {
+                    name,
+                    field_type,
+                    operand,
+                })
             })
             .collect()
     }

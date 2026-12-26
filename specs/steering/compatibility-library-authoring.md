@@ -78,6 +78,11 @@ Never feed to an AI tool, paste, or transliterate:
   separate Tier C distribution mechanism) and is never fed to a model.
 - Verbatim text from the IEC 61131-3 standard document.
 
+This list governs authoring library content. It does not forbid examining openly
+published `.library` files to document the file format, provided that no vendor
+library is opened, no source from the files enters the repository, and the
+resulting document is not used to author a library's interface or bodies.
+
 ## Required Workflow (clean-room with AI)
 
 1. **Spec from references.** Write a short interface/behavior spec from the

@@ -138,7 +138,7 @@ Additional IEC 61131-3 types are handled as follows:
 | BYTE, WORD, DWORD | I32 | Bit-string ops use `BIT_*_32`; `TRUNC_U8`/`TRUNC_U16` constrain the value range |
 | LWORD | I64 | `BIT_*_64` |
 | TIME | I32 milliseconds | 32 bits per [ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md); loaded with `LOAD_CONST_I32` |
-| LTIME | I64 milliseconds | Loaded with `LOAD_CONST_I64` |
+| LTIME | I64 nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) | Loaded with `LOAD_CONST_I64` |
 | DATE, TOD, DT, LDT | I32 / I64 | Unsigned representation per [ADR-0025](../adrs/0025-datetime-unsigned-representation.md) |
 | STRING, WSTRING | data-region `data_offset` (compile-time constant operand) or temp `buf_idx` (on the stack) | See [String Operations](#string-operations) |
 | ARRAY, STRUCT, FB instance | I32 `data_offset` in the variable slot | See [Array Access](#array-access) and [Function Block Operations](#function-block-operations) |
@@ -174,7 +174,7 @@ Stack effects show what the instruction pops from and pushes to the operand stac
 
 The constant pool tags each entry with a `ConstType` (0=I32, 1=U32, 2=I64, 3=U64, 4=F32, 5=F64, 6=Str, 7=WStr). `LOAD_CONST_STR` reads the entry's tag to decide the temp buffer's `char_width`, which is how one opcode serves both STRING and WSTRING (ADR-0034). An index outside the pool traps `V9004 InvalidConstantIndex`.
 
-TIME and LTIME literals are ordinary integer constants: `LOAD_CONST_I32` for TIME (i32 milliseconds), `LOAD_CONST_I64` for LTIME. There is no `LOAD_CONST_TIME` opcode.
+TIME and LTIME literals are ordinary integer constants: `LOAD_CONST_I32` for TIME (i32 milliseconds), `LOAD_CONST_I64` for LTIME (i64 nanoseconds). There is no `LOAD_CONST_TIME` opcode.
 
 #### Variables
 
@@ -362,7 +362,7 @@ There are no `WIDEN_*`, `NARROW_*`, `REINTERPRET_*`, or `*_TO_*` opcodes. All wi
 
 #### TIME arithmetic
 
-There are no `TIME_ADD` / `TIME_SUB` opcodes. TIME is I32 milliseconds and LTIME is I64 milliseconds (ADR-0021), so duration arithmetic uses the ordinary `ADD_I32` / `SUB_I32` / `ADD_I64` / `SUB_I64` opcodes. Type discipline between TIME and unrelated integers is enforced by the analyzer at compile time, not by dedicated opcodes.
+There are no `TIME_ADD` / `TIME_SUB` opcodes. TIME is I32 milliseconds (ADR-0021) and LTIME is I64 nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)), so duration arithmetic uses the ordinary `ADD_I32` / `SUB_I32` / `ADD_I64` / `SUB_I64` opcodes. Type discipline between TIME and unrelated integers is enforced by the analyzer at compile time, not by dedicated opcodes.
 
 ---
 
@@ -541,7 +541,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x0471–0x047F | Unassigned |
 | 0x0480–0x04FF | `STRING_TO_<numeric>` under behavior policies (base 0x0480 + target × 8 + policies); see [String-to-number under behavior policies](#string-to-number-under-behavior-policies) |
 | 0x0500–0x051F | BCD conversions under behavior policies (base 0x0500 + conversion × 16 + width × 4 + alternative); see [BCD conversion under behavior policies](#bcd-conversion-under-behavior-policies) |
-| 0x0520–0xFFFF | Unassigned |
+| 0x0520–0x0527 | `SHR` of a signed integer under a behavior policy (base 0x0520 + width × 4 + alternative); see [Bitwise shift and rotate](#bitwise-shift-and-rotate-builtins) |
+| 0x0528–0xFFFF | Unassigned |
 
 #### Numeric and selection builtins
 
@@ -624,6 +625,12 @@ All take 2 arguments: the shift/rotate count `n` on top of the value `a`. Counts
 | 0x0351 | ROL_U16 | Rotate left within 16 bits (WORD) |
 | 0x0352 | ROR_U8 | Rotate right within 8 bits (BYTE) |
 | 0x0353 | ROR_U16 | Rotate right within 16 bits (WORD) |
+| 0x0520 | SHR_SIGNED_I32_TRAP | Shift right, 32-bit signed integer; traps `V4011` on a negative value |
+| 0x0521 | SHR_SIGNED_I32_SIGN_FILL | Shift right (arithmetic), 32-bit signed integer |
+| 0x0524 | SHR_SIGNED_I64_TRAP | Shift right, 64-bit signed integer; traps `V4011` on a negative value |
+| 0x0525 | SHR_SIGNED_I64_SIGN_FILL | Shift right (arithmetic), 64-bit signed integer |
+
+The `SHR_SIGNED_*` func_ids name the alternative of `--policy-shr-negative`; see [behavior-policies.md](behavior-policies.md#sixth-application-shr-of-a-negative-integer).
 
 #### Conversion builtins
 
@@ -1194,14 +1201,14 @@ The shift and rotate builtins mask the count to the operand's bit width:
 
 | Builtins | Mask | Effect |
 |---|---|---|
-| `SHL_I32`, `SHR_I32`, `ROL_I32`, `ROR_I32` | `count & 31` | Count 0–31 |
-| `SHL_I64`, `SHR_I64`, `ROL_I64`, `ROR_I64` | `count & 63` | Count 0–63 |
+| `SHL_I32`, `SHR_I32`, `SHR_SIGNED_I32_*`, `ROL_I32`, `ROR_I32` | `count & 31` | Count 0–31 |
+| `SHL_I64`, `SHR_I64`, `SHR_SIGNED_I64_*`, `ROL_I64`, `ROR_I64` | `count & 63` | Count 0–63 |
 | `ROL_U8`, `ROR_U8` | `count & 7` | Rotate within 8 bits |
 | `ROL_U16`, `ROR_U16` | `count & 15` | Rotate within 16 bits |
 
 A 32-bit shift by 32 therefore behaves as a shift by 0. This matches Rust's `wrapping_shl` / `wrapping_shr` and makes behavior deterministic across platforms (ARM and x86 differ in their native out-of-range shift behavior).
 
-`SHR_*` is a *logical* shift: the value is reinterpreted as unsigned before shifting, so the vacated high bits are zero-filled regardless of sign.
+`SHR_I32` and `SHR_I64` are *logical* shifts: the value is reinterpreted as unsigned before shifting, so the vacated high bits are zero-filled regardless of sign. `SHR_SIGNED_*` trap on a negative value or fill with its sign bit instead ([ADR-0082](../adrs/0082-integer-bit-shift-behind-its-own-flag.md)).
 
 ### Float-to-integer overflow
 
@@ -1246,6 +1253,7 @@ Verification runs on the bytecode that ships, independently of the emitter's own
 | V4004 | NullDereference | Indirect access through the NULL sentinel |
 | V4005 | ArrayIndexOutOfBounds | Flat index outside the descriptor's `total_elements` |
 | V4006 | StringNotConvertible | `CONV_STR_TO_*_TRAP` given a string that is not convertible to its target |
+| V4011 | NegativeShiftRight | `SHR_SIGNED_*_TRAP` with a negative value |
 | V9001 / V9002 | StackOverflow / StackUnderflow | Operand stack limits |
 | V9003 | InvalidInstruction | Unassigned opcode byte |
 | V9004 | InvalidConstantIndex | Constant pool index out of range or wrong type |

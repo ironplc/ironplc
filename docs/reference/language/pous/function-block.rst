@@ -209,8 +209,9 @@ when the call returns, and one call can name another variable than the last.
 The rules for the variable a call names are those of a function's
 ``VAR_IN_OUT`` (see :doc:`function`): a variable, an element of an array or a
 field of a structure (:doc:`P4058 </reference/compiler/problems/P4058>`), of
-exactly the declared type (:doc:`P4059 </reference/compiler/problems/P4059>`),
-that the compiler can prove is writable
+the declared type, where a string may also be longer and a function block
+derived (:doc:`P4059 </reference/compiler/problems/P4059>`), that the compiler
+can prove is writable
 (:doc:`P4060 </reference/compiler/problems/P4060>`). Because the function block
 keeps no variable from one call to the next, every call names every
 ``VAR_IN_OUT``, and from outside the instance ``acc.total`` names nothing.

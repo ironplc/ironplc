@@ -144,5 +144,8 @@ fn main() {
         // Fuel (`REQ-FU-vm-*`): the host's deterministic limit on how long a
         // program runs.
         "vm-instruction-budget.md",
+        // Bit shift operands (`REQ-BS-vm-*`): the right shift of a signed
+        // integer.
+        "bit-shift-operands.md",
     ]);
 }

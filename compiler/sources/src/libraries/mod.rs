@@ -646,8 +646,7 @@ mod tests {
         assert!(diagnostics.is_empty());
     }
 
-    // REQ-BSD-sources-002
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_sources_002)]
     fn resolve_references_when_tc2_standard_then_activates_with_no_diagnostic() {
         let registry = LibraryRegistry::bundled();
         let (activated, diagnostics) = registry.resolve_references(&[reference("Tc2_Standard")]);

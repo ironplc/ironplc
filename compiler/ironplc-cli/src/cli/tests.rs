@@ -4,7 +4,9 @@ use ironplc_test::shared_resource_path;
 
 use ironplc_parser::options::CompilerOptions;
 
-use crate::{cli::check, cli::compile, cli::tokenize, test_helpers::resource_path};
+use crate::{
+    cli::check, cli::compile, cli::tokenize, cli::OutputOptions, test_helpers::resource_path,
+};
 
 // The plain valid/syntax-error/semantic-error outcomes of check, echo,
 // tokenize, and compile against the shared fixtures are asserted by the
@@ -372,6 +374,7 @@ fn compile_when_plcproj_references_unbundled_library_then_error_and_no_container
     let result = compile(
         &paths,
         output.path(),
+        OutputOptions::default(),
         CompilerOptions::default(),
         &[],
         &[],
@@ -389,6 +392,7 @@ fn compile_when_output_is_valid_container_then_roundtrips() {
     compile(
         &paths,
         output.path(),
+        OutputOptions::default(),
         CompilerOptions::default(),
         &[],
         &[],
@@ -433,6 +437,7 @@ fn compile_when_structured_variable_then_error() {
     let result = compile(
         &[source.path().to_path_buf()],
         output.path(),
+        OutputOptions::default(),
         CompilerOptions::default(),
         &[],
         &[],

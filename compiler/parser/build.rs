@@ -21,5 +21,7 @@ fn main() {
         "bit-data-type.md",
         // Variable-length arrays (`REQ-VLA-parser-*`): the flag and the grammar.
         "variable-length-arrays.md",
+        // Base sets (`REQ-BSD-parser-*`): the base set each profile selects.
+        "base-sets-and-library-definitions.md",
     ]);
 }

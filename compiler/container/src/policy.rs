@@ -9,8 +9,8 @@
 //!
 //! The enums live in this crate rather than with the compiler options because
 //! an alternative is an encoding commitment: its discriminant is the offset of
-//! its func_id within the policy's block (see `builtin::str_to_num` and
-//! `builtin::bcd`), or it names the `FB_CALL` type id that carries it (see
+//! its func_id within the policy's block (see `builtin::str_to_num`,
+//! `builtin::bcd` and `builtin::shr`), or it names the `FB_CALL` type id that carries it (see
 //! `fb_type::f_trig`). The parser, codegen and VM all share this one
 //! definition.
 
@@ -271,6 +271,111 @@ impl BehaviorPolicy for EnEno {
     }
 }
 
+/// What `SHR` of a negative integer does.
+///
+/// Shifting an integer is a vendor extension (ADR-0082). CODESYS documents
+/// the result for a negative one as depending on the processor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum ShrNegative {
+    /// Trap `V4011 NegativeShiftRight`. The strict default (ADR-0049 rule 5).
+    #[default]
+    Trap = 0,
+    /// Fill the vacated positions with the sign bit, so `SHR(-8, 1)` is -4.
+    /// The OSCAT library, written for CODESYS and TwinCAT and ported to
+    /// RuSTy, depends on it.
+    SignFill = 1,
+}
+
+impl BehaviorPolicy for ShrNegative {
+    const ALL: &'static [Self] = &[Self::Trap, Self::SignFill];
+    const NAMES: &'static [&'static str] = &["trap", "sign-fill"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Trap => "halt with runtime error V4011",
+            Self::SignFill => "fill with the sign bit (SHR(-8, 1) is -4)",
+        }
+    }
+}
+
+/// What a bare name means when the project and a library it references each
+/// declare a global variable of that name.
+///
+/// This arises only when one of the two is in a named global variable list,
+/// a vendor extension. Like [`EnEno`], it selects no func_id or type id: the
+/// analyzer decides which variable the name is, so its offsets only order the
+/// alternatives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum LibraryGlobalConflict {
+    /// The name is ambiguous, which is an error where it is used. The strict
+    /// default: IEC 61131-3 does not say which variable the name is.
+    #[default]
+    Ambiguous = 0,
+    /// The declaration of the project that the reference is in is the one
+    /// the name means. CODESYS and TwinCAT (documented).
+    ProjectFirst = 1,
+}
+
+impl BehaviorPolicy for LibraryGlobalConflict {
+    const ALL: &'static [Self] = &[Self::Ambiguous, Self::ProjectFirst];
+    const NAMES: &'static [&'static str] = &["ambiguous", "project-first"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Ambiguous => "the name is ambiguous, which is an error",
+            Self::ProjectFirst => "the name is the project's variable, not the library's",
+        }
+    }
+}
+
+/// Whether an `LTIME`, a 64-bit count of nanoseconds, is signed
+/// (ADR-0087).
+///
+/// IEC 61131-3 leaves the representation of a duration to the implementer.
+/// Unlike the policies that select a func_id, this one is a property of a
+/// type that analysis applies (ADR-0049 rule 7): the debug type tag of each
+/// `LTIME` variable says which alternative it was compiled under, so its
+/// offsets only order the alternatives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum LtimeStorage {
+    /// A signed count of nanoseconds, about ±292 years. IEC 61131-3
+    /// Edition 3 and Siemens S7.
+    #[default]
+    SignedNanoseconds = 0,
+    /// An unsigned count of nanoseconds, 0 to 2^64 - 1 ns, about 584 years.
+    /// TwinCAT (observed); CODESYS assumed as TwinCAT.
+    UnsignedNanoseconds = 1,
+}
+
+impl BehaviorPolicy for LtimeStorage {
+    const ALL: &'static [Self] = &[Self::SignedNanoseconds, Self::UnsignedNanoseconds];
+    const NAMES: &'static [&'static str] = &["signed-ns", "unsigned-ns"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::SignedNanoseconds => "a signed 64-bit count of nanoseconds (about ±292 years)",
+            Self::UnsignedNanoseconds => {
+                "an unsigned 64-bit count of nanoseconds (0 to about 584 years)"
+            }
+        }
+    }
+}
+
 macro_rules! impl_policy_text {
     ($($ty:ident),*) => {
         $(
@@ -298,7 +403,10 @@ impl_policy_text!(
     FTrigFirstCall,
     BcdInvalidDigit,
     BcdOverflow,
-    EnEno
+    EnEno,
+    ShrNegative,
+    LibraryGlobalConflict,
+    LtimeStorage
 );
 
 /// The text named no alternative of the policy it was parsed against.
@@ -339,6 +447,15 @@ mod tests {
         for (position, alt) in EnEno::ALL.iter().enumerate() {
             assert_eq!(alt.index() as usize, position);
         }
+        for (position, alt) in ShrNegative::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
+        for (position, alt) in LibraryGlobalConflict::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
+        for (position, alt) in LtimeStorage::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
     }
 
     #[test]
@@ -352,6 +469,12 @@ mod tests {
         assert_eq!(BcdInvalidDigit::default(), BcdInvalidDigit::ALL[0]);
         assert_eq!(BcdOverflow::default(), BcdOverflow::ALL[0]);
         assert_eq!(EnEno::default(), EnEno::ALL[0]);
+        assert_eq!(ShrNegative::default(), ShrNegative::ALL[0]);
+        assert_eq!(
+            LibraryGlobalConflict::default(),
+            LibraryGlobalConflict::ALL[0]
+        );
+        assert_eq!(LtimeStorage::default(), LtimeStorage::ALL[0]);
     }
 
     #[test]
@@ -379,6 +502,18 @@ mod tests {
         }
         for alt in EnEno::ALL {
             assert_eq!(EnEno::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in ShrNegative::ALL {
+            assert_eq!(ShrNegative::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in LibraryGlobalConflict::ALL {
+            assert_eq!(
+                LibraryGlobalConflict::from_cli_name(alt.cli_name()),
+                Some(*alt)
+            );
+        }
+        for alt in LtimeStorage::ALL {
+            assert_eq!(LtimeStorage::from_cli_name(alt.cli_name()), Some(*alt));
         }
     }
 
@@ -432,6 +567,15 @@ mod tests {
             assert!(!alt.description().is_empty());
         }
         for alt in EnEno::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in ShrNegative::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in LibraryGlobalConflict::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in LtimeStorage::ALL {
             assert!(!alt.description().is_empty());
         }
     }

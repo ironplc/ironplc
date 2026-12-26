@@ -124,13 +124,7 @@ pub(crate) fn bind<'a>(
     // than there are.
     let mut count_problem = None;
     if has_positional {
-        let binds_positional: Vec<&CallParameter> = parameters.positional().collect();
-        let inputs: Vec<usize> = declared
-            .iter()
-            .enumerate()
-            .filter(|(_, parameter)| binds_positional.contains(parameter))
-            .map(|(position, _)| position)
-            .collect();
+        let inputs = parameters.positional_indices();
         let positional: Vec<usize> = args
             .iter()
             .enumerate()

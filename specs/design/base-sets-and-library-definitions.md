@@ -1,6 +1,6 @@
 # Design: Base Sets and Library Definitions
 
-status: proposed
+status: implemented
 date: 2026-12-18
 
 ## Overview
@@ -116,7 +116,7 @@ every surface that builds compiler options can set it:
 - **REQ-BSD-parser-001** The default compiler options select the
   `iec61131-3-ed2` base set, and each profile selects the standard
   library the table above gives it.
-- **REQ-BSD-analyzer-003** The names `--base-set` takes are exactly
+- **REQ-BSD-base-sets-004** The names `--base-set` takes are exactly
   the names of the base sets, compared case-sensitively. Any other
   name, including a library definition's, is rejected, and the error lists the
   names.
@@ -162,14 +162,15 @@ compilation until an activated library declares it.
 | `keep` | The tables' names the compilation has, each written out. There are no patterns, so the file is the complete list a reviewer checks against the target's documentation. |
 | `[[function]]` | A function entry, in the format of a library definition's (*Format*, below): the declaration of a function the base set keeps, which replaces the tables' declaration of it. Absent for none. |
 | `sources` | ST files in the base set's directory, declaring the vendor functions, function blocks and data types the target has with no library reference whose names are not the tables'. Absent for none. |
+| `system_globals` | The globals the compiler provides that the ST sources read: `uptime` (`__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME`) and `time-of-day` (`__SYSTEM_TIME_OF_DAY`). A compilation that selects the base set has them, whether or not its `--allow-system-*` flags are on. Absent for none. |
 
 | Base set | `edition` | `extensible_concat` | `extensible_compare` | `keep` | `sources` |
 |---|---|---|---|---|---|
 | `iec61131-3-ed2` | 2 | true | true | every name of the Edition 2 tables | none |
 | `iec61131-3-ed3` | 3 | true | true | every name of the Edition 3 tables | none |
-| `rusty` | 3 | true | true | the names RuSTy provides, with an entry for `TRUNC` | none |
-| `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | none |
-| `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT` | `BOOL_TO_STRING` and `ST_LibVersion` |
+| `rusty` | 3 | true | true | the names RuSTy provides, with an entry for `TRUNC` | `TIME` |
+| `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | `TIME` |
+| `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT` | `BOOL_TO_STRING`, `ST_LibVersion` and `TIME` |
 
 For example, the `twincat` base set's `base-set.toml` might start:
 
@@ -239,7 +240,7 @@ operators, such as `ABS`, `MUX` and the conversions. It does not keep `LEN`,
 
 Its ST sources hold TwinCAT's operators whose names are not IEC names, and
 the data types TwinCAT's PLC introduction documents outside any library:
-today, `BOOL_TO_STRING` and `ST_LibVersion`. They are what the
+today, `BOOL_TO_STRING`, `ST_LibVersion` and `TIME`. The first two are what the
 `Tc2_BuiltIns` compatibility library held, and the `twincat` base set
 replaces that library:
 
@@ -303,11 +304,52 @@ string arguments, which do not convert to `LREAL` implicitly, so under the
   error.
 - **REQ-BSD-codegen-004** With `twincat` selected, `TRUNC(REAL#2.7)` is `2`
   and `EXPT(2, 10)` is `1024.0`.
-- **REQ-BSD-sources-004** With `twincat` selected, `BOOL_TO_STRING` and
+- **REQ-BSD-project-001** With `twincat` selected, `BOOL_TO_STRING` and
   `ST_LibVersion` are declared, with or without a discovered project file.
 - **REQ-BSD-sources-005** Discovering a `.plcproj` activates no library its
   references do not name. With `iec61131-3-ed2` selected, `BOOL_TO_STRING` is
   undeclared in a discovered TwinCAT project.
+
+### The vendor function `TIME`
+
+CODESYS, TwinCAT and RuSTy each have a function `TIME()` with no input, which
+IEC 61131-3 does not. The base set of each declares it in an ST source, from
+the clean-room spec [time-function.md](library-interfaces/time-function.md).
+`codesys` and `twincat` return the uptime, which is what CODESYS documents and
+which serves TwinCAT's documented use, the difference of two results. `rusty`
+returns the time since midnight, as RuSTy documents.
+[ADR-0081](../adrs/0081-the-host-gives-the-time-of-day-a-program-starts-at.md)
+records where the time of day comes from.
+
+A source reads the value from a global the compiler provides, which the base
+set asks for with `system_globals`. The base set asks because `--base-set`
+selects it under any dialect, and its sources must compile there. For the same
+reason a base set's sources parse with `TIME` allowed as a function name; the
+program's own files still parse under the program's options.
+
+- **REQ-BSD-analyzer-025** With `codesys`, `twincat` or `rusty` selected,
+  `TIME()` is declared, and a program's own `FUNCTION TIME` is P4016. With an
+  IEC base set selected it is undeclared, and a program may declare it.
+- **REQ-BSD-analyzer-026** A compilation has the globals its base set's
+  `system_globals` names under every dialect, and the globals its flags allow.
+- **REQ-BSD-base-sets-005** `system_globals` takes `uptime` and `time-of-day`,
+  and a file with any other name in it does not parse.
+- **REQ-BSD-codegen-006** With `codesys` or `twincat` selected, `TIME()` is
+  the uptime of the scan.
+- **REQ-BSD-codegen-007** With `rusty` selected, `TIME()` is the time since
+  midnight at the scan, and starts again at zero at midnight.
+- **REQ-BSD-codegen-008** Every call of `TIME()` in one scan returns the same
+  value.
+
+A loop that waits for `TIME()` to change therefore never ends. An input of a
+scan does not change during the scan, and the time is such an input.
+
+`TIME` is signed, 32 bits of milliseconds, where the three products' is
+unsigned. The uptime passes the largest positive value after about 24.8 days
+and continues from the most negative one. The difference of two results is
+still the time between them, when that is under about 24.8 days. Two results
+compared with each other, or converted to a real, differ from the vendor's
+from then on. Under `rusty`, the difference across midnight is negative.
 
 ### The `rusty` base set
 
@@ -391,6 +433,11 @@ operand, before lowering. `Tc2_Standard` lists its string inputs in IEC
 61131-3's order (`MID(STR, LEN, POS)`, `REPLACE(STR1, STR2, L, P)`), so its
 entries need no operand numbers; another vendor's may.
 
+An operand number counts from 1. An input that gives none is the operand at
+its own position, and where any input gives one, the inputs are the
+operation's operands, each once. A call's normal form lists the inputs in
+the operation's order, which is the order its arguments are evaluated in.
+
 - **REQ-BSD-analyzer-010** A call of an entry whose inputs give operand
   numbers binds each argument to the operand its input names, by name and by
   position.
@@ -433,7 +480,7 @@ the name does not exist.
   checked against an operation. A call of such a function is P9004, and a
   variable of such a function block's type is P9001.
 
-P9004 is new: `StandardFunctionNotImplemented`, "Base set function is
+P9004 is new: `StandardFunctionNotImplemented`, "Standard function is
 declared but not implemented". P9001 already means a standard type IronPLC
 declares but does not implement.
 
@@ -453,7 +500,7 @@ complete list a reviewer checks against the vendor's documentation.
 | `[[function_block]]` | top level | One function block entry. |
 | `name` | entry | The name the program writes. |
 | `operation` | entry | The compiler's operation, with its parameters where it has them, such as a conversion's source and target types or a counter's width. Absent for an entry IronPLC cannot run yet. |
-| `inputs` | entry | `{ name, type }` for each input, in the vendor's order, with `operand` where the input is not the operation's operand at the same position. |
+| `inputs` | entry | `{ name, type }` for each input, in the vendor's order, with `operand`, counting from 1, where the input is not the operation's operand at the same position. A function block's fields give none. |
 | `returns` | function | The return type. |
 | `extensible` | function | Further inputs continue the last input's numbering, as `ADD`'s `IN3` after `IN1` and `IN2`. |
 | `max_inputs` | function | The most inputs an extensible function takes. Absent for no limit. |
@@ -619,7 +666,7 @@ library. Base sets, their ST sources included, and definitions are embedded
 in the compiler, so the playground serves no file for one.
 
 - **REQ-BSD-mcp-001** The MCP tools accept `base_set` in their options
-  object, with the names of REQ-BSD-analyzer-003. `list_options` lists the
+  object, with the names of REQ-BSD-base-sets-004. `list_options` lists the
   base sets and marks the default.
 - **REQ-BSD-playground-001** The playground compiles with the base set
   its caller names, or the one its profile selects, and activates

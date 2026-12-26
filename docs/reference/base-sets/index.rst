@@ -36,19 +36,21 @@ program references may declare it differently.
    * - ``rusty``
      - ``--profile rusty``
      - The functions and function blocks RuSTy provides, ``ATAN2`` and the
-       ``INT`` counters among them. ``CONCAT`` and the comparisons take any
-       number of inputs. See :doc:`rusty`.
+       ``INT`` counters among them, and ``TIME()``. ``CONCAT`` and the
+       comparisons take any number of inputs. See :doc:`rusty`.
    * - ``codesys``
      - ``--profile codesys``
      - Every standard function and function block of IEC 61131-3 Edition 2.
-       ``CONCAT`` and the comparisons take exactly two inputs.
+       ``CONCAT`` and the comparisons take exactly two inputs. It also has
+       ``TIME()``. See :doc:`codesys`.
    * - ``twincat``
      - ``--profile twincat``
      - The operators TwinCAT has in every project, and
-       ``BOOL_TO_STRING`` and ``ST_LibVersion``. See :doc:`twincat`.
+       ``BOOL_TO_STRING``, ``TIME()`` and ``ST_LibVersion``. See :doc:`twincat`.
 
 .. toctree::
    :maxdepth: 1
 
    rusty <rusty>
+   codesys <codesys>
    twincat <twincat>

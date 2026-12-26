@@ -594,12 +594,17 @@ parser! {
     rule bit_string_literal() -> BitStringLiteral = data_type:(t:bit_string_literal_type() tok(TokenType::Hash) {t})? value:(bi:binary_integer() { bi }/ oi:octal_integer() { oi } / hi:hex_integer() { hi } / ui:integer() { ui } ) { BitStringLiteral { value, data_type } }
     rule boolean_literal() -> BooleanLiteral =
       // 1 and 0 can be a Boolean, but only with the prefix is it definitely a Boolean
-      tok(TokenType::Bool) tok(TokenType::Hash) id_eq("1") { BooleanLiteral::new(Boolean::True) }
-      / tok(TokenType::Bool) tok(TokenType::Hash) id_eq("0") { BooleanLiteral::new(Boolean::False) }
+      tok(TokenType::Bool) tok(TokenType::Hash) value:boolean_digit() { BooleanLiteral::new(value) }
       / tok(TokenType::Bool) tok(TokenType::Hash) tok(TokenType::True)  { BooleanLiteral::new(Boolean::True) }
       / tok(TokenType::True) { BooleanLiteral::new(Boolean::True) }
       / tok(TokenType::Bool) tok(TokenType::Hash) tok(TokenType::False) { BooleanLiteral::new(Boolean::False) }
       / tok(TokenType::False) { BooleanLiteral::new(Boolean::False) }
+    rule boolean_digit() -> Boolean = n:tok(TokenType::Digits) {? match n.text.as_str() {
+        "1" => Ok(Boolean::True),
+        "0" => Ok(Boolean::False),
+        _ => Err("0 or 1"),
+      }
+    }
 
     // B.1.2.2 Character strings
     // The literal keeps which of the two spellings the source used. A
@@ -683,12 +688,20 @@ parser! {
     // `TOD#10:00:00.250` is 250 ms past ten. `Time` holds nanoseconds, so a
     // fraction finer than that is truncated; the stored count truncates
     // further, to the type's own unit (ADR-0025).
-    rule daytime() -> Time = h:day_hour() tok(TokenType::Colon) m:day_minute() tok(TokenType::Colon) s:day_second() {?
+    //
+    // The seconds may be left out (`TOD#12:30`), a vendor extension that
+    // `rule_token_no_time_of_day_without_seconds` diagnoses unless its flag
+    // is set (ADR-0040); the value then has no seconds.
+    rule daytime() -> Time = h:day_hour() tok(TokenType::Colon) m:day_minute() s:(tok(TokenType::Colon) s:day_second() { s })? {?
+      let (second, nanosecond) = match s {
+        Some(s) => (u8::try_from(s.whole).map_err(|e| "second")?, s.nanoseconds()),
+        None => (0, 0),
+      };
       Time::from_hms_nano(
         h.try_into().map_err(|e| "hour")?,
         m.try_into().map_err(|e| "min")?,
-        u8::try_from(s.whole).map_err(|e| "second")?,
-        s.nanoseconds(),
+        second,
+        nanosecond,
       ).map_err(|e| "time")
     }
     rule day_hour() -> Integer = integer()
@@ -875,7 +888,7 @@ parser! {
       = spec:subrange_specification__inline() { SpecificationKind::Inline(spec) }
     rule subrange_specification__inline() -> SubrangeSpecification
       = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange_type_range() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
-    rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(id) }
+    rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(Box::new(ConstantRef::bare(id))) }
     rule signed_integer_ref() -> SignedIntegerRef = si:signed_integer() { SignedIntegerRef::Literal(si) } / id:identifier() { SignedIntegerRef::Constant(Box::new(ConstantRef::bare(id))) }
     // A bound may also be a radix integer (`16#0F`), an extension that
     // rule_token_radix_subrange_bound gates. It is unsigned, so it is never
@@ -2807,7 +2820,7 @@ parser! {
         span: SourceSpan::join(&start.span, &end.span),
       }
     }
-    rule control_variable() -> Id = variable_identifier()
+    rule control_variable() -> SymbolicVariableKind = name:variable_identifier() { SymbolicVariableKind::Named(NamedVariable { name }) }
     rule for_list() -> (Expr, Expr, Option<Expr>) = from:expression() _ tok(TokenType::To) _ to:expression() _ step:(tok(TokenType::By) _ s:expression() { s })? { (from, to, step) }
     rule while_statement() -> While = start:tok(TokenType::While) _ condition:expression() _ tok(TokenType::Do) _ body:statement_list() _ end:tok(TokenType::EndWhile) {
       While {

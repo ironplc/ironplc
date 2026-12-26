@@ -313,3 +313,7 @@ alias or deprecation was added.
 adds `--allow-implicit-integer-conversion`, which accepts any integer or bit
 string where another is stored. No dialect enables it, so what this ADR
 decides still holds by default.
+
+[ADR-0083](0083-implicit-lreal-to-real-conversion-is-behind-a-flag.md) adds
+`--allow-implicit-real-narrowing`, which accepts an `LREAL` where a `REAL` is
+stored, on the same terms.

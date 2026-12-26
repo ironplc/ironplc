@@ -94,13 +94,14 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_ref_arithmetic",
             "allow_ref_stack_variables",
             "allow_ref_type_punning",
-            "allow_int_to_bool_initializer",
             "allow_sizeof",
             "allow_system_uptime_global",
+            "allow_system_time_of_day_global",
             "allow_cross_family_widening",
             "allow_cross_family_conversion",
             "allow_untyped_int_to_bit_string",
             "allow_bit_string_arithmetic",
+            "allow_integer_bit_shift",
             "allow_partial_access_syntax",
             "allow_pragmas",
             "allow_short_circuit_operators",
@@ -150,18 +151,19 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_ref_arithmetic",
             "allow_ref_stack_variables",
             "allow_ref_type_punning",
-            "allow_int_to_bool_initializer",
             "allow_sizeof",
             "allow_cross_family_widening",
             "allow_cross_family_conversion",
             "allow_untyped_int_to_bit_string",
             "allow_bit_string_arithmetic",
+            "allow_integer_bit_shift",
             "allow_partial_access_syntax",
             "allow_pragmas",
             "allow_short_circuit_operators",
             "allow_mixed_located_var_declarations",
             "allow_constant_initializer_expressions",
             "allow_radix_case_labels",
+            "allow_bit_string_case_selector",
             "allow_paren_string_length",
             "allow_struct_initializer_expressions",
             "allow_fb_inheritance",
@@ -188,6 +190,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_input_constant",
             "allow_bit_type",
             "allow_variable_length_arrays",
+            "allow_time_of_day_without_seconds",
         ],
     );
 }
@@ -221,18 +224,19 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_persistent_var",
             "allow_var_inst",
             "allow_var_stat",
-            "allow_int_to_bool_initializer",
             "allow_sizeof",
             "allow_cross_family_widening",
             "allow_cross_family_conversion",
             "allow_untyped_int_to_bit_string",
             "allow_bit_string_arithmetic",
+            "allow_integer_bit_shift",
             "allow_partial_access_syntax",
             "allow_pragmas",
             "allow_short_circuit_operators",
             "allow_mixed_located_var_declarations",
             "allow_constant_initializer_expressions",
             "allow_radix_case_labels",
+            "allow_bit_string_case_selector",
             "allow_paren_string_length",
             "allow_struct_initializer_expressions",
             "allow_fb_inheritance",
@@ -262,6 +266,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_array_element_fb_call",
             "allow_function_fb_instances",
             "allow_variable_length_arrays",
+            "allow_time_of_day_without_seconds",
         ],
     );
 }
@@ -331,6 +336,9 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", "execution-control"),
+            ("policy_shr_negative", "trap"),
+            ("policy_library_global_conflict", "ambiguous"),
+            ("policy_ltime_storage", "signed-ns"),
         ],
     );
 }
@@ -351,6 +359,9 @@ fn rusty_profile_selects_reject_and_zero() {
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", "ordinary"),
+            ("policy_shr_negative", "sign-fill"),
+            ("policy_library_global_conflict", "ambiguous"),
+            ("policy_ltime_storage", "unsigned-ns"),
         ],
     );
 }
@@ -360,7 +371,8 @@ fn rusty_profile_selects_reject_and_zero() {
 /// in the target type. Their F_TRIG follows Edition 1: no edge on the
 /// first call. A bad BCD conversion traps, as in every profile. A TwinCAT
 /// function block's own EN and ENO are variables like any other (observed);
-/// no CODESYS behaviour is known, so CODESYS keeps the standard's.
+/// no CODESYS behaviour is known, so CODESYS keeps the standard's. Both
+/// document that a project's global variables come before a library's.
 #[rstest]
 #[case::codesys(Profile::Codesys, "execution-control")]
 #[case::twincat(Profile::TwinCat, "ordinary")]
@@ -377,6 +389,9 @@ fn codesys_family_profiles_select_ignore_trailing_and_zero(
             ("policy_bcd_invalid_digit", "trap"),
             ("policy_bcd_overflow", "trap"),
             ("policy_en_eno", en_eno),
+            ("policy_shr_negative", "sign-fill"),
+            ("policy_library_global_conflict", "project-first"),
+            ("policy_ltime_storage", "unsigned-ns"),
         ],
     );
 }

@@ -7,8 +7,8 @@ use ironplc_cli::logger;
 use ironplc_cli::lsp;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
-    BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, Profile, StringToNumFailure,
-    StringToNumNonNumeric,
+    BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
+    LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
 };
 use ironplc_sources::LibraryName;
 
@@ -109,6 +109,9 @@ clap_policy!(ClapFTrigFirstCall, FTrigFirstCall);
 clap_policy!(ClapBcdInvalidDigit, BcdInvalidDigit);
 clap_policy!(ClapBcdOverflow, BcdOverflow);
 clap_policy!(ClapEnEno, EnEno);
+clap_policy!(ClapShrNegative, ShrNegative);
+clap_policy!(ClapLibraryGlobalConflict, LibraryGlobalConflict);
+clap_policy!(ClapLtimeStorage, LtimeStorage);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -232,11 +235,6 @@ struct FileArgs {
     #[arg(long)]
     allow_ref_type_punning: bool,
 
-    /// Allow integer literals (0 or 1) as BOOL variable initializers.
-    /// This is an extension supported by CoDeSys, TwinCAT, and RuSTy.
-    #[arg(long)]
-    allow_int_to_bool_initializer: bool,
-
     /// Allow SIZEOF() operator that returns the size in bytes of a variable or type.
     /// This is an extension supported by CODESYS, TwinCAT, and RuSTy.
     #[arg(long)]
@@ -246,6 +244,11 @@ struct FileArgs {
     /// VAR_GLOBALs containing the VM's monotonic uptime in milliseconds.
     #[arg(long)]
     allow_system_uptime_global: bool,
+
+    /// Expose __SYSTEM_TIME_OF_DAY (TIME_OF_DAY) as an implicit VAR_GLOBAL
+    /// containing the time since midnight, UTC.
+    #[arg(long)]
+    allow_system_time_of_day_global: bool,
 
     /// Allow implicit widening from a bit-string type to a strictly wider
     /// integer type (e.g. BYTE→INT). This is an extension.
@@ -266,6 +269,13 @@ struct FileArgs {
     #[arg(long)]
     allow_implicit_integer_conversion: bool,
 
+    /// Allow an LREAL value to be assigned or passed where a REAL is
+    /// expected. The value is rounded to the nearest REAL, and one beyond the
+    /// range of REAL becomes infinity. Neither is reported. No profile enables
+    /// this. This is an extension.
+    #[arg(long)]
+    allow_implicit_real_narrowing: bool,
+
     /// Allow an integer whose width its context decides, such as `TRUNC(r)`,
     /// `ABS(5)` or `16#0F + 1`, where a bit-string type is expected (e.g.
     /// `w := TRUNC(r)` on a WORD). An untyped integer literal is accepted as
@@ -278,6 +288,12 @@ struct FileArgs {
     /// extension.
     #[arg(long)]
     allow_bit_string_arithmetic: bool,
+
+    /// Allow an integer as the value `SHL`, `SHR`, `ROL` and `ROR` shift
+    /// (e.g. `SHR(i, 1)` on an INT). `--policy-shr-negative` says what `SHR`
+    /// of a negative integer does. This is an extension.
+    #[arg(long)]
+    allow_integer_bit_shift: bool,
 
     /// Allow IEC 61131-3:2013 partial-access syntax: the bit form `.%Xn` (an
     /// alias for the short form `.n`) and the byte/word/dword/lword forms
@@ -313,6 +329,11 @@ struct FileArgs {
     /// part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_radix_case_labels: bool,
+
+    /// Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE
+    /// statement. This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_bit_string_case_selector: bool,
 
     /// Allow the STRING(n)/WSTRING(n) parenthesis length delimiter in addition
     /// to the standard STRING[n]/WSTRING[n] brackets. This is a dialect
@@ -452,6 +473,11 @@ struct FileArgs {
     /// as by the vendor dialects.
     #[arg(long)]
     allow_variable_length_arrays: bool,
+    /// Allow a time-of-day or date-and-time literal that leaves out the
+    /// seconds, such as `TOD#12:30` or `DT#2000-01-01-00:00`.
+    /// This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_time_of_day_without_seconds: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -523,6 +549,24 @@ struct FileArgs {
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_bcd_overflow: Option<ClapBcdOverflow>,
 
+    /// What SHR of a negative integer does. A behavior policy: the profile
+    /// selects an alternative and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_shr_negative: Option<ClapShrNegative>,
+
+    /// What a bare name means when the project and a library it references
+    /// both declare a global variable of that name, one of them in a global
+    /// variable list. A behavior policy: the profile selects an alternative
+    /// and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_library_global_conflict: Option<ClapLibraryGlobalConflict>,
+
+    /// Whether an LTIME, a 64-bit count of nanoseconds, is signed. A
+    /// behavior policy: the profile selects an alternative and this flag
+    /// replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_ltime_storage: Option<ClapLtimeStorage>,
+
     /// The most characters a STRING or WSTRING declared without a length
     /// holds, from 0 to 65535. A behavior policy: the profile selects a
     /// length (80 for rusty, codesys and twincat, 254 for the IEC profiles)
@@ -561,6 +605,15 @@ impl FileArgs {
         if let Some(policy) = self.policy_bcd_overflow {
             options.policy_bcd_overflow = policy.0;
         }
+        if let Some(policy) = self.policy_shr_negative {
+            options.policy_shr_negative = policy.0;
+        }
+        if let Some(policy) = self.policy_library_global_conflict {
+            options.policy_library_global_conflict = policy.0;
+        }
+        if let Some(policy) = self.policy_ltime_storage {
+            options.policy_ltime_storage = policy.0;
+        }
         if let Some(length) = self.policy_default_string_length {
             options.policy_default_string_length = length;
         }
@@ -583,14 +636,16 @@ impl FileArgs {
         options.allow_ref_arithmetic |= self.allow_ref_arithmetic;
         options.allow_ref_stack_variables |= self.allow_ref_stack_variables;
         options.allow_ref_type_punning |= self.allow_ref_type_punning;
-        options.allow_int_to_bool_initializer |= self.allow_int_to_bool_initializer;
         options.allow_sizeof |= self.allow_sizeof;
         options.allow_system_uptime_global |= self.allow_system_uptime_global;
+        options.allow_system_time_of_day_global |= self.allow_system_time_of_day_global;
         options.allow_cross_family_widening |= self.allow_cross_family_widening;
         options.allow_cross_family_conversion |= self.allow_cross_family_conversion;
         options.allow_implicit_integer_conversion |= self.allow_implicit_integer_conversion;
+        options.allow_implicit_real_narrowing |= self.allow_implicit_real_narrowing;
         options.allow_untyped_int_to_bit_string |= self.allow_untyped_int_to_bit_string;
         options.allow_bit_string_arithmetic |= self.allow_bit_string_arithmetic;
+        options.allow_integer_bit_shift |= self.allow_integer_bit_shift;
         options.allow_partial_access_syntax |= self.allow_partial_access_syntax;
         options.allow_pragmas |= self.allow_pragmas;
         options.allow_short_circuit_operators |= self.allow_short_circuit_operators;
@@ -598,6 +653,7 @@ impl FileArgs {
         options.allow_constant_initializer_expressions |=
             self.allow_constant_initializer_expressions;
         options.allow_radix_case_labels |= self.allow_radix_case_labels;
+        options.allow_bit_string_case_selector |= self.allow_bit_string_case_selector;
         options.allow_paren_string_length |= self.allow_paren_string_length;
         options.allow_radix_subrange_bounds |= self.allow_radix_subrange_bounds;
         options.allow_conditional_return |= self.allow_conditional_return;
@@ -618,6 +674,7 @@ impl FileArgs {
         options.allow_in_out_constant |= self.allow_in_out_constant;
         options.allow_input_constant |= self.allow_input_constant;
         options.allow_variable_length_arrays |= self.allow_variable_length_arrays;
+        options.allow_time_of_day_without_seconds |= self.allow_time_of_day_without_seconds;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;
@@ -668,8 +725,21 @@ enum Action {
         file_args: FileArgs,
 
         /// Output file path for the compiled bytecode container (.iplc).
+        /// With `--output-format oip`, the module and its manifest are
+        /// written beside it with the extensions .wasm and .json.
         #[arg(short, long)]
         output: PathBuf,
+
+        /// What to write: a bytecode container (`iplc`), or a WebAssembly
+        /// controller module and its manifest for the Open Industry Project
+        /// simulator (`oip`, experimental).
+        #[arg(long = "output-format", value_enum, default_value_t = cli::OutputFormat::Iplc)]
+        output_format: cli::OutputFormat,
+
+        /// With `--output-format oip`, the fuel the module gives each scan: a
+        /// scan that spends it ends with V4010. Defaults to 250000.
+        #[arg(long = "oip-fuel-per-scan", value_parser = clap::value_parser!(u64).range(1..))]
+        oip_fuel_per_scan: Option<u64>,
 
         /// Activate a compatibility library by name (repeatable), e.g.
         /// `--library Tc2_System`. See `check --library`.
@@ -746,11 +816,17 @@ pub fn main() -> Result<(), String> {
         Action::Compile {
             file_args,
             output,
+            output_format,
+            oip_fuel_per_scan,
             libraries,
             ignored_libraries,
         } => cli::compile(
             &file_args.files,
             &output,
+            cli::OutputOptions {
+                format: output_format,
+                oip_fuel_per_scan,
+            },
             file_args.compiler_options(),
             &libraries,
             &ignored_libraries,

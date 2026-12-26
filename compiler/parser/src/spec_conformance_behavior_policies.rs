@@ -13,8 +13,8 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::options::{
-    BcdInvalidDigit, BcdOverflow, CompilerOptions, EnEno, FTrigFirstCall, Profile, SetPolicyError,
-    StringToNumFailure, StringToNumNonNumeric,
+    BcdInvalidDigit, BcdOverflow, CompilerOptions, EnEno, FTrigFirstCall, LibraryGlobalConflict,
+    LtimeStorage, Profile, SetPolicyError, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
 };
 
 fn selected(options: &CompilerOptions) -> (StringToNumNonNumeric, StringToNumFailure) {
@@ -106,7 +106,10 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
             "policy_f_trig_first_call",
             "policy_bcd_invalid_digit",
             "policy_bcd_overflow",
-            "policy_en_eno"
+            "policy_en_eno",
+            "policy_shr_negative",
+            "policy_library_global_conflict",
+            "policy_ltime_storage"
         ]
     );
     let defaults = CompilerOptions::default();
@@ -137,6 +140,8 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
     assert_eq!(bcd_overflow.alternatives, &["trap", "low-digits"]);
     let en_eno = &CompilerOptions::POLICY_DESCRIPTORS[5];
     assert_eq!(en_eno.alternatives, &["execution-control", "ordinary"]);
+    let shr_negative = &CompilerOptions::POLICY_DESCRIPTORS[6];
+    assert_eq!(shr_negative.alternatives, &["trap", "sign-fill"]);
 }
 
 /// REQ-BP-parser-005: the default options and the strict profiles select
@@ -242,5 +247,88 @@ fn parser_spec_req_bp_011_rusty_and_twincat_select_en_eno_ordinary(#[case] profi
     assert_eq!(
         CompilerOptions::from_profile(profile).policy_en_eno,
         EnEno::Ordinary
+    );
+}
+
+/// REQ-BP-parser-012: the default options and the strict profiles stop on a
+/// right shift of a negative integer.
+#[spec_test(REQ_BP_parser_012)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
+fn parser_spec_req_bp_012_strict_profiles_select_shr_negative_trap(
+    #[case] options: CompilerOptions,
+) {
+    assert_eq!(options.policy_shr_negative, ShrNegative::Trap);
+}
+
+/// REQ-BP-parser-013: the vendor profiles fill with the sign bit.
+#[spec_test(REQ_BP_parser_013)]
+#[rstest]
+fn parser_spec_req_bp_013_vendor_profiles_select_shr_negative_sign_fill(
+    #[values(Profile::Rusty, Profile::Codesys, Profile::TwinCat)] profile: Profile,
+) {
+    assert_eq!(
+        CompilerOptions::from_profile(profile).policy_shr_negative,
+        ShrNegative::SignFill
+    );
+}
+
+/// REQ-BP-parser-014: the default options, the strict profiles and the
+/// `rusty` profile call a name that the project and a library both declare
+/// ambiguous.
+#[spec_test(REQ_BP_parser_014)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
+#[case::rusty(CompilerOptions::from_profile(Profile::Rusty))]
+fn parser_spec_req_bp_014_strict_and_rusty_select_library_global_conflict_ambiguous(
+    #[case] options: CompilerOptions,
+) {
+    assert_eq!(
+        options.policy_library_global_conflict,
+        LibraryGlobalConflict::Ambiguous
+    );
+}
+
+/// REQ-BP-parser-015: the `codesys` and `twincat` profiles take the
+/// project's declaration.
+#[spec_test(REQ_BP_parser_015)]
+#[rstest]
+fn parser_spec_req_bp_015_codesys_family_selects_library_global_conflict_project_first(
+    #[values(Profile::Codesys, Profile::TwinCat)] profile: Profile,
+) {
+    assert_eq!(
+        CompilerOptions::from_profile(profile).policy_library_global_conflict,
+        LibraryGlobalConflict::ProjectFirst
+    );
+}
+
+/// REQ-BP-parser-016: the default options and the strict profiles count an
+/// `LTIME` as signed nanoseconds.
+#[spec_test(REQ_BP_parser_016)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
+fn parser_spec_req_bp_016_strict_profiles_select_ltime_signed_ns(#[case] options: CompilerOptions) {
+    assert_eq!(
+        options.policy_ltime_storage,
+        LtimeStorage::SignedNanoseconds
+    );
+}
+
+/// REQ-BP-parser-017: the vendor profiles count an `LTIME` as unsigned
+/// nanoseconds.
+#[spec_test(REQ_BP_parser_017)]
+#[rstest]
+fn parser_spec_req_bp_017_vendor_profiles_select_ltime_unsigned_ns(
+    #[values(Profile::Rusty, Profile::Codesys, Profile::TwinCat)] profile: Profile,
+) {
+    assert_eq!(
+        CompilerOptions::from_profile(profile).policy_ltime_storage,
+        LtimeStorage::UnsignedNanoseconds
     );
 }

@@ -27,9 +27,11 @@ mod callee_resolution;
 mod clean_analysis;
 mod constant_folding;
 mod constant_reference;
+mod constant_value;
 mod enumerated_value_type;
 pub mod enumeration_members;
 mod function_environment;
+mod in_out_type;
 mod initializer_walk;
 pub mod library_definition;
 mod library_files;
@@ -56,6 +58,7 @@ mod rule_condition_type;
 mod rule_constant_not_written;
 mod rule_constant_range;
 mod rule_decl_struct_element_unique_names;
+mod rule_declared_only;
 mod rule_dotted_enum_value_allowed;
 mod rule_edge_input_owner;
 mod rule_edge_input_type;
@@ -129,6 +132,7 @@ mod rule_variable_length_array_argument;
 mod scoped_table;
 mod semantic_context;
 pub mod semantic_type;
+mod semantic_type_temporal;
 pub mod stages;
 pub mod standard_function_block;
 mod string_similarity;
@@ -148,7 +152,6 @@ mod xform_fold_constant_expressions;
 mod xform_fold_initializer_expressions;
 mod xform_insert_implicit_conversions;
 mod xform_insert_implicit_deref;
-mod xform_int_to_bool_initializer;
 mod xform_mark_unwritten_constants;
 mod xform_remove_unsigned_abs;
 mod xform_resolve_adr;
@@ -158,6 +161,7 @@ mod xform_resolve_expr_types;
 pub mod xform_resolve_initial_values;
 mod xform_resolve_late_bound_expr_kind;
 mod xform_resolve_late_bound_type_initializer;
+mod xform_resolve_list_variables;
 mod xform_resolve_self_method_calls;
 mod xform_resolve_symbol_and_function_environment;
 mod xform_resolve_type_decl_environment;
@@ -192,7 +196,9 @@ pub use semantic_context::{SemanticContext, SemanticContextBuilder};
 pub use semantic_type::SemanticType;
 pub use standard_function_block::{CounterWidth, StandardFunctionBlock};
 pub use type_attributes::TypeAttributes;
-pub use type_environment::{elementary_type, TypeEnvironment, TypeEnvironmentBuilder};
+pub use type_environment::{
+    elementary_type, method_field_name, TypeEnvironment, TypeEnvironmentBuilder,
+};
 
 #[cfg(test)]
 mod test_helpers;
@@ -214,6 +220,8 @@ mod spec_conformance;
 mod spec_conformance_adr;
 #[cfg(test)]
 mod spec_conformance_arithmetic_operator_overloads;
+#[cfg(test)]
+mod spec_conformance_bit_shift_operands;
 #[cfg(test)]
 mod spec_conformance_constant_inference;
 #[cfg(test)]

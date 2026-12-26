@@ -147,3 +147,16 @@ fn parse_when_gvl_has_syntax_error_then_position_points_into_xml() {
     let cdata_start = xml.find("VAR_GLOBAL").unwrap();
     assert!(diagnostic.primary.location.start > cdata_start);
 }
+
+#[test]
+fn parse_when_gvl_has_qualified_only_attribute_then_list_is_qualified_only() {
+    let block = "VAR_GLOBAL\n    x : INT;\nEND_VAR";
+    let with_attribute = gvl("GVL", &format!("{{attribute 'qualified_only'}}\n{block}"));
+    let without_attribute = gvl("GVL", block);
+
+    let with_attribute = parse(&with_attribute, &file_id(), &twincat()).unwrap();
+    let without_attribute = parse(&without_attribute, &file_id(), &twincat()).unwrap();
+
+    assert!(only_list(&with_attribute).qualified_only);
+    assert!(!only_list(&without_attribute).qualified_only);
+}

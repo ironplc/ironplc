@@ -197,6 +197,22 @@ Options
    alternative and this flag replaces it. See
    :doc:`/reference/standard-library/functions/bcd`.
 
+``--policy-shr-negative`` *ALTERNATIVE*
+   Select what ``SHR`` of a negative integer does: ``trap`` (halt with
+   :doc:`V4011 </reference/runtime/problems/V4011>`; the default) or
+   ``sign-fill`` (fill with the sign bit, so ``SHR(INT#-8, 1)`` is ``-4``). A
+   behavior policy: the profile selects an alternative and this flag
+   replaces it. See :doc:`/reference/standard-library/functions/shr`.
+
+``--policy-library-global-conflict`` *ALTERNATIVE*
+   Select what a bare name means when the project and a library it
+   references both declare a global variable of that name: ``ambiguous``
+   (using the name is
+   :doc:`P4132 </reference/compiler/problems/P4132>`; the default) or
+   ``project-first`` (the name is the project's variable). A behavior
+   policy: the profile selects an alternative and this flag replaces it. See
+   :doc:`/reference/compiler/source-formats/twincat`.
+
 ``--policy-default-string-length`` *LENGTH*
    Set the most characters a ``STRING`` or ``WSTRING`` declared without a
    length holds, from 0 to 65535. A behavior policy: the profile selects a
@@ -211,6 +227,13 @@ Options
    (they are variables like any other). A behavior policy: the profile
    selects an alternative and this flag replaces it. See
    :doc:`/reference/language/pous/function-block`.
+
+``--policy-ltime-storage`` *ALTERNATIVE*
+   Select whether an ``LTIME``, a 64-bit count of nanoseconds, is signed:
+   ``signed-ns`` (about ±292 years; the default) or ``unsigned-ns`` (0 to
+   about 584 years). A behavior policy: the profile selects an alternative
+   and this flag replaces it. See
+   :doc:`/reference/language/data-types/elementary/ltime`.
 
 Examples
 ========

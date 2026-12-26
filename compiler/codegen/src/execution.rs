@@ -33,6 +33,9 @@ pub(crate) struct Runnable {
     /// Whether the model lists the uptime global, which the VM writes each
     /// scan.
     pub(crate) has_system_uptime: bool,
+    /// Whether the model lists the time of day global, which the VM writes
+    /// each scan.
+    pub(crate) has_system_time_of_day: bool,
 }
 
 /// Builds what the container runs from the execution model, after checking
@@ -51,13 +54,17 @@ pub(crate) fn runnable(lowered: &Program) -> Result<Runnable, Diagnostic> {
             "Program instance has no PROGRAM declaration",
         ))
     })?;
+    let has_system_global = |system: SystemGlobal| {
+        model
+            .globals()
+            .any(|(_, global)| matches!(global.kind, GlobalKind::System(kind) if kind == system))
+    };
     Ok(Runnable {
         program,
         schedule,
         task_name: task.name.as_ref().map(DebugName::to_string),
-        has_system_uptime: model
-            .globals()
-            .any(|(_, global)| matches!(global.kind, GlobalKind::System(SystemGlobal::UpTime))),
+        has_system_uptime: has_system_global(SystemGlobal::UpTime),
+        has_system_time_of_day: has_system_global(SystemGlobal::TimeOfDay),
     })
 }
 

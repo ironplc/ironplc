@@ -12,6 +12,7 @@
 //! representation of an `INT` -- so a declared default is read from the
 //! type's declaration, which the resolver keeps by id.
 
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use std::collections::{HashMap, HashSet};
 
 use ironplc_container::CharWidth;
@@ -25,7 +26,7 @@ use super::value::{Field, Value};
 use crate::initializer_walk::{listing, Listing};
 use crate::intermediates::string;
 use crate::semantic_type::{FunctionBlockVarType, SemanticType};
-use crate::type_environment::TypeEnvironment;
+use crate::type_environment::{method_field_name, TypeEnvironment};
 
 /// The type of a place: what it is, and the id of the type when it has
 /// one, which is where a declared default is found.
@@ -43,7 +44,8 @@ pub(super) struct Place {
 struct Declarations {
     /// The `TYPE` declaration that declares each named type.
     types: HashMap<TypeId, DataTypeDeclarationKind>,
-    /// The variables of each function block, by the block's type id.
+    /// The variables of each function block, and the `VAR_INST` variables of
+    /// its methods ([`held_variables`]), by the block's type id.
     blocks: HashMap<TypeId, Vec<VarDecl>>,
 }
 
@@ -67,7 +69,7 @@ impl Declarations {
                         declarations
                             .blocks
                             .entry(id)
-                            .or_insert_with(|| block.variables.clone());
+                            .or_insert_with(|| held_variables(block));
                     }
                 }
                 _ => {}
@@ -100,11 +102,13 @@ pub struct TypeDefaults {
 impl TypeDefaults {
     /// Resolves the default of every type `library` declares, where a
     /// string declared without a length holds `default_string_length`
-    /// characters.
+    /// characters and a time or date is stored as `temporal_policies`
+    /// decide.
     pub(crate) fn of(
         types: &TypeEnvironment,
         library: &Library,
         default_string_length: u16,
+        temporal_policies: TemporalPolicies,
     ) -> Self {
         let declarations = Declarations::of(types, library);
         let defaults = {
@@ -114,6 +118,7 @@ impl TypeDefaults {
                 defaults: HashMap::new(),
                 resolving: HashSet::new(),
                 default_string_length,
+                temporal_policies,
             };
             for id in declarations.ids() {
                 resolver.type_default(id);
@@ -139,16 +144,20 @@ pub(super) struct Resolver<'a> {
     resolving: HashSet<TypeId>,
     /// The most characters a string declared without a length holds.
     default_string_length: u16,
+    /// The behavior policies that decide each temporal type's storage.
+    temporal_policies: TemporalPolicies,
 }
 
 impl<'a> Resolver<'a> {
     /// A resolver for `types`, starting from the defaults of the declared
     /// types in `type_defaults`, where a string declared without a length
-    /// holds `default_string_length` characters.
+    /// holds `default_string_length` characters and a time or date is
+    /// stored as `temporal_policies` decide.
     pub(super) fn new(
         types: &'a TypeEnvironment,
         type_defaults: &'a TypeDefaults,
         default_string_length: u16,
+        temporal_policies: TemporalPolicies,
     ) -> Self {
         Self {
             types,
@@ -156,6 +165,7 @@ impl<'a> Resolver<'a> {
             defaults: type_defaults.defaults.clone(),
             resolving: HashSet::new(),
             default_string_length,
+            temporal_policies,
         }
     }
 
@@ -672,7 +682,7 @@ impl<'a> Resolver<'a> {
             ConstantKind::CharacterString(literal) => {
                 string_value(literal, place, self.default_string_length)
             }
-            _ => scalar::from_constant(constant, &place.representation),
+            _ => scalar::from_constant(constant, &place.representation, self.temporal_policies),
         }
     }
 
@@ -860,13 +870,35 @@ impl Place {
     }
 }
 
+/// The declarations of `block`, then the `VAR_INST` variables of its methods,
+/// each under the name of the field that holds it.
+fn held_variables(block: &FunctionBlockDeclaration) -> Vec<VarDecl> {
+    let mut variables = block.variables.clone();
+    for method in &block.methods {
+        for decl in &method.variables {
+            if decl.var_type != VariableType::VarInst {
+                continue;
+            }
+            if let Some(name) = decl.identifier.symbolic_id() {
+                let field = method_field_name(&block.name.id, &method.name, name);
+                variables.push(VarDecl {
+                    identifier: VariableIdentifier::Symbol(field),
+                    ..decl.clone()
+                });
+            }
+        }
+    }
+    variables
+}
+
 /// The variables of a function block that an instance holds: its inputs,
-/// outputs and internal variables, in declaration order.
+/// outputs and internal variables, and its methods' `VAR_INST` variables, in
+/// that declaration order.
 fn instance_variables(variables: &[VarDecl]) -> impl Iterator<Item = &VarDecl> {
     variables.iter().filter(|variable| {
         matches!(
             variable.var_type,
-            VariableType::Input | VariableType::Output | VariableType::Var
+            VariableType::Input | VariableType::Output | VariableType::Var | VariableType::VarInst
         )
     })
 }

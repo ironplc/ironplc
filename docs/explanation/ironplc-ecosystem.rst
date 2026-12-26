@@ -75,11 +75,11 @@ How IronPLC Relates to Other Tools
    * - **Beremiz**
      - An open-source PLC IDE. IronPLC can read Beremiz project files
        (:file:`plc.xml`) to provide additional checking. See
-       :doc:`/how-to-guides/beremiz/check-beremiz-projects`.
+       :doc:`/how-to-guides/coming-from/beremiz/check-beremiz-projects`.
    * - **TwinCAT**
      - Beckhoff's PLC IDE. IronPLC can read TwinCAT project files to provide
        additional checking. See
-       :doc:`/how-to-guides/twincat/check-twincat-projects`.
+       :doc:`/how-to-guides/coming-from/twincat/check-twincat-projects`.
    * - **Codesys**
      - A widely used commercial PLC IDE. IronPLC does not currently read
        Codesys project files, but Codesys can export to PLCopen XML.

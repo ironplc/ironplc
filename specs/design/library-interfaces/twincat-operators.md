@@ -117,7 +117,9 @@ or `CONCAT_DATE_TOD`.
 ### Bit shift and bit string
 
 - `SHL(in, n)`, `SHR(in, n)`, `ROL(in, n)` and `ROR(in, n)`. `ROL` and `ROR`
-  take `BYTE`, `WORD`, `DWORD` and `LWORD`.
+  take `BYTE`, `WORD`, `DWORD` and `LWORD`. The `SHL` and `SHR` pages do not
+  state operand types; their examples shift a `BYTE` and a `WORD` by a `BYTE`
+  count.
 - `NOT`, `AND`, `OR` and `XOR`: `BOOL`, `BYTE`, `WORD`, `DWORD` and `LWORD`.
   The `XOR` page describes its extended form of more than two inputs.
 

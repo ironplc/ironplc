@@ -1,5 +1,6 @@
 //! Semantic rule that an input of a function block call or a method call is
-//! of a type its variable accepts.
+//! of a type its variable accepts, and that the argument of a `VAR_IN_OUT`
+//! is of exactly its type.
 //!
 //! A function's inputs are checked against its parameters by
 //! `rule_function_call_type_check` (P4026). An input of a function block
@@ -19,6 +20,14 @@
 //! reference type given a reference is checked as a function's reference
 //! parameter is, so `f(r := REF(d))` and `f(r := rd)` with `r : REF_TO INT`,
 //! `d : DINT` and `rd : REF_TO DINT` are P4026, as `F(REF(d))` is.
+//!
+//! A `VAR_IN_OUT` refers to the caller's variable, so no conversion applies
+//! to its argument: with `v : DINT`, `f(v := n)` on an `INT` `n` is P4059, as
+//! it is for a function's `VAR_IN_OUT`
+//! (`rule_function_call_in_out_argument`). Every type is compared, not only
+//! those an assignment's relation judges: [`in_out_type`] states what the
+//! argument's type may be. An untyped literal, which has no type to compare,
+//! is checked as an input is.
 //!
 //! ## Passes
 //!
@@ -65,15 +74,16 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
+    in_out_type::{self, InOutType},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
-    semantic_type::{ParameterType, SemanticType},
+    semantic_type::{FunctionBlockVarType, ParameterType, SemanticType},
     symbol_environment::ScopeTracker,
     value_type::{self, StoredMismatch},
     variable_type,
 };
-use ironplc_dsl::common::VariableType;
+use ironplc_dsl::common::{DeclarationQualifier, VariableType};
 
 pub fn apply(
     lib: &Library,
@@ -114,6 +124,28 @@ struct Callee {
     name: String,
 }
 
+/// The variable of the callee that an input of a call names.
+enum Parameter {
+    /// A `VAR_INPUT` of the type given, which stores the value.
+    Input(TypeId),
+    /// A `VAR_IN_OUT`, which refers to the variable passed for it.
+    InOut(InOutType),
+}
+
+impl Parameter {
+    /// The variable of type `type_id`, a `VAR_IN_OUT` when `in_out`, declared
+    /// with `qualifier`.
+    fn new(type_id: TypeId, in_out: bool, qualifier: &DeclarationQualifier) -> Self {
+        if !in_out {
+            return Self::Input(type_id);
+        }
+        Self::InOut(InOutType {
+            type_id,
+            is_read_only: *qualifier == DeclarationQualifier::Constant,
+        })
+    }
+}
+
 impl RuleCallInputType<'_> {
     /// The id of the function block type of the instance `instance` is,
     /// when it is one. `THIS^` and `SUPER^` alone name no variable to look
@@ -136,22 +168,29 @@ impl RuleCallInputType<'_> {
             .is_some_and(|ty| ty.representation.is_function_block())
     }
 
-    /// Reports P4026 when `value`, stored in the input `input` of `callee`
-    /// whose variable has the type `variable_type`, is of a type the variable
-    /// does not accept.
-    fn check_input(&mut self, callee: &Callee, input: &Id, variable_type: TypeId, value: &Expr) {
-        let Err(mismatch) = self.judge(variable_type, value) else {
-            return;
+    /// Reports `value`, passed for the variable `parameter` of `callee` that
+    /// the call names `input`, when it is of a type the variable does not
+    /// accept: P4059 when the variable is a `VAR_IN_OUT` of another type than
+    /// the value's, and P4026 otherwise.
+    fn check_input(&mut self, callee: &Callee, input: &Id, parameter: &Parameter, value: &Expr) {
+        let (type_id, same) = match parameter {
+            Parameter::Input(type_id) => (*type_id, Ok(())),
+            Parameter::InOut(in_out) => (
+                in_out.type_id,
+                in_out_type::check(self.context.types(), *in_out, value, self.options),
+            ),
+        };
+        let (problem, mismatch) = match (same, self.judge(type_id, value)) {
+            (Err(mismatch), _) => (Problem::FunctionCallInOutArgTypeMismatch, mismatch),
+            (Ok(()), Err(mismatch)) => (Problem::FunctionCallArgTypeMismatch, mismatch),
+            (Ok(()), Ok(())) => return,
         };
         self.diagnostics.push(
-            Diagnostic::problem(
-                Problem::FunctionCallArgTypeMismatch,
-                Label::span(value.span(), "Input value"),
-            )
-            .with_context(callee.kind, &callee.name)
-            .with_context("parameter", &input.original().to_string())
-            .with_context("expected", &mismatch.expected)
-            .with_context("actual", &mismatch.actual),
+            Diagnostic::problem(problem, Label::span(value.span(), "Input value"))
+                .with_context(callee.kind, &callee.name)
+                .with_context("parameter", &input.original().to_string())
+                .with_context("expected", &mismatch.expected)
+                .with_context("actual", &mismatch.actual),
         );
     }
 
@@ -224,8 +263,13 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
             };
             for param in &node.params {
                 if let ParamAssignmentKind::NamedInput(input) = param {
-                    if let Some(field_type) = self.context.types().field_type(block, &input.name) {
-                        self.check_input(&callee, &input.name, field_type, &input.expr);
+                    let field = self.context.types().block_field(block, &input.name);
+                    if let Some((field, type_id)) =
+                        field.and_then(|field| Some((field, field.field_type?)))
+                    {
+                        let in_out = field.var_type == FunctionBlockVarType::InOut;
+                        let parameter = Parameter::new(type_id, in_out, &field.qualifier);
+                        self.check_input(&callee, &input.name, &parameter, &input.expr);
                     }
                 }
             }
@@ -242,18 +286,22 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
                 kind: "method",
                 name: node.method.original().to_string(),
             };
-            let inputs: Vec<(Id, TypeId)> = signature
+            let inputs: Vec<(Id, Parameter)> = signature
                 .parameters
                 .iter()
-                .filter(|parameter| parameter.section == VariableType::Input)
-                .filter_map(|parameter| Some((parameter.name.clone(), parameter.type_id?)))
+                .filter(|parameter| parameter.section.is_input_compatible())
+                .filter_map(|parameter| {
+                    let in_out = parameter.section == VariableType::InOut;
+                    let declared = Parameter::new(parameter.type_id?, in_out, &parameter.qualifier);
+                    Some((parameter.name.clone(), declared))
+                })
                 .collect();
             for param in &node.params {
                 if let ParamAssignmentKind::NamedInput(input) = param {
-                    if let Some((_, input_type)) =
+                    if let Some((_, parameter)) =
                         inputs.iter().find(|(name, _)| *name == input.name)
                     {
-                        self.check_input(&callee, &input.name, *input_type, &input.expr);
+                        self.check_input(&callee, &input.name, parameter, &input.expr);
                     }
                 }
             }
@@ -261,6 +309,9 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
         node.recurse_visit(self)
     }
 }
+
+#[cfg(test)]
+mod in_out_tests;
 
 #[cfg(test)]
 mod reference_input_tests;

@@ -626,6 +626,23 @@ declare_builtins! {
     /// As [`INT_TO_BCD_64_TRAP`], but only the low 16 digits are kept
     /// (`low-digits`).
     INT_TO_BCD_64_LOW_DIGITS = 0x051D, args 1;
+
+    // SHR of a signed integer under a behavior policy (ADR-0049). The
+    // func_ids of the block 0x0520..=0x0527 are arithmetic over the operation
+    // width and the policy, which `shr` describes. Each pops a shift count (n)
+    // and a value (a) and pushes a >> n.
+    /// SHR of a 32-bit signed integer; a negative one traps
+    /// `V4011 NegativeShiftRight`.
+    SHR_SIGNED_I32_TRAP = 0x0520, args 2;
+    /// As [`SHR_SIGNED_I32_TRAP`], but a negative value is filled with its
+    /// sign bit.
+    SHR_SIGNED_I32_SIGN_FILL = 0x0521, args 2;
+    /// SHR of a 64-bit signed integer; a negative one traps
+    /// `V4011 NegativeShiftRight`.
+    SHR_SIGNED_I64_TRAP = 0x0524, args 2;
+    /// As [`SHR_SIGNED_I64_TRAP`], but a negative value is filled with its
+    /// sign bit.
+    SHR_SIGNED_I64_SIGN_FILL = 0x0525, args 2;
 }
 
 /// The `STRING_TO_<numeric>` func_id block (ADR-0049).
@@ -666,6 +683,7 @@ pub mod str_to_num;
 /// [`BcdInvalidDigit`]: crate::policy::BcdInvalidDigit
 /// [`BcdOverflow`]: crate::policy::BcdOverflow
 pub mod bcd;
+pub mod shr;
 
 // =========================================================================
 // MUX (multiplexer) range-based opcodes

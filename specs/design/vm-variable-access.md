@@ -297,7 +297,7 @@ A variable's declared type decides which `Value` it reads as and accepts.
 | **REQ-VA-vm-variables-012** | `BYTE`, `WORD`, `DWORD`, `LWORD` | `Bits` | the value at the declared width | `Bits` that fit the width |
 | **REQ-VA-vm-variables-013** | `LREAL` | `Real` | the value | any `Real` |
 | **REQ-VA-vm-variables-014** | `REAL` | `Real` | the value, widened exactly | a `Real`, rounded to the nearest `REAL` as `LREAL_TO_REAL` rounds; a finite value beyond the range of `REAL` is `OutOfRange` |
-| **REQ-VA-vm-variables-015** | `TIME`, `LTIME` | `Duration` | the value | a duration inside the type's range that the type holds exactly; both hold whole milliseconds today ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)) |
+| **REQ-VA-vm-variables-015** | `TIME`, `LTIME` | `Duration` | the value | a duration inside the type's range that the type holds exactly: a `TIME` holds whole milliseconds ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)) and an `LTIME` nanoseconds, signed or unsigned as its debug type tag says ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) |
 | **REQ-VA-vm-variables-016** | `STRING`, `STRING[n]` | `String` | the characters | characters from U+0000 to U+00FF |
 | **REQ-VA-vm-variables-017** | `WSTRING`, `WSTRING[n]` | `String` | the characters | characters from U+0000 to U+FFFF |
 | **REQ-VA-vm-variables-021** | `DATE`, `LDATE` | `Date` | the day | a day inside the type's range; both start at 1970-01-01 today ([ADR-0025](../adrs/0025-datetime-unsigned-representation.md)) |
@@ -731,7 +731,8 @@ business.
   that it has an integer, not always which width the variable has. The range is
   checked against the declared type when writing.
 - **Durations in nanoseconds.** The unit is independent of how a duration is
-  stored (milliseconds today), and an `i128` holds any `LTIME` in nanoseconds.
+  stored (milliseconds for a `TIME`, nanoseconds for an `LTIME`), and an
+  `i128` holds any `LTIME` in nanoseconds, signed or unsigned.
 - **Calendar values as `time` crate types.** The project maintainer decided on
   2026-12-08 that the date and time-of-day types read and write as
   `time::Date`, `time::Time` and `time::PrimitiveDateTime`. The alternative was

@@ -127,10 +127,10 @@ information from your build of :program:`ironplcc`.
    ``--allow-empty-var-blocks``, ``--allow-time-as-function-name``,
    ``--allow-ref-to``, ``--allow-ref-arithmetic``,
    ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
-   ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
-   ``--allow-system-uptime-global``, ``--allow-cross-family-widening``,
+   ``--allow-sizeof``, ``--allow-system-uptime-global``,
+   ``--allow-system-time-of-day-global``, ``--allow-cross-family-widening``,
    ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
    ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
@@ -151,8 +151,9 @@ information from your build of :program:`ironplcc`.
    and :doc:`REF_TO </reference/language/data-types/derived/reference-types>`
    together with the extensions that the CODESYS IDE accepts. The
    implicit :doc:`__SYSTEM_UP_TIME </reference/extension-library/variables/system-uptime>`
-   globals are not pre-bound under this dialect, since they are an IronPLC
-   runtime convention rather than a CODESYS feature.
+   globals are an IronPLC runtime convention rather than a CODESYS feature,
+   so this dialect does not enable them. The ``codesys`` base set does,
+   because its function ``TIME()`` reads them.
 
    **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
    ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
@@ -162,14 +163,15 @@ information from your build of :program:`ironplcc`.
    ``--allow-adr``, ``--allow-persistent-var``, ``--allow-var-inst``,
    ``--allow-var-stat``, ``--allow-ref-arithmetic``,
    ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
-   ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
+   ``--allow-sizeof``,
    ``--allow-cross-family-widening``,
    ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``, ``--allow-partial-access-syntax``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``, ``--allow-partial-access-syntax``,
    ``--allow-pragmas``, ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
    ``--allow-constant-initializer-expressions``,
-   ``--allow-radix-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
+   ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
@@ -183,8 +185,9 @@ information from your build of :program:`ironplcc`.
    ``--allow-function-without-return-type``,
    ``--allow-array-subrange-element``,
    ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
-   ``--allow-input-constant``, ``--allow-bit-type``, and
-   ``--allow-variable-length-arrays``.
+   ``--allow-input-constant``, ``--allow-bit-type``,
+   ``--allow-variable-length-arrays``, and
+   ``--allow-time-of-day-without-seconds``.
 
 
 **twincat**
@@ -203,8 +206,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-adr``. As with ``codesys``,
    the implicit
    :doc:`__SYSTEM_UP_TIME </reference/extension-library/variables/system-uptime>`
-   globals are not pre-bound, since they are an IronPLC runtime convention
-   rather than a TwinCAT feature.
+   globals are an IronPLC runtime convention that this dialect does not
+   enable, and the ``twincat`` base set does.
 
    **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
    ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
@@ -212,15 +215,15 @@ information from your build of :program:`ironplcc`.
    ``--allow-long-time-types``,
    ``--allow-reference-to``, ``--allow-pointer-to``, ``--allow-adr``,
    ``--allow-persistent-var``, ``--allow-var-inst``, ``--allow-var-stat``,
-   ``--allow-int-to-bool-initializer``,
    ``--allow-sizeof``, ``--allow-cross-family-widening``,
    ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
-   ``--allow-bit-string-arithmetic``,
+   ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
    ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
    ``--allow-constant-initializer-expressions``,
-   ``--allow-radix-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
+   ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
@@ -235,7 +238,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
    ``--allow-in-out-constant``, ``--allow-input-constant``,
    ``--allow-bit-type``, ``--allow-array-element-fb-call``,
-   ``--allow-function-fb-instances``, and ``--allow-variable-length-arrays``.
+   ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``, and
+   ``--allow-time-of-day-without-seconds``.
 
 
 Editions are additive — enabling a later edition includes all features from
@@ -321,6 +325,17 @@ profile, and the selected alternative is compiled into the program, so a
    string holds: ``trap`` (default, runtime error
    :doc:`V4009 </reference/runtime/problems/V4009>`) or ``low-digits``.
 
+``--policy-shr-negative``
+   What ``SHR`` of a negative integer does: ``trap`` (default, runtime error
+   :doc:`V4011 </reference/runtime/problems/V4011>`) or ``sign-fill``.
+
+``--policy-library-global-conflict``
+   What a bare name means when the project and a library it references both
+   declare a global variable of that name: ``ambiguous`` (default, using the
+   name is :doc:`P4132 </reference/compiler/problems/P4132>`) or
+   ``project-first`` (the project's variable, as CODESYS and TwinCAT
+   document).
+
 ``--policy-default-string-length``
    The most characters a ``STRING`` or ``WSTRING`` declared without a
    length holds. Unlike the others, this policy takes a length, from 0 to
@@ -332,12 +347,18 @@ profile, and the selected alternative is compiled into the program, so a
    ``TRUE``, as IEC 61131-3 says) or ``ordinary`` (variables like any
    other).
 
+``--policy-ltime-storage``
+   Whether an ``LTIME``, a 64-bit count of nanoseconds, is signed:
+   ``signed-ns`` (default, about ±292 years) or ``unsigned-ns`` (0 to about
+   584 years).
+
 The alternatives, their results, and the profiles' selections are on
 :doc:`/reference/standard-library/functions/type-conversions`,
 :doc:`/reference/standard-library/function-blocks/f-trig`,
 :doc:`/reference/standard-library/functions/bcd`,
-:doc:`/reference/language/data-types/elementary/string` and
-:doc:`/reference/language/pous/function-block`. To compile a
+:doc:`/reference/language/data-types/elementary/string`,
+:doc:`/reference/language/pous/function-block` and
+:doc:`/reference/language/data-types/elementary/ltime`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell

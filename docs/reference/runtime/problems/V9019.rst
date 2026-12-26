@@ -17,8 +17,10 @@ The VM requires slots for variables it writes itself. A container that sets
 the system uptime flag (``FileHeader.flags`` bit 0,
 ``FLAG_HAS_SYSTEM_UPTIME``) requires two slots, because the VM writes
 ``__SYSTEM_UP_TIME`` to slot 0 and ``__SYSTEM_UP_LTIME`` to slot 1 at the
-start of every scan. Codegen always declares those variables when it sets
-the flag, so a container that is too small was built by hand or modified
+start of every scan. One that sets the time of day flag (bit 3,
+``FLAG_HAS_SYSTEM_TIME_OF_DAY``) requires one more, for
+``__SYSTEM_TIME_OF_DAY``. Codegen always declares those variables when it sets
+a flag, so a container that is too small was built by hand or modified
 after it was compiled.
 
 To resolve:

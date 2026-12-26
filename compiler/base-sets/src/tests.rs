@@ -1,14 +1,11 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::{BaseSet, BaseSetName, Edition};
+use crate::{BaseSet, BaseSetName, Edition, SystemGlobals};
 
-// The requirements below become `#[spec_test]`s when the crates that own
-// requirements in base-sets-and-library-definitions.md list it together.
-
-/// REQ-BSD-base-sets-001: Every bundled base set parses, records a non-empty
+/// Every bundled base set parses, records a non-empty
 /// list of references, and lists each kept name once.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_base_sets_001)]
 fn bundled_when_each_base_set_then_parses_with_references() {
     for name in BaseSetName::ALL {
         let base_set = BaseSet::bundled(*name);
@@ -19,10 +16,10 @@ fn bundled_when_each_base_set_then_parses_with_references() {
     }
 }
 
-/// REQ-BSD-base-sets-002: A `base-set.toml` with an unknown key, an empty
+/// A `base-set.toml` with an unknown key, an empty
 /// `references` or a name kept twice does not parse, and the error names the
 /// base set.
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_base_sets_002)]
 fn from_toml_when_unknown_key_or_empty_references_or_name_twice_then_error_names_base_set() {
     let valid = "name = \"x\"\nreferences = [\"r\"]\nedition = 2\n\
                  extensible_concat = true\nextensible_compare = true\n";
@@ -95,7 +92,10 @@ fn from_str_when_each_name_then_round_trips() {
     }
 }
 
-#[test]
+/// The names `--base-set` takes are exactly the base sets' names, compared
+/// case-sensitively: a library definition's name, or a base set's in another
+/// case, is rejected, and the error lists the names.
+#[spec_test_macro::spec_test(REQ_BSD_base_sets_004)]
 fn from_str_when_unknown_or_other_case_then_error_lists_names() {
     for given in ["Tc2_Standard", "TwinCAT"] {
         let error = given.parse::<BaseSetName>().unwrap_err();
@@ -145,8 +145,7 @@ fn source_when_file_not_listed_then_none() {
         .is_none());
 }
 
-// REQ-BSD-base-sets-003
-#[test]
+#[spec_test_macro::spec_test(REQ_BSD_base_sets_003)]
 fn from_toml_when_function_tables_then_reads_them_else_error() {
     let valid = "name = \"x\"\nreferences = [\"r\"]\nedition = 2\n\
                  extensible_concat = true\nextensible_compare = true\nkeep = [\"TRUNC\"]\n";
@@ -167,4 +166,23 @@ fn from_toml_when_function_tables_then_reads_them_else_error() {
 fn from_toml_when_no_function_then_none() {
     let base_set = BaseSet::bundled(BaseSetName::Iec61131_3Ed2).unwrap();
     assert!(base_set.functions().is_empty());
+}
+
+/// `system_globals` names the globals the sources read; an unknown one does
+/// not parse.
+#[spec_test_macro::spec_test(REQ_BSD_base_sets_005)]
+fn from_toml_when_system_globals_then_reads_them_else_error() {
+    let text = format!("{VALID}system_globals = [\"uptime\", \"time-of-day\"]\n");
+    let base_set = BaseSet::from_toml(&text, "x").unwrap();
+    assert_eq!(
+        base_set.system_globals(),
+        [SystemGlobals::Uptime, SystemGlobals::TimeOfDay]
+    );
+
+    let absent = BaseSet::from_toml(VALID, "x").unwrap();
+    assert!(absent.system_globals().is_empty());
+
+    let text = format!("{VALID}system_globals = [\"clock\"]\n");
+    let error = BaseSet::from_toml(&text, "x").unwrap_err();
+    assert!(error.message.contains("clock"));
 }

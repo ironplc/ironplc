@@ -9,3 +9,6 @@
 [toolchain]
 channel = "1.100.1"
 components = ["rustfmt", "clippy"]
+# `ironplc-oip` builds the OIP controller module wrapper for this target
+# (specs/design/oip-controller-module.md).
+targets = ["wasm32-unknown-unknown"]

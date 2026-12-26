@@ -349,7 +349,7 @@ impl Emitter {
 }
 ```
 
-**When to emit entries.** One entry per statement start (assignment, IF, WHILE, FOR, CASE, RETURN, EXIT, function/FB call). Not per expression — stepping operates at the statement level.
+**When to emit entries.** One entry per statement start (assignment, IF, WHILE, FOR, CASE, RETURN, EXIT, function/FB call). Not per expression — stepping operates at the statement level. The instructions a loop runs after its body are the exception: a `FOR`'s increment and a `WHILE`'s test get an entry for the loop's line, and a `REPEAT`'s test one for the `UNTIL` line. On the line of the body's last statement, stepping over a one-line body would run every iteration at once.
 
 #### Variable Debug Info Collection
 
@@ -593,7 +593,7 @@ pub enum ExecuteOutcome {
 }
 ```
 
-A trap remains an `Err(Trap)` and is *not* a Paused result. The outer scan-cycle loop converts a trap into either a fault (no debugger) or a "trap pause" (debugger present and trap-breakpoints enabled — see §Trap Breakpoints).
+A trap remains an `Err(Trap)` and is *not* a Paused result. The frame stack outlives it: the frames live at the trap stay readable, and the top frame's `pc` is the offset of the instruction that trapped. `run_round_debug` returns the trap as a `FaultContext`, and the DAP server stops there (see §Stopping on a Trap).
 
 #### Operand-stack invariants under pause
 
@@ -658,7 +658,8 @@ pub enum PauseReason {
     Step,
     // No `UserPause` variant in v1: the DAP `pause` request is unsupported
     // (see §Single-threaded DAP loop). All pause origins are VM-internal.
-    Trap(Trap),
+    // No `Trap` variant either: a trap cannot be resumed, so it is an
+    // `Err(Trap)` and not a pause (see §`ExecuteOutcome`).
 }
 ```
 
@@ -747,6 +748,16 @@ pub type BreakpointId = u32;
 
 **Breakpoint resolution.** The DAP client sends breakpoints as source line numbers. The DAP server resolves each line to the nearest `LineMapEntry` with `source_line >= requested_line` for the appropriate function, **after** optimization (see §Optimizer Contract). The resolved line is reported back in the DAP `Breakpoint` response so the client highlights the actual stop line, which may differ from the requested line.
 
+**Source file matching.** A client sends breakpoints for every file in the workspace, including files the program was not built from, so the DAP server decides which SOURCE_FILE_TABLE entries (tag 6) the requested path refers to:
+
+1. An entry with exactly the requested path is the same file.
+2. When the recorded path and the requested path both exist on the server's machine, they are the same file only if their canonical paths are equal. Otherwise the entry does not match, even when the file names are equal.
+3. When either path does not exist there, the container was built elsewhere, its sources have moved, or the editor runs on another machine. The paths cannot be compared, so the entry matches if the file names are equal.
+
+Of the entries that match, the same file wins over a match by name, and a name match that shares more trailing path components wins over one that shares fewer. A breakpoint in a file with no matching entry is unverified.
+
+Rule 3 is looser than most debuggers, which compare full paths and need the user to configure a path mapping for a program built elsewhere. IronPLC binds such a container without configuration. The cost is that a breakpoint in another file of the same name can still bind to it. The per-file content hash does not decide a match: an edit since the build, or a checkout that converts line endings, changes the hash of a file that is still the right one, and every breakpoint in it would stop binding.
+
 **Logpoint vs. breakpoint.** A breakpoint with a `log_message` is a logpoint: it never pauses, it only formats and emits. Internally it lives in the same sorted Vec as breakpoints, but the `DebuggerHook` checks `log_message` first and continues without returning `HookAction::Pause`. This means setting a logpoint costs the same as setting a breakpoint and uses the same `setBreakpoints` DAP request.
 
 ### Step Modes
@@ -771,6 +782,10 @@ enum StepMode {
 ```
 
 `StepController::check` consumes the depth maintained by `before_call`/`after_return` — not a depth inferred from the operand stack — so it stays correct across traps that abort frames.
+
+**Where a step ends.** `StepOver` and `StepIn` end at an instruction whose `(function_id, file_id, source_line)` in the line map is known and differs from the one the step started on. Code without a known line is run through. A container without a line map has no lines to stop at, so its steps end at the next instruction.
+
+**A step that reaches the end of the scan** lands on the first instruction of the next one, as a scan step does: the scan ended before the step found a place to stop, and dropping the step would leave the program running with nothing to stop it. The hook reports it with `step_in_flight()`.
 
 ### Pause/Resume protocol
 
@@ -814,8 +829,8 @@ The natural stop points are:
 | Breakpoint | `DebuggerHook` returns `HookAction::Pause(Breakpoint)` |
 | Step landing | `DebuggerHook` returns `HookAction::Pause(Step)` |
 | Scan boundary | `run_round_debug` returns `RoundOutcome::Completed` (one complete scan finished) |
-| Step Scan landing | `run_round_debug` returns `RoundOutcome::PausedAfterScan`, and the loop stops on the following round's first instruction (frames have drained at the boundary itself) |
-| Trap | `Err(Trap)` from the dispatch loop, with trap-bp enabled |
+| Step past the end of the scan (every Step Scan, and any other step off the last line) | `run_round_debug` returns `RoundOutcome::PausedAfterScan`, and the loop stops on the following round's first instruction (frames have drained at the boundary itself) |
+| Trap | `Err(Trap)` from the dispatch loop |
 | Disconnect timer | `scanLimit` reached (launch-config; runaway prevention) |
 
 **No pause-while-running.** The DAP `pause` request is **not supported in v1** — it returns `requestNotApplicable`. Users who want to interrupt a running program either set a breakpoint in advance, use a `scanLimit` to bound execution, or use `disconnect` to terminate. This is a deliberate v1 cut (see §v1 Scope Decisions); it eliminates the entire two-thread / `ArcSwap` / `AtomicBool` machinery from the original design.
@@ -903,7 +918,7 @@ impl<'a> VmRunning<'a> {
         // OUTPUT_FLUSH and scan_count++ run only when the instance completed.
         self.flush_outputs();
         self.scan_count += 1;
-        if hook.stepping_scan() {
+        if hook.step_in_flight() {
             return Ok(RoundOutcome::PausedAfterScan);
         }
         Ok(RoundOutcome::Completed)
@@ -1041,11 +1056,10 @@ The VM's `Phase` enum gains paused sub-states. All DAP requests are evaluated ag
                                           RUNNING
 
    Trap path:
-        RUNNING ── trap ──► (debugger attached + trap-bp) ──► PausedAt(Trap)
-                          ── (otherwise) ─────────────────► FAULTED ──► EXITED
+        RUNNING ── trap ──► FAULTED ── disconnect ──► EXITED
 
-   PausedAt(Trap) is a *terminal pause*: only inspection requests
-   (variables, stackTrace, evaluate) and `disconnect` are legal. Continue
+   FAULTED is a *terminal* stop: only inspection requests (threads,
+   stackTrace, scopes, variables) and `disconnect` are legal. Continue
    and stepping are rejected. Disconnect transitions to EXITED.
 
    v1 omits a RUNNING → PausedAt edge for an interactive `pause` request:
@@ -1106,13 +1120,12 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 |-------------|----------|------------------------|
 | `initialize` | (any) | Return capabilities |
 | `launch` | READY | Load container, validate single-instance precondition (else `MultiInstanceUnsupported`), allocate VM |
-| `setBreakpoints` | READY, PausedAt | Resolve source lines via line map; replace the `BreakpointTable`. Logpoints (entries with `logMessage`) and breakpoints share this request. **Queued while RUNNING** and applied at the next natural stop point (see §Single-threaded DAP loop). |
-| `setExceptionBreakpoints` | READY, PausedAt | Toggle `traps` filter for trap pauses |
+| `setBreakpoints` | READY, PausedAt | Resolve source lines via line map; replace the breakpoints of the request's `source` and leave those of other sources armed. A client sends one request per file that has breakpoints, including files the program was not built from. Logpoints (entries with `logMessage`) and breakpoints share this request. **Queued while RUNNING** and applied at the next natural stop point (see §Single-threaded DAP loop). |
 | `configurationDone` | READY | Start VM: transition READY → RUNNING, call `run_round_debug` |
-| `threads` | RUNNING, PausedAt | One DAP thread for the single program instance (v1 hard limit: one instance, enforced at launch), named after the instance's task from the container's TASK_NAME debug sub-table (tag 13), or `plc` when the container records no name for it |
-| `stackTrace` | PausedAt | Walk `frames` top-to-bottom; for each frame produce `name = func_names[function_id]`, `line/column = line_map.lookup(function_id, pc)` |
-| `scopes` | PausedAt | IEC-specific scopes, filtered by `var_section` of the topmost frame's `function_id`, plus the `Runtime` scope (see §Scopes) |
-| `variables` | PausedAt | Dispatch on `variablesReference`: program scopes read from `VariableTable` and format per `iec_type_tag`; the `Runtime` scope reports VM state — scan count and uptime (see §Scopes) |
+| `threads` | PausedAt, FAULTED | One DAP thread for the single program instance (v1 hard limit: one instance, enforced at launch), named after the instance's task from the container's TASK_NAME debug sub-table (tag 13), or `plc` when the container records no name for it |
+| `stackTrace` | PausedAt, FAULTED | Walk `frames` top-to-bottom; for each frame produce `name = func_names[function_id]`, `line/column = line_map.lookup(function_id, pc)` |
+| `scopes` | PausedAt, FAULTED | IEC-specific scopes, filtered by `var_section` of the topmost frame's `function_id`, plus the `Runtime` scope (see §Scopes) |
+| `variables` | PausedAt, FAULTED | Dispatch on `variablesReference`: program scopes read from `VariableTable` and format per `iec_type_tag`; the `Runtime` scope reports VM state — scan count and uptime (see §Scopes) |
 | `continue` | PausedAt (non-terminal) | Clear step mode; re-enter `run_round_debug` |
 | `next` | PausedAt (non-terminal) | Set `StepMode::StepOver` (origin = current line, depth = current depth); re-enter |
 | `stepIn` | PausedAt (non-terminal) | Set `StepMode::StepIn`; re-enter |
@@ -1122,7 +1135,7 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 | `disconnect` | (any) | Drop VM, exit |
 | `evaluate` | PausedAt | Bare-identifier lookup in v1 (see §Evaluate scope below) |
 
-**Terminal vs non-terminal pause.** `PausedAt(Trap(_))` is terminal: continue/step are rejected. Every other `PausedAt` is non-terminal.
+**Terminal vs non-terminal stop.** `FAULTED` is terminal: continue/step are rejected. Every `PausedAt` is non-terminal.
 
 #### Scopes
 
@@ -1209,23 +1222,24 @@ The DAP server advertises these capabilities in the `initialize` response:
     "supportsLogPoints": true,
     "supportsEvaluateForHovers": true,
     "supportsTerminateRequest": true,
-    "supportsSteppingGranularity": false,
-    "exceptionBreakpointFilters": [
-        {
-            "filter": "traps",
-            "label": "VM Traps",
-            "description": "Break on VM traps (divide by zero, overflow, etc.)",
-            "default": true
-        }
-    ]
+    "supportsSteppingGranularity": false
 }
 ```
 
 Note that `supportsSetVariable` is **false** for v1 (variable forcing deferred — see §Variable forcing: not in v1) and `supportsLogPoints` is **true** (§Logpoints replaces forcing as the v1 obs feature). The `pause` request is omitted entirely and returns `requestNotApplicable` (see §Single-threaded DAP loop).
 
-### Trap Breakpoints
+### Stopping on a Trap
 
-When "VM Traps" is enabled (the default), the VM pauses on any trap instead of transitioning to FAULTED. The DAP server sends a `stopped` event with `reason: "exception"` and includes the trap details. The user can inspect variables at the point of failure, then disconnect.
+Every trap in a scan stops the session. The DAP server sends:
+
+1. An `output` event in the `stderr` category with the trap's message, so the debug console keeps it after the stop.
+2. A `stopped` event with `reason: "exception"` and the same message in `text`, which VS Code shows in the editor at the failing line.
+
+The message is worded as `ironplcvm run` reports the same trap: problem code, description, and the task and program instance. The user can inspect the call stack and variables at the point of failure, then disconnect.
+
+A trap in the init function is not a stop. It happens before the first scan, while the `launch` request is being served, and fails that request.
+
+**Why there is no exception filter.** DAP lets a server offer `exceptionBreakpointFilters`, which the client toggles with `setExceptionBreakpoints`. An earlier version of this design had a "VM Traps" filter, on by default. A filter is useful where a program can carry on after an exception. A trapped VM cannot, so turning the filter off could only end the session sooner, with less to look at.
 
 ## Layer 4: VS Code Integration
 
@@ -1403,7 +1417,7 @@ The phasing is reorganized so that the iterative-dispatch rewrite (the prerequis
 - Step-out from inside a callee: lands on the line after the CALL in the caller, depth = origin − 1.
 - Pause/Resume parity: from a corpus of programs, pause at every instruction boundary, resume, assert final `variables` and `data_region` are bitwise identical to an unpaused run.
 - No overhead with `NoopDebugHook`: a `criterion` bench shows < 1% delta vs main on the existing benchmark suite.
-- Trap during debug: with trap-bp enabled, transitions to `PausedAt(Trap)`; only inspection requests are accepted; `continue`/`step` return `requestNotApplicable`; `disconnect` cleanly tears down.
+- Trap during debug: transitions to `Phase::Faulted`; the frames live at the trap stay readable, with the top frame's `pc` at the instruction that trapped, in the entry function and in a callee.
 
 ### Phase 4: DAP Server
 
@@ -1434,7 +1448,7 @@ This supersedes the original decision to feature-gate DAP behind `--features dap
 - Integration: send `setBreakpoints` while RUNNING, verify it is queued and applied at the next breakpoint hit / scan boundary (no immediate effect mid-instruction — that's expected per §Single-threaded DAP loop).
 - Integration: send `pause` while RUNNING, verify it returns `requestNotApplicable` (v1 cut).
 - Integration: set a logpoint via `setBreakpoints` with `logMessage`, verify the VM does not pause and the formatted message appears as an `output` event.
-- Integration: trigger a trap with trap-bp enabled, verify `stopped` event with `reason: exception` and `disconnect` returns cleanly.
+- Integration: trigger a trap, verify the `stopped` event with `reason: exception` and the trap's message; `stackTrace` reports the failing line, in the program, a function and a function block; `continue`/`step` return `requestNotApplicable`; `disconnect` returns cleanly.
 
 ### Phase 5: VS Code Integration
 
@@ -1543,7 +1557,7 @@ The items below are out of v1 scope. The first three are the **deliberate v1 cut
 5. **Compound expression evaluation in `evaluate` and logpoints** — v1 supports bare identifiers, dotted field access on identifiers, and constant subscripts only. Arithmetic, function calls, and non-constant subscripts return `evaluateUnsupported` (or `<unsupported: ...>` in logpoints). Lifted in Phase 6.
 6. **Watchpoints (data breakpoints)** — break when a specific variable's value changes. Cheap to add in a VM (instrument `STORE_VAR`); listed for Phase 6.
 7. **Remote debugging** — DAP over TCP to debug programs on remote targets (embedded PLCs). The initial implementation uses stdin/stdout only.
-8. **Multi-file debugging** — debugging programs that span multiple source files. The initial implementation assumes a single source file per container. The debug section format reserves space for a source file table (via a future sub-table) but does not define it in v1.
+8. ~~**Multi-file debugging**~~ — supported. The SOURCE_FILE_TABLE (tag 6) records each file, and breakpoints are kept per source (see §DAP Request Mapping).
 9. **Ladder Diagram / FBD debugging** — graphical IEC 61131-3 languages (LD, FBD) have fundamentally different debugging UIs (highlighting rungs, showing power flow, animating contacts/coils). The debug section format reserves tags 7 (LD_RUNG_MAP) and 8 (FBD_NETWORK_MAP) for this purpose — future compilers can emit these sub-tables and existing ST debuggers will skip them harmlessly. However, the compilation pipeline, DAP server, and VS Code extension would all need LD/FBD-specific support. This is deferred until graphical language compilation is implemented.
 10. **Time-travel debugging** — recording and replaying execution. Would require snapshotting VM state at each scan cycle, which is a significant memory and performance cost.
 11. **`attach` / online-change** — v1 supports `launch` only. Attaching to a running VM and online code change are deferred.

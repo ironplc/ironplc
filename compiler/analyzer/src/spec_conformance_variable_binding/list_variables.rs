@@ -1,5 +1,5 @@
 //! Spec conformance tests for a variable of a named global variable list
-//! (a TwinCAT `.TcGVL`), reached through the list's name: section 6 of
+//! (a TwinCAT `.TcGVL`), reached through the list's name: section 6.1 of
 //! `specs/design/variable-binding.md`.
 //!
 //! The list is a library of its own, as each `.TcGVL` is, and the program
@@ -62,7 +62,7 @@ END_FUNCTION_BLOCK
     analyze(&[&list(), &program], &twincat()).unwrap()
 }
 
-fn codes(context: &SemanticContext) -> Vec<String> {
+pub(super) fn codes(context: &SemanticContext) -> Vec<String> {
     context
         .diagnostics()
         .iter()
@@ -73,7 +73,7 @@ fn codes(context: &SemanticContext) -> Vec<String> {
 /// The list's variables `library` refers to, as `list.name`, in source
 /// order: those of variable references, then of call paths that start at
 /// one.
-fn list_variables(library: &Library) -> (Vec<String>, Vec<String>) {
+pub(super) fn list_variables(library: &Library) -> (Vec<String>, Vec<String>) {
     #[derive(Default)]
     struct Collect(Vec<String>, Vec<String>);
     impl Visitor<Infallible> for Collect {
@@ -228,18 +228,4 @@ END_PROGRAM",
     );
 
     assert_eq!(codes(&context), [Problem::ConstantVariableWritten.code()]);
-}
-
-/// REQ-VB-analyzer-074: a list's variable is not reached by its name alone.
-#[spec_test(REQ_VB_analyzer_074)]
-fn analyzer_spec_req_vb_074_bare_name_does_not_reach_list_variable() {
-    let (_, context) = analyzed(
-        "
-PROGRAM main
-VAR r : INT; END_VAR
-r := Counter;
-END_PROGRAM",
-    );
-
-    assert_eq!(codes(&context), [Problem::VariableUndefined.code()]);
 }

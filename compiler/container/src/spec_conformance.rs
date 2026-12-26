@@ -21,8 +21,8 @@ use crate::code_section::{CodeSection, FuncEntry};
 use crate::constant_pool::{ConstEntry, ConstantPool};
 use crate::debug_section::FuncNameEntry;
 use crate::header::{
-    FileHeader, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
-    FORMAT_VERSION, HEADER_SIZE, MAGIC,
+    FileHeader, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_TIME_OF_DAY, FLAG_HAS_SYSTEM_UPTIME,
+    FLAG_HAS_TYPE_SECTION, FORMAT_VERSION, HEADER_SIZE, MAGIC,
 };
 use crate::id_types::{FbTypeId, FunctionId};
 use crate::test_support::with_tampered_header;
@@ -67,10 +67,10 @@ fn container_spec_req_cf_002_magic_is_iplc() {
     assert_eq!(bytes, [0x43, 0x4C, 0x50, 0x49]);
 }
 
-/// REQ-CF-container-003: Format version is 5.
+/// REQ-CF-container-003: Format version is 6.
 #[spec_test(REQ_CF_container_003)]
-fn container_spec_req_cf_003_format_version_is_5() {
-    assert_eq!(FORMAT_VERSION, 5);
+fn container_spec_req_cf_003_format_version_is_6() {
+    assert_eq!(FORMAT_VERSION, 6);
 }
 
 /// REQ-CF-container-004: All multi-byte values in the header are little-endian.
@@ -83,8 +83,8 @@ fn container_spec_req_cf_004_header_uses_little_endian() {
     // Magic at offset 0: 0x49504C43 in LE is [0x43, 0x4C, 0x50, 0x49]
     assert_eq!(&buf[0..4], &0x49504C43u32.to_le_bytes());
 
-    // Format version at offset 4: 5u16 in LE is [0x05, 0x00]
-    assert_eq!(&buf[4..6], &[0x05, 0x00]);
+    // Format version at offset 4: 6u16 in LE is [0x06, 0x00]
+    assert_eq!(&buf[4..6], &[0x06, 0x00]);
 }
 
 /// REQ-CF-container-005: Header field offsets match the spec table layout, totaling
@@ -131,10 +131,12 @@ fn container_spec_req_cf_006_reserved_is_38_bytes_at_offset_218() {
     assert_eq!(buf.len(), 256);
 }
 
-/// REQ-CF-container-007: Flags bit 0 is FLAG_HAS_SYSTEM_UPTIME (0x01).
+/// REQ-CF-container-007: Flags bit 0 is FLAG_HAS_SYSTEM_UPTIME (0x01), and
+/// bit 3 is FLAG_HAS_SYSTEM_TIME_OF_DAY (0x08).
 #[spec_test(REQ_CF_container_007)]
 fn container_spec_req_cf_007_flags_bit0_is_system_uptime() {
     assert_eq!(FLAG_HAS_SYSTEM_UPTIME, 0x01);
+    assert_eq!(FLAG_HAS_SYSTEM_TIME_OF_DAY, 0x08);
 
     // Verify the flag is at byte offset 7
     let header = FileHeader {

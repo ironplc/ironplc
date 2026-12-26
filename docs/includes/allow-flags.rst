@@ -31,8 +31,9 @@
 
 ``--allow-time-as-function-name``
    Allow ``TIME`` to be used as a function name (e.g., ``TIME()``).
-   Required for OSCAT compatibility where ``TIME()`` reads the PLC system
-   clock. This is an extension, not part of the IEC 61131-3 standard.
+   Required for programs such as the OSCAT library that call the vendor
+   function ``TIME()``, which the ``codesys``, ``twincat`` and ``rusty``
+   :doc:`base sets </reference/base-sets/index>` declare. This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-long-time-types``
    Allow the IEC 61131-3:2013 long-time-type keywords
@@ -110,12 +111,6 @@
    punning), such as reinterpreting the bits of a ``REAL`` through a
    ``REF_TO DWORD``. This is an extension, not part of the IEC 61131-3 standard.
 
-``--allow-int-to-bool-initializer``
-   Allow integer literals ``0`` and ``1`` as ``BOOL`` variable initializers
-   (e.g., ``debug : BOOL := 0;``). The compiler rewrites ``0`` to ``FALSE``
-   and ``1`` to ``TRUE``. This is a universal extension supported by
-   CoDeSys, TwinCAT, RuSTy, and virtually every PLC runtime.
-
 ``--allow-sizeof``
    Allow the ``SIZEOF()`` operator that returns the size in bytes of a
    variable or type. This is an extension supported by CODESYS,
@@ -127,10 +122,16 @@
    (``LTIME``) as implicit ``VAR_GLOBAL`` values holding the VM's monotonic
    uptime. This is an IronPLC runtime convention.
 
+``--allow-system-time-of-day-global``
+   Expose ``__SYSTEM_TIME_OF_DAY`` (``TIME_OF_DAY``) as an implicit
+   ``VAR_GLOBAL`` value holding the time since midnight, UTC. This is an
+   IronPLC runtime convention. See
+   :doc:`/reference/extension-library/variables/system-time-of-day`.
+
 ``--allow-cross-family-widening``
    Allow implicit widening from a bit-string type to a strictly wider
    integer type. For example, passing a ``BYTE`` variable where an ``INT``
-   parameter is expected. This is an extension supported by CODESYS,
+   parameter is expected, or as the count of a shift, ``SHR(w, b)``. This is an extension supported by CODESYS,
    TwinCAT, and RuSTy.
 
 ``--allow-cross-family-conversion``
@@ -148,6 +149,12 @@
    IronPLC does not report it. No dialect enables this flag. See
    :doc:`/explanation/type-conversions`.
 
+``--allow-implicit-real-narrowing``
+   Allow an ``LREAL`` value to be assigned or passed where a ``REAL`` is
+   expected. The value is rounded to the nearest ``REAL``, and IronPLC does
+   not report it. No dialect enables this flag. See
+   :doc:`/explanation/type-conversions`.
+
 ``--allow-untyped-int-to-bit-string``
    Allow an integer whose width its context decides where a bit-string type
    is expected. Such an integer is the result of ``TRUNC``, ``BCD_TO_INT`` or
@@ -158,14 +165,24 @@
    ``codesys``, ``twincat`` and ``rusty`` dialects enable it.
 
 ``--allow-bit-string-arithmetic``
-   Allow the arithmetic operators ``+``, ``-``, ``*`` and ``/`` (and
-   ``ADD``, ``SUB``, ``MUL`` and ``DIV``) on bit-string operands. For
+   Allow the arithmetic operators ``+``, ``-``, ``*``, ``/`` and ``MOD`` (and
+   ``ADD``, ``SUB``, ``MUL``, ``DIV`` and ``MOD``) on bit-string operands. For
    example, ``counter := counter + 1`` where ``counter`` is a ``BYTE``. A
    ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` operand is treated as the
    unsigned integer of its width, and the result keeps the bit-string type:
-   ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` and ``MOD`` are not included.
+   ``BYTE#255 + 1`` is ``BYTE#0``. ``BOOL`` is not included.
    See :doc:`/explanation/type-conversions`. This is an extension supported
    by CODESYS, TwinCAT, and RuSTy.
+
+``--allow-integer-bit-shift``
+   Allow an integer as the value that ``SHL``, ``SHR``, ``ROL`` and ``ROR``
+   shift, such as ``SHR(i, 1)`` where ``i`` is an ``INT``. IEC 61131-3
+   defines the four for bit strings only. The bits move within the width of
+   the integer's type; ``--policy-shr-negative`` selects what ``SHR`` of a
+   negative integer does. Without this flag
+   an integer produces
+   :doc:`P4131 </reference/compiler/problems/P4131>`. This is an extension
+   supported by CODESYS, TwinCAT, and RuSTy.
 
 ``--allow-partial-access-syntax``
    Allow IEC 61131-3:2013 partial-access syntax: the bit form ``.%Xn``
@@ -180,9 +197,10 @@
    ``{attribute 'strict'}``. These are CODESYS-core syntax (documented by
    CODESYS itself, and inherited by any IDE built on the CODESYS V3 runtime,
    including Beckhoff TwinCAT and Schneider Electric Machine Expert). A
-   pragma is parsed and discarded like a comment — its contents are not yet
-   interpreted. Pragmas do not nest; an unclosed ``{`` still produces a parse
-   error.
+   pragma is discarded like a comment, except for
+   ``{attribute 'qualified_only'}`` on a TwinCAT global variable list (see
+   :doc:`/reference/compiler/source-formats/twincat`). Pragmas do not nest; an
+   unclosed ``{`` still produces a parse error.
 
 ``--allow-short-circuit-operators``
    Allow the ``AND_THEN`` and ``OR_ELSE`` short-circuit boolean
@@ -243,6 +261,14 @@
    of a subrange label (``16#01..16#0F:``). Without this flag, such a label
    produces :doc:`P4041 </reference/compiler/problems/P4041>`. A plain
    decimal label (``5:``) is standard syntax and is always allowed.
+
+``--allow-bit-string-case-selector``
+   Allow a ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` as the selector of a
+   ``CASE`` statement, compared as the unsigned integer of its width. IEC
+   61131-3 selects on an integer or an enumeration only. Without this flag, a
+   bit-string selector produces
+   :doc:`P4133 </reference/compiler/problems/P4133>`. This is an extension
+   supported by CODESYS and TwinCAT.
 
 ``--allow-paren-string-length``
    Allow a string type's maximum length to be delimited with parentheses
@@ -405,6 +431,13 @@
    yet. Without this flag the array produces
    :doc:`P4128 </reference/compiler/problems/P4128>`, and the two names are
    free for a program to declare. Enabled by ``--dialect=iec61131-3-ed3``,
+   ``--dialect=codesys`` and ``--dialect=twincat``.
+
+``--allow-time-of-day-without-seconds``
+   Allow a time-of-day or date-and-time literal that leaves out the seconds,
+   such as ``TOD#12:30`` or ``DT#2000-01-01-00:00``; its seconds are zero.
+   IEC 61131-3 requires the seconds. Without this flag the literal produces
+   :doc:`P0014 </reference/compiler/problems/P0014>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
 ``--allow-function-fb-instances``

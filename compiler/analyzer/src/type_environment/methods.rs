@@ -9,7 +9,8 @@
 //! recorded with the interface (see [`TypeEnvironment::record_interface`]).
 
 use ironplc_dsl::common::{
-    EdgeDirection, FunctionReturnType, MethodDeclaration, MethodPrototype, VarDecl, VariableType,
+    DeclarationQualifier, EdgeDirection, FunctionReturnType, MethodDeclaration, MethodPrototype,
+    VarDecl, VariableType,
 };
 use ironplc_dsl::core::Id;
 use ironplc_dsl::type_id::TypeId;
@@ -47,6 +48,9 @@ pub(crate) struct MethodParameter {
     pub(crate) name: Id,
     /// Which of the three sections declares it.
     pub(crate) section: VariableType,
+    /// The qualifier the variable is declared with: `Constant` for a
+    /// `VAR_IN_OUT CONSTANT`.
+    pub(crate) qualifier: DeclarationQualifier,
     /// The id of the type the variable is declared with; `None` when it did
     /// not resolve, which a rule reports.
     pub(crate) type_id: Option<TypeId>,
@@ -142,6 +146,7 @@ impl TypeEnvironment {
                 Some(MethodParameter {
                     name: decl.identifier.symbolic_id()?.clone(),
                     section: decl.var_type.clone(),
+                    qualifier: decl.qualifier.clone(),
                     type_id: decl.type_id,
                     edge: decl.edge,
                 })
@@ -179,7 +184,7 @@ impl TypeEnvironment {
 
 #[cfg(test)]
 mod tests {
-    use ironplc_dsl::common::{EdgeDirection, TypeName, VariableType};
+    use ironplc_dsl::common::{DeclarationQualifier, EdgeDirection, TypeName, VariableType};
     use ironplc_dsl::core::Id;
     use rstest::rstest;
 
@@ -303,6 +308,7 @@ END_FUNCTION_BLOCK";
         let parameter = |name: &str, section: VariableType, type_name: &str| MethodParameter {
             name: Id::from(name),
             section,
+            qualifier: DeclarationQualifier::Unspecified,
             type_id: Some(id(types, type_name)),
             edge: None,
         };
@@ -351,6 +357,7 @@ END_FUNCTION_BLOCK";
             vec![MethodParameter {
                 name: Id::from("go"),
                 section: VariableType::Input,
+                qualifier: DeclarationQualifier::Unspecified,
                 type_id: Some(id(types, "BOOL")),
                 edge: Some(EdgeDirection::Rising),
             }],
@@ -375,6 +382,7 @@ END_FUNCTION_BLOCK",
             vec![MethodParameter {
                 name: Id::from("x"),
                 section: VariableType::Input,
+                qualifier: DeclarationQualifier::Unspecified,
                 type_id: None,
                 edge: None,
             }],

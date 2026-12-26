@@ -151,9 +151,41 @@ pub fn tokenize(
 ///
 /// Parses the source files, runs full analysis (type resolution + semantic
 /// checks), and generates bytecode.
+/// What `compile` writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum OutputFormat {
+    /// A bytecode container (`.iplc`) that the IronPLC VM runs.
+    #[default]
+    Iplc,
+    /// A WebAssembly controller module (`.wasm`) and its manifest (`.json`)
+    /// for the Open Industry Project simulator. Experimental, as OIP's
+    /// controller module interface is.
+    Oip,
+}
+
+/// What `compile` writes, and the options of that output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OutputOptions {
+    pub format: OutputFormat,
+    /// `--oip-fuel-per-scan`: with OIP output, the fuel each scan gets
+    /// (REQ-OIP-cli-004).
+    pub oip_fuel_per_scan: Option<u64>,
+}
+
+/// The files `compile` writes for `output` in `format`: the path itself for
+/// a container, and the module and the manifest beside it, named by its
+/// stem, for OIP output (REQ-OIP-cli-001).
+fn output_files(output: &Path, format: OutputFormat) -> Vec<PathBuf> {
+    match format {
+        OutputFormat::Iplc => vec![output.to_path_buf()],
+        OutputFormat::Oip => vec![output.with_extension("wasm"), output.with_extension("json")],
+    }
+}
+
 pub fn compile(
     paths: &[PathBuf],
     output: &Path,
+    output_options: OutputOptions,
     compiler_options: CompilerOptions,
     libraries: &[LibraryName],
     ignored_libraries: &[LibraryName],
@@ -161,16 +193,33 @@ pub fn compile(
 ) -> Result<(), String> {
     let (mut project, mut diagnostics) =
         create_project(paths, compiler_options, libraries, ignored_libraries);
+    let OutputOptions {
+        format,
+        oip_fuel_per_scan,
+    } = output_options;
+    let files = output_files(output, format);
+    // The budget is part of OIP output only (REQ-OIP-cli-004).
+    if oip_fuel_per_scan.is_some() && format != OutputFormat::Oip {
+        return Err(String::from(
+            "--oip-fuel-per-scan applies only with --output-format oip",
+        ));
+    }
+    let mut oip_options = ironplc_oip::OipOptions::default();
+    if let Some(fuel) = oip_fuel_per_scan {
+        oip_options.fuel_per_scan = fuel;
+    }
 
-    // Refuse to write the container over a loaded source file. `File::create`
+    // Refuse to write an output over a loaded source file. `File::create`
     // truncates immediately, so this must be diagnosed before codegen runs:
     // a non-empty diagnostic set below means no output is ever opened.
-    if output_conflicts_with_source(&project, output) {
-        diagnostics.extend(diagnostic(
-            Problem::OutputPathConflictsWithInput,
-            output,
-            String::from("Choose an output path that is not an input source file"),
-        ));
+    for file in &files {
+        if output_conflicts_with_source(&project, file) {
+            diagnostics.extend(diagnostic(
+                Problem::OutputPathConflictsWithInput,
+                file,
+                String::from("Choose an output path that is not an input source file"),
+            ));
+        }
     }
 
     // Build a SourceLookup that hands codegen the exact bytes the parser saw
@@ -183,15 +232,45 @@ pub fn compile(
     // Handing it the diagnostics collected so far is what makes a
     // discovery-time problem suppress the container while still letting
     // analysis run against the files that did resolve.
-    let output_result = ironplc_project::compile(&mut project, &source_lookup, diagnostics);
+    let mut output_result = ironplc_project::compile(&mut project, &source_lookup, diagnostics);
 
     if let Some(container) = output_result.container {
-        // Write the container to the output file
-        let mut out_file = std::fs::File::create(output)
-            .map_err(|e| format!("Failed to create output file: {e}"))?;
-        container
-            .write_to(&mut out_file)
-            .map_err(|e| format!("Failed to write output file: {e}"))?;
+        match format {
+            OutputFormat::Iplc => {
+                let mut out_file = std::fs::File::create(output)
+                    .map_err(|e| format!("Failed to create output file: {e}"))?;
+                container
+                    .write_to(&mut out_file)
+                    .map_err(|e| format!("Failed to write output file: {e}"))?;
+            }
+            OutputFormat::Oip => {
+                let written = project
+                    .lowered_program()
+                    .ok_or_else(|| String::from("the compiled program was not kept"))
+                    .and_then(|program| {
+                        ironplc_oip::write(
+                            program,
+                            &container,
+                            env!("CARGO_PKG_VERSION"),
+                            &oip_options,
+                        )
+                        .map_err(|e| e.to_string())
+                    });
+                match written {
+                    Ok(oip) => {
+                        std::fs::write(&files[0], &oip.wasm)
+                            .map_err(|e| format!("Failed to write output file: {e}"))?;
+                        std::fs::write(&files[1], &oip.manifest)
+                            .map_err(|e| format!("Failed to write output file: {e}"))?;
+                    }
+                    Err(reason) => output_result.diagnostics.extend(diagnostic(
+                        Problem::OipOutputNotPossible,
+                        output,
+                        reason,
+                    )),
+                }
+            }
+        }
     }
 
     finish(
@@ -551,6 +630,9 @@ fn diagnostic(problem: Problem, path: &Path, message: String) -> Vec<Diagnostic>
 
 #[cfg(test)]
 mod xml_member_tests;
+
+#[cfg(test)]
+mod oip_output_tests;
 
 #[cfg(test)]
 mod tests;

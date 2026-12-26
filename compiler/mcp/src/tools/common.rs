@@ -506,7 +506,6 @@ mod tests {
         assert!(message.contains("twincat"), "{message}");
     }
 
-    // REQ-BSD-mcp-001
     #[test]
     fn parse_options_when_default_string_length_then_replaces_profile_selection() {
         let val = serde_json::json!({"profile": "twincat", "policy_default_string_length": 1000});
@@ -521,15 +520,14 @@ mod tests {
         assert!(errors[0].primary.message.contains("0 to 65535"));
     }
 
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_mcp_001)]
     fn parse_options_when_base_set_then_replaces_profile_selection() {
         let val = serde_json::json!({"profile": "twincat", "base_set": "codesys"});
         let opts = parse_options(&val).unwrap();
         assert_eq!(opts.base_set, BaseSetName::Codesys);
     }
 
-    // REQ-BSD-mcp-001
-    #[test]
+    #[spec_test_macro::spec_test(REQ_BSD_mcp_001)]
     fn parse_options_when_unknown_base_set_then_error_lists_base_sets() {
         let val = serde_json::json!({"dialect": "twincat", "base_set": "Tc2_Standard"});
         let errors = parse_options(&val).unwrap_err();

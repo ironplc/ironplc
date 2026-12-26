@@ -6,8 +6,6 @@ This guide gives practical advice on organizing an IEC 61131-3 project
 across multiple files. IronPLC does not enforce any particular layout — use
 whatever makes sense for your project.
 
-.. include:: ../../includes/requires-compiler.rst
-
 --------------------------------------
 A Recommended Starting Layout
 --------------------------------------

@@ -19,8 +19,8 @@ pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 
 mod profile;
 pub use ironplc_container::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, StringToNumFailure,
-    StringToNumNonNumeric, UnknownAlternative,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, LibraryGlobalConflict,
+    LtimeStorage, ShrNegative, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
 
@@ -202,6 +202,15 @@ impl CompilerOptions {
         option_key: "policy_default_string_length",
         description: "The most characters a STRING or WSTRING declared without a length holds",
     };
+
+    /// The behavior policies that decide the storage of a temporal type,
+    /// as [`TemporalStorage::of`](ironplc_dsl::temporal_storage::TemporalStorage::of)
+    /// takes them (ADR-0087).
+    pub fn temporal_policies(&self) -> ironplc_dsl::temporal_storage::TemporalPolicies {
+        ironplc_dsl::temporal_storage::TemporalPolicies {
+            ltime_unsigned: self.policy_ltime_storage == LtimeStorage::UnsignedNanoseconds,
+        }
+    }
 }
 
 /// The outcome of [`CompilerOptions::set_policy_by_key`] when nothing was set.
@@ -480,11 +489,6 @@ define_compiler_options! {
     [Rusty, Codesys],
     allow_ref_type_punning,
 
-    "Allow integer literals (0/1) as BOOL variable initializers",
-    "--allow-int-to-bool-initializer",
-    [Rusty, Codesys, TwinCat],
-    allow_int_to_bool_initializer,
-
     "Allow SIZEOF() operator (returns size in bytes of a variable or type)",
     "--allow-sizeof",
     [Rusty, Codesys, TwinCat],
@@ -494,6 +498,11 @@ define_compiler_options! {
     "--allow-system-uptime-global",
     [Rusty],
     allow_system_uptime_global,
+
+    "Expose __SYSTEM_TIME_OF_DAY as an implicit VAR_GLOBAL (runtime time since midnight, UTC)",
+    "--allow-system-time-of-day-global",
+    [Rusty],
+    allow_system_time_of_day_global,
 
     "Allow implicit widening from a bit-string type to a strictly wider integer type (BYTE->INT)",
     "--allow-cross-family-widening",
@@ -510,6 +519,11 @@ define_compiler_options! {
     [],
     allow_implicit_integer_conversion,
 
+    "Allow an LREAL where a REAL is stored, rounding it to the nearest REAL",
+    "--allow-implicit-real-narrowing",
+    [],
+    allow_implicit_real_narrowing,
+
     "Allow an integer whose width its context decides, such as TRUNC(r) or 16#0F + 1, where a bit-string type is expected (TRUNC(r) -> WORD)",
     "--allow-untyped-int-to-bit-string",
     [Rusty, Codesys, TwinCat],
@@ -519,6 +533,11 @@ define_compiler_options! {
     "--allow-bit-string-arithmetic",
     [Rusty, Codesys, TwinCat],
     allow_bit_string_arithmetic,
+
+    "Allow an integer as the value SHL, SHR, ROL and ROR shift (SHR(i, 1))",
+    "--allow-integer-bit-shift",
+    [Rusty, Codesys, TwinCat],
+    allow_integer_bit_shift,
 
     "Allow IEC 61131-3:2013 partial-access bit syntax (.%Xn) as an alias for .n",
     "--allow-partial-access-syntax",
@@ -549,6 +568,11 @@ define_compiler_options! {
     "--allow-radix-case-labels",
     [Rusty, Codesys, TwinCat],
     allow_radix_case_labels,
+
+    "Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE statement",
+    "--allow-bit-string-case-selector",
+    [Codesys, TwinCat],
+    allow_bit_string_case_selector,
 
     "Allow STRING(n)/WSTRING(n) parenthesis length delimiter in addition to the standard STRING[n]/WSTRING[n] brackets",
     "--allow-paren-string-length",
@@ -694,6 +718,11 @@ define_compiler_options! {
     [Iec61131_3Ed3, Codesys, TwinCat],
     allow_variable_length_arrays,
 
+    "Allow a time-of-day or date-and-time literal that leaves out the seconds, e.g. TOD#12:30 or DT#2000-01-01-00:00",
+    "--allow-time-of-day-without-seconds",
+    [Codesys, TwinCat],
+    allow_time_of_day_without_seconds,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",
@@ -730,6 +759,24 @@ define_compiler_options! {
         EnEno,
         [Rusty => Ordinary, TwinCat => Ordinary],
         policy_en_eno,
+
+        "What SHR of a negative integer does",
+        "--policy-shr-negative",
+        ShrNegative,
+        [Rusty => SignFill, Codesys => SignFill, TwinCat => SignFill],
+        policy_shr_negative,
+
+        "What a bare name means when the project and a library it references both declare a global variable of that name",
+        "--policy-library-global-conflict",
+        LibraryGlobalConflict,
+        [Codesys => ProjectFirst, TwinCat => ProjectFirst],
+        policy_library_global_conflict,
+
+        "Whether an LTIME, a 64-bit count of nanoseconds, is signed",
+        "--policy-ltime-storage",
+        LtimeStorage,
+        [Rusty => UnsignedNanoseconds, Codesys => UnsignedNanoseconds, TwinCat => UnsignedNanoseconds],
+        policy_ltime_storage,
     }
 }
 

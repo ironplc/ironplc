@@ -495,7 +495,7 @@ fn check_when_twincat_solution_library_reference_removed_then_pi_undefined(
     Ok(())
 }
 
-/// The `twincat` base set end to end (REQ-BSD-sources-004): a TwinCAT
+/// The `twincat` base set end to end (REQ-BSD-project-001): a TwinCAT
 /// solution whose `.plcproj` declares **no** library references, whose `MAIN`
 /// calls `BOOL_TO_STRING`, a conversion operator TwinCAT has in every
 /// project. The `twincat` profile selects the base set that declares it.
@@ -531,7 +531,7 @@ fn check_when_twincat_solution_and_default_profile_then_bool_to_string_undeclare
 }
 
 /// A single file with no project: `BOOL_TO_STRING` is declared with the
-/// `twincat` profile and not without it (REQ-BSD-sources-004), and
+/// `twincat` profile and not without it (REQ-BSD-project-001), and
 /// `--library Tc2_BuiltIns` names no bundled library (P6011).
 #[test]
 fn check_when_bare_source_calls_bool_to_string_then_requires_twincat_profile(

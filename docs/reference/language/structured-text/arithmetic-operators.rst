@@ -53,8 +53,8 @@ Description
 Arithmetic operators apply to integer types (``SINT``, ``INT``, ``DINT``,
 ``LINT``, ``USINT``, ``UINT``, ``UDINT``, ``ULINT``) and floating-point types
 (``REAL``, ``LREAL``). For integer division, the result is truncated toward
-zero. The ``MOD`` operator returns the remainder of integer division and is
-defined only for integer types.
+zero. The ``MOD`` operator returns the remainder of integer division and is not
+defined for floating-point types.
 
 When the two operands have different numeric types, the narrower one widens
 to the wider, and the operation is carried out at the wider type, which is

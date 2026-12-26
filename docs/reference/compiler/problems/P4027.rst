@@ -21,6 +21,8 @@ For the full set of allowed implicit conversions, see
 
 .. include:: /includes/integer-conversion-flag.rst
 
+.. include:: /includes/real-narrowing-flag.rst
+
 Example
 -------
 
@@ -70,3 +72,18 @@ which type it returns:
 
 Here ``INT_TO_REAL`` converts to ``REAL``, so the result does not fit ``result``.
 Either declare ``result`` as ``REAL``, or convert in the direction you meant.
+
+A function that returns ``LREAL`` does not fit a ``REAL`` variable. In the
+``twincat`` profile, ``EXPT`` returns ``LREAL`` whatever the type of its
+arguments, so convert its result:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       side : REAL := 2.0;
+       area : REAL;
+   END_VAR
+       area := EXPT(side, 2);                 (* Error with --profile twincat *)
+       area := LREAL_TO_REAL(EXPT(side, 2));  (* accepted *)
+   END_PROGRAM

@@ -121,7 +121,7 @@ What This Makes Possible
   not the places where your platform differs from the standard.
 - **Test every change automatically.** A CI/CD pipeline can check and run
   your control logic on an ordinary build machine. See
-  :doc:`/how-to-guides/twincat/run-twincat-projects` for a TwinCAT example.
+  :doc:`/how-to-guides/coming-from/twincat/run-twincat-projects` for a TwinCAT example.
 - **See what changes between platforms.** Run the same code under two
   profiles and compare the results before you move it.
 
@@ -150,5 +150,5 @@ See Also
 
 - :doc:`enabling-dialects-and-features` — how to choose a profile and change
   what it selects
-- :doc:`/how-to-guides/twincat/index` — using IronPLC with TwinCAT projects
+- :doc:`/how-to-guides/coming-from/twincat/index` — using IronPLC with TwinCAT projects
 - :doc:`/reference/base-sets/index` — the standard functions each profile has

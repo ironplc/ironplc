@@ -126,6 +126,12 @@ fn is_comparison_form(function: &Function) -> bool {
         .is_some_and(|form| matches!(&form.operator, FormOf::Compare(op) if op.is_comparison()))
 }
 
+/// Returns `true` when `function` is a call to the function form of an
+/// operator, such as `AND` or `EQ`.
+fn is_operator_form(function: &Function) -> bool {
+    operator_function_form(function.name.original()).is_some()
+}
+
 impl Fold<Infallible> for ImplicitConversions<'_> {
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), Infallible> {
         self.scope.enter(&node);
@@ -253,8 +259,9 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
 
     fn fold_compare_expr(&mut self, node: CompareExpr) -> Result<CompareExpr, Infallible> {
         let mut node = node.recurse_fold(self)?;
+        let mut operands: [&mut Expr; 2] = [&mut node.left, &mut node.right];
+        self.settle_numbers_beside_bool(&mut operands);
         if node.op.is_comparison() {
-            let mut operands: [&mut Expr; 2] = [&mut node.left, &mut node.right];
             self.convert_operands(&mut operands);
         }
         Ok(node)
@@ -262,6 +269,10 @@ impl Fold<Infallible> for ImplicitConversions<'_> {
 
     fn fold_function(&mut self, node: Function) -> Result<Function, Infallible> {
         let mut node = node.recurse_fold(self)?;
+        if is_operator_form(&node) {
+            let mut operands: Vec<&mut Expr> = node.inputs_mut().collect();
+            self.settle_numbers_beside_bool(&mut operands);
+        }
         self.record_argument_conversions(&mut node);
         self.record_call_outputs(&mut node.param_assignment);
         if is_comparison_form(&node) {

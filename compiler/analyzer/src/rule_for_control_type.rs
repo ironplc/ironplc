@@ -62,7 +62,7 @@ use crate::{
     semantic_type::SemanticType,
     symbol_environment::ScopeTracker,
     value_type,
-    variable_type::declared_type_id,
+    variable_type::type_id,
 };
 
 pub fn apply(
@@ -111,8 +111,9 @@ impl RuleForControlType<'_> {
     /// when a `FOR` loop cannot count with it; `None` when it can or when the
     /// type is not known.
     fn uncountable_type(&self, node: &For) -> Option<String> {
-        let id = declared_type_id(&node.control, self.context.symbols(), &self.scope.current())?;
         let types = self.context.types();
+        let scope = self.scope.current();
+        let id = type_id(&node.control, self.context.symbols(), types, &scope)?;
         if is_countable(&types.get_by_id(id)?.representation) {
             return None;
         }

@@ -43,6 +43,7 @@ fn library() -> Library {
             LibraryElementKind::GlobalVarDeclarations(vec![VarDecl::function_block("top", "CNT")]),
             LibraryElementKind::GlobalVariableList(GlobalVariableList {
                 name: Id::from("GVL"),
+                qualified_only: false,
                 variables: vec![VarDecl::simple("listed", "INT")],
             }),
             LibraryElementKind::ConfigurationDeclaration(ConfigurationDeclaration {

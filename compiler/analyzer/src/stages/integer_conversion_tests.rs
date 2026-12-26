@@ -23,10 +23,13 @@ END_FUNCTION
 FUNCTION_BLOCK b
 VAR_INPUT x : INT; END_VAR
 END_FUNCTION_BLOCK
+FUNCTION_BLOCK c
+VAR_IN_OUT v : INT; END_VAR
+END_FUNCTION_BLOCK
 PROGRAM main
 VAR
   s : SINT; i : INT; d : DINT; l : LINT; ud : UDINT;
-  w : WORD; dw : DWORD; t : BOOL; r : REAL; fb : b;
+  w : WORD; dw : DWORD; t : BOOL; r : REAL; fb : b; fc : c;
 END_VAR
 {statement}
 END_PROGRAM"
@@ -70,6 +73,7 @@ fn analyze_when_integer_stored_in_other_integer_then_ok_only_with_flag(
 #[case::to_bool("t := i;", Problem::AssignmentTypeMismatch)]
 #[case::real("i := r;", Problem::AssignmentTypeMismatch)]
 #[case::in_out("d := g(d);", Problem::FunctionCallInOutArgTypeMismatch)]
+#[case::block_in_out("fc(v := d);", Problem::FunctionCallInOutArgTypeMismatch)]
 #[case::operands("t := d < ud;", Problem::OperatorOperandTypeMismatch)]
 #[case::constant("i := DINT#100000;", Problem::ConstantOverflow)]
 fn analyze_when_flag_and_not_a_stored_integer_then_error(

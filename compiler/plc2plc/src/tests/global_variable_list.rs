@@ -35,6 +35,7 @@ END_VAR
     let library = Library {
         elements: vec![LibraryElementKind::GlobalVariableList(GlobalVariableList {
             name: Id::from("GVL_Main"),
+            qualified_only: false,
             variables: variables.clone(),
         })],
     };

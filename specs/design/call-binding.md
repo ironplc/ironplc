@@ -101,7 +101,9 @@ declares or inherits is a call of that method through `THIS^`.
 **REQ-CB-analyzer-070** A bare name in such a call names, in order: a variable
 the scope may use, so a function block instance of the name is invoked; then a
 method the block declares or inherits; then a function. A method hides a
-function of its name, a standard function included. A call written with a
+function of its name, a standard function included. The variable of a global
+variable list is found after the method
+([Variable Binding](variable-binding.md), REQ-VB-analyzer-077). A call written with a
 library prefix names a function. A program's own methods are reached by their
 bare name too, which is not supported yet (P9999).
 

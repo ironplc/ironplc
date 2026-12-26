@@ -436,6 +436,10 @@ pub struct StoppedEventBody {
     pub thread_id: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The error that stopped the program, for an `"exception"` stop. VS Code
+    /// shows it in the editor at the line of the top frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     /// Whether all threads stopped (always true — the v1 server is
     /// single-threaded).
     pub all_threads_stopped: bool,
@@ -649,6 +653,7 @@ mod tests {
             reason: "breakpoint",
             thread_id: Some(1),
             description: None,
+            text: None,
             all_threads_stopped: true,
         };
         let value = serde_json::to_value(&body).unwrap();
@@ -656,6 +661,7 @@ mod tests {
         assert_eq!(value["threadId"], 1);
         assert_eq!(value["allThreadsStopped"], true);
         assert!(value.get("description").is_none());
+        assert!(value.get("text").is_none());
     }
 
     #[test]

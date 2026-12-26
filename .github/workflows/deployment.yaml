@@ -151,6 +151,18 @@ jobs:
     with:
       compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
 
+  oip-e2e-test:
+    name: Open Industry Project E2E Test
+    # Install the just-published compiler, compile a program with
+    # --output-format oip, and check the module with a pinned version of the
+    # Open Industry Project: its check-module script and its headless
+    # project-test runner.
+    needs: [release, upload-release-artifacts]
+    uses: ./.github/workflows/partial_oip_e2e.yaml
+    if: ${{ !inputs.dryrun || inputs.dryrun-test-version-override }}
+    with:
+      compiler-version: ${{ inputs.dryrun && inputs.dryrun-test-version-override || needs.release.outputs.version }}
+
   playground-e2e-test:
     name: Playground E2E Test
     # Run browser-based E2E tests against the built playground before publishing.
@@ -164,7 +176,7 @@ jobs:
     # if those are failing so we depend on those. In particular,
     # install-script-smoke-test must pass before we publish the
     # docs site, because the site serves install.sh.
-    needs: [release, smoke-test, install-script-smoke-test, opencode-e2e-test, library-e2e-test, playground-e2e-test]
+    needs: [release, smoke-test, install-script-smoke-test, opencode-e2e-test, library-e2e-test, oip-e2e-test, playground-e2e-test]
     # peaceiris/actions-gh-pages pushes the gh-pages branch via GITHUB_TOKEN.
     permissions:
       contents: write

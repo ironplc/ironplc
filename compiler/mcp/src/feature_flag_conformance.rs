@@ -184,13 +184,6 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM Main\nVAR\nx : REAL;\nr : REF_TO INT;\nEND_VAR\nr := REF(x);\nEND_PROGRAM",
         project_files: &[],
     },
-    // Integer literal as a BOOL initializer.
-    FlagFixture {
-        key: "allow_int_to_bool_initializer",
-        prereqs: &[],
-        source: "PROGRAM main\nVAR\nx : BOOL := 1;\nEND_VAR\nEND_PROGRAM",
-        project_files: &[],
-    },
     // SIZEOF() operator — registered as a builtin only when the flag is on.
     FlagFixture {
         key: "allow_sizeof",
@@ -203,6 +196,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_system_uptime_global",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nt : TIME;\nEND_VAR\nt := __SYSTEM_UP_TIME;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // Implicit __SYSTEM_TIME_OF_DAY global, seeded only when the flag is on
+    // (P4007).
+    FlagFixture {
+        key: "allow_system_time_of_day_global",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TIME_OF_DAY;\nEND_VAR\nt := __SYSTEM_TIME_OF_DAY;\nEND_PROGRAM",
         project_files: &[],
     },
     // Cross-family widening: a BYTE arg to a strictly wider INT parameter
@@ -230,6 +231,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION TAKES_INT : INT\nVAR_INPUT\nx : INT;\nEND_VAR\nTAKES_INT := x;\nEND_FUNCTION\nPROGRAM main\nVAR\nresult : INT;\nd : DINT;\nEND_VAR\nresult := TAKES_INT(d);\nEND_PROGRAM",
         project_files: &[],
     },
+    // Conversion of an LREAL to a REAL: an LREAL arg to a REAL parameter
+    // (P4026) is only allowed when the flag is on. No dialect enables it.
+    FlagFixture {
+        key: "allow_implicit_real_narrowing",
+        prereqs: &[],
+        source: "FUNCTION TAKES_REAL : REAL\nVAR_INPUT\nx : REAL;\nEND_VAR\nTAKES_REAL := x;\nEND_FUNCTION\nPROGRAM main\nVAR\nresult : REAL;\nl : LREAL;\nEND_VAR\nresult := TAKES_REAL(l);\nEND_PROGRAM",
+        project_files: &[],
+    },
     // An integer whose width its context decides where a bit-string is
     // expected: TRUNC(r) -> BYTE arg (P4026) is only allowed when the flag is
     // on. An untyped literal needs no flag (ADR-0067).
@@ -246,6 +255,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_bit_string_arithmetic",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nb : BYTE;\nEND_VAR\nb := b + 1;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `SHR(i, 1)` on an integer: rejected (P4131) when the flag is off.
+    FlagFixture {
+        key: "allow_integer_bit_shift",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\ni : INT;\nEND_VAR\ni := SHR(i, 1);\nEND_PROGRAM",
         project_files: &[],
     },
     // Partial-access bit syntax `.%Xn` as an alias for `.n` (P4033).
@@ -294,6 +310,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_radix_case_labels",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nx : DINT;\ny : DINT;\nEND_VAR\nCASE x OF\n16#D012: y := 1;\nEND_CASE;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `CASE b OF` on a BYTE: rejected (P4133) when the flag is off.
+    FlagFixture {
+        key: "allow_bit_string_case_selector",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nb : BYTE;\ny : DINT;\nEND_VAR\nCASE b OF\n1: y := 1;\nEND_CASE;\nEND_PROGRAM",
         project_files: &[],
     },
     // The STRING(n) parenthesis length delimiter. The grammar accepts it
@@ -559,6 +582,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_variable_length_arrays",
         prereqs: &[],
         source: "FUNCTION F : DINT\nVAR_IN_OUT\na : ARRAY[*] OF INT;\nEND_VAR\nF := LOWER_BOUND(a, 1);\nEND_FUNCTION\nPROGRAM main\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `TOD#hh:mm`: rejected (P0014) when the flag is off.
+    FlagFixture {
+        key: "allow_time_of_day_without_seconds",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TOD := TOD#12:30;\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
     // `Type.value`: rejected (P4104) when the flag is off.

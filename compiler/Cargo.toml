@@ -23,6 +23,8 @@ members = [
     "vm",
     "vm-cli",
     "vm-variables",
+    "oip",
+    "oip-module",
     "playground",
     "spec_test_macro"
 ]
@@ -64,3 +66,18 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
+
+# `ironplc-oip`'s tests run the OIP controller module in the wasmi
+# interpreter, which an unoptimized build runs too slowly to spend a scan's
+# whole fuel budget in a test (specs/design/oip-controller-module.md).
+[profile.dev.package.wasmi]
+opt-level = 3
+
+[profile.dev.package.wasmi_core]
+opt-level = 3
+
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+
+[profile.dev.package.wasmi_collections]
+opt-level = 3

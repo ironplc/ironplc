@@ -11,6 +11,7 @@ P0009,TwinCatMalformed,TwinCAT XML file has invalid structure
 P0010,Std2013Feature,Feature requires IEC 61131-3:2013 (use --dialect iec61131-3-ed3)
 P0011,EmptyVarBlock,Empty variable block requires choosing a dialect or --allow-empty-var-blocks flag
 P0012,InvalidStringEscape,Character string literal contains an escape that is not defined
+P0014,TimeOfDayWithoutSecondsNotAllowed,Time of day without seconds requires choosing a dialect or --allow-time-of-day-without-seconds flag
 P2001,StructureDuplicatedElement,Structure has more than one element with name
 P2002,SubrangeMinStrictlyLessMax,Subrange declaration minimum value is not less than the maximum
 P2003,EnumTypeDeclDuplicateItem,Enumeration type declaration has duplicated value
@@ -112,6 +113,8 @@ P8001,McpInputValidation,MCP tool input validation error
 P9001,UnsupportedStdLibType,Referenced type is valid but not implemented
 P9002,NoContent,Set of valid source files has no content
 P9003,XmlBodyTypeNotSupported,POU body language is not supported
+P9004,StandardFunctionNotImplemented,Standard function is declared but not implemented
+P9005,OipOutputNotPossible,Program cannot be written as an OIP controller module
 P9997,NotSupported,Capability is not supported
 P9998,InternalError,Internal error indicating a bug in the compiler
 P9999,NotImplemented,Capability is not implemented (yet!)
@@ -186,6 +189,8 @@ P2048,QualifiedFunctionNameLibraryMismatch,Library prefix on a function call doe
 P2049,QualifiedFunctionNameOwnLibrary,Library prefix on a function call names the library or project the call is written in
 P2050,BitTypeNotAllowedHere,BIT is allowed only as the type of a structure or union member or a function block variable
 P2051,RefBindCallNotReference,REF= binds to a call whose result is not a reference
+P2052,TemporalLiteralNotExact,Temporal literal has a part finer than its type stores
+P2053,BooleanConstantNotZeroOrOne,Integer literal stored as a BOOL or BIT is not 0 or 1
 P4111,QualifiedFunctionNameNotAllowed,Library prefix on a function call requires choosing a dialect or --allow-qualified-names flag
 P4112,EdgeInputNotBool,R_EDGE or F_EDGE input is not declared BOOL
 P4113,FunctionCallStatementNotAllowed,Function called as a statement requires choosing a dialect or --allow-function-call-statement flag
@@ -205,3 +210,6 @@ P4127,EnableNotBool,EN input or ENO output that a function block declares is not
 P4128,VariableLengthArrayNotAllowed,Variable-length array requires choosing a dialect or --allow-variable-length-arrays flag
 P4129,VariableLengthArrayPlacement,"Variable-length array is allowed only as a VAR_IN_OUT parameter of a function, function block or method"
 P4130,ArrayBoundArgumentInvalid,LOWER_BOUND or UPPER_BOUND argument is not a variable-length array or a literal number of one of its dimensions
+P4131,IntegerBitShiftNotAllowed,Shifting or rotating an integer requires choosing a dialect or --allow-integer-bit-shift flag
+P4132,GlobalVariableAmbiguous,Name is a global variable of more than one global variable list
+P4133,BitStringCaseSelectorNotAllowed,Selecting on a bit string in a CASE requires choosing a dialect or --allow-bit-string-case-selector flag

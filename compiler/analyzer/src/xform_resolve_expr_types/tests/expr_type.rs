@@ -470,7 +470,7 @@ fn apply_when_bitwise_operation_on_literals_then_untyped_bit_string(#[case] body
 #[case::not("n := NOT 16#0F;")]
 #[case::bitwise_function("n := XOR(1, 2);")]
 #[case::shift("n := SHL(16#0001, 2);")]
-fn apply_when_bitwise_operation_on_literals_with_untyped_int_flag_then_literal(#[case] body: &str) {
+fn apply_when_bitwise_operation_on_literals_with_untyped_int_flag_then_any_int(#[case] body: &str) {
     let options = CompilerOptions {
         allow_untyped_int_to_bit_string: true,
         ..CompilerOptions::from_dialect(Dialect::Iec61131_3Ed3)
@@ -479,7 +479,7 @@ fn apply_when_bitwise_operation_on_literals_with_untyped_int_flag_then_literal(#
 
     assert_eq!(
         first_assigned_type(&library),
-        literal(GenericTypeName::UnsignedIntLiteral)
+        literal(GenericTypeName::AnyInt)
     );
 }
 

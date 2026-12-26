@@ -8,13 +8,15 @@
 //! "non-zero is true" -- that the standard does not have, and a program that
 //! relies on it compiled before this rule existed but should not have.
 //!
-//! The condition is judged by the relation an assignment to a `BOOL`
-//! variable uses ([`value_type::check`]), so the two cannot disagree: a
+//! The condition is judged by the relation of types an assignment to a `BOOL`
+//! variable uses ([`value_type::check_by_type`]), so the two cannot disagree: a
 //! comparison, a `BOOL` variable, an alias of `BOOL`, a bit access (`w.3`),
 //! and a function result or function block output of type `BOOL` are
 //! accepted; an integer, a bit string, a real, a string, a time or an
-//! enumeration is reported, and so is an untyped integer literal, as
-//! `b := 1` is. No dialect is known to accept an integer condition, so no
+//! enumeration is reported. So is an untyped integer literal, although
+//! `b := 1` stores one in a `BOOL`: a condition stores nothing, and the
+//! literals 0 and 1 stand for Boolean data only where a value is stored
+//! (ADR-0086). No dialect is known to accept an integer condition, so no
 //! flag relaxes the rule.
 //!
 //! A condition the analyzer left without a type is skipped rather than
@@ -101,7 +103,7 @@ impl RuleConditionType<'_> {
     /// Reports `condition` when its value cannot be used where a `BOOL` is
     /// required. `statement` names the keyword the condition follows.
     fn check_condition(&mut self, condition: &Expr, statement: &str) {
-        let Err(mismatch) = value_type::check(
+        let Err(mismatch) = value_type::check_by_type(
             self.type_environment,
             &self.bool_type,
             condition,

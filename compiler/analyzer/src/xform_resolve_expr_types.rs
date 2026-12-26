@@ -91,8 +91,8 @@ fn prefer_concrete(left: &Option<ExprType>, right: &Option<ExprType>) -> Option<
     }
 }
 
-/// The type of a call to `ADD`, `SUB`, `MUL` or `DIV` that the overloads
-/// decide.
+/// The type of a call to `ADD`, `SUB`, `MUL`, `DIV` or `MOD` that the
+/// overloads decide.
 enum OverloadedCall {
     /// The result type of the overload that applies.
     Result(TypeName),
@@ -456,8 +456,10 @@ impl ExprTypeResolver<'_> {
     ///
     /// With `--allow-untyped-int-to-bit-string`, an integer whose width its
     /// context picks is accepted as a bit string, so a bitwise operation on
-    /// literals is left a literal, which may also be stored in an integer,
-    /// as the dialects that enable the flag accept.
+    /// literals is such an integer, which may also be stored in an integer,
+    /// as the dialects that enable the flag accept. It is not a literal, so
+    /// `NOT 1` is no more a `BOOL` there than in the other dialects
+    /// (ADR-0086).
     fn narrowed(&self, result: Option<ExprType>, category: &GenericTypeName) -> Option<ExprType> {
         if result != Some(ExprType::Literal(GenericTypeName::UnsignedIntLiteral)) {
             return result;
@@ -467,9 +469,10 @@ impl ExprTypeResolver<'_> {
             | GenericTypeName::AnyInt
             | GenericTypeName::AnyReal
             | GenericTypeName::AnyMagnitude => Some(ExprType::Literal(GenericTypeName::AnyInt)),
-            GenericTypeName::AnyBit if !self.options.allow_untyped_int_to_bit_string => {
-                Some(ExprType::Literal(GenericTypeName::UntypedBitString))
+            GenericTypeName::AnyBit if self.options.allow_untyped_int_to_bit_string => {
+                Some(ExprType::Literal(GenericTypeName::AnyInt))
             }
+            GenericTypeName::AnyBit => Some(ExprType::Literal(GenericTypeName::UntypedBitString)),
             _ => result,
         }
     }
@@ -490,14 +493,16 @@ impl ExprTypeResolver<'_> {
         operand_type_name(self.type_environment, expr.expr_type.as_ref()?)
     }
 
-    /// Returns the result type of a call to `ADD`, `SUB`, `MUL` or `DIV`, the
-    /// arithmetic functions with typed overloads, from the overload that
-    /// applies to its inputs folded from the left: `SUB(d1, d2)` on `DATE`
-    /// is `TIME`, and `ADD(i, d)` on `INT` and `DINT` is `DINT`.
+    /// Returns the result type of a call to `ADD`, `SUB`, `MUL`, `DIV` or
+    /// `MOD`, the function forms of the arithmetic operators, from the
+    /// overload that applies to its inputs folded from the left:
+    /// `SUB(d1, d2)` on `DATE` is `TIME`, and `ADD(i, d)` on `INT` and `DINT`
+    /// is `DINT`.
     ///
     /// The call has the error type when an input has it, or when no
     /// overload applies to a step of the fold; the operator rule reports
-    /// the latter.
+    /// the latter, or the function-call rule an argument of `MOD` outside
+    /// its category.
     ///
     /// Returns `None` for any other function, for a call with an output
     /// assignment, or when no overload is judged; the caller then types the
@@ -507,9 +512,6 @@ impl ExprTypeResolver<'_> {
         let FormOf::Arithmetic(op) = &form.operator else {
             return None;
         };
-        if form.typed_overloads().is_empty() {
-            return None;
-        }
         let inputs = all_inputs(f)?;
         if inputs.iter().any(|input| is_error(input)) {
             return Some(OverloadedCall::Error);

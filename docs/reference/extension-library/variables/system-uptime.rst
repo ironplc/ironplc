@@ -45,8 +45,8 @@ and wraps at approximately 24.8 days. Elapsed-duration subtraction
 (``current - previous``) produces correct results as long as the interval
 is under ~24.8 days, which covers all practical timer use cases.
 
-``__SYSTEM_UP_LTIME`` uses ``LTIME`` (64-bit signed integer of milliseconds)
-and effectively never wraps (~292 million years).
+``__SYSTEM_UP_LTIME`` uses ``LTIME`` (a 64-bit integer of nanoseconds) and
+does not wrap for about 292 years.
 
 **Epoch and restart behavior:**
 
@@ -65,6 +65,9 @@ System uptime variables are an IronPLC extension and must be explicitly enabled:
 .. |flag| replace:: ``--allow-system-uptime-global``
 .. include:: /includes/enabled-by-flag.rst
 
+The :doc:`codesys </reference/base-sets/codesys>` and
+:doc:`twincat </reference/base-sets/twincat>` base sets enable them too.
+
 Usage
 -----
 
@@ -82,17 +85,8 @@ Access the system uptime variables using ``VAR_EXTERNAL``:
        elapsed := __SYSTEM_UP_TIME;
    END_PROGRAM
 
-A common pattern is to wrap the variable in a function for compatibility
-with CODESYS-style code:
-
-.. code-block:: text
-
-   FUNCTION TIME : TIME
-   VAR_EXTERNAL
-       __SYSTEM_UP_TIME : TIME;
-   END_VAR
-       TIME := __SYSTEM_UP_TIME;
-   END_FUNCTION
+The ``codesys`` and ``twincat`` :doc:`base sets </reference/base-sets/index>`
+declare a function ``TIME()`` that returns ``__SYSTEM_UP_TIME``.
 
 See Also
 --------

@@ -1,0 +1,13 @@
+{
+  "name": "belt stops one second after the eye is blocked",
+  "duration": 3,
+  "inputs": [
+    { "at": 1, "tag": "Line.Eye", "value": true }
+  ],
+  "checks": [
+    { "at": 0.5, "tag": "Line.Run", "equals": true },
+    { "at": 1.5, "tag": "Line.Run", "equals": true },
+    { "at": 2.5, "tag": "Line.Run", "equals": false },
+    { "at": 2.5, "tag": "Line.Scans", "min": 200, "max": 300 }
+  ]
+}

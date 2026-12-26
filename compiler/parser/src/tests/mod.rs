@@ -23,6 +23,7 @@ mod constant_name_initializers;
 mod continue_statement;
 mod corpus;
 mod daytime_fraction;
+mod daytime_without_seconds;
 mod deref_fb_call;
 mod dialect_flags;
 mod direct_address;

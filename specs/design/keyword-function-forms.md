@@ -53,7 +53,9 @@ defines `MOD` over `ANY_INT` only.
 The operator spelling of `MOD` is held to the same row. The rule
 `rule_operator_operand_type_check` checks `a MOD b` against the `ANY_INT`
 category the function-call check applies to `MOD(a, b)`, so the two spellings
-agree by construction.
+agree by construction. With `--allow-bit-string-arithmetic`
+([ADR-0053](../adrs/0053-bit-string-arithmetic-behind-its-own-flag.md)) both
+also take a bit string, judged as the unsigned integer of its width.
 
 `ADD`, `SUB`, `MUL` and `DIV` also have typed overloads on the time and date
 types (IEC 61131-3 Table 30), so their rows carry the names of those
@@ -73,9 +75,9 @@ checks only their arity. See
 
 **REQ-KF-analyzer-005** For a function form without typed overloads, an argument outside the category of its operands is reported as P4026.
 
-**REQ-KF-analyzer-006** `MOD` accepts two `ANY_INT` operands and returns the operand type.
+**REQ-KF-analyzer-006** `MOD` accepts two `ANY_INT` operands and returns the operand type. (With `--allow-bit-string-arithmetic` it accepts bit strings too; see REQ-AO-analyzer-017.)
 
-**REQ-KF-analyzer-007** An operand of the `MOD` operator outside `ANY_INT` is reported as P4049, and an operand `MOD(a, b)` accepts, `a MOD b` accepts.
+**REQ-KF-analyzer-007** Without `--allow-bit-string-arithmetic`, an operand of the `MOD` operator outside `ANY_INT` is reported as P4049, and an operand `MOD(a, b)` accepts, `a MOD b` accepts.
 
 **REQ-KF-codegen-001** A call to the function form of an operator, assigned to a variable of its result type, compiles to the same bytecode as the operator expression with the same operands.
 

@@ -450,7 +450,11 @@ mod tests {
     #[spec_test(REQ_VR_container_016)]
     fn render_when_duration_then_milliseconds() {
         assert_eq!(tagged(iec_type_tag::TIME, 1500), "T#1500ms");
-        assert_eq!(tagged(iec_type_tag::LTIME, 10_000), "LTIME#10000ms");
+        assert_eq!(tagged(iec_type_tag::LTIME, 10_000_000_000), "LTIME#10000ms");
+        assert_eq!(
+            tagged(iec_type_tag::LTIME_UNSIGNED, u64::MAX),
+            "LTIME#18446744073709.551615ms"
+        );
     }
 
     /// REQ-VR-container-017: dates render as calendar dates.
@@ -523,7 +527,7 @@ mod tests {
     fn render_when_negative_duration_then_sign_after_hash() {
         assert_eq!(tagged(iec_type_tag::TIME, 0xFFFF_FFFF), "T#-1ms");
         assert_eq!(
-            tagged(iec_type_tag::LTIME, 0xFFFF_FFFF_FFFF_FFFF),
+            tagged(iec_type_tag::LTIME, (-1_000_000_i64) as u64),
             "LTIME#-1ms"
         );
     }

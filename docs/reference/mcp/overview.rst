@@ -66,6 +66,6 @@ See Also
 
 * :doc:`ironplcmcp` --- Command-line reference for the server binary
 * :doc:`tools` --- Reference entry for each MCP tool
-* :doc:`/how-to-guides/ai-agents/write-plc-programs-with-an-ai-agent`
+* :doc:`/how-to-guides/integrations/ai-agents/write-plc-programs-with-an-ai-agent`
   --- End-to-end guide for configuring and using an AI agent with IronPLC
 * :doc:`/reference/compiler/index` --- Compiler CLI reference

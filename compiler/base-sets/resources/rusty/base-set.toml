@@ -24,6 +24,8 @@ references = [
 edition = 3
 extensible_concat = true
 extensible_compare = true
+sources = ["TIME.st"]
+system_globals = ["time-of-day"]
 
 keep = [
     "ABS",

@@ -59,7 +59,7 @@ use crate::{
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
     symbol_environment::SymbolInfo,
-    system_globals::SYSTEM_UPTIME_GLOBALS,
+    system_globals::SYSTEM_GLOBALS,
 };
 use ironplc_parser::options::CompilerOptions;
 
@@ -123,13 +123,14 @@ impl RuleVarExternalMatchesGlobal<'_> {
         .with_context_id("variable", name);
         // The likeliest cause for one of the compiler's own globals is that
         // the option that declares them is off.
-        let is_system_global = SYSTEM_UPTIME_GLOBALS
+        let system_global = SYSTEM_GLOBALS
             .iter()
-            .any(|global| Id::from(global.name) == *name);
-        if is_system_global {
-            diagnostic = diagnostic.with_help(
-                "The compiler declares this global when --allow-system-uptime-global is on.",
-            );
+            .find(|global| Id::from(global.name) == *name);
+        if let Some(global) = system_global {
+            diagnostic = diagnostic.with_help(format!(
+                "The compiler declares this global when {} is on.",
+                global.flag
+            ));
         }
         self.diagnostics.push(diagnostic);
     }

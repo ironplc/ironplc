@@ -2,7 +2,7 @@
 //!
 //! A container with `FLAG_HAS_SYSTEM_UPTIME` set promises the VM that
 //! `__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME` are its first two slots, because
-//! the VM writes the uptime there before each scan. That layout is the
+//! the VM writes the uptime there before each scan. The time of day follows them. That layout is the
 //! subject here; `end_to_end_system_uptime.rs` reads the uptime by name.
 
 use ironplc_container::{VarIndex, FLAG_HAS_SYSTEM_UPTIME};
@@ -43,7 +43,7 @@ END_PROGRAM
 }
 
 #[test]
-fn compile_when_uptime_enabled_then_uptime_globals_take_first_two_slots() {
+fn compile_when_system_globals_enabled_then_they_take_the_first_slots() {
     let source = "
 CONFIGURATION config
   VAR_GLOBAL
@@ -70,6 +70,7 @@ END_PROGRAM
     let slot = |name| vm_var_index(&container, name);
     assert_eq!(slot("__SYSTEM_UP_TIME"), VarIndex::new(0));
     assert_eq!(slot("__SYSTEM_UP_LTIME"), VarIndex::new(1));
-    assert_eq!(slot("user_var"), VarIndex::new(2));
-    assert_eq!(slot("result"), VarIndex::new(3));
+    assert_eq!(slot("__SYSTEM_TIME_OF_DAY"), VarIndex::new(2));
+    assert_eq!(slot("user_var"), VarIndex::new(3));
+    assert_eq!(slot("result"), VarIndex::new(4));
 }

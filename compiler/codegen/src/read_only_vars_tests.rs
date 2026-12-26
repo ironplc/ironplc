@@ -125,6 +125,7 @@ fn compile_when_compiler_provided_globals_then_read_only_because_maintained() {
     assert_eq!(
         read_only(&container),
         vec![
+            ("__SYSTEM_TIME_OF_DAY".to_string(), maintained),
             ("__SYSTEM_UP_LTIME".to_string(), maintained),
             ("__SYSTEM_UP_TIME".to_string(), maintained),
         ]

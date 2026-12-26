@@ -168,6 +168,13 @@ pub(crate) fn base_set_sources(options: &CompilerOptions) -> Result<Vec<Library>
     let internal =
         |message: String| Diagnostic::internal_error_at(Label::file(FileId::default(), message));
     let base_set = BaseSet::bundled(name).map_err(|err| internal(err.to_string()))?;
+    // `--base-set` selects a base set under any dialect, and a source that
+    // declares `TIME` must parse under one that keeps the name a keyword. The
+    // program's own files still parse under the program's options.
+    let options = &CompilerOptions {
+        allow_time_as_function_name: true,
+        ..*options
+    };
     base_set
         .sources()
         .iter()

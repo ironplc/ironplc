@@ -2,7 +2,8 @@
 //! server (Phase 4.3). These spawn the real binary and drive the
 //! `initialize` → `launch` → `disconnect` path over stdin/stdout, asserting
 //! the framed responses and events, plus the two launch-precondition failures
-//! (`NoDebugInfo`, `MultiInstanceUnsupported`).
+//! (`NoDebugInfo`, `MultiInstanceUnsupported`), and the stop at a trap in a
+//! compiled program.
 //!
 //! These spawn `ironplcvmd`, so they also serve as the regression test for the
 //! binary being built at all: it is no longer behind a feature gate, and a
@@ -271,6 +272,15 @@ CONFIGURATION config
 END_CONFIGURATION
 ";
 
+/// Gives the compiler the source text, so the container records line numbers.
+struct OneSource<'a>(&'a str);
+
+impl ironplc_codegen::SourceLookup for OneSource<'_> {
+    fn source_bytes(&self, _file_id: &ironplc_dsl::core::FileId) -> Option<&[u8]> {
+        Some(self.0.as_bytes())
+    }
+}
+
 fn compile_to_container(source: &str) -> Container {
     let options = ironplc_parser::options::CompilerOptions::default();
     let library =
@@ -282,7 +292,7 @@ fn compile_to_container(source: &str) -> Container {
             &ironplc_analyzer::CleanAnalysis::new(&analyzed, &context).unwrap(),
         )
         .unwrap(),
-        &ironplc_codegen::EmptyLookup,
+        &OneSource(source),
     )
     .unwrap()
 }
@@ -363,5 +373,215 @@ fn ironplcvmd_when_task_declares_interval_then_timers_follow_it() {
     assert_eq!(
         observed[elapsed_at].0, 6,
         "PT := T#500ms spans five 100 ms cycles: {observed:?}"
+    );
+}
+
+/// Each statement compiles to several instructions, and `total` calls a
+/// function.
+const STEPPING_PROGRAM: &str = "\
+FUNCTION twice : INT
+VAR_INPUT x : INT; END_VAR
+  twice := x + x;
+END_FUNCTION
+PROGRAM main
+VAR
+  i : INT;
+  total : INT;
+END_VAR
+  total := 0;
+  FOR i := 1 TO 2 DO
+    total := total + twice(x := i);
+  END_FOR;
+  i := 0;
+END_PROGRAM
+";
+
+/// The line of the entry stop, then the line of the stop after each of
+/// `steps` requests for `command`.
+fn lines_when_stepping(source: &str, command: &str, steps: i64) -> Vec<i64> {
+    let container = write_container(&compile_to_container(source));
+    let path = container.path().to_string_lossy().into_owned();
+    let mut requests = vec![
+        json!({"seq": 1, "type": "request", "command": "initialize"}),
+        json!({"seq": 2, "type": "request", "command": "launch",
+               "arguments": {"program": path, "stopOnEntry": true}}),
+        json!({"seq": 3, "type": "request", "command": "configurationDone"}),
+        json!({"seq": 4, "type": "request", "command": "stackTrace",
+               "arguments": {"threadId": 1}}),
+    ];
+    requests.extend((0..steps).flat_map(|step| {
+        [
+            json!({"seq": 5 + 2 * step, "type": "request", "command": command,
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 6 + 2 * step, "type": "request", "command": "stackTrace",
+                   "arguments": {"threadId": 1}}),
+        ]
+    }));
+    requests.push(json!({"seq": 5 + 2 * steps, "type": "request", "command": "disconnect"}));
+
+    run_dap(&requests)
+        .iter()
+        .filter(|m| m["type"] == "response" && m["command"] == "stackTrace")
+        .map(|m| m["body"]["stackFrames"][0]["line"].as_i64().unwrap())
+        .collect()
+}
+
+#[test]
+fn ironplcvmd_when_step_over_then_each_step_moves_one_line() {
+    // Around the loop twice, off the end of the scan and into the next one.
+    assert_eq!(
+        lines_when_stepping(STEPPING_PROGRAM, "next", 8),
+        vec![10, 11, 12, 11, 12, 11, 14, 10, 11]
+    );
+}
+
+#[test]
+fn ironplcvmd_when_step_in_then_visits_the_called_functions_line() {
+    // Back in the caller the step stops on the calling line, which has the
+    // rest of its work still to do.
+    assert_eq!(
+        lines_when_stepping(STEPPING_PROGRAM, "stepIn", 5),
+        vec![10, 11, 12, 3, 12, 11]
+    );
+}
+
+// --- Traps: the session stops where the program failed. ---------------------
+
+/// Runs `source` until it traps and returns the session's messages, with the
+/// call stack, variables, a refused `continue` and the `disconnect`.
+fn run_until_trap(source: &str) -> Vec<Value> {
+    let container = write_container(&compile_to_container(source));
+    let path = container.path().to_string_lossy().into_owned();
+    run_dap(&[
+        json!({"seq": 1, "type": "request", "command": "initialize"}),
+        json!({"seq": 2, "type": "request", "command": "launch",
+               "arguments": {"program": path}}),
+        json!({"seq": 3, "type": "request", "command": "configurationDone"}),
+        json!({"seq": 4, "type": "request", "command": "stackTrace",
+               "arguments": {"threadId": 1}}),
+        json!({"seq": 5, "type": "request", "command": "variables",
+               "arguments": {"variablesReference": 1}}),
+        json!({"seq": 6, "type": "request", "command": "continue",
+               "arguments": {"threadId": 1}}),
+        json!({"seq": 7, "type": "request", "command": "disconnect"}),
+    ])
+}
+
+fn response<'a>(messages: &'a [Value], command: &str) -> &'a Value {
+    messages
+        .iter()
+        .find(|m| m["type"] == "response" && m["command"] == command)
+        .unwrap()
+}
+
+/// The call stack as `(POU, line)`, innermost first.
+fn call_stack(messages: &[Value]) -> Vec<(String, i64)> {
+    response(messages, "stackTrace")["body"]["stackFrames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["name"].as_str().unwrap().to_uppercase(),
+                f["line"].as_i64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn ironplcvmd_when_program_traps_then_stops_inspects_refuses_continue_and_disconnects() {
+    let messages = run_until_trap(
+        "PROGRAM main
+VAR
+  a : INT := 3;
+  z : INT;
+END_VAR
+  a := a + 1;
+  a := a / z;
+END_PROGRAM
+",
+    );
+
+    let stopped = messages.iter().find(|m| m["event"] == "stopped").unwrap();
+    assert_eq!(stopped["body"]["reason"], "exception");
+    assert_eq!(
+        stopped["body"]["text"],
+        "V4001 - runtime error: divide by zero (task 0, instance 0)"
+    );
+    assert_eq!(call_stack(&messages), vec![("MAIN".to_string(), 7)]);
+    // `a` keeps line 6's result: the failing assignment did not happen.
+    let variables = &response(&messages, "variables")["body"]["variables"];
+    let a = variables
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "a")
+        .unwrap();
+    assert_eq!(a["value"], "4");
+    assert_eq!(response(&messages, "continue")["success"], false);
+    assert_eq!(
+        response(&messages, "continue")["message"],
+        "requestNotApplicable"
+    );
+    assert_eq!(response(&messages, "disconnect")["success"], true);
+}
+
+#[test]
+fn ironplcvmd_when_trap_in_function_then_call_stack_shows_failing_and_calling_lines() {
+    let messages = run_until_trap(
+        "FUNCTION divide : INT
+VAR_INPUT
+  n : INT;
+  d : INT;
+END_VAR
+  divide := n / d;
+END_FUNCTION
+
+PROGRAM main
+VAR
+  a : INT := 3;
+  z : INT;
+END_VAR
+  a := divide(n := a, d := z);
+  a := a + 1;
+END_PROGRAM
+",
+    );
+
+    assert_eq!(
+        call_stack(&messages),
+        vec![("DIVIDE".to_string(), 6), ("MAIN".to_string(), 14)]
+    );
+}
+
+#[test]
+fn ironplcvmd_when_trap_in_function_block_then_call_stack_shows_failing_and_calling_lines() {
+    let messages = run_until_trap(
+        "FUNCTION_BLOCK divider
+VAR_INPUT
+  d : INT;
+END_VAR
+VAR
+  q : INT;
+END_VAR
+  q := 1;
+  q := q / d;
+END_FUNCTION_BLOCK
+
+PROGRAM main
+VAR
+  fb : divider;
+  a : INT;
+END_VAR
+  fb(d := 0);
+  a := a + 1;
+END_PROGRAM
+",
+    );
+
+    assert_eq!(
+        call_stack(&messages),
+        vec![("DIVIDER".to_string(), 9), ("MAIN".to_string(), 17)]
     );
 }

@@ -44,8 +44,17 @@ pub struct FunctionSignature {
     /// Only meaningful when `is_extensible` is true. None means no upper limit.
     pub max_inputs: Option<usize>,
     /// The operation a standard function stands for, which code generation
-    /// compiles a call to it as. `None` for a user-defined function.
+    /// compiles a call to it as. `None` for a user-defined function, and for
+    /// an entry of a library definition or a base set that names no
+    /// operation ([`Self::is_declared_only`]).
     pub builtin_function: Option<BuiltinFunction>,
+    /// For an entry whose vendor lists its inputs in another order than its
+    /// operation's, the index in `parameters` of each input in the vendor's
+    /// order: the order a positional call supplies them in. `parameters`
+    /// are in the operation's order, which normal form and every later stage
+    /// read them in (REQ-BSD-analyzer-010). `None` when the two orders are
+    /// one.
+    pub positional_order: Option<Vec<usize>>,
 }
 
 impl FunctionSignature {
@@ -64,6 +73,7 @@ impl FunctionSignature {
             is_extensible: false,
             max_inputs: None,
             builtin_function: None,
+            positional_order: None,
         }
     }
 
@@ -83,6 +93,7 @@ impl FunctionSignature {
             is_extensible: false,
             max_inputs: None,
             builtin_function: Some(builtin_function),
+            positional_order: None,
         }
     }
 
@@ -108,12 +119,20 @@ impl FunctionSignature {
             is_extensible: true,
             max_inputs,
             builtin_function: Some(builtin_function),
+            positional_order: None,
         }
     }
 
     /// Returns true if this is a standard library function.
     pub fn is_stdlib(&self) -> bool {
         self.span.is_builtin()
+    }
+
+    /// Returns true for an entry of a library definition or a base set that
+    /// names no operation: IronPLC declares it, so a call of it is told why
+    /// it does not compile, but cannot run it (REQ-BSD-analyzer-011).
+    pub fn is_declared_only(&self) -> bool {
+        self.is_stdlib() && self.builtin_function.is_none()
     }
 
     /// Returns the number of declared parameters a call passes an argument
@@ -156,8 +175,16 @@ impl FunctionSignature {
             .filter(|param| param.input_expr().is_some())
             .count()
             .max(self.input_parameter_count());
-        let parameters: Vec<SemanticFunctionParameter> =
+        let mut parameters: Vec<SemanticFunctionParameter> =
             self.input_parameters().take(count).collect();
+        // A positional input binds in the vendor's order, where an entry
+        // lists its inputs in another order than its operation's.
+        if let Some(order) = &self.positional_order {
+            parameters = order
+                .iter()
+                .filter_map(|index| parameters.get(*index).cloned())
+                .collect();
+        }
         let mut position = 0;
         params.iter().filter_map(move |param| match param {
             ParamAssignmentKind::PositionalInput(_) => {

@@ -9,5 +9,7 @@ fn main() {
         "union-types.md",
         // Variable-length arrays (`REQ-VLA-lowering-*`): not lowered yet.
         "variable-length-arrays.md",
+        // Bit shift operands (`REQ-BS-lowering-*`): a shift of an integer.
+        "bit-shift-operands.md",
     ]);
 }

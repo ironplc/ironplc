@@ -9,6 +9,8 @@
 use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_parser::parse_program;
+use ironplc_problems::Problem;
+use rstest::rstest;
 
 use crate::common::run_scans;
 
@@ -269,6 +271,83 @@ PROGRAM main
   n := LEN(t);
 END_PROGRAM";
     assert_trace(source, &["n"], &[(0, &[1]), (0, &[2])]);
+}
+
+// The block sees as many characters as its VAR_IN_OUT holds, and its write
+// stays within the caller's longer string: `next` is not touched, and `s` can
+// still hold ten characters.
+#[test]
+fn end_to_end_when_fb_in_out_string_shorter_than_caller_string_then_writes_within_it() {
+    let source = "
+FUNCTION_BLOCK FILL
+  VAR_IN_OUT
+    s : STRING[4];
+  END_VAR
+  VAR_OUTPUT
+    seen : INT;
+  END_VAR
+  seen := LEN(s);
+  s := 'ABCDEFGH';
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR_INPUT
+    i : INT;
+  END_VAR
+  VAR
+    s : STRING[10];
+    next : STRING[10];
+    f : FILL;
+    seen : INT;
+    written : BOOL;
+    kept : BOOL;
+    refilled : INT;
+  END_VAR
+  s := '0123456789';
+  next := 'next';
+  f(s := s, seen => seen);
+  written := s = 'ABCD';
+  kept := next = 'next';
+  s := '0123456789';
+  refilled := LEN(s);
+END_PROGRAM";
+    assert_trace(
+        source,
+        &["seen", "written", "kept", "refilled"],
+        &[(0, &[4, 1, 1, 10]), (0, &[4, 1, 1, 10])],
+    );
+}
+
+// The block would write past the end of a shorter string or array, so the
+// analysis refuses the program.
+#[rstest]
+#[case::string("STRING[20]", "STRING[4]", "p := 'ABCDEFGHIJKLMNOPQRST';")]
+#[case::array("ARRAY[0..9] OF INT", "ARRAY[0..4] OF INT", "p[9] := 1;")]
+#[case::integer_for_array("ARRAY[0..9] OF INT", "INT", "p[9] := 1;")]
+fn analyze_when_fb_in_out_writes_past_caller_variable_then_p4059(
+    #[case] parameter: &str,
+    #[case] argument: &str,
+    #[case] write: &str,
+) {
+    let source = format!(
+        "
+FUNCTION_BLOCK FILL
+  VAR_IN_OUT p : {parameter}; END_VAR
+  {write}
+END_FUNCTION_BLOCK
+PROGRAM main
+  VAR a : {argument}; b : {argument}; f : FILL; END_VAR
+  f(p := a);
+END_PROGRAM"
+    );
+    let options = options();
+    let library = parse_program(&source, &FileId::default(), &options).unwrap();
+    let (_, context) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+    let codes: Vec<&str> = context
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.code.as_str())
+        .collect();
+    assert_eq!(codes, [Problem::FunctionCallInOutArgTypeMismatch.code()]);
 }
 
 #[test]

@@ -14,8 +14,10 @@ This document is the design for that machinery, for its first application,
 the two policies of `STRING_TO_<numeric>`, for its second, the first call
 of `F_TRIG`, for its third, the BCD conversions, for its fourth, the
 length of a string declared without one, the one policy that is a value
-analysis uses rather than an encoding, and for its fifth, the `EN` and
-`ENO` a function block declares. It builds on:
+analysis uses rather than an encoding, for its fifth, the `EN` and `ENO` a
+function block declares, for its sixth, `SHR` of a negative integer, and for
+its seventh, a global variable that a project and a library both declare,
+which decides what a name means and is encoded nowhere. It builds on:
 
 - **[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)**: the decision and its rules
 - **[Bytecode Instruction Set](bytecode-instruction-set.md)**: the `BUILTIN` opcode and func_id ranges
@@ -458,6 +460,137 @@ the alternative as the instructions of those statements, so the VM needs
 nothing new, and a block that declares neither costs nothing under either
 alternative. The alternatives' encoding offsets still follow
 REQ-BP-container-001.
+
+## Sixth application: `SHR` of a negative integer
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| Negative right shift: what `SHR` of a negative integer does | `policy_shr_negative` | `trap`, `sign-fill` | `trap` |
+
+IEC 61131-3 shifts bit strings only, so what `SHR` of an integer gives is the
+vendors' to say ([Bit Shift Operands](bit-shift-operands.md)). For a negative
+one CODESYS says that "the result will depend on the processor used", and no
+documentation read for TwinCAT or RuSTy says.
+
+| Alternative | Result | Emulates |
+|---|---|---|
+| `trap` | halt with `V4011 NegativeShiftRight` | nothing; ADR-0049 rule 5 for a result documented as processor-dependent |
+| `sign-fill` | the vacated positions take the sign bit, so `SHR(-8, 1)` is -4 | what the OSCAT library needs of CODESYS, TwinCAT and RuSTy |
+
+**REQ-BP-parser-012** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `trap`.
+
+**REQ-BP-parser-013** The `rusty`, `codesys` and `twincat` profiles select `sign-fill`.
+
+The evidence for `sign-fill` is a library rather than a runtime. OSCAT Basic is
+published for CODESYS and TwinCAT and ported to RuSTy, and its date functions
+shift a negative integer right for every date in March: they give the right
+date when the sign bit fills and the wrong one when zeros do. The maintainer
+accepted that as showing what the three targets do, as a departure from
+ADR-0049 rule 5, which asks for a document or an observation
+([ADR-0082](../adrs/0082-integer-bit-shift-behind-its-own-flag.md)). No
+alternative fills with zeros, because nothing shows a target that does.
+
+### The block
+
+| Requirement | Value | Meaning |
+|---|---|---|
+| **REQ-BP-container-008** | `0x0520 + width * 4 + alternative` | The func_id of `SHR` of a signed integer; the four `SHR_SIGNED_<width>_*` rows pin its position |
+
+`width` is 0 for a 32-bit operation and 1 for a 64-bit one, and `alternative`
+is the alternative's encoding offset, with two slots spare. The block runs to
+`0x0527`.
+
+**REQ-BP-codegen-006** `SHR` of a signed integer compiles to `BUILTIN` with the func_id that `builtin::shr::func_id(width, negative)` gives for its operation width and the selected alternative, so the same source under two selections produces bytecode that differs only in that operand.
+
+REQ-BS-vm-001 says what each builtin does.
+
+## Seventh application: a global variable that a library declares too
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| Library global conflict: what a bare name means when the project and a library it references both declare a global variable of that name | `policy_library_global_conflict` | `ambiguous`, `project-first` | `ambiguous` |
+
+A TwinCAT global variable list may declare a variable that a library also
+declares: a list with `PI`, in a project that references Tc2_System, whose
+`PI` is a `VAR_GLOBAL`. The two are different variables, because a list's are
+declared in the list's own scope, and the bare name `PI` could be either
+([Variable Binding](variable-binding.md), section 6.2). IEC 61131-3 has
+neither lists nor libraries, so it does not say.
+
+| Alternative | Result | Emulates |
+|---|---|---|
+| `ambiguous` | each use of the bare name is P4132 | nothing; the strict default, which picks neither variable |
+| `project-first` | the variable of the project that the reference is in | CODESYS and TwinCAT, whose documentation puts the application's global variables before those of the libraries it references |
+
+**REQ-BP-parser-014** The default `CompilerOptions`, and the `iec61131-3-ed2`, `iec61131-3-ed3` and `rusty` profiles, select `ambiguous`.
+
+**REQ-BP-parser-015** The `codesys` and `twincat` profiles select `project-first`.
+
+REQ-VB-analyzer-080 says what each alternative resolves a name to. Two lists
+of one project that declare a name are ambiguous under both, as CODESYS
+documents.
+
+No RuSTy behavior is documented or observed, so its profile keeps the default.
+
+A project cannot declare a top-level `VAR_GLOBAL` with a library's name: the
+two share the global scope, and the repeated declaration is P4014
+([Compatibility Libraries](compatibility-libraries.md),
+REQ-CL-analyzer-007). This policy does not change that.
+
+### The encoding
+
+There is none. The alternative decides which variable a name is, in the
+analyzer, and the bytecode of the program holds the variable it chose. That
+is a departure from ADR-0049, which has a policy select a func_id. As with
+`EN` and `ENO`, two selections of the same program differ in the variables
+they use and not in an operand that records the choice.
+
+## Eighth application: the storage of `LTIME`
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| LTIME storage: whether an `LTIME`, a 64-bit count of nanoseconds, is signed | `policy_ltime_storage` | `signed-ns`, `unsigned-ns` | `signed-ns` |
+
+IEC 61131-3 leaves the representation of a duration to the implementer.
+[ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)
+decides that an `LTIME` counts nanoseconds under every profile and that its
+sign is this policy. Like the default string length, it is a property of a
+type, which analysis applies
+([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)
+rule 7).
+
+| Alternative | Range | Emulates |
+|---|---|---|
+| `signed-ns` | about ±292 years | IEC 61131-3 Edition 3; Siemens S7 |
+| `unsigned-ns` | 0 to 2^64 − 1 ns, about 584 years | TwinCAT (observed: TcUnit 1.3.1, which TwinCAT compiles, writes `LTIME#213503D23H34M33S709MS551US615NS`); CODESYS, assumed as TwinCAT |
+
+**REQ-BP-parser-016** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `signed-ns`.
+
+**REQ-BP-parser-017** The `rusty`, `codesys` and `twincat` profiles select `unsigned-ns`.
+
+RuSTy seems to aim to support CODESYS, so the `rusty` profile follows
+CODESYS. That is a guess, not a documented or observed behavior: the
+maintainer's departure from ADR-0049 rule 5.
+
+### Where the storage is applied
+
+`TemporalStorage::of` (`compiler/dsl/src/temporal_storage.rs`) takes the
+selection and gives the unit, bits and signedness of every temporal type.
+Analysis checks a literal against it (P2039), stores an initial value at its
+count, and lowering gives the lowered type its signedness, so an unsigned
+`LTIME` is compared, divided and converted as an unsigned integer. A `TIME`
+widened to an `LTIME` is multiplied by 10^6.
+
+**REQ-BP-codegen-007** An `LTIME` variable is described in the debug section with the type tag `LTIME` (18) under `signed-ns` and `LTIME_UNSIGNED` (29) under `unsigned-ns`; both tags read the slot as a count of nanoseconds.
+
+The container needs no other record of the selection: no VM reads one, and
+`__SYSTEM_UP_LTIME` counts nanoseconds under both alternatives.
 
 ## Adding a policy
 

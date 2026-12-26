@@ -617,7 +617,7 @@ impl SymbolEnvironment {
 
     /// The scopes of the function blocks `unit` `EXTENDS`, nearest first.
     /// Empty when `unit` is not a function block or extends nothing.
-    fn base_scopes(&self, unit: &Id) -> Vec<ScopeKind> {
+    pub(crate) fn base_scopes(&self, unit: &Id) -> Vec<ScopeKind> {
         let mut scopes = Vec::new();
         // The analyzer rejects a cycle in the chain, but a name seen twice
         // still ends the walk rather than looping.

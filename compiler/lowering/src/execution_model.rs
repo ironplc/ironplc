@@ -32,7 +32,7 @@ use ironplc_ir::execution::{
     Trigger,
 };
 
-use ironplc_analyzer::system_globals::SYSTEM_UPTIME_GLOBALS;
+use ironplc_analyzer::system_globals::system_globals;
 
 /// Resolves the execution model, and the declaration behind each id the
 /// model allocated.
@@ -153,14 +153,12 @@ impl<'a> Walk<'a> {
         }
 
         let mut system = Scope::new();
-        if options.allow_system_uptime_global {
-            for global in &SYSTEM_UPTIME_GLOBALS {
-                let id = self.builder.add_global(Global {
-                    name: DebugName::new(global.name, SourceSpan::default()),
-                    kind: GlobalKind::System(global.kind),
-                });
-                system.insert(Id::from(global.name), id);
-            }
+        for global in system_globals(options) {
+            let id = self.builder.add_global(Global {
+                name: DebugName::new(global.name, SourceSpan::default()),
+                kind: GlobalKind::System(global.kind),
+            });
+            system.insert(Id::from(global.name), id);
         }
 
         let mut top_level_scope = Scope::new();

@@ -49,6 +49,21 @@ Two functions it keeps have TwinCAT's declarations, not IEC 61131-3's:
        string arguments, such as ``WORD``; IronPLC reports those as
        :doc:`P4026 </reference/compiler/problems/P4026>`.
 
+A call converts its arguments and its result as assignments would.
+``TRUNC`` stored at an ``LINT`` truncates to a ``DINT`` that is then
+widened, and ``EXPT`` of a ``REAL`` raises its ``LREAL`` conversion.
+
+To store the result of ``EXPT`` in a ``REAL``, convert it:
+
+.. code-block::
+
+   root := LREAL_TO_REAL(EXPT(x, 0.5));
+
+TwinCAT accepts ``root := EXPT(x, 0.5)`` with a warning. IronPLC reports it as
+:doc:`P4027 </reference/compiler/problems/P4027>`. To compile existing code
+that relies on it, pass ``--allow-implicit-real-narrowing``. See
+:doc:`/explanation/type-conversions`.
+
 Functions
 ---------
 
@@ -65,6 +80,16 @@ Besides the standard functions, the base set declares these.
      - ``BOOL_TO_STRING(IN : BOOL) : STRING``
      - Converts a boolean to its text form: ``TRUE`` returns
        ``'TRUE'``, ``FALSE`` returns ``'FALSE'``.
+   * - ``TIME``
+     - ``TIME() : TIME``
+     - A time for measuring intervals: subtract one result from a later
+       one. IronPLC returns the time since the runtime started.
+
+.. include:: ../../includes/vendor-time-function.rst
+
+``TIME`` reads the
+:doc:`system uptime variables </reference/extension-library/variables/system-uptime>`,
+so a program that selects this base set has them.
 
 Data Types
 ----------
@@ -120,3 +145,5 @@ See Also
   — the vendor documentation this interface reproduces
 * `Beckhoff TwinCAT 3: ST_LibVersion <https://infosys.beckhoff.com/english.php?content=../content/1033/tc3_plc_intro/714823819.html&id=>`_
   — the vendor documentation of the version structure
+* `Beckhoff TwinCAT 3: functions <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529365899.html>`_
+  — the vendor documentation of ``TIME()``

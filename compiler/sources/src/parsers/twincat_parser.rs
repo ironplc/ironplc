@@ -110,3 +110,6 @@ mod member_order_tests;
 
 #[cfg(test)]
 mod program_member_tests;
+
+#[cfg(test)]
+mod position_tests;

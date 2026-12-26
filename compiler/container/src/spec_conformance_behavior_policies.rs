@@ -1,7 +1,7 @@
 //! Spec conformance tests for behavior policies (container-owned
 //! requirements): the policy enums' encoding contract, the
 //! `STRING_TO_<numeric>` func_id block, the `F_TRIG` type ids, and the BCD
-//! func_id block.
+//! and signed `SHR` func_id blocks.
 //!
 //! Each test is annotated with `#[spec_test(REQ_BP_container_NNN)]`, which
 //! adds `#[test]` and references a build-script-generated constant so the
@@ -15,11 +15,11 @@ use spec_test_macro::spec_test;
 use std::vec::Vec;
 
 use crate::builtin::str_to_num::{decode, func_id, Target, BASE, END};
-use crate::builtin::{self, bcd, name};
+use crate::builtin::{self, bcd, name, shr};
 use crate::fb_type;
 use crate::policy::{
-    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, StringToNumFailure,
-    StringToNumNonNumeric,
+    BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, ShrNegative,
+    StringToNumFailure, StringToNumNonNumeric,
 };
 
 /// REQ-BP-container-001: an alternative's encoding offset is its position in
@@ -45,6 +45,10 @@ fn container_spec_req_bp_001_alternative_offset_is_position_and_first_is_default
         assert_eq!(alt.index() as usize, position);
         assert_eq!(BcdInvalidDigit::from_index(position as u16), Some(*alt));
     }
+    for (position, alt) in ShrNegative::ALL.iter().enumerate() {
+        assert_eq!(alt.index() as usize, position);
+        assert_eq!(ShrNegative::from_index(position as u16), Some(*alt));
+    }
     for (position, alt) in BcdOverflow::ALL.iter().enumerate() {
         assert_eq!(alt.index() as usize, position);
         assert_eq!(BcdOverflow::from_index(position as u16), Some(*alt));
@@ -61,6 +65,7 @@ fn container_spec_req_bp_001_alternative_offset_is_position_and_first_is_default
     assert_eq!(FTrigFirstCall::default(), FTrigFirstCall::ALL[0]);
     assert_eq!(BcdInvalidDigit::default(), BcdInvalidDigit::ALL[0]);
     assert_eq!(BcdOverflow::default(), BcdOverflow::ALL[0]);
+    assert_eq!(ShrNegative::default(), ShrNegative::ALL[0]);
     assert_eq!(EnEno::default(), EnEno::ALL[0]);
 }
 
@@ -378,4 +383,42 @@ fn container_spec_req_bp_007_bcd_decode_inverts_func_id_and_rejects_the_rest_of_
     }
     assert_eq!(bcd::decode(bcd::BASE - 1), None);
     assert_eq!(bcd::decode(bcd::END + 1), None);
+}
+
+/// REQ-BP-container-008: the func_id of a signed `SHR` is arithmetic over the
+/// operation width and the policy, and the four assigned rows are named.
+#[spec_test(REQ_BP_container_008)]
+fn container_spec_req_bp_008_shr_func_id_is_arithmetic_over_width_and_policy() {
+    for (width, negative, id, row) in [
+        (
+            shr::Width::W32,
+            ShrNegative::Trap,
+            0x0520,
+            "SHR_SIGNED_I32_TRAP",
+        ),
+        (
+            shr::Width::W32,
+            ShrNegative::SignFill,
+            0x0521,
+            "SHR_SIGNED_I32_SIGN_FILL",
+        ),
+        (
+            shr::Width::W64,
+            ShrNegative::Trap,
+            0x0524,
+            "SHR_SIGNED_I64_TRAP",
+        ),
+        (
+            shr::Width::W64,
+            ShrNegative::SignFill,
+            0x0525,
+            "SHR_SIGNED_I64_SIGN_FILL",
+        ),
+    ] {
+        assert_eq!(shr::func_id(width, negative), id);
+        assert_eq!(name(id), Some(row));
+    }
+    for spare in [0x0522, 0x0523, 0x0526, 0x0527] {
+        assert_eq!(name(spare), None);
+    }
 }

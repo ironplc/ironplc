@@ -18,9 +18,9 @@ A ``REAL`` or ``LREAL`` selector is the usual cause. A floating-point value is
 rarely exactly equal to an integer label, so even where a compiler accepts one
 the branches seldom run as intended.
 
-The bit-string types ``BYTE``, ``WORD``, ``DWORD`` and ``LWORD`` are also
-rejected. A bit string is a pattern rather than a magnitude, and the standard
-does not list it as a ``CASE`` selector type.
+A bit string (``BYTE``, ``WORD``, ``DWORD`` or ``LWORD``) is reported as
+:doc:`P4133` instead, because the ``--allow-bit-string-case-selector`` flag
+accepts it. No flag accepts any other type.
 
 A real literal selector, ``CASE 1.5 OF``, is rejected too. A literal written
 without a type takes its type from where it is used, but a real literal is a
@@ -76,38 +76,6 @@ with comparisons says so directly:
        IF level >= 0.5 AND level < 1.5 THEN
            alarm := TRUE;
        END_IF;
-   END_PROGRAM
-
-Bit strings
------------
-
-The following code will generate error P4053:
-
-.. code-block::
-
-   PROGRAM main
-   VAR
-       flags : WORD;
-       alarm : BOOL;
-   END_VAR
-       CASE flags OF
-           1: alarm := TRUE;
-       END_CASE;
-   END_PROGRAM
-
-To fix this error, declare the selector as an integer type of the same width,
-or convert it at the ``CASE``:
-
-.. code-block::
-
-   PROGRAM main
-   VAR
-       flags : WORD;
-       alarm : BOOL;
-   END_VAR
-       CASE WORD_TO_UINT(flags) OF
-           1: alarm := TRUE;
-       END_CASE;
    END_PROGRAM
 
 See :doc:`/reference/language/structured-text/case` for the ``CASE``

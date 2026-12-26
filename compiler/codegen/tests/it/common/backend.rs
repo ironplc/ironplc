@@ -64,6 +64,9 @@ pub trait Running {
     /// Runs one scan at absolute time `time_us` (microseconds).
     fn scan(&mut self, time_us: u64) -> Result<(), Self::Fault>;
 
+    /// Sets the time of day at uptime zero, as the time since midnight.
+    fn set_start_time_of_day(&mut self, time_of_day: std::time::Duration);
+
     /// The names of the program and global variables, in the order the
     /// program declares them.
     fn names(&self) -> Vec<String>;

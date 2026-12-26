@@ -191,7 +191,7 @@ impl Emission<'_> {
                 id,
                 body,
                 continuing,
-            } => self.loop_(emitter, ctx, *id, body, continuing),
+            } => self.loop_(emitter, ctx, *id, body, continuing, span),
             StmtKind::Exit(id) => {
                 let exit = self.labels(*id, span)?.exit;
                 emitter.emit_jmp(exit);
@@ -399,6 +399,8 @@ impl Emission<'_> {
         let next = self.loop_body(emitter, ctx, id, end, body)?;
         bind_next(emitter, next);
 
+        // The increment belongs to the `FOR`, not to the body's last line.
+        record_position(emitter, ctx, span);
         self.load(emitter, ctx, control, span)?;
         emit_constant(emitter, ctx, step);
         emit_add(emitter, op);
@@ -424,6 +426,7 @@ impl Emission<'_> {
         id: LoopId,
         body: &[Stmt],
         continuing: &[Stmt],
+        span: &SourceSpan,
     ) -> Result<(), Diagnostic> {
         if let [tail] = continuing {
             if let Some(until) = exit_when(tail, id) {
@@ -433,7 +436,7 @@ impl Emission<'_> {
         if continuing.is_empty() {
             if let Some((head, rest)) = body.split_first() {
                 if let Some(cond) = exit_unless(head, id) {
-                    return self.while_(emitter, ctx, id, cond, rest);
+                    return self.while_(emitter, ctx, id, cond, rest, span);
                 }
             }
         }
@@ -456,6 +459,7 @@ impl Emission<'_> {
         id: LoopId,
         cond: &Expr,
         body: &[Stmt],
+        span: &SourceSpan,
     ) -> Result<(), Diagnostic> {
         let end = emitter.create_label();
         if let Some(classified) = self.classify(ctx, cond) {
@@ -464,6 +468,10 @@ impl Emission<'_> {
             emitter.bind_label(start);
             let next = self.loop_body(emitter, ctx, id, end, body)?;
             bind_next(emitter, next);
+            // The test belongs to the `WHILE`, not to the body's last line.
+            // Without this a one-line body and its test share a line, and
+            // stepping over that line runs the whole loop.
+            record_position(emitter, ctx, span);
             emit_classified_cmp_br(emitter, classified, true, start)?;
             emitter.bind_label(end);
             return Ok(());
@@ -474,6 +482,7 @@ impl Emission<'_> {
         emitter.emit_jmp_if_not(end);
         let next = self.loop_body(emitter, ctx, id, end, body)?;
         bind_next(emitter, next);
+        record_position(emitter, ctx, span);
         emitter.emit_jmp(head);
         emitter.bind_label(end);
         Ok(())
@@ -496,6 +505,7 @@ impl Emission<'_> {
         emitter.bind_label(head);
         let next = self.loop_body(emitter, ctx, id, end, body)?;
         bind_next(emitter, next);
+        record_position(emitter, ctx, until.span());
         match fused {
             Some(classified) => emit_classified_cmp_br(emitter, classified, false, head)?,
             None => {

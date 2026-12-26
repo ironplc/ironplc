@@ -15,10 +15,10 @@ widens to the other, and for the time and date combinations listed on the
 :doc:`MUL </reference/standard-library/functions/mul>` and
 :doc:`DIV </reference/standard-library/functions/div>` pages, such as a
 ``TIME`` plus a ``TIME`` or a ``DATE`` minus a ``DATE``. ``MOD`` is defined for
-two integer operands only. The function forms ``ADD``, ``SUB``, ``MUL`` and
-``DIV`` are checked the same way and report this error too, naming the two
-operand types of the step that fails; ``MOD(a, b)`` is checked against its
-signature and reports :doc:`P4026` instead.
+two integer operands only. The function forms ``ADD``, ``SUB``, ``MUL``,
+``DIV`` and ``MOD`` are checked the same way and report this error too, naming
+the two operand types of the step that fails, except that an argument of
+``MOD(a, b)`` that is not an integer is reported as :doc:`P4026` instead.
 
 Each arithmetic expression is reported once, naming both operand types. An
 expression that fails has no type, so nothing that uses its value is reported
