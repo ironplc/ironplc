@@ -3,9 +3,10 @@
 //! operators and function forms that resolve to them (`dt + t`,
 //! `ADD(t1, t2)`), `CONCAT_DATE_TOD`, `DT_TO_DATE` and `DT_TO_TOD`.
 //!
-//! Each is scalar arithmetic on the integers the values are stored as
-//! (ADR-0025): a `TIME` or `TIME_OF_DAY` counts milliseconds, and a `DATE` or
-//! `DATE_AND_TIME` seconds. An operation computes at the signed integer of
+//! Each is scalar arithmetic on the integers the values are stored as, in
+//! the unit [`TemporalStorage::of`] gives each type (ADR-0025): a `TIME` or
+//! `TIME_OF_DAY` counts milliseconds, and a `DATE` or `DATE_AND_TIME`
+//! seconds. An operation computes at the signed integer of
 //! its result's width, to which the analyzer converted its operands
 //! (ADR-0056). Its arithmetic follows from the types the analyzer recorded:
 //! the second operand is converted to the unit the first counts in, the
@@ -16,24 +17,16 @@
 use ironplc_analyzer::TimeFunction;
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
+use ironplc_dsl::temporal_storage::{TemporalFamily, TemporalStorage, TemporalUnit};
 use ironplc_dsl::textual::Expr as AstExpr;
+use ironplc_dsl::time::TemporalWidth;
 use ironplc_ir::lowered::{BinaryOp, Expr, ScalarType, Signedness, TemporalKind};
 
 use crate::variables::BodyFrame;
 use crate::{Lowered, Lowering, Unlowered};
 
-/// The milliseconds in a second.
-const MILLIS_PER_SECOND: i128 = 1000;
-
 /// The seconds in a day.
 const SECONDS_PER_DAY: i128 = 86_400;
-
-/// What a time or date value counts.
-#[derive(Clone, Copy)]
-enum Unit {
-    Millis,
-    Seconds,
-}
 
 impl Lowering<'_> {
     /// The typed time function `function`, the expression `expr`, of `args`.
@@ -64,7 +57,12 @@ impl Lowering<'_> {
         let span = expr.span();
         let typed = self.typed(expr)?;
         let result = typed.scalar()?;
-        let result_unit = typed.class.temporal().map(unit).ok_or(Unlowered::NotYet)?;
+        let result_unit = typed
+            .class
+            .temporal()
+            .and_then(|kind| storage(kind, result))
+            .ok_or(Unlowered::NotYet)?
+            .unit;
         let in1_unit = self.unit_of(in1)?.ok_or(Unlowered::NotYet)?;
         let in2_unit = self.unit_of(in2)?;
         let in1 = self.expr(frame, in1)?;
@@ -111,8 +109,10 @@ impl Lowering<'_> {
         self.of_day(frame, expr, value, |value, ty, span| {
             let day = Expr::integer(SECONDS_PER_DAY, ty, span.clone())?;
             let seconds = Expr::binary(BinaryOp::Mod, value, day, span.clone())?;
-            let millis = Expr::integer(MILLIS_PER_SECOND, ty, span.clone())?;
-            Expr::binary(BinaryOp::Mul, seconds, millis, span)
+            let date_and_time =
+                TemporalStorage::of(TemporalFamily::DateAndTime, TemporalWidth::Short);
+            let time_of_day = TemporalStorage::of(TemporalFamily::TimeOfDay, TemporalWidth::Short);
+            rescale(seconds, date_and_time.unit, time_of_day.unit, &span)
         })
     }
 
@@ -137,17 +137,36 @@ impl Lowering<'_> {
 
     /// The unit `expr` counts in, when it is a time or a date; the number a
     /// duration is scaled by counts in none.
-    fn unit_of(&mut self, expr: &AstExpr) -> Lowered<Option<Unit>> {
-        Ok(self.typed(expr)?.class.temporal().map(unit))
+    fn unit_of(&mut self, expr: &AstExpr) -> Lowered<Option<TemporalUnit>> {
+        let typed = self.typed(expr)?;
+        let Some(kind) = typed.class.temporal() else {
+            return Ok(None);
+        };
+        let storage = storage(kind, typed.scalar()?).ok_or(Unlowered::NotYet)?;
+        Ok(Some(storage.unit))
     }
 }
 
-/// The unit a time or date of `kind` counts in.
-fn unit(kind: TemporalKind) -> Unit {
-    match kind {
-        TemporalKind::Time | TemporalKind::TimeOfDay => Unit::Millis,
-        TemporalKind::Date | TemporalKind::DateAndTime => Unit::Seconds,
-    }
+/// The storage of a time or date of `kind` operated at `ty`: the width of
+/// `ty` says which member of the family it is. `None` when `ty` is not an
+/// integer of a temporal width.
+pub(crate) fn storage(kind: TemporalKind, ty: ScalarType) -> Option<TemporalStorage> {
+    let family = match kind {
+        TemporalKind::Time => TemporalFamily::Duration,
+        TemporalKind::TimeOfDay => TemporalFamily::TimeOfDay,
+        TemporalKind::Date => TemporalFamily::Date,
+        TemporalKind::DateAndTime => TemporalFamily::DateAndTime,
+    };
+    let width = match ty {
+        ScalarType::I32(_) => TemporalWidth::Short,
+        ScalarType::I64(_) => TemporalWidth::Long,
+        ScalarType::Bool
+        | ScalarType::F32
+        | ScalarType::F64
+        | ScalarType::Ref
+        | ScalarType::Interface => return None,
+    };
+    Some(TemporalStorage::of(family, width))
 }
 
 /// The operation of `function`.
@@ -168,15 +187,22 @@ fn operation(function: TimeFunction) -> BinaryOp {
     }
 }
 
-/// `value`, which counts `from`, converted to count `to`.
-fn rescale(value: Expr, from: Unit, to: Unit, span: &SourceSpan) -> Result<Expr, Diagnostic> {
-    let op = match (from, to) {
-        (Unit::Millis, Unit::Millis) | (Unit::Seconds, Unit::Seconds) => return Ok(value),
-        (Unit::Seconds, Unit::Millis) => BinaryOp::Mul,
-        (Unit::Millis, Unit::Seconds) => BinaryOp::Div,
+/// `value`, which counts `from`, converted to count `to`: multiplied by the
+/// ratio of the units when `to` is the finer, divided by it when `from` is.
+fn rescale(
+    value: Expr,
+    from: TemporalUnit,
+    to: TemporalUnit,
+    span: &SourceSpan,
+) -> Result<Expr, Diagnostic> {
+    let (from, to) = (from.nanoseconds(), to.nanoseconds());
+    let (op, ratio) = match from.cmp(&to) {
+        std::cmp::Ordering::Equal => return Ok(value),
+        std::cmp::Ordering::Greater => (BinaryOp::Mul, from / to),
+        std::cmp::Ordering::Less => (BinaryOp::Div, to / from),
     };
-    let millis = Expr::integer(MILLIS_PER_SECOND, value.ty(), span.clone())?;
-    Expr::binary(op, value, millis, span.clone())
+    let ratio = Expr::integer(ratio, value.ty(), span.clone())?;
+    Expr::binary(op, value, ratio, span.clone())
 }
 
 /// The signed integer of the width of `ty`, at which an operation of a

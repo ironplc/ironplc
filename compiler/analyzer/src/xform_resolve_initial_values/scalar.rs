@@ -17,13 +17,12 @@ use ironplc_dsl::common::{
     SignedInteger,
 };
 use ironplc_dsl::core::SourceSpan;
-use ironplc_dsl::time::{
-    DateAndTimeLiteral, DateLiteral, DurationLiteral, TemporalWidth, TimeOfDayLiteral,
-};
+use ironplc_dsl::time::{DateAndTimeLiteral, DateLiteral, DurationLiteral, TimeOfDayLiteral};
 
 use super::value::Value;
 use crate::constant_value;
-use crate::semantic_type::{ByteSized, SemanticType};
+use crate::semantic_type::SemanticType;
+use crate::semantic_type_temporal::width;
 
 /// The value a scalar of `representation` starts with when nothing
 /// declares one: `FALSE`, zero, an enumeration's default member, or a
@@ -96,14 +95,6 @@ pub(super) fn from_enumerated_value(
         .then(|| Value::Enumerated(value.clone()))
 }
 
-/// The member of a temporal family a type of `size` is.
-fn width(size: &ByteSized) -> TemporalWidth {
-    match size {
-        ByteSized::B64 => TemporalWidth::Long,
-        _ => TemporalWidth::Short,
-    }
-}
-
 /// The integer literal `value`, at `span`.
 fn integer(value: i128, span: SourceSpan) -> ConstantKind {
     ConstantKind::IntegerLiteral(IntegerLiteral {
@@ -121,6 +112,7 @@ fn integer(value: i128, span: SourceSpan) -> ConstantKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::semantic_type::ByteSized;
     use ironplc_dsl::core::Located;
 
     #[test]

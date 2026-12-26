@@ -63,24 +63,23 @@ pub(crate) fn of(
             let value = integer(constant).ok_or(NotAValue::OutOfRange)?;
             in_range(constant, (minimum..=maximum).contains(&value))
         }
-        // A duration can be negative (ADR-0021); the calendar types count up
-        // from their epoch (ADR-0025).
-        (SemanticType::Time { size }, ConstantKind::Duration(literal)) => in_range(
-            constant,
-            counted(literal.interval.whole_milliseconds(), size, true),
-        ),
-        (SemanticType::TimeOfDay { size }, ConstantKind::TimeOfDay(literal)) => in_range(
-            constant,
-            counted(i128::from(literal.whole_milliseconds()), size, false),
-        ),
-        (SemanticType::Date { size }, ConstantKind::Date(literal)) => in_range(
-            constant,
-            counted(i128::from(literal.seconds_since_epoch()), size, false),
-        ),
-        (SemanticType::DateAndTime { size }, ConstantKind::DateAndTime(literal)) => in_range(
-            constant,
-            counted(i128::from(literal.seconds_since_epoch()), size, false),
-        ),
+        // A time or date holds the literal of its family whose count its
+        // storage holds.
+        (
+            SemanticType::Time { .. }
+            | SemanticType::TimeOfDay { .. }
+            | SemanticType::Date { .. }
+            | SemanticType::DateAndTime { .. },
+            _,
+        ) => {
+            let stored = representation
+                .temporal_count(constant)
+                .ok_or(NotAValue::OtherKind)?;
+            in_range(
+                constant,
+                value_range::fits(stored.count, stored.bits, stored.signed),
+            )
+        }
         _ => Err(NotAValue::OtherKind),
     }
 }
@@ -124,11 +123,6 @@ fn real(literal: &IntegerLiteral, size: &ByteSized) -> Result<f64, NotAValue> {
         ByteSized::B64 => integer as f64,
         _ => f64::from(integer as f32),
     })
-}
-
-/// Whether a time-like type of `size` holds `count`.
-fn counted(count: i128, size: &ByteSized, signed: bool) -> bool {
-    value_range::fits(count, u32::from(size.bits()), signed)
 }
 
 #[cfg(test)]
