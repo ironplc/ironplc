@@ -7,6 +7,7 @@ extern crate ironplc_parser;
 pub mod cli;
 pub mod logger;
 pub mod lsp;
+mod lsp_custom_requests;
 mod lsp_libraries;
 pub mod lsp_project;
 pub mod lsp_runner;
