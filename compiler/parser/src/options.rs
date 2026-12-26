@@ -486,7 +486,7 @@ define_compiler_options! {
     [Rusty, Codesys],
     allow_ref_stack_variables,
 
-    "Allow assigning between REF_TO types of different base types (type punning)",
+    "Allow a reference to a variable of another type that is stored the same way (type punning)",
     "--allow-ref-type-punning",
     [Rusty, Codesys],
     allow_ref_type_punning,

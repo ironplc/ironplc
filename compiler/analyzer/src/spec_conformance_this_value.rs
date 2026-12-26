@@ -105,9 +105,12 @@ END_FUNCTION_BLOCK";
 
 /// REQ-PTR-analyzer-431
 #[spec_test(REQ_PTR_analyzer_431)]
-fn analyze_when_this_assigned_to_another_type_then_p2032() {
+#[rstest]
+#[case::without_type_punning(Dialect::TwinCat)]
+#[case::with_type_punning(Dialect::Codesys)]
+fn analyze_when_this_assigned_to_another_type_then_p2032(#[case] dialect: Dialect) {
     for body in ["other := THIS;", "n := THIS;", "same := THIS;"] {
-        assert_eq!(codes(&suite(body)), ["P2032"], "{body}");
+        assert_eq!(codes_in(dialect, &suite(body)), ["P2032"], "{body}");
     }
 }
 

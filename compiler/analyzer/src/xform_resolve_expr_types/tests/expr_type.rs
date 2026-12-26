@@ -496,3 +496,41 @@ fn apply_when_selection_of_literals_then_unsigned_int_literal(#[case] body: &str
         literal(GenericTypeName::UnsignedIntLiteral)
     );
 }
+
+/// A method whose result is a reference spelled in place gives its call that
+/// reference type, as a function whose result is one does.
+#[spec_test(REQ_IC_analyzer_158)]
+#[rstest]
+#[case::method("p := k.M();")]
+#[case::function("p := F();")]
+fn apply_when_call_result_is_reference_spelled_in_place_then_that_reference(#[case] body: &str) {
+    let program = format!(
+        "
+PROGRAM main
+VAR
+  k : Block;
+  p : POINTER TO INT;
+END_VAR
+  {body}
+END_PROGRAM
+FUNCTION F : POINTER TO INT
+  RETURN;
+END_FUNCTION
+FUNCTION_BLOCK Block
+METHOD M : POINTER TO INT
+  RETURN;
+END_METHOD
+END_FUNCTION_BLOCK
+"
+    );
+    let (library, context) = parse_and_resolve_types_with_options(
+        &program,
+        &CompilerOptions::from_dialect(Dialect::Codesys),
+    );
+
+    let types = context.types();
+    assert_eq!(
+        types.referenced_type(concrete(first_assigned_type(&library))),
+        types.id_of(&TypeName::from("INT"))
+    );
+}

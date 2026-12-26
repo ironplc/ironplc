@@ -469,9 +469,33 @@ END_FUNCTION_BLOCK",
     assert!(codes.is_empty(), "{codes:?}");
 }
 
-// P2032: allow_ref_type_punning suppresses type mismatch
+// P2032: allow_ref_type_punning lets a reference view a variable of
+// another type that is held the same way, as a REAL is as a DWORD
 #[test]
-fn assign_when_allow_ref_type_punning_and_types_incompatible_then_ok() {
+fn assign_when_allow_ref_type_punning_and_types_held_the_same_way_then_ok() {
+    let options = CompilerOptions {
+        allow_ref_to: true,
+        allow_ref_type_punning: true,
+        ..CompilerOptions::default()
+    };
+    let codes = rule_codes(
+        super::apply,
+        "PROGRAM Main
+VAR
+x : REAL;
+r : REF_TO DWORD;
+END_VAR
+r := REF(x);
+END_PROGRAM",
+        &options,
+    );
+    assert!(codes.is_empty(), "{codes:?}");
+}
+
+// P2032: allow_ref_type_punning does not let a reference view a variable
+// that is held differently
+#[test]
+fn assign_when_allow_ref_type_punning_and_types_held_differently_then_error() {
     let options = CompilerOptions {
         allow_ref_to: true,
         allow_ref_type_punning: true,
@@ -488,7 +512,7 @@ r := REF(x);
 END_PROGRAM",
         &options,
     );
-    assert!(codes.is_empty(), "{codes:?}");
+    assert_eq!(codes, [Problem::ReferenceTypeMismatch.code()]);
 }
 
 // P2032: type mismatch still fires without allow_ref_type_punning

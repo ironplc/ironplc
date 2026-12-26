@@ -230,9 +230,9 @@ struct FileArgs {
     #[arg(long)]
     allow_ref_stack_variables: bool,
 
-    /// Allow assigning between REF_TO types of different base types (type punning).
-    /// Required for OSCAT patterns like interpreting REAL bits as DWORD via
-    /// REF(real_var) into a REF_TO DWORD.
+    /// Allow a reference to a variable of another type that is stored the same way
+    /// (type punning). Required for OSCAT patterns like interpreting REAL bits as
+    /// DWORD via REF(real_var) into a REF_TO DWORD.
     #[arg(long)]
     allow_ref_type_punning: bool,
 

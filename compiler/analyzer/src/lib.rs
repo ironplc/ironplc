@@ -35,6 +35,7 @@ mod in_out_type;
 mod initializer_walk;
 pub mod library_definition;
 mod library_files;
+mod reference_binding;
 mod result;
 mod rule_abstract_not_instantiated;
 mod rule_array_element_fb_call_allowed;

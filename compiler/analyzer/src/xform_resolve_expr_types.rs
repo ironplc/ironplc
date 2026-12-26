@@ -272,9 +272,17 @@ impl ExprTypeResolver<'_> {
                 };
                 // The result's type named again, as a function call's
                 // is, so a `STRING[10]` result types the call as `STRING`.
+                // A reference spelled in place names no type, so it is the
+                // type the method recorded, as it is for a function call.
                 let result = self.method_of(block, &call.method)?.result_type()?;
-                let return_type = self.type_environment.name_of(result)?.clone();
-                self.expr_type_named(return_type)
+                match self.type_environment.name_of(result) {
+                    Some(return_type) => self.expr_type_named(return_type.clone()),
+                    None => self
+                        .type_environment
+                        .get_by_id(result)
+                        .filter(|attributes| attributes.representation.is_reference())
+                        .map(|_| ExprType::Concrete(result)),
+                }
             }
             ExprKind::EnumeratedValue(ev) => match &ev.type_name {
                 Some(type_name) => self.expr_type_named(type_name.clone()),

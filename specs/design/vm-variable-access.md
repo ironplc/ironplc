@@ -646,6 +646,12 @@ renderer and this API:
 - **The slot.** `Slot` moves from `ironplc-vm` to `ironplc-container` (no_std),
   and `ironplc-vm` re-exports it unchanged. The codec encodes and decodes slots
   through it, as the VM does.
+
+  **REQ-VA-container-016** A `REAL` fills its slot as every value of 32 bits
+  does: its bits in the low half, extended by their sign, so the slot of a
+  `REAL` is the slot of the `DINT` with the same bits. It used to leave the
+  high half zero, so a negative `REAL` read as a `DINT` through a reference and
+  widened to `LINT` came out positive.
 - **The string header.** `container/src/string_layout.rs`, already the single
   definition of the layout, gains the function that reads a string's header and
   content from a data region. The renderer's `read_string_value` and this API

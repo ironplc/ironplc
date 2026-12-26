@@ -107,9 +107,11 @@
    reference does not escape the call. This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-ref-type-punning``
-   Allow assigning between ``REF_TO`` types of different base types (type
-   punning), such as reinterpreting the bits of a ``REAL`` through a
-   ``REF_TO DWORD``. This is an extension, not part of the IEC 61131-3 standard.
+   Allow a reference to a variable of another type that is stored the same
+   way (type punning), such as reinterpreting the bits of a ``REAL`` through a
+   ``REF_TO DWORD``. A reference to a type that is stored differently, such as
+   a ``REF_TO BYTE`` to a ``STRING``, is :doc:`/reference/compiler/problems/P2032`
+   with this flag too. This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-sizeof``
    Allow the ``SIZEOF()`` operator that returns the size in bytes of a

@@ -18,6 +18,7 @@ use std::convert::Infallible;
 use ironplc_parser::options::CompilerOptions;
 
 use crate::{
+    reference_binding,
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -68,7 +69,8 @@ struct RuleRefTo<'a> {
     diagnostics: Vec<Diagnostic>,
     /// When true, suppress P2029 (REF of stack-allocated variables).
     allow_ref_stack_variables: bool,
-    /// When true, suppress P2032 type mismatch for REF_TO type punning.
+    /// When true, a reference may be bound to a variable of another type
+    /// that is held as the type it refers to is.
     allow_ref_type_punning: bool,
 }
 
@@ -186,27 +188,26 @@ impl RuleRefTo<'_> {
         }
     }
 
-    /// Whether the types `a` and `b` identify are the same type, when that
-    /// can be said. A reference type is one type however it is spelled or
-    /// named, so two reference types are the same when what they refer to
-    /// is; a reference and a value never are. Any other type is itself
-    /// only, compared by id when both have a name: a type spelled out in
-    /// place (an inline array) is a type of its own at each declaration, so
-    /// it is not compared, and the answer is `None`.
-    fn same_type(&self, a: TypeId, b: TypeId) -> Option<bool> {
-        if a == b {
-            return Some(true);
-        }
-        let (a_reference, b_reference) = (self.is_reference_id(a), self.is_reference_id(b));
-        if a_reference != b_reference {
-            return Some(false);
-        }
-        if a_reference {
-            let referenced = |id| self.type_environment.referenced_type(id);
-            return self.same_type(referenced(a)?, referenced(b)?);
-        }
-        let named = |id| self.type_environment.name_of(id).is_some();
-        (named(a) && named(b)).then_some(false)
+    /// Whether a reference of the type `reference` may be bound to a
+    /// variable of the type `variable` ([`reference_binding::binds`]).
+    fn binds(&self, reference: TypeId, variable: TypeId) -> bool {
+        reference_binding::binds(
+            self.type_environment,
+            reference,
+            variable,
+            self.allow_ref_type_punning,
+        )
+    }
+
+    /// Whether a reference of the type `value` may be stored in a place of
+    /// the reference type `assigned` ([`reference_binding::holds`]).
+    fn holds(&self, assigned: TypeId, value: TypeId) -> bool {
+        reference_binding::holds(
+            self.type_environment,
+            assigned,
+            value,
+            self.allow_ref_type_punning,
+        )
     }
 
     /// P2028: REF() operand must be a simple named variable
@@ -430,8 +431,8 @@ impl RuleRefTo<'_> {
 
     /// P2051 and P2032: `r REF= call()` binds `r` to the reference the call
     /// returns, so the call must return one (P2051), and `r` must be a
-    /// reference to the same type (P2032), unless type punning is allowed.
-    /// A call with no typed result is reported by the rules on calls.
+    /// reference that may hold it (P2032, see [`Self::holds`]). A call with
+    /// no typed result is reported by the rules on calls.
     fn check_ref_bind_call(&mut self, node: &Assignment) {
         if !node.ref_bind
             || !matches!(
@@ -455,9 +456,7 @@ impl RuleRefTo<'_> {
         let Some(assigned) = self.assigned_type_id(node) else {
             return;
         };
-        let fits = self.is_reference_id(assigned)
-            && (self.allow_ref_type_punning || self.same_type(assigned, value) != Some(false));
-        if !fits {
+        if !self.is_reference_id(assigned) || !self.holds(assigned, value) {
             self.diagnostics.push(Diagnostic::problem(
                 Problem::ReferenceTypeMismatch,
                 Label::span(span, "Reference type mismatch in assignment"),
@@ -499,11 +498,11 @@ impl RuleRefTo<'_> {
     }
 
     /// P2032: `REF(ref_var)` stored in a place of type `assigned` where it
-    /// does not fit: a place that is not a reference, or a reference to
-    /// another type than `ref_var`'s (`ri := REF(d)`, and `ri := REF(ri)`,
-    /// a reference to a reference stored in a reference to a value), unless
-    /// type punning is allowed. An assignment stores it, and so does a
-    /// declaration's initial value (`ri : REF_TO INT := REF(d)`).
+    /// does not fit: a place that is not a reference, or a reference that
+    /// may not be bound to `ref_var` ([`Self::binds`]): `ri := REF(d)`, and
+    /// `ri := REF(ri)`, a reference to a reference stored in a reference to
+    /// a value. An assignment stores it, and so does a declaration's
+    /// initial value (`ri : REF_TO INT := REF(d)`).
     fn check_ref_stored(&mut self, assigned: TypeId, ref_var: &Variable) {
         let ref_span = variable_span(ref_var);
         if !self.is_reference_id(assigned) {
@@ -513,18 +512,10 @@ impl RuleRefTo<'_> {
             ));
             return;
         }
-        // Suppressed when allow_ref_type_punning is enabled — OSCAT uses
-        // REF() to reinterpret a REAL's bits as DWORD.
-        if self.allow_ref_type_punning {
-            return;
-        }
-        let (Some(referenced), Some(operand)) = (
-            self.type_environment.referenced_type(assigned),
-            self.variable_type_id(ref_var),
-        ) else {
+        let Some(operand) = self.variable_type_id(ref_var) else {
             return;
         };
-        if self.same_type(referenced, operand) == Some(false) {
+        if !self.binds(assigned, operand) {
             self.diagnostics.push(Diagnostic::problem(
                 Problem::ReferenceTypeMismatch,
                 Label::span(ref_span, "Reference type mismatch in assignment"),
@@ -535,9 +526,8 @@ impl RuleRefTo<'_> {
     /// P2032: A reference held in a variable, or in what a reference refers
     /// to (`pp^`), assigned where it does not fit: to a place that is not a
     /// reference, which would store the variable index the reference holds
-    /// (`x := ri`, `x := pp^`), or to a reference to another type (`ri :=
-    /// rd`, `pp := ri` on a `REF_TO REF_TO INT`), unless type punning is
-    /// allowed.
+    /// (`x := ri`, `x := pp^`), or to a reference that may not hold it
+    /// ([`Self::holds`]): `ri := rd`, `pp := ri` on a `REF_TO REF_TO INT`.
     ///
     /// A read through a reference to a value is a dereference (`ri^`),
     /// which the analyzer spells as one even for a bare `REFERENCE TO`
@@ -565,14 +555,54 @@ impl RuleRefTo<'_> {
             ));
             return;
         }
-        if self.allow_ref_type_punning {
-            return;
-        }
-        if self.same_type(assigned, value) == Some(false) {
+        if !self.holds(assigned, value) {
             self.diagnostics.push(Diagnostic::problem(
                 Problem::ReferenceTypeMismatch,
                 Label::span(span, "Reference type mismatch in assignment"),
             ));
+        }
+    }
+
+    /// P2032: The reference a call leaves, stored in a reference that may
+    /// not hold it ([`Self::holds`]): the result of a function or a method
+    /// (`p := f()`, `p := k.m()`), or an output (`f(q => p)`). `stored` is
+    /// the type of the place it is stored in, and `span` the call or the
+    /// output.
+    ///
+    /// A result or an output that is stored in a place that is not a
+    /// reference is the business of the rules on calls, as a result or an
+    /// output of any other type is.
+    fn check_reference_left_by_call(
+        &mut self,
+        stored: Option<TypeId>,
+        value: &Expr,
+        span: SourceSpan,
+    ) {
+        let (Some(stored), Some(value)) = (stored, self.value_type_id(value)) else {
+            return;
+        };
+        if self.is_reference_id(stored) && self.is_reference_id(value) && !self.holds(stored, value)
+        {
+            self.diagnostics.push(Diagnostic::problem(
+                Problem::ReferenceTypeMismatch,
+                Label::span(span, "Reference type mismatch in assignment"),
+            ));
+        }
+    }
+
+    /// P2032: The result of a call assigned to a reference that may not
+    /// hold it (see [`Self::check_reference_left_by_call`]). `r REF= f()` is
+    /// [`Self::check_ref_bind_call`]'s.
+    fn check_reference_result_assignment(&mut self, node: &Assignment) {
+        if node.ref_bind || node.set_bind || node.reset_bind {
+            return;
+        }
+        let mut value = &node.value;
+        while let ExprKind::Expression(inner) = &value.kind {
+            value = inner;
+        }
+        if matches!(&value.kind, ExprKind::Function(_) | ExprKind::MethodCall(_)) {
+            self.check_reference_left_by_call(self.assigned_type_id(node), value, value.span());
         }
     }
 
@@ -713,10 +743,25 @@ impl Visitor<Infallible> for RuleRefTo<'_> {
         self.check_ref_assignment(node);
         self.check_ref_bind_call(node);
         self.check_reference_value_assignment(node);
+        self.check_reference_result_assignment(node);
         self.check_value_assigned_to_reference(node);
         node.recurse_visit(self)
     }
+
+    /// An output assignment stores the value the binding pass recorded for
+    /// it, the output the call leaves, as `v := inst.q` after the call
+    /// does.
+    fn visit_output(&mut self, node: &Output) -> Result<(), Infallible> {
+        if let Some(value) = &node.value {
+            let stored = self.variable_type_id(&node.tgt);
+            self.check_reference_left_by_call(stored, value, node.src.span());
+        }
+        node.recurse_visit(self)
+    }
 }
+
+#[cfg(test)]
+mod binding_tests;
 
 #[cfg(test)]
 mod field_tests;
