@@ -430,6 +430,9 @@ Function block invocation follows the pattern: load the FB instance reference, s
 | 0x0010 | TON | 0x0031 | RS |
 | 0x0011 | TOF | 0x0040 | R_TRIG |
 | 0x0012 | TP | 0x0041 | F_TRIG, no edge on the first call |
+| 0x0013 | TON, unsigned `PT` | | |
+| 0x0014 | TOF, unsigned `PT` | | |
+| 0x0015 | TP, unsigned `PT` | | |
 | 0x002C | CTU | 0x0042 | F_TRIG, edge on the first call |
 | 0x002D | CTD | | |
 | 0x002E | CTUD | 0x0050 | CTU_WORD |
@@ -443,6 +446,13 @@ Each counter has a type id for each width it counts in: `0x002C`–`0x002E` coun
 `0x0042` is IEC 61131-3 table 45's block, whose first execution with `CLK`
 `FALSE` is a falling edge, and `0x0041`, the id `F_TRIG` had before the
 policy, keeps its meaning, no edge until `CLK` has been `TRUE`.
+
+Each timer has a type id for each alternative of `--policy-time-storage`
+([ADR-0088](../adrs/0088-time-sign-is-a-behavior-policy.md); see
+[behavior-policies.md](behavior-policies.md#ninth-application-the-storage-of-time)):
+`0x0010`–`0x0012` read `PT` and `ET` as signed 32-bit counts of
+milliseconds, and `0x0013`–`0x0015` as unsigned ones, each run in `TON`,
+`TOF`, `TP` order.
 
 Timer instances (TON, TOF, TP) use a shared 6-field layout: `IN`, `PT`, `Q`, `ET`, plus two hidden fields for the start timestamp and the running flag.
 

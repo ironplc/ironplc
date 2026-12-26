@@ -106,7 +106,11 @@ pub enum ValueType {
     Lword,
     Real,
     Lreal,
+    /// A `TIME` compiled under `signed-ms`: a signed count of milliseconds.
     Time,
+    /// A `TIME` compiled under `unsigned-ms`: an unsigned count of
+    /// milliseconds.
+    TimeUnsigned,
     /// An `LTIME` compiled under `signed-ns`: a signed count of nanoseconds.
     Ltime,
     /// An `LTIME` compiled under `unsigned-ns`: an unsigned count of
@@ -158,6 +162,7 @@ impl ValueType {
             iec_type_tag::REAL => ValueType::Real,
             iec_type_tag::LREAL => ValueType::Lreal,
             iec_type_tag::TIME => ValueType::Time,
+            iec_type_tag::TIME_UNSIGNED => ValueType::TimeUnsigned,
             iec_type_tag::LTIME => ValueType::Ltime,
             iec_type_tag::LTIME_UNSIGNED => ValueType::LtimeUnsigned,
             iec_type_tag::DATE => ValueType::Date,
@@ -202,6 +207,9 @@ impl ValueType {
             ValueType::Real => Value::Real(f64::from(slot.as_f32())),
             ValueType::Lreal => Value::Real(slot.as_f64()),
             ValueType::Time => Value::Duration(i128::from(slot.as_i32()) * NANOS_PER_MILLISECOND),
+            ValueType::TimeUnsigned => {
+                Value::Duration(i128::from(low_half) * NANOS_PER_MILLISECOND)
+            }
             ValueType::Ltime => Value::Duration(i128::from(slot.as_i64())),
             ValueType::LtimeUnsigned => Value::Duration(i128::from(raw)),
             ValueType::Date => Value::Date(date(low_half)?),
@@ -261,6 +269,7 @@ mod tests {
             (iec_type_tag::REAL, ValueType::Real),
             (iec_type_tag::LREAL, ValueType::Lreal),
             (iec_type_tag::TIME, ValueType::Time),
+            (iec_type_tag::TIME_UNSIGNED, ValueType::TimeUnsigned),
             (iec_type_tag::LTIME, ValueType::Ltime),
             (iec_type_tag::LTIME_UNSIGNED, ValueType::LtimeUnsigned),
             (iec_type_tag::DATE, ValueType::Date),
