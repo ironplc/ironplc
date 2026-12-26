@@ -21,7 +21,9 @@ This design gives the debugger both. It builds on:
   variables cannot be changed from outside
 - **[Variable Value Rendering](variable-value-rendering.md)**: the text a
   value is shown as
-- **[ADR-0087](../adrs/0087-a-force-is-applied-at-the-start-and-end-of-each-scan.md)**:
+- **[Variable History](variable-history.md)**: the table and sparklines that
+  show each variable's last scans
+- **[ADR-0089](../adrs/0089-a-force-is-applied-at-the-start-and-end-of-each-scan.md)**:
   what a force guarantees, and the alternatives
 
 ### Requirements and conformance
@@ -113,7 +115,8 @@ marked, listed and counted (§4).
 
 ## 3. Which variables can be changed
 
-A variable can be written or forced when the variable access API can write it.
+A variable of a program or a global can be written or forced when the variable
+access API can write it, with the exceptions below.
 
 | Variable | Write | Force |
 |----------|-------|-------|
@@ -128,11 +131,13 @@ A variable can be written or forced when the variable access API can write it.
 | Element of an array, field of a structure or function block instance | No (§7) | No (§7) |
 | Variable of a function, function block body or method | No | No (§7) |
 
-**REQ-VF-vm-cli-020** A write or force of a variable the API cannot write is
+**REQ-VF-vm-cli-020** A write or force that the table does not allow is
 refused, changes nothing, and answers with a message that names the variable
 and gives the reason.
 
-**REQ-VF-vm-cli-021** A force of a `VAR_TEMP` variable is refused.
+**REQ-VF-vm-cli-021** A force of a `VAR_TEMP` variable is refused, and so is a
+write or force of a variable of a function, function block or method, even
+when the API can write the slot it uses.
 
 **REQ-VF-vm-cli-022** For a variable that is read-only because it is constant,
 the message says that the program never changes the variable, and that
@@ -257,7 +262,8 @@ affected by this design.
 
 A forgotten force is the classic hazard: the program seems to work, or to
 fail, because of a value nobody remembers setting. Forces are therefore shown
-in the variable's own row, in a list of all forces, and in the console.
+in the variable's own row, in a list of all forces, in Variable History and its
+sparklines (§4.4), and in the console.
 
 **REQ-VF-vm-cli-040** Wherever a forced variable is listed, its value is
 followed by ` (forced)`. When it holds a value other than the forced one, the
@@ -284,7 +290,44 @@ variable.
 The `Forced` scope and the marks do not depend on how the program's own
 variables are divided into scopes.
 
-### 4.4 The end of the session
+### 4.4 Variable History
+
+[Variable History](variable-history.md) shows each variable's value and a
+sparkline of its last scans. A forced value looks there like any other: a flat
+line that the program seems to have drawn. The display therefore shows both
+what is forced now and which of the scans in the sparkline were forced, so that
+a force already released still explains the shape it left.
+
+The debug server's answer to `ironplc/variableHistory` says both, for each
+variable asked for:
+
+```json
+{ "name": "hugo", "value": "43", "points": [], "current": 43,
+  "forcedTo": "42",
+  "forcedScans": [ { "first": 218, "last": 240 }, { "first": 391, "last": 417 } ] }
+```
+
+A scan is **forced** for a variable when the force was applied at its end. The
+history records a scan after that, so the point of a forced scan is always the
+forced value.
+
+**REQ-VF-vm-cli-050** `forcedTo` is the text of the forced value. It is present
+exactly while the variable is forced.
+
+**REQ-VF-vm-cli-051** `forcedScans` holds every run of consecutive recorded
+scans that were forced for the variable, oldest first, whatever the request's
+`after`. It is absent when there is none. A run stays after the variable is
+released, for as long as the history holds its scans.
+
+**REQ-VF-vm-cli-052** `value`, `current` and `points` are what they are without
+forcing. The mark is a field of its own, and no text in the answer includes it.
+
+The language server's answers have neither field, because Run Program has no
+forces.
+
+§5.1 says how the display draws them.
+
+### 4.5 The end of the session
 
 The forces belong to the session. When it ends the program ends with it, so no
 forced value outlives the debugger, and the next launch starts with nothing
@@ -296,7 +339,7 @@ program terminated or the client sent `disconnect`, the server writes a line
 to the console that names them, before the event or response that ends it. What
 the person observed was observed under those forces.
 
-### 4.5 Stops
+### 4.6 Stops
 
 - **Breakpoint or step within a scan.** The Variables view shows what the
   variable holds at that point, which can be the program's value (§1). A force
@@ -333,6 +376,26 @@ program runs, when the Variables view is empty, and goes away when nothing is
 forced or the session ends. Selecting it lists the forced variables with their
 values; while the program is stopped, choosing one releases it, and the list
 also offers to release all.
+
+### 5.1 Variable History
+
+| Part | What a force shows |
+|------|--------------------|
+| Header | The number of forced variables, which a filter or scrolling cannot hide |
+| Value | The mark of §4.3: `42 (forced)`, or `43 (forced to 42)` |
+| Sparkline | A shaded band behind the line, over the scans that were forced |
+| Hover, and the list of points | `forced` beside the value of a forced scan |
+| Text alternative | Whether the variable is forced, and how many of the scans shown were |
+
+The band is drawn by a uPlot drawing hook below the line, with a VS Code theme
+variable for its color. It spans whole scans, so a force that lasted one scan
+is still visible. The mark and the text carry the same meaning as the band, so
+nothing rests on its color.
+
+The display asks for the history again when `ironplc/forcesChanged` arrives at
+a stop, because a force changes values without a new scan. While the program
+runs it keeps showing the marks of the last stop, which stay true: forces
+change only at a stop.
 
 ## 6. Located variables
 
@@ -403,7 +466,7 @@ want after releasing.
 The project maintainer decided the following on 2026-12-26:
 
 - **A force is applied at the start and end of each scan**, not enforced on
-  every store ([ADR-0087](../adrs/0087-a-force-is-applied-at-the-start-and-end-of-each-scan.md)).
+  every store ([ADR-0089](../adrs/0089-a-force-is-applied-at-the-start-and-end-of-each-scan.md)).
 - **A one-time write is offered as well as a force.** They are separate
   actions, as in CODESYS and TwinCAT, and *Set Value* means what it means in
   other debuggers. Making *Set Value* create a force would make forces easy to
@@ -413,6 +476,9 @@ The project maintainer decided the following on 2026-12-26:
 - **A compile for debugging skips constant inference** (§3.1). Refusing would
   leave the most useful variables to force out of reach, and dropping the
   inference from every build would lose its folding.
+
+- **Forces are shown in Variable History and its sparklines** as well as in the
+  Variables view and the console (§4.3, §4.4).
 
 The rest follows from those:
 
@@ -434,4 +500,5 @@ The rest follows from those:
 | [Constant Variable Inference](constant-variable-inference.md) | Contract for later stages | Names the option that turns the inference off |
 | [Runtime Execution Model](runtime-execution-model.md) | Read-Only; Out of Scope | The debugger's writes are specified here; the diagnostic interface stays read-only |
 | [Variable Inspection Model](variable-inspection-model.md) | Scope | Refers here for writing and forcing |
+| [Variable History](variable-history.md) | Getting the history to the extension; The display | The debug server's answer says what is forced (§4.4), and the display shows it (§5.1) |
 | [Value-Level Variable Access](vm-variable-access.md) | Scope | Refers here for `setVariable` and forcing |
