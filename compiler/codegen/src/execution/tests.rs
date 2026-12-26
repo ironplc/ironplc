@@ -3,7 +3,7 @@
 //! lowering's to test (`ironplc_lowering`'s `execution_model`); these tests
 //! check that the container follows it.
 
-use ironplc_container::{Container, TaskType, FLAG_HAS_SYSTEM_UPTIME};
+use ironplc_container::{Container, TaskType, FLAG_HAS_SYSTEM_TIME_OF_DAY, FLAG_HAS_SYSTEM_UPTIME};
 use ironplc_ir::execution::{
     Configuration, DebugName, ExecutionModelBuilder, ProgramType, Resource, Schedule, Task, Trigger,
 };
@@ -493,10 +493,24 @@ fn compile_when_model_has_system_globals_then_uptime_flag_set() {
 }
 
 #[spec_test(REQ_EM_codegen_006)]
+fn compile_when_model_has_time_of_day_then_only_time_of_day_flag_set() {
+    let options = CompilerOptions {
+        allow_system_time_of_day_global: true,
+        ..CompilerOptions::default()
+    };
+    let container = compile_with(MAIN, &options).unwrap();
+
+    assert_ne!(container.header.flags & FLAG_HAS_SYSTEM_TIME_OF_DAY, 0);
+    assert_eq!(container.header.flags & FLAG_HAS_SYSTEM_UPTIME, 0);
+    assert_eq!(container.header.num_variables, 2);
+}
+
+#[spec_test(REQ_EM_codegen_006)]
 fn compile_when_model_has_no_system_globals_then_uptime_flag_clear() {
     let container = compile_source(MAIN).unwrap();
 
     assert_eq!(container.header.flags & FLAG_HAS_SYSTEM_UPTIME, 0);
+    assert_eq!(container.header.flags & FLAG_HAS_SYSTEM_TIME_OF_DAY, 0);
     assert_eq!(container.header.num_variables, 1);
 }
 

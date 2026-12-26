@@ -201,6 +201,9 @@ pub fn compile(
     if runnable.has_system_uptime {
         container.header.flags |= ironplc_container::FLAG_HAS_SYSTEM_UPTIME;
     }
+    if runnable.has_system_time_of_day {
+        container.header.flags |= ironplc_container::FLAG_HAS_SYSTEM_TIME_OF_DAY;
+    }
 
     crate::execution::apply_task_schedule(&mut container, runnable.schedule);
     crate::execution::apply_task_name(&mut container, runnable.task_name);

@@ -76,6 +76,7 @@ edition = 2                     # fact 1
 extensible_concat = false       # fact 3
 extensible_compare = false      # fact 3
 sources = ["VENDOR_FN.st"]      # fact 5; omit for none
+system_globals = ["uptime"]     # the compiler's globals the sources read; omit for none
 
 keep = [                        # fact 2: every name, written out
     "ABS",

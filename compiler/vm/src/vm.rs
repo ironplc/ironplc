@@ -31,6 +31,7 @@ use ironplc_container::Slot;
 
 mod advance;
 mod run_task;
+mod system_globals;
 mod write_string;
 
 pub use advance::{AdvanceError, AdvanceOutcome};
@@ -62,8 +63,8 @@ impl Vm {
     /// Consumes the empty VM and returns a ready VM.
     ///
     /// Returns `Err(Trap)` if the container's declared call depth is invalid
-    /// or exceeds the frame buffer, if it declares the system uptime
-    /// variables without slots to hold them, or if an `FB_CALL` in its code
+    /// or exceeds the frame buffer, if it declares the system variables
+    /// without slots to hold them, or if an `FB_CALL` in its code
     /// names no function block the VM can run. The checks run here, before
     /// either entry path ([`start`](VmReady::start) or
     /// [`resume`](VmReady::resume)), and before any buffer is written. The
@@ -75,7 +76,7 @@ impl Vm {
         bufs: &'a mut VmBuffers,
     ) -> Result<VmReady<'a>, Trap> {
         validate_call_depth(container, bufs.frames.len())?;
-        validate_system_uptime(container, bufs.vars.len())?;
+        system_globals::validate(container, bufs.vars.len())?;
         load_check::validate_fb_call_types(container)?;
 
         // Populate task_states from the container's task table.
@@ -149,36 +150,6 @@ fn validate_call_depth(container: &Container, capacity: usize) -> Result<(), Tra
         return Err(Trap::ProgramExceedsCallDepth {
             required: declared,
             capacity: capacity.min(u16::MAX as usize) as u16,
-        });
-    }
-    Ok(())
-}
-
-/// The number of variable slots the system uptime variables occupy:
-/// `__SYSTEM_UP_TIME` at index 0 and `__SYSTEM_UP_LTIME` at index 1.
-const SYSTEM_UPTIME_VARIABLE_COUNT: u16 = 2;
-
-/// Validates that a container declaring the system uptime variables has
-/// slots for them.
-///
-/// `FLAG_HAS_SYSTEM_UPTIME` promises that the uptime variables occupy the
-/// first two variable slots, which every scan writes before running tasks.
-/// The flag is read from the container file, so nothing else guarantees the
-/// promise holds. Both the declared variable count and the embedder's buffer
-/// backing the variables must hold the two slots; the scan writes to the
-/// buffer.
-fn validate_system_uptime(container: &Container, var_capacity: usize) -> Result<(), Trap> {
-    if container.header.flags & ironplc_container::FLAG_HAS_SYSTEM_UPTIME == 0 {
-        return Ok(());
-    }
-    let available = container
-        .header
-        .num_variables
-        .min(var_capacity.min(u16::MAX as usize) as u16);
-    if available < SYSTEM_UPTIME_VARIABLE_COUNT {
-        return Err(Trap::VariableTableTooSmall {
-            required: SYSTEM_UPTIME_VARIABLE_COUNT,
-            available,
         });
     }
     Ok(())
@@ -298,6 +269,7 @@ impl<'a> VmReady<'a> {
             shared_globals_size,
             scan_count: 0,
             uptime: Duration::ZERO,
+            start_time_of_day_us: 0,
             time_us: 0,
             stop_requested: false,
             phase: Phase::Ready,
@@ -331,6 +303,7 @@ impl<'a> VmReady<'a> {
             shared_globals_size,
             scan_count: initial_scan_count,
             uptime: Duration::ZERO,
+            start_time_of_day_us: 0,
             time_us: 0,
             stop_requested: false,
             phase: Phase::Ready,
@@ -418,6 +391,9 @@ pub struct VmRunning<'a> {
     /// globals, so an observer (the debugger) can read the time even for a
     /// program compiled without them.
     uptime: Duration,
+    /// The time of day at uptime zero, in microseconds since midnight (see
+    /// [`set_start_time_of_day`](VmRunning::set_start_time_of_day)).
+    start_time_of_day_us: u64,
     /// The time the host has advanced the VM to, in microseconds (see
     /// [`time`](VmRunning::time)). Only the host moves it.
     time_us: u64,
@@ -664,34 +640,6 @@ impl<'a> VmRunning<'a> {
 
         TaskScheduler::new(self.task_states).record_scan(task_idx, elapsed_us);
         Ok(())
-    }
-
-    /// Records the uptime this scan cycle runs against and, if the loaded
-    /// container declares the uptime system variables, writes them before task
-    /// execution. Shared by [`run_round`] and [`run_round_debug`] so both the
-    /// recording and the injection live in exactly one place.
-    ///
-    /// The recording happens before the flag check: the program only *sees* the
-    /// uptime when it was compiled with the globals, but the VM knows it either
-    /// way, which is what [`uptime`](Self::uptime) reports.
-    fn set_uptime(&mut self, uptime_us: u64) {
-        self.uptime = Duration::from_micros(uptime_us);
-        if self.container.header.flags & ironplc_container::FLAG_HAS_SYSTEM_UPTIME == 0 {
-            return;
-        }
-        let time_ms = (uptime_us / 1000) as i64;
-        // `Vm::load` rejected any container whose variable buffer cannot hold
-        // both slots (`validate_system_uptime`), so neither store can fail;
-        // the results are discarded rather than unwrapped so this path has no
-        // panic.
-        // __SYSTEM_UP_TIME at VarIndex(0): i32 milliseconds (wrapping)
-        let _ = self
-            .variables
-            .store(VarIndex::new(0), Slot::from_i32(time_ms as i32));
-        // __SYSTEM_UP_LTIME at VarIndex(1): i64 milliseconds (non-wrapping)
-        let _ = self
-            .variables
-            .store(VarIndex::new(1), Slot::from_i64(time_ms));
     }
 
     /// Runs one program instance's entry function through the shared dispatch

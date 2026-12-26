@@ -29,11 +29,13 @@ references = [
     "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/3998090635.html",
     "https://infosys.beckhoff.com/english.php?content=../content/1033/tc3_plc_intro/714823819.html&id=",
     "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74418699.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529365899.html",
 ]
 edition = 2
 extensible_concat = false
 extensible_compare = false
-sources = ["BOOL_TO_STRING.st", "ST_LibVersion.st"]
+sources = ["BOOL_TO_STRING.st", "ST_LibVersion.st", "TIME.st"]
+system_globals = ["uptime"]
 
 keep = [
     "ABS",

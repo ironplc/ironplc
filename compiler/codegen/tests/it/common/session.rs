@@ -21,6 +21,12 @@ impl<'r, F> Session<'r, F> {
         self.running.scan(time_us)
     }
 
+    /// Sets the time of day at uptime zero, as the time since midnight; it
+    /// is midnight until a test sets it.
+    pub fn set_start_time_of_day(&mut self, time_of_day: std::time::Duration) {
+        self.running.set_start_time_of_day(time_of_day);
+    }
+
     /// The value of the program or global variable `name`.
     pub fn read(&self, name: &str) -> Value {
         self.running.read(name)

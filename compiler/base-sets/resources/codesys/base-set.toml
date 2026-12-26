@@ -8,10 +8,13 @@ name = "codesys"
 references = [
     "https://content.helpme-codesys.com/en/libs/Standard/Current/String-Functions/CONCAT.html",
     "https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_operator_gt.html",
+    "https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_operands_functions.html",
 ]
 edition = 2
 extensible_concat = false
 extensible_compare = false
+sources = ["TIME.st"]
+system_globals = ["uptime"]
 
 keep = [
     "ABS",

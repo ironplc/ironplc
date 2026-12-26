@@ -113,6 +113,7 @@ suite('renderHeader', () => {
     const header = createTestHeader({
       flags: {
         hasSystemUptime: true,
+        hasSystemTimeOfDay: true,
         hasContentSignature: true,
         hasDebugSection: true,
         hasTypeSection: false,
@@ -120,6 +121,7 @@ suite('renderHeader', () => {
     });
     const html = renderHeader(header);
     assert.ok(html.includes('System Uptime'));
+    assert.ok(html.includes('System Time of Day'));
     assert.ok(html.includes('Content Signature'));
     assert.ok(html.includes('Debug Section'));
   });

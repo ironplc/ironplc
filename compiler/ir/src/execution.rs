@@ -211,6 +211,8 @@ pub enum SystemGlobal {
     UpTime,
     /// `__SYSTEM_UP_LTIME`, the time since the runtime started, as `LTIME`.
     UpLTime,
+    /// `__SYSTEM_TIME_OF_DAY`, the time since midnight, as `TIME_OF_DAY`.
+    TimeOfDay,
 }
 
 /// The `VAR_GLOBAL` block a declared global is in.

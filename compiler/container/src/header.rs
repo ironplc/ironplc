@@ -21,6 +21,11 @@ pub const FLAG_HAS_DEBUG_SECTION: u8 = 0x02;
 /// (`type_section_offset` / `type_section_size` are set).
 pub const FLAG_HAS_TYPE_SECTION: u8 = 0x04;
 
+/// Flag bit: container expects __SYSTEM_TIME_OF_DAY in the first variable slot
+/// after the uptime variables: VarIndex(2) with `FLAG_HAS_SYSTEM_UPTIME`, and
+/// VarIndex(0) without it. The VM writes it before each scan.
+pub const FLAG_HAS_SYSTEM_TIME_OF_DAY: u8 = 0x08;
+
 /// Fixed size of the file header in bytes.
 pub const HEADER_SIZE: usize = 256;
 

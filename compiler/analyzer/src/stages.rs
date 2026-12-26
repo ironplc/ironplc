@@ -51,7 +51,7 @@ use crate::{
     rule_variable_length_array_argument,
     semantic_context::SemanticContext,
     symbol_environment::{ScopeKind, SymbolEnvironment, SymbolKind},
-    system_globals::SYSTEM_UPTIME_GLOBALS,
+    system_globals::system_globals,
     type_environment::TypeEnvironment,
     xform_bind_call_arguments, xform_fold_constant_expressions, xform_fold_initializer_expressions,
     xform_insert_implicit_conversions, xform_insert_implicit_deref, xform_int_to_bool_initializer,
@@ -226,18 +226,16 @@ pub(crate) fn resolve_types_with_library_files(
     let mut symbol_environment =
         SymbolEnvironment::new().with_bare_globals(options.allow_top_level_var_global);
 
-    // Register implicit system globals when the uptime feature is enabled.
-    if options.allow_system_uptime_global {
-        for global in &SYSTEM_UPTIME_GLOBALS {
-            symbol_environment
-                .insert_compiler_provided(
-                    &Id::from(global.name),
-                    SymbolKind::Variable,
-                    &ScopeKind::Global,
-                    type_environment.id_of(&TypeName::from(global.type_name)),
-                )
-                .map_err(|e| vec![e])?;
-        }
+    // Register the implicit system globals the compilation has.
+    for global in system_globals(options) {
+        symbol_environment
+            .insert_compiler_provided(
+                &Id::from(global.name),
+                SymbolKind::Variable,
+                &ScopeKind::Global,
+                type_environment.id_of(&TypeName::from(global.type_name)),
+            )
+            .map_err(|e| vec![e])?;
     }
 
     // Resolve constant references in type parameters (STRING lengths, array bounds).

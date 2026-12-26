@@ -114,6 +114,7 @@ P9001,UnsupportedStdLibType,Referenced type is valid but not implemented
 P9002,NoContent,Set of valid source files has no content
 P9003,XmlBodyTypeNotSupported,POU body language is not supported
 P9004,StandardFunctionNotImplemented,Standard function is declared but not implemented
+P9005,OipOutputNotPossible,Program cannot be written as an OIP controller module
 P9997,NotSupported,Capability is not supported
 P9998,InternalError,Internal error indicating a bug in the compiler
 P9999,NotImplemented,Capability is not implemented (yet!)
