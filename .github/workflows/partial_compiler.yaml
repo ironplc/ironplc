@@ -56,7 +56,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ !inputs.source-revision }}
 
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: just
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v1
@@ -110,7 +110,7 @@ jobs:
 
       # Configure the execution environment. Only the tools `just ci` needs;
       # no cross-compile target, SBOM, or NSIS.
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: just
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v1
@@ -120,7 +120,7 @@ jobs:
         with:
           workspaces: "compiler -> target"
           key: quality-ubuntu-latest
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-llvm-cov
       - name: Install cargo-dupes
@@ -174,7 +174,7 @@ jobs:
 
       # Configure the execution environment. Only what `just test` needs: no
       # cross-compile target, SBOM, or NSIS.
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         if: ${{ env.MACOS_SKIPPED != 'true' }}
         with:
           tool: just
@@ -252,7 +252,7 @@ jobs:
 
       # Configure the execution environment. Only the tools `just package`
       # needs; lint/coverage tooling lives in compiler-quality.
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         if: ${{ env.MACOS_SKIPPED != 'true' }}
         with:
           tool: just
