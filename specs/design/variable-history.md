@@ -36,6 +36,7 @@ The project maintainer made these on 2026-12-26.
 | Where in VS Code? | The bottom panel | It is wide enough for sparklines, it leaves the code visible, and it is where Run Program's output appears today |
 | What is the horizontal axis? | Program time, with one evenly spaced point per scan | A debugged program can sit stopped for minutes between two scans, and then runs far faster than real time (§1) |
 | What happens to the *IronPLC Run* output channel? | Variable History replaces it | Two places would show the same values |
+| What draws the sparklines? | uPlot, as in the playground | The display is expected to grow with hover and other capabilities (§5.2) |
 | What does a new extension do with an older `ironplcc`? | It runs the program and shows values without sparklines (§3.4) | VS Code updates the extension by itself; people update `ironplcc` by hand |
 
 ### Requirements and conformance
@@ -58,8 +59,8 @@ and functional tests.
   does, they are variables like any other here.
 - Updating while the debugger runs freely (§1).
 - Saving or exporting a history, and going back to an earlier scan's state.
-- Triggers, cursors and several variables on one axis. This is a glance at
-  each variable, not an oscilloscope.
+- Zoom, visible axes, triggers and several variables on one chart. The display
+  is expected to grow, and uPlot has what most of these need (§5.2).
 
 ## 1. What a history is
 
@@ -372,8 +373,9 @@ playground.
 - A current value that belongs to an unfinished scan (§1) is a dot after the
   end of the line.
 
-Pointing at a sparkline shows the scan, its program time and the value's text
-there, taken from the points. The extension formats no value itself.
+Pointing at a sparkline moves uPlot's cursor along it and shows the scan, its
+program time and the value's text there, taken from the points. The extension
+formats no value itself.
 
 ## 5. The extension
 
@@ -396,24 +398,34 @@ The update asks for the history of the rows on screen. A debug session is
 followed through a `DebugAdapterTracker`, which sees `stopped`, `continued` and
 `terminated`.
 
-### 5.2 Drawing, and the playground
+### 5.2 Drawing
 
-A sparkline is an SVG path that the webview script makes from the points. The
-extension gains no runtime dependency.
+The sparklines are drawn with [uPlot](https://github.com/leeoniya/uPlot), the
+library the playground uses. The maintainer chose it over SVG paths drawn by
+the extension's own code, because the display is expected to grow: uPlot
+already has the cursor that hover needs, and axes, zoom and cursors shared
+between charts for what may follow.
 
-The playground draws with uPlot, and the two do not share drawing code:
+It is a runtime dependency of the extension, bundled into the webview script,
+and adds about 51 KB minified and a 2 KB stylesheet. The extension and the
+playground use the same version of it.
 
-- uPlot draws on a canvas. A canvas does not follow a theme by itself: every
-  chart would need its colours resolved and be redrawn at each theme change.
-  An SVG path takes its colour from the stylesheet.
-- The playground plots samples of parsed text against real time. This display
-  plots points per scan with numbers from the API. What they could share is
-  the drawing of one line, which is a small function.
-- uPlot is 51 KB minified. The path function is the only part of a chart
-  needed here, with no axes, legend, zoom or cursors.
+- One chart is made per row on screen, and `setData` updates it. It is
+  destroyed when its row leaves the table.
+- The model's points hold only changes. The webview script expands them to one
+  number per scan before it hands them to uPlot, with `null` where a scan has
+  no number, which uPlot draws as a gap.
+- A `stepped` variable uses uPlot's stepped path, aligned as in the
+  playground, and a `line` variable its linear path.
+- uPlot draws on a canvas, which keeps its colours when the theme changes. The
+  chart's colours are functions that read the theme variables, and the script
+  redraws every chart when VS Code changes the theme class of the page.
 
-If the playground moves to `History`, which the WebAssembly crate can use as
-the servers do, the path function is what to share.
+The playground and the extension share the library and not the code that sets
+up a chart. The playground plots samples of parsed text against real time;
+this display plots one number per scan from the API. If the playground moves
+to `History`, which the WebAssembly crate can use as the servers do, the set-up
+becomes the same and is what to share.
 
 ### 5.3 The webview's content security policy
 
@@ -426,7 +438,10 @@ data and never markup.
 - `localResourceRoots` is only the folder of the webview's built files.
 - The script writes program text with `textContent` and attributes, never
   `innerHTML`.
-- The script is bundled by esbuild as a second entry point.
+- The script is bundled by esbuild as a second entry point, with uPlot in it.
+- uPlot runs under this policy. It sets styles through the DOM, not through
+  style elements or attributes in markup, and its stylesheet is one of the
+  extension's own files.
 
 ### 5.4 Themes and accessibility
 
