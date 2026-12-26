@@ -223,8 +223,8 @@ const CALLS_TIME: &str = "PROGRAM main VAR t : TIME; END_VAR t := TIME(); END_PR
 /// The function users declared before the base sets had `TIME`.
 const DECLARES_TIME: &str = "FUNCTION TIME : TIME TIME := __SYSTEM_UP_TIME; END_FUNCTION";
 
-/// REQ-BSD-analyzer-025: with a vendor's profile, `TIME()` is declared.
-#[test]
+/// With a vendor's profile, `TIME()` is declared.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_025)]
 fn analyze_when_vendor_profile_and_time_called_then_ok() {
     for profile in [Profile::Codesys, Profile::TwinCat, Profile::Rusty] {
         let codes = analysis_codes(CALLS_TIME, &CompilerOptions::from_profile(profile));
@@ -232,9 +232,8 @@ fn analyze_when_vendor_profile_and_time_called_then_ok() {
     }
 }
 
-/// REQ-BSD-analyzer-025: with an IEC base set, `TIME()` is undeclared, and a
-/// program may declare it.
-#[test]
+/// With an IEC base set, `TIME()` is undeclared, and a program may declare it.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_025)]
 fn analyze_when_iec_base_set_and_time_called_then_program_declares_it() {
     let options = CompilerOptions {
         allow_time_as_function_name: true,
@@ -250,9 +249,8 @@ fn analyze_when_iec_base_set_and_time_called_then_program_declares_it() {
     assert!(codes.is_empty(), "{codes:?}");
 }
 
-/// REQ-BSD-analyzer-025: with a vendor's profile, a program's own `TIME` is a
-/// duplicate.
-#[test]
+/// With a vendor's profile, a program's own `TIME` is a duplicate.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_025)]
 fn analyze_when_vendor_profile_and_time_declared_then_p4016() {
     for profile in [Profile::Codesys, Profile::TwinCat, Profile::Rusty] {
         assert_eq!(
