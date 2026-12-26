@@ -111,6 +111,7 @@ mod end_to_end_block_field_starting_values;
 mod end_to_end_block_string_field;
 mod end_to_end_body_aggregate_storage;
 mod end_to_end_bool;
+mod end_to_end_boolean_literals;
 mod end_to_end_call_argument_width;
 mod end_to_end_call_binding;
 mod end_to_end_call_outputs;

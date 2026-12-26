@@ -111,12 +111,6 @@
    punning), such as reinterpreting the bits of a ``REAL`` through a
    ``REF_TO DWORD``. This is an extension, not part of the IEC 61131-3 standard.
 
-``--allow-int-to-bool-initializer``
-   Allow integer literals ``0`` and ``1`` as ``BOOL`` variable initializers
-   (e.g., ``debug : BOOL := 0;``). The compiler rewrites ``0`` to ``FALSE``
-   and ``1`` to ``TRUE``. This is a universal extension supported by
-   CoDeSys, TwinCAT, RuSTy, and virtually every PLC runtime.
-
 ``--allow-sizeof``
    Allow the ``SIZEOF()`` operator that returns the size in bytes of a
    variable or type. This is an extension supported by CODESYS,

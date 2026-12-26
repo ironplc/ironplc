@@ -1,7 +1,9 @@
 //! Numeric, real, duration and long-date/time literal parsing.
 
 use super::common::*;
+use dsl::common::Boolean;
 use dsl::core::Located;
+use ironplc_problems::Problem;
 
 #[test]
 fn parse_program_when_complex_bit_string_then_ok() {
@@ -322,6 +324,41 @@ END_FUNCTION_BLOCK",
     assert_eq!(wide.width, StringType::WString);
 }
 
+/// `BOOL#1` and `BOOL#0` are the digit spellings of `BOOL#TRUE` and
+/// `BOOL#FALSE`.
+#[rstest]
+#[case::one("BOOL#1", Boolean::True)]
+#[case::zero("BOOL#0", Boolean::False)]
+fn parse_when_bool_prefix_on_digit_then_boolean_literal(
+    #[case] literal: &str,
+    #[case] expected: Boolean,
+) {
+    let source = format!(
+        "FUNCTION_BLOCK fb\nVAR\n    x : BOOL;\nEND_VAR\nx := {literal};\nEND_FUNCTION_BLOCK"
+    );
+    let library = parse_program(&source, &FileId::default(), &CompilerOptions::default()).unwrap();
+
+    let value = extract_assignment_value(&library);
+    let constant = cast!(&value.kind, ExprKind::Const);
+    let boolean = cast!(constant, ConstantKind::Boolean);
+    assert_eq!(boolean.value, expected);
+}
+
+/// `BOOL#` takes no digits but `1` and `0`, and those only as one digit.
+#[rstest]
+#[case::two("BOOL#2")]
+#[case::leading_zero("BOOL#01")]
+#[case::based("BOOL#2#1")]
+fn parse_when_bool_prefix_on_other_number_then_syntax_error(#[case] literal: &str) {
+    let source =
+        format!("PROGRAM main\nVAR\n    x : BOOL;\nEND_VAR\n    x := {literal};\nEND_PROGRAM");
+
+    let error =
+        parse_program(&source, &FileId::default(), &CompilerOptions::default()).unwrap_err();
+
+    assert_eq!(error.code, Problem::SyntaxError.code());
+}
+
 /// Every literal kind records where it was written.
 ///
 /// `Located for ExprKind` builds a compound expression's span by joining its
@@ -342,6 +379,7 @@ END_FUNCTION_BLOCK",
 #[case::typed_real("REAL#1.5")]
 #[case::boolean("TRUE")]
 #[case::typed_boolean("BOOL#TRUE")]
+#[case::typed_boolean_digit("BOOL#1")]
 #[case::character_string("'text'")]
 #[case::duration("T#100ms")]
 #[case::time_of_day("TOD#14:30:00")]

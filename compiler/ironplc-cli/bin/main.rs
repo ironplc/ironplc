@@ -234,11 +234,6 @@ struct FileArgs {
     #[arg(long)]
     allow_ref_type_punning: bool,
 
-    /// Allow integer literals (0 or 1) as BOOL variable initializers.
-    /// This is an extension supported by CoDeSys, TwinCAT, and RuSTy.
-    #[arg(long)]
-    allow_int_to_bool_initializer: bool,
-
     /// Allow SIZEOF() operator that returns the size in bytes of a variable or type.
     /// This is an extension supported by CODESYS, TwinCAT, and RuSTy.
     #[arg(long)]
@@ -631,7 +626,6 @@ impl FileArgs {
         options.allow_ref_arithmetic |= self.allow_ref_arithmetic;
         options.allow_ref_stack_variables |= self.allow_ref_stack_variables;
         options.allow_ref_type_punning |= self.allow_ref_type_punning;
-        options.allow_int_to_bool_initializer |= self.allow_int_to_bool_initializer;
         options.allow_sizeof |= self.allow_sizeof;
         options.allow_system_uptime_global |= self.allow_system_uptime_global;
         options.allow_system_time_of_day_global |= self.allow_system_time_of_day_global;

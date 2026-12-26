@@ -54,6 +54,7 @@ use crate::intermediates::numeric_operation::{
 use crate::semantic_type::{ParameterType, SemanticFunctionParameter};
 use crate::type_compat::{are_types_compatible, is_storable_as};
 use crate::type_environment::elementary_type;
+use crate::value_type::is_integer_literal;
 
 impl ImplicitConversions<'_> {
     /// Records the conversion of each argument of `func` to the type its
@@ -144,6 +145,9 @@ impl ImplicitConversions<'_> {
             return;
         }
         match &arg.expr_type {
+            // Not a value of a `BOOL` parameter, which the argument type rule
+            // rejects, so it is not given the type.
+            Some(ExprType::Literal(_)) if self.is_boolean(target) && !is_integer_literal(arg) => {}
             Some(ExprType::Literal(generic)) => {
                 let Some(default) = literal_default_type(generic) else {
                     return;
