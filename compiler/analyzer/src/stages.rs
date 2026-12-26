@@ -55,10 +55,11 @@ use crate::{
     system_globals::system_globals,
     type_environment::TypeEnvironment,
     xform_bind_call_arguments, xform_fold_constant_expressions, xform_fold_initializer_expressions,
-    xform_insert_implicit_conversions, xform_insert_implicit_deref, xform_mark_unwritten_constants,
-    xform_remove_unsigned_abs, xform_resolve_adr, xform_resolve_constant_expressions,
-    xform_resolve_decl_types, xform_resolve_expr_types, xform_resolve_initial_values,
-    xform_resolve_late_bound_expr_kind, xform_resolve_late_bound_type_initializer,
+    xform_fold_sizeof_type, xform_insert_implicit_conversions, xform_insert_implicit_deref,
+    xform_mark_unwritten_constants, xform_remove_unsigned_abs, xform_resolve_adr,
+    xform_resolve_constant_expressions, xform_resolve_decl_types, xform_resolve_expr_types,
+    xform_resolve_initial_values, xform_resolve_late_bound_expr_kind,
+    xform_resolve_late_bound_type_initializer,
     xform_resolve_list_variables::{self, ListNames},
     xform_resolve_self_method_calls, xform_resolve_symbol_and_function_environment,
     xform_resolve_type_decl_environment, xform_toposort_declarations,
@@ -248,6 +249,12 @@ pub(crate) fn resolve_types_with_library_files(
     );
     library = run_best_effort(library, &mut diagnostics, |lib| {
         xform_resolve_list_variables::apply(lib, &list_names)
+    });
+
+    // Replace SIZEOF of a type's name by the type's size, before any pass
+    // that needs a constant's value, so that to each it is a literal.
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_fold_sizeof_type::apply(lib, options)
     });
 
     // Resolve constant references in type parameters (STRING lengths, array bounds).
