@@ -138,7 +138,7 @@ impl DebugVars {
         });
     }
 
-    /// Records the variable `name` of the function or function block
+    /// Records the variable `name` of the function, method or function block
     /// `function_id`, of the section `section`, whose slot `var_index`
     /// holds a value of the type `ty`, or refers to one for a `VAR_IN_OUT`.
     pub(super) fn local(
@@ -177,7 +177,7 @@ impl DebugVars {
         );
     }
 
-    /// Records the result `name` of the function `function_id`, of the
+    /// Records the result `name` of the function or method `function_id`, of the
     /// type `ty`, in the slot `var_index`. A result has no section of its
     /// own; it is shown with the outputs.
     pub(super) fn result(

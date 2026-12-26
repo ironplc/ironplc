@@ -1281,6 +1281,7 @@ dependencies = [
  "ironplc-parser",
  "ironplc-spec-requirements-gen",
  "ironplc-vm",
+ "ironplc-vm-variables",
  "log",
  "predicates",
  "serde",

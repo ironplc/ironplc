@@ -58,6 +58,7 @@ pub const VALUE_AGGREGATE: &str = "<aggregate>";
 
 /// Debug metadata for a single variable, extracted from the container's
 /// debug section.
+#[derive(Clone, Debug)]
 pub struct VarDebugInfo {
     pub name: String,
     pub type_name: String,
@@ -100,6 +101,7 @@ impl RenderedValue {
 /// A container with no debug section yields a renderer that still works — every
 /// variable falls back to `var[i]` and a signed decimal — so a surface needs no
 /// separate no-debug-info path.
+#[derive(Clone, Debug)]
 pub struct VariableRenderer {
     vars: HashMap<u16, VarDebugInfo>,
     string_offsets: HashMap<u16, u32>,

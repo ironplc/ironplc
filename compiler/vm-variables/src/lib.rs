@@ -24,7 +24,7 @@ mod variable;
 mod variables;
 
 pub use error::{AccessError, ReadOnlyReason};
-pub use ironplc_container::debug_format::{Value, ValueType};
+pub use ironplc_container::debug_format::{RenderedValue, Value, ValueType};
 /// The `time` crate, whose types the date and time-of-day values are.
 pub use time;
 pub use variable::{VarSection, Variable};

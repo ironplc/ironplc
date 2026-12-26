@@ -8,7 +8,7 @@
 //! binary being built at all: it is no longer behind a feature gate, and a
 //! change that stops building it stops this file from running.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
 
 use assert_cmd::cargo;
@@ -17,6 +17,7 @@ use ironplc_container::{
     Container, ContainerBuilder, FunctionId, InstanceId, ProgramInstanceEntry, TaskEntry, TaskId,
     TaskType, VarIndex,
 };
+use ironplc_parser::options::{CompilerOptions, Dialect};
 use serde_json::{json, Value};
 use tempfile::NamedTempFile;
 
@@ -281,11 +282,14 @@ impl ironplc_codegen::SourceLookup for OneSource<'_> {
 }
 
 fn compile_to_container(source: &str) -> Container {
-    let options = ironplc_parser::options::CompilerOptions::default();
+    compile_with(source, &CompilerOptions::default())
+}
+
+fn compile_with(source: &str, options: &CompilerOptions) -> Container {
     let library =
-        ironplc_parser::parse_program(source, &ironplc_dsl::core::FileId::default(), &options)
+        ironplc_parser::parse_program(source, &ironplc_dsl::core::FileId::default(), options)
             .unwrap();
-    let (analyzed, context) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+    let (analyzed, context) = ironplc_analyzer::stages::analyze(&[&library], options).unwrap();
     ironplc_codegen::compile(
         &ironplc_lowering::lower(
             &ironplc_analyzer::CleanAnalysis::new(&analyzed, &context).unwrap(),
@@ -313,7 +317,7 @@ fn scan_by_scan(path: &str, scans: usize) -> Vec<(i64, i64, String)> {
         );
         requests.push(
             json!({"seq": seq + 1, "type": "request", "command": "variables",
-                             "arguments": {"variablesReference": 1}}),
+                             "arguments": {"variablesReference": 3}}),
         );
         requests.push(
             json!({"seq": seq + 2, "type": "request", "command": "ironplc/stepScan",
@@ -442,4 +446,295 @@ fn ironplcvmd_when_step_in_then_visits_the_called_functions_line() {
         lines_when_stepping(STEPPING_PROGRAM, "stepIn", 5),
         vec![10, 11, 12, 3, 12, 11]
     );
+}
+
+// --- The Variables view: groups per call-stack frame. -----------------------
+
+/// A function block called through two instances, which calls a function and
+/// writes a global.
+const SCOPES_PROGRAM: &str = "\
+FUNCTION twice : INT
+VAR_INPUT x : INT; END_VAR
+VAR tmp : INT; END_VAR
+  tmp := x + x;
+  twice := tmp;
+END_FUNCTION
+FUNCTION_BLOCK COUNTER
+VAR_INPUT inc : INT; END_VAR
+VAR_IN_OUT calls : INT; END_VAR
+VAR_OUTPUT total : INT; END_VAR
+VAR_EXTERNAL ticks : INT; END_VAR
+VAR last : INT; END_VAR
+VAR_TEMP t : INT; END_VAR
+  t := inc;
+  total := total + inc;
+  last := twice(x := t);
+  ticks := ticks + 1;
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR a : COUNTER; b : COUNTER; n : INT; END_VAR
+  n := 7;
+  a(inc := 1, calls := n);
+  b(inc := 10, calls := n);
+  n := 8;
+END_PROGRAM
+CONFIGURATION config
+  VAR_GLOBAL ticks : INT := 3; END_VAR
+  RESOURCE res ON PLC
+    TASK plc_task(INTERVAL := T#100ms, PRIORITY := 1);
+    PROGRAM inst WITH plc_task : main;
+  END_RESOURCE
+END_CONFIGURATION
+";
+
+/// A running `ironplcvmd` that answers one request at a time, so a test can
+/// send back the references it was given.
+struct Session {
+    child: std::process::Child,
+    stdout: BufReader<std::process::ChildStdout>,
+    seq: i64,
+    _container: NamedTempFile,
+}
+
+impl Session {
+    /// Runs `container` to its first stop at one of `lines`.
+    fn stopped_at(container: &Container, lines: &[i64]) -> Session {
+        let file = write_container(container);
+        let path = file.path().to_string_lossy().into_owned();
+        let mut child = Command::new(cargo::cargo_bin!("ironplcvmd"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let mut session = Session {
+            child,
+            stdout,
+            seq: 0,
+            _container: file,
+        };
+        let breakpoints: Vec<Value> = lines.iter().map(|line| json!({"line": line})).collect();
+        session.request("initialize", json!({}));
+        session.request("launch", json!({"program": path}));
+        session.request(
+            "setBreakpoints",
+            json!({"source": {"path": ""}, "breakpoints": breakpoints}),
+        );
+        session.request("configurationDone", json!({}));
+        session.wait_for(|message| message["event"] == "stopped");
+        session
+    }
+
+    /// Resumes to the next stop.
+    fn resume(&mut self) {
+        self.request("continue", json!({"threadId": 1}));
+        self.wait_for(|message| message["event"] == "stopped");
+    }
+
+    /// Sends a request and returns its response's body.
+    fn request(&mut self, command: &str, arguments: Value) -> Value {
+        self.seq += 1;
+        let request = json!({"seq": self.seq, "type": "request", "command": command,
+                             "arguments": arguments});
+        let stdin = self.child.stdin.as_mut().unwrap();
+        stdin.write_all(&frame(&request)).unwrap();
+        stdin.flush().unwrap();
+        self.wait_for(|message| message["type"] == "response")["body"].take()
+    }
+
+    /// Reads messages up to the first that `wanted` accepts.
+    fn wait_for(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let message = self.read();
+            if wanted(&message) {
+                return message;
+            }
+        }
+    }
+
+    fn read(&mut self) -> Value {
+        let mut header = String::new();
+        self.stdout.read_line(&mut header).unwrap();
+        let length: usize = header
+            .trim()
+            .strip_prefix("Content-Length: ")
+            .expect("the server is still running")
+            .parse()
+            .unwrap();
+        self.stdout.read_line(&mut String::new()).unwrap();
+        let mut body = vec![0; length];
+        self.stdout.read_exact(&mut body).unwrap();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    /// The groups the Variables view shows for the frame of `pou`, each with
+    /// its variables as `name=value`, without `Runtime`.
+    fn view(&mut self, pou: &str) -> Vec<(String, Vec<String>)> {
+        let stack = self.request("stackTrace", json!({"threadId": 1}));
+        let frame = stack["stackFrames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|frame| frame["name"] == pou)
+            .unwrap_or_else(|| panic!("{pou} has a frame: {stack}"));
+        let scopes = self.request("scopes", json!({"frameId": frame["id"]}));
+        let mut groups: Vec<(String, Vec<String>)> = scopes["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|scope| {
+                let reference = &scope["variablesReference"];
+                let body = self.request("variables", json!({"variablesReference": reference}));
+                let variables = body["variables"].as_array().unwrap().iter();
+                (
+                    scope["name"].as_str().unwrap().to_string(),
+                    variables
+                        .map(|v| {
+                            let (name, value) = (v["name"].as_str(), v["value"].as_str());
+                            format!("{}={}", name.unwrap(), value.unwrap())
+                        })
+                        .collect(),
+                )
+            })
+            .collect();
+        assert_eq!(groups.pop().unwrap().0, "Runtime");
+        groups
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.child.kill().ok();
+        self.child.wait().ok();
+    }
+}
+
+/// Groups as [`Session::view`] gives them.
+fn groups(expected: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
+    expected
+        .iter()
+        .map(|(name, variables)| {
+            let variables = variables.iter().map(|v| v.to_string()).collect();
+            (name.to_string(), variables)
+        })
+        .collect()
+}
+
+#[test]
+fn ironplcvmd_when_paused_in_function_then_shows_its_variables_by_kind() {
+    let mut session = Session::stopped_at(&compile_to_container(SCOPES_PROGRAM), &[5]);
+    assert_eq!(
+        session.view("twice"),
+        groups(&[
+            ("Locals", &["tmp=2"]),
+            ("Inputs", &["x=1"]),
+            ("Outputs", &["twice=0"]),
+            ("Globals", &["ticks=3"]),
+        ])
+    );
+}
+
+#[test]
+fn ironplcvmd_when_caller_selected_then_shows_the_callers_variables() {
+    let mut session = Session::stopped_at(&compile_to_container(SCOPES_PROGRAM), &[5]);
+
+    let counter = session.view("COUNTER");
+    // `VAR_TEMP` is with the locals, and only `calls` is an in/out.
+    assert_eq!(counter[0], groups(&[("Locals", &["last=0", "t=1"])])[0]);
+    assert_eq!(counter[1], groups(&[("Inputs", &["inc=1"])])[0]);
+    assert_eq!(counter[2], groups(&[("Outputs", &["total=1"])])[0]);
+    assert_eq!(counter[3].0, "In/Out");
+    assert!(counter[3].1[0].starts_with("calls="));
+    assert_eq!(counter[4], groups(&[("Globals", &["ticks=3"])])[0]);
+
+    assert_eq!(
+        session.view("main"),
+        groups(&[
+            ("Locals", &["a=<COUNTER>", "b=<COUNTER>", "n=7"]),
+            ("Globals", &["ticks=3"]),
+        ])
+    );
+}
+
+#[test]
+fn ironplcvmd_when_block_called_through_two_instances_then_shows_the_one_being_called() {
+    // The line after the call of `twice`.
+    let mut session = Session::stopped_at(&compile_to_container(SCOPES_PROGRAM), &[17]);
+    let first = session.view("COUNTER");
+    session.resume();
+    let second = session.view("COUNTER");
+    // The next scan, in which `a` keeps its own total.
+    session.resume();
+    let third = session.view("COUNTER");
+
+    assert_eq!(first[0].1, ["last=2", "t=1"]);
+    assert_eq!(first[2].1, ["total=1"]);
+    assert_eq!(second[0].1, ["last=20", "t=10"]);
+    assert_eq!(second[2].1, ["total=10"]);
+    assert_eq!(third[0].1, ["last=2", "t=1"]);
+    assert_eq!(third[2].1, ["total=2"]);
+}
+
+#[test]
+fn ironplcvmd_when_called_pous_have_returned_then_their_variables_are_not_shown() {
+    let mut session = Session::stopped_at(&compile_to_container(SCOPES_PROGRAM), &[24]);
+    assert_eq!(
+        session.view("main"),
+        groups(&[
+            ("Locals", &["a=<COUNTER>", "b=<COUNTER>", "n=7"]),
+            ("Globals", &["ticks=5"]),
+        ])
+    );
+}
+
+#[test]
+fn ironplcvmd_when_paused_in_method_then_shows_the_methods_variables() {
+    let source = "\
+FUNCTION_BLOCK Adder
+VAR sum : INT; END_VAR
+METHOD add : INT
+VAR_INPUT amount : INT; END_VAR
+VAR before : INT; END_VAR
+  before := sum;
+  sum := sum + amount;
+  add := sum;
+END_METHOD
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR adder1 : Adder; r : INT; END_VAR
+  r := adder1.add(amount := 4);
+END_PROGRAM
+";
+    let options = CompilerOptions::from_dialect(Dialect::Codesys);
+    let mut session = Session::stopped_at(&compile_with(source, &options), &[8]);
+    assert_eq!(
+        session.view("add"),
+        groups(&[
+            ("Locals", &["before=0"]),
+            ("Inputs", &["amount=4"]),
+            ("Outputs", &["add=0"]),
+        ])
+    );
+}
+
+#[test]
+fn ironplcvmd_when_container_has_no_variable_names_then_shows_every_slot() {
+    let mut container = compile_to_container(SCOPES_PROGRAM);
+    container.debug_section.as_mut().unwrap().var_names.clear();
+    let mut session = Session::stopped_at(&container, &[5]);
+
+    let view = session.view("twice");
+    assert_eq!(view.len(), 1);
+    assert_eq!(view[0].0, "Program");
+    assert_eq!(view[0].1[0], "var[0]=3");
+}
+
+#[test]
+fn ironplcvmd_when_frame_does_not_exist_then_offers_only_runtime() {
+    let mut session = Session::stopped_at(&compile_to_container(SCOPES_PROGRAM), &[5]);
+    for frame in [-1, 3] {
+        let body = session.request("scopes", json!({"frameId": frame}));
+        assert_eq!(body["scopes"].as_array().unwrap().len(), 1);
+        assert_eq!(body["scopes"][0]["name"], "Runtime");
+    }
 }
