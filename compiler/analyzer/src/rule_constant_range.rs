@@ -943,6 +943,9 @@ mod array_of_structure_tests;
 mod array_subrange_element_tests;
 
 #[cfg(test)]
+mod bit_string_case_label_tests;
+
+#[cfg(test)]
 mod method_argument_tests;
 
 #[cfg(test)]

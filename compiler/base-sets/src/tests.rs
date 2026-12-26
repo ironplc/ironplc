@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::{BaseSet, BaseSetName, Edition};
+use crate::{BaseSet, BaseSetName, Edition, SystemGlobals};
 
 /// Every bundled base set parses, records a non-empty
 /// list of references, and lists each kept name once.
@@ -166,4 +166,23 @@ fn from_toml_when_function_tables_then_reads_them_else_error() {
 fn from_toml_when_no_function_then_none() {
     let base_set = BaseSet::bundled(BaseSetName::Iec61131_3Ed2).unwrap();
     assert!(base_set.functions().is_empty());
+}
+
+/// `system_globals` names the globals the sources read; an unknown one does
+/// not parse.
+#[spec_test_macro::spec_test(REQ_BSD_base_sets_005)]
+fn from_toml_when_system_globals_then_reads_them_else_error() {
+    let text = format!("{VALID}system_globals = [\"uptime\", \"time-of-day\"]\n");
+    let base_set = BaseSet::from_toml(&text, "x").unwrap();
+    assert_eq!(
+        base_set.system_globals(),
+        [SystemGlobals::Uptime, SystemGlobals::TimeOfDay]
+    );
+
+    let absent = BaseSet::from_toml(VALID, "x").unwrap();
+    assert!(absent.system_globals().is_empty());
+
+    let text = format!("{VALID}system_globals = [\"clock\"]\n");
+    let error = BaseSet::from_toml(&text, "x").unwrap_err();
+    assert!(error.message.contains("clock"));
 }

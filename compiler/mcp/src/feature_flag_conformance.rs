@@ -205,6 +205,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nt : TIME;\nEND_VAR\nt := __SYSTEM_UP_TIME;\nEND_PROGRAM",
         project_files: &[],
     },
+    // Implicit __SYSTEM_TIME_OF_DAY global, seeded only when the flag is on
+    // (P4007).
+    FlagFixture {
+        key: "allow_system_time_of_day_global",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TIME_OF_DAY;\nEND_VAR\nt := __SYSTEM_TIME_OF_DAY;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // Cross-family widening: a BYTE arg to a strictly wider INT parameter
     // (P4026) is only allowed when the flag is on.
     FlagFixture {
@@ -309,6 +317,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_radix_case_labels",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nx : DINT;\ny : DINT;\nEND_VAR\nCASE x OF\n16#D012: y := 1;\nEND_CASE;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `CASE b OF` on a BYTE: rejected (P4133) when the flag is off.
+    FlagFixture {
+        key: "allow_bit_string_case_selector",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nb : BYTE;\ny : DINT;\nEND_VAR\nCASE b OF\n1: y := 1;\nEND_CASE;\nEND_PROGRAM",
         project_files: &[],
     },
     // The STRING(n) parenthesis length delimiter. The grammar accepts it

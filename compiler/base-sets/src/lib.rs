@@ -79,6 +79,11 @@ impl BaseSetName {
             (BaseSetName::TwinCat, "ST_LibVersion.st") => {
                 Some(include_str!("../resources/twincat/ST_LibVersion.st"))
             }
+            // The two document TIME alike, so they share one source.
+            (BaseSetName::Codesys | BaseSetName::TwinCat, "TIME.st") => {
+                Some(include_str!("../resources/codesys/TIME.st"))
+            }
+            (BaseSetName::Rusty, "TIME.st") => Some(include_str!("../resources/rusty/TIME.st")),
             _ => None,
         }
     }
@@ -150,6 +155,17 @@ pub enum Edition {
     Ed3,
 }
 
+/// The globals the compiler provides that a base set's ST sources read, as
+/// its `system_globals` key names them. A compilation has them whenever it
+/// selects the base set, whatever its dialect flags say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SystemGlobals {
+    /// `uptime`: `__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME`.
+    Uptime,
+    /// `time-of-day`: `__SYSTEM_TIME_OF_DAY`.
+    TimeOfDay,
+}
+
 /// The error for a `base-set.toml` that does not parse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaseSetError {
@@ -179,6 +195,7 @@ pub struct BaseSet {
     kept: HashSet<String>,
     functions: Vec<toml::Table>,
     sources: Vec<String>,
+    system_globals: Vec<SystemGlobals>,
 }
 
 /// The keys a `base-set.toml` may have.
@@ -191,6 +208,7 @@ const KEYS: &[&str] = &[
     "keep",
     "function",
     "sources",
+    "system_globals",
 ];
 
 impl BaseSet {
@@ -264,6 +282,20 @@ impl BaseSet {
             Vec::new()
         };
 
+        let system_globals = if table.contains_key("system_globals") {
+            string_array(&table, "system_globals")
+                .map_err(error)?
+                .iter()
+                .map(|name| match name.as_str() {
+                    "uptime" => Ok(SystemGlobals::Uptime),
+                    "time-of-day" => Ok(SystemGlobals::TimeOfDay),
+                    other => Err(error(format!("unknown system global `{other}`"))),
+                })
+                .collect::<Result<Vec<_>, _>>()?
+        } else {
+            Vec::new()
+        };
+
         Ok(BaseSet {
             name,
             references,
@@ -274,6 +306,7 @@ impl BaseSet {
             kept,
             functions,
             sources,
+            system_globals,
         })
     }
 
@@ -322,6 +355,11 @@ impl BaseSet {
     /// The ST files the base set adds, by name.
     pub fn sources(&self) -> &[String] {
         &self.sources
+    }
+
+    /// The globals of the compiler's that the ST sources read.
+    pub fn system_globals(&self) -> &[SystemGlobals] {
+        &self.system_globals
     }
 }
 

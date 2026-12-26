@@ -18,8 +18,9 @@ Time of day value.
 
 A time of day is stored as a count of milliseconds since midnight. The seconds
 of a literal may have a fraction: ``TOD#10:00:00.250`` is 250 milliseconds past
-ten. A fraction finer than a millisecond is truncated, so ``TOD#10:00:00.0009``
-is ``TOD#10:00:00``.
+ten. A fraction finer than a millisecond is not a time of day the type holds:
+``TOD#10:00:00.0009`` is reported as :doc:`P2052 </reference/compiler/problems/P2052>` rather than
+cut to ``TOD#10:00:00``.
 
 Literals
 --------

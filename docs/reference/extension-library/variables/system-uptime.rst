@@ -65,6 +65,9 @@ System uptime variables are an IronPLC extension and must be explicitly enabled:
 .. |flag| replace:: ``--allow-system-uptime-global``
 .. include:: /includes/enabled-by-flag.rst
 
+The :doc:`codesys </reference/base-sets/codesys>` and
+:doc:`twincat </reference/base-sets/twincat>` base sets enable them too.
+
 Usage
 -----
 
@@ -82,17 +85,8 @@ Access the system uptime variables using ``VAR_EXTERNAL``:
        elapsed := __SYSTEM_UP_TIME;
    END_PROGRAM
 
-A common pattern is to wrap the variable in a function for compatibility
-with CODESYS-style code:
-
-.. code-block:: text
-
-   FUNCTION TIME : TIME
-   VAR_EXTERNAL
-       __SYSTEM_UP_TIME : TIME;
-   END_VAR
-       TIME := __SYSTEM_UP_TIME;
-   END_FUNCTION
+The ``codesys`` and ``twincat`` :doc:`base sets </reference/base-sets/index>`
+declare a function ``TIME()`` that returns ``__SYSTEM_UP_TIME``.
 
 See Also
 --------

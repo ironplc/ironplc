@@ -31,8 +31,9 @@
 
 ``--allow-time-as-function-name``
    Allow ``TIME`` to be used as a function name (e.g., ``TIME()``).
-   Required for OSCAT compatibility where ``TIME()`` reads the PLC system
-   clock. This is an extension, not part of the IEC 61131-3 standard.
+   Required for programs such as the OSCAT library that call the vendor
+   function ``TIME()``, which the ``codesys``, ``twincat`` and ``rusty``
+   :doc:`base sets </reference/base-sets/index>` declare. This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-long-time-types``
    Allow the IEC 61131-3:2013 long-time-type keywords
@@ -126,6 +127,12 @@
    Expose ``__SYSTEM_UP_TIME`` (``TIME``) and ``__SYSTEM_UP_LTIME``
    (``LTIME``) as implicit ``VAR_GLOBAL`` values holding the VM's monotonic
    uptime. This is an IronPLC runtime convention.
+
+``--allow-system-time-of-day-global``
+   Expose ``__SYSTEM_TIME_OF_DAY`` (``TIME_OF_DAY``) as an implicit
+   ``VAR_GLOBAL`` value holding the time since midnight, UTC. This is an
+   IronPLC runtime convention. See
+   :doc:`/reference/extension-library/variables/system-time-of-day`.
 
 ``--allow-cross-family-widening``
    Allow implicit widening from a bit-string type to a strictly wider
@@ -260,6 +267,14 @@
    of a subrange label (``16#01..16#0F:``). Without this flag, such a label
    produces :doc:`P4041 </reference/compiler/problems/P4041>`. A plain
    decimal label (``5:``) is standard syntax and is always allowed.
+
+``--allow-bit-string-case-selector``
+   Allow a ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` as the selector of a
+   ``CASE`` statement, compared as the unsigned integer of its width. IEC
+   61131-3 selects on an integer or an enumeration only. Without this flag, a
+   bit-string selector produces
+   :doc:`P4133 </reference/compiler/problems/P4133>`. This is an extension
+   supported by CODESYS and TwinCAT.
 
 ``--allow-paren-string-length``
    Allow a string type's maximum length to be delimited with parentheses

@@ -1106,7 +1106,7 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 |-------------|----------|------------------------|
 | `initialize` | (any) | Return capabilities |
 | `launch` | READY | Load container, validate single-instance precondition (else `MultiInstanceUnsupported`), allocate VM |
-| `setBreakpoints` | READY, PausedAt | Resolve source lines via line map; replace the `BreakpointTable`. Logpoints (entries with `logMessage`) and breakpoints share this request. **Queued while RUNNING** and applied at the next natural stop point (see §Single-threaded DAP loop). |
+| `setBreakpoints` | READY, PausedAt | Resolve source lines via line map; replace the breakpoints of the request's `source` and leave those of other sources armed. A client sends one request per file that has breakpoints, including files the program was not built from. Logpoints (entries with `logMessage`) and breakpoints share this request. **Queued while RUNNING** and applied at the next natural stop point (see §Single-threaded DAP loop). |
 | `setExceptionBreakpoints` | READY, PausedAt | Toggle `traps` filter for trap pauses |
 | `configurationDone` | READY | Start VM: transition READY → RUNNING, call `run_round_debug` |
 | `threads` | RUNNING, PausedAt | One DAP thread for the single program instance (v1 hard limit: one instance, enforced at launch), named after the instance's task from the container's TASK_NAME debug sub-table (tag 13), or `plc` when the container records no name for it |
@@ -1543,7 +1543,7 @@ The items below are out of v1 scope. The first three are the **deliberate v1 cut
 5. **Compound expression evaluation in `evaluate` and logpoints** — v1 supports bare identifiers, dotted field access on identifiers, and constant subscripts only. Arithmetic, function calls, and non-constant subscripts return `evaluateUnsupported` (or `<unsupported: ...>` in logpoints). Lifted in Phase 6.
 6. **Watchpoints (data breakpoints)** — break when a specific variable's value changes. Cheap to add in a VM (instrument `STORE_VAR`); listed for Phase 6.
 7. **Remote debugging** — DAP over TCP to debug programs on remote targets (embedded PLCs). The initial implementation uses stdin/stdout only.
-8. **Multi-file debugging** — debugging programs that span multiple source files. The initial implementation assumes a single source file per container. The debug section format reserves space for a source file table (via a future sub-table) but does not define it in v1.
+8. ~~**Multi-file debugging**~~ — supported. The SOURCE_FILE_TABLE (tag 6) records each file, and breakpoints are kept per source (see §DAP Request Mapping).
 9. **Ladder Diagram / FBD debugging** — graphical IEC 61131-3 languages (LD, FBD) have fundamentally different debugging UIs (highlighting rungs, showing power flow, animating contacts/coils). The debug section format reserves tags 7 (LD_RUNG_MAP) and 8 (FBD_NETWORK_MAP) for this purpose — future compilers can emit these sub-tables and existing ST debuggers will skip them harmlessly. However, the compilation pipeline, DAP server, and VS Code extension would all need LD/FBD-specific support. This is deferred until graphical language compilation is implemented.
 10. **Time-travel debugging** — recording and replaying execution. Would require snapshotting VM state at each scan cycle, which is a significant memory and performance cost.
 11. **`attach` / online-change** — v1 supports `launch` only. Attaching to a running VM and online code change are deferred.

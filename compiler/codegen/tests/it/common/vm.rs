@@ -85,6 +85,10 @@ impl Running for VmRunning<'_, '_> {
         Ok(())
     }
 
+    fn set_start_time_of_day(&mut self, time_of_day: Duration) {
+        self.started().set_start_time_of_day(time_of_day);
+    }
+
     fn names(&self) -> Vec<String> {
         self.variables.names()
     }

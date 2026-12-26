@@ -1,0 +1,57 @@
+=====
+P4133
+=====
+
+.. problem-summary:: P4133
+
+This error occurs when the selector of a ``CASE`` statement is a bit string
+(``BYTE``, ``WORD``, ``DWORD`` or ``LWORD``) and the
+``--allow-bit-string-case-selector`` compiler flag is not enabled.
+
+IEC 61131-3 defines the ``CASE`` statement over an integer or an enumeration.
+A bit string is a sequence of bits rather than a number, and the standard does
+not list it as a selector. CODESYS and TwinCAT count the four types among
+their integer types, and accept them as an extension.
+
+Example
+-------
+
+The following code will generate error P4133:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       flags : WORD;
+       alarm : BOOL;
+   END_VAR
+       CASE flags OF
+           1: alarm := TRUE;
+       END_CASE;
+   END_PROGRAM
+
+To fix this error, declare the selector as an integer type of the same width,
+or convert it at the ``CASE``:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       flags : WORD;
+       alarm : BOOL;
+   END_VAR
+       CASE WORD_TO_UINT(flags) OF
+           1: alarm := TRUE;
+       END_CASE;
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-bit-string-case-selector``
+.. include:: /includes/enabled-by-flag.rst
+
+With the extension enabled, a bit string is compared as the unsigned integer
+of its width, so a ``BYTE`` of 200 matches the label ``128..255``.
+
+See :doc:`/reference/language/structured-text/case` for the ``CASE``
+statement.

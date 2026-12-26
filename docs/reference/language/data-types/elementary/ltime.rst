@@ -53,6 +53,8 @@ seconds (``s``), milliseconds (``ms``). Units are case-insensitive,
 so ``LTIME#5S`` and ``LTIME#5s`` are equivalent. The prefix is likewise
 case-insensitive.
 
+.. include:: ../../../../includes/duration-whole-milliseconds.rst
+
 See Also
 --------
 

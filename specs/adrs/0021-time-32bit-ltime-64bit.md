@@ -92,3 +92,14 @@ IEC 61131-3 Edition 3 does not mandate a specific resolution for LTIME. While na
 ### Relationship to ADR-0019
 
 ADR-0019 defines the debug type tag encoding. This ADR changes the interpretation of tag 17 (TIME) from `raw as i64` microseconds to `raw as i32` milliseconds, and adds a new tag for LTIME. ADR-0019's table should be updated accordingly.
+
+### Postscript: literals are no longer truncated (2026-12-25)
+
+This ADR accepted that a sub-millisecond duration literal truncates
+(*Consequences*: "sub-millisecond duration literals silently truncate for
+TIME"). That is no longer so: a temporal literal whose value is not a whole
+number of the unit its type stores is reported as P2052, so `T#1.5ms` is an
+error rather than 1 ms (decided by the maintainer in #2992). The storage this
+ADR chose is unchanged by that; #2992 also tracks making the storage of `TIME`
+and `LTIME` a behavior policy.
+

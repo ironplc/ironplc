@@ -726,6 +726,31 @@ END_PROGRAM
 }
 
 #[spec_test(REQ_EM_lowering_041)]
+fn resolve_when_time_of_day_global_allowed_then_follows_the_uptime() {
+    let time_of_day = CompilerOptions {
+        allow_system_time_of_day_global: true,
+        ..CompilerOptions::default()
+    };
+    let both = CompilerOptions {
+        allow_system_uptime_global: true,
+        ..time_of_day
+    };
+
+    assert_eq!(
+        globals(&resolve_source_with(MAIN, &time_of_day)),
+        ["__SYSTEM_TIME_OF_DAY: System(TimeOfDay)"]
+    );
+    assert_eq!(
+        globals(&resolve_source_with(MAIN, &both)),
+        [
+            "__SYSTEM_UP_TIME: System(UpTime)",
+            "__SYSTEM_UP_LTIME: System(UpLTime)",
+            "__SYSTEM_TIME_OF_DAY: System(TimeOfDay)",
+        ]
+    );
+}
+
+#[spec_test(REQ_EM_lowering_041)]
 fn resolve_when_system_uptime_global_not_allowed_then_no_system_globals() {
     let model = resolve_source(MAIN);
 

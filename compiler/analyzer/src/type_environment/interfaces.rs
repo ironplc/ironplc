@@ -69,7 +69,7 @@ impl TypeEnvironment {
 
 #[cfg(test)]
 mod tests {
-    use ironplc_dsl::common::{TypeName, VariableType};
+    use ironplc_dsl::common::{DeclarationQualifier, TypeName, VariableType};
     use ironplc_dsl::core::Id;
 
     use crate::semantic_context::SemanticContext;
@@ -123,12 +123,14 @@ END_FUNCTION_BLOCK";
                 MethodParameter {
                     name: Id::from("data"),
                     section: VariableType::Input,
+                    qualifier: DeclarationQualifier::Unspecified,
                     type_id: Some(id(types, "INT")),
                     edge: None,
                 },
                 MethodParameter {
                     name: Id::from("sent"),
                     section: VariableType::Output,
+                    qualifier: DeclarationQualifier::Unspecified,
                     type_id: Some(id(types, "UINT")),
                     edge: None,
                 },

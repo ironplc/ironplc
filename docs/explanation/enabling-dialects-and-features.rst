@@ -128,7 +128,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-ref-to``, ``--allow-ref-arithmetic``,
    ``--allow-ref-stack-variables``, ``--allow-ref-type-punning``,
    ``--allow-int-to-bool-initializer``, ``--allow-sizeof``,
-   ``--allow-system-uptime-global``, ``--allow-cross-family-widening``,
+   ``--allow-system-uptime-global``,
+   ``--allow-system-time-of-day-global``, ``--allow-cross-family-widening``,
    ``--allow-cross-family-conversion``, ``--allow-untyped-int-to-bit-string``,
    ``--allow-bit-string-arithmetic``, ``--allow-integer-bit-shift``,
    ``--allow-partial-access-syntax``, ``--allow-pragmas``,
@@ -151,8 +152,9 @@ information from your build of :program:`ironplcc`.
    and :doc:`REF_TO </reference/language/data-types/derived/reference-types>`
    together with the extensions that the CODESYS IDE accepts. The
    implicit :doc:`__SYSTEM_UP_TIME </reference/extension-library/variables/system-uptime>`
-   globals are not pre-bound under this dialect, since they are an IronPLC
-   runtime convention rather than a CODESYS feature.
+   globals are an IronPLC runtime convention rather than a CODESYS feature,
+   so this dialect does not enable them. The ``codesys`` base set does,
+   because its function ``TIME()`` reads them.
 
    **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
    ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
@@ -169,7 +171,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-pragmas``, ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
    ``--allow-constant-initializer-expressions``,
-   ``--allow-radix-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
+   ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
@@ -204,8 +207,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-adr``. As with ``codesys``,
    the implicit
    :doc:`__SYSTEM_UP_TIME </reference/extension-library/variables/system-uptime>`
-   globals are not pre-bound, since they are an IronPLC runtime convention
-   rather than a TwinCAT feature.
+   globals are an IronPLC runtime convention that this dialect does not
+   enable, and the ``twincat`` base set does.
 
    **Enables:** ``--allow-c-style-comments``, ``--allow-missing-semicolon``,
    ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
@@ -221,7 +224,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-short-circuit-operators``,
    ``--allow-mixed-located-var-declarations``,
    ``--allow-constant-initializer-expressions``,
-   ``--allow-radix-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
+   ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
