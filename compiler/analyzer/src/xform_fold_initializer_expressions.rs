@@ -380,10 +380,6 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, D
         ExprKind::Deref(inner) => {
             ExprKind::Deref(Box::new(substitute_and_fold(*inner, constants)?))
         }
-        // A `LateBound` name is usually already resolved to `Variable` by
-        // xform_resolve_late_bound_expr_kind (which runs before this pass
-        // in the normal pipeline), but is handled here too so this pass does
-        // not depend on that ordering.
         // `SIZEOF` of a type's name is the type's size.
         function @ ExprKind::Function(_) => match constants.type_size(&function) {
             Some(Ok(size)) => match i128::try_from(size) {
@@ -398,6 +394,10 @@ fn substitute_and_fold(expr: Expr, constants: &KnownConstants) -> Result<Expr, D
             }
             None => function,
         },
+        // A `LateBound` name is usually already resolved to `Variable` by
+        // xform_resolve_late_bound_expr_kind (which runs before this pass
+        // in the normal pipeline), but is handled here too so this pass does
+        // not depend on that ordering.
         reference @ (ExprKind::Variable(_) | ExprKind::LateBound(_)) => {
             match constants.referenced_by(&reference) {
                 Some(constant) => ExprKind::Const(constant.value.clone().with_span(span)),
