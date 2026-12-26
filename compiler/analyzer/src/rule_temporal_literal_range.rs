@@ -1,4 +1,11 @@
-//! Semantic rule that a temporal literal names a value its type can hold.
+//! Semantic rule that a temporal literal names a value its type can hold:
+//! one whose count fits the type's storage (P2038, P2039), and one the
+//! type's unit expresses exactly (P2052).
+//!
+//! A literal is never cut to fit its type. `T#1.5ms` is not a `TIME`, which
+//! counts whole milliseconds, and `DT#2024-01-02-10:00:00.75` is not a
+//! `DATE_AND_TIME`, which counts whole seconds: each is reported rather than
+//! silently stored as 1 ms or as 10:00:00 (#2992).
 //!
 //! A temporal value is an integer count in a fixed unit: milliseconds for a
 //! duration or a time of day, seconds since 1970-01-01 for a date or a
@@ -62,6 +69,7 @@ use ironplc_dsl::{
     common::{ElementaryTypeName, Library},
     core::SourceSpan,
     diagnostic::{Diagnostic, Label},
+    temporal_storage::{TemporalStorage, TemporalUnit},
     time::{DateAndTimeLiteral, DateLiteral, DurationLiteral, StoredCount, TimeOfDayLiteral},
     visitor::Visitor,
 };
@@ -129,6 +137,37 @@ impl RuleTemporalLiteralRange {
     }
 }
 
+impl RuleTemporalLiteralRange {
+    /// Reports `literal`, written `text`, when its value has a part finer than
+    /// the unit its type counts.
+    fn check_exact(
+        &mut self,
+        storage: TemporalStorage,
+        nanoseconds: i128,
+        type_name: ElementaryTypeName,
+        text: String,
+        span: &SourceSpan,
+    ) {
+        if storage.is_exact(nanoseconds) {
+            return;
+        }
+
+        let type_name = type_name.to_string();
+        let unit = match storage.unit {
+            TemporalUnit::Milliseconds => "milliseconds",
+            TemporalUnit::Seconds => "seconds",
+        };
+        self.diagnostics.push(
+            Diagnostic::problem(
+                Problem::TemporalLiteralNotExact,
+                Label::span(span.clone(), format!("{type_name} stores whole {unit}")),
+            )
+            .with_context("value", &text)
+            .with_context("type", &type_name),
+        );
+    }
+}
+
 impl Visitor<Infallible> for RuleTemporalLiteralRange {
     type Value = ();
 
@@ -141,6 +180,13 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
             Problem::DurationLiteralOutOfRange,
             &node.span,
         );
+        self.check_exact(
+            node.storage(),
+            node.nanoseconds(),
+            node.type_name(),
+            node.to_string(),
+            &node.span,
+        );
         Ok(())
     }
 
@@ -150,6 +196,13 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
             node.type_name(),
             node.daytime_text(),
             Problem::DurationLiteralOutOfRange,
+            &node.span,
+        );
+        self.check_exact(
+            node.storage(),
+            node.nanoseconds(),
+            node.type_name(),
+            node.to_string(),
             &node.span,
         );
         Ok(())
@@ -174,6 +227,13 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
             node.type_name(),
             format!("{year}-{month:02}-{day:02}-{}", node.daytime_text()),
             Problem::DateLiteralOutOfRange,
+            &node.span,
+        );
+        self.check_exact(
+            node.storage(),
+            node.nanoseconds(),
+            node.type_name(),
+            node.to_string(),
             &node.span,
         );
         Ok(())
@@ -259,16 +319,18 @@ END_PROGRAM",
         "DT#2106-02-07-06:28:16"
     );
 
-    // The fraction is below the one-second unit and is truncated, so the
-    // stored count is that of the last representable second.
-    rule_ok!(
-        apply_when_date_and_time_is_last_representable_with_fraction_then_ok,
+    // A fraction of a second is not a `DATE_AND_TIME`, which counts whole
+    // seconds: it is reported, not cut to the last representable second.
+    rule_err_at!(
+        apply_when_date_and_time_has_fraction_of_second_then_not_exact,
         "
 PROGRAM main
 VAR
     d : DT := DT#2106-02-07-06:28:15.999;
 END_VAR
-END_PROGRAM"
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "DT#2106-02-07-06:28:15.999"
     );
 
     // --- A duration is signed, so both ends are 32-bit two's complement ---
@@ -444,5 +506,105 @@ VAR
 END_VAR
 END_PROGRAM",
         edition3_options()
+    );
+
+    // --- A literal the type's unit expresses exactly ---
+
+    rule_err_at!(
+        apply_when_duration_has_fraction_of_millisecond_then_not_exact,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#1.5ms;
+END_VAR
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "T#1.5ms"
+    );
+
+    rule_err_at!(
+        apply_when_negative_duration_has_fraction_of_millisecond_then_not_exact,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#-0.25ms;
+END_VAR
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "T#-0.25ms"
+    );
+
+    rule_err_at!(
+        apply_when_long_duration_has_fraction_of_millisecond_then_not_exact,
+        "
+PROGRAM main
+VAR
+    t : LTIME := LTIME#1.5ms;
+END_VAR
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "LTIME#1.5ms",
+        edition3_options()
+    );
+
+    rule_ok!(
+        apply_when_fraction_of_larger_unit_is_whole_milliseconds_then_ok,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#1.5s;
+    u : TIME := T#0.001s;
+END_VAR
+END_PROGRAM"
+    );
+
+    rule_err_at!(
+        apply_when_time_of_day_has_fraction_of_millisecond_then_not_exact,
+        "
+PROGRAM main
+VAR
+    t : TOD := TOD#10:00:00.0009;
+END_VAR
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "TOD#10:00:00.0009"
+    );
+
+    rule_ok!(
+        apply_when_time_of_day_has_whole_milliseconds_then_ok,
+        "
+PROGRAM main
+VAR
+    t : TOD := TOD#10:00:00.250;
+END_VAR
+END_PROGRAM"
+    );
+
+    rule_err_at!(
+        apply_when_long_date_and_time_has_fraction_of_second_then_not_exact,
+        "
+PROGRAM main
+VAR
+    d : LDT := LDT#2024-01-02-10:00:00.5;
+END_VAR
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "LDT#2024-01-02-10:00:00.5",
+        edition3_options()
+    );
+
+    // The literal is checked wherever it is written, not only as an
+    // initial value.
+    rule_err_at!(
+        apply_when_inexact_duration_in_expression_then_not_exact,
+        "
+PROGRAM main
+VAR
+    t : TIME;
+END_VAR
+    t := t + T#0.5ms;
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "T#0.5ms"
     );
 }
