@@ -206,7 +206,7 @@ fn real_when_finite_beyond_range_then_out_of_range() {
 }
 
 #[spec_test(REQ_VA_vm_variables_015)]
-fn duration_when_whole_milliseconds_then_reads_back() {
+fn duration_when_held_exactly_then_reads_back() {
     with_program(|container, vm| {
         assert_round_trips(
             container,
@@ -214,26 +214,24 @@ fn duration_when_whole_milliseconds_then_reads_back() {
             vec![
                 ("t", Value::Duration(-1_500_000_000)),
                 ("t", Value::Duration(i128::from(i32::MAX) * 1_000_000)),
-                ("lt", Value::Duration(i128::from(i64::MIN) * 1_000_000)),
+                // An `LTIME` counts nanoseconds (ADR-0087).
+                ("lt", Value::Duration(i128::from(i64::MIN))),
+                ("lt", Value::Duration(1_500_001)),
             ],
         );
     });
 }
 
 #[spec_test(REQ_VA_vm_variables_015)]
-fn duration_when_finer_than_millisecond_or_beyond_range_then_out_of_range() {
+fn duration_when_finer_than_its_unit_or_beyond_range_then_out_of_range() {
     with_program(|container, vm| {
         assert_out_of_range(
             container,
             vm,
             vec![
                 ("t", Value::Duration(1)),
-                ("lt", Value::Duration(1_500_001)),
                 ("t", Value::Duration((i128::from(i32::MAX) + 1) * 1_000_000)),
-                (
-                    "lt",
-                    Value::Duration((i128::from(i64::MAX) + 1) * 1_000_000),
-                ),
+                ("lt", Value::Duration(i128::from(i64::MAX) + 1)),
             ],
         );
     });

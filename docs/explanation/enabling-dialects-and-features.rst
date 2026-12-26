@@ -347,12 +347,18 @@ profile, and the selected alternative is compiled into the program, so a
    ``TRUE``, as IEC 61131-3 says) or ``ordinary`` (variables like any
    other).
 
+``--policy-ltime-storage``
+   Whether an ``LTIME``, a 64-bit count of nanoseconds, is signed:
+   ``signed-ns`` (default, about ±292 years) or ``unsigned-ns`` (0 to about
+   584 years).
+
 The alternatives, their results, and the profiles' selections are on
 :doc:`/reference/standard-library/functions/type-conversions`,
 :doc:`/reference/standard-library/function-blocks/f-trig`,
 :doc:`/reference/standard-library/functions/bcd`,
-:doc:`/reference/language/data-types/elementary/string` and
-:doc:`/reference/language/pous/function-block`. To compile a
+:doc:`/reference/language/data-types/elementary/string`,
+:doc:`/reference/language/pous/function-block` and
+:doc:`/reference/language/data-types/elementary/ltime`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell

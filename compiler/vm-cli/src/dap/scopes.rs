@@ -247,8 +247,7 @@ fn runtime_variables(running: &VmRunning) -> Vec<Variable> {
             // declares the uptime globals, so this shows time even for a
             // program compiled without `--allow-system-uptime-global`.
             value: (running.uptime().as_millis() as i64).to_string(),
-            // The same i64 milliseconds `__SYSTEM_UP_LTIME` holds; LINT is its
-            // IEC 61131-3 spelling.
+            // LINT is the IEC 61131-3 spelling of the i64 the count is held in.
             type_name: Some("LINT".to_string()),
             variables_reference: 0,
         },

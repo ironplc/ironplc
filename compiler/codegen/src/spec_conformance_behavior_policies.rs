@@ -373,3 +373,47 @@ END_PROGRAM";
     let differing = trap.iter().zip(&fill).filter(|(a, b)| a != b).count();
     assert_eq!(differing, 2);
 }
+
+/// REQ-BP-codegen-007: an `LTIME` variable carries the debug type tag of the
+/// storage policy it was compiled under, and a `TIME` the same tag under both.
+#[spec_test(REQ_BP_codegen_007)]
+fn codegen_spec_req_bp_007_ltime_debug_tag_follows_storage_policy() {
+    use ironplc_container::debug_section::iec_type_tag;
+    use ironplc_container::policy::LtimeStorage;
+
+    let source = "PROGRAM main
+VAR
+    t : TIME;
+    lt : LTIME;
+END_VAR
+END_PROGRAM";
+    for (storage, ltime_tag) in [
+        (LtimeStorage::SignedNanoseconds, iec_type_tag::LTIME),
+        (
+            LtimeStorage::UnsignedNanoseconds,
+            iec_type_tag::LTIME_UNSIGNED,
+        ),
+    ] {
+        let options = CompilerOptions {
+            allow_long_time_types: true,
+            policy_ltime_storage: storage,
+            ..CompilerOptions::default()
+        };
+        let library = ironplc_parser::parse_program(source, &FileId::default(), &options).unwrap();
+        let (analyzed, ctx) = ironplc_analyzer::stages::analyze(&[&library], &options).unwrap();
+        let container = crate::test_support::compile_analyzed(&analyzed, &ctx).unwrap();
+
+        let tag_of = |name: &str| {
+            container
+                .debug_section
+                .as_ref()
+                .unwrap()
+                .var_names
+                .iter()
+                .find(|entry| entry.name == name)
+                .map(|entry| entry.iec_type_tag)
+        };
+        assert_eq!(tag_of("t"), Some(iec_type_tag::TIME), "{storage:?}");
+        assert_eq!(tag_of("lt"), Some(ltime_tag), "{storage:?}");
+    }
+}

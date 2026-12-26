@@ -29,6 +29,7 @@ fn read_when_initializer_has_no_value_then_internal_error() {
         &types,
         &std::collections::HashMap::new(),
         254,
+        ironplc_dsl::temporal_storage::TemporalPolicies::default(),
     );
 
     assert_eq!(result.unwrap_err().code, "P9998");

@@ -13,6 +13,7 @@
 //! a string as its characters and length, an array nested as its type is.
 //! Codegen emits its `init` from it, and lowering lowers `init` from it.
 
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use std::collections::HashMap;
 
 use ironplc_analyzer::semantic_type::ByteSized;
@@ -151,12 +152,13 @@ pub fn block_members(types: &TypeEnvironment) -> BlockMembers {
 
 /// The value `decl` starts with, read from its completed initializer, where
 /// a string declared without a length holds `default_string_length`
-/// characters.
+/// characters and a time or date is stored as `temporal_policies` decide.
 pub fn read(
     decl: &VarDecl,
     types: &HashMap<TypeId, SemanticType>,
     blocks: &BlockMembers,
     default_string_length: u16,
+    temporal_policies: TemporalPolicies,
 ) -> Result<InitialValue, Diagnostic> {
     let span = decl.identifier.span();
     let representation = declared_type(decl, types)
@@ -165,6 +167,7 @@ pub fn read(
         span: &span,
         blocks,
         default_string_length,
+        temporal_policies,
     }
     .declaration(&decl.initializer, &representation)
 }
@@ -220,6 +223,8 @@ struct Reader<'a> {
     blocks: &'a BlockMembers,
     /// The most characters a string declared without a length holds.
     default_string_length: u16,
+    /// The behavior policies that decide a time or date's storage.
+    temporal_policies: TemporalPolicies,
 }
 
 impl Reader<'_> {
@@ -506,7 +511,7 @@ impl Reader<'_> {
                 | ConstantKind::Date(_)
                 | ConstantKind::DateAndTime(_),
                 _,
-            ) => match storage.temporal_count(constant) {
+            ) => match storage.temporal_count(constant, self.temporal_policies) {
                 Some(stored) => Scalar::Integer(stored.count),
                 None => return Err(self.error("Initial value is not a literal of its type")),
             },

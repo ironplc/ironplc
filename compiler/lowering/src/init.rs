@@ -28,6 +28,7 @@
 //! stores the value of each of its `VAR_TEMP`, which the analyzer flags the
 //! same way, in declaration order (REQ-LOW-lowering-201).
 
+use ironplc_dsl::temporal_storage::TemporalPolicies;
 use std::collections::HashMap;
 
 use ironplc_dsl::common::{VarDecl, VariableType};
@@ -65,18 +66,21 @@ impl Stores {
 }
 
 /// What reading a completed initializer needs: the representation of every
-/// type, the fields of every function block, and the most characters a
-/// string declared without a length holds.
+/// type, the fields of every function block, the most characters a string
+/// declared without a length holds, and the policies that decide a time or
+/// date's storage.
 pub(crate) struct Values {
     types: HashMap<AstTypeId, ironplc_analyzer::SemanticType>,
     blocks: BlockMembers,
     default_string_length: u16,
+    temporal_policies: TemporalPolicies,
 }
 
 impl Values {
     pub(crate) fn of(
         types: &ironplc_analyzer::TypeEnvironment,
         default_string_length: u16,
+        temporal_policies: TemporalPolicies,
     ) -> Self {
         Self {
             types: types
@@ -85,6 +89,7 @@ impl Values {
                 .collect(),
             blocks: initial_value::block_members(types),
             default_string_length,
+            temporal_policies,
         }
     }
 }
@@ -235,6 +240,7 @@ impl<'a> Lowering<'a> {
             &values.types,
             &values.blocks,
             values.default_string_length,
+            values.temporal_policies,
         )?;
         let mut statements = Vec::new();
         match self.store_value(reach, place, &value, &span, &mut statements) {
@@ -371,6 +377,7 @@ impl<'a> Lowering<'a> {
             &self.values.types,
             &self.values.blocks,
             self.values.default_string_length,
+            self.values.temporal_policies,
         )?;
         match (value, param) {
             (InitialValue::Scalar(scalar), Param::Value(operated)) => {
@@ -413,6 +420,7 @@ impl<'a> Lowering<'a> {
             &self.values.types,
             &self.values.blocks,
             self.values.default_string_length,
+            self.values.temporal_policies,
         )?;
         if !is_constant(&value) {
             return Err(Unlowered::NotYet);

@@ -33,7 +33,12 @@ fn initial_value(declaration: &str) -> ConstantKind {
 fn parse_program_when_time_of_day_without_seconds_then_seconds_are_zero(#[case] declaration: &str) {
     let constant = initial_value(declaration);
     let literal = cast!(constant, ConstantKind::TimeOfDay);
-    assert_eq!(literal.stored_count().count, 45_000_000);
+    assert_eq!(
+        literal
+            .stored_count(dsl::temporal_storage::TemporalPolicies::default())
+            .count,
+        45_000_000
+    );
 }
 
 #[rstest]

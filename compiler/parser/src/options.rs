@@ -20,7 +20,7 @@ pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 mod profile;
 pub use ironplc_container::policy::{
     BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, LibraryGlobalConflict,
-    ShrNegative, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
+    LtimeStorage, ShrNegative, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
 
@@ -202,6 +202,15 @@ impl CompilerOptions {
         option_key: "policy_default_string_length",
         description: "The most characters a STRING or WSTRING declared without a length holds",
     };
+
+    /// The behavior policies that decide the storage of a temporal type,
+    /// as [`TemporalStorage::of`](ironplc_dsl::temporal_storage::TemporalStorage::of)
+    /// takes them (ADR-0087).
+    pub fn temporal_policies(&self) -> ironplc_dsl::temporal_storage::TemporalPolicies {
+        ironplc_dsl::temporal_storage::TemporalPolicies {
+            ltime_unsigned: self.policy_ltime_storage == LtimeStorage::UnsignedNanoseconds,
+        }
+    }
 }
 
 /// The outcome of [`CompilerOptions::set_policy_by_key`] when nothing was set.
@@ -762,6 +771,12 @@ define_compiler_options! {
         LibraryGlobalConflict,
         [Codesys => ProjectFirst, TwinCat => ProjectFirst],
         policy_library_global_conflict,
+
+        "Whether an LTIME, a 64-bit count of nanoseconds, is signed",
+        "--policy-ltime-storage",
+        LtimeStorage,
+        [Rusty => UnsignedNanoseconds, Codesys => UnsignedNanoseconds, TwinCat => UnsignedNanoseconds],
+        policy_ltime_storage,
     }
 }
 

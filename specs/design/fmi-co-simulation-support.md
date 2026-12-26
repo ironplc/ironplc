@@ -383,7 +383,7 @@ so the master can interpret the integer. The eight IEC date/time type tags
 | IEC type | Meaning | FMI 3.0 type | Encoding (unit · base) | Status |
 |----------|---------|--------------|------------------------|--------|
 | `TIME` | duration | `Int32` | signed **milliseconds** | **Settled** — ADR-0021 (32-bit, ms) |
-| `LTIME` | duration | `Int64` | signed **milliseconds** | **Settled** — ADR-0021 (64-bit, ms) |
+| `LTIME` | duration | `Int64` | **nanoseconds**, signed or unsigned as a behavior policy selects | **Settled** — [ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md) |
 | `DATE` | calendar date | `Int32` | **days** since 1970-01-01 | Proposed — needs storage ADR |
 | `LDATE` | calendar date | `Int64` | **nanoseconds** since 1970-01-01 00:00:00 | Proposed — needs storage ADR |
 | `TIME_OF_DAY` (`TOD`) | time within a day | `Int32` | **milliseconds** since 00:00:00 | Proposed — needs storage ADR |

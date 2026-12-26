@@ -7,7 +7,7 @@ use time::{
 use crate::{
     common::{ElementaryTypeName, FixedPoint},
     core::SourceSpan,
-    temporal_storage::{TemporalFamily, TemporalStorage},
+    temporal_storage::{TemporalFamily, TemporalPolicies, TemporalStorage},
 };
 
 const SECOND_PER_DAY: u64 = Second::per(Day) as u64;
@@ -143,13 +143,13 @@ impl DurationLiteral {
     }
 
     /// The count this literal holds and the storage its own type gives it.
-    pub fn stored_count(&self) -> StoredCount {
-        self.storage().count(self.nanoseconds())
+    pub fn stored_count(&self, policies: TemporalPolicies) -> StoredCount {
+        self.storage(policies).count(self.nanoseconds())
     }
 
-    /// The storage of the literal's own type.
-    pub fn storage(&self) -> TemporalStorage {
-        TemporalStorage::of(TemporalFamily::Duration, self.width)
+    /// The storage of the literal's own type under `policies`.
+    pub fn storage(&self, policies: TemporalPolicies) -> TemporalStorage {
+        TemporalStorage::of(TemporalFamily::Duration, self.width, policies)
     }
 
     /// The interval, exactly, in nanoseconds. Negative for a negative
@@ -349,13 +349,13 @@ impl TimeOfDayLiteral {
     /// fits either width; the range check is vacuous rather than absent, so
     /// that a bound which stopped holding would be reported rather than
     /// silently truncated.
-    pub fn stored_count(&self) -> StoredCount {
-        self.storage().count(self.nanoseconds())
+    pub fn stored_count(&self, policies: TemporalPolicies) -> StoredCount {
+        self.storage(policies).count(self.nanoseconds())
     }
 
-    /// The storage of the literal's own type.
-    pub fn storage(&self) -> TemporalStorage {
-        TemporalStorage::of(TemporalFamily::TimeOfDay, self.width)
+    /// The storage of the literal's own type under `policies`.
+    pub fn storage(&self, policies: TemporalPolicies) -> TemporalStorage {
+        TemporalStorage::of(TemporalFamily::TimeOfDay, self.width, policies)
     }
 
     /// The time since midnight, exactly, in nanoseconds.
@@ -461,13 +461,13 @@ impl DateLiteral {
     ///
     /// The count is unsigned (ADR-0025), so a date before 1970-01-01 has
     /// nowhere to go at either width.
-    pub fn stored_count(&self) -> StoredCount {
-        self.storage().count(self.nanoseconds())
+    pub fn stored_count(&self, policies: TemporalPolicies) -> StoredCount {
+        self.storage(policies).count(self.nanoseconds())
     }
 
-    /// The storage of the literal's own type.
-    pub fn storage(&self) -> TemporalStorage {
-        TemporalStorage::of(TemporalFamily::Date, self.width)
+    /// The storage of the literal's own type under `policies`.
+    pub fn storage(&self, policies: TemporalPolicies) -> TemporalStorage {
+        TemporalStorage::of(TemporalFamily::Date, self.width, policies)
     }
 
     /// The time from 1970-01-01 to the date, exactly, in nanoseconds.
@@ -543,13 +543,13 @@ impl DateAndTimeLiteral {
     /// gives it.
     ///
     /// As with [`DateLiteral::stored_count`], the count is unsigned.
-    pub fn stored_count(&self) -> StoredCount {
-        self.storage().count(self.nanoseconds())
+    pub fn stored_count(&self, policies: TemporalPolicies) -> StoredCount {
+        self.storage(policies).count(self.nanoseconds())
     }
 
-    /// The storage of the literal's own type.
-    pub fn storage(&self) -> TemporalStorage {
-        TemporalStorage::of(TemporalFamily::DateAndTime, self.width)
+    /// The storage of the literal's own type under `policies`.
+    pub fn storage(&self, policies: TemporalPolicies) -> TemporalStorage {
+        TemporalStorage::of(TemporalFamily::DateAndTime, self.width, policies)
     }
 
     /// The time from 1970-01-01 00:00:00 to the moment, exactly, in
@@ -679,7 +679,10 @@ mod tests {
     #[test]
     fn stored_count_when_time_of_day_fraction_below_millisecond_then_truncated() {
         let tod = TimeOfDayLiteral::new(Time::from_hms_nano(10, 0, 0, 250_999_999).unwrap());
-        assert_eq!(tod.stored_count().count, 36_000_250);
+        assert_eq!(
+            tod.stored_count(TemporalPolicies::default()).count,
+            36_000_250
+        );
     }
 
     #[test]
@@ -688,7 +691,7 @@ mod tests {
             Date::from_calendar_date(1970, Month::January, 1).unwrap(),
             Time::from_hms_milli(0, 0, 1, 999).unwrap(),
         ));
-        assert_eq!(dt.stored_count().count, 1);
+        assert_eq!(dt.stored_count(TemporalPolicies::default()).count, 1);
     }
 
     #[test]
@@ -717,13 +720,28 @@ mod tests {
 
     #[test]
     fn epoch_when_date_and_date_and_time_then_zero_stored_count() {
-        assert_eq!(DateLiteral::epoch().stored_count().count, 0);
-        assert_eq!(DateAndTimeLiteral::epoch().stored_count().count, 0);
+        assert_eq!(
+            DateLiteral::epoch()
+                .stored_count(TemporalPolicies::default())
+                .count,
+            0
+        );
+        assert_eq!(
+            DateAndTimeLiteral::epoch()
+                .stored_count(TemporalPolicies::default())
+                .count,
+            0
+        );
     }
 
     #[test]
     fn midnight_when_time_of_day_then_zero_milliseconds() {
-        assert_eq!(TimeOfDayLiteral::midnight().stored_count().count, 0);
+        assert_eq!(
+            TimeOfDayLiteral::midnight()
+                .stored_count(TemporalPolicies::default())
+                .count,
+            0
+        );
     }
 
     #[test]

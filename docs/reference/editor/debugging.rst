@@ -298,9 +298,10 @@ State the virtual machine owns rather than your program:
    * - ``systemUptime``
      - ``LINT``
      - The virtual machine's monotonic clock, in milliseconds, as of the start
-       of the scan cycle you are paused in. This is the value a program reads
-       from ``__SYSTEM_UP_LTIME``, and the debugger shows it whether or not the
-       program was compiled with ``--allow-system-uptime-global``.
+       of the scan cycle you are paused in. This is the time a program reads
+       from ``__SYSTEM_UP_LTIME``, which counts it in nanoseconds, and the
+       debugger shows it whether or not the program was compiled with
+       ``--allow-system-uptime-global``.
 
 .. note::
 
@@ -320,8 +321,14 @@ When the Program Traps
 ======================
 
 A runtime error --- a division by zero, an out-of-range array index --- stops
-the program at the failing instruction and reports the problem code. The
-session stays open so you can inspect the state that caused it: the
+the program at the failing line. The editor shows the problem code and message
+at that line, and the :guilabel:`Debug Console` keeps a copy:
+
+.. code-block:: text
+
+   V4001 - runtime error: divide by zero (task 0, instance 0)
+
+The session stays open so you can inspect the state that caused it: the
 :guilabel:`Variables` and :guilabel:`Call Stack` views still work. Execution
 cannot resume from a trap; stop the session and launch again.
 

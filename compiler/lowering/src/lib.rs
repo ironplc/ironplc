@@ -261,10 +261,20 @@ impl<'a> Lowering<'a> {
                     .context()
                     .compiler_options()
                     .policy_default_string_length,
+                analysis.context().compiler_options().temporal_policies(),
             )),
             omitted_inputs: None,
             kept: None,
         }
+    }
+
+    /// The behavior policies that decide a time or date's storage, as the
+    /// compiler's options select (ADR-0087).
+    pub(crate) fn temporal_policies(&self) -> ironplc_dsl::temporal_storage::TemporalPolicies {
+        self.analysis
+            .context()
+            .compiler_options()
+            .temporal_policies()
     }
 
     /// The most characters a string declared without a length holds, as
