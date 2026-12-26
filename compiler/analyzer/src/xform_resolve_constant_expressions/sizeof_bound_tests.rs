@@ -17,8 +17,9 @@ fn twincat() -> CompilerOptions {
 
 /// A function block with the structure `ST_Rec` of 8 bytes, `ST_Pad`,
 /// which needs padding, a top-level constant `MAX_LEN` that sizes a string
-/// member of `ST_Str`, its own constant `PER` = 4 and variable `local`,
-/// and one array `a` with the given upper bound.
+/// member of `ST_Str`, a type `Hidden` that a variable of the block hides,
+/// its own constant `PER` = 4 and variable `local`, and one array `a` with
+/// the given upper bound.
 fn library(upper: &str) -> Library {
     let source = format!(
         "
@@ -28,12 +29,14 @@ END_VAR
 TYPE ST_Rec : STRUCT a : DWORD; b : WORD; c : WORD; END_STRUCT; END_TYPE
 TYPE ST_Pad : STRUCT a : DWORD; b : BYTE; END_STRUCT; END_TYPE
 TYPE ST_Str : STRUCT s : STRING(MAX_LEN); END_STRUCT; END_TYPE
+TYPE Hidden : STRUCT a : DWORD; END_STRUCT; END_TYPE
 FUNCTION_BLOCK fb
 VAR CONSTANT
     PER : USINT := 4;
 END_VAR
 VAR
     local : DINT;
+    Hidden : LINT;
     a : ARRAY[0..{upper}] OF BYTE;
 END_VAR
 END_FUNCTION_BLOCK"
@@ -49,7 +52,7 @@ END_FUNCTION_BLOCK"
 /// magnitude.
 fn upper_bound(lib: &Library) -> (bool, u128) {
     let fb = cast!(
-        &lib.elements[4],
+        &lib.elements[5],
         LibraryElementKind::FunctionBlockDeclaration
     );
     let a = fb
@@ -82,6 +85,7 @@ fn apply_when_bound_uses_sizeof_of_type_then_resolves_to_value(
 
 #[rstest]
 #[case::variable("SIZEOF(local)")]
+#[case::variable_that_hides_a_type("SIZEOF(Hidden)")]
 #[case::undeclared_name("SIZEOF(ST_Missing)")]
 #[case::expression_operand("SIZEOF(PER + 1)")]
 fn apply_when_bound_uses_sizeof_of_non_type_then_p4117(#[case] upper: &str) {

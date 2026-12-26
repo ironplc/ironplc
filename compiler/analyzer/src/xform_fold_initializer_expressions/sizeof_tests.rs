@@ -12,24 +12,28 @@ use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_parser::parse_program;
 use ironplc_test::cast;
+use rstest::rstest;
 
 fn opts() -> CompilerOptions {
     CompilerOptions::from_dialect(Dialect::TwinCat)
 }
 
 /// A function block that declares `constants` in `VAR CONSTANT`, with the
-/// structure `ST_Rec` of 8 bytes and `ST_Pad`, which needs padding.
+/// structure `ST_Rec` of 8 bytes, `ST_Pad`, which needs padding, and
+/// `Hidden`, which a variable of the block hides.
 fn program(constants: &str) -> String {
     format!(
         "
 TYPE ST_Rec : STRUCT a : DWORD; b : WORD; c : WORD; END_STRUCT; END_TYPE
 TYPE ST_Pad : STRUCT a : DWORD; b : BYTE; END_STRUCT; END_TYPE
+TYPE Hidden : STRUCT a : DWORD; END_STRUCT; END_TYPE
 FUNCTION_BLOCK fb
 VAR CONSTANT
     {constants}
 END_VAR
 VAR
     local : DINT;
+    Hidden : LINT;
 END_VAR
 END_FUNCTION_BLOCK"
     )
@@ -98,9 +102,11 @@ fn apply_when_initializer_is_sizeof_padded_structure_then_not_supported() {
     );
 }
 
-#[test]
-fn apply_when_initializer_is_sizeof_variable_then_p4038() {
-    let source = program("K : UDINT := SIZEOF(local);");
+#[rstest]
+#[case::variable("local")]
+#[case::variable_that_hides_a_type("Hidden")]
+fn apply_when_initializer_is_sizeof_variable_then_p4038(#[case] name: &str) {
+    let source = program(&format!("K : UDINT := SIZEOF({name});"));
 
     assert_eq!(
         codes(&[

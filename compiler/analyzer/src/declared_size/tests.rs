@@ -1,4 +1,5 @@
 use super::*;
+use crate::symbol_environment::ScopePath;
 use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_parser::parse_program;
@@ -124,6 +125,43 @@ fn size_of_when_name_is_not_a_declared_type_then_not_a_type() {
         size_of_t("TYPE Other : DINT; END_TYPE"),
         Err(SizeError::NotAType)
     );
+}
+
+/// The size of `Rec`, named in the scope `scope` of a program where some
+/// scopes declare a variable of the same name.
+#[rstest]
+#[case::own_variable(&["own"], Err(SizeError::NotAType))]
+#[case::variable_of_enclosing_block(&["own", "m"], Err(SizeError::NotAType))]
+#[case::inherited_variable(&["derived"], Err(SizeError::NotAType))]
+#[case::method_variable(&["other", "m"], Err(SizeError::NotAType))]
+#[case::variable_of_method_not_in_block(&["other"], Ok(4))]
+#[case::no_such_variable(&["unrelated"], Ok(4))]
+fn size_of_when_variable_has_name_of_type_then_type_only_where_variable_not_in_scope(
+    #[case] scope: &[&str],
+    #[case] expected: Result<u128, SizeError>,
+) {
+    let source = "
+TYPE Rec : STRUCT a : DWORD; END_STRUCT; END_TYPE
+FUNCTION_BLOCK own
+VAR rec : LINT; END_VAR
+METHOD m END_METHOD
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK derived EXTENDS own END_FUNCTION_BLOCK
+FUNCTION_BLOCK other
+METHOD m
+VAR Rec : LINT; END_VAR
+END_METHOD
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK unrelated
+VAR x : LINT; END_VAR
+END_FUNCTION_BLOCK";
+    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let lib = parse_program(source, &FileId::default(), &options).unwrap();
+    let scope = ScopeKind::Named(ScopePath::new(scope.iter().map(|s| Id::from(s)).collect()));
+
+    let size = DeclaredSizes::of(&lib).size_of(&Id::from("Rec"), &scope, &NIsNine);
+
+    assert_eq!(size, expected);
 }
 
 #[test]
