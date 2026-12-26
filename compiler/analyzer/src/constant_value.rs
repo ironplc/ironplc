@@ -105,7 +105,7 @@ fn integer(constant: &ConstantKind) -> Option<i128> {
 
 /// The Boolean value an integer literal represents: IEC 61131-3 represents
 /// Boolean data by 0 and 1 as well as by `FALSE` and `TRUE`
-/// (IEC 61131-3:2003 §2.2.1, ADR-0084).
+/// (IEC 61131-3:2003 §2.2.1, ADR-0086).
 fn boolean(literal: &IntegerLiteral) -> Result<Boolean, NotAValue> {
     match i128::try_from(literal.value.clone()) {
         Ok(0) => Ok(Boolean::False),

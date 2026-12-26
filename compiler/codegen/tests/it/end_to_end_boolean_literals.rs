@@ -1,5 +1,5 @@
 //! End-to-end tests for the integer literals 0 and 1 stored in a `BOOL`
-//! (ADR-0084). Each variable starts with the other value, so that a literal
+//! (ADR-0086). Each variable starts with the other value, so that a literal
 //! that is not stored is seen.
 
 use ironplc_parser::options::{CompilerOptions, Dialect};

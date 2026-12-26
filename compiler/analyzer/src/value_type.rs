@@ -395,7 +395,7 @@ fn is_literal_of_boolean_type(expected: &TypeName, expr: &Expr, options: &Compil
 ///
 /// This is [`check_by_type`], and also the literals a Boolean type accepts
 /// although their own type is another: `0` and `1` where a `BOOL` is stored
-/// (ADR-0084). A number other than those is reported by its value (P2052).
+/// (ADR-0086). A number other than those is reported by its value (P2052).
 pub(crate) fn check(
     types: &TypeEnvironment,
     expected: &TypeName,

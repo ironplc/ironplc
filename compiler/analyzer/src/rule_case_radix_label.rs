@@ -113,6 +113,28 @@ END_FUNCTION_BLOCK",
         "16#D012"
     );
 
+    rule_err_at!(
+        /// Selecting on a bit string is another flag, which does not admit
+        /// the label.
+        apply_when_hex_case_label_on_bit_string_and_flag_disabled_then_error,
+        "
+PROGRAM main
+VAR
+    x : BYTE;
+    y : INT;
+END_VAR
+CASE x OF
+    16#0F: y := 1;
+END_CASE;
+END_PROGRAM",
+        Problem::RadixCaseLabelNotAllowed,
+        "16#0F",
+        CompilerOptions {
+            allow_bit_string_case_selector: true,
+            ..CompilerOptions::default()
+        }
+    );
+
     rule_ok!(
         apply_when_hex_case_label_and_flag_enabled_then_ok,
         "

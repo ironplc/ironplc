@@ -12,7 +12,7 @@
 //! (ADR-0053).
 //!
 //! A `BOOL` holds no integers, but the literals 0 and 1 stand for its two
-//! values where one is stored (ADR-0084). Another number there stands for
+//! values where one is stored (ADR-0086). Another number there stands for
 //! neither, and is reported as a problem of its own.
 //!
 //! How a literal was spelled makes no difference: `16#1FF` is 511 whichever
@@ -191,7 +191,7 @@ impl RuleConstantRange<'_> {
     /// the type `expected`, when that type cannot hold it.
     ///
     /// These are the constants that may stand for a `BOOL`, where any number
-    /// but 0 and 1 is reported (ADR-0084). A number compared with a `BOOL`,
+    /// but 0 and 1 is reported (ADR-0086). A number compared with a `BOOL`,
     /// or converted to one, stands for no `BOOL` whatever its value, and is
     /// reported by its type.
     fn check_stored_constant(&mut self, constant: &ConstantKind, expected: &SemanticType) {
@@ -909,6 +909,9 @@ mod array_of_structure_tests;
 
 #[cfg(test)]
 mod array_subrange_element_tests;
+
+#[cfg(test)]
+mod bit_string_case_label_tests;
 
 #[cfg(test)]
 mod boolean_tests;

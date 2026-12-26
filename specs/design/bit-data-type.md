@@ -32,7 +32,7 @@ recorded as decided (see *Decisions*).
 |---|---|
 | Where `BIT` is allowed | The type of a structure member, of a union member, and of a function block's variable. Anywhere else is P2050. |
 | How `BIT` combines with `BOOL` | `BIT` is a type of its own. A `BOOL` value is not a `BIT` value nor the reverse; `TRUE` and `FALSE` are both. |
-| Integer literals | As for `BOOL`: `0` and `1` are `FALSE` and `TRUE` where a `BIT` is stored ([ADR-0084](../adrs/0084-integer-literals-0-and-1-are-boolean-data-where-a-bool-is-stored.md)). |
+| Integer literals | As for `BOOL`: `0` and `1` are `FALSE` and `TRUE` where a `BIT` is stored ([ADR-0086](../adrs/0086-integer-literals-0-and-1-are-boolean-data-where-a-bool-is-stored.md)). |
 | `ADR` and `SIZEOF` of a `BIT` | Accepted. |
 | Generic types | `BIT` matches `ANY` and no other generic type. |
 | Packing | Not yet. A `BIT` is stored as a `BOOL`; packing is a follow-up. |

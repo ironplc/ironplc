@@ -17,7 +17,7 @@
 //! has a type.
 //!
 //! An integer literal that reaches a `BOOL` stands for Boolean data
-//! (ADR-0084). A backend compiles a `BOOL` from a Boolean literal, so `0` is
+//! (ADR-0086). A backend compiles a `BOOL` from a Boolean literal, so `0` is
 //! written as `FALSE` there and `1` as `TRUE`, as the resolver of initial
 //! values writes them. Another number keeps the type and stays an integer
 //! literal, which `rule_constant_range` reports.
@@ -197,7 +197,7 @@ impl ImplicitConversions<'_> {
     /// default type when another of them is a `BOOL`.
     ///
     /// The operator computes at `BOOL`, but a number stands for a `BOOL` only
-    /// where it is stored in one (ADR-0084). `b = 1` and `b AND 1` are
+    /// where it is stored in one (ADR-0086). `b = 1` and `b AND 1` are
     /// rejected by the types of their operands, so no operand is recorded as
     /// a `BOOL` it is not.
     pub(super) fn settle_numbers_beside_bool(&self, operands: &mut [&mut Expr]) {

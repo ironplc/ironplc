@@ -560,6 +560,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_radix_case_labels,
 
+    "Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE statement",
+    "--allow-bit-string-case-selector",
+    [Codesys, TwinCat],
+    allow_bit_string_case_selector,
+
     "Allow STRING(n)/WSTRING(n) parenthesis length delimiter in addition to the standard STRING[n]/WSTRING[n] brackets",
     "--allow-paren-string-length",
     [Rusty, Codesys, TwinCat],

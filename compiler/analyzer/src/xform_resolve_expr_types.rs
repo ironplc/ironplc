@@ -459,7 +459,7 @@ impl ExprTypeResolver<'_> {
     /// literals is such an integer, which may also be stored in an integer,
     /// as the dialects that enable the flag accept. It is not a literal, so
     /// `NOT 1` is no more a `BOOL` there than in the other dialects
-    /// (ADR-0084).
+    /// (ADR-0086).
     fn narrowed(&self, result: Option<ExprType>, category: &GenericTypeName) -> Option<ExprType> {
         if result != Some(ExprType::Literal(GenericTypeName::UnsignedIntLiteral)) {
             return result;
