@@ -57,7 +57,7 @@ unchanged against a simulated plant, in CI, on any OS.
 [project-tests]: https://github.com/Open-Industry-Project/Open-Industry-Project/blob/cd4b1d420df19aea7884d25b668b9ac65b511ae1/docs/project-tests.md
 [oip-module-doc]: https://github.com/Open-Industry-Project/Open-Industry-Project/blob/cd4b1d420df19aea7884d25b668b9ac65b511ae1/docs/controller-module.md
 
-### What VS Code adds
+### The experience
 
 The CI loop works today with `ironplcc compile --output-format oip` and OIP's
 test runner. IronPLC's own OIP end-to-end test does exactly this
@@ -65,78 +65,60 @@ test runner. IronPLC's own OIP end-to-end test does exactly this
 brings the loop into VS Code, on any OS, with only what OIP's own app cannot
 give: the TwinCAT source, which OIP never sees.
 
-- **Plant tests in the Testing panel** (§2). VS Code runs the same OIP test
-  runner CI runs, on the module built from the TwinCAT project. It needs no
-  OIP desktop app. A failed check points to the check in the test file and to
-  the variable's declaration in the TwinCAT source.
-- **Open a failed test in live view** (§3). OIP's desktop app runs the module
-  and the scene. VS Code replays the test's inputs up to the moment it failed,
-  and pauses there.
-- **Live view** (§4 to §9). Values appear beside the variables in the TwinCAT
-  source while the line runs. F5 and the debug toolbar run, pause, step and
-  restart the simulation. Send to OIP loads a fix, compile errors show in
-  Problems, and a fault shows with its V code.
+1. **Setup once.** Install IronPLC (the CLI and the VS Code extension) and,
+   for live view, OIP's desktop app.
+2. **Plant tests in the Testing panel** (§2). VS Code runs the same OIP test
+   runner CI runs, on the module built from the TwinCAT project. It needs no
+   OIP desktop app. A failed check points to the check in the test file and
+   to the variable's declaration in the TwinCAT source.
+3. **Open a failed test in live view** (§3). OIP's desktop app runs the module
+   and the scene. VS Code replays the test's inputs up to the moment it
+   failed, and pauses there.
+4. **Run in OIP.** "IronPLC: Run in OIP", or F5 with an OIP launch
+   configuration, compiles the program. The first time, OIP asks the user to
+   allow IronPLC to force values, control the simulation and load programs.
+   The program replaces the line's controller, and the line runs.
+5. **Values in the source.** Current values appear beside the variables in the
+   TwinCAT source and update several times a second, with BOOLs highlighted.
+   While the simulation is paused, VS Code's Variables panel lists them.
+6. **Toolbar.** The debug toolbar pauses, resumes and steps OIP's simulation.
+7. **Forces.** The forces a replay sets are marked in VS Code and in OIP, and
+   one command releases them all.
+8. **Send.** Saving doesn't reload by default. "Send to OIP" (or F5 while the
+   simulation runs) recompiles and reloads, and the program starts over with
+   fresh state. A setting turns on reload-on-save. If compilation fails, the
+   errors show in Problems and OIP keeps the old program.
+9. **Faults.** A fault, such as V4010 for a runaway loop, shows in VS Code with
+   its code and the task's name.
+10. **Disconnect.** Disconnecting releases the forces IronPLC set.
 
-OIP's desktop app already has a Watch list, forcing, a speed control and
-replay beside the scene, and they work on IronPLC's module. Live view does not
-copy them.
+OIP's desktop app already has a Watch list, writing and forcing values, a
+speed control and replay beside the scene, and they work on IronPLC's module.
+VS Code does not copy them. Function block internals, arrays and structures
+come later (§11.1).
 
 It is tracked by [issue 2982](https://github.com/ironplc/ironplc/issues/2982).
-
-### The decided experience
-
-Garret decided the live view experience on 2026-12-26:
-
-1. **Setup once.** Install IronPLC (the CLI and the VS Code extension) and
-   OIP's desktop app, and open a scene in OIP.
-2. **Run.** In VS Code, "IronPLC: Run in OIP", or F5 with an OIP launch
-   configuration, compiles the program. The first time, OIP asks the user to
-   allow IronPLC to read values, force and load programs. The program replaces
-   the line's controller, and the line runs.
-3. **Values in the source.** Current values appear beside the variables in the
-   source and update several times a second, with BOOLs highlighted. ~~A Live
-   Values panel lists every variable, like a TwinCAT watch list, with a filter
-   and pinning.~~
-4. **Toolbar.** A VS Code toolbar pauses, resumes and steps OIP's simulation,
-   ~~and changes its speed~~.
-5. ~~**Write and force.** Clicking a value writes it once, or forces it until
-   it is released.~~ Forces are marked in VS Code and in OIP, and one command
-   releases them all.
-6. **Send.** Saving doesn't reload by default. "Send to OIP" (or F5)
-   recompiles and reloads, and the program starts over with fresh state. A
-   setting turns on reload-on-save. If compilation fails, the errors show in
-   Problems and OIP keeps the old program.
-7. **Faults.** A fault, such as V4010 for a runaway loop, shows in VS Code with
-   its code and the task's name.
-8. **Disconnect.** Disconnecting releases all forces.
-9. ~~**Everything a TwinCAT user expects.** Live view shows function block
-   internals, arrays and structures, which the module's manifest lists.~~
-
-Later the same day Garret decided the changes struck through above:
-
-- The design leads with testing unchanged TwinCAT code against a simulated
-  plant in CI.
-- It adds the Testing panel and the replay of a failed test.
-- It defers item 9 (§11).
-- It cuts what OIP's own app already does: the Live Values panel, writing and
-  forcing from VS Code, and the speed control.
-
-Forces still come from a replay, which forces the test's inputs (§3), so items
-5 and 8 keep marking and releasing them. §0 records every question and its
-answer.
 
 ### How it works
 
 OIP's desktop app hosts a local HTTP service, the [live link][live-link]
 (version 1, experimental). A client can use it to load a controller module,
-stream values, force them and control the simulation. The VS Code extension is
-that client. The language server builds the module and tells the editor where
-each listed name appears in the source, `.TcPOU` files included. A live view is
-a VS Code debug session, so F5, the debug toolbar and Restart work as users
-expect. Values never go through the Debug Adapter Protocol (DAP), because
-VS Code shows DAP values only while the debuggee is stopped
-([ADR-0089](../adrs/0089-oip-live-view-is-a-debug-session-whose-values-bypass-dap.md)).
-The VS Code extension shows them as editor decorations.
+stream values, force them and control the simulation. The language server
+builds the module and tells the editor where each listed name appears in the
+source, `.TcPOU` files included.
+
+A live view is a VS Code debug session, and the editor reaches it only
+through the Debug Adapter Protocol (DAP), as it reaches IronPLC's own debugger
+([ADR-0089](../adrs/0089-the-editor-reaches-an-oip-live-view-only-through-dap.md)).
+The session's adapter is the only part that talks to the live link. Standard
+DAP gives F5, the debug toolbar, Restart and the Variables panel. VS Code
+shows standard DAP values only while the debuggee is stopped, so values while
+the line runs, forces and stepping to a time travel as IronPLC's own DAP
+requests and events. Forcing uses the requests
+[Debugger Support](debugger-support.md) reserves for the debugger's forcing.
+What the editor builds on this interface, values in the source, force markers
+and the replay, works with any adapter that implements it, IronPLC's own
+debugger included.
 
 The Testing panel uses none of that: it runs OIP's test runner as a process,
 as CI does.
@@ -185,8 +167,7 @@ Out of scope, and not blocked by this design (§11):
 - **OIP's desktop app** for live view. Only the desktop app hosts the live
   link; the browser version of OIP does not. The current desktop app has to be
   built from source, because the published downloads predate OIP's move to
-  Rust. This design does not design around browser support. Garret is asking
-  OIP's owner about it.
+  Rust. This design does not design around browser support.
 - **The live link and the project test format, version 1**, read at the
   commit IronPLC pins for its OIP end-to-end test,
   `cd4b1d420df19aea7884d25b668b9ac65b511ae1`. OIP marks both experimental, so
@@ -205,8 +186,8 @@ Testable claims carry `REQ-LV-<slug>-NNN` identifiers per
 `LV` is for **L**ive **V**iew. The Rust slug is `cli` (the language server).
 
 The VS Code extension's claims use the slug `vscode`. The extension is not a
-crate, and today no check ties a requirement ID to a TypeScript test. By
-Garret's decision (§0), the change that implements the first `vscode`
+crate, and today no check ties a requirement ID to a TypeScript test. As §0
+records, the change that implements the first `vscode`
 requirement extends the extension's `check-invariants` script: every
 `REQ-<AREA>-vscode-NNN` in a design document the script lists must appear in a
 `*.test.ts` file, as the Rust meta-test requires of `#[spec_test]`. The same
@@ -219,7 +200,8 @@ implements and adds a test for each, with a real assertion.
 
 ## 0. Decisions
 
-Garret answered each question below on 2026-12-26.
+Each question below came up while writing this design, and this design
+follows its answer.
 
 | Question | Answer |
 |----------|--------|
@@ -228,39 +210,46 @@ Garret answered each question below on 2026-12-26.
 | How are the VS Code extension's requirements tracked? | With the slug `vscode` and a check in the extension's `check-invariants` (§Requirements and conformance). |
 | What use case does the design lead with? | Testing against a simulated plant in CI, and then specifically testing unchanged TwinCAT code (§Overview). |
 | What connects a project test to VS Code? | Both: the Testing panel runs the project's tests through OIP's runner, and a failed test opens in live view with its inputs replayed (§2, §3). |
-| Is item 9 (function block internals, arrays and structures) in scope? | No; deferred (§11). |
-| When item 9 returns, what happens to a member that doesn't fit in the module's I/O image? | It is left out of the manifest, as a variable of an unsupported type is today. The variables listed today keep their entries and addresses (§11). |
-| Does VS Code repeat what OIP's own app does with the module? | No: the Live Values panel, writing and forcing from VS Code, and the speed control are cut (§Overview). |
+| Are function block internals, arrays and structures in scope? | No; deferred (§11.1). |
+| When they return, what happens to a member that doesn't fit in the module's I/O image? | It is left out of the manifest, as a variable of an unsupported type is today. The variables listed today keep their entries and addresses (§11). |
+| Does VS Code repeat what OIP's own app does with the module? | No: no watch list of its own, no writing or forcing a value by hand, and no speed control (§Overview). |
+| Does live view have an interface of its own, or IronPLC's debugger's? | The debugger's: the editor reaches a live view only through DAP, and forces with the debugger's `ironplc/forceVariable` and `ironplc/unforceVariable` (§4, ADR-0089). |
 
 ## 1. Architecture
 
 ```
-  VS Code                                                  OIP desktop app
- ┌──────────────────────────────────────────────┐        ┌────────────────────┐
- │ IronPLC VS Code extension                    │        │ live link          │
- │                                              │  HTTP  │ 127.0.0.1:5190     │
- │  Testing panel ── runs ──► OIP test runner   │        │                    │
- │   (project tests)          (Node, headless)  │        │                    │
- │       │ "Open in Live View"                  │        │                    │
- │       ▼                                      │        │                    │
- │  live view session ── inline debug adapter ──┼────────┼─ pair, hello,      │
- │   ├─ live link client ───────────────────────┼────────┼─ stream, force,    │
- │   ├─ live model (values, forces, state)      │        │  release, control, │
- │   └─ editor decorations                      │        │  program           │
- │                                              │        │ controller module  │
- │  language client ────────────────────────────┼──┐     └────────────────────┘
- └──────────────────────────────────────────────┘  │ LSP (stdio)
-                                                   ▼
-                                   ironplcc lsp: ironplc/oipBuild,
-                                                 ironplc/liveLocations
+  VS Code                                                    OIP desktop app
+ ┌────────────────────────────────────────────────┐        ┌──────────────────┐
+ │ IronPLC VS Code extension                      │        │ live link        │
+ │                                                │        │ 127.0.0.1:5190   │
+ │  Testing panel ── runs ──► OIP test runner     │        │                  │
+ │   │                        (Node, headless)    │        │                  │
+ │   │ "Open in Live View"                        │        │                  │
+ │   ▼                                            │        │                  │
+ │  editor side: values in the source,            │        │                  │
+ │  force markers, replay, Release All Forces     │        │                  │
+ │   │                                            │        │                  │
+ │   │ DAP: standard requests, and IronPLC's own  │        │                  │
+ │   │ requests and events (§4)                   │  HTTP  │                  │
+ │   ▼                                            │        │                  │
+ │  ironplc-oip adapter (inline) ─────────────────┼────────┼─ pair, hello,    │
+ │   ├─ live link client                          │        │  stream, force,  │
+ │   └─ live model (values, forces, state)        │        │  release,        │
+ │                                                │        │  control, program│
+ │  language client ──────────────────────────────┼──┐     └──────────────────┘
+ └────────────────────────────────────────────────┘  │ LSP (stdio)
+                                                     ▼
+                                     ironplcc lsp: ironplc/oipBuild,
+                                                   ironplc/liveLocations
 ```
 
 The **Testing panel** finds the OIP projects in the workspace and runs their
-tests with OIP's runner. The **live view session** owns one connection to OIP
-for one VS Code debug session. The **live model** holds what OIP last reported:
-the manifest IronPLC sent, the value of each streamed name, the forced names,
-and the simulation state. The decorations and the debug adapter read the live
-model. Neither talks to OIP directly.
+tests with OIP's runner. The **editor side** shows values in the source, marks
+forces, replays a failed test and releases forces. It talks to the session
+only through DAP, and knows nothing of OIP. The **`ironplc-oip` adapter** owns
+one connection to OIP for one debug session. Its **live model** holds what OIP
+last reported: the manifest IronPLC sent, the value of each streamed name, the
+forced names, and the simulation state.
 
 ## 2. Plant tests in the Testing panel
 
@@ -317,13 +306,13 @@ works wherever Node does, VS Code remote workspaces included.
 A failed test tells the user what went wrong at a moment in simulated time. To
 see why, they want to stand at that moment in the running simulation, with the
 values beside their TwinCAT source. The live link cannot run a project test,
-but it can step the simulation to a time
-(`POST /v1/control {"action":"step","until":t}`) and force a value. The VS Code
-extension replays the test with them:
+but it can step the simulation to a time and force a value. The editor side
+replays the test with the session's `ironplc/stepUntil` and
+`ironplc/forceVariable` (§4):
 
-1. Start a live view session if none is active (§4, §5), with the program
-   built from the same source the test ran.
-2. `stop`, then `run`, so the scene starts afresh.
+1. Start a live view session (§4, §5) with the program built from the same
+   source the test ran, and the scene started afresh.
+2. Pause at the start.
 3. For each of the test's `inputs`, in time order (equal times in file order):
    step until its `at`, then force its `tag` to its `value`. A test input holds
    its tag for the rest of the run, whatever a part senses
@@ -336,19 +325,18 @@ From there the user steps the simulation, watches the values in the source,
 and uses OIP's own Watch list and forcing beside the scene. They send a fix to
 OIP, and run the test again from the Testing panel.
 
-**REQ-LV-vscode-020** "Open in Live View" on a failed test sends `stop` and then `run`, and then, for each input in order of `at` with equal times in file order, a `step` with `until` equal to its `at` followed by a `POST /v1/force` of its `tag` and value.
+**REQ-LV-vscode-020** "Open in Live View" on a failed test starts an `ironplc-oip` session with `startAfresh` true (§4), then, for each input in order of `at` with equal times in file order, sends `ironplc/stepUntil` with its `at` followed by `ironplc/forceVariable` with its `tag` and value.
 
-**REQ-LV-vscode-021** After the last input, it steps until the earliest `failedAt` of the test's failed checks, and leaves the simulation paused.
+**REQ-LV-vscode-021** After the last input, it sends `ironplc/stepUntil` with the earliest `failedAt` of the test's failed checks, and leaves the simulation paused.
 
-**REQ-LV-vscode-022** A force sends `{"program":<hello.program.id>,"values":{<tag>:<value>}}`, where a BOOL is a JSON Boolean, `{"text": …}` is its text, a quoted IEC `TIME` literal is its milliseconds, a quoted 64-bit integer stays a string of digits, and any other number is a JSON number.
+**REQ-LV-vscode-022** The value it forces is the test input's value with `{"text": …}` unwrapped to its text and a quoted IEC `TIME` literal turned into its milliseconds; a Boolean, a number and a quoted 64-bit integer are passed as they are.
 
-**REQ-LV-vscode-023** A step longer than 120 s of simulated time is sent as several steps of at most 120 s, OIP's limit.
-
-**REQ-LV-vscode-024** A force OIP refuses, because the tag is not a variable the manifest lists (such as a tag only a part publishes), stops the replay paused at that input's time, with a message naming the tag.
+**REQ-LV-vscode-024** An `ironplc/forceVariable` that fails, because the tag is not a variable the manifest lists (such as a tag only a part publishes), stops the replay paused at that input's time, with a message naming the tag.
 
 **REQ-LV-vscode-025** A test with operator `uses` or injected faults is replayed only up to the earliest of them, and stops paused there with a message that live view cannot replay them.
 
-**REQ-LV-vscode-026** Each force a replay sets that OIP does not refuse is added to the session's own forces (§8).
+The replay knows nothing of OIP: it uses only the session's DAP interface
+(§4).
 
 The replay is close to the test run, not identical to it. The runner applies
 an input at the scan it belongs to, while the live link applies it once the
@@ -358,21 +346,25 @@ Play and its test runner compile the same plan. The VS Code extension cannot
 tell which project OIP's desktop app has open, so the replay says which
 project it expects, and the user opens it in OIP.
 
-## 4. What goes through DAP
+## 4. The session's DAP interface
 
 A live view is a debug session of type `ironplc-oip`, with an adapter that
 runs inside the VS Code extension (`DebugAdapterInlineImplementation`). It
-starts no process. ADR-0089 gives the reasons. DAP carries the session's
-lifecycle and the simulation control the debug toolbar already has buttons
-for. It never carries live values.
+starts no process. The editor reaches the session only through DAP, as it
+reaches IronPLC's own debugger, and the adapter is the only part that talks to
+the live link (ADR-0089).
 
 **REQ-LV-vscode-030** The VS Code extension contributes a debugger of type `ironplc-oip` whose adapter runs in the VS Code extension's own process.
 
 **REQ-LV-vscode-031** The adapter answers `initialize` with `supportsRestartRequest` and `supportsTerminateRequest` true, and `supportsSetVariable`, `supportsConditionalBreakpoints`, `supportsFunctionBreakpoints` and `supportsDataBreakpoints` false.
 
+**REQ-LV-vscode-036** No part of the VS Code extension other than the `ironplc-oip` adapter sends a request to the live link.
+
+### 4.1 Standard requests
+
 | DAP request | What the adapter does |
 |-------------|-----------------------|
-| `launch` | Connects (§5), builds and sends the program (§5.2), and opens the stream (§6.3). It answers once OIP has loaded the program, or with the error that stopped it. |
+| `launch` | Connects (§5), builds and sends the program (§5.2), and opens the stream (§6.3). With `startAfresh` true, it then starts the scene afresh and pauses. It answers once OIP has loaded the program, or with the error that stopped it. |
 | `threads` | One thread, "OIP simulation". |
 | `pause` | `POST /v1/control {"action":"pause"}` |
 | `continue` | `POST /v1/control {"action":"resume"}` |
@@ -380,19 +372,58 @@ for. It never carries live values.
 | `restart` | Send to OIP (§5.2) |
 | `disconnect`, `terminate` | Releases IronPLC's forces and closes the stream (§9) |
 | `stackTrace` | While paused, one frame named after the simulated time (`OIP simulation at 12.30 s`), with no source |
-| `scopes`, `variables` | While paused, one scope per program instance and one for globals, each listing the manifest's variables in it with the values the live model holds |
+| `scopes`, `variables` | While paused, one scope per program instance and one for globals, each listing the manifest's variables in it, with the values the live model holds |
 | `evaluate` | While paused, the value of a listed name from the live model |
 | `setBreakpoints` | Every breakpoint unverified, with the message "Line breakpoints are not available while the program runs in OIP" |
 
-**REQ-LV-vscode-032** When the live model's state turns from not paused to paused, for whatever reason (the toolbar, a replay, OIP's own toolbar, or an OIP breakpoint on a tag), the adapter sends a `stopped` event with reason `pause`, or `step` when it follows a `next`, `stepIn` or `stepOut`. When the state turns back to running, it sends a `continued` event.
+**REQ-LV-vscode-032** When the live model's state turns from not paused to paused, for whatever reason (the toolbar, a replay, OIP's own toolbar, or an OIP breakpoint on a tag), the adapter sends a `stopped` event with reason `pause`, or `step` when it follows a `next`, `stepIn`, `stepOut` or `ironplc/stepUntil`. When the state turns back to running, it sends a `continued` event.
 
 **REQ-LV-vscode-033** `setBreakpoints` answers every breakpoint with `verified` false and a message saying line breakpoints are not available in OIP.
 
-**REQ-LV-vscode-034** While paused, `scopes` returns one scope per program instance the manifest names and one for globals, and `variables` for a scope returns its variables in manifest order with the values the live model holds; while running, `scopes` returns no scopes.
+**REQ-LV-vscode-034** While paused, `scopes` returns one scope per program instance the manifest names and one for globals, and `variables` for a scope returns its variables in manifest order, each with its name, its value formatted as §6.2 says, its type, and an `evaluateName` that is its manifest name; while running, `scopes` returns no scopes.
+
+**REQ-LV-vscode-035** With `startAfresh` true, `launch` sends `POST /v1/control` with `stop`, then `run`, then `pause`, after loading the program.
+
+### 4.2 IronPLC's own requests and events
+
+VS Code shows standard DAP values only while the debuggee is stopped, and DAP
+has no request to force a value or step to a time. The adapter adds these.
+`ironplc/forceVariable` and `ironplc/unforceVariable` are the names
+[Debugger Support](debugger-support.md) reserves for the debugger's forcing.
+The others are named for what they do, not for OIP, so IronPLC's own debugger
+can implement them too.
+
+A variable is named in every request and event by its `evaluateName`: its
+access path qualified by its program instance, as the manifest writes it
+(`Line.Eye`).
+
+| Message | Kind | Arguments or body | What the adapter does |
+|---------|------|-------------------|-----------------------|
+| `ironplc/watch` | request | `{"names": [...]}` | Streams exactly these names (§6.3) |
+| `ironplc/values` | event | `{"time": s, "values": [{"evaluateName", "value", "type"}]}` | Sent for the names whose values changed, each formatted as §6.2 says |
+| `ironplc/forceVariable` | request | `{"evaluateName", "value"}` | `POST /v1/force`; fails with OIP's reason when OIP refuses it |
+| `ironplc/unforceVariable` | request | `{"evaluateNames": [...]}` | `POST /v1/release` naming them |
+| `ironplc/forced` | event | `{"forced": [{"evaluateName", "bySession", "around"}]}` | Sent whenever the forced set changes |
+| `ironplc/stepUntil` | request | `{"time": s}` | Steps the simulation to simulated time `s` and answers when it has paused there |
+| `ironplc/liveState` | event | `{"connected", "programMatches", "fault"}` | Sent whenever one of them changes (§6.3, §7, §9.2) |
+
+**REQ-LV-vscode-037** `ironplc/watch` makes the adapter stream exactly the names it gives that the manifest lists, at most 20,000, replacing the names of the previous `ironplc/watch`.
+
+**REQ-LV-vscode-038** The adapter sends `ironplc/values` with an entry for each watched name whose value changed, each with the value formatted as §6.2 says and the manifest's type, and with every watched name the first time it has a value.
+
+**REQ-LV-vscode-039** `ironplc/forceVariable` sends `POST /v1/force` with `{"program":<hello.program.id>,"values":{<evaluateName>:<value>}}`, where a BOOL is a JSON Boolean, an integer outside ±9,007,199,254,740,991 is a string of its digits, any other number is a JSON number, and text is a JSON string; it fails with OIP's reason for a name OIP refuses, and otherwise adds the name to the session's own forces.
+
+**REQ-LV-vscode-130** `ironplc/unforceVariable` sends one `POST /v1/release` with `{"program":<id>,"names":[…]}` naming the given names, removes them from the session's own forces, and never sends `"all": true`.
+
+**REQ-LV-vscode-131** The adapter sends `ironplc/forced` whenever the forced set changes, with each forced name, whether it is among the session's own forces, and whether OIP listed it in a force's `around`.
+
+**REQ-LV-vscode-132** `ironplc/stepUntil` with a time more than 120 s of simulated time ahead sends several `step` actions of at most 120 s, OIP's limit, and answers once the simulation is paused at that time.
+
+**REQ-LV-vscode-133** The adapter sends `ironplc/liveState` whenever the session's connection, whether OIP runs the program IronPLC sent, or the fault changes, with the fault as its V code, its task's name and its text (§7), or `null`.
 
 The Variables panel fills only while the simulation is paused, as it does for
-every debugger. The decorations are what update while the line runs. The
-`ironplc` debug type, which runs a program in IronPLC's own VM with
+every debugger. The values in the source are what update while the line runs.
+The `ironplc` debug type, which runs a program in IronPLC's own VM with
 `ironplcvmd`, does not change.
 
 ## 5. Connecting and sending
@@ -409,7 +440,7 @@ asks the user. It asks for `force`, for the replay, `control`, for the toolbar
 and the replay, and `load`, to send the program. Reading needs no permission.
 OIP shows the list in its prompt.
 
-**REQ-LV-vscode-041** With no stored token, the VS Code extension sends `POST /v1/pair` with `{"name":"IronPLC","wants":["force","control","load"]}` and stores the token in the answer.
+**REQ-LV-vscode-041** With no stored token, the adapter sends `POST /v1/pair` with `{"name":"IronPLC","wants":["force","control","load"]}` and stores the token in the answer.
 
 | OIP's answer | What the user sees |
 |--------------|--------------------|
@@ -428,7 +459,7 @@ still kept, because VS Code reloads its window more often than OIP restarts.
 
 **REQ-LV-vscode-044** A request answered `401` deletes the stored token and pairs again once; a second `401` in a row ends the session with an `E####` problem.
 
-**REQ-LV-vscode-045** After pairing, the VS Code extension reads `allowed` from `GET /v1/hello`. Without `load`, the launch fails with an `E####` problem; without `control`, the toolbar's actions and "Open in Live View" say which permission is missing; without `force`, "Open in Live View" says so.
+**REQ-LV-vscode-045** After pairing, the adapter reads `allowed` from `GET /v1/hello`. Without `load`, the launch fails with an `E####` problem; without `control`, the toolbar's actions and "Open in Live View" say which permission is missing; without `force`, "Open in Live View" says so.
 
 **REQ-LV-vscode-046** The command "IronPLC: Use OIP Connection String" takes OIP's connection string (`http://127.0.0.1:5190#<token>`) in a password input box, refuses one whose address is not `127.0.0.1:5190` or `localhost:5190`, and stores only the part after `#` as the token.
 
@@ -456,19 +487,20 @@ the same build.
 
 **REQ-LV-cli-003** `ironplc/oipBuild` with `fuelPerScan` builds the module with that budget, as `--oip-fuel-per-scan` does.
 
-"Send to OIP" (the command, Restart, or F5 while running) does the same as the
-first launch from the build on:
+"Send to OIP" (the command, Restart, or F5 while running) sends DAP's
+`restart` to the session, and the adapter does the same as the first launch
+from the build on:
 
 1. Request `ironplc/oipBuild`. On `{"ok":false}`, stop: the errors are in
    Problems, and OIP keeps the program it has.
 2. `POST /v1/program` with `{"wasm", "manifest", "name"}`.
 3. `POST /v1/control` with `reload` when the simulation runs, or `run` when it
    is stopped. OIP starts the program on fresh memory, so every variable
-   starts from its initial value (item 6).
+   starts from its initial value (item 8).
 
 **REQ-LV-vscode-049** A build answered `{"ok":false}` sends nothing to OIP, and shows a message that points to Problems.
 
-**REQ-LV-vscode-050** After a successful build, the VS Code extension sends `POST /v1/program` with the build's `wasm`, `manifest` and `name`, then `POST /v1/control` with `reload` if `hello` said the simulation was running and `run` otherwise.
+**REQ-LV-vscode-050** After a successful build, the adapter sends `POST /v1/program` with the build's `wasm`, `manifest` and `name`, then `POST /v1/control` with `reload` if `hello` said the simulation was running and `run` otherwise.
 
 **REQ-LV-vscode-051** A `409` from `POST /v1/program` shows OIP's reason in an `E####` problem, and the session keeps showing the program OIP still runs.
 
@@ -516,13 +548,14 @@ marker (§8). Hovering a value shows its full name and type.
 | `STRING`, `WSTRING` | the text in single quotes |
 | an enumeration | the number, as the manifest lists it (REQ-OIP-oip-022) |
 
-This formats the JSON values OIP sends. It does not decode VM storage, so it
-does not duplicate [Variable Value Rendering](variable-value-rendering.md),
+The adapter formats the JSON values OIP sends, and gives the text in
+`ironplc/values` and `variables`. It does not decode VM storage, so it does
+not duplicate [Variable Value Rendering](variable-value-rendering.md),
 which formats what the VM holds.
 
-**REQ-LV-vscode-062** Each location shows its value as the table above formats it, and a `TRUE` BOOL with the theme colour `ironplc.liveValue.trueBackground`.
+**REQ-LV-vscode-062** The adapter formats each value as the table above says, and each location shows the text the latest `ironplc/values` gives for its name, with a `TRUE` BOOL in the theme colour `ironplc.liveValue.trueBackground`.
 
-**REQ-LV-vscode-063** While the session is disconnected (§9.2), or OIP runs another program (§6.3), no location shows a value.
+**REQ-LV-vscode-063** While `ironplc/liveState` says the session is disconnected (§9.2) or OIP runs another program (§6.3), no location shows a value.
 
 ### 6.3 Which values, and from which program
 
@@ -531,17 +564,17 @@ manifest's `source.sha256` (REQ-OIP-oip-001). OIP's guidance is to hide values
 when the source is not the one a client expects, because two programs can use
 the same name for different signals.
 
-**REQ-LV-vscode-064** When `hello.program` is null, or its `source` is not the `source.sha256` of the manifest IronPLC last sent, no location shows a value, and the status bar says OIP runs another program, with an action that runs "Send to OIP".
+**REQ-LV-vscode-064** When `hello.program` is null, or its `source` is not the `source.sha256` of the manifest IronPLC last sent, the adapter sends `ironplc/liveState` with `programMatches` false; the editor then shows no value, and the status bar says OIP runs another program, with an action that runs "Send to OIP".
 
 The live link sends at most ten updates a second of wall time, so a pulse
 shorter than that can be missed. Pausing and stepping, which a replay does,
-show the exact state at a moment. Each stream is opened with the names it
-watches. The VS Code extension watches only the names visible editors show.
-When that set changes, it opens a stream for the new set, then closes the old
-one when the new one's first `values` event arrives, so no update is lost in
-between.
+show the exact state at a moment. A stream is opened with the names it
+watches, so the editor asks only for the names visible editors show, with
+`ironplc/watch`. When that set changes, the adapter opens a stream for the new
+set, then closes the old one when the new one's first `values` event arrives,
+so no update is lost in between.
 
-**REQ-LV-vscode-065** The VS Code extension's stream names exactly the listed names that a visible editor shows, at most 20,000 of them.
+**REQ-LV-vscode-065** The editor sends `ironplc/watch` naming exactly the listed names that visible editors show, whenever that set changes.
 
 **REQ-LV-vscode-066** A `values` event replaces the live model's value of each name it carries, and leaves every other name's value as it was; a `hello` event clears every value, and `forced` replaces the set of forced names.
 
@@ -561,11 +594,11 @@ and not its name: `V4010: ... (task 0, program instance 0, during scan)`. Live
 view needs the name, so the change that implements this section first brings
 the module in line with REQ-OIP-oip-module-031, which already requires it.
 
-**REQ-LV-vscode-070** When the state's `fault` becomes text, the VS Code extension shows an error with the first `V####` code in it, the task's name from the first `task <n> <name>` in it, and the rest of the text, with an action that opens the code's help page; when the text holds no V code, it shows the text as it is.
+**REQ-LV-vscode-070** When the state's `fault` becomes text, the adapter sends `ironplc/liveState` with a fault holding the first `V####` code in the text, the task's name from the first `task <n> <name>` in it, and the text; when the text holds no V code, the fault's code is `null`.
 
-**REQ-LV-vscode-071** While the state's `fault` is text, the status bar says the program has faulted, with the V code, and the adapter writes the text to the Debug Console as an `output` event.
+**REQ-LV-vscode-071** The editor shows a fault in `ironplc/liveState` as an error with its code, its task's name and its text, and an action that opens the code's help page when it has one; while the fault lasts, the status bar says the program has faulted, and the adapter writes the text to the Debug Console as an `output` event.
 
-**REQ-LV-vscode-072** A `fault` that becomes `null`, as after "Send to OIP", clears the fault from the status bar.
+**REQ-LV-vscode-072** A fault that becomes `null`, as after "Send to OIP", clears it from the status bar.
 
 A fault does not stop the debug session. The fault is the program's, not the
 simulation's, and sending a corrected program is the next step. A plant test
@@ -574,14 +607,16 @@ panel.
 
 ## 8. The replay's forces
 
-VS Code sets forces only when it replays a test (§3). OIP's `forced` list holds
-every forced name, whoever forced it, and OIP's own editor marks them.
+The editor sets forces only when it replays a test (§3), with
+`ironplc/forceVariable`. OIP's `forced` list holds every forced name, whoever
+forced it, and OIP's own editor marks them. The adapter passes the list on in
+`ironplc/forced`.
 
 ### 8.1 How forces show
 
-**REQ-LV-vscode-080** A name in the live model's forced set shows a force marker beside its locations, and its tooltip says "forced by the replay of <test>" when it is among the session's own forces, and "forced in OIP" otherwise.
+**REQ-LV-vscode-080** A name the latest `ironplc/forced` lists shows a force marker beside its locations, and its tooltip says "forced by IronPLC" when the event marks it `bySession`, and "forced in OIP" otherwise.
 
-**REQ-LV-vscode-081** A name OIP lists in a force's `around` shows a note that OIP writes its forced value before and after each scan, so the program can change it during a scan.
+**REQ-LV-vscode-081** A name the event marks `around` shows a note that OIP writes its forced value before and after each scan, so the program can change it during a scan.
 
 The module exports no `oip_force` (REQ-OIP-oip-030), so OIP writes a forced
 value before and after each scan, and lists each forced variable in `around`.
@@ -592,11 +627,11 @@ design neither needs it nor blocks it.
 ### 8.2 Release all
 
 "IronPLC: Release All Forces" releases the session's own forces that OIP still
-lists as forced (Garret's decision, §0). OIP holds one force per name, so a
+lists as forced (§0). OIP holds one force per name, so a
 name forced both by IronPLC and in OIP's editor is released too. A force set
 only in OIP's editor is kept.
 
-**REQ-LV-vscode-082** "Release All Forces" sends one `POST /v1/release` with `{"program":<id>,"names":[…]}` naming each of the session's own forces that the live model's forced set holds, and no other name; with none, it sends nothing; IronPLC never sends `"all": true`.
+**REQ-LV-vscode-082** "Release All Forces" sends one `ironplc/unforceVariable` naming each name the latest `ironplc/forced` marks `bySession`, and no other name; with none, it sends nothing.
 
 **REQ-LV-vscode-083** A name that leaves OIP's forced set, whoever released it, leaves the session's own forces.
 
@@ -605,11 +640,11 @@ only in OIP's editor is kept.
 ### 9.1 Disconnecting
 
 Stopping the debug session (the toolbar's Stop, or closing VS Code) releases
-IronPLC's forces (item 8, §8.2) and closes the stream. It leaves the simulation
+IronPLC's forces (item 10, §8.2) and closes the stream. It leaves the simulation
 and the program in OIP as they are: OIP owns the simulation, and the line
 running on is what the user sees in OIP.
 
-**REQ-LV-vscode-100** `disconnect` and `terminate` send the release of REQ-LV-vscode-082 before the adapter answers, then close every stream; they send no `/v1/control` action.
+**REQ-LV-vscode-100** `disconnect` and `terminate` release the session's own forces that OIP still lists, as `ironplc/unforceVariable` does, before the adapter answers, then close every stream; they send no `/v1/control` action.
 
 **REQ-LV-vscode-101** When the VS Code extension is deactivated during a session, it sends the same release, then closes every stream.
 
@@ -619,7 +654,7 @@ Closing OIP, reloading its page, turning off the link, or *Remove* in its
 client list ends the stream and revokes the token. The debug session stays,
 shows that it is disconnected, and tries to connect again.
 
-**REQ-LV-vscode-102** When a stream ends with an `error` event, or the connection is lost, the session is marked disconnected, every value is cleared, and the VS Code extension connects again every 2 seconds until it succeeds or the session ends; a `401` on reconnecting pairs again (REQ-LV-vscode-044).
+**REQ-LV-vscode-102** When a stream ends with an `error` event, or the connection is lost, the session is marked disconnected, every value is cleared, and the adapter connects again every 2 seconds until it succeeds or the session ends; a `401` on reconnecting pairs again (REQ-LV-vscode-044).
 
 **REQ-LV-vscode-103** After reconnecting, the session's own forces are reduced to the names `hello.forced` holds, and §6.3 decides whether values show.
 
@@ -629,9 +664,12 @@ None of this needs OIP's desktop app to test.
 
 ### 10.1 Fakes
 
-The VS Code extension's unit tests use two fakes:
+The VS Code extension's unit tests use three fakes:
 
-- **A fake live link**: a Node HTTP server on a free port that implements the
+- **A fake debug session** that sends and answers the DAP messages of §4. The
+  editor side, values in the source, force markers, the replay and Release All
+  Forces, is tested against it alone, since DAP is all it uses.
+- **A fake live link**, which the adapter is tested against: a Node HTTP server on a free port that implements the
   requests §3 to §9 use, with the status codes, bodies and events of the live
   link's documentation. It records what it receives, and a test changes its
   state (paused, a fault, a forced name, a reload). The functional tests start
@@ -639,7 +677,7 @@ The VS Code extension's unit tests use two fakes:
 - **A fake test runner**: a script that `ironplc.oip.testRunner` can name,
   which records its arguments and prints a report and exit code a test chooses.
 
-The live link client, the live model, the debug adapter's logic, the replay,
+The live link client, the live model, the adapter's logic, the replay,
 the test runner's command line and report reading, the fault parser and the
 force bookkeeping do not import `vscode`, so they count towards the VS Code
 extension's coverage threshold.
@@ -668,11 +706,18 @@ the fake.
 
 ## 11. Later work this design leaves room for
 
-### 11.1 Function block internals, arrays and structures (item 9)
+### 11.1 Function block internals, arrays and structures
 
-Deferred by Garret's decision (§0). It comes back when a plant test needs the
-value of a timer's `Q`, an array element or a structure's field. What it needs
-is known:
+Deferred (§0). It comes back when a plant test needs the value of a timer's
+`Q`, an array element or a structure's field.
+
+The editor side gets most of it from the debugger. It reads values only
+through DAP, named by `evaluateName` (§4). When IronPLC's debugger shows a
+structure's fields and an array's elements, as the Variable Inspection Model
+specifies (its §4: children through `variables`, each with its IEC path as
+its `evaluateName`), the Variables panel and the values in the source show
+them for a live view too, with no new editor code. What OIP needs besides is
+for the module to list them:
 
 - **The layout in the container.** The [Variable Inspection Model](variable-inspection-model.md)
   records the layout of structures, arrays and function block instances
