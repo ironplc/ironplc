@@ -140,9 +140,11 @@ program is not in a state to accept it, both answer with the DAP error
 ``requestNotApplicable``. ``pause``, ``setVariable``, ``evaluate``, and
 ``restart`` are recognized but always refused.
 
-Inspection requests (``threads``, ``stackTrace``, ``scopes``, ``variables``)
-are also accepted after a trap, so a failure can be examined. Execution
-control is not: a trapped program cannot resume.
+A trap sends a ``stopped`` event with the reason ``exception``. Its ``text``
+is the problem code and message, which the server also writes to the debug
+console. Inspection requests (``threads``, ``stackTrace``, ``scopes``,
+``variables``) are accepted after a trap, so a failure can be examined.
+Execution control is not: a trapped program cannot resume.
 
 Using Another Editor
 ====================

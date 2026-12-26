@@ -14,9 +14,6 @@
 //! hands the owned [`Container`] to [`launched_session`], which sizes the VM
 //! buffers, starts the VM, and runs the *post-launch* run/stop loop borrowing
 //! them.
-//!
-//! Not yet implemented: a trap ends the session as `terminated` rather than
-//! surfacing a `stopped{reason:"exception"}`.
 
 use std::io::{self, BufRead, Write};
 use std::num::NonZeroU64;
@@ -27,7 +24,8 @@ use ironplc_container::debug_section::DebugSection;
 use ironplc_container::{Container, VarIndex};
 use ironplc_vm::{
     has_freewheeling_task, interval_from_ms, interval_us, resolve_cycle_time, DebuggerHook,
-    PauseReason, RoundOutcome, StepMode, VmBuffers, VmRunning, DEFAULT_FREEWHEELING_INTERVAL,
+    FaultContext, FaultLocation, PauseReason, RoundOutcome, StepMode, VmBuffers, VmRunning,
+    DEFAULT_FREEWHEELING_INTERVAL,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -227,10 +225,12 @@ fn load_and_check(
 /// `RoundOutcome::PausedAfterScan`, the second stops at the first instruction
 /// of the new scan so the stop has a frame to show.
 ///
-/// Current limitations: trap→`exception` is not yet implemented. A free-running
-/// program with no breakpoint and no `scanLimit` scans until the client
-/// disconnects — the single-threaded loop cannot service an interactive `pause`
-/// (a Phase 6 cut).
+/// A trap stops the session in `Faulted`: the client can inspect the program
+/// where it failed, but not resume it, and only `disconnect` ends the session.
+///
+/// Current limitation: a free-running program with no breakpoint and no
+/// `scanLimit` scans until the client disconnects — the single-threaded loop
+/// cannot service an interactive `pause` (a Phase 6 cut).
 fn launched_session<R: BufRead, W: Write>(
     reader: &mut R,
     writer: &mut W,
@@ -294,7 +294,7 @@ fn launched_session<R: BufRead, W: Write>(
         // or vanishingly small request lands on the fallback above.
         send(
             writer,
-            &console_output(take_seq(seq), &freewheeling_notice(scan_advance)),
+            &output(take_seq(seq), "console", &freewheeling_notice(scan_advance)),
         )?;
     }
     // Set after a breakpoint pause so the next resume skips that one location
@@ -402,12 +402,17 @@ fn launched_session<R: BufRead, W: Write>(
                     send(writer, &stopped_event(take_seq(seq), dap_reason))?;
                     phase = Phase::Paused;
                 }
-                // Trap-stop is not yet implemented; for now a trap ends the
-                // session like a normal termination rather than surfacing an
-                // `exception` stop.
-                Err(_fault) => {
-                    send(writer, &Event::new(take_seq(seq), "terminated", None))?;
-                    phase = Phase::Terminated;
+                Err(fault) => {
+                    // The stop shows the message only while the client stays on
+                    // it; the console keeps it, and reaches a client that does
+                    // not render the stop's text.
+                    let message = trap_message(&container, &fault);
+                    send(
+                        writer,
+                        &output(take_seq(seq), "stderr", &format!("{message}\n")),
+                    )?;
+                    send(writer, &trap_stopped_event(take_seq(seq), message))?;
+                    phase = Phase::Faulted;
                 }
             }
             continue;
@@ -560,12 +565,13 @@ fn freewheeling_notice(interval: Duration) -> String {
     )
 }
 
-/// A DAP `output` event carrying one line to the debug console.
-fn console_output(seq: i64, text: &str) -> Event {
+/// A DAP `output` event carrying one line to the debug console. `category` is
+/// `console` for a notice from the debugger and `stderr` for an error.
+fn output(seq: i64, category: &str, text: &str) -> Event {
     Event::new(
         seq,
         "output",
-        Some(json!({ "category": "console", "output": text })),
+        Some(json!({ "category": category, "output": text })),
     )
 }
 
@@ -575,16 +581,44 @@ fn scan_limit_reached(scan_limit: Option<NonZeroU64>, running: &VmRunning) -> bo
     scan_limit.is_some_and(|limit| running.scan_count() >= limit.get())
 }
 
-/// Builds the `stopped` event for `reason`, scoped to the single thread.
-fn stopped_event(seq: i64, reason: &'static str) -> Event {
-    let body = serde_json::to_value(StoppedEventBody {
+/// The body of a `stopped` event for `reason`, scoped to the single thread.
+fn stopped_body(reason: &'static str) -> StoppedEventBody {
+    StoppedEventBody {
         reason,
         thread_id: Some(THREAD_ID),
         description: None,
+        text: None,
         all_threads_stopped: true,
-    })
-    .ok();
-    Event::new(seq, "stopped", body)
+    }
+}
+
+/// Builds the `stopped` event for `reason`.
+fn stopped_event(seq: i64, reason: &'static str) -> Event {
+    Event::new(
+        seq,
+        "stopped",
+        serde_json::to_value(stopped_body(reason)).ok(),
+    )
+}
+
+/// Builds the `stopped` event for a trap whose [`trap_message`] is `message`.
+fn trap_stopped_event(seq: i64, message: String) -> Event {
+    let body = StoppedEventBody {
+        description: Some("Paused on runtime error".to_string()),
+        text: Some(message),
+        ..stopped_body("exception")
+    };
+    Event::new(seq, "stopped", serde_json::to_value(body).ok())
+}
+
+/// The message for a trap, worded as `ironplcvm run` reports the same trap.
+fn trap_message(container: &Container, fault: &FaultContext) -> String {
+    let location = FaultLocation::new(container, fault.task_id, fault.instance_id);
+    format!(
+        "{} - runtime error: {} ({location})",
+        fault.trap.v_code(),
+        fault.trap
+    )
 }
 
 /// Applies a `setBreakpoints` request: replaces the breakpoints of the source
@@ -647,7 +681,7 @@ fn set_breakpoints(
     .ok()
 }
 
-/// Builds the `stackTrace` response body from the paused instance's live
+/// Builds the `stackTrace` response body from the stopped instance's live
 /// frames. DAP orders frames innermost-first; [`VmRunning::debug_frames`] is
 /// outermost-first, so the walk is reversed. Each frame is resolved by
 /// [`debug_info`] to its POU name and source location (FUNC_NAME + line map).
@@ -733,7 +767,7 @@ mod tests {
         iec_type_tag, var_section, VarNameEntry, SOURCE_FILE_HASH_LEN,
     };
     use ironplc_container::{
-        ContainerBuilder, FuncNameEntry, FunctionId, InstanceId, LineMapEntry,
+        opcode, ContainerBuilder, FuncNameEntry, FunctionId, InstanceId, LineMapEntry,
         ProgramInstanceEntry, SourceColumn, SourceFileEntry, SourceFileId, SourceLine, TaskEntry,
         TaskId, TaskNameEntry, TaskType, VarIndex,
     };
@@ -1857,6 +1891,105 @@ mod tests {
         let breakpoints: Vec<Value> = lines.iter().map(|line| json!({"line": line})).collect();
         json!({"seq": seq, "type": "request", "command": "setBreakpoints",
                "arguments": {"source": {"path": path}, "breakpoints": breakpoints}})
+    }
+
+    /// A scan whose division on line 11 traps. The division is the last
+    /// instruction of its line, so an offset past it reports line 12.
+    fn trapping_scan_container_file() -> (tempfile::NamedTempFile, String) {
+        #[rustfmt::skip]
+        let scan: Vec<u8> = vec![
+            opcode::LOAD_TRUE,                 // offset 0, line 10
+            opcode::STORE_VAR_I32, 0x00, 0x00,
+            opcode::LOAD_VAR_I32, 0x00, 0x00,  // offset 4, line 11
+            opcode::LOAD_FALSE,
+            opcode::DIV_I32,
+            opcode::STORE_VAR_I32, 0x00, 0x00, // offset 9, line 12
+            opcode::RET_VOID,
+        ];
+        scan_container_file(&scan, 2, &[(0, 10), (4, 11), (9, 12)])
+    }
+
+    #[test]
+    fn serve_when_scan_traps_then_stops_with_exception_and_message() {
+        let (_file, path) = trapping_scan_container_file();
+        let out = run_server(&[
+            json!({"seq": 1, "type": "request", "command": "initialize"}),
+            json!({"seq": 2, "type": "request", "command": "launch",
+                   "arguments": {"program": path}}),
+            json!({"seq": 3, "type": "request", "command": "configurationDone"}),
+            json!({"seq": 4, "type": "request", "command": "disconnect"}),
+        ]);
+
+        let message = "V4001 - runtime error: divide by zero (task 0, instance 0)";
+        let stopped = events(&out, "stopped");
+        assert_eq!(stopped.len(), 1, "messages: {out:?}");
+        assert_eq!(stopped[0]["body"]["reason"], "exception");
+        assert_eq!(stopped[0]["body"]["threadId"], THREAD_ID);
+        assert_eq!(stopped[0]["body"]["text"], message);
+        // The debug console carries the message too.
+        assert!(events(&out, "output").iter().any(|e| {
+            e["body"]["category"] == "stderr" && e["body"]["output"] == format!("{message}\n")
+        }));
+        // The session stays open until the client ends it.
+        assert!(events(&out, "terminated").is_empty());
+        assert_eq!(responses(&out, "disconnect")[0]["success"], true);
+    }
+
+    #[test]
+    fn serve_when_scan_traps_then_inspection_shows_the_failing_line_and_values() {
+        let (_file, path) = trapping_scan_container_file();
+        let out = run_server(&[
+            json!({"seq": 1, "type": "request", "command": "initialize"}),
+            json!({"seq": 2, "type": "request", "command": "launch",
+                   "arguments": {"program": path}}),
+            json!({"seq": 3, "type": "request", "command": "configurationDone"}),
+            json!({"seq": 4, "type": "request", "command": "threads"}),
+            json!({"seq": 5, "type": "request", "command": "stackTrace",
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 6, "type": "request", "command": "scopes",
+                   "arguments": {"frameId": 0}}),
+            json!({"seq": 7, "type": "request", "command": "variables",
+                   "arguments": {"variablesReference": PROGRAM_REF}}),
+            json!({"seq": 8, "type": "request", "command": "disconnect"}),
+        ]);
+
+        assert_eq!(responses(&out, "threads")[0]["success"], true);
+        let frames = &responses(&out, "stackTrace")[0]["body"]["stackFrames"];
+        assert_eq!(frames.as_array().unwrap().len(), 1);
+        assert_eq!(frames[0]["name"], "MAIN");
+        assert_eq!(frames[0]["line"], 11);
+        assert_eq!(responses(&out, "scopes")[0]["success"], true);
+        // Line 10 ran, so its store is visible.
+        let variables = &responses(&out, "variables")[0]["body"]["variables"];
+        assert_eq!(variables[0]["value"], "1");
+    }
+
+    #[test]
+    fn serve_when_scan_trapped_then_execution_control_refused() {
+        let (_file, path) = trapping_scan_container_file();
+        let mut requests = vec![
+            json!({"seq": 1, "type": "request", "command": "initialize"}),
+            json!({"seq": 2, "type": "request", "command": "launch",
+                   "arguments": {"program": path}}),
+            json!({"seq": 3, "type": "request", "command": "configurationDone"}),
+        ];
+        let refused = ["continue", "next", "stepIn", "stepOut", "ironplc/stepScan"];
+        requests.extend(refused.iter().map(|command| {
+            json!({"seq": 4, "type": "request", "command": command,
+                   "arguments": {"threadId": 1}})
+        }));
+        requests.push(json!({"seq": 5, "type": "request", "command": "disconnect"}));
+
+        let out = run_server(&requests);
+
+        for command in refused {
+            let response = responses(&out, command)[0];
+            assert_eq!(response["success"], false, "{command}");
+            assert_eq!(response["message"], REQUEST_NOT_APPLICABLE, "{command}");
+        }
+        // None of them ran the program again.
+        assert_eq!(events(&out, "stopped").len(), 1);
+        assert_eq!(responses(&out, "disconnect")[0]["success"], true);
     }
 
     #[test]

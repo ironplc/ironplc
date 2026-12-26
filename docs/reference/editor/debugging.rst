@@ -282,8 +282,14 @@ When the Program Traps
 ======================
 
 A runtime error --- a division by zero, an out-of-range array index --- stops
-the program at the failing instruction and reports the problem code. The
-session stays open so you can inspect the state that caused it: the
+the program at the failing line. The editor shows the problem code and message
+at that line, and the :guilabel:`Debug Console` keeps a copy:
+
+.. code-block:: text
+
+   V4001 - runtime error: divide by zero (task 0, instance 0)
+
+The session stays open so you can inspect the state that caused it: the
 :guilabel:`Variables` and :guilabel:`Call Stack` views still work. Execution
 cannot resume from a trap; stop the session and launch again.
 
