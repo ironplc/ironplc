@@ -216,3 +216,49 @@ fn analyze_when_rusty_and_trunc_then_dint() {
         [code(Problem::FunctionCallReturnTypeMismatch)]
     );
 }
+
+/// A program that calls `TIME()`.
+const CALLS_TIME: &str = "PROGRAM main VAR t : TIME; END_VAR t := TIME(); END_PROGRAM";
+
+/// The function users declared before the base sets had `TIME`.
+const DECLARES_TIME: &str = "FUNCTION TIME : TIME TIME := __SYSTEM_UP_TIME; END_FUNCTION";
+
+/// REQ-BSD-analyzer-025: with a vendor's profile, `TIME()` is declared.
+#[test]
+fn analyze_when_vendor_profile_and_time_called_then_ok() {
+    for profile in [Profile::Codesys, Profile::TwinCat, Profile::Rusty] {
+        let codes = analysis_codes(CALLS_TIME, &CompilerOptions::from_profile(profile));
+        assert!(codes.is_empty(), "{profile}: {codes:?}");
+    }
+}
+
+/// REQ-BSD-analyzer-025: with an IEC base set, `TIME()` is undeclared, and a
+/// program may declare it.
+#[test]
+fn analyze_when_iec_base_set_and_time_called_then_program_declares_it() {
+    let options = CompilerOptions {
+        allow_time_as_function_name: true,
+        allow_system_uptime_global: true,
+        ..CompilerOptions::default()
+    };
+    assert_eq!(
+        analysis_codes(CALLS_TIME, &options),
+        [code(Problem::FunctionCallUndeclared)]
+    );
+    let both = format!("{DECLARES_TIME} {CALLS_TIME}");
+    let codes = analysis_codes(&both, &options);
+    assert!(codes.is_empty(), "{codes:?}");
+}
+
+/// REQ-BSD-analyzer-025: with a vendor's profile, a program's own `TIME` is a
+/// duplicate.
+#[test]
+fn analyze_when_vendor_profile_and_time_declared_then_p4016() {
+    for profile in [Profile::Codesys, Profile::TwinCat, Profile::Rusty] {
+        assert_eq!(
+            analysis_codes(DECLARES_TIME, &CompilerOptions::from_profile(profile)),
+            [code(Problem::FunctionDeclNameDuplicated)],
+            "{profile}"
+        );
+    }
+}

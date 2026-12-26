@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-use ironplc_cli_support::clock::InstantClock;
+use ironplc_cli_support::clock::{time_of_day, InstantClock};
 use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::Container;
 use ironplc_vm::{FaultLocation, VariableView, Vm, VmBuffers};
@@ -62,6 +62,9 @@ pub fn run(path: &Path, dump_vars: Option<&Path>, scans: Option<u64>) -> Result<
     })?;
 
     let start = Instant::now();
+    // Read once, so that the time of day advances with the uptime and never
+    // jumps when the computer's clock is adjusted.
+    running.set_start_time_of_day(time_of_day());
     let mut execution_clock = InstantClock::new();
     let mut rounds = 0u64;
     loop {

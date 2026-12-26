@@ -7,8 +7,8 @@ use ironplc_container::test_support::{
     container_bytes, single_function_container, steel_thread_debug_builder,
 };
 use ironplc_container::{
-    Container, ContainerBuilder, FunctionId, InstanceId, ProgramInstanceEntry, TaskEntry, TaskId,
-    TaskType, VarIndex,
+    opcode, Container, ContainerBuilder, FunctionId, InstanceId, ProgramInstanceEntry, TaskEntry,
+    TaskId, TaskType, VarIndex, FLAG_HAS_SYSTEM_TIME_OF_DAY,
 };
 use predicates::prelude::*;
 use spec_test_macro::spec_test;
@@ -421,6 +421,56 @@ fn write_doorbell_container(path: &Path) {
         .build();
 
     write_container(&container, path);
+}
+
+/// Milliseconds since midnight UTC, by the computer's clock.
+fn time_of_day_ms() -> i64 {
+    let since_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    (since_epoch.as_millis() % 86_400_000) as i64
+}
+
+/// `run` starts the program at the computer's time of day.
+#[test]
+fn run_when_time_of_day_variable_then_holds_the_computers_time_of_day(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = TempDir::new()?;
+    let container_path = dir.path().join("time_of_day.iplc");
+    let mut container = ContainerBuilder::new()
+        .num_variables(1)
+        .add_function(FunctionId::new(0), &[opcode::RET_VOID], 1, 1, 0)
+        .add_var_name(VarNameEntry {
+            var_index: VarIndex::new(0),
+            function_id: FunctionId::GLOBAL_SCOPE,
+            var_section: 0,
+            iec_type_tag: iec_type_tag::DINT,
+            name: "tod".into(),
+            type_name: "DINT".into(),
+        })
+        .max_call_depth(1)
+        .build();
+    container.header.flags |= FLAG_HAS_SYSTEM_TIME_OF_DAY;
+    write_container(&container, &container_path);
+
+    let before = time_of_day_ms();
+    let output = Command::new(cargo::cargo_bin!("ironplcvm"))
+        .arg("run")
+        .arg(&container_path)
+        .args(["--scans", "1", "--dump-vars", "-"])
+        .output()?;
+    let after = time_of_day_ms();
+
+    let stdout = String::from_utf8(output.stdout)?;
+    let tod: i64 = stdout.trim().strip_prefix("tod: ").unwrap().parse()?;
+    // Midnight may pass during the run, so compare the time since `before`.
+    let since_before = |time: i64| (time - before).rem_euclid(86_400_000);
+    assert!(
+        since_before(tod) <= since_before(after),
+        "{before} {tod} {after}"
+    );
+
+    Ok(())
 }
 
 /// REQ-VC-vm-cli-008: with debug info, the dump uses named variables.

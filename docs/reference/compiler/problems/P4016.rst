@@ -72,6 +72,12 @@ permit overloading. The two declarations below still produce P4016:
 Give each function a distinct name (for example, ``ScaleInt`` and
 ``ScaleReal``) instead of relying on overloading.
 
+The function may also be one that the selected
+:doc:`base set </reference/base-sets/index>` declares. For example, the
+``codesys``, ``twincat`` and ``rusty`` base sets declare ``TIME``. If your
+program declares its own ``FUNCTION TIME`` as a stand-in for the vendor's,
+delete it.
+
 See Also
 --------
 
