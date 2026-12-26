@@ -111,7 +111,10 @@ single file:
 
 Produce the container with the :doc:`build task <build-tasks>` or with
 :program:`ironplcc compile . -o myproject.iplc`. Breakpoints still bind to
-your source files: the container records which file each line came from.
+your source files: the container records which file each line came from. Set
+them in the files you built the container from. A copy in another folder does
+not count as the same file while the original exists. See
+:doc:`/reference/runtime/ironplcvmd` for how files are matched.
 
 Rebuild the container after changing the source. The debugger launches the
 container as it finds it and does not recompile it.
