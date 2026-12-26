@@ -100,8 +100,15 @@ of its own.
 pub struct History { /* private */ }
 
 impl History {
-    /// A history of the variables `Variables::iter` lists.
-    pub fn new(container: &Container) -> Result<History, AccessError>;
+    /// The number of scans to keep when nothing calls for another.
+    pub const DEFAULT_SCANS: NonZeroUsize; // 200
+
+    /// A history of the variables `Variables::iter` lists, which keeps the
+    /// last `scans` scans.
+    pub fn new(container: &Container, scans: NonZeroUsize) -> Result<History, AccessError>;
+
+    /// The most scans it keeps: `scans`, or fewer if they would not fit (§2.2).
+    pub fn capacity(&self) -> NonZeroUsize;
 
     /// Records the values `vm` holds as those at the end of `scan`, which ran
     /// at `program_time`.
@@ -115,14 +122,15 @@ impl History {
 It belongs in this crate because recording copies storage, and only this crate
 may know how a value is stored
 ([One path for values](vm-variable-access.md#2-one-path-for-values)). `record`
-copies the slots as they are and decodes nothing. `changes` decodes, for the
+copies the slots as they are, gives each string its number (§2.1), and decodes
+nothing. `changes` decodes, for the
 variables someone is looking at. A scan therefore pays for a copy, and never
 for text or numbers nobody sees.
 
 **REQ-VH-vm-variables-001** A `History` covers the variables `Variables::iter`
 lists, and no others.
 
-**REQ-VH-vm-variables-002** For a variable that is not a string, `changes` yields a point for the oldest recorded
+**REQ-VH-vm-variables-002** `changes` yields a point for the oldest recorded
 scan and then one for each scan at whose end the variable held a different
 value from the scan before. A variable that never changes has one point.
 
@@ -151,36 +159,52 @@ parsing the text.
 | **REQ-VH-vm-variables-013** | `TIME`, `LTIME` | Milliseconds, with a fraction |
 | **REQ-VH-vm-variables-014** | Enumerations | The number the member stands for; none for a number that is no member's |
 | **REQ-VH-vm-variables-015** | Dates, times of day, dates and times | None |
-| **REQ-VH-vm-variables-016** | `STRING`, `WSTRING` | None |
+| **REQ-VH-vm-variables-016** | `STRING`, `WSTRING` | A number that stands for the content (below) |
 | **REQ-VH-vm-variables-017** | Any type the API does not read | None, and no history |
 
 A number is an `f64`, so a 64-bit integer beyond 2^53 is drawn at the nearest
 one. Its text is exact.
 
 Dates have a history without a picture: a clock always draws the same slope.
-Strings record only when they last changed. Keeping their text for every scan
-would cost up to 128 KB per string per scan.
 
-**REQ-VH-vm-variables-018** For a string, `changes` yields at most one point:
-the last recorded scan at whose end its content had changed, with the text it
-held then.
+A string has no number of its own, so the `History` gives each distinct content
+one. The sparkline then steps whenever the content changes, and returns to the
+same height when an earlier content returns. Only that carries meaning: which
+of two contents is higher says nothing but which was seen first.
+
+**REQ-VH-vm-variables-018** Each string variable numbers its contents from 0 in
+the order they are first seen. Two recorded scans have the same number exactly
+when the variable's content was the same.
+
+**REQ-VH-vm-variables-019** A content keeps its number for as long as a recorded
+scan holds it, and is forgotten after that. If it comes back later, it is new
+and takes the next number.
+
+A string therefore has at most as many contents as there are recorded scans.
 
 ### 2.2 Limits
 
-**REQ-VH-vm-variables-020** A `History` keeps the last 200 scans. An older scan
-is dropped when a newer one is recorded.
+**REQ-VH-vm-variables-020** A `History` keeps the last `scans` scans its creator
+asked for. An older scan is dropped when a newer one is recorded.
 
-**REQ-VH-vm-variables-021** The recorded slots take at most 16 MiB. A program
-with too many variables for 200 scans in that space keeps as many scans as
-fit, which is at least 32.
+**REQ-VH-vm-variables-021** The recorded slots and string numbers take at most
+16 MiB. If the scans asked for do not fit, the `History` keeps as many as do,
+and `capacity` says how many.
 
-A slot is 8 bytes, so 1,000 variables take 1.6 MB, and the full 200 scans fit
-for up to 10,485. The variable table holds at most 65,535 slots, which is where
-32 comes from. The space is allocated once, when the `History` is created.
-Strings add one copy of the content of each.
+**REQ-VH-vm-variables-022** The recorded string contents take at most another
+16 MiB. When a new content would pass that, the oldest scans are dropped until
+it fits. The newest scan is always kept.
 
-200 scans is 20 seconds at 100 ms per scan, and a sparkline in the panel is
-wide enough to give each scan at least a pixel.
+The creator chooses the number of scans because it depends on what the history
+is for. Both servers use `DEFAULT_SCANS`, 200: it is 20 seconds at 100 ms per
+scan, and a sparkline in the panel is wide enough to give each scan at least a
+pixel. Nothing else in this design depends on the number.
+
+A slot or a string's number is 8 bytes, so 1,000 variables take 1.6 MB for 200
+scans, and 200 scans fit for up to 10,485 variables. The variable table holds
+at most 65,535 slots, for which 32 scans fit. This space is allocated once,
+when the `History` is created. A content is stored once however many scans hold
+it, at its actual length and not the string's capacity.
 
 ### 2.3 Cost
 
@@ -188,9 +212,10 @@ Measured by copying every slot into a 200-scan buffer after each scan in the
 debug server's loop, in a release build: a six-variable program went from about
 2.3 to 2.1 million scans a second, and one with 1,000 variables, each assigned
 in every scan, from about 27,000 to 25,000. That is 7 to 11% of a debug
-session's free run. Comparing strings is not in that figure: it grows with the
-length of the program's strings. `ironplcvm` and the VM itself record nothing and are
-unchanged.
+session's free run. Strings are not in that figure. Each is compared with its
+last recorded content in every scan, and stored when it has changed, so the
+cost grows with the length of the program's strings. `ironplcvm` and the VM itself record nothing
+and are unchanged.
 
 The debugger therefore always records. A setting to turn it off would save
 little, and a history switched on after the interesting stop is empty.
@@ -206,15 +231,17 @@ has one client for both.
 No arguments. The answer lists the variables, once per program:
 
 ```json
-{ "variables": [
+{ "scans": 200,
+  "variables": [
     { "name": "Buzzer", "typeName": "BOOL", "chart": "stepped" },
     { "name": "Level",  "typeName": "REAL", "chart": "line" },
-    { "name": "Label",  "typeName": "STRING" } ] }
+    { "name": "Label",  "typeName": "STRING", "chart": "stepped" },
+    { "name": "Started", "typeName": "DATE_AND_TIME" } ] }
 ```
 
-`chart` is `stepped` for a `BOOL` and an enumeration, whose values have
-nothing between them, `line` for the other types with a number, and absent for
-a type without one.
+`scans` is the capacity of the history. `chart` is `stepped` for a `BOOL`, an
+enumeration and a string, whose values have nothing between them,
+`line` for the other types with a number, and absent for a type without one.
 
 ### 3.2 `ironplc/variableHistory`
 
@@ -229,10 +256,12 @@ a type without one.
       "points": [ { "scan": 416, "timeMs": 41500, "number": 1, "text": "TRUE" },
                   { "scan": 417, "timeMs": 41600, "number": 0, "text": "FALSE" } ],
       "current": 0 },
-    { "name": "Label", "value": "'ok'", "points": [] } ] }
+    { "name": "Label", "value": "'ok'", "points": [], "current": 3 } ] }
 ```
 
-`value` is the text of the variable's current value and `current` its number.
+`value` is the text of the variable's current value and `current` its number. A
+string whose current content no recorded scan holds has the number the content
+would take if the scan completed now.
 `after` is the last scan the client already has; without it the answer covers
 every recorded scan. A client that finds `firstScan` later than its `after`
 discards what it holds, because the scans between are gone.
@@ -342,7 +371,7 @@ Every listed variable is shown, a type without a sparkline included:
 | Type | History column |
 |------|----------------|
 | With a number (§2.1) | Sparkline |
-| Dates and strings | *Changed 12 scans ago*, or *No change* |
+| Dates | *Changed 12 scans ago*, or *No change* |
 | Structures, arrays, function block instances, references | Empty |
 
 For a large program:
@@ -361,7 +390,7 @@ playground.
 ### 4.4 Sparklines
 
 - All sparklines have the same horizontal axis: oldest recorded scan at the
-  left, newest at the right. Until 200 scans have run, the line grows from the
+  left, newest at the right. Until the history is full, the line grows from the
   left.
 - Each has its own vertical range, from its smallest to its largest number in
   view. A `BOOL` always spans 0 to 1. A value that does not change is a line
@@ -453,7 +482,8 @@ data and never markup.
   row as name, value and history.
 - Each sparkline has a text alternative that says what the picture does: *10
   changes in 200 scans, from FALSE to TRUE, last changed 3 scans ago*. The
-  range uses the texts of the points with the smallest and largest numbers.
+  range uses the texts of the points with the smallest and largest numbers. A
+  string has no range, so it gives the number of different values instead.
 - Enter on a row, or a click, opens the list of its points: scan, program time
   and value, newest first. This is the history without the picture, and gives
   exact values that a sparkline cannot.
@@ -470,7 +500,7 @@ data and never markup.
 | Axis | Real time, 5 seconds | Program time, 200 scans |
 | Points | One per step answer | One per scan |
 | Numbers | Parsed from the text | From the variable access API |
-| Enumerations | No sparkline | Stepped sparkline |
+| Enumerations, strings | No sparkline | Stepped sparkline |
 | Reading without the picture | None | Text alternative and list of points |
 
 ## 7. Amendments to other documents
