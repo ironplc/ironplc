@@ -17,16 +17,20 @@
 //! aligns to a divisor of the natural alignment, so the attribute, which
 //! IronPLC does not read, cannot change the size. A structure that would
 //! need padding is not sized; neither is a type whose TwinCAT size IronPLC
-//! does not know for certain: a `BIT`, a `STRING` without a length (TwinCAT
-//! defaults to 80 characters, IronPLC to 254), a `UNION`, a reference, a
-//! function block. Each is reported as not supported rather than given a
-//! size that might differ from TwinCAT's.
+//! does not know for certain: a `BIT`, a `UNION`, a reference, a function
+//! block. Each is reported as not supported rather than given a size that
+//! might differ from TwinCAT's.
+//!
+//! A `STRING` without a length has the default length that the behavior
+//! policy selects (ADR-0049), 80 characters under the `twincat` profile, as
+//! it does where it is stored.
 
 use std::collections::HashMap;
 
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::Id;
 use ironplc_dsl::textual::*;
+use ironplc_parser::options::CompilerOptions;
 
 use crate::constant_reference::ConstantReference;
 use crate::symbol_environment::{ScopeKind, SymbolEnvironment};
@@ -97,11 +101,13 @@ pub(crate) struct DeclaredSizes {
     /// What each scope declares, as a variable hides a type of its name
     /// (`specs/design/variable-binding.md`, section 6).
     names: SymbolEnvironment,
+    /// How many characters a string declared without a length holds.
+    default_string_length: u16,
 }
 
 impl DeclaredSizes {
-    /// The type declarations `lib` holds.
-    pub(crate) fn of(lib: &Library) -> Self {
+    /// The type declarations `lib` holds, compiled with `options`.
+    pub(crate) fn of(lib: &Library, options: &CompilerOptions) -> Self {
         let types = lib
             .elements
             .iter()
@@ -115,6 +121,7 @@ impl DeclaredSizes {
         DeclaredSizes {
             types,
             names: declared_names(lib),
+            default_string_length: options.policy_default_string_length,
         }
     }
 
@@ -133,6 +140,7 @@ impl DeclaredSizes {
         Sizer {
             types: &self.types,
             constants,
+            default_string_length: self.default_string_length,
         }
         .declaration(decl, 0)
         .map(|layout| layout.size)
@@ -142,12 +150,13 @@ impl DeclaredSizes {
 struct Sizer<'a> {
     types: &'a HashMap<Id, DataTypeDeclarationKind>,
     constants: &'a dyn ConstantValues,
+    default_string_length: u16,
 }
 
 impl Sizer<'_> {
     fn named(&self, type_name: &TypeName, depth: usize) -> Result<Layout, SizeError> {
         if let Ok(elementary) = ElementaryTypeName::try_from(&type_name.id) {
-            return elementary_layout(&elementary);
+            return self.elementary(&elementary);
         }
         match self.types.get(&type_name.id) {
             Some(decl) => self.declaration(decl, depth + 1),
@@ -167,13 +176,13 @@ impl Sizer<'_> {
         match decl {
             DataTypeDeclarationKind::Enumeration(decl) => {
                 match (&decl.spec_init.underlying_type, &decl.spec_init.spec) {
-                    (Some(underlying), _) => elementary_layout(underlying),
+                    (Some(underlying), _) => self.elementary(underlying),
                     (None, SpecificationKind::Named(other)) => self.named(other, depth),
                     (None, SpecificationKind::Inline(_)) => Ok(default_enumeration()),
                 }
             }
             DataTypeDeclarationKind::Subrange(decl) => match &decl.spec {
-                SpecificationKind::Inline(spec) => elementary_layout(&spec.type_name),
+                SpecificationKind::Inline(spec) => self.elementary(&spec.type_name),
                 SpecificationKind::Named(other) => self.named(other, depth),
             },
             DataTypeDeclarationKind::Simple(decl) => self.initializer(&decl.spec_and_init, depth),
@@ -213,7 +222,7 @@ impl Sizer<'_> {
             InitialValueAssignmentKind::EnumeratedValues(_) => Ok(default_enumeration()),
             InitialValueAssignmentKind::EnumeratedType(init) => self.named(&init.type_name, depth),
             InitialValueAssignmentKind::Subrange(init) => match &init.spec {
-                SpecificationKind::Inline(spec) => elementary_layout(&spec.type_name),
+                SpecificationKind::Inline(spec) => self.elementary(&spec.type_name),
                 SpecificationKind::Named(other) => self.named(other, depth),
             },
             InitialValueAssignmentKind::Structure(init) => self.named(&init.type_name, depth),
@@ -241,7 +250,7 @@ impl Sizer<'_> {
             ArrayElementType::Named(name) => self.named(name, depth)?,
             ArrayElementType::String(spec) => self.string(&spec.width, spec.length.as_ref())?,
             ArrayElementType::WString(spec) => self.string(&spec.width, spec.length.as_ref())?,
-            ArrayElementType::Subrange(spec) => elementary_layout(&spec.type_name)?,
+            ArrayElementType::Subrange(spec) => self.elementary(&spec.type_name)?,
         };
         let ArrayBounds::Fixed(ranges) = &subranges.bounds else {
             return unsupported("a variable-length array");
@@ -276,6 +285,25 @@ impl Sizer<'_> {
         value.ok_or_else(|| SizeError::Unsupported("an array bound that is not known".into()))
     }
 
+    /// The layout of an elementary type, as TwinCAT stores it: a time or date
+    /// of the short family in 4 bytes and one of the long family in 8.
+    fn elementary(&self, elementary: &ElementaryTypeName) -> Result<Layout, SizeError> {
+        use ElementaryTypeName::*;
+        match elementary {
+            BOOL | SINT | USINT | BYTE => Ok(Layout::scalar(1)),
+            INT | UINT | WORD => Ok(Layout::scalar(2)),
+            DINT | UDINT | DWORD | REAL | TIME | DATE | TimeOfDay | DateAndTime => {
+                Ok(Layout::scalar(4))
+            }
+            LINT | ULINT | LWORD | LREAL | LTIME | LDATE | LTimeOfDay | LDateAndTime => {
+                Ok(Layout::scalar(8))
+            }
+            STRING => self.string(&StringType::String, None),
+            WSTRING => self.string(&StringType::WString, None),
+            BIT => unsupported("a BIT member"),
+        }
+    }
+
     fn string(&self, width: &StringType, length: Option<&IntegerRef>) -> Result<Layout, SizeError> {
         let length = match length {
             Some(IntegerRef::Literal(literal)) => literal.value,
@@ -284,12 +312,7 @@ impl Sizer<'_> {
                     SizeError::Unsupported("a string length that is not known".into())
                 })?
             }
-            None => {
-                return unsupported(format!(
-                "a {} without a length, whose default length differs between TwinCAT and IronPLC",
-                width.keyword()
-            ))
-            }
+            None => u128::from(self.default_string_length),
         };
         let unit = match width {
             StringType::String => 1,
@@ -329,27 +352,6 @@ impl Sizer<'_> {
 /// and in IronPLC (REQ-LOW-lowering-190).
 fn default_enumeration() -> Layout {
     Layout::scalar(2)
-}
-
-/// The layout of an elementary type, as TwinCAT stores it: a time or date
-/// of the short family in 4 bytes and one of the long family in 8.
-fn elementary_layout(elementary: &ElementaryTypeName) -> Result<Layout, SizeError> {
-    use ElementaryTypeName::*;
-    match elementary {
-        BOOL | SINT | USINT | BYTE => Ok(Layout::scalar(1)),
-        INT | UINT | WORD => Ok(Layout::scalar(2)),
-        DINT | UDINT | DWORD | REAL | TIME | DATE | TimeOfDay | DateAndTime => {
-            Ok(Layout::scalar(4))
-        }
-        LINT | ULINT | LWORD | LREAL | LTIME | LDATE | LTimeOfDay | LDateAndTime => {
-            Ok(Layout::scalar(8))
-        }
-        STRING | WSTRING => unsupported(format!(
-            "a {} without a length, whose default length differs between TwinCAT and IronPLC",
-            elementary.as_id()
-        )),
-        BIT => unsupported("a BIT member"),
-    }
 }
 
 #[cfg(test)]

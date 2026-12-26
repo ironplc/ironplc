@@ -69,7 +69,9 @@ pub fn apply(
 ) -> Result<(Library, Vec<Diagnostic>), Vec<Diagnostic>> {
     let constants = collect_constants(&lib);
     let in_gvls = collect_gvl_constants(&lib);
-    let type_sizes = options.allow_sizeof.then(|| DeclaredSizes::of(&lib));
+    let type_sizes = options
+        .allow_sizeof
+        .then(|| DeclaredSizes::of(&lib, options));
 
     let mut resolver = ConstantResolver {
         constants,

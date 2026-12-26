@@ -313,7 +313,9 @@ fn collect_constants(lib: &Library, options: &CompilerOptions) -> KnownConstants
     let mut constants = KnownConstants {
         scoped: ScopedTable::new(),
         in_lists: HashMap::new(),
-        type_sizes: options.allow_sizeof.then(|| DeclaredSizes::of(lib)),
+        type_sizes: options
+            .allow_sizeof
+            .then(|| DeclaredSizes::of(lib, options)),
         scope: ScopeTracker::default(),
     };
 

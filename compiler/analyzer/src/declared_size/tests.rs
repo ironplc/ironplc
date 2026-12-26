@@ -1,7 +1,7 @@
 use super::*;
 use crate::symbol_environment::ScopePath;
 use ironplc_dsl::core::FileId;
-use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_parser::options::{CompilerOptions, Profile};
 use ironplc_parser::parse_program;
 use rstest::rstest;
 
@@ -14,15 +14,16 @@ impl ConstantValues for NIsNine {
     }
 }
 
-/// The size of the type `T` that `types` declares.
+/// The size of the type `T` that `types` declares, under the twincat
+/// profile.
 fn size_of_t(types: &str) -> Result<u128, SizeError> {
-    let lib = parse_program(
-        types,
-        &FileId::default(),
-        &CompilerOptions::from_dialect(Dialect::TwinCat),
-    )
-    .unwrap();
-    DeclaredSizes::of(&lib).size_of(&Id::from("T"), &ScopeKind::Global, &NIsNine)
+    size_of_t_with(types, &CompilerOptions::from_profile(Profile::TwinCat))
+}
+
+/// The size of the type `T` that `types` declares, under `options`.
+fn size_of_t_with(types: &str, options: &CompilerOptions) -> Result<u128, SizeError> {
+    let lib = parse_program(types, &FileId::default(), options).unwrap();
+    DeclaredSizes::of(&lib, options).size_of(&Id::from("T"), &ScopeKind::Global, &NIsNine)
 }
 
 fn is_unsupported(result: Result<u128, SizeError>) -> bool {
@@ -103,8 +104,6 @@ fn size_of_when_layout_needs_no_padding_then_twincat_size(
     "TYPE P : STRUCT x : LINT; END_STRUCT; END_TYPE
 TYPE T : STRUCT a : DINT; p : P; END_STRUCT; END_TYPE"
 )]
-#[case::string_without_length("TYPE T : STRUCT s : STRING; END_STRUCT; END_TYPE")]
-#[case::string_alias_without_length("TYPE T : STRING; END_TYPE")]
 #[case::bit_member("TYPE T : STRUCT a : BIT; b : BIT; END_STRUCT; END_TYPE")]
 #[case::union("TYPE T : UNION a : DINT; b : REAL; END_UNION; END_TYPE")]
 #[case::function_block_member(
@@ -117,6 +116,26 @@ TYPE T : STRUCT f : FB; END_STRUCT; END_TYPE"
 #[case::reversed_array_bounds("TYPE T : ARRAY[3..1] OF INT; END_TYPE")]
 fn size_of_when_twincat_size_not_computed_then_unsupported(#[case] types: &str) {
     assert!(is_unsupported(size_of_t(types)));
+}
+
+/// The twincat profile selects 80 characters, and the option replaces it.
+#[rstest]
+#[case::alias("TYPE T : STRING; END_TYPE", 81, 11)]
+#[case::wide_alias("TYPE T : WSTRING; END_TYPE", 162, 22)]
+#[case::member("TYPE T : STRUCT s : STRING; END_STRUCT; END_TYPE", 81, 11)]
+#[case::array_element("TYPE T : ARRAY[1..2] OF STRING; END_TYPE", 162, 22)]
+fn size_of_when_string_without_length_then_policy_selects_length(
+    #[case] types: &str,
+    #[case] with_80: u128,
+    #[case] with_10: u128,
+) {
+    let of_10 = CompilerOptions {
+        policy_default_string_length: 10,
+        ..CompilerOptions::from_profile(Profile::TwinCat)
+    };
+
+    assert_eq!(size_of_t(types), Ok(with_80));
+    assert_eq!(size_of_t_with(types, &of_10), Ok(with_10));
 }
 
 #[test]
@@ -155,11 +174,11 @@ END_FUNCTION_BLOCK
 FUNCTION_BLOCK unrelated
 VAR x : LINT; END_VAR
 END_FUNCTION_BLOCK";
-    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let options = CompilerOptions::from_profile(Profile::TwinCat);
     let lib = parse_program(source, &FileId::default(), &options).unwrap();
     let scope = ScopeKind::Named(ScopePath::new(scope.iter().map(|s| Id::from(s)).collect()));
 
-    let size = DeclaredSizes::of(&lib).size_of(&Id::from("Rec"), &scope, &NIsNine);
+    let size = DeclaredSizes::of(&lib, &options).size_of(&Id::from("Rec"), &scope, &NIsNine);
 
     assert_eq!(size, expected);
 }

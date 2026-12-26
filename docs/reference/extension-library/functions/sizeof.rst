@@ -89,7 +89,8 @@ In a Constant Expression
 The size is the one TwinCAT gives the type, so that a buffer sized from it
 matches TwinCAT's. A ``STRING[n]`` takes ``n + 1`` bytes, a ``WSTRING[n]``
 ``2 * (n + 1)``, and an enumeration its base type's size (an ``INT`` when it
-names none).
+names none). A string without a length has the default length that the profile
+selects (see :doc:`/reference/language/data-types/elementary/string`).
 
 A structure is sized only when its members need no padding: each member
 starts at a multiple of its alignment (its size for an elementary type, one
@@ -97,9 +98,9 @@ byte for a ``STRING``, two for a ``WSTRING``), and the structure's size is a
 multiple of its largest member's alignment. Such a size is the same whatever
 ``pack_mode`` the structure has. For a structure that needs padding, such as
 ``STRUCT a : DINT; b : BYTE; END_STRUCT``, and for a type that holds a
-``BIT``, a ``STRING`` without a length, a ``UNION``, a pointer or a function
-block, the constant is error :doc:`P9997 </reference/compiler/problems/P9997>`
-rather than a size that might differ from TwinCAT's.
+``BIT``, a ``UNION``, a pointer or a function block, the constant is error
+:doc:`P9997 </reference/compiler/problems/P9997>` rather than a size that
+might differ from TwinCAT's.
 
 Only the name of a type the program declares is a constant. ``SIZEOF`` of a
 variable or of an elementary type name such as ``DINT`` is not: in a bound it
