@@ -237,8 +237,9 @@ sequential function charts and the graphical languages can be lowered later.
   may assume, is in scope (see [Optimization](#10-optimization)).
 - A control-flow graph or any other non-tree form (see
   [Alternatives Considered](#alternatives-considered)).
-- How IronPLC represents time. `TIME` and `LTIME` count milliseconds
-  ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)) and the VM's clock
+- How IronPLC represents time. `TIME` counts milliseconds
+  ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)), `LTIME` nanoseconds
+  ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)), and the VM's clock
   counts microseconds; that representation will change, and this design uses
   it as it stands (see [Scalar expressions](#35-scalar-expressions)).
 - Operation widths other than those of

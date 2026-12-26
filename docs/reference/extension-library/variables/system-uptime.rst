@@ -45,8 +45,8 @@ and wraps at approximately 24.8 days. Elapsed-duration subtraction
 (``current - previous``) produces correct results as long as the interval
 is under ~24.8 days, which covers all practical timer use cases.
 
-``__SYSTEM_UP_LTIME`` uses ``LTIME`` (64-bit signed integer of milliseconds)
-and effectively never wraps (~292 million years).
+``__SYSTEM_UP_LTIME`` uses ``LTIME`` (a 64-bit integer of nanoseconds) and
+does not wrap for about 292 years.
 
 **Epoch and restart behavior:**
 

@@ -15,8 +15,10 @@ Each time and date type stores a whole number of one unit:
 
    * - Type
      - Unit
-   * - **TIME**, **LTIME**
+   * - **TIME**
      - milliseconds
+   * - **LTIME**
+     - nanoseconds
    * - **TIME_OF_DAY**, **LTIME_OF_DAY**
      - milliseconds since midnight
    * - **DATE_AND_TIME**, **LDATE_AND_TIME**

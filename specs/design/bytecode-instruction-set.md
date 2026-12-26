@@ -138,7 +138,7 @@ Additional IEC 61131-3 types are handled as follows:
 | BYTE, WORD, DWORD | I32 | Bit-string ops use `BIT_*_32`; `TRUNC_U8`/`TRUNC_U16` constrain the value range |
 | LWORD | I64 | `BIT_*_64` |
 | TIME | I32 milliseconds | 32 bits per [ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md); loaded with `LOAD_CONST_I32` |
-| LTIME | I64 milliseconds | Loaded with `LOAD_CONST_I64` |
+| LTIME | I64 nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) | Loaded with `LOAD_CONST_I64` |
 | DATE, TOD, DT, LDT | I32 / I64 | Unsigned representation per [ADR-0025](../adrs/0025-datetime-unsigned-representation.md) |
 | STRING, WSTRING | data-region `data_offset` (compile-time constant operand) or temp `buf_idx` (on the stack) | See [String Operations](#string-operations) |
 | ARRAY, STRUCT, FB instance | I32 `data_offset` in the variable slot | See [Array Access](#array-access) and [Function Block Operations](#function-block-operations) |
@@ -174,7 +174,7 @@ Stack effects show what the instruction pops from and pushes to the operand stac
 
 The constant pool tags each entry with a `ConstType` (0=I32, 1=U32, 2=I64, 3=U64, 4=F32, 5=F64, 6=Str, 7=WStr). `LOAD_CONST_STR` reads the entry's tag to decide the temp buffer's `char_width`, which is how one opcode serves both STRING and WSTRING (ADR-0034). An index outside the pool traps `V9004 InvalidConstantIndex`.
 
-TIME and LTIME literals are ordinary integer constants: `LOAD_CONST_I32` for TIME (i32 milliseconds), `LOAD_CONST_I64` for LTIME. There is no `LOAD_CONST_TIME` opcode.
+TIME and LTIME literals are ordinary integer constants: `LOAD_CONST_I32` for TIME (i32 milliseconds), `LOAD_CONST_I64` for LTIME (i64 nanoseconds). There is no `LOAD_CONST_TIME` opcode.
 
 #### Variables
 
@@ -362,7 +362,7 @@ There are no `WIDEN_*`, `NARROW_*`, `REINTERPRET_*`, or `*_TO_*` opcodes. All wi
 
 #### TIME arithmetic
 
-There are no `TIME_ADD` / `TIME_SUB` opcodes. TIME is I32 milliseconds and LTIME is I64 milliseconds (ADR-0021), so duration arithmetic uses the ordinary `ADD_I32` / `SUB_I32` / `ADD_I64` / `SUB_I64` opcodes. Type discipline between TIME and unrelated integers is enforced by the analyzer at compile time, not by dedicated opcodes.
+There are no `TIME_ADD` / `TIME_SUB` opcodes. TIME is I32 milliseconds (ADR-0021) and LTIME is I64 nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)), so duration arithmetic uses the ordinary `ADD_I32` / `SUB_I32` / `ADD_I64` / `SUB_I64` opcodes. Type discipline between TIME and unrelated integers is enforced by the analyzer at compile time, not by dedicated opcodes.
 
 ---
 

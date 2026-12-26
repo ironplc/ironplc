@@ -92,9 +92,8 @@ impl ValueType {
             (ValueType::Time, Value::Duration(nanos)) => {
                 Slot::from_i32(fit(whole_milliseconds(*nanos)?)?)
             }
-            (ValueType::Ltime, Value::Duration(nanos)) => {
-                Slot::from_i64(fit(whole_milliseconds(*nanos)?)?)
-            }
+            (ValueType::Ltime, Value::Duration(nanos)) => Slot::from_i64(fit(*nanos)?),
+            (ValueType::LtimeUnsigned, Value::Duration(nanos)) => Slot::from_u64(fit(*nanos)?),
             (ValueType::Date, Value::Date(date)) => {
                 low_half(in_range(calendar::seconds_from_date(*date))?)?
             }
@@ -155,8 +154,8 @@ fn to_real(value: f64) -> Result<f32, EncodeError> {
 }
 
 /// The whole milliseconds in a duration of `nanos` nanoseconds, the unit
-/// `TIME` and `LTIME` are held in, or [`EncodeError::OutOfRange`] when it has
-/// a finer part.
+/// `TIME` is held in, or [`EncodeError::OutOfRange`] when it has a finer
+/// part.
 fn whole_milliseconds(nanos: i128) -> Result<i128, EncodeError> {
     if nanos % NANOS_PER_MILLISECOND != 0 {
         return Err(EncodeError::OutOfRange);
@@ -343,17 +342,22 @@ mod tests {
     }
 
     #[test]
-    fn encode_when_duration_whole_milliseconds_then_milliseconds() {
+    fn encode_when_duration_then_count_in_its_unit() {
         assert_eq!(
             slot(ValueType::Time, Value::Duration(-1_500_000_000)),
             Ok(-1500i64 as u64)
         );
         assert_eq!(
-            slot(
-                ValueType::Ltime,
-                Value::Duration(i128::from(i64::MAX) * 1_000_000)
-            ),
+            slot(ValueType::Ltime, Value::Duration(i128::from(i64::MAX))),
             Ok(i64::MAX as u64)
+        );
+        assert_eq!(slot(ValueType::Ltime, Value::Duration(-1)), Ok(u64::MAX));
+        assert_eq!(
+            slot(
+                ValueType::LtimeUnsigned,
+                Value::Duration(i128::from(u64::MAX))
+            ),
+            Ok(u64::MAX)
         );
     }
 
@@ -371,10 +375,11 @@ mod tests {
             Err(EncodeError::OutOfRange)
         );
         assert_eq!(
-            slot(
-                ValueType::Ltime,
-                Value::Duration((i128::from(i64::MAX) + 1) * 1_000_000)
-            ),
+            slot(ValueType::Ltime, Value::Duration(i128::from(i64::MAX) + 1)),
+            Err(EncodeError::OutOfRange)
+        );
+        assert_eq!(
+            slot(ValueType::LtimeUnsigned, Value::Duration(-1)),
             Err(EncodeError::OutOfRange)
         );
     }

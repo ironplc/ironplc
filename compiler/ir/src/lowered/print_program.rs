@@ -56,14 +56,24 @@ fn write_type(f: &mut fmt::Formatter<'_>, entry: &TypeEntry) -> fmt::Result {
         }
         TypeKind::BitString { width } => write!(f, " bits{}", width.bits()),
         TypeKind::Real { width } => write!(f, " f{}", width.bits()),
-        TypeKind::Temporal { kind, width } => {
+        TypeKind::Temporal {
+            kind,
+            width,
+            signed,
+        } => {
+            // A date or a time of day is always unsigned, so only an
+            // unsigned duration is marked.
+            let sign = match (kind, signed) {
+                (TemporalKind::Time, false) => "u",
+                _ => "",
+            };
             let kind = match kind {
                 TemporalKind::Time => "time",
                 TemporalKind::Date => "date",
                 TemporalKind::TimeOfDay => "tod",
                 TemporalKind::DateAndTime => "dt",
             };
-            write!(f, " {kind}{}", width.bits())
+            write!(f, " {sign}{kind}{}", width.bits())
         }
         TypeKind::Enumeration { values, underlying } => {
             write!(f, " enum {underlying}")?;

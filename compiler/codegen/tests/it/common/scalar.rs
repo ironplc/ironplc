@@ -77,8 +77,10 @@ pub enum Repr {
 enum Unit {
     /// The number is the value: `BOOL`, an integer, a bit string or a real.
     Itself,
-    /// Milliseconds: `TIME`, `LTIME`.
+    /// Milliseconds: `TIME`.
     DurationMs,
+    /// Nanoseconds: `LTIME` (ADR-0087).
+    DurationNs,
     /// Milliseconds since midnight: `TOD`, `LTOD`.
     TimeOfDayMs,
     /// Seconds since 1970-01-01, a whole number of days: `DATE`, `LDATE`.
@@ -123,7 +125,7 @@ pub const TIME: Scalar = int("TIME", 32, true, Unit::DurationMs);
 pub const DATE: Scalar = int("DATE", 32, false, Unit::DateSeconds);
 pub const TOD: Scalar = int("TOD", 32, false, Unit::TimeOfDayMs);
 pub const DT: Scalar = int("DT", 32, false, Unit::DateAndTimeSeconds);
-pub const LTIME: Scalar = int("LTIME", 64, true, Unit::DurationMs);
+pub const LTIME: Scalar = int("LTIME", 64, true, Unit::DurationNs);
 pub const LDATE: Scalar = int("LDATE", 64, false, Unit::DateSeconds);
 pub const LTOD: Scalar = int("LTOD", 64, false, Unit::TimeOfDayMs);
 pub const LDT: Scalar = int("LDT", 64, false, Unit::DateAndTimeSeconds);
@@ -220,6 +222,7 @@ impl Scalar {
             (Unit::Itself, _, Num::Int(count)) => Value::Int(count),
             (_, _, Num::Real(real)) => Value::Real(real),
             (Unit::DurationMs, _, Num::Int(count)) => milliseconds(count).into(),
+            (Unit::DurationNs, _, Num::Int(count)) => Duration::nanoseconds_i128(count).into(),
             (Unit::TimeOfDayMs, _, Num::Int(count)) => {
                 (Time::MIDNIGHT + milliseconds(count)).into()
             }
@@ -260,6 +263,9 @@ impl Scalar {
             Value::Int(count) if BIT_STRINGS.contains(&self) => Some(format!("16#{count:X}")),
             Value::Int(count) => Some(count.to_string()),
             Value::Real(real) => real.is_finite().then(|| real_literal(real, self.bits())),
+            Value::Duration(_) if self.unit == Unit::DurationNs => {
+                Some(typed(nanoseconds_text(number.trunc())))
+            }
             Value::Duration(_) => Some(typed(format!("{}ms", number.trunc()))),
             Value::Date(date) => Some(typed(date_text(date))),
             Value::TimeOfDay(time) => Some(typed(time_text(time))),
@@ -292,7 +298,7 @@ impl Scalar {
                 .map(|&real| Num::Real(real))
                 .chain([Num::Real(f64::MAX), Num::Real(f64::MIN)])
                 .collect(),
-            (Unit::Itself | Unit::DurationMs, Repr::Int { .. }) => {
+            (Unit::Itself | Unit::DurationMs | Unit::DurationNs, Repr::Int { .. }) => {
                 let (least, greatest) = self.range();
                 let mut edges: Vec<i128> = [0, 1, 2, 3, 100, -1, -2]
                     .iter()
@@ -328,12 +334,14 @@ impl Scalar {
                 proptest::num::f64::NORMAL.prop_map(Num::Real),
             ]
             .boxed(),
-            (Unit::Itself | Unit::DurationMs, Repr::Int { bits, signed }) => prop_oneof![
-                edges,
-                (-200i128..200).prop_map(move |small| Num::Int(wrap(small, bits, signed))),
-                any::<i128>().prop_map(move |raw| Num::Int(wrap(raw, bits, signed))),
-            ]
-            .boxed(),
+            (Unit::Itself | Unit::DurationMs | Unit::DurationNs, Repr::Int { bits, signed }) => {
+                prop_oneof![
+                    edges,
+                    (-200i128..200).prop_map(move |small| Num::Int(wrap(small, bits, signed))),
+                    any::<i128>().prop_map(move |raw| Num::Int(wrap(raw, bits, signed))),
+                ]
+                .boxed()
+            }
             (Unit::TimeOfDayMs, _) => (0..MS_PER_DAY).prop_map(Num::Int).boxed(),
             (Unit::DateSeconds, _) => (0..=self.last_day() / SECONDS_PER_DAY)
                 .prop_map(|day| Num::Int(day * SECONDS_PER_DAY))
@@ -425,6 +433,19 @@ fn time_text(time: Time) -> String {
         time.second(),
         time.millisecond()
     )
+}
+
+/// `count` nanoseconds written exactly in milliseconds, the part below a
+/// millisecond as a fraction: `1.000002ms`, `-0.5ms`.
+fn nanoseconds_text(count: i128) -> String {
+    let sign = if count < 0 { "-" } else { "" };
+    let magnitude = count.unsigned_abs();
+    let (ms, fraction) = (magnitude / 1_000_000, magnitude % 1_000_000);
+    if fraction == 0 {
+        return format!("{sign}{ms}ms");
+    }
+    let digits = format!("{fraction:06}");
+    format!("{sign}{ms}.{}ms", digits.trim_end_matches('0'))
 }
 
 fn ints(counts: &[i128]) -> Vec<Num> {

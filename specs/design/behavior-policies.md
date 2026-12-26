@@ -549,6 +549,49 @@ is a departure from ADR-0049, which has a policy select a func_id. As with
 `EN` and `ENO`, two selections of the same program differ in the variables
 they use and not in an operand that records the choice.
 
+## Eighth application: the storage of `LTIME`
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| LTIME storage: whether an `LTIME`, a 64-bit count of nanoseconds, is signed | `policy_ltime_storage` | `signed-ns`, `unsigned-ns` | `signed-ns` |
+
+IEC 61131-3 leaves the representation of a duration to the implementer.
+[ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)
+decides that an `LTIME` counts nanoseconds under every profile and that its
+sign is this policy. Like the default string length, it is a property of a
+type, which analysis applies
+([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)
+rule 7).
+
+| Alternative | Range | Emulates |
+|---|---|---|
+| `signed-ns` | about ±292 years | IEC 61131-3 Edition 3; Siemens S7 |
+| `unsigned-ns` | 0 to 2^64 − 1 ns, about 584 years | TwinCAT (observed: TcUnit 1.3.1, which TwinCAT compiles, writes `LTIME#213503D23H34M33S709MS551US615NS`); CODESYS, assumed as TwinCAT |
+
+**REQ-BP-parser-016** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `signed-ns`.
+
+**REQ-BP-parser-017** The `rusty`, `codesys` and `twincat` profiles select `unsigned-ns`.
+
+RuSTy seems to aim to support CODESYS, so the `rusty` profile follows
+CODESYS. That is a guess, not a documented or observed behavior: the
+maintainer's departure from ADR-0049 rule 5.
+
+### Where the storage is applied
+
+`TemporalStorage::of` (`compiler/dsl/src/temporal_storage.rs`) takes the
+selection and gives the unit, bits and signedness of every temporal type.
+Analysis checks a literal against it (P2039), stores an initial value at its
+count, and lowering gives the lowered type its signedness, so an unsigned
+`LTIME` is compared, divided and converted as an unsigned integer. A `TIME`
+widened to an `LTIME` is multiplied by 10^6.
+
+**REQ-BP-codegen-007** An `LTIME` variable is described in the debug section with the type tag `LTIME` (18) under `signed-ns` and `LTIME_UNSIGNED` (29) under `unsigned-ns`; both tags read the slot as a count of nanoseconds.
+
+The container needs no other record of the selection: no VM reads one, and
+`__SYSTEM_UP_LTIME` counts nanoseconds under both alternatives.
+
 ## Adding a policy
 
 1. Add the enum to `ironplc_container::policy` implementing `BehaviorPolicy`,

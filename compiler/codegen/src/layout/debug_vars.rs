@@ -427,9 +427,16 @@ fn elementary(kind: Option<&TypeKind>) -> Option<(u8, &'static str)> {
             WideWidth::B32 => (iec_type_tag::REAL, "REAL"),
             WideWidth::B64 => (iec_type_tag::LREAL, "LREAL"),
         },
-        TypeKind::Temporal { kind, width } => match (kind, width) {
+        // The tag of an `LTIME` says which behavior policy it was compiled
+        // under, so a reader knows how to read its count (REQ-BP-codegen-007).
+        TypeKind::Temporal {
+            kind,
+            width,
+            signed,
+        } => match (kind, width) {
             (TemporalKind::Time, WideWidth::B32) => (iec_type_tag::TIME, "TIME"),
-            (TemporalKind::Time, WideWidth::B64) => (iec_type_tag::LTIME, "LTIME"),
+            (TemporalKind::Time, WideWidth::B64) if *signed => (iec_type_tag::LTIME, "LTIME"),
+            (TemporalKind::Time, WideWidth::B64) => (iec_type_tag::LTIME_UNSIGNED, "LTIME"),
             (TemporalKind::Date, WideWidth::B32) => (iec_type_tag::DATE, "DATE"),
             (TemporalKind::Date, WideWidth::B64) => (iec_type_tag::LDATE, "LDATE"),
             (TemporalKind::TimeOfDay, WideWidth::B32) => (iec_type_tag::TIME_OF_DAY, "TIME_OF_DAY"),
@@ -459,6 +466,7 @@ mod tests {
         let kind = TypeKind::Temporal {
             kind: TemporalKind::TimeOfDay,
             width: WideWidth::B64,
+            signed: false,
         };
         assert_eq!(
             elementary(Some(&kind)),
@@ -467,6 +475,7 @@ mod tests {
         let kind = TypeKind::Temporal {
             kind: TemporalKind::DateAndTime,
             width: WideWidth::B32,
+            signed: false,
         };
         assert_eq!(
             elementary(Some(&kind)),

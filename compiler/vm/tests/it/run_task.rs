@@ -400,7 +400,11 @@ fn run_task_when_container_declares_uptime_then_program_sees_host_uptime() {
 
     assert_eq!(vm.uptime(), Duration::from_millis(2_500));
     assert_eq!(vm.read_variable(VarIndex::new(2)).unwrap(), 2_500);
-    assert_eq!(vm.read_variable_i64(VarIndex::new(1)).unwrap(), 2_500);
+    // `__SYSTEM_UP_LTIME` counts nanoseconds (ADR-0087).
+    assert_eq!(
+        vm.read_variable_i64(VarIndex::new(1)).unwrap(),
+        2_500_000_000
+    );
 }
 
 #[spec_test(REQ_RTK_vm_016)]
