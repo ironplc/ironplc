@@ -141,3 +141,236 @@ fn apply_when_in_out_argument_of_other_type_then_names_both_types() {
         ]
     );
 }
+
+/// A program that passes a variable of type `argument` for a `VAR_IN_OUT`
+/// of type `parameter`, declared in a section that opens with `section`, in
+/// a call of a function block and in a call of a method.
+fn passing(section: &str, parameter: &str, argument: &str) -> String {
+    format!(
+        "TYPE
+  MyInt : INT;
+  Color : (RED, GREEN);
+  Paint : Color;
+  Shade : (DARK, LIGHT);
+  Pair : STRUCT i : INT; d : DINT; END_STRUCT;
+  PairToo : Pair;
+  Twin : STRUCT i : INT; d : DINT; END_STRUCT;
+  Row : ARRAY[0..1] OF INT;
+  Line : ARRAY[0..1] OF INT;
+  Name : STRING[20];
+  RefInt : REF_TO INT;
+  RefDint : REF_TO DINT;
+  Referring : REFERENCE TO INT;
+END_TYPE
+FUNCTION_BLOCK Base
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Derived EXTENDS Base
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Other
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK Callee
+{section} v : {parameter}; END_VAR
+METHOD Go
+{section} m : {parameter}; END_VAR
+END_METHOD
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR f : Callee; x : {argument}; END_VAR
+  f(v := x);
+  f.Go(m := x);
+END_PROGRAM"
+    )
+}
+
+/// The problems of both calls of [`passing`], where a string declared
+/// without a length holds 80 characters.
+fn passing_codes(section: &str, parameter: &str, argument: &str) -> Vec<String> {
+    rule_codes(
+        super::apply,
+        &passing(section, parameter, argument),
+        &CompilerOptions {
+            policy_default_string_length: 80,
+            ..converting_options()
+        },
+    )
+}
+
+/// What both calls report when the argument's type is not accepted.
+fn mismatch_in_both_calls() -> [&'static str; 2] {
+    [Problem::FunctionCallInOutArgTypeMismatch.code(); 2]
+}
+
+#[spec_test(REQ_IC_analyzer_150)]
+#[rstest]
+#[case::equal("STRING[20]", "STRING[20]")]
+#[case::longer("STRING[20]", "STRING[21]")]
+#[case::alias("STRING[20]", "Name")]
+#[case::alias_parameter("Name", "STRING[20]")]
+#[case::undeclared_length("STRING", "STRING")]
+#[case::length_that_is_the_default("STRING", "STRING[80]")]
+#[case::default_that_is_the_length("STRING[80]", "STRING")]
+#[case::wide("WSTRING[20]", "WSTRING[30]")]
+fn apply_when_in_out_string_holds_parameters_length_then_ok(
+    #[case] parameter: &str,
+    #[case] argument: &str,
+) {
+    let codes = passing_codes("VAR_IN_OUT", parameter, argument);
+    assert!(codes.is_empty(), "{codes:?}");
+}
+
+#[spec_test(REQ_IC_analyzer_150)]
+#[rstest]
+#[case::shorter("STRING[20]", "STRING[19]")]
+#[case::alias("STRING[21]", "Name")]
+#[case::alias_parameter("Name", "STRING[4]")]
+#[case::shorter_than_the_default("STRING", "STRING[79]")]
+#[case::default_shorter_than_the_length("STRING[81]", "STRING")]
+#[case::wide("WSTRING[20]", "WSTRING[19]")]
+#[case::other_width("STRING[20]", "WSTRING[20]")]
+fn apply_when_in_out_string_too_short_or_of_other_width_then_p4059(
+    #[case] parameter: &str,
+    #[case] argument: &str,
+) {
+    assert_eq!(
+        passing_codes("VAR_IN_OUT", parameter, argument),
+        mismatch_in_both_calls()
+    );
+}
+
+/// `STRING` holds 254 characters in the IEC profiles, so the `STRING[80]`
+/// that the vendor profiles accept for it is too short.
+#[spec_test(REQ_IC_analyzer_150)]
+#[test]
+fn apply_when_in_out_string_shorter_than_default_of_profile_then_names_both_lengths() {
+    let options = CompilerOptions {
+        policy_default_string_length: 254,
+        ..converting_options()
+    };
+    let diagnostics = rule_diagnostics(
+        super::apply,
+        &passing("VAR_IN_OUT", "STRING", "STRING[80]"),
+        &options,
+    );
+    assert_eq!(diagnostic_codes(&diagnostics), mismatch_in_both_calls());
+    assert_eq!(
+        diagnostics[0].described,
+        [
+            "function_block=f",
+            "parameter=v",
+            "expected=STRING[254]",
+            "actual=STRING[80]"
+        ]
+    );
+}
+
+/// The callee does not write a `VAR_IN_OUT CONSTANT`.
+#[spec_test(REQ_IC_analyzer_150)]
+#[test]
+fn apply_when_in_out_constant_string_too_short_then_ok() {
+    let codes = passing_codes("VAR_IN_OUT CONSTANT", "STRING[20]", "STRING[4]");
+    assert!(codes.is_empty(), "{codes:?}");
+}
+
+#[spec_test(REQ_IC_analyzer_150)]
+#[test]
+fn apply_when_in_out_constant_string_of_other_width_then_p4059() {
+    assert_eq!(
+        passing_codes("VAR_IN_OUT CONSTANT", "STRING[20]", "WSTRING[20]"),
+        mismatch_in_both_calls()
+    );
+}
+
+#[spec_test(REQ_IC_analyzer_151)]
+#[rstest]
+#[case::spelled_in_place("ARRAY[0..1] OF INT", "ARRAY[0..1] OF INT")]
+#[case::named("Row", "Row")]
+#[case::named_and_in_place("Row", "ARRAY[0..1] OF INT")]
+#[case::two_names("Row", "Line")]
+#[case::alias_element("ARRAY[0..1] OF INT", "ARRAY[0..1] OF MyInt")]
+#[case::structure_element("ARRAY[0..1] OF Pair", "ARRAY[0..1] OF PairToo")]
+#[case::string_element("ARRAY[0..1] OF STRING[20]", "ARRAY[0..1] OF STRING[20]")]
+#[case::string_element_of_default_length("ARRAY[0..1] OF STRING", "ARRAY[0..1] OF STRING[80]")]
+#[case::two_dimensions("ARRAY[0..1, 1..3] OF INT", "ARRAY[0..1, 1..3] OF INT")]
+#[case::array_element("ARRAY[0..2] OF Row", "ARRAY[0..2] OF Line")]
+fn apply_when_in_out_array_of_same_bounds_and_elements_then_ok(
+    #[case] parameter: &str,
+    #[case] argument: &str,
+) {
+    let codes = passing_codes("VAR_IN_OUT", parameter, argument);
+    assert!(codes.is_empty(), "{codes:?}");
+}
+
+#[spec_test(REQ_IC_analyzer_151)]
+#[rstest]
+#[case::integer("ARRAY[0..1] OF INT", "INT")]
+#[case::integer_for_named("Row", "INT")]
+#[case::fewer_elements("ARRAY[0..2] OF INT", "ARRAY[0..1] OF INT")]
+#[case::more_elements("ARRAY[0..1] OF INT", "ARRAY[0..2] OF INT")]
+#[case::as_many_elements_from_another_bound("ARRAY[0..1] OF INT", "ARRAY[1..2] OF INT")]
+#[case::other_dimensions("ARRAY[0..5] OF INT", "ARRAY[0..1, 0..2] OF INT")]
+#[case::other_element("ARRAY[0..1] OF INT", "ARRAY[0..1] OF DINT")]
+#[case::other_structure_element("ARRAY[0..1] OF Pair", "ARRAY[0..1] OF Twin")]
+#[case::other_enumeration_element("ARRAY[0..1] OF Color", "ARRAY[0..1] OF Shade")]
+#[case::shorter_string_element("ARRAY[0..1] OF STRING[20]", "ARRAY[0..1] OF STRING[4]")]
+#[case::longer_string_element("ARRAY[0..1] OF STRING[20]", "ARRAY[0..1] OF STRING[21]")]
+fn apply_when_in_out_array_of_other_bounds_or_elements_then_p4059(
+    #[case] parameter: &str,
+    #[case] argument: &str,
+) {
+    assert_eq!(
+        passing_codes("VAR_IN_OUT", parameter, argument),
+        mismatch_in_both_calls()
+    );
+}
+
+#[spec_test(REQ_IC_analyzer_152)]
+#[rstest]
+#[case::structure("Pair", "Pair")]
+#[case::structure_alias("Pair", "PairToo")]
+#[case::structure_alias_parameter("PairToo", "Pair")]
+#[case::enumeration("Color", "Color")]
+#[case::enumeration_alias("Color", "Paint")]
+#[case::enumeration_in_place("(ON, OFF)", "(ON, OFF)")]
+#[case::function_block("Base", "Base")]
+#[case::derived_function_block("Base", "Derived")]
+#[case::reference("RefInt", "RefInt")]
+#[case::reference_in_place("RefInt", "REF_TO INT")]
+#[case::reference_to_alias("RefInt", "REF_TO MyInt")]
+fn apply_when_in_out_argument_of_same_named_type_then_ok(
+    #[case] parameter: &str,
+    #[case] argument: &str,
+) {
+    let codes = passing_codes("VAR_IN_OUT", parameter, argument);
+    assert!(codes.is_empty(), "{codes:?}");
+}
+
+#[spec_test(REQ_IC_analyzer_152)]
+#[rstest]
+#[case::integer_for_structure("Pair", "INT")]
+#[case::structure_of_same_fields("Pair", "Twin")]
+#[case::integer_for_enumeration("Color", "INT")]
+#[case::integer_of_enumerations_size("Color", "DINT")]
+#[case::other_enumeration("Color", "Shade")]
+#[case::enumeration_in_place_of_other_members("(ON, OFF)", "(OPEN, SHUT)")]
+#[case::integer_for_function_block("Base", "INT")]
+#[case::other_function_block("Base", "Other")]
+#[case::base_for_derived("Derived", "Base")]
+#[case::reference_to_other_type("RefInt", "RefDint")]
+#[case::reference_in_place_to_other_type("RefInt", "REF_TO DINT")]
+fn apply_when_in_out_argument_of_other_named_type_then_p4059(
+    #[case] parameter: &str,
+    #[case] argument: &str,
+) {
+    assert_eq!(
+        passing_codes("VAR_IN_OUT", parameter, argument),
+        mismatch_in_both_calls()
+    );
+}
+
+/// `x : REFERENCE TO INT` reads as the `INT` it refers to, so an `INT` given
+/// for a reference is not told from the reference.
+#[test]
+fn apply_when_in_out_reference_given_reference_to_variable_then_ok() {
+    let codes = passing_codes("VAR_IN_OUT", "Referring", "REFERENCE TO INT");
+    assert!(codes.is_empty(), "{codes:?}");
+}

@@ -15,8 +15,40 @@ passed to a ``DINT`` parameter, because the function could store a value the
 ``INT`` cannot hold. No dialect and no ``--allow-*`` flag changes this. An
 alias of the parameter's type is the same type and is accepted.
 
-In a call of a function block or a method, the types are compared where the
-parameter has an elementary type, such as ``INT`` or ``REAL``.
+In a call of a function block or a method, the variable must have this type:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Parameter
+     - Variable
+   * - An elementary type, such as ``INT`` or ``REAL``
+     - The same type. A subrange counts as its base type.
+   * - ``STRING`` or ``WSTRING``
+     - The same string type, holding at least as many characters as the
+       parameter. A shorter one is an error because the function block could
+       write past its end. A longer one is accepted: the function block sees
+       only as many characters as the parameter holds, and a write leaves the
+       variable with no more than that. For a ``VAR_IN_OUT CONSTANT``, which
+       is not written, the length is not compared.
+   * - An array
+     - An array with the same bounds and the same element type. Elements that
+       are strings must hold the same number of characters.
+   * - A structure or an enumeration
+     - The same declared type. Another structure with the same fields is a
+       different type.
+   * - A function block
+     - The same function block, or one that ``EXTENDS`` it.
+
+A string declared without a length holds the
+:doc:`default string length </reference/language/data-types/elementary/string>`,
+which depends on the profile. A ``STRING[80]`` variable can be passed to a
+``STRING`` parameter where the default is 80, and is error P4059 where the
+default is 254.
+
+In a call of a function, the types are compared where the parameter has an
+elementary type or a string type, and the length of a string is not compared.
 
 A :ref:`variable-length array <variable-length-arrays>` parameter, such as
 ``ARRAY[*] OF INT``, takes an array of any bounds, but the array must have as
@@ -53,6 +85,28 @@ To fix this error, declare the variable with the parameter's type:
    VAR
        total : DINT;
    END_VAR
+
+The following code will also generate error P4059, because ``Fill`` writes 20
+characters and ``code`` holds 4:
+
+.. code-block::
+
+   FUNCTION_BLOCK Fill
+       VAR_IN_OUT
+           s : STRING[20];
+       END_VAR
+       s := 'ABCDEFGHIJKLMNOPQRST';
+   END_FUNCTION_BLOCK
+
+   PROGRAM main
+       VAR
+           fill1 : Fill;
+           code : STRING[4];
+       END_VAR
+       fill1(s := code);   (* Error: STRING[4] is shorter than STRING[20] *)
+   END_PROGRAM
+
+To fix this error, declare ``code`` as ``STRING[20]`` or longer.
 
 See Also
 --------

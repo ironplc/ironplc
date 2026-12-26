@@ -11,7 +11,7 @@ than compiled with by-value semantics.
 
 | Section | Status |
 |---|---|
-| [Writable arguments](#writable-arguments), [Argument list](#argument-list), [Rules](#rules) | Implemented for function calls: P4058, P4059, P4060. For function block and method calls, P4059 is implemented for an elementary parameter. P4061 and P4062 (function blocks) are not. A function block or method call passes a `VAR_IN_OUT` by name only ([Call Binding](call-binding.md)). |
+| [Writable arguments](#writable-arguments), [Argument list](#argument-list), [Rules](#rules) | Implemented for function calls: P4058, P4059, P4060. For function block and method calls, P4059 is implemented for every parameter type; for function calls, for an elementary parameter, without the length of a string ([#2966](https://github.com/ironplc/ironplc/issues/2966) tracks arrays). P4061 and P4062 (function blocks) are not. A function block or method call passes a `VAR_IN_OUT` by name only ([Call Binding](call-binding.md)). |
 | [Constant arguments](#constant-arguments) | Implemented behind `--allow-in-out-constant` for every parameter type but `STRING` and `WSTRING`: P4120, P4121, P4122, and the write rules P4064 and P4119. A `STRING` or `WSTRING` parameter takes only a variable, as any other type does: the literal and any-length string arguments are not implemented, because a string `VAR_IN_OUT` does not compile yet. |
 | [References](#references) | Variable references and their instance-scope check are implemented. The data-region reference encoding is defined once for code generation and the VM (`ironplc_container::reference`). `REF` of a string makes a data-region reference to its header; `REF` of an array or a structure still makes a variable reference. `LOAD_INDIRECT`, `STORE_INDIRECT`, `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` and `COPY_REGION_DEREF` accept both forms; `LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF` accept only a variable reference. `REF_ELEM` is implemented; `REF_BASE` is not. |
 | [Call site](#call-site), [Parameter slots](#parameter-slots) | Implemented for functions with an elementary parameter, when the argument is a named variable, a forwarded `VAR_IN_OUT`, or an element of an array or a field of a structure that a variable of the caller holds (`arr[i]`, `s.x`, `pa[i].x`), passed with `REF_ELEM`. An element of the array a reference refers to (`p^[i]`) is not. |
@@ -99,7 +99,7 @@ Not covered:
 | Property | Rule |
 |---|---|
 | Argument | Must be a **writable variable**: a variable, element or field that the calling POU can prove is not constant (see [Writable arguments](#writable-arguments)). |
-| Argument type | Must be the parameter's type exactly (an alias of it counts as the same type). No implicit conversion applies, including to string capacity and array bounds. |
+| Argument type | Must be the parameter's type (an alias of it counts as the same type). No implicit conversion applies, including to array bounds. Two types that differ are accepted: a string that holds more characters than the parameter, and an instance of a function block derived from the parameter's (see [Argument types](#argument-types)). |
 | Binding | Fixed for the duration of the call; the parameter cannot be made to refer to another variable. |
 | Aliasing | Two `VAR_IN_OUT` parameters may refer to the same variable, and a parameter may alias a global the POU also names. A write through one is seen through the other immediately. |
 | Visibility | A write is visible to the caller the moment it happens, not only when the call returns. |
@@ -117,13 +117,38 @@ VAR_IN_OUT a : DINT; b : DINT; END_VAR
 END_FUNCTION
 ```
 
-Exact type matching is a safety requirement, not a style choice. The POU
+### Argument types
+
+Type matching is a safety requirement, not a style choice. The POU
 writes values of the parameter's type into the caller's storage. If an `INT`
 variable could be bound to a `DINT` parameter, the POU could store 100000 into
 it: a value the `INT` cannot hold, which later `INT` arithmetic would
 misinterpret. The same applies to a `STRING[80]` parameter bound to a
 `STRING[10]` variable, or to an `ARRAY[0..9]` parameter bound to an
 `ARRAY[0..4]`: the POU would write past the caller's storage.
+
+| Parameter type | Type the argument must have |
+|---|---|
+| Elementary | The same elementary type. A subrange is its base type. |
+| `STRING`, `WSTRING` | The same kind, holding at least as many characters as the parameter. A string declared without a length holds the default string length ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md), rule 7). For a `VAR_IN_OUT CONSTANT` the length is not compared (see [Constant arguments](#constant-arguments)). |
+| Array | An array of the same bounds and element type, whether or not either type is named. String elements hold equally many characters: a longer element would move the elements after it. |
+| Structure, enumeration | The same declared type. One that lists the same fields or members under another name is another type. |
+| Function block | The same block, or one derived from it with `EXTENDS`. |
+| `REF_TO` | A reference to the same type. |
+
+A longer string and a derived function block are accepted because the POU stays
+within the caller's storage and TwinCAT accepts them:
+
+- [Beckhoff's documentation of `VAR_IN_OUT`](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2528771211.html)
+  gives a `STRING(10)` passed to a `STRING(16)` parameter as a compiler error
+  and a `STRING(20)` as correct code. The POU sees the first 16 characters, and
+  a write leaves the caller's string with at most 16. The page advises equal
+  lengths for that reason.
+- [Beckhoff](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2527348875.html)
+  and
+  [CODESYS](https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_method_call.html)
+  both document a `VAR_IN_OUT` of a base block that refers to an instance of a
+  derived one.
 
 ### Writable arguments
 
@@ -233,12 +258,12 @@ passed by name ([Call Binding](call-binding.md)).
 A `VAR_IN_OUT` argument of a function call is checked by
 `rule_function_call_in_out_argument`. The type of one of a function block or
 method call is checked by `rule_call_input_type`
-([REQ-IC-analyzer-144](implicit-conversions.md)). The codes are:
+([REQ-IC-analyzer-144, 150, 151 and 152](implicit-conversions.md)). The codes are:
 
 | Code | Condition |
 |---|---|
 | P4058 `FunctionCallInOutArgNotVariable` | The argument is not a variable, element or field: a literal, an arithmetic expression, a function call. |
-| P4059 `FunctionCallInOutArgTypeMismatch` | The argument's type is not the parameter's type. Both are resolved through aliases and subranges. Otherwise types match only by identity: the same string kind and capacity, the same array bounds and element type, the same structure or function block type. |
+| P4059 `FunctionCallInOutArgTypeMismatch` | The argument's type is not the parameter's type. Both are resolved through aliases and subranges. [Argument types](#argument-types) says what is the same type for each kind of parameter. |
 | P4060 `InOutArgNotWritable` | The argument cannot be proved writable (see [Writable arguments](#writable-arguments)). |
 | P4061 `InOutNotBound` | A function block invocation does not bind one of the instance's `VAR_IN_OUT` parameters. |
 | P4062 `InOutAccessedOutside` | `fb.IO` names an instance's `VAR_IN_OUT` from outside the instance. |
@@ -430,8 +455,10 @@ one-element string array whose descriptor has the parameter's capacity:
 | `s := e` | `e`, `LOAD_CONST 0`, `STR_STORE_ARRAY_ELEM <base slot>, <desc>` |
 
 String functions receive `s` through the read path, like any string value.
-Because the capacity must match exactly (P4059), the descriptor describes the
-caller's string correctly.
+A read takes at most the caller's current length, whatever the parameter's
+capacity. A write takes at most the parameter's capacity, which the caller's
+string holds (P4059); it sets the current length in the caller's header and
+leaves the capacity there as it is.
 
 **Arrays and structures.** Compiled as a local of that type whose slot is the
 base slot. Element and field reads and writes, whole-value assignment
@@ -441,8 +468,10 @@ all unchanged.
 **Function block instances.** Compiled as an instance local whose slot is the
 base slot. `p(...)`, `p.IN := e` and reads of `p.OUT` use the existing
 function block instructions with the base slot as the instance's slot. The
-call is dispatched on the parameter's declared type, which P4059 makes equal
-to the argument's.
+argument may be an instance of a derived block (P4059), so a call through the
+parameter may have to run the derived block's body or override. That takes
+dynamic dispatch, which
+[ADR-0041](../adrs/0041-staged-method-and-interface-dispatch.md) defers.
 
 A function may take a function block instance as `VAR_IN_OUT` and invoke it:
 the instance belongs to the caller, so the function stays stateless, and
@@ -538,8 +567,8 @@ unrelated caller regions.
 - **Analyzer:**
   - arity and binding with `VAR_IN_OUT` before and after `VAR_INPUT`, in
     positional and named calls, for functions, function blocks and methods
-  - each rule, with P4059 covering string capacity, array bounds, structure
-    and instance types
+  - each rule, with P4059 covering string capacity, array bounds, structure,
+    enumeration and instance types
   - every row of both writability tables, including a constant reaching a
     function block input that is then bound to a `VAR_IN_OUT`
   - an unbound function block `VAR_IN_OUT`, and `fb.IO` accessed from outside

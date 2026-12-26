@@ -24,8 +24,10 @@
 //! A `VAR_IN_OUT` refers to the caller's variable, so no conversion applies
 //! to its argument: with `v : DINT`, `f(v := n)` on an `INT` `n` is P4059, as
 //! it is for a function's `VAR_IN_OUT`
-//! (`rule_function_call_in_out_argument`). An untyped literal, which has no
-//! type to compare, is checked as an input is.
+//! (`rule_function_call_in_out_argument`). Every type is compared, not only
+//! those an assignment's relation judges: [`in_out_type`] states what the
+//! argument's type may be. An untyped literal, which has no type to compare,
+//! is checked as an input is.
 //!
 //! ## Passes
 //!
@@ -72,6 +74,7 @@ use ironplc_problems::Problem;
 use std::convert::Infallible;
 
 use crate::{
+    in_out_type::{self, InOutType},
     result::SemanticResult,
     rule_support::{run_rule, DiagnosticVisitor},
     semantic_context::SemanticContext,
@@ -80,7 +83,7 @@ use crate::{
     value_type::{self, StoredMismatch},
     variable_type,
 };
-use ironplc_dsl::common::VariableType;
+use ironplc_dsl::common::{DeclarationQualifier, VariableType};
 
 pub fn apply(
     lib: &Library,
@@ -122,11 +125,25 @@ struct Callee {
 }
 
 /// The variable of the callee that an input of a call names.
-struct Parameter {
-    type_id: TypeId,
-    /// Whether it is a `VAR_IN_OUT`, which refers to the variable passed for
-    /// it, rather than a `VAR_INPUT`, which stores the value.
-    in_out: bool,
+enum Parameter {
+    /// A `VAR_INPUT` of the type given, which stores the value.
+    Input(TypeId),
+    /// A `VAR_IN_OUT`, which refers to the variable passed for it.
+    InOut(InOutType),
+}
+
+impl Parameter {
+    /// The variable of type `type_id`, a `VAR_IN_OUT` when `in_out`, declared
+    /// with `qualifier`.
+    fn new(type_id: TypeId, in_out: bool, qualifier: &DeclarationQualifier) -> Self {
+        if !in_out {
+            return Self::Input(type_id);
+        }
+        Self::InOut(InOutType {
+            type_id,
+            is_read_only: *qualifier == DeclarationQualifier::Constant,
+        })
+    }
 }
 
 impl RuleCallInputType<'_> {
@@ -156,12 +173,14 @@ impl RuleCallInputType<'_> {
     /// accept: P4059 when the variable is a `VAR_IN_OUT` of another type than
     /// the value's, and P4026 otherwise.
     fn check_input(&mut self, callee: &Callee, input: &Id, parameter: &Parameter, value: &Expr) {
-        let same = if parameter.in_out {
-            value_type::check_same(self.context.types(), parameter.type_id, value)
-        } else {
-            Ok(())
+        let (type_id, same) = match parameter {
+            Parameter::Input(type_id) => (*type_id, Ok(())),
+            Parameter::InOut(in_out) => (
+                in_out.type_id,
+                in_out_type::check(self.context.types(), *in_out, value, self.options),
+            ),
         };
-        let (problem, mismatch) = match (same, self.judge(parameter.type_id, value)) {
+        let (problem, mismatch) = match (same, self.judge(type_id, value)) {
             (Err(mismatch), _) => (Problem::FunctionCallInOutArgTypeMismatch, mismatch),
             (Ok(()), Err(mismatch)) => (Problem::FunctionCallArgTypeMismatch, mismatch),
             (Ok(()), Ok(())) => return,
@@ -248,10 +267,8 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
                     if let Some((field, type_id)) =
                         field.and_then(|field| Some((field, field.field_type?)))
                     {
-                        let parameter = Parameter {
-                            type_id,
-                            in_out: field.var_type == FunctionBlockVarType::InOut,
-                        };
+                        let in_out = field.var_type == FunctionBlockVarType::InOut;
+                        let parameter = Parameter::new(type_id, in_out, &field.qualifier);
                         self.check_input(&callee, &input.name, &parameter, &input.expr);
                     }
                 }
@@ -275,8 +292,8 @@ impl Visitor<Infallible> for RuleCallInputType<'_> {
                 .filter(|parameter| parameter.section.is_input_compatible())
                 .filter_map(|parameter| {
                     let in_out = parameter.section == VariableType::InOut;
-                    let type_id = parameter.type_id?;
-                    Some((parameter.name.clone(), Parameter { type_id, in_out }))
+                    let declared = Parameter::new(parameter.type_id?, in_out, &parameter.qualifier);
+                    Some((parameter.name.clone(), declared))
                 })
                 .collect();
             for param in &node.params {
