@@ -58,6 +58,7 @@ use crate::{
     xform_remove_unsigned_abs, xform_resolve_adr, xform_resolve_constant_expressions,
     xform_resolve_decl_types, xform_resolve_expr_types, xform_resolve_initial_values,
     xform_resolve_late_bound_expr_kind, xform_resolve_late_bound_type_initializer,
+    xform_resolve_list_variables::{self, ListNames},
     xform_resolve_self_method_calls, xform_resolve_symbol_and_function_environment,
     xform_resolve_type_decl_environment, xform_toposort_declarations,
 };
@@ -237,6 +238,17 @@ pub(crate) fn resolve_types_with_library_files(
             .map_err(|e| vec![e])?;
     }
 
+    // Record which names are variables of a named global variable list, before
+    // any other pass looks a name up.
+    let list_names = ListNames::of_library(
+        &library,
+        library_files,
+        options.policy_library_global_conflict,
+    );
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_list_variables::apply(lib, &list_names)
+    });
+
     // Resolve constant references in type parameters (STRING lengths, array bounds).
     // Must run before toposort so that concrete integer values are available.
     // Best effort: an unresolvable reference is diagnosed and left as a
@@ -269,6 +281,13 @@ pub(crate) fn resolve_types_with_library_files(
             xform(lib, &mut type_environment)
         });
     }
+
+    // The type of a variable says whether a name given as its initial value is
+    // an enumerated value or an expression. The names of the expressions that
+    // the pass above has made are now recorded as the others were.
+    library = run_best_effort(library, &mut diagnostics, |lib| {
+        xform_resolve_list_variables::apply(lib, &list_names)
+    });
 
     // Fold constant-expression VAR initializers (e.g. `scaled : LREAL := SCALE*4.0;`)
     // back into ordinary literal initializers, or diagnose. Must run before

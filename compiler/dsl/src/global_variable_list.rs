@@ -11,7 +11,7 @@ use dsl_macro_derive::Recurse;
 /// `.TcGVL` object, together with the object's name (extension).
 ///
 /// The name is a namespace. A variable the list declares is reached through
-/// it (`GVL.cLimit`), not through the library-wide global scope that a
+/// it (`GVL.cLimit`). It is not in the library-wide global scope that a
 /// top-level `VAR_GLOBAL` block
 /// ([`LibraryElementKind::GlobalVarDeclarations`]) declares into. The list
 /// is a scope of its own for that reason: its variables are declared in
@@ -21,10 +21,9 @@ use dsl_macro_derive::Recurse;
 /// would report a repeated declaration. Every list is named: none is a
 /// default list whose variables are the library's top-level globals.
 ///
-/// TwinCAT also resolves a variable's bare name (`cLimit`) for a list that
-/// is not `{attribute 'qualified_only'}`. IronPLC does not yet
-/// (<https://github.com/ironplc/ironplc/issues/2718>), although the list
-/// records the attribute (`qualified_only`).
+/// A variable is also reached by its name alone (`cLimit`), unless the list
+/// has `{attribute 'qualified_only'}` or something else of that name comes
+/// first (`specs/design/variable-binding.md`, section 6.2).
 ///
 /// [`LibraryElementKind::GlobalVarDeclarations`]:
 ///     crate::common::LibraryElementKind::GlobalVarDeclarations

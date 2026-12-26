@@ -888,7 +888,7 @@ parser! {
       = spec:subrange_specification__inline() { SpecificationKind::Inline(spec) }
     rule subrange_specification__inline() -> SubrangeSpecification
       = type_name:integer_type_name() _ tok(TokenType::LeftParen) _ subrange:subrange_type_range() _ tok(TokenType::RightParen) { SubrangeSpecification{ type_name, subrange } }
-    rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(id) }
+    rule integer_ref() -> IntegerRef = i:integer() { IntegerRef::Literal(i) } / id:identifier() { IntegerRef::Constant(Box::new(ConstantRef::bare(id))) }
     rule signed_integer_ref() -> SignedIntegerRef = si:signed_integer() { SignedIntegerRef::Literal(si) } / id:identifier() { SignedIntegerRef::Constant(Box::new(ConstantRef::bare(id))) }
     // A bound may also be a radix integer (`16#0F`), an extension that
     // rule_token_radix_subrange_bound gates. It is unsigned, so it is never
@@ -2820,7 +2820,7 @@ parser! {
         span: SourceSpan::join(&start.span, &end.span),
       }
     }
-    rule control_variable() -> Id = variable_identifier()
+    rule control_variable() -> SymbolicVariableKind = name:variable_identifier() { SymbolicVariableKind::Named(NamedVariable { name }) }
     rule for_list() -> (Expr, Expr, Option<Expr>) = from:expression() _ tok(TokenType::To) _ to:expression() _ step:(tok(TokenType::By) _ s:expression() { s })? { (from, to, step) }
     rule while_statement() -> While = start:tok(TokenType::While) _ condition:expression() _ tok(TokenType::Do) _ body:statement_list() _ end:tok(TokenType::EndWhile) {
       While {

@@ -371,7 +371,7 @@ impl SignedInteger {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub enum IntegerRef {
     Literal(Integer),
-    Constant(Id),
+    Constant(Box<ConstantRef>),
 }
 
 impl IntegerRef {
@@ -409,13 +409,15 @@ impl SignedIntegerRef {
 
 /// The name of a constant used where an integer literal is expected.
 ///
-/// A constant that a TwinCAT global variable list (GVL) declares is reached
-/// through the GVL's name (`GVL.cLimit`), so the reference carries that
-/// name too when it has one (see [`GlobalVariableList`]).
+/// A constant that a TwinCAT global variable list (GVL) declares is named by
+/// the GVL and the constant (`GVL.cLimit`), so the reference carries the
+/// GVL's name too (see [`GlobalVariableList`]). The parser records what the
+/// source writes; `xform_resolve_list_variables` adds the GVL to a constant
+/// that is one of a GVL's and is written by its name alone (`cLimit`).
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub struct ConstantRef {
     /// The name of the GVL that declares the constant, or `None` for a
-    /// constant reached by its name alone.
+    /// constant that no GVL declares.
     pub list: Option<Id>,
     /// The constant's name.
     pub name: Id,
@@ -4423,7 +4425,7 @@ mod tests {
 
     #[test]
     fn as_integer_when_constant_then_returns_none() {
-        let ir = IntegerRef::Constant(Id::from("MY_CONST"));
+        let ir = IntegerRef::Constant(Box::new(ConstantRef::bare(Id::from("MY_CONST"))));
         assert!(ir.as_integer().is_none());
     }
 

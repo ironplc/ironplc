@@ -55,13 +55,9 @@
 //! computed. Two constants that name each other never reduce (P4038).
 //!
 //! A constant a named global variable list declares (a TwinCAT `.TcGVL`)
-//! is reached through the list's name: `GVL.cLimit` names it, and is a
-//! named constant like `C` in everything above. A variable that a POU
-//! declares with the list's name hides the list inside that POU. The bare
-//! name (`cLimit`) does not reach the constant yet, although TwinCAT
-//! resolves it for a list that is not `{attribute 'qualified_only'}`: that
-//! needs the attribute, which IronPLC does not interpret yet
-//! (<https://github.com/ironplc/ironplc/issues/2718>).
+//! is a named constant like `C` in everything above.
+//! `xform_resolve_list_variables` has decided by then which names are a
+//! list's constant.
 //!
 //! The same extension serves two more positions. A `TYPE` default
 //! (`TYPE MyInt : UDINT := C;`) is a `SimpleExpr` like a variable's and
@@ -114,37 +110,20 @@ struct NamedConstant {
 
 impl Value for NamedConstant {}
 
-/// A variable a declaration the traversal is inside declares, constant or
-/// not.
-#[derive(Debug)]
-struct Declared;
-
-impl Value for Declared {}
-
 /// The constants an initializer can name: those reached by a bare name, in
 /// the scopes the traversal is inside, and those a named global variable
-/// list declares, reached through the list's name.
+/// list declares, by the list's name.
 struct KnownConstants {
     scoped: ScopedTable<'static, Id, NamedConstant>,
     /// By list name, then by the constant's name in the list.
     in_lists: HashMap<Id, ScopedTable<'static, Id, NamedConstant>>,
-    /// Every variable the scopes the traversal is inside declare. A
-    /// variable with a list's name hides the list there: `GVL.cLimit` is
-    /// then the variable's field, which is no constant.
-    declared: ScopedTable<'static, Id, Declared>,
 }
 
 impl KnownConstants {
     /// Opens the scope of a declaration whose variables are `variables`.
     fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) {
         self.scoped.enter();
-        self.declared.enter();
         let variables: Vec<&VarDecl> = variables.into_iter().collect();
-        for decl in &variables {
-            if let Some(name) = decl.identifier.symbolic_id() {
-                self.declared.try_add(name, Declared);
-            }
-        }
         self.register(None, &variables);
     }
 
@@ -247,20 +226,15 @@ impl KnownConstants {
 
     fn exit(&mut self) {
         self.scoped.exit();
-        self.declared.exit();
     }
 
     /// The constant that `kind` names, when it is exactly a reference to a
-    /// known one: a bare name (`C`), or a name reached through a global
-    /// variable list (`GVL.C`).
+    /// known one: a bare name (`C`), or a list's constant (`GVL.C`).
     fn referenced_by(&self, kind: &ExprKind) -> Option<&NamedConstant> {
         match ConstantReference::of(kind)? {
             ConstantReference::Bare(name) => self.scoped.find(name),
-            ConstantReference::InList { list, name } if self.declared.find(list).is_none() => self
-                .in_lists
-                .get(list)
-                .and_then(|constants| constants.find(name)),
-            ConstantReference::InList { .. } => None,
+            ConstantReference::InList { list, name } => self.in_lists.get(list)?.find(name),
+            ConstantReference::Field { .. } => None,
         }
     }
 }
@@ -310,7 +284,6 @@ fn collect_constants(lib: &Library) -> KnownConstants {
     let mut constants = KnownConstants {
         scoped: ScopedTable::new(),
         in_lists: HashMap::new(),
-        declared: ScopedTable::new(),
     };
 
     for element in &lib.elements {
@@ -555,8 +528,7 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
 
     /// Opens the scope of a declaration and registers the variables it
     /// declares, so that a `VAR CONSTANT` is visible to initializers
-    /// within the declaration and to nothing outside it, and a variable
-    /// with a list's name hides the list there.
+    /// within the declaration and to nothing outside it.
     ///
     /// The match is exhaustive so that a kind of scope that does not
     /// register its variables says so here, rather than being inferred
@@ -572,9 +544,8 @@ impl Fold<Diagnostic> for InitializerFolder<'_> {
             ScopeNode::MethodPrototype(node) => constants.enter(&node.variables),
             // An interface declares no variables of its own.
             ScopeNode::Interface(_) => constants.enter([]),
-            // A global variable list's constants are reached through the
-            // list's name, from inside the list too. None is visible by its
-            // bare name yet (see the module documentation).
+            // A global variable list's constants are kept by the list's
+            // name, not by their own.
             ScopeNode::GlobalVariableList(_) => constants.enter([]),
         }
 

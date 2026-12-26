@@ -303,6 +303,41 @@ impl BehaviorPolicy for ShrNegative {
     }
 }
 
+/// What a bare name means when the project and a library it references each
+/// declare a global variable of that name.
+///
+/// This arises only when one of the two is in a named global variable list,
+/// a vendor extension. Like [`EnEno`], it selects no func_id or type id: the
+/// analyzer decides which variable the name is, so its offsets only order the
+/// alternatives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum LibraryGlobalConflict {
+    /// The name is ambiguous, which is an error where it is used. The strict
+    /// default: IEC 61131-3 does not say which variable the name is.
+    #[default]
+    Ambiguous = 0,
+    /// The declaration of the project that the reference is in is the one
+    /// the name means. CODESYS and TwinCAT (documented).
+    ProjectFirst = 1,
+}
+
+impl BehaviorPolicy for LibraryGlobalConflict {
+    const ALL: &'static [Self] = &[Self::Ambiguous, Self::ProjectFirst];
+    const NAMES: &'static [&'static str] = &["ambiguous", "project-first"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Ambiguous => "the name is ambiguous, which is an error",
+            Self::ProjectFirst => "the name is the project's variable, not the library's",
+        }
+    }
+}
+
 macro_rules! impl_policy_text {
     ($($ty:ident),*) => {
         $(
@@ -331,7 +366,8 @@ impl_policy_text!(
     BcdInvalidDigit,
     BcdOverflow,
     EnEno,
-    ShrNegative
+    ShrNegative,
+    LibraryGlobalConflict
 );
 
 /// The text named no alternative of the policy it was parsed against.
@@ -375,6 +411,9 @@ mod tests {
         for (position, alt) in ShrNegative::ALL.iter().enumerate() {
             assert_eq!(alt.index() as usize, position);
         }
+        for (position, alt) in LibraryGlobalConflict::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
     }
 
     #[test]
@@ -389,6 +428,10 @@ mod tests {
         assert_eq!(BcdOverflow::default(), BcdOverflow::ALL[0]);
         assert_eq!(EnEno::default(), EnEno::ALL[0]);
         assert_eq!(ShrNegative::default(), ShrNegative::ALL[0]);
+        assert_eq!(
+            LibraryGlobalConflict::default(),
+            LibraryGlobalConflict::ALL[0]
+        );
     }
 
     #[test]
@@ -419,6 +462,12 @@ mod tests {
         }
         for alt in ShrNegative::ALL {
             assert_eq!(ShrNegative::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in LibraryGlobalConflict::ALL {
+            assert_eq!(
+                LibraryGlobalConflict::from_cli_name(alt.cli_name()),
+                Some(*alt)
+            );
         }
     }
 
@@ -475,6 +524,9 @@ mod tests {
             assert!(!alt.description().is_empty());
         }
         for alt in ShrNegative::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in LibraryGlobalConflict::ALL {
             assert!(!alt.description().is_empty());
         }
     }

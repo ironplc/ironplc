@@ -13,8 +13,8 @@ use rstest::rstest;
 use spec_test_macro::spec_test;
 
 use crate::options::{
-    BcdInvalidDigit, BcdOverflow, CompilerOptions, EnEno, FTrigFirstCall, Profile, SetPolicyError,
-    ShrNegative, StringToNumFailure, StringToNumNonNumeric,
+    BcdInvalidDigit, BcdOverflow, CompilerOptions, EnEno, FTrigFirstCall, LibraryGlobalConflict,
+    Profile, SetPolicyError, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
 };
 
 fn selected(options: &CompilerOptions) -> (StringToNumNonNumeric, StringToNumFailure) {
@@ -107,7 +107,8 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
             "policy_bcd_invalid_digit",
             "policy_bcd_overflow",
             "policy_en_eno",
-            "policy_shr_negative"
+            "policy_shr_negative",
+            "policy_library_global_conflict"
         ]
     );
     let defaults = CompilerOptions::default();
@@ -270,5 +271,36 @@ fn parser_spec_req_bp_013_vendor_profiles_select_shr_negative_sign_fill(
     assert_eq!(
         CompilerOptions::from_profile(profile).policy_shr_negative,
         ShrNegative::SignFill
+    );
+}
+
+/// REQ-BP-parser-014: the default options, the strict profiles and the
+/// `rusty` profile call a name that the project and a library both declare
+/// ambiguous.
+#[spec_test(REQ_BP_parser_014)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
+#[case::rusty(CompilerOptions::from_profile(Profile::Rusty))]
+fn parser_spec_req_bp_014_strict_and_rusty_select_library_global_conflict_ambiguous(
+    #[case] options: CompilerOptions,
+) {
+    assert_eq!(
+        options.policy_library_global_conflict,
+        LibraryGlobalConflict::Ambiguous
+    );
+}
+
+/// REQ-BP-parser-015: the `codesys` and `twincat` profiles take the
+/// project's declaration.
+#[spec_test(REQ_BP_parser_015)]
+#[rstest]
+fn parser_spec_req_bp_015_codesys_family_selects_library_global_conflict_project_first(
+    #[values(Profile::Codesys, Profile::TwinCat)] profile: Profile,
+) {
+    assert_eq!(
+        CompilerOptions::from_profile(profile).policy_library_global_conflict,
+        LibraryGlobalConflict::ProjectFirst
     );
 }

@@ -125,6 +125,11 @@ impl SymbolEnvironment {
         self.variable_lists.insert(list.clone());
     }
 
+    /// Whether there is a named global variable list.
+    pub(crate) fn has_variable_lists(&self) -> bool {
+        !self.variable_lists.is_empty()
+    }
+
     /// Whether `name` is the name of a named global variable list.
     pub fn is_variable_list(&self, name: &Id) -> bool {
         self.variable_lists.contains(name)
@@ -136,7 +141,7 @@ impl SymbolEnvironment {
     /// The answer does not depend on where the reference is: a list's
     /// variable is reached the same way from every body. Whether a
     /// variable with the list's name hides the list is decided before
-    /// this is asked, when `xform_resolve_late_bound_expr_kind` records the
+    /// this is asked, when `xform_resolve_list_variables` records the
     /// reference as a list's variable. `Undeclared` when `list` is not a
     /// list or declares no variable `name`.
     pub fn resolve_list_variable(&self, list: &Id, name: &Id) -> Resolution<'_> {

@@ -9,7 +9,8 @@ This error occurs when a constant name is used in a type parameter (such as a ``
 A bound that names a constant through a TwinCAT global variable list (GVL),
 such as ``GVL.cLimit``, reports this error when no GVL has that name, when the
 GVL declares no such constant, or when the POU declares a variable with the
-GVL's name, which hides the GVL.
+GVL's name, which hides the GVL. The name of the constant alone, ``cLimit``,
+reports it when the GVL has ``{attribute 'qualified_only'}``.
 
 Example
 -------

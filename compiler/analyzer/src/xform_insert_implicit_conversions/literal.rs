@@ -559,7 +559,7 @@ impl ImplicitConversions<'_> {
     /// The type the control variable of `node` is stored and operated at:
     /// its elementary type, or `DINT` when it has none.
     pub(super) fn control_at(&self, node: &For) -> Option<TypeId> {
-        variable_type::declared(&node.control, self.context, &self.scope.current())
+        variable_type::of(&node.control, self.context, &self.scope.current())
             .and_then(|representation| elementary_of(self.context.types(), representation))
             .or_else(|| self.dint())
     }

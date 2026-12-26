@@ -1,49 +1,87 @@
 //! The shape of an expression that names a constant.
 //!
 //! An expression names a constant when it is exactly a bare name (`C`) or
-//! a name reached through a named global variable list (`GVL.C`, a TwinCAT
+//! a variable of a named global variable list (`GVL.C`, a TwinCAT
 //! `.TcGVL`). Any other expression, `C + 1` included, names none.
 //!
-//! This module says only which name an expression is written as. Whether
-//! that name is a known constant, and whether a variable in scope hides a
-//! list of the same name, is for the pass that looks the name up: each
-//! pass keeps its own table of the constants it knows.
+//! `xform_resolve_list_variables` runs before every pass that asks, so a
+//! list's variable is a `ListVariable` here, whichever way the source writes
+//! it, and a bare name or a field is no list's. Whether the name is a known
+//! constant is for the pass that looks it up: each pass keeps its own table
+//! of the constants it knows.
 
+use std::fmt;
+
+use ironplc_dsl::common::ConstantRef;
 use ironplc_dsl::core::Id;
 use ironplc_dsl::textual::*;
 
-/// A reference to a named constant, as an expression writes it.
+/// A reference to a named constant.
 #[derive(Debug, PartialEq)]
 pub(crate) enum ConstantReference<'a> {
     /// A bare name (`C`).
     Bare(&'a Id),
-    /// A name reached through a named global variable list (`GVL.C`).
+    /// The variable of a named global variable list (`GVL.C`).
     InList { list: &'a Id, name: &'a Id },
+    /// The field of a variable (`v.C`). It is written as a list's constant
+    /// is, but a field is no constant.
+    Field { record: &'a Id, name: &'a Id },
 }
 
 impl<'a> ConstantReference<'a> {
-    /// The constant that `kind` names, when it is exactly a bare name or a
-    /// name reached through a list's name.
+    /// What `kind` names, when it is exactly a name, a list's variable or a
+    /// field of either.
     ///
     /// A `LateBound` name is usually already resolved to a `Variable` by
     /// `xform_resolve_late_bound_expr_kind`, but a pass that runs before
     /// it sees the `LateBound` form, so both are accepted.
     pub(crate) fn of(kind: &'a ExprKind) -> Option<Self> {
-        match kind {
-            ExprKind::LateBound(late_bound) => Some(ConstantReference::Bare(&late_bound.value)),
-            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Named(named))) => {
-                Some(ConstantReference::Bare(&named.name))
+        let variable = match kind {
+            ExprKind::LateBound(late_bound) => {
+                return Some(ConstantReference::Bare(&late_bound.value))
             }
-            ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::Structured(
-                structured,
-            ))) => match structured.record.as_ref() {
-                SymbolicVariableKind::Named(list) => Some(ConstantReference::InList {
-                    list: &list.name,
-                    name: &structured.field,
-                }),
-                _ => None,
-            },
+            ExprKind::Variable(Variable::Symbolic(variable)) => variable,
+            _ => return None,
+        };
+        match variable {
+            SymbolicVariableKind::Named(named) => Some(ConstantReference::Bare(&named.name)),
+            SymbolicVariableKind::InList(in_list) => Some(ConstantReference::InList {
+                list: &in_list.list,
+                name: &in_list.name,
+            }),
+            SymbolicVariableKind::Structured(structured) => {
+                let record = match structured.record.as_ref() {
+                    SymbolicVariableKind::Named(record) => &record.name,
+                    SymbolicVariableKind::InList(in_list) => &in_list.name,
+                    _ => return None,
+                };
+                let name = &structured.field;
+                Some(ConstantReference::Field { record, name })
+            }
             _ => None,
+        }
+    }
+}
+
+impl<'a> From<&'a ConstantRef> for ConstantReference<'a> {
+    fn from(constant: &'a ConstantRef) -> Self {
+        let name = &constant.name;
+        match &constant.list {
+            Some(list) => ConstantReference::InList { list, name },
+            None => ConstantReference::Bare(name),
+        }
+    }
+}
+
+impl fmt::Display for ConstantReference<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ConstantReference::Bare(name) => write!(f, "{name}"),
+            ConstantReference::InList { list: first, name }
+            | ConstantReference::Field {
+                record: first,
+                name,
+            } => write!(f, "{first}.{name}"),
         }
     }
 }
@@ -77,8 +115,14 @@ mod tests {
     }
 
     #[test]
-    fn of_when_structured_on_named_record_then_in_list() {
-        let kind = ExprKind::Variable(Variable::structured("GVL", "C"));
+    fn of_when_list_variable_then_in_list() {
+        let in_list = ListVariable {
+            list: Id::from("GVL"),
+            name: Id::from("C"),
+        };
+        let kind = ExprKind::Variable(Variable::Symbolic(SymbolicVariableKind::InList(Box::new(
+            in_list,
+        ))));
         assert_eq!(
             ConstantReference::of(&kind),
             Some(ConstantReference::InList {
@@ -86,6 +130,38 @@ mod tests {
                 name: &Id::from("C"),
             })
         );
+    }
+
+    /// A list's constant is no field by the time a pass asks.
+    #[test]
+    fn of_when_structured_on_named_record_then_field() {
+        let kind = ExprKind::Variable(Variable::structured("v", "C"));
+        assert_eq!(
+            ConstantReference::of(&kind),
+            Some(ConstantReference::Field {
+                record: &Id::from("v"),
+                name: &Id::from("C"),
+            })
+        );
+    }
+
+    #[test]
+    fn from_when_type_parameter_constant_then_same_reference_as_expression() {
+        let bare = ConstantRef::bare(Id::from("C"));
+        let in_list = ConstantRef {
+            list: Some(Id::from("GVL")),
+            ..bare.clone()
+        };
+
+        let bare = ConstantReference::from(&bare);
+        let in_list = ConstantReference::from(&in_list);
+
+        assert_eq!(
+            Some(&bare),
+            ConstantReference::of(&ExprKind::named_variable("C")).as_ref()
+        );
+        assert_eq!(bare.to_string(), "C");
+        assert_eq!(in_list.to_string(), "GVL.C");
     }
 
     #[test]

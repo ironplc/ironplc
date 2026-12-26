@@ -1965,7 +1965,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
     fn visit_for(&mut self, node: &dsl::textual::For) -> Result<Self::Value, Diagnostic> {
         self.write_ws("FOR");
-        self.visit_id(&node.control)?;
+        self.visit_symbolic_variable_kind(&node.control)?;
         self.write_ws(":=");
         self.visit_expr(&node.from)?;
         self.write_ws("TO");

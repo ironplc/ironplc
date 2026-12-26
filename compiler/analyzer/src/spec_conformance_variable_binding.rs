@@ -828,4 +828,5 @@ END_FUNCTION_BLOCK";
     );
 }
 
+mod bare_list_variables;
 mod list_variables;

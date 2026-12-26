@@ -15,8 +15,9 @@ the two policies of `STRING_TO_<numeric>`, for its second, the first call
 of `F_TRIG`, for its third, the BCD conversions, for its fourth, the
 length of a string declared without one, the one policy that is a value
 analysis uses rather than an encoding, for its fifth, the `EN` and `ENO` a
-function block declares, and for its sixth, `SHR` of a negative integer. It
-builds on:
+function block declares, for its sixth, `SHR` of a negative integer, and for
+its seventh, a global variable that a project and a library both declare,
+which decides what a name means and is encoded nowhere. It builds on:
 
 - **[ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)**: the decision and its rules
 - **[Bytecode Instruction Set](bytecode-instruction-set.md)**: the `BUILTIN` opcode and func_id ranges
@@ -504,6 +505,49 @@ is the alternative's encoding offset, with two slots spare. The block runs to
 **REQ-BP-codegen-006** `SHR` of a signed integer compiles to `BUILTIN` with the func_id that `builtin::shr::func_id(width, negative)` gives for its operation width and the selected alternative, so the same source under two selections produces bytecode that differs only in that operand.
 
 REQ-BS-vm-001 says what each builtin does.
+
+## Seventh application: a global variable that a library declares too
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| Library global conflict: what a bare name means when the project and a library it references both declare a global variable of that name | `policy_library_global_conflict` | `ambiguous`, `project-first` | `ambiguous` |
+
+A TwinCAT global variable list may declare a variable that a library also
+declares: a list with `PI`, in a project that references Tc2_System, whose
+`PI` is a `VAR_GLOBAL`. The two are different variables, because a list's are
+declared in the list's own scope, and the bare name `PI` could be either
+([Variable Binding](variable-binding.md), section 6.2). IEC 61131-3 has
+neither lists nor libraries, so it does not say.
+
+| Alternative | Result | Emulates |
+|---|---|---|
+| `ambiguous` | each use of the bare name is P4132 | nothing; the strict default, which picks neither variable |
+| `project-first` | the variable of the project that the reference is in | CODESYS and TwinCAT, whose documentation puts the application's global variables before those of the libraries it references |
+
+**REQ-BP-parser-014** The default `CompilerOptions`, and the `iec61131-3-ed2`, `iec61131-3-ed3` and `rusty` profiles, select `ambiguous`.
+
+**REQ-BP-parser-015** The `codesys` and `twincat` profiles select `project-first`.
+
+REQ-VB-analyzer-080 says what each alternative resolves a name to. Two lists
+of one project that declare a name are ambiguous under both, as CODESYS
+documents.
+
+No RuSTy behavior is documented or observed, so its profile keeps the default.
+
+A project cannot declare a top-level `VAR_GLOBAL` with a library's name: the
+two share the global scope, and the repeated declaration is P4014
+([Compatibility Libraries](compatibility-libraries.md),
+REQ-CL-analyzer-007). This policy does not change that.
+
+### The encoding
+
+There is none. The alternative decides which variable a name is, in the
+analyzer, and the bytecode of the program holds the variable it chose. That
+is a departure from ADR-0049, which has a policy select a func_id. As with
+`EN` and `ENO`, two selections of the same program differ in the variables
+they use and not in an operand that records the choice.
 
 ## Adding a policy
 

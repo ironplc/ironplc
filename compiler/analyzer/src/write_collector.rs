@@ -420,7 +420,7 @@ impl Visitor<Infallible> for WriteCollector<'_> {
     }
 
     fn visit_for(&mut self, node: &For) -> Result<(), Infallible> {
-        self.marking_as(WriteKind::ForControl, |c| c.mark(&node.control));
+        self.marking_as(WriteKind::ForControl, |c| c.mark_symbolic(&node.control));
         node.recurse_visit(self)
     }
 

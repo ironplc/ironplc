@@ -10,17 +10,16 @@
 //! literals in these positions. The `--allow-constant-type-params` flag
 //! controls whether unresolved references are accepted or rejected.
 //!
-//! The bound of an array or a subrange type may name a constant that a
-//! TwinCAT global variable list (GVL, a `.TcGVL`) declares, through the
-//! GVL's name: `ARRAY[0..GVL.cLimit] OF INT`, `ARRAY[0..GVL.cLimit - 1] OF
-//! INT`, `UINT(1..GVL.cLimit)`. A variable that a POU declares with the
-//! GVL's name hides the GVL inside that POU, as it does for an initializer
-//! (see `xform_fold_initializer_expressions`).
+//! The constant may be one that a TwinCAT global variable list (GVL, a
+//! `.TcGVL`) declares: `ARRAY[0..GVL.cLimit] OF INT`,
+//! `ARRAY[0..GVL.cLimit - 1] OF INT`, `UINT(1..GVL.cLimit)`.
+//! `xform_resolve_list_variables` has decided by then which names are a
+//! GVL's.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ironplc_dsl::common::*;
-use ironplc_dsl::core::{Id, Located};
+use ironplc_dsl::core::{Id, Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::scope::ScopeNode;
@@ -72,7 +71,6 @@ pub fn apply(
     let mut resolver = ConstantResolver {
         constants,
         in_gvls,
-        declared: HashSet::new(),
         scopes: vec![],
         allow_constant_type_params: options.allow_constant_type_params,
         diagnostics: vec![],
@@ -122,14 +120,6 @@ fn collect_gvl_constants(lib: &Library) -> HashMap<String, HashMap<String, Const
         }
     }
     gvls
-}
-
-/// The names, in upper case, of the variables that `decls` declares.
-fn declared_names<'a>(decls: &'a [&VarDecl]) -> impl Iterator<Item = String> + 'a {
-    decls
-        .iter()
-        .filter_map(|decl| decl.identifier.symbolic_id())
-        .map(|id| id.to_string().to_uppercase())
 }
 
 fn collect_from_var_decls<'a>(
@@ -185,23 +175,13 @@ fn extract_integer_value(init: &InitialValueAssignmentKind) -> Option<u128> {
     }
 }
 
-/// The constants known and the names declared outside a POU, restored when
-/// the fold leaves it.
-struct Scope {
-    constants: HashMap<String, ConstantInfo>,
-    declared: HashSet<String>,
-}
-
 struct ConstantResolver {
     constants: HashMap<String, ConstantInfo>,
     /// The constants of each global variable list (GVL), by the GVL's name.
     in_gvls: HashMap<String, HashMap<String, ConstantInfo>>,
-    /// The names of the variables the POU being folded declares. A GVL
-    /// whose name is among them is hidden.
-    declared: HashSet<String>,
-    /// What each scope the fold is inside restores when the fold leaves
-    /// it, innermost last.
-    scopes: Vec<Scope>,
+    /// The constants known outside each scope the fold is inside, restored
+    /// when the fold leaves it, innermost last.
+    scopes: Vec<HashMap<String, ConstantInfo>>,
     /// Whether the `--allow-constant-type-params` extension is enabled.
     /// When false, a constant reference in a type parameter is rejected outright
     /// (P4029) rather than resolved.
@@ -210,44 +190,35 @@ struct ConstantResolver {
 }
 
 impl ConstantResolver {
-    /// The constant that `constant` names, if it is known here.
-    fn find(&self, constant: &ConstantRef) -> Option<&ConstantInfo> {
-        match &constant.list {
-            None => self
-                .constants
-                .get(&constant.name.to_string().to_uppercase()),
-            Some(gvl) => self.find_in_gvl(gvl, &constant.name),
-        }
-    }
-
-    /// The constant `name` that the GVL `gvl` declares, unless a variable of
-    /// the POU being folded hides the GVL.
-    fn find_in_gvl(&self, gvl: &Id, name: &Id) -> Option<&ConstantInfo> {
-        let gvl = gvl.to_string().to_uppercase();
-        if self.declared.contains(&gvl) {
-            return None;
-        }
-        self.in_gvls
-            .get(&gvl)?
-            .get(&name.to_string().to_uppercase())
+    /// The constant that `reference`, written at `span`, names, or P4030 when
+    /// it names none that is known here.
+    fn find(
+        &self,
+        reference: &ConstantReference,
+        span: SourceSpan,
+    ) -> Result<&ConstantInfo, Diagnostic> {
+        let key = |name: &Id| name.to_string().to_uppercase();
+        let found = match reference {
+            ConstantReference::Bare(name) => self.constants.get(&key(name)),
+            ConstantReference::InList { list, name } => self
+                .in_gvls
+                .get(&key(list))
+                .and_then(|constants| constants.get(&key(name))),
+            ConstantReference::Field { .. } => None,
+        };
+        found.ok_or_else(|| {
+            Diagnostic::problem(
+                Problem::UndefinedConstantReference,
+                Label::span(span, format!("Constant '{reference}' is not defined")),
+            )
+        })
     }
 
     /// Enters a scope that declares `variables`: their constants become
-    /// known and their names declared. Returns what [`Self::leave`] restores.
-    fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) -> Scope {
-        let variables: Vec<&VarDecl> = variables.into_iter().collect();
-        let saved = Scope {
-            constants: self.constants.clone(),
-            declared: self.declared.clone(),
-        };
-        collect_from_var_decls(variables.iter().copied(), &mut self.constants);
-        self.declared.extend(declared_names(&variables));
-        saved
-    }
-
-    fn leave(&mut self, saved: Scope) {
-        self.constants = saved.constants;
-        self.declared = saved.declared;
+    /// known until the fold leaves it.
+    fn enter<'a>(&mut self, variables: impl IntoIterator<Item = &'a VarDecl>) {
+        self.scopes.push(self.constants.clone());
+        collect_from_var_decls(variables, &mut self.constants);
     }
 
     /// Records a P4029 diagnostic for a constant reference that appears in a type
@@ -273,8 +244,7 @@ impl ConstantResolver {
     /// Evaluates an array bound written as a constant expression (`N - 1`).
     ///
     /// The operands are integer literals and the integer constants this pass
-    /// collected (with the same POU scoping as a bound that is a bare name),
-    /// a GVL's by the GVL's name (`GVL.cLimit`);
+    /// collected (with the same POU scoping as a bound that is a bare name);
     /// the operators are `+`, `-`, `*` and unary minus, with parentheses.
     /// Those are the operators TwinCAT (XAE 4024.66) has been confirmed to
     /// accept in a bound; `/`, `MOD` and `**` have not been, so they are
@@ -282,7 +252,9 @@ impl ConstantResolver {
     /// Anything else does not reduce to a constant.
     fn evaluate_bound(&self, expr: &Expr) -> Result<i128, Diagnostic> {
         if let Some(reference) = ConstantReference::of(&expr.kind) {
-            return self.reference_value(&reference, expr);
+            return self
+                .find(&reference, expr.span())
+                .map(|info| info.value as i128);
         }
         match &expr.kind {
             ExprKind::Const(ConstantKind::IntegerLiteral(lit)) => Ok(integer_value(lit)),
@@ -311,42 +283,6 @@ impl ConstantResolver {
             _ => Err(not_constant_bound(expr)),
         }
     }
-
-    /// The value of the constant that `reference`, the whole of `expr`,
-    /// names, or P4030 when it names none that is known here.
-    fn reference_value(
-        &self,
-        reference: &ConstantReference,
-        expr: &Expr,
-    ) -> Result<i128, Diagnostic> {
-        match reference {
-            ConstantReference::Bare(id) => self.constant_value(id),
-            ConstantReference::InList { list, name } => self
-                .find_in_gvl(list, name)
-                .map(|info| info.value as i128)
-                .ok_or_else(|| {
-                    Diagnostic::problem(
-                        Problem::UndefinedConstantReference,
-                        Label::span(
-                            expr.span(),
-                            format!("Constant '{list}.{name}' is not defined"),
-                        ),
-                    )
-                }),
-        }
-    }
-
-    /// The value of a collected integer constant, or P4030 for a name that
-    /// is not one.
-    fn constant_value(&self, id: &Id) -> Result<i128, Diagnostic> {
-        match self.constants.get(&id.to_string().to_uppercase()) {
-            Some(info) => Ok(info.value as i128),
-            None => Err(Diagnostic::problem(
-                Problem::UndefinedConstantReference,
-                Label::span(id.span(), format!("Constant '{id}' is not defined")),
-            )),
-        }
-    }
 }
 
 fn not_constant_bound(expr: &Expr) -> Diagnostic {
@@ -363,21 +299,18 @@ impl<E> Fold<E> for ConstantResolver {
     fn fold_integer_ref(&mut self, node: IntegerRef) -> Result<IntegerRef, E> {
         match node {
             IntegerRef::Literal(_) => Ok(node),
-            IntegerRef::Constant(ref id) => {
-                if self.reject_if_not_allowed(id) {
+            IntegerRef::Constant(ref constant) => {
+                if self.reject_if_not_allowed(&constant.name) {
                     return Ok(node);
                 }
-                let name = id.to_string().to_uppercase();
-                match self.constants.get(&name) {
-                    Some(info) => Ok(IntegerRef::Literal(Integer {
+                let span = constant.span();
+                match self.find(&constant.as_ref().into(), span.clone()) {
+                    Ok(info) => Ok(IntegerRef::Literal(Integer {
                         value: info.value,
-                        span: id.span(),
+                        span,
                     })),
-                    None => {
-                        self.diagnostics.push(Diagnostic::problem(
-                            Problem::UndefinedConstantReference,
-                            Label::span(id.span(), format!("Constant '{}' is not defined", id)),
-                        ));
+                    Err(diagnostic) => {
+                        self.diagnostics.push(diagnostic);
                         // Return the node as-is; the diagnostic will cause an error
                         Ok(node)
                     }
@@ -393,22 +326,17 @@ impl<E> Fold<E> for ConstantResolver {
                 if self.reject_if_not_allowed(&constant.name) {
                     return Ok(node);
                 }
-                match self.find(constant) {
-                    Some(info) => Ok(SignedIntegerRef::Literal(SignedInteger {
+                let span = constant.span();
+                match self.find(&constant.as_ref().into(), span.clone()) {
+                    Ok(info) => Ok(SignedIntegerRef::Literal(SignedInteger {
                         value: Integer {
                             value: info.value,
-                            span: constant.span(),
+                            span,
                         },
                         is_neg: false,
                     })),
-                    None => {
-                        self.diagnostics.push(Diagnostic::problem(
-                            Problem::UndefinedConstantReference,
-                            Label::span(
-                                constant.span(),
-                                format!("Constant '{constant}' is not defined"),
-                            ),
-                        ));
+                    Err(diagnostic) => {
+                        self.diagnostics.push(diagnostic);
                         Ok(node)
                     }
                 }
@@ -448,14 +376,13 @@ impl<E> Fold<E> for ConstantResolver {
     }
 
     /// Opens the scope of a declaration: the constants it declares become
-    /// known, and the names of its variables declared, until the fold
-    /// leaves it.
+    /// known until the fold leaves it.
     ///
     /// The match is exhaustive so that a kind of scope that registers no
     /// variables says so here, rather than being inferred from an absent
     /// arm.
     fn enter_scope(&mut self, node: ScopeNode<'_>) -> Result<(), E> {
-        let saved = match node {
+        match node {
             ScopeNode::Function(node) => self.enter(&node.variables),
             ScopeNode::FunctionBlock(node) => self.enter(&node.variables),
             ScopeNode::Program(node) => self.enter(&node.variables),
@@ -466,17 +393,16 @@ impl<E> Fold<E> for ConstantResolver {
             ScopeNode::MethodPrototype(_) => self.enter([]),
             // An interface declares no variables of its own.
             ScopeNode::Interface(_) => self.enter([]),
-            // A global variable list's constants are reached through the
-            // list's name (`in_gvls`), not by their bare names.
+            // A global variable list's constants are kept by the list's name
+            // (`in_gvls`), not by their own.
             ScopeNode::GlobalVariableList(_) => self.enter([]),
-        };
-        self.scopes.push(saved);
+        }
         Ok(())
     }
 
     fn exit_scope(&mut self) {
-        if let Some(saved) = self.scopes.pop() {
-            self.leave(saved);
+        if let Some(outer) = self.scopes.pop() {
+            self.constants = outer;
         }
     }
 }
