@@ -349,7 +349,7 @@ impl Emitter {
 }
 ```
 
-**When to emit entries.** One entry per statement start (assignment, IF, WHILE, FOR, CASE, RETURN, EXIT, function/FB call). Not per expression — stepping operates at the statement level.
+**When to emit entries.** One entry per statement start (assignment, IF, WHILE, FOR, CASE, RETURN, EXIT, function/FB call). Not per expression — stepping operates at the statement level. The instructions a loop runs after its body are the exception: a `FOR`'s increment and a `WHILE`'s test get an entry for the loop's line, and a `REPEAT`'s test one for the `UNTIL` line. On the line of the body's last statement, stepping over a one-line body would run every iteration at once.
 
 #### Variable Debug Info Collection
 
@@ -782,6 +782,10 @@ enum StepMode {
 
 `StepController::check` consumes the depth maintained by `before_call`/`after_return` — not a depth inferred from the operand stack — so it stays correct across traps that abort frames.
 
+**Where a step ends.** `StepOver` and `StepIn` end at an instruction whose `(function_id, file_id, source_line)` in the line map is known and differs from the one the step started on. Code without a known line is run through. A container without a line map has no lines to stop at, so its steps end at the next instruction.
+
+**A step that reaches the end of the scan** lands on the first instruction of the next one, as a scan step does: the scan ended before the step found a place to stop, and dropping the step would leave the program running with nothing to stop it. The hook reports it with `step_in_flight()`.
+
 ### Pause/Resume protocol
 
 A pause leaves the VM in a well-defined `PausedAt(PauseReason)` sub-state inside `VmRunning`. **No allocation happens at pause or resume** — every piece of preserved state already lives in embedder-provided buffers (operand stack, variable table, data region, temp-buf, frame stack). Pause is just a state-flag flip plus a return out of the dispatch loop; resume is just a re-entry into it. The complete checkpoint is:
@@ -824,7 +828,7 @@ The natural stop points are:
 | Breakpoint | `DebuggerHook` returns `HookAction::Pause(Breakpoint)` |
 | Step landing | `DebuggerHook` returns `HookAction::Pause(Step)` |
 | Scan boundary | `run_round_debug` returns `RoundOutcome::Completed` (one complete scan finished) |
-| Step Scan landing | `run_round_debug` returns `RoundOutcome::PausedAfterScan`, and the loop stops on the following round's first instruction (frames have drained at the boundary itself) |
+| Step past the end of the scan (every Step Scan, and any other step off the last line) | `run_round_debug` returns `RoundOutcome::PausedAfterScan`, and the loop stops on the following round's first instruction (frames have drained at the boundary itself) |
 | Trap | `Err(Trap)` from the dispatch loop, with trap-bp enabled |
 | Disconnect timer | `scanLimit` reached (launch-config; runaway prevention) |
 
@@ -913,7 +917,7 @@ impl<'a> VmRunning<'a> {
         // OUTPUT_FLUSH and scan_count++ run only when the instance completed.
         self.flush_outputs();
         self.scan_count += 1;
-        if hook.stepping_scan() {
+        if hook.step_in_flight() {
             return Ok(RoundOutcome::PausedAfterScan);
         }
         Ok(RoundOutcome::Completed)

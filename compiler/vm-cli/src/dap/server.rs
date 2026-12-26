@@ -222,9 +222,10 @@ fn load_and_check(
 /// Execution control is `continue`, single-stepping (`next`/`stepIn`/
 /// `stepOut`), and scan stepping (`ironplc/stepScan`); a step is armed on the
 /// next round's hook, seeded from the paused frames so it measures from the
-/// real pause point. A scan step spans two rounds: the first runs the cycle out
-/// to `RoundOutcome::PausedAfterScan`, the second stops at the first
-/// instruction of the new scan so the stop has a frame to show.
+/// real pause point. A scan step, and any other step that reaches the end of
+/// the scan, spans two rounds: the first runs the cycle out to
+/// `RoundOutcome::PausedAfterScan`, the second stops at the first instruction
+/// of the new scan so the stop has a frame to show.
 ///
 /// Current limitations: trap→`exception` is not yet implemented. A free-running
 /// program with no breakpoint and no `scanLimit` scans until the client
@@ -304,8 +305,8 @@ fn launched_session<R: BufRead, W: Write>(
     // Set by a `next`/`stepIn`/`stepOut`/`ironplc/stepScan` request; armed on
     // the next round's hook.
     let mut pending_step: Option<StepMode> = None;
-    // Set when a scan step ran its cycle out: the next round stops before its
-    // first instruction, so the scan step lands at the start of the new scan
+    // Set when a step ran its cycle out: the next round stops before its
+    // first instruction, so the step lands at the start of the new scan
     // rather than at the frame-less boundary between the two.
     let mut pending_scan_landing = false;
 
@@ -313,6 +314,9 @@ fn launched_session<R: BufRead, W: Write>(
         if phase == Phase::Running {
             let outcome = {
                 let mut hook = DebuggerHook::new(breakpoints.table());
+                if let Some(debug) = debug {
+                    hook.step_by_line(debug);
+                }
                 if suppress_bp {
                     hook.suppress_next_breakpoint();
                     suppress_bp = false;
@@ -330,9 +334,9 @@ fn launched_session<R: BufRead, W: Write>(
                     // is where the VM actually stopped, not scan entry. Frames
                     // are outermost-first; the entry frame is depth 0.
                     let frames = running.debug_frames();
-                    let depth = frames.len().saturating_sub(1);
-                    let offset = frames.last().map_or(0, |f| f.pc);
-                    hook.seed_resume_position(depth, offset);
+                    if let Some(frame) = frames.last() {
+                        hook.seed_resume_position(frames.len() - 1, frame.function_id, frame.pc);
+                    }
                     match mode {
                         StepMode::Over => hook.step_over(),
                         StepMode::In => hook.step_in(),
@@ -366,11 +370,12 @@ fn launched_session<R: BufRead, W: Write>(
                     }
                     // Otherwise stay in `Running`: the loop drives the next scan.
                 }
-                // A scan step ran its cycle out. The boundary itself has no
-                // frames to inspect, so run one more round with the landing
-                // armed and stop at the first instruction of the new scan --
-                // unless the finished cycle reached the `scanLimit`, in which
-                // case there is no next scan to land in.
+                // A step ran its cycle out: a scan step, or one off the scan's
+                // last line. The boundary itself has no frames to inspect, so
+                // run one more round with the landing armed and stop at the
+                // first instruction of the new scan -- unless the finished
+                // cycle reached the `scanLimit`, in which case there is no
+                // next scan to land in.
                 Ok(RoundOutcome::PausedAfterScan) => {
                     if scan_limit_reached(scan_limit, &running) {
                         send(writer, &Event::new(take_seq(seq), "terminated", None))?;
@@ -386,8 +391,8 @@ fn launched_session<R: BufRead, W: Write>(
                             suppress_bp = true;
                             "breakpoint"
                         }
-                        // A step landing, whether from `next`/`stepIn`/
-                        // `stepOut` or from a scan step's landing round.
+                        // A step landing, whether mid-scan or in the landing
+                        // round of a step that ran its cycle out.
                         PauseReason::Step => {
                             suppress_bp = true;
                             "step"
@@ -1933,9 +1938,7 @@ mod tests {
     #[test]
     fn serve_when_step_over_then_advances_paused_pc_statement_by_statement() {
         // From a breakpoint on the first statement, each `next` lands on the
-        // next statement (no CALL to step over, so step-over lands on the
-        // immediately-following instruction). The paused source line is read
-        // back via `stackTrace`.
+        // next line. The paused source line is read back via `stackTrace`.
         let (_file, path) = scan_container_file(&MULTI_STATEMENT_SCAN, 1, &MULTI_STATEMENT_LINES);
         let out = run_server(&[
             json!({"seq": 1, "type": "request", "command": "initialize"}),
@@ -1977,9 +1980,65 @@ mod tests {
     }
 
     #[test]
+    fn serve_when_step_over_line_of_several_instructions_then_lands_on_next_line() {
+        // Four instructions on line 10, then one on line 11: a step moves by
+        // line, however many instructions the line compiled to.
+        let (_file, path) = scan_container_file(&MULTI_STATEMENT_SCAN, 1, &[(0, 10), (12, 11)]);
+        let out = run_server(&[
+            json!({"seq": 1, "type": "request", "command": "initialize"}),
+            json!({"seq": 2, "type": "request", "command": "launch",
+                   "arguments": {"program": path, "stopOnEntry": true}}),
+            json!({"seq": 3, "type": "request", "command": "configurationDone"}),
+            json!({"seq": 4, "type": "request", "command": "next",
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 5, "type": "request", "command": "stackTrace",
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 6, "type": "request", "command": "disconnect"}),
+        ]);
+
+        assert_eq!(events(&out, "stopped")[1]["body"]["reason"], "step");
+        assert_eq!(
+            responses(&out, "stackTrace")[0]["body"]["stackFrames"][0]["line"],
+            11
+        );
+    }
+
+    #[test]
+    fn serve_when_step_over_last_line_then_lands_at_start_of_next_scan() {
+        // The scan ends before the step finds another line. Dropping the step
+        // there would leave the program running with nothing to stop it.
+        let (_file, path) = scan_container_file(&MULTI_STATEMENT_SCAN, 1, &MULTI_STATEMENT_LINES);
+        let out = run_server(&[
+            json!({"seq": 1, "type": "request", "command": "initialize"}),
+            json!({"seq": 2, "type": "request", "command": "launch",
+                   "arguments": {"program": path, "scanLimit": 5}}),
+            json!({"seq": 3, "type": "request", "command": "setBreakpoints",
+                   "arguments": {"source": {"path": "demo.st"},
+                                 "breakpoints": [{"line": 14}]}}),
+            json!({"seq": 4, "type": "request", "command": "configurationDone"}),
+            json!({"seq": 5, "type": "request", "command": "next",
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 6, "type": "request", "command": "stackTrace",
+                   "arguments": {"threadId": 1}}),
+            json!({"seq": 7, "type": "request", "command": "variables",
+                   "arguments": {"variablesReference": 2}}),
+            json!({"seq": 8, "type": "request", "command": "disconnect"}),
+        ]);
+
+        assert_eq!(events(&out, "stopped")[1]["body"]["reason"], "step");
+        assert_eq!(
+            responses(&out, "stackTrace")[0]["body"]["stackFrames"][0]["line"],
+            10
+        );
+        let scan_count = &responses(&out, "variables")[0]["body"]["variables"][0];
+        assert_eq!(scan_count["name"], "scanCount");
+        assert_eq!(scan_count["value"], "1");
+    }
+
+    #[test]
     fn serve_when_step_in_and_step_out_then_wired_and_resume() {
         // Cover the `stepIn` and `stepOut` handlers. With no callee: `stepIn`
-        // lands on the next instruction; `stepOut` from the sole (entry) frame
+        // lands on the next line; `stepOut` from the sole (entry) frame
         // has no shallower frame to reach, so it runs the scan to completion.
         // `scanLimit: 1` bounds the run so completing that scan terminates the
         // session (rather than continuing into the next scan).

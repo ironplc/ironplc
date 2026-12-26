@@ -199,6 +199,9 @@ While the program is paused:
      - :kbd:`Shift+F5`
      - End the session.
 
+A step that reaches the end of the program stops on its first line, in the next
+scan cycle.
+
 Scan Stepping
 -------------
 

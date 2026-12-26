@@ -558,8 +558,8 @@ fn run_round_debug_when_breakpoint_during_step_scan_then_stops_at_the_breakpoint
 
 #[test]
 fn run_round_debug_when_no_step_scan_then_completed_scan_is_not_a_pause() {
-    // The `stepping_scan` default must not turn every completed scan into a
-    // stop for hooks that never arm a scan step.
+    // The `step_in_flight` default must not turn every completed scan into a
+    // stop for hooks that never arm a step.
     let c = incrementing_scan_container();
     let mut b = VmBuffers::from_container(&c);
     let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
