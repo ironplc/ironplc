@@ -73,7 +73,8 @@ fn end_to_end_when_rusty_time_then_time_since_midnight() {
 }
 
 /// At midnight, `TIME()` starts again at zero, so an interval across midnight
-/// is a day short.
+/// is a day short: as an unsigned `TIME` (ADR-0088), it wraps to 2^32 ms
+/// less the shortfall.
 #[spec_test_macro::spec_test(REQ_BSD_codegen_007)]
 fn end_to_end_when_rusty_time_passes_midnight_then_starts_at_zero() {
     let options = CompilerOptions::from_profile(Profile::Rusty);
@@ -85,7 +86,10 @@ fn end_to_end_when_rusty_time_passes_midnight_then_starts_at_zero() {
 
         session.scan(micros(3)).unwrap();
         assert_eq!(session.read("now"), Duration::seconds(2));
-        assert_eq!(session.read("elapsed"), Duration::seconds(3 - 86_400));
+        assert_eq!(
+            session.read("elapsed"),
+            Duration::milliseconds((1 << 32) + (3 - 86_400) * 1_000)
+        );
     });
 }
 
@@ -99,18 +103,22 @@ fn end_to_end_when_rusty_time_and_no_time_of_day_set_then_starts_at_midnight() {
     });
 }
 
-/// `TIME` is signed milliseconds, so the uptime wraps at about 24.8 days. The
-/// difference of two results across the wrap is still the time between them.
+/// Under `codesys` a `TIME` is unsigned milliseconds (ADR-0088), so the
+/// uptime past 2^31 ms, where a signed `TIME` would turn negative, is
+/// positive, and the difference of two results is the time between them.
 #[test]
-fn end_to_end_when_time_wraps_then_difference_is_the_interval() {
+fn end_to_end_when_time_passes_signed_range_then_positive_and_difference_is_the_interval() {
     let options = CompilerOptions::from_profile(Profile::Codesys);
     run_scans(INTERVAL, &options, |session| {
         let last_ms = i32::MAX as u64;
         session.scan((last_ms - 499) * 1_000).unwrap();
         session.scan((last_ms + 501) * 1_000).unwrap();
 
-        let wrapped = i64::from(i32::MIN) + 500;
-        assert_eq!(session.read("now"), Duration::milliseconds(wrapped));
+        let past_signed_range = i64::from(i32::MAX) + 501;
+        assert_eq!(
+            session.read("now"),
+            Duration::milliseconds(past_signed_range)
+        );
         assert_eq!(session.read("elapsed"), Duration::seconds(1));
     });
 }

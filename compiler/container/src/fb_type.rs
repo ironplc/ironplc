@@ -1,6 +1,6 @@
 //! Well-known function block type IDs for intrinsic dispatch.
 
-use crate::policy::FTrigFirstCall;
+use crate::policy::{FTrigFirstCall, TimeStorage};
 
 /// TON (on-delay timer).
 pub const TON: u16 = 0x0010;
@@ -8,6 +8,22 @@ pub const TON: u16 = 0x0010;
 pub const TOF: u16 = 0x0011;
 /// TP (pulse timer).
 pub const TP: u16 = 0x0012;
+/// TON whose `PT` and `ET` are unsigned counts of milliseconds:
+/// [`TimeStorage::UnsignedMilliseconds`]. [`TON`] is the signed one.
+pub const TON_UNSIGNED: u16 = 0x0013;
+/// TOF whose `PT` and `ET` are unsigned counts of milliseconds.
+pub const TOF_UNSIGNED: u16 = 0x0014;
+/// TP whose `PT` and `ET` are unsigned counts of milliseconds.
+pub const TP_UNSIGNED: u16 = 0x0015;
+
+/// The `FB_CALL` type ids of TON, TOF and TP whose `TIME` is stored as
+/// `storage` says (ADR-0088).
+pub const fn timers(storage: TimeStorage) -> [u16; 3] {
+    match storage {
+        TimeStorage::SignedMilliseconds => [TON, TOF, TP],
+        TimeStorage::UnsignedMilliseconds => [TON_UNSIGNED, TOF_UNSIGNED, TP_UNSIGNED],
+    }
+}
 /// CTU_DINT: CTU counting in a signed 32-bit integer.
 pub const CTU_DINT: u16 = 0x0020;
 /// CTD_DINT: CTD counting in a signed 32-bit integer.

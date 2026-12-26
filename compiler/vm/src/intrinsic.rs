@@ -97,6 +97,36 @@ const TP_HELD: i32 = 2;
 /// Number of fields (including hidden) for a timer FB instance.
 pub const TIMER_INSTANCE_FIELDS: usize = 6;
 
+/// How a timer reads its `PT` and `ET`: as signed or unsigned 32-bit counts
+/// of milliseconds, as the `TIME` storage policy its program was compiled
+/// under says (ADR-0088). The `FB_CALL` type id carries it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimerCount {
+    Signed,
+    Unsigned,
+}
+
+/// The timer's `PT`, widened to 64 bits as `count` reads it.
+fn read_pt(instance: &[u8], count: TimerCount) -> Result<i64, Trap> {
+    let raw = read_i32(instance, TIMER_PT)?;
+    Ok(match count {
+        TimerCount::Signed => i64::from(raw),
+        TimerCount::Unsigned => i64::from(raw as u32),
+    })
+}
+
+/// The milliseconds since the timer started, at `cycle_time`. A signed timer
+/// keeps the 32-bit count it always had, which wraps after about 24.8 days;
+/// an unsigned one counts in 64 bits, so it reaches any `PT` it can hold.
+fn elapsed(instance: &[u8], cycle_time: i64, count: TimerCount) -> Result<i64, Trap> {
+    let start_time = read_i64(instance, TIMER_START_TIME)?;
+    let elapsed_ms = (cycle_time - start_time) / 1000;
+    Ok(match count {
+        TimerCount::Signed => i64::from(elapsed_ms as i32),
+        TimerCount::Unsigned => elapsed_ms,
+    })
+}
+
 /// Executes one scan of the TON (on-delay timer) intrinsic.
 ///
 /// # Arguments
@@ -108,12 +138,13 @@ pub const TIMER_INSTANCE_FIELDS: usize = 6;
 /// - While IN is TRUE: ET increments up to PT. When ET >= PT, Q becomes TRUE.
 /// - When IN falls (TRUE->FALSE): Q=FALSE, ET=0, stop timing.
 ///
-/// PT and ET are i32 milliseconds. The hidden start_time is i64 microseconds
+/// PT and ET are 32-bit milliseconds, signed or unsigned as `count` says
+/// (ADR-0088). The hidden start_time is i64 microseconds
 /// (matching cycle_time). Elapsed time is converted from microseconds to
 /// milliseconds for comparison with PT and assignment to ET.
-pub fn ton(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
+pub fn ton(instance: &mut [u8], cycle_time: i64, count: TimerCount) -> Result<(), Trap> {
     let in_val = read_i32(instance, TIMER_IN)? != 0;
-    let pt = read_i32(instance, TIMER_PT)?;
+    let pt = read_pt(instance, count)?;
     let running = read_i32(instance, TIMER_RUNNING)? != 0;
 
     if in_val {
@@ -125,10 +156,9 @@ pub fn ton(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
             write_i32(instance, TIMER_Q, 0)?;
         } else {
             // Timing in progress
-            let start_time = read_i64(instance, TIMER_START_TIME)?;
-            let elapsed_ms = ((cycle_time - start_time) / 1000) as i32;
+            let elapsed_ms = elapsed(instance, cycle_time, count)?;
             let et = if elapsed_ms > pt { pt } else { elapsed_ms };
-            write_i32(instance, TIMER_ET, et)?;
+            write_i32(instance, TIMER_ET, et as i32)?;
             if et >= pt {
                 write_i32(instance, TIMER_Q, 1)?;
             }
@@ -156,11 +186,12 @@ pub fn ton(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
 /// - Until IN is first TRUE: Q=FALSE, ET=0. IN being FALSE from the start
 ///   is not a falling edge, so it starts no off-delay.
 ///
-/// PT and ET are i32 milliseconds. The hidden start_time is i64 microseconds.
+/// PT and ET are 32-bit milliseconds, signed or unsigned as `count` says
+/// (ADR-0088). The hidden start_time is i64 microseconds.
 /// The hidden state is `TOF_STATE`.
-pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
+pub fn tof(instance: &mut [u8], cycle_time: i64, count: TimerCount) -> Result<(), Trap> {
     let in_val = read_i32(instance, TIMER_IN)? != 0;
-    let pt = read_i32(instance, TIMER_PT)?;
+    let pt = read_pt(instance, count)?;
     let state = read_i32(instance, TOF_STATE)?;
 
     if in_val {
@@ -177,10 +208,9 @@ pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
         write_i32(instance, TIMER_Q, 1)?;
     } else if state == TOF_TIMING {
         // Timing in progress (IN is FALSE)
-        let start_time = read_i64(instance, TIMER_START_TIME)?;
-        let elapsed_ms = ((cycle_time - start_time) / 1000) as i32;
+        let elapsed_ms = elapsed(instance, cycle_time, count)?;
         let et = if elapsed_ms > pt { pt } else { elapsed_ms };
-        write_i32(instance, TIMER_ET, et)?;
+        write_i32(instance, TIMER_ET, et as i32)?;
         if et >= pt {
             write_i32(instance, TIMER_Q, 0)?;
         }
@@ -207,25 +237,25 @@ pub fn tof(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
 /// - After the pulse: while IN stays TRUE, ET holds PT and no new pulse
 ///   starts; once IN is FALSE, ET=0 and the next rising edge starts a pulse.
 ///
-/// PT and ET are i32 milliseconds. The hidden start_time is i64 microseconds.
+/// PT and ET are 32-bit milliseconds, signed or unsigned as `count` says
+/// (ADR-0088). The hidden start_time is i64 microseconds.
 /// The hidden state is `TP_STATE`.
-pub fn tp(instance: &mut [u8], cycle_time: i64) -> Result<(), Trap> {
+pub fn tp(instance: &mut [u8], cycle_time: i64, count: TimerCount) -> Result<(), Trap> {
     let in_val = read_i32(instance, TIMER_IN)? != 0;
-    let pt = read_i32(instance, TIMER_PT)?;
+    let pt = read_pt(instance, count)?;
     let state = read_i32(instance, TP_STATE)?;
 
     if state == TP_PULSE {
         // Pulse in progress — ignore IN changes
-        let start_time = read_i64(instance, TIMER_START_TIME)?;
-        let elapsed_ms = ((cycle_time - start_time) / 1000) as i32;
+        let elapsed_ms = elapsed(instance, cycle_time, count)?;
         let et = if elapsed_ms > pt { pt } else { elapsed_ms };
         if et < pt {
-            write_i32(instance, TIMER_ET, et)?;
+            write_i32(instance, TIMER_ET, et as i32)?;
         } else if in_val {
             // Pulse complete with IN TRUE, whether IN has been TRUE all along
             // or rose in this same call: ET holds PT until IN falls.
             write_i32(instance, TIMER_Q, 0)?;
-            write_i32(instance, TIMER_ET, et)?;
+            write_i32(instance, TIMER_ET, et as i32)?;
             write_i32(instance, TP_STATE, TP_HELD)?;
         } else {
             // Pulse complete with IN FALSE
@@ -861,7 +891,10 @@ mod tests {
     fn ton_when_instance_shorter_than_timer_then_data_region_out_of_bounds() {
         let mut instance = [0u8; FIELD_SIZE];
 
-        assert_eq!(ton(&mut instance, 0), Err(Trap::DataRegionOutOfBounds(8)));
+        assert_eq!(
+            ton(&mut instance, 0, TimerCount::Signed),
+            Err(Trap::DataRegionOutOfBounds(8))
+        );
     }
 
     #[test]

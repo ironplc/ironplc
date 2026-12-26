@@ -427,14 +427,16 @@ fn elementary(kind: Option<&TypeKind>) -> Option<(u8, &'static str)> {
             WideWidth::B32 => (iec_type_tag::REAL, "REAL"),
             WideWidth::B64 => (iec_type_tag::LREAL, "LREAL"),
         },
-        // The tag of an `LTIME` says which behavior policy it was compiled
-        // under, so a reader knows how to read its count (REQ-BP-codegen-007).
+        // The tag of a `TIME` or an `LTIME` says which behavior policy it was
+        // compiled under, so a reader knows how to read its count
+        // (REQ-BP-codegen-007, REQ-BP-codegen-008).
         TypeKind::Temporal {
             kind,
             width,
             signed,
         } => match (kind, width) {
-            (TemporalKind::Time, WideWidth::B32) => (iec_type_tag::TIME, "TIME"),
+            (TemporalKind::Time, WideWidth::B32) if *signed => (iec_type_tag::TIME, "TIME"),
+            (TemporalKind::Time, WideWidth::B32) => (iec_type_tag::TIME_UNSIGNED, "TIME"),
             (TemporalKind::Time, WideWidth::B64) if *signed => (iec_type_tag::LTIME, "LTIME"),
             (TemporalKind::Time, WideWidth::B64) => (iec_type_tag::LTIME_UNSIGNED, "LTIME"),
             (TemporalKind::Date, WideWidth::B32) => (iec_type_tag::DATE, "DATE"),

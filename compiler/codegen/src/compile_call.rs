@@ -93,9 +93,9 @@ pub(crate) fn standard_fb_layout(block: StandardFunctionBlock) -> (FbTypeId, usi
     use CounterWidth::*;
     use StandardFunctionBlock::*;
     let (type_id, fields, declared) = match block {
-        Ton => (opcode::fb_type::TON, 6, TIMER_FIELDS),
-        Tof => (opcode::fb_type::TOF, 6, TIMER_FIELDS),
-        Tp => (opcode::fb_type::TP, 6, TIMER_FIELDS),
+        Ton(count) => (timer_ids(count)[0], 6, TIMER_FIELDS),
+        Tof(count) => (timer_ids(count)[1], 6, TIMER_FIELDS),
+        Tp(count) => (timer_ids(count)[2], 6, TIMER_FIELDS),
         // Each width of a counter counts in its own type.
         Ctu(Int) => (opcode::fb_type::CTU_INT, 6, CTU_FIELDS),
         Ctu(Dint) => (opcode::fb_type::CTU_DINT, 6, CTU_FIELDS),
@@ -128,6 +128,19 @@ pub(crate) fn standard_fb_layout(block: StandardFunctionBlock) -> (FbTypeId, usi
         ),
     };
     (FbTypeId::new(type_id), fields, declared)
+}
+
+/// The `FB_CALL` type ids of TON, TOF and TP that count their `PT` and `ET`
+/// as `count` says (ADR-0088).
+fn timer_ids(count: ironplc_ir::lowered::TimerCount) -> [u16; 3] {
+    opcode::fb_type::timers(match count {
+        ironplc_ir::lowered::TimerCount::Signed => {
+            ironplc_container::policy::TimeStorage::SignedMilliseconds
+        }
+        ironplc_ir::lowered::TimerCount::Unsigned => {
+            ironplc_container::policy::TimeStorage::UnsignedMilliseconds
+        }
+    })
 }
 
 /// The standard function block each POU of `program` stands for, which

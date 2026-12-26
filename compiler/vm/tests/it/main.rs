@@ -60,6 +60,7 @@ mod execute_div_i32;
 mod execute_dup_swap;
 mod execute_fb_f_trig;
 mod execute_fb_ops;
+mod execute_fb_timer_unsigned;
 mod execute_fb_tof;
 mod execute_fb_ton;
 mod execute_fb_tp;

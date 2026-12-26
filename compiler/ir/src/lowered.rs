@@ -41,6 +41,7 @@ pub use loops::{counts_down, is_loop_control, ForParts, LoopScope};
 pub use place::{ArrayIndex, Place, Projection};
 pub use policy::{
     DigitOverflow, FirstCall, InvalidDigit, NegativeShift, NonNumeric, ParseFailure, ParsePolicy,
+    TimerCount,
 };
 pub use program::ProgramBuilder;
 pub use scalar::{ScalarType, Signedness};

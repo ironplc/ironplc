@@ -7,14 +7,14 @@
 use ironplc_container::opcode::fb_type;
 use ironplc_container::policy::FTrigFirstCall;
 
-use crate::intrinsic::CounterWidth;
+use crate::intrinsic::{CounterWidth, TimerCount};
 
 /// A standard function block the VM runs natively.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Intrinsic {
-    Ton,
-    Tof,
-    Tp,
+    Ton(TimerCount),
+    Tof(TimerCount),
+    Tp(TimerCount),
     Ctu(CounterWidth),
     Ctd(CounterWidth),
     Ctud(CounterWidth),
@@ -29,9 +29,12 @@ impl Intrinsic {
     /// that names no standard block: a user-defined block's, or none.
     pub fn of(type_id: u16) -> Option<Intrinsic> {
         let intrinsic = match type_id {
-            fb_type::TON => Intrinsic::Ton,
-            fb_type::TOF => Intrinsic::Tof,
-            fb_type::TP => Intrinsic::Tp,
+            fb_type::TON => Intrinsic::Ton(TimerCount::Signed),
+            fb_type::TOF => Intrinsic::Tof(TimerCount::Signed),
+            fb_type::TP => Intrinsic::Tp(TimerCount::Signed),
+            fb_type::TON_UNSIGNED => Intrinsic::Ton(TimerCount::Unsigned),
+            fb_type::TOF_UNSIGNED => Intrinsic::Tof(TimerCount::Unsigned),
+            fb_type::TP_UNSIGNED => Intrinsic::Tp(TimerCount::Unsigned),
             fb_type::CTU_INT => Intrinsic::Ctu(CounterWidth::I16),
             fb_type::CTD_INT => Intrinsic::Ctd(CounterWidth::I16),
             fb_type::CTUD_INT => Intrinsic::Ctud(CounterWidth::I16),
@@ -68,9 +71,12 @@ mod tests {
     use spec_test_macro::spec_test;
 
     #[rstest]
-    #[case::ton(fb_type::TON, Intrinsic::Ton)]
-    #[case::tof(fb_type::TOF, Intrinsic::Tof)]
-    #[case::tp(fb_type::TP, Intrinsic::Tp)]
+    #[case::ton(fb_type::TON, Intrinsic::Ton(TimerCount::Signed))]
+    #[case::tof(fb_type::TOF, Intrinsic::Tof(TimerCount::Signed))]
+    #[case::tp(fb_type::TP, Intrinsic::Tp(TimerCount::Signed))]
+    #[case::ton_unsigned(fb_type::TON_UNSIGNED, Intrinsic::Ton(TimerCount::Unsigned))]
+    #[case::tof_unsigned(fb_type::TOF_UNSIGNED, Intrinsic::Tof(TimerCount::Unsigned))]
+    #[case::tp_unsigned(fb_type::TP_UNSIGNED, Intrinsic::Tp(TimerCount::Unsigned))]
     #[case::sr(fb_type::SR, Intrinsic::Sr)]
     #[case::rs(fb_type::RS, Intrinsic::Rs)]
     #[case::r_trig(fb_type::R_TRIG, Intrinsic::RTrig)]

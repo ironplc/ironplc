@@ -235,6 +235,13 @@ Options
    and this flag replaces it. See
    :doc:`/reference/language/data-types/elementary/ltime`.
 
+``--policy-time-storage`` *ALTERNATIVE*
+   Select whether a ``TIME``, a 32-bit count of milliseconds, is signed:
+   ``signed-ms`` (about ±24.8 days; the default) or ``unsigned-ms`` (0 to
+   about 49.7 days). A behavior policy: the profile selects an alternative
+   and this flag replaces it. See
+   :doc:`/reference/language/data-types/elementary/time`.
+
 Examples
 ========
 

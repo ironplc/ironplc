@@ -486,12 +486,14 @@ impl<'a> Lowering<'a> {
                     FTrigFirstCall::NoEdge => FirstCall::NoEdge,
                 })
             }
+            // A timer's `PT` and `ET` are `TIME`s, counted as the `TIME`
+            // storage policy says (ADR-0088).
+            StandardFunctionBlock::Ton(_) => StandardFunctionBlock::Ton(timer_count(options)),
+            StandardFunctionBlock::Tof(_) => StandardFunctionBlock::Tof(timer_count(options)),
+            StandardFunctionBlock::Tp(_) => StandardFunctionBlock::Tp(timer_count(options)),
             block @ (StandardFunctionBlock::Sr
             | StandardFunctionBlock::Rs
             | StandardFunctionBlock::RTrig
-            | StandardFunctionBlock::Ton
-            | StandardFunctionBlock::Tof
-            | StandardFunctionBlock::Tp
             | StandardFunctionBlock::Ctu(_)
             | StandardFunctionBlock::Ctd(_)
             | StandardFunctionBlock::Ctud(_)) => block,
@@ -815,5 +817,18 @@ fn reported(span: &SourceSpan, pou: &SourceSpan) -> SourceSpan {
         pou.clone()
     } else {
         span.clone()
+    }
+}
+
+/// How a timer counts its `PT` and `ET` under the `TIME` storage policy
+/// `options` select (ADR-0088).
+fn timer_count(options: &ironplc_analyzer::CompilerOptions) -> ironplc_ir::lowered::TimerCount {
+    match options.policy_time_storage {
+        ironplc_container::policy::TimeStorage::SignedMilliseconds => {
+            ironplc_ir::lowered::TimerCount::Signed
+        }
+        ironplc_container::policy::TimeStorage::UnsignedMilliseconds => {
+            ironplc_ir::lowered::TimerCount::Unsigned
+        }
     }
 }

@@ -2513,29 +2513,32 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 // each arm names the fields it owns, so the slice it is
                 // handed is exactly that long.
                 match Intrinsic::of(type_id) {
-                    Some(Intrinsic::Ton) => intrinsic::ton(
+                    Some(Intrinsic::Ton(count)) => intrinsic::ton(
                         intrinsic_instance(
                             data_region,
                             instance_start,
                             intrinsic::TIMER_INSTANCE_FIELDS,
                         )?,
                         uptime_us as i64,
+                        count,
                     )?,
-                    Some(Intrinsic::Tof) => intrinsic::tof(
+                    Some(Intrinsic::Tof(count)) => intrinsic::tof(
                         intrinsic_instance(
                             data_region,
                             instance_start,
                             intrinsic::TIMER_INSTANCE_FIELDS,
                         )?,
                         uptime_us as i64,
+                        count,
                     )?,
-                    Some(Intrinsic::Tp) => intrinsic::tp(
+                    Some(Intrinsic::Tp(count)) => intrinsic::tp(
                         intrinsic_instance(
                             data_region,
                             instance_start,
                             intrinsic::TIMER_INSTANCE_FIELDS,
                         )?,
                         uptime_us as i64,
+                        count,
                     )?,
                     Some(Intrinsic::Ctu(width)) => intrinsic::ctu(
                         intrinsic_instance(

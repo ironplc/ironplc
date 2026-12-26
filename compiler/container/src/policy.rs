@@ -376,6 +376,44 @@ impl BehaviorPolicy for LtimeStorage {
     }
 }
 
+/// Whether a `TIME`, a 32-bit count of milliseconds, is signed
+/// (ADR-0088).
+///
+/// IEC 61131-3 leaves the representation of a duration to the implementer.
+/// Like [`LtimeStorage`], this is a property of a type that analysis applies
+/// (ADR-0049 rule 7). The debug type tag of each `TIME` variable, and the
+/// `FB_CALL` type id of each timer, say which alternative it was compiled
+/// under.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum TimeStorage {
+    /// A signed count of milliseconds, about ±24.8 days. Siemens S7.
+    #[default]
+    SignedMilliseconds = 0,
+    /// An unsigned count of milliseconds, 0 to 2^32 - 1 ms, about 49.7 days.
+    /// TwinCAT (documented maximum `T#49D17H2M47S295MS`); CODESYS assumed as
+    /// TwinCAT.
+    UnsignedMilliseconds = 1,
+}
+
+impl BehaviorPolicy for TimeStorage {
+    const ALL: &'static [Self] = &[Self::SignedMilliseconds, Self::UnsignedMilliseconds];
+    const NAMES: &'static [&'static str] = &["signed-ms", "unsigned-ms"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::SignedMilliseconds => "a signed 32-bit count of milliseconds (about ±24.8 days)",
+            Self::UnsignedMilliseconds => {
+                "an unsigned 32-bit count of milliseconds (0 to about 49.7 days)"
+            }
+        }
+    }
+}
+
 macro_rules! impl_policy_text {
     ($($ty:ident),*) => {
         $(
@@ -406,7 +444,8 @@ impl_policy_text!(
     EnEno,
     ShrNegative,
     LibraryGlobalConflict,
-    LtimeStorage
+    LtimeStorage,
+    TimeStorage
 );
 
 /// The text named no alternative of the policy it was parsed against.
@@ -456,6 +495,9 @@ mod tests {
         for (position, alt) in LtimeStorage::ALL.iter().enumerate() {
             assert_eq!(alt.index() as usize, position);
         }
+        for (position, alt) in TimeStorage::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
     }
 
     #[test]
@@ -475,6 +517,7 @@ mod tests {
             LibraryGlobalConflict::ALL[0]
         );
         assert_eq!(LtimeStorage::default(), LtimeStorage::ALL[0]);
+        assert_eq!(TimeStorage::default(), TimeStorage::ALL[0]);
     }
 
     #[test]
@@ -514,6 +557,9 @@ mod tests {
         }
         for alt in LtimeStorage::ALL {
             assert_eq!(LtimeStorage::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in TimeStorage::ALL {
+            assert_eq!(TimeStorage::from_cli_name(alt.cli_name()), Some(*alt));
         }
     }
 
@@ -576,6 +622,9 @@ mod tests {
             assert!(!alt.description().is_empty());
         }
         for alt in LtimeStorage::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in TimeStorage::ALL {
             assert!(!alt.description().is_empty());
         }
     }

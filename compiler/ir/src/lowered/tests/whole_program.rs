@@ -389,14 +389,14 @@ fn declare_parts_when_local_of_another_pou_or_declared_twice_then_internal_error
 fn finish_when_pou_stands_for_standard_block_then_program_names_block() {
     let mut w = whole().complete();
     let ton = w.b.push_pou(name("TON"));
-    w.b.declare_standard_block(ton, StandardFunctionBlock::Ton, &span())
+    w.b.declare_standard_block(ton, StandardFunctionBlock::Ton(TimerCount::Signed), &span())
         .unwrap();
 
     let program = w.finish().unwrap();
 
     assert_eq!(
         program.pous().standard_block(ton),
-        Some(StandardFunctionBlock::Ton)
+        Some(StandardFunctionBlock::Ton(TimerCount::Signed))
     );
     assert!(program.parts(ton).is_none());
     assert!(program.pous().body(ton).is_none());
@@ -407,8 +407,11 @@ fn finish_when_pou_stands_for_standard_block_then_program_names_block() {
 #[test]
 fn declare_standard_block_when_pou_has_parts_or_block_then_internal_error() {
     let mut w = whole().complete();
-    let with_parts =
-        w.b.declare_standard_block(w.main, StandardFunctionBlock::Ton, &span());
+    let with_parts = w.b.declare_standard_block(
+        w.main,
+        StandardFunctionBlock::Ton(TimerCount::Signed),
+        &span(),
+    );
     assert!(is_internal_error_naming(
         with_parts,
         "ProgramBuilder::declare_standard_block"
@@ -416,10 +419,10 @@ fn declare_standard_block_when_pou_has_parts_or_block_then_internal_error() {
 
     let mut w = whole();
     let ton = w.b.push_pou(name("TON"));
-    w.b.declare_standard_block(ton, StandardFunctionBlock::Ton, &span())
+    w.b.declare_standard_block(ton, StandardFunctionBlock::Ton(TimerCount::Signed), &span())
         .unwrap();
     let twice =
-        w.b.declare_standard_block(ton, StandardFunctionBlock::Tof, &span());
+        w.b.declare_standard_block(ton, StandardFunctionBlock::Tof(TimerCount::Signed), &span());
     assert!(is_internal_error_naming(
         twice,
         "ProgramBuilder::declare_standard_block"

@@ -15,6 +15,7 @@ use spec_test_macro::spec_test;
 use crate::options::{
     BcdInvalidDigit, BcdOverflow, CompilerOptions, EnEno, FTrigFirstCall, LibraryGlobalConflict,
     LtimeStorage, Profile, SetPolicyError, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
+    TimeStorage,
 };
 
 fn selected(options: &CompilerOptions) -> (StringToNumNonNumeric, StringToNumFailure) {
@@ -109,7 +110,8 @@ fn parser_spec_req_bp_004_policy_descriptors_describe_every_policy() {
             "policy_en_eno",
             "policy_shr_negative",
             "policy_library_global_conflict",
-            "policy_ltime_storage"
+            "policy_ltime_storage",
+            "policy_time_storage"
         ]
     );
     let defaults = CompilerOptions::default();
@@ -330,5 +332,29 @@ fn parser_spec_req_bp_017_vendor_profiles_select_ltime_unsigned_ns(
     assert_eq!(
         CompilerOptions::from_profile(profile).policy_ltime_storage,
         LtimeStorage::UnsignedNanoseconds
+    );
+}
+
+/// REQ-BP-parser-018: the default options and the strict profiles count a
+/// `TIME` as signed milliseconds.
+#[spec_test(REQ_BP_parser_018)]
+#[rstest]
+#[case::default_options(CompilerOptions::default())]
+#[case::ed2(CompilerOptions::from_profile(Profile::Iec61131_3Ed2))]
+#[case::ed3(CompilerOptions::from_profile(Profile::Iec61131_3Ed3))]
+fn parser_spec_req_bp_018_strict_profiles_select_time_signed_ms(#[case] options: CompilerOptions) {
+    assert_eq!(options.policy_time_storage, TimeStorage::SignedMilliseconds);
+}
+
+/// REQ-BP-parser-019: the vendor profiles count a `TIME` as unsigned
+/// milliseconds.
+#[spec_test(REQ_BP_parser_019)]
+#[rstest]
+fn parser_spec_req_bp_019_vendor_profiles_select_time_unsigned_ms(
+    #[values(Profile::Rusty, Profile::Codesys, Profile::TwinCat)] profile: Profile,
+) {
+    assert_eq!(
+        CompilerOptions::from_profile(profile).policy_time_storage,
+        TimeStorage::UnsignedMilliseconds
     );
 }
