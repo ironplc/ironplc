@@ -563,7 +563,7 @@ When a diagnostic tool reads variable values, the VM provides a consistent snaps
 
 ### Read-Only
 
-The diagnostic interface is read-only. External tools cannot modify variables, process images, or VM state through this interface. Modification capabilities (forcing variables, overriding outputs) are out of scope for this spec and would require a separate debug/commissioning interface with appropriate authentication and safety controls.
+The diagnostic interface is read-only. External tools cannot modify variables, process images, or VM state through this interface. Modification capabilities (forcing variables, overriding outputs) are out of scope for this spec and would require a separate debug/commissioning interface with appropriate authentication and safety controls. The debugger, which runs the program itself rather than connecting to a controller, writes and forces variables as [Writing and Forcing Variables](variable-forcing.md) specifies.
 
 ## Out of Scope
 
@@ -575,7 +575,7 @@ The following are explicitly out of scope for this version of the runtime execut
 
 3. **RETAIN / PERSISTENT variables** — Saving variable values to non-volatile storage across power cycles. The initialization sequence always starts from zero/default values.
 
-4. **Debug interface** — Breakpoints, single-stepping, variable forcing, and other interactive debugging capabilities. The diagnostic interface is observation-only.
+4. **Debug interface** — Breakpoints, single-stepping, variable forcing, and other interactive debugging capabilities, specified in [Debugger Support](debugger-support.md) and [Writing and Forcing Variables](variable-forcing.md). The diagnostic interface is observation-only.
 
 5. **I/O driver model** — How the input process image is populated from physical hardware and how the output process image drives physical hardware. This spec assumes the I/O driver is a platform-specific component that the VM interacts with only during INPUT_FREEZE and OUTPUT_FLUSH.
 

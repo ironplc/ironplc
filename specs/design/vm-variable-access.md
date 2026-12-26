@@ -54,7 +54,8 @@ uses this API (§2).
 Not in scope:
 
 - Designing the surfaces themselves: MCP `run` stimuli and traces, FMI, the
-  debugger's `setVariable` and forcing, the command line. §2 says what each
+  debugger's `setVariable` and forcing
+  ([Writing and Forcing Variables](variable-forcing.md)), the command line. §2 says what each
   takes from this API and what it keeps; each extends the API when it is built.
 - Structures, arrays, function block instances and references (§1.2). `Value`
   is `#[non_exhaustive]`, so adding them later does not break a caller.

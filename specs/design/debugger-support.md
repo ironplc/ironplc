@@ -36,11 +36,11 @@ This is the largest change in the plan. It must land before any breakpoint, step
 
 ## v1 Scope Decisions
 
-The v1 debugger deliberately drops three features from the architecture in order to ship a smaller, more useful first experience. Each cut is paired with a replacement or a documented restriction:
+The v1 debugger deliberately drops three features from the architecture in order to ship a smaller, more useful first experience. One of them, variable forcing, is specified in [Writing and Forcing Variables](variable-forcing.md), which replaces what this document says about it. Each cut is paired with a replacement or a documented restriction:
 
 | Dropped from v1 | Reason | Replacement |
 |-----------------|--------|-------------|
-| **Variable forcing** (write to variable while paused) | The industrial-PLC mental model of "force" is "value held across scans." A simple paused-only write is silently overwritten on the next INPUT_FREEZE / program logic, which trains users that the debugger is broken. The full force-table semantics that match Codesys/Beckhoff/TwinCAT need real design and are out of v1 scope. | **Logpoints**: a breakpoint that, instead of pausing, formats a message against current variables and writes to the debug console, then continues. Reuses the line map, breakpoint table, and variable lookup. Single most useful obs feature for scan-cycle code. |
+| **Variable forcing** (write to variable while paused) | The industrial-PLC mental model of "force" is "value held across scans." A simple paused-only write is silently overwritten on the next INPUT_FREEZE / program logic, which trains users that the debugger is broken. The force semantics that match CODESYS and TwinCAT are specified in [Writing and Forcing Variables](variable-forcing.md). | **Logpoints**: a breakpoint that, instead of pausing, formats a message against current variables and writes to the debug console, then continues. Reuses the line map, breakpoint table, and variable lookup. Single most useful obs feature for scan-cycle code. |
 | **Multi-instance pause semantics** | "Global breakpoints fire on the first instance to arrive" + "instances `k+1..` haven't run this scan; their state is from the previous cycle" is going to confuse every user who tries it. The implementation cost is also non-trivial (mid-scan resume across `instances_for_task`, custom `ironplc/instances` request). | **Refuse the launch**: `launch` rejects programs with `program_instances.len() > 1` with a clear error pointing at this v1 limitation. Multi-instance debugging is a future phase with its own design. |
 | **Pause-while-running (interactive `pause`)** | The `ArcSwap<BreakpointTable>` + `AtomicBool pause_requested` + two-thread DAP server is the heaviest architectural piece in the design and gates DAP server delivery on getting Send/Sync right. For a first debugger, "interrupt a running scan from a button" is a corner case; the common path is set-breakpoints-then-launch. | **Single-threaded DAP loop**: the VM runs to a natural stop point (breakpoint, step landing, scan boundary, completion) and *then* the DAP loop services queued requests synchronously. `pause` returns `requestNotApplicable`. `setBreakpoints` is processed at the next natural stop. Runaway prevention uses the existing `scanLimit` launch option. |
 
@@ -986,9 +986,9 @@ The "global" sentinel is `FunctionId::GLOBAL_SCOPE` (defined in `compiler/contai
 
 ### Variable forcing: not in v1
 
-Variable forcing is **deliberately out of v1 scope** (see §v1 Scope Decisions). A simple paused-only write that gets overwritten on the next INPUT_FREEZE / program logic teaches users that the debugger is broken. A correct implementation needs a force-table (re-applied at each INPUT_FREEZE, persisted across scans, surfaced in the UI as "forced") plus the matching DAP UX, plus an unforce request — that is its own design and will be specified separately.
+Variable forcing is **deliberately out of v1 scope** (see §v1 Scope Decisions). A simple paused-only write that gets overwritten on the next INPUT_FREEZE / program logic teaches users that the debugger is broken. [Writing and Forcing Variables](variable-forcing.md) specifies both a force, applied at the start and end of every scan until it is released, and the one-time write of `setVariable`, with the requests, the console commands and how forces are shown.
 
-The DAP capabilities advertised by v1 reflect this: `supportsSetVariable: false`. The `ironplc/forceVariable` and `ironplc/unforceVariable` custom requests are removed from v1.
+The DAP capabilities advertised by v1 reflect the cut: `supportsSetVariable: false`, and no `ironplc/forceVariable` or `ironplc/unforceVariable` request.
 
 ### Logpoints (replaces Variable Forcing in v1)
 
@@ -1132,7 +1132,7 @@ The "Legal in" column lists the VM `Phase` values in which each request is accep
 | `stepIn` | PausedAt (non-terminal) | Set `StepMode::StepIn`; re-enter |
 | `stepOut` | PausedAt (non-terminal) | Set `StepMode::StepOut`; re-enter |
 | `pause` | — | **Not supported in v1.** Always returns `requestNotApplicable`. See §Single-threaded DAP loop and §v1 Scope Decisions. |
-| `setVariable` | — | **Not supported in v1.** Variable forcing is deferred; see §Variable forcing: not in v1. |
+| `setVariable` | — | **Not supported in v1.** Specified, with the requests that force and release a variable, in [Writing and Forcing Variables](variable-forcing.md) §4.1. |
 | `disconnect` | (any) | Drop VM, exit |
 | `evaluate` | PausedAt | Bare-identifier lookup in v1 (see §Evaluate scope below) |
 
@@ -1183,6 +1183,9 @@ the paused code is executing against.
 Future runtime metrics (cycle time, next-due) belong in `Runtime` and need no
 further scope.
 
+While variables are forced, a `Forced` scope lists them
+([Writing and Forcing Variables](variable-forcing.md) §4.3).
+
 #### Evaluate scope (v1 limit)
 
 DAP `evaluate` is used for hovers, watches, and the debug console. Full expression evaluation is out of scope for v1 because it requires the parser plus a constant-folding evaluator over live VM state. v1 supports:
@@ -1193,6 +1196,8 @@ DAP `evaluate` is used for hovers, watches, and the debug console. Full expressi
 
 It does **not** support arithmetic, function calls, or non-constant subscripts. The DAP server returns DAP error `evaluateUnsupported` for unsupported forms with a message pointing at the unsupported token. A follow-up phase (out of v1) layers in a sandboxed expression evaluator that reuses the AST evaluator from the constant-folder.
 
+In the debug console (`context: "repl"`), `evaluate` also takes the commands that force and release variables ([Writing and Forcing Variables](variable-forcing.md) §4.2).
+
 ### Custom DAP Requests
 
 | Custom Request | Description | Status |
@@ -1202,7 +1207,7 @@ It does **not** support arithmetic, function calls, or non-constant subscripts. 
 
 Removed from v1 (deferred):
 
-- `ironplc/forceVariable` / `ironplc/unforceVariable` — variable forcing is out of v1 scope (see §Variable forcing: not in v1).
+- `ironplc/forceVariable` / `ironplc/unforceVariable` / `ironplc/unforceAll` — variable forcing is out of v1 scope; [Writing and Forcing Variables](variable-forcing.md) §4.1 specifies them.
 - `ironplc/instances` — multi-instance debugging is rejected at launch in v1 (see §Multi-instance: not supported in v1), so there is nothing to enumerate.
 
 VS Code does not surface custom requests automatically. The extension registers VS Code commands that wrap each custom request and contributes them to the debug toolbar/menus via `package.json` `menus.debug/toolBar`. Without those contributions the requests are unreachable.
@@ -1235,7 +1240,7 @@ The DAP server advertises these capabilities in the `initialize` response:
 }
 ```
 
-Note that `supportsSetVariable` is **false** for v1 (variable forcing deferred — see §Variable forcing: not in v1) and `supportsLogPoints` is **true** (§Logpoints replaces forcing as the v1 obs feature). The `pause` request is omitted entirely and returns `requestNotApplicable` (see §Single-threaded DAP loop).
+Note that `supportsSetVariable` is **false** for v1 ([Writing and Forcing Variables](variable-forcing.md) specifies the support for it) and `supportsLogPoints` is **true** (§Logpoints replaces forcing as the v1 obs feature). The `pause` request is omitted entirely and returns `requestNotApplicable` (see §Single-threaded DAP loop).
 
 ### Trap Breakpoints
 
@@ -1491,7 +1496,7 @@ rejection.
 
 These enhancements build on the v1 debugger. Several were dropped from v1 (see §v1 Scope Decisions) and have explicit follow-up phases.
 
-1. **Variable forcing with a force-table** — paused-write that *persists* across scans, re-applied at INPUT_FREEZE, surfaced in the UI as "forced". Replaces the placeholder "no forcing in v1." Adds `ironplc/forceVariable` and `ironplc/unforceVariable`, sets `supportsSetVariable: true`. (Cut from v1: see §Variable forcing: not in v1.)
+1. **Writing and forcing variables** — specified in [Writing and Forcing Variables](variable-forcing.md). (Cut from v1: see §Variable forcing: not in v1.)
 2. **Multi-task and multi-instance debugging** — per-instance breakpoint filters (`instance_filter` field on `BreakpointEntry`), DAP threads per instance, `current_instance_id` tracking, mid-round resume across `instances_for_task`, `ironplc/instances` custom request. Removes the v1 launch precondition. (Cut from v1: see §Multi-instance: not supported in v1.)
 3. **Pause-while-running** — `ArcSwap<BreakpointTable>` + `AtomicBool pause_requested` + two-thread DAP server. Adds the DAP `pause` request and `setBreakpoints`-takes-effect-mid-instruction. (Cut from v1: see §Single-threaded DAP loop.)
 4. **Conditional breakpoints** — DAP `condition` field on breakpoints, evaluated by the VM. The same expression evaluator that powers conditional breakpoints also powers full `evaluate`. (Builds on the v1 evaluate subset and the v1 logpoint format strings.)
@@ -1550,7 +1555,7 @@ This means bytecode debugging works even when the debug section is stripped — 
 
 The items below are out of v1 scope. The first three are the **deliberate v1 cuts** documented in §v1 Scope Decisions; the rest are out-of-scope for independent reasons.
 
-1. **Variable forcing** (paused-write to variables) — deferred. A simple write-while-paused gets overwritten on the next scan and trains users that the debugger is broken; a correct force-table design is a separate effort. v1 replaces this with **logpoints**. See §Variable forcing: not in v1 and Phase 6 item 1.
+1. **Variable forcing** (paused-write to variables) — deferred. A simple write-while-paused gets overwritten on the next scan and trains users that the debugger is broken; a force that holds is specified in [Writing and Forcing Variables](variable-forcing.md). v1 replaces this with **logpoints**. See §Variable forcing: not in v1 and Phase 6 item 1.
 2. **Multi-instance debugging** — deferred. v1 rejects multi-instance programs at launch with `MultiInstanceUnsupported`. See §Multi-instance: not supported in v1 and Phase 6 item 2.
 3. **Pause-while-running (DAP `pause` request)** — deferred. v1 uses a single-threaded DAP loop; users set breakpoints in advance, use `scanLimit`, or `disconnect`. The `ArcSwap<BreakpointTable>` + `AtomicBool` two-thread design ships in Phase 6. See §Single-threaded DAP loop and Phase 6 item 3.
 4. **Conditional breakpoints** — DAP `condition` field requires compound expression evaluation; deferred to Phase 6.
@@ -1581,7 +1586,7 @@ The current draft makes three deliberate v1 cuts (§v1 Scope Decisions). Each is
 
 | Earlier draft | Current v1 | Phase 6 plan |
 |---------------|-----------|--------------|
-| Variable forcing as paused write-through (broken across scans) | **Removed** — `supportsSetVariable: false`; `force_variable` API not present | Force-table with INPUT_FREEZE re-application |
+| Variable forcing as paused write-through (broken across scans) | **Removed** — `supportsSetVariable: false`; `force_variable` API not present | Forces applied at the start and end of each scan ([Writing and Forcing Variables](variable-forcing.md)) |
 | Multi-instance pause semantics with `current_instance_id` and global breakpoints | **Removed** — `launch` rejects multi-instance with `MultiInstanceUnsupported` | Per-instance breakpoint filters + DAP threads |
 | Two-thread DAP server with `ArcSwap<BreakpointTable>` and `AtomicBool pause_requested` | **Removed** — single-threaded DAP loop, DAP `pause` returns `requestNotApplicable` | Add interactive pause + mid-instruction setBreakpoints |
 | Logpoints listed as Phase 6 future work | **Promoted to v1** — `supportsLogPoints: true`, format strings reuse the v1 `evaluate` subset | Compound expression evaluator extends logpoint syntax |
