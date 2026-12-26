@@ -836,6 +836,8 @@ The natural stop points are:
 
 **Implications for `setBreakpoints` while running.** A `setBreakpoints` request that arrives while the VM is in running mode is *queued* and processed at the next natural stop point. The VS Code UI shows the breakpoint as "pending" until then. In practice this is invisible because the VM's between-stop interval is short (one scan cycle) and most users set breakpoints either before launch or while paused.
 
+**Recording between stops.** The loop records the value of every program variable at the end of each scan that completes, and the client reads the recorded scans at the next stop ([Variable History](variable-history.md)). Nothing is sent while the program runs.
+
 **State sharing.** Because the VM thread *is* the DAP thread, no synchronization primitives are needed. The DAP server holds `&mut VmRunning` directly when stopped; while running, it holds nothing. There is no `Send`, no `Sync`, no `Arc`, no `AtomicBool`. The `vm` crate's `DebuggerHook` reads a plain `&BreakpointTable` reference owned by the DAP server.
 
 ```text
@@ -1199,6 +1201,8 @@ It does **not** support arithmetic, function calls, or non-constant subscripts. 
 |----------------|-------------|--------|
 | `ironplc/stepScan` | Run one complete scan cycle, then pause at the start of the next | **Implemented (2026-08-22).** `StepMode::Scan` + `DebuggerHook::step_scan()` run the cycle out; `run_round_debug` reports `RoundOutcome::PausedAfterScan` at the boundary; the DAP loop then lands the stop on the next scan's first instruction with `DebuggerHook::land_scan_step()` (the boundary itself has no frames to inspect). Legal at a non-terminal pause, like the other execution-control requests. |
 | ~~`ironplc/scanCount`~~ | Return the current scan_count | **Dropped (2026-08-16).** Superseded by the `Runtime` scope (see §Scopes), which carries the same value over standard `scopes`/`variables`. A custom request would be the *less* portable path — every DAP client can read a scope, but only an IronPLC-aware client knows this request — and having both meant two ways to read one counter. |
+| `ironplc/variableList` | List the program's variables, their types and how each is charted | Specified in [Variable History](variable-history.md) §3.1. |
+| `ironplc/variableHistory` | Return the recent changes and current values of the named variables | Specified in [Variable History](variable-history.md) §3.2. |
 
 Removed from v1 (deferred):
 
@@ -1329,6 +1333,10 @@ For PLC-specific debugging, the extension adds a custom toolbar button:
 - **Scan Count** display in the debug status bar
 
 These are optional enhancements that can be added after the core debugger works.
+
+### Variable History
+
+A view in the bottom panel shows each program variable's value with a sparkline of its last scans. It is the same view *Run Program* uses, and in a debug session it is filled at each stop. [Variable History](variable-history.md) specifies it.
 
 ## Phased Implementation
 
@@ -1559,7 +1567,7 @@ The items below are out of v1 scope. The first three are the **deliberate v1 cut
 7. **Remote debugging** — DAP over TCP to debug programs on remote targets (embedded PLCs). The initial implementation uses stdin/stdout only.
 8. ~~**Multi-file debugging**~~ — supported. The SOURCE_FILE_TABLE (tag 6) records each file, and breakpoints are kept per source (see §DAP Request Mapping).
 9. **Ladder Diagram / FBD debugging** — graphical IEC 61131-3 languages (LD, FBD) have fundamentally different debugging UIs (highlighting rungs, showing power flow, animating contacts/coils). The debug section format reserves tags 7 (LD_RUNG_MAP) and 8 (FBD_NETWORK_MAP) for this purpose — future compilers can emit these sub-tables and existing ST debuggers will skip them harmlessly. However, the compilation pipeline, DAP server, and VS Code extension would all need LD/FBD-specific support. This is deferred until graphical language compilation is implemented.
-10. **Time-travel debugging** — recording and replaying execution. Would require snapshotting VM state at each scan cycle, which is a significant memory and performance cost.
+10. **Time-travel debugging** — recording and replaying execution. Would require snapshotting VM state at each scan cycle, which is a significant memory and performance cost. [Variable History](variable-history.md) is not this: it keeps the values of the last scans to be looked at, and execution cannot return to one.
 11. **`attach` / online-change** — v1 supports `launch` only. Attaching to a running VM and online code change are deferred.
 
 ## Summary of architectural changes from the original plan

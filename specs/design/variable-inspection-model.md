@@ -88,7 +88,8 @@ declared in programs, globals, functions and function block bodies.
 - Expression evaluation. Each child carries an `evaluateName` in IEC syntax
   so the v1 `evaluate` subset in [Debugger Support](debugger-support.md) can
   resolve it later.
-- The playground and the LSP run panel. Both render through the same
+- The playground and the LSP run panel
+  ([Variable History](variable-history.md)). Both render through the same
   renderer and can adopt the tree later; this design changes neither.
 
 ## Design decisions
