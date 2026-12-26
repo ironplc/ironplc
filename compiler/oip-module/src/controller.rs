@@ -8,7 +8,7 @@ use core::time::Duration;
 
 use ironplc_container::Container;
 use ironplc_vm::error::Trap;
-use ironplc_vm::{Clock, FaultContext, RunTaskError, Vm, VmBuffers, VmRunning};
+use ironplc_vm::{Clock, FaultContext, FaultLocation, RunTaskError, Vm, VmBuffers, VmRunning};
 use ironplc_vm_variables::{AccessError, Value, Variable, Variables};
 
 use crate::encoding::Encoding;
@@ -61,6 +61,9 @@ struct Bound {
 /// A started program.
 pub struct Controller {
     vm: VmRunning<'static>,
+    /// The program the VM runs, kept to name the task a trap happened in
+    /// (REQ-OIP-oip-module-031).
+    container: &'static Container,
     bound: Vec<Bound>,
     /// The fuel each scan gets, from the payload (REQ-OIP-oip-module-020).
     fuel_per_scan: u64,
@@ -117,10 +120,11 @@ impl Controller {
         ready.set_fuel(Some(fuel_per_scan));
         let vm = ready
             .start()
-            .map_err(|ctx| fault_for(&ctx, "initialization"))?;
+            .map_err(|ctx| fault_for(container, &ctx, "initialization"))?;
 
         let mut controller = Controller {
             vm,
+            container,
             bound,
             fuel_per_scan,
         };
@@ -148,10 +152,11 @@ impl Controller {
 
         let uptime = Duration::from_nanos(u64::try_from(now_ns).unwrap_or(0));
         self.vm.set_fuel(Some(self.fuel_per_scan));
+        let container = self.container;
         self.vm
             .run_task(task, uptime, &mut ZeroClock)
             .map_err(|e| match e {
-                RunTaskError::Fault(ctx) => fault_for(&ctx, "a scan"),
+                RunTaskError::Fault(ctx) => fault_for(container, &ctx, "a scan"),
                 other => Fault {
                     code: FAULT_NO_SUCH_TASK,
                     text: format!("oip_run_task({index}) did not run: {other}"),
@@ -247,16 +252,17 @@ pub fn trap_code(trap: &Trap) -> i32 {
     }
 }
 
-/// The fault for a trap in `during` (REQ-OIP-oip-module-031).
-fn fault_for(ctx: &FaultContext, during: &str) -> Fault {
+/// The fault for a trap in `during` (REQ-OIP-oip-module-031), naming where
+/// it happened as [`FaultLocation`] does for `ironplcvm` and the playground:
+/// `V4010: <message> (task 0 Fast, instance 0, during a scan)`.
+fn fault_for(container: &Container, ctx: &FaultContext, during: &str) -> Fault {
+    let location = FaultLocation::new(container, ctx.task_id, ctx.instance_id);
     Fault {
         code: trap_code(&ctx.trap),
         text: format!(
-            "{}: {} (task {}, program instance {}, during {during})",
+            "{}: {} ({location}, during {during})",
             ctx.trap.v_code(),
-            ctx.trap,
-            ctx.task_id,
-            ctx.instance_id
+            ctx.trap
         ),
     }
 }
