@@ -1,13 +1,11 @@
-//! The size in bytes that `SIZEOF` gives a type named in a constant
-//! expression: an array bound (`ARRAY[0..SIZEOF(ST_Rec) - 1] OF BYTE`) or a
-//! `VAR CONSTANT` initializer (`K : UDINT := SIZEOF(LREAL);`). The type is
-//! one the program declares or an elementary one.
+//! The size in bytes that `SIZEOF` gives a type, elementary or declared by
+//! the program.
 //!
 //! The size is the one TwinCAT gives, so that an array sized from it
 //! matches TwinCAT's (ADR-0036). It is computed from the type declarations
-//! themselves, because a bound is resolved before the type environment
-//! exists. IronPLC's own storage (an 8-byte slot per structure field,
-//! ADR-0026) plays no part.
+//! themselves, because an array's bound is resolved before the type
+//! environment exists. IronPLC's own storage (an 8-byte slot per structure
+//! field, ADR-0026) plays no part.
 //!
 //! A structure is sized only when its layout needs no padding: every
 //! member starts at a multiple of its natural alignment (its size, for an
@@ -30,66 +28,19 @@ use std::collections::HashMap;
 
 use ironplc_dsl::common::*;
 use ironplc_dsl::core::Id;
-use ironplc_dsl::textual::*;
 use ironplc_parser::options::CompilerOptions;
 
-use crate::constant_reference::ConstantReference;
 use crate::semantic_type::SemanticType;
-use crate::symbol_environment::{ScopeKind, SymbolEnvironment};
 use crate::type_environment::elementary_type;
-use crate::xform_resolve_symbol_and_function_environment::declared_names;
+use crate::xform_resolve_constant_expressions;
 
 /// How deeply type declarations may name one another before the sizing
 /// gives up, as a guard against a cycle the toposort reports later.
 const MAX_DEPTH: usize = 32;
 
-/// What a `SIZEOF` that may be a constant asks the size of.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum SizeofOperand<'a> {
-    /// A bare name (`ST_Rec`), which means a type unless a variable hides it.
-    Name(&'a Id),
-    /// An elementary type (`LREAL`), whose name is a keyword.
-    Type(&'a TypeName),
-}
-
-/// What `kind` asks the size of, when `kind` is exactly `SIZEOF` of a bare
-/// name or of an elementary type, written without a library prefix.
-pub(crate) fn sizeof_operand(kind: &ExprKind) -> Option<SizeofOperand<'_>> {
-    let ExprKind::Function(function) = kind else {
-        return None;
-    };
-    if function.qualifier.is_some() || function.name != Id::from("SIZEOF") {
-        return None;
-    }
-    match function.param_assignment.as_slice() {
-        [ParamAssignmentKind::PositionalInput(input)] => match &input.expr.kind {
-            ExprKind::TypeName(type_name) => Some(SizeofOperand::Type(type_name)),
-            kind => match ConstantReference::of(kind)? {
-                ConstantReference::Bare(name) => Some(SizeofOperand::Name(name)),
-                ConstantReference::InList { .. } | ConstantReference::Field { .. } => None,
-            },
-        },
-        _ => None,
-    }
-}
-
-/// The constants that a string length or an array bound of a type
-/// declaration can name, as the pass that asks for a size knows them.
-pub(crate) trait ConstantValues {
-    /// The value of `constant`, when it is known.
-    fn value(&self, constant: &ConstantRef) -> Option<u128>;
-}
-
-/// Why a type has no size here.
-#[derive(Debug, PartialEq)]
-pub(crate) enum SizeError {
-    /// The name does not mean a type the program declares, where it is
-    /// written.
-    NotAType,
-    /// The type's TwinCAT size is not one IronPLC computes; the reason says
-    /// which part of the type it is.
-    Unsupported(String),
-}
+/// Why a type has no size here: the part of the type that IronPLC does not
+/// size, to follow "SIZEOF of".
+pub(crate) type UnsizedPart = String;
 
 /// A type's size and the alignment its natural layout gives it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,75 +55,53 @@ impl Layout {
     }
 }
 
-fn unsupported<T>(reason: impl Into<String>) -> Result<T, SizeError> {
-    Err(SizeError::Unsupported(reason.into()))
+fn unsupported<T>(reason: impl Into<UnsizedPart>) -> Result<T, UnsizedPart> {
+    Err(reason.into())
 }
 
 /// The type declarations of a library, by name, for sizing.
-pub(crate) struct DeclaredSizes {
+#[derive(Debug, Default)]
+pub(crate) struct TypeSizes {
+    /// The declarations, with the string lengths and array bounds that name
+    /// constants resolved to literals. One that is not a literal is not
+    /// known here.
     types: HashMap<Id, DataTypeDeclarationKind>,
-    /// What each scope declares, as a variable hides a type of its name
-    /// (`specs/design/variable-binding.md`, section 6).
-    names: SymbolEnvironment,
     /// How many characters a string declared without a length holds.
     default_string_length: u16,
 }
 
-impl DeclaredSizes {
-    /// The type declarations `lib` holds, compiled with `options`.
-    pub(crate) fn of(lib: &Library, options: &CompilerOptions) -> Self {
-        let types = lib
+impl TypeSizes {
+    /// The sizes of what `declarations` (see [`type_declarations`]) declares,
+    /// compiled with `options`.
+    pub(super) fn of(declarations: &Library, options: &CompilerOptions) -> Self {
+        let types = resolved(declarations.clone(), options)
             .elements
-            .iter()
+            .into_iter()
             .filter_map(|element| match element {
                 LibraryElementKind::DataTypeDeclaration(decl) => {
-                    Some((decl.type_name().id.clone(), decl.clone()))
+                    Some((decl.type_name().id.clone(), decl))
                 }
                 _ => None,
             })
             .collect();
-        DeclaredSizes {
+        TypeSizes {
             types,
-            names: declared_names(lib),
             default_string_length: options.policy_default_string_length,
         }
     }
 
-    /// The size in bytes TwinCAT gives the type that `operand`, written in
-    /// the scope `from`, means.
-    pub(crate) fn size_of(
-        &self,
-        operand: SizeofOperand,
-        from: &ScopeKind,
-        constants: &dyn ConstantValues,
-    ) -> Result<u128, SizeError> {
-        let sizer = Sizer {
-            types: &self.types,
-            constants,
-            default_string_length: self.default_string_length,
-        };
-        let layout = match operand {
-            SizeofOperand::Type(type_name) => sizer.named(type_name, 0)?,
-            SizeofOperand::Name(name) => {
-                if self.names.resolve_variable(name, from).declared().is_some() {
-                    return Err(SizeError::NotAType);
-                }
-                let decl = self.types.get(name).ok_or(SizeError::NotAType)?;
-                sizer.declaration(decl, 0)?
-            }
-        };
-        Ok(layout.size)
+    /// Whether `name` is a type the program declares.
+    pub(super) fn declares(&self, name: &Id) -> bool {
+        self.types.contains_key(name)
     }
-}
 
-struct Sizer<'a> {
-    types: &'a HashMap<Id, DataTypeDeclarationKind>,
-    constants: &'a dyn ConstantValues,
-    default_string_length: u16,
-}
+    /// The size in bytes TwinCAT gives `type_name`.
+    pub(crate) fn size_of(&self, type_name: &TypeName) -> Result<i128, UnsizedPart> {
+        let layout = self.named(type_name, 0)?;
+        i128::try_from(layout.size).or_else(|_| too_large())
+    }
 
-impl Sizer<'_> {
-    fn named(&self, type_name: &TypeName, depth: usize) -> Result<Layout, SizeError> {
+    fn named(&self, type_name: &TypeName, depth: usize) -> Result<Layout, UnsizedPart> {
         if let Ok(elementary) = ElementaryTypeName::try_from(&type_name.id) {
             return self.elementary(&elementary);
         }
@@ -187,7 +116,7 @@ impl Sizer<'_> {
         &self,
         decl: &DataTypeDeclarationKind,
         depth: usize,
-    ) -> Result<Layout, SizeError> {
+    ) -> Result<Layout, UnsizedPart> {
         if depth > MAX_DEPTH {
             return unsupported("types that name one another too deeply");
         }
@@ -227,7 +156,7 @@ impl Sizer<'_> {
         &self,
         init: &InitialValueAssignmentKind,
         depth: usize,
-    ) -> Result<Layout, SizeError> {
+    ) -> Result<Layout, UnsizedPart> {
         match init {
             InitialValueAssignmentKind::Simple(init) => self.named(&init.type_name, depth),
             InitialValueAssignmentKind::SimpleExpr(init) => self.named(&init.type_name, depth),
@@ -256,7 +185,7 @@ impl Sizer<'_> {
         }
     }
 
-    fn array(&self, spec: &ArraySpecificationKind, depth: usize) -> Result<Layout, SizeError> {
+    fn array(&self, spec: &ArraySpecificationKind, depth: usize) -> Result<Layout, UnsizedPart> {
         let subranges = match spec {
             SpecificationKind::Named(other) => return self.named(other, depth),
             SpecificationKind::Inline(subranges) => subranges,
@@ -275,12 +204,13 @@ impl Sizer<'_> {
         };
         let mut size = element.size;
         for range in ranges {
-            let count = self.bound(&range.end)? - self.bound(&range.start)? + 1;
-            let count = u128::try_from(count)
-                .map_err(|_| SizeError::Unsupported("an array with no elements".into()))?;
-            size = size
-                .checked_mul(count)
-                .ok_or_else(|| SizeError::Unsupported("an array too large to size".into()))?;
+            let count = bound(&range.end)?
+                .checked_sub(bound(&range.start)?)
+                .and_then(|last| last.checked_add(1))
+                .map_or_else(too_large, Ok)?;
+            let count =
+                u128::try_from(count).or_else(|_| unsupported("an array with no elements"))?;
+            size = size.checked_mul(count).map_or_else(too_large, Ok)?;
         }
         Ok(Layout {
             size,
@@ -288,24 +218,9 @@ impl Sizer<'_> {
         })
     }
 
-    fn bound(&self, bound: &SignedIntegerRef) -> Result<i128, SizeError> {
-        let value = match bound {
-            SignedIntegerRef::Literal(literal) => {
-                let value = literal.value.value as i128;
-                Some(if literal.is_neg { -value } else { value })
-            }
-            SignedIntegerRef::Constant(constant) => {
-                self.constants.value(constant).map(|value| value as i128)
-            }
-            // Evaluated by the pass that asks, in the order of the library.
-            SignedIntegerRef::Expression(_) => None,
-        };
-        value.ok_or_else(|| SizeError::Unsupported("an array bound that is not known".into()))
-    }
-
     /// The layout of an elementary type: the bytes of the width it states,
     /// and one byte for a `BOOL`.
-    fn elementary(&self, elementary: &ElementaryTypeName) -> Result<Layout, SizeError> {
+    fn elementary(&self, elementary: &ElementaryTypeName) -> Result<Layout, UnsizedPart> {
         match elementary {
             ElementaryTypeName::BOOL => Ok(Layout::scalar(1)),
             ElementaryTypeName::STRING => self.string(&StringType::String, None),
@@ -321,13 +236,15 @@ impl Sizer<'_> {
         }
     }
 
-    fn string(&self, width: &StringType, length: Option<&IntegerRef>) -> Result<Layout, SizeError> {
+    fn string(
+        &self,
+        width: &StringType,
+        length: Option<&IntegerRef>,
+    ) -> Result<Layout, UnsizedPart> {
         let length = match length {
             Some(IntegerRef::Literal(literal)) => literal.value,
-            Some(IntegerRef::Constant(constant)) => {
-                self.constants.value(constant).ok_or_else(|| {
-                    SizeError::Unsupported("a string length that is not known".into())
-                })?
+            Some(IntegerRef::Constant(_)) => {
+                return unsupported("a string length that is not known")
             }
             None => u128::from(self.default_string_length),
         };
@@ -335,13 +252,14 @@ impl Sizer<'_> {
             StringType::String => 1,
             StringType::WString => 2,
         };
-        Ok(Layout {
-            size: unit * (length + 1),
-            align: unit,
-        })
+        let size = length
+            .checked_add(1)
+            .and_then(|units| units.checked_mul(unit))
+            .map_or_else(too_large, Ok)?;
+        Ok(Layout { size, align: unit })
     }
 
-    fn structure(&self, decl: &StructureDeclaration, depth: usize) -> Result<Layout, SizeError> {
+    fn structure(&self, decl: &StructureDeclaration, depth: usize) -> Result<Layout, UnsizedPart> {
         let mut size: u128 = 0;
         let mut align: u128 = 1;
         for element in &decl.elements {
@@ -352,7 +270,7 @@ impl Sizer<'_> {
                     decl.type_name.id, element.name
                 ));
             }
-            size += member.size;
+            size = size.checked_add(member.size).map_or_else(too_large, Ok)?;
             align = align.max(member.align);
         }
         if !size.is_multiple_of(align) {
@@ -363,6 +281,51 @@ impl Sizer<'_> {
         }
         Ok(Layout { size, align })
     }
+}
+
+/// The type declarations of `lib` and the declarations of the constants that
+/// they can name, which are those outside every POU.
+pub(super) fn type_declarations(lib: &Library) -> Library {
+    let elements = lib
+        .elements
+        .iter()
+        .filter(|element| {
+            matches!(
+                element,
+                LibraryElementKind::DataTypeDeclaration(_)
+                    | LibraryElementKind::GlobalVarDeclarations(_)
+                    | LibraryElementKind::GlobalVariableList(_)
+                    | LibraryElementKind::ConfigurationDeclaration(_)
+            )
+        })
+        .cloned()
+        .collect();
+    Library { elements }
+}
+
+/// `declarations` with the lengths and bounds that name constants resolved by
+/// the pass that resolves them everywhere else. What that pass reports is
+/// dropped, as it reports the same of the whole library.
+fn resolved(declarations: Library, options: &CompilerOptions) -> Library {
+    let options = CompilerOptions {
+        allow_constant_type_params: true,
+        ..*options
+    };
+    xform_resolve_constant_expressions::apply(declarations, &options)
+        .map(|(resolved, _)| resolved)
+        .unwrap_or_default()
+}
+
+fn too_large<T>() -> Result<T, UnsizedPart> {
+    unsupported("a type too large to size")
+}
+
+fn bound(bound: &SignedIntegerRef) -> Result<i128, UnsizedPart> {
+    let SignedIntegerRef::Literal(literal) = bound else {
+        return unsupported("an array bound that is not known");
+    };
+    let value = i128::try_from(literal.value.value).or_else(|_| too_large())?;
+    Ok(if literal.is_neg { -value } else { value })
 }
 
 /// An enumeration that names no underlying type is an `INT`, in TwinCAT

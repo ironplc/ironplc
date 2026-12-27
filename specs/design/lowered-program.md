@@ -2970,9 +2970,11 @@ language's storage widths, never from a backend's layout, with the sizes
 CODESYS, TwinCAT and RuSTy give: a `BOOL` takes a byte, a `STRING[n]` `n + 1`
 bytes and a `WSTRING[n]` `2 * (n + 1)`, an enumeration its underlying type's
 size (REQ-LOW-lowering-190), and an array its element's size for each element.
-The operand may be the name of an elementary type (`SIZEOF(LREAL)`), which
-gives what a variable of that type does.
-For a type whose size only a layout gives, such as a structure, it is P9999.
+For a variable whose size only a layout gives, such as a structure, it is
+P9999.
+The operand may be the name of a type (`SIZEOF(LREAL)`, `SIZEOF(ST_Rec)`). Its
+size is the one the analyzer gives the type, a structure included
+([adr-and-pointer-to.md](adr-and-pointer-to.md), REQ-PTR-analyzer-423).
 
 **REQ-LOW-lowering-205** `LEN` of a string whose length no run can change
 lowers to a `Const` of that length in code units, at the type `LEN` yields:

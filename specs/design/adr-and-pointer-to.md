@@ -226,10 +226,44 @@ behavior.
 - **REQ-PTR-codegen-530** A method returning `POINTER TO INT` that returns `ADR` of its instance's field gives the caller a pointer that reads the field through `^`.
 - **REQ-PTR-codegen-531** A function returning `POINTER TO INT` that returns `ADR` of its `VAR_IN_OUT` gives the caller a pointer that reads and writes the caller's variable through `^`.
 
-## `SIZEOF` of an elementary type's name
+## `SIZEOF` of a type's name
 
 TwinCAT and CODESYS take a type's name as the operand of `SIZEOF`, as well as
-a variable: `SIZEOF(BOOL)`. An elementary type's name is a keyword that also
+a variable: `SIZEOF(ST_Rec)`, `SIZEOF(BOOL)`. The size is a constant, which
+TcUnit relies on to size a buffer from a record.
+
+One pass decides what a name means and what the size is. The name of a type the
+program declares parses as a variable's does, and a variable hides a type of
+its name ([Variable Binding](variable-binding.md), section 2.1).
+
+- Where a constant is needed, in an array's bound or an initializer, the pass
+  replaces `SIZEOF` by the size, an integer literal. It runs before the passes
+  that need a constant's value, so none of them knows that a type has a size.
+- Anywhere else `SIZEOF` stays a call, and its argument becomes
+  `ExprKind::TypeName`. A literal would be looser than the call: a `BOOL` and
+  an enumeration accept one, and not the result of `SIZEOF`. Lowering asks the
+  analyzer for the size, so a statement and a constant cannot disagree about
+  it.
+
+The size is the one TwinCAT gives the type, so that a buffer sized from it
+holds what TwinCAT's does. It is computed from the declarations, because a
+bound is resolved before the types are. A structure has a size only when its
+members need no padding, since then its size is the same under every
+`pack_mode`, which IronPLC does not read. Any other type whose size TwinCAT and
+IronPLC might not agree on is reported rather than sized.
+
+`SIZEOF` of a variable is a constant only to lowering, which computes its size
+from the variable's type (REQ-LOW-lowering-103 in
+[lowered-program.md](lowered-program.md)).
+
+- **REQ-PTR-analyzer-423** With `allow_sizeof` on, `SIZEOF` of the name of a type is the type's size in bytes, in an array's bound, in an initializer and in a statement.
+- **REQ-PTR-analyzer-424** The name means a variable where a variable of that name is in scope, one of the enclosing block or an inherited one included, and `SIZEOF` is then of the variable.
+- **REQ-PTR-analyzer-425** `SIZEOF` of a type whose size IronPLC does not compute is not supported (P9997), reported once: a structure that needs padding, and a type that holds a `BIT`, a union, a reference or a function block.
+- **REQ-PTR-analyzer-426** In a statement, `SIZEOF` of the name of a type is accepted where `SIZEOF` of a variable is, and nowhere else: stored in a `BOOL` or an enumeration it is P4027.
+
+### An elementary type's name
+
+An elementary type's name is a keyword that also
 starts a typed literal (`BOOL#TRUE`), so unlike `SIZEOF(x)` it does not parse
 as an ordinary argument.
 
@@ -237,9 +271,7 @@ The parser matches `SIZEOF`, `(`, an elementary type's keyword and `)` as a
 call whose one positional argument is `ExprKind::TypeName`. The node is
 general, a type's name where a value is written, but the grammar produces it
 nowhere else: no target takes a type's name as a value (ADR-0036), so
-`x := BOOL` stays a syntax error. Its expression type is the type it names,
-so `SIZEOF` is lowered as it is for a variable of that type (REQ-LOW-lowering-103
-in [lowered-program.md](lowered-program.md)).
+`x := BOOL` stays a syntax error.
 
 `STRING`, `WSTRING` and `BIT` are left out. A `STRING` written without a
 length holds 80 characters in TwinCAT and 254 in IronPLC, so its size would
