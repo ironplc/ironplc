@@ -228,12 +228,13 @@ impl ObjectTable {
                     limit = start.saturating_add(*stride);
                     *element
                 }
-                HeldType::Structure { fields, size } => {
+                HeldType::Structure { fields, .. } => {
                     let after = fields.partition_point(|field| field.offset <= within);
+                    // After the last field, no string starts before the
+                    // end of the part the walk came down to.
                     let next = fields
                         .get(after)
-                        .map_or(*size, |field| field.offset)
-                        .saturating_add(start);
+                        .map_or(limit, |field| field.offset.saturating_add(start));
                     let Some(field) = after.checked_sub(1).and_then(|index| fields.get(index))
                     else {
                         return (None, next);

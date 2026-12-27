@@ -357,6 +357,51 @@ fn strings_in_when_string_follows_values_with_none_and_a_gap_then_found() {
     assert_eq!(string_starts(&table, 5, 16_004, 44), vec![16_008]);
 }
 
+/// A gap after a structure that is a field of another is passed over in
+/// one step, however wide: the string after it is found, and the search
+/// looks at a handful of bytes, not at each byte of the gap.
+#[test]
+fn strings_in_when_gap_follows_nested_structure_then_passed_over_whole() {
+    const GAP_END: u32 = 1 << 30;
+    let table = ObjectTable {
+        held_types: vec![
+            S16,
+            STRING_10,
+            HeldType::Structure {
+                size: 16,
+                fields: vec![
+                    HeldField {
+                        offset: 0,
+                        held_type: 0,
+                    },
+                    HeldField {
+                        offset: 8,
+                        held_type: 0,
+                    },
+                ],
+            },
+            HeldType::Structure {
+                size: GAP_END + 16,
+                fields: vec![
+                    HeldField {
+                        offset: 0,
+                        held_type: 2,
+                    },
+                    HeldField {
+                        offset: GAP_END,
+                        held_type: 1,
+                    },
+                ],
+            },
+        ],
+        slots: vec![],
+        runs: vec![],
+    };
+
+    assert_eq!(string_starts(&table, 3, 0, GAP_END + 16), vec![GAP_END]);
+    assert_eq!(string_starts(&table, 3, 16, GAP_END), vec![GAP_END]);
+}
+
 /// A table that was not validated ends the search: an array with no
 /// stride, a structure with no fields, and a type that names itself.
 #[rstest]
