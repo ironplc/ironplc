@@ -23,7 +23,7 @@ This design gives the debugger both. It builds on:
   value is shown as
 - **[Variable History](variable-history.md)**: the table and sparklines that
   show each variable's last scans
-- **[ADR-0089](../adrs/0089-a-force-is-applied-at-the-start-and-end-of-each-scan.md)**:
+- **[ADR-0092](../adrs/0092-a-force-is-applied-at-the-start-and-end-of-each-scan.md)**:
   what a force guarantees, and the alternatives
 
 ### Requirements and conformance
@@ -302,7 +302,7 @@ The debug server's answer to `ironplc/variableHistory` says both, for each
 variable asked for:
 
 ```json
-{ "name": "hugo", "value": "43", "points": [], "current": 43,
+{ "evaluateName": "hugo", "value": "43", "points": [], "current": 43,
   "forcedTo": "42",
   "forcedScans": [ { "first": 218, "last": 240 }, { "first": 391, "last": 417 } ] }
 ```
@@ -466,7 +466,7 @@ want after releasing.
 The project maintainer decided the following on 2026-12-26:
 
 - **A force is applied at the start and end of each scan**, not enforced on
-  every store ([ADR-0089](../adrs/0089-a-force-is-applied-at-the-start-and-end-of-each-scan.md)).
+  every store ([ADR-0092](../adrs/0092-a-force-is-applied-at-the-start-and-end-of-each-scan.md)).
 - **A one-time write is offered as well as a force.** They are separate
   actions, as in CODESYS and TwinCAT, and *Set Value* means what it means in
   other debuggers. Making *Set Value* create a force would make forces easy to
