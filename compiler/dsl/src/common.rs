@@ -1916,7 +1916,9 @@ impl fmt::Display for EnumeratedValue {
 pub struct SubrangeDeclaration {
     pub type_name: TypeName,
     pub spec: SubrangeSpecificationKind,
-    pub default: Option<SignedInteger>,
+    /// The value written after `:=`, if any. One written with its type
+    /// (`INT#3`) is an extension.
+    pub default: Option<IntegerLiteral>,
 }
 
 /// Subrange specification: either a reference to a named subrange type
@@ -3254,8 +3256,9 @@ pub struct ArrayInitialValueAssignment {
 pub struct SubrangeInitialValueAssignment {
     pub spec: SubrangeSpecificationKind,
     /// The value written after `:=`, if any. Without one, the variable
-    /// starts at the lower bound of the range.
-    pub initial_value: Option<SignedInteger>,
+    /// starts at the lower bound of the range. One written with its type
+    /// (`INT#3`) is an extension.
+    pub initial_value: Option<IntegerLiteral>,
 }
 
 impl SubrangeInitialValueAssignment {

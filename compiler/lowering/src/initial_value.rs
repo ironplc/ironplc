@@ -261,13 +261,7 @@ impl Reader<'_> {
                     ..
                 }),
                 _,
-            ) => self.constant(
-                &ConstantKind::IntegerLiteral(IntegerLiteral {
-                    value: value.clone(),
-                    data_type: None,
-                }),
-                representation,
-            ),
+            ) => self.constant(&ConstantKind::IntegerLiteral(value.clone()), representation),
             (
                 Kind::EnumeratedValues(EnumeratedValuesInitializer {
                     initial_value: Some(value),

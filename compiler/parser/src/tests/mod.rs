@@ -75,6 +75,7 @@ mod tasks;
 mod this_super;
 mod time_functions;
 mod type_alias;
+mod typed_subrange_default;
 mod types_and_returns;
 mod unary_plus;
 mod union;

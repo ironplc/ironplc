@@ -142,6 +142,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
+   ``--allow-typed-subrange-default``,
    ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
 
 
@@ -178,6 +179,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
+   ``--allow-typed-subrange-default``,
    ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
    ``--allow-trailing-call-comma``, ``--allow-positional-prefix-call``,
    ``--allow-dotted-enum-value``,
@@ -231,6 +233,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
+   ``--allow-typed-subrange-default``,
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
    ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
    ``--allow-positional-prefix-call``,
