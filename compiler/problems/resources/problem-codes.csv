@@ -217,3 +217,4 @@ P4133,BitStringCaseSelectorNotAllowed,Selecting on a bit string in a CASE requir
 P4134,ArrayElementForControlNotAllowed,An array element as the control variable of a FOR loop requires choosing a dialect or --allow-array-element-for-control flag
 P4135,ForControlSubscriptNotLiteral,A subscript of the array element that is the control variable of a FOR loop is not an integer literal
 P4136,TypedCaseLabelNotAllowed,An integer written with its type as a CASE label requires choosing a dialect or --allow-typed-case-labels flag
+P4137,TypedSubrangeDefaultNotAllowed,An integer written with its type as the default of a subrange requires choosing a dialect or --allow-typed-subrange-default flag

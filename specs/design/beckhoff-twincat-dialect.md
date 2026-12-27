@@ -681,6 +681,20 @@ A typed label is the value it states: it must be a value of its own type and
 one the selector's type can hold (P2026), but the two types need not be the
 same.
 
+#### 3.17 A Subrange's Default Written With Its Type
+
+```
+nLevel : INT(1..5) := INT#3;
+```
+
+Beckhoff and CODESYS both document that "you can use typed constants wherever
+you can use normal constants". IEC 61131-3 Ed. 2 has a `signed_integer`,
+which has no type, as a subrange's default. RuSTy parses an expression there.
+The parser accepts the type in every dialect, and
+`rule_typed_subrange_default_allowed` enforces
+`--allow-typed-subrange-default` (P4137), on for `rusty`, `codesys` and
+`twincat`.
+
 ## Parser Integration
 
 ### Dialect Gating: Token Transforms as the Gate

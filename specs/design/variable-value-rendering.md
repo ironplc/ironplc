@@ -23,6 +23,11 @@ The per-tag formatting, the data-region string reader and the enumeration lookup
 are private to that module; a surface holds a `VariableRenderer` and calls
 `name`, `render` or `line`.
 
+The renderer reads a string from the data region, which holds only its current
+content. A surface that shows a content the data region no longer holds, such as
+[Variable History](variable-history.md), keeps the bytes and calls
+`debug_format::string_literal`, which is what the renderer calls too.
+
 Decoding a slot is shared. For each type that has a `ValueType`, enumerations
 and the calendar types among them, the renderer decodes the slot through the
 codec that
