@@ -69,6 +69,7 @@ mod set_reset_bind;
 mod sfc;
 mod short_circuit;
 mod sizeof_type_name;
+mod string_length_expression;
 mod struct_init_expressions;
 mod tasks;
 mod this_super;

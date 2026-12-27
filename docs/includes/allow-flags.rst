@@ -286,6 +286,14 @@
    (``ARRAY[1..10] OF STRING(255)``), a function return type, and a
    ``TYPE`` alias.
 
+``--allow-string-length-expression``
+   Allow a constant expression as the length of a :doc:`string
+   </reference/language/data-types/elementary/string>`, such as
+   ``STRING[MAX_LEN * 2]``. IEC 61131-3 takes an integer literal. Without
+   this flag, such a length produces
+   :doc:`P4139 </reference/compiler/problems/P4139>`. Enabled by
+   ``--dialect=rusty``.
+
 ``--allow-radix-subrange-bounds``
    Allow a hex, binary, or octal literal (e.g. ``16#FF``, ``2#1010``,
    ``8#17``) as a bound of a subrange type (``INT (16#00..16#FF)``) or of an

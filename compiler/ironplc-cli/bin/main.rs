@@ -342,6 +342,13 @@ struct FileArgs {
     #[arg(long)]
     allow_paren_string_length: bool,
 
+    /// Allow a constant expression as the length of a string, such as
+    /// `STRING[MAX_LEN * 2]`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// an integer literal.
+    #[arg(long)]
+    allow_string_length_expression: bool,
+
     /// Allow hex/binary/octal literals (e.g. 16#FF, 2#1010) as the bounds
     /// of a subrange type or an array dimension. This is an extension not
     /// part of the IEC 61131-3 standard.
@@ -676,6 +683,7 @@ impl FileArgs {
         options.allow_radix_case_labels |= self.allow_radix_case_labels;
         options.allow_bit_string_case_selector |= self.allow_bit_string_case_selector;
         options.allow_paren_string_length |= self.allow_paren_string_length;
+        options.allow_string_length_expression |= self.allow_string_length_expression;
         options.allow_radix_subrange_bounds |= self.allow_radix_subrange_bounds;
         options.allow_conditional_return |= self.allow_conditional_return;
         options.allow_pou_header_semicolon |= self.allow_pou_header_semicolon;

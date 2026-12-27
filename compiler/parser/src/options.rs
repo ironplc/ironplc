@@ -581,6 +581,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_paren_string_length,
 
+    "Allow a constant expression as the length of a string, e.g. STRING[MAX_LEN * 2]",
+    "--allow-string-length-expression",
+    [Rusty],
+    allow_string_length_expression,
+
     "Allow general (non-constant) expressions as struct/FB-instance initializer values, e.g. (PT := pDevice^.Delta)",
     "--allow-struct-initializer-expressions",
     [Rusty, Codesys, TwinCat],
