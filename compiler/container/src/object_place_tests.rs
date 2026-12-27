@@ -1,0 +1,256 @@
+//! Tests of the lookups the VM's check of an access through a reference
+//! makes in an object table.
+
+use std::vec;
+
+use rstest::rstest;
+
+use crate::object_place::{Leaf, ValueForm};
+use crate::object_table::{HeldField, HeldType, ObjectTable, RunObject, ScalarForm, SlotObject};
+use crate::{CharWidth, ContainerError, VarIndex};
+
+const S16: HeldType = HeldType::Scalar(ScalarForm::S16);
+const B32: HeldType = HeldType::Scalar(ScalarForm::B32);
+const STRING_10: HeldType = HeldType::String {
+    char_width: CharWidth::Narrow,
+    max_length: 10,
+};
+
+/// A table whose held types are, by index: an `INT`, a `DINT`, a
+/// `STRING[10]` (16 bytes), an array of three `DINT`, a structure of an
+/// `INT`, a `STRING[10]` and a reference (32 bytes), and an array of two of
+/// those structures. Slots 2 and 5 are listed, and so are two runs: the
+/// array of structures at byte 16 and the string at byte 96.
+fn table() -> ObjectTable {
+    ObjectTable {
+        held_types: vec![
+            S16,
+            B32,
+            STRING_10,
+            HeldType::Array {
+                element: 1,
+                count: 3,
+                stride: 8,
+            },
+            HeldType::Reference,
+            HeldType::Structure {
+                size: 32,
+                fields: vec![
+                    HeldField {
+                        offset: 0,
+                        held_type: 0,
+                    },
+                    HeldField {
+                        offset: 8,
+                        held_type: 2,
+                    },
+                    HeldField {
+                        offset: 24,
+                        held_type: 4,
+                    },
+                ],
+            },
+            HeldType::Array {
+                element: 5,
+                count: 2,
+                stride: 32,
+            },
+        ],
+        slots: vec![
+            SlotObject {
+                var_index: VarIndex::new(2),
+                held_type: 0,
+            },
+            SlotObject {
+                var_index: VarIndex::new(5),
+                held_type: 3,
+            },
+        ],
+        runs: vec![
+            RunObject {
+                data_offset: 16,
+                held_type: 6,
+            },
+            RunObject {
+                data_offset: 96,
+                held_type: 2,
+            },
+        ],
+    }
+}
+
+#[rstest]
+#[case(ValueForm::Scalar(ScalarForm::Bool), 0)]
+#[case(ValueForm::Scalar(ScalarForm::B64), 6)]
+#[case(ValueForm::Reference, 7)]
+fn value_form_as_u8_when_read_back_then_same_form(#[case] form: ValueForm, #[case] byte: u8) {
+    assert_eq!(form.as_u8(), byte);
+    assert_eq!(ValueForm::from_u8(byte).unwrap(), form);
+}
+
+#[test]
+fn value_form_from_u8_when_byte_states_no_form_then_error() {
+    assert!(matches!(
+        ValueForm::from_u8(8),
+        Err(ContainerError::InvalidHeldType(8))
+    ));
+}
+
+#[test]
+fn held_type_value_form_when_scalar_or_reference_then_its_form() {
+    assert_eq!(S16.value_form(), Some(ValueForm::Scalar(ScalarForm::S16)));
+    assert_eq!(HeldType::Reference.value_form(), Some(ValueForm::Reference));
+}
+
+#[test]
+fn held_type_value_form_when_string_array_or_structure_then_none() {
+    let table = table();
+    for held_type in [2, 3, 5] {
+        assert_eq!(table.held_types[held_type].value_form(), None);
+    }
+}
+
+#[test]
+fn slot_object_when_slot_listed_then_its_object() {
+    let table = table();
+    assert_eq!(table.slot_object(VarIndex::new(5)), Some(&table.slots[1]));
+}
+
+#[test]
+fn slot_object_when_slot_not_listed_then_none() {
+    assert_eq!(table().slot_object(VarIndex::new(3)), None);
+}
+
+#[rstest]
+#[case::first_byte(16, Some(0))]
+#[case::last_byte(79, Some(0))]
+#[case::second_run(96, Some(1))]
+#[case::last_byte_of_second_run(111, Some(1))]
+#[case::before_every_run(15, None)]
+#[case::between_runs(80, None)]
+#[case::after_every_run(112, None)]
+fn run_object_when_byte_given_then_the_run_that_holds_it(
+    #[case] data_offset: u32,
+    #[case] run: Option<usize>,
+) {
+    let table = table();
+    assert_eq!(
+        table.run_object(data_offset),
+        run.map(|index| &table.runs[index])
+    );
+}
+
+#[rstest]
+#[case::scalar(0, Some(8))]
+#[case::string(2, Some(16))]
+#[case::array(3, Some(24))]
+#[case::structure(5, Some(32))]
+#[case::array_of_structures(6, Some(64))]
+#[case::no_such_type(7, None)]
+fn size_of_when_held_type_given_then_its_bytes(#[case] held_type: u16, #[case] size: Option<u32>) {
+    assert_eq!(table().size_of(held_type), size);
+}
+
+#[rstest]
+#[case::scalar_itself(0, 0, Some((S16, 0)))]
+#[case::inside_a_scalar(0, 3, Some((S16, 0)))]
+#[case::past_a_scalar(0, 8, None)]
+#[case::array_element(3, 16, Some((B32, 16)))]
+#[case::inside_an_array_element(3, 17, Some((B32, 16)))]
+#[case::past_an_array(3, 24, None)]
+#[case::structure_field(5, 0, Some((S16, 0)))]
+#[case::string_field(5, 8, Some((STRING_10, 8)))]
+#[case::inside_a_string_field(5, 23, Some((STRING_10, 8)))]
+#[case::reference_field(5, 24, Some((HeldType::Reference, 24)))]
+#[case::field_of_second_element(6, 40, Some((STRING_10, 40)))]
+#[case::past_an_array_of_structures(6, 64, None)]
+#[case::no_such_type(7, 0, None)]
+fn leaf_at_when_byte_given_then_the_value_that_holds_it(
+    #[case] held_type: u16,
+    #[case] offset: u32,
+    #[case] leaf: Option<(HeldType, u32)>,
+) {
+    let table = table();
+    let found = table
+        .leaf_at(held_type, offset)
+        .map(|Leaf { held, start }| (held.clone(), start));
+    assert_eq!(found, leaf);
+}
+
+#[test]
+fn leaf_at_when_byte_between_fields_then_none() {
+    let table = ObjectTable {
+        held_types: vec![
+            S16,
+            HeldType::Structure {
+                size: 24,
+                fields: vec![
+                    HeldField {
+                        offset: 0,
+                        held_type: 0,
+                    },
+                    HeldField {
+                        offset: 16,
+                        held_type: 0,
+                    },
+                ],
+            },
+        ],
+        slots: vec![],
+        runs: vec![],
+    };
+    assert_eq!(table.leaf_at(1, 8), None);
+}
+
+#[test]
+fn leaf_at_when_array_has_no_stride_then_none() {
+    let table = ObjectTable {
+        held_types: vec![
+            S16,
+            HeldType::Array {
+                element: 0,
+                count: 2,
+                stride: 0,
+            },
+        ],
+        slots: vec![],
+        runs: vec![],
+    };
+    assert_eq!(table.leaf_at(1, 0), None);
+}
+
+#[test]
+fn leaf_at_when_type_names_itself_then_none() {
+    let table = ObjectTable {
+        held_types: vec![HeldType::Array {
+            element: 0,
+            count: 2,
+            stride: 8,
+        }],
+        slots: vec![],
+        runs: vec![],
+    };
+    assert_eq!(table.leaf_at(0, 0), None);
+}
+
+#[rstest]
+#[case::whole_structure(5, 0, 32, true)]
+#[case::its_first_field(5, 0, 8, true)]
+#[case::its_string(5, 8, 16, true)]
+#[case::its_last_field(5, 24, 8, true)]
+#[case::one_element_of_two(6, 32, 32, true)]
+#[case::no_bytes(5, 8, 0, true)]
+#[case::ends_inside_the_string(5, 0, 16, false)]
+#[case::starts_inside_the_string(5, 16, 16, false)]
+#[case::past_the_end(5, 24, 16, false)]
+#[case::starts_past_the_end(5, 32, 0, false)]
+#[case::count_overflows(5, 8, u32::MAX, false)]
+#[case::no_such_type(7, 0, 8, false)]
+fn holds_whole_when_bytes_given_then_whether_no_value_is_cut(
+    #[case] held_type: u16,
+    #[case] offset: u32,
+    #[case] count: u32,
+    #[case] whole: bool,
+) {
+    assert_eq!(table().holds_whole(held_type, offset, count), whole);
+}
