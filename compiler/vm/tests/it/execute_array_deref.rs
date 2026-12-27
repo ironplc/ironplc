@@ -50,10 +50,14 @@ const INDEX_CONST: [u8; 2] = [0x02, 0x00];
 const SEED_CONST: [u8; 2] = [0x03, 0x00];
 const PAST_CONST: [u8; 2] = [0x04, 0x00];
 const MOVED_CONST: [u8; 2] = [0x05, 0x00];
+const LAST_CONST: [u8; 2] = [0x06, 0x00];
 /// An index the longer descriptor allows and the array does not have.
 const PAST_THE_ARRAY: i32 = 4;
 /// A byte of the array's run that is not where the run starts.
 const MOVED: i32 = 8;
+/// The array's last element. Counted from `MOVED`, it is the 8 bytes after
+/// the array.
+const LAST: i32 = ELEMENTS as i32 - 1;
 
 /// Function ids: the instance under test's init and scan, the idle
 /// instance's `RET_VOID`, and the function the call test's scan calls.
@@ -194,6 +198,7 @@ fn deref_container(scan: &[u8], reference: u64) -> Container {
         .add_i32_constant(SEED)
         .add_i32_constant(PAST_THE_ARRAY)
         .add_i32_constant(MOVED)
+        .add_i32_constant(LAST)
         .object_table(objects());
     assert_eq!(builder.add_array_descriptor(0, ELEMENTS, 0), 0);
     assert_eq!(builder.add_array_descriptor(0, LONGER, 0), 1);
@@ -270,7 +275,7 @@ fn execute_when_array_deref_of_slot_that_holds_no_listed_run_then_invalid_refere
         opcode::STORE_VAR_I32, le(ARRAY_VAR)[0], le(ARRAY_VAR)[1],
         opcode::LOAD_CONST_I32, SEED_CONST[0], SEED_CONST[1],
         opcode::LOAD_CONST_I32, SEED_CONST[0], SEED_CONST[1],
-        opcode::LOAD_CONST_I32, INDEX_CONST[0], INDEX_CONST[1],
+        opcode::LOAD_CONST_I32, LAST_CONST[0], LAST_CONST[1],
         deref, le(REF_VAR)[0], le(REF_VAR)[1], 0x00, 0x00, B32,
         opcode::RET_VOID,
     ];

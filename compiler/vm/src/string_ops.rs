@@ -203,8 +203,9 @@ fn wide_code_units(bytes: &[u8]) -> impl Iterator<Item = u16> + '_ {
 
 /// Read the per-code-unit [`CharWidth`] from a string header at `offset`.
 ///
-/// Validates the stored byte, trapping with [`Trap::InvalidCharWidth`] for
-/// any value other than 1 or 2 (malformed or tampered bytecode).
+/// Validates the stored field, trapping with [`Trap::InvalidCharWidth`] for
+/// any value other than 1 or 2 (malformed or tampered bytecode). The field
+/// is 16 bits and is read whole: a value above 255 is reported as 255.
 pub(crate) fn str_read_char_width(buf: &[u8], offset: usize) -> Result<CharWidth, Trap> {
     if offset + STRING_HEADER_BYTES > buf.len() {
         return Err(Trap::DataRegionOutOfBounds(offset as u32));
@@ -213,7 +214,8 @@ pub(crate) fn str_read_char_width(buf: &[u8], offset: usize) -> Result<CharWidth
         buf[offset + CHAR_WIDTH_OFFSET],
         buf[offset + CHAR_WIDTH_OFFSET + 1],
     ]);
-    CharWidth::from_u8(value as u8).map_err(|_| Trap::InvalidCharWidth(value as u8))
+    let value = u8::try_from(value).unwrap_or(u8::MAX);
+    CharWidth::from_u8(value).map_err(|_| Trap::InvalidCharWidth(value))
 }
 
 /// Write the `char_width` field of a string header at `offset` in `buf`.
@@ -497,6 +499,19 @@ mod tests {
             str_read_char_width(&buf, 0),
             Err(Trap::InvalidCharWidth(7))
         ));
+    }
+
+    /// The field is 16 bits. A value whose low byte alone would be an
+    /// encoding is not one.
+    #[test]
+    fn str_read_char_width_when_high_byte_set_then_trap() {
+        let mut buf = [0u8; STRING_HEADER_BYTES];
+        buf[CHAR_WIDTH_OFFSET..CHAR_WIDTH_OFFSET + 2].copy_from_slice(&0x0101u16.to_le_bytes());
+
+        assert_eq!(
+            str_read_char_width(&buf, 0),
+            Err(Trap::InvalidCharWidth(u8::MAX))
+        );
     }
 
     #[test]

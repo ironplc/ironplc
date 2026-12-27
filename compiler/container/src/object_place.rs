@@ -273,8 +273,8 @@ impl ObjectTable {
 
     /// Whether the `count` bytes from the byte `offset` of a value of the
     /// held type `held_type` are whole values of it: they lie inside the
-    /// value, and start and end where a scalar, a reference or a string
-    /// does, so that none is cut.
+    /// value, start where a scalar, a reference or a string does, and end
+    /// where one does or between two, so that none is cut.
     pub fn holds_whole(&self, held_type: u16, offset: u32, count: u32) -> bool {
         let Some(size) = self.size_of(held_type) else {
             return false;
@@ -284,6 +284,13 @@ impl ObjectTable {
         };
         let starts_value =
             |byte: u32| matches!(self.leaf_at(held_type, byte), Some(leaf) if leaf.start == byte);
-        starts_value(offset) && (end == size || starts_value(end))
+        // The bytes after the last element of an array of strings, up to
+        // the next field, are in no value, and bytes that end there cut
+        // none.
+        let cuts_none = |byte: u32| {
+            self.leaf_at(held_type, byte)
+                .is_none_or(|leaf| leaf.start == byte)
+        };
+        starts_value(offset) && (end == size || cuts_none(end))
     }
 }

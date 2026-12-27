@@ -370,6 +370,7 @@ fn execute_when_str_array_deref_reaches_no_string_then_access_does_not_fit(
 #[case::wide(2)]
 #[case::none(0)]
 #[case::no_encoding(7)]
+#[case::narrow_in_the_low_byte_only(0x0101)]
 fn execute_when_str_array_deref_header_states_other_encoding_then_access_does_not_fit(
     #[case] char_width: u16,
     #[values(data_region_reference(0), 0)] reference: u64,

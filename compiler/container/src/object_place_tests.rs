@@ -256,6 +256,59 @@ fn holds_whole_when_bytes_given_then_whether_no_value_is_cut(
     assert_eq!(table().holds_whole(held_type, offset, count), whole);
 }
 
+/// An array of two `STRING[5]` is 22 bytes, and the field after it starts
+/// at the next multiple of 8. Bytes that end between the two cut no value,
+/// so a copy of the whole array is whole. Bytes that start there are not.
+#[rstest]
+#[case::the_array_of_strings(8, 22, true)]
+#[case::one_string_of_it(8, 11, true)]
+#[case::into_the_gap(8, 23, true)]
+#[case::up_to_the_next_field(8, 24, true)]
+#[case::into_the_next_field(8, 25, false)]
+#[case::inside_the_second_string(8, 12, false)]
+#[case::from_the_gap(30, 2, false)]
+fn holds_whole_when_bytes_end_between_fields_then_no_value_is_cut(
+    #[case] offset: u32,
+    #[case] count: u32,
+    #[case] whole: bool,
+) {
+    let table = ObjectTable {
+        held_types: vec![
+            B32,
+            HeldType::String {
+                char_width: CharWidth::Narrow,
+                max_length: 5,
+            },
+            HeldType::Array {
+                element: 1,
+                count: 2,
+                stride: 11,
+            },
+            HeldType::Structure {
+                size: 40,
+                fields: vec![
+                    HeldField {
+                        offset: 0,
+                        held_type: 0,
+                    },
+                    HeldField {
+                        offset: 8,
+                        held_type: 2,
+                    },
+                    HeldField {
+                        offset: 32,
+                        held_type: 0,
+                    },
+                ],
+            },
+        ],
+        slots: vec![],
+        runs: vec![],
+    };
+
+    assert_eq!(table.holds_whole(3, offset, count), whole);
+}
+
 /// The bytes the strings found by `strings_in` start at.
 fn string_starts(table: &ObjectTable, held_type: u16, offset: u32, count: u32) -> Vec<u32> {
     table
@@ -413,11 +466,24 @@ fn strings_in_when_gap_follows_nested_structure_then_passed_over_whole() {
     fields: vec![HeldField { offset: 0, held_type: 1 }],
 })]
 fn strings_in_when_table_not_valid_then_ends_with_none(#[case] held: HeldType) {
+    // The type by itself, and as the one field of a structure, where the
+    // search comes down to it whatever size it has.
     let table = ObjectTable {
-        held_types: vec![STRING_10, held],
+        held_types: vec![
+            STRING_10,
+            held,
+            HeldType::Structure {
+                size: 64,
+                fields: vec![HeldField {
+                    offset: 0,
+                    held_type: 1,
+                }],
+            },
+        ],
         slots: vec![],
         runs: vec![],
     };
 
     assert_eq!(string_starts(&table, 1, 0, 64), Vec::<u32>::new());
+    assert_eq!(string_starts(&table, 2, 0, 64), Vec::<u32>::new());
 }

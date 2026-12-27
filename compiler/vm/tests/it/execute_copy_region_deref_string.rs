@@ -158,6 +158,7 @@ fn execute_when_copy_region_deref_brings_string_of_same_shape_then_copied(#[case
 #[case::smaller_capacity(3, 3, 1)]
 #[case::wide(CAPACITY, 3, 2)]
 #[case::no_encoding(CAPACITY, 3, 0)]
+#[case::narrow_in_the_low_byte_only(CAPACITY, 3, 0x0101)]
 #[case::longer_than_capacity(CAPACITY, 6, 1)]
 fn execute_when_copy_region_deref_brings_other_string_header_then_access_does_not_fit(
     #[case] max_length: u16,
@@ -229,7 +230,8 @@ fn execute_when_copy_region_deref_covers_no_string_then_copied() {
 }
 
 /// A source whose string header would lie past the data region traps as
-/// an access outside the data region, as the copy itself does.
+/// an access outside the data region, as the copy itself does: the check
+/// of the header reads nothing past the data region.
 #[test]
 fn execute_when_copy_region_deref_source_past_data_region_then_out_of_bounds() {
     let reference = data_region_reference(0);
