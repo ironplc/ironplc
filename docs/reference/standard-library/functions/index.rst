@@ -2,9 +2,11 @@
 Functions
 =========
 
-IEC 61131-3 defines a set of standard functions available in all
-programming languages. Functions are stateless — they produce the same
-output for the same inputs every time.
+IEC 61131-3 defines a set of standard functions. Functions are stateless —
+they produce the same output for the same inputs every time.
+
+Which of these functions a program has depends on the selected base set. See
+:ref:`standard-library-availability`.
 
 Numeric Functions
 -----------------
@@ -252,7 +254,8 @@ Array Functions
    * - Function
      - Description
    * - :doc:`LOWER_BOUND / UPPER_BOUND <array_bounds>`
-     - Bounds of a variable-length array parameter
+     - Bounds of a variable-length array parameter (requires
+       ``--allow-variable-length-arrays``)
 
 Type Conversion Functions
 -------------------------
