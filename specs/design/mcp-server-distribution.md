@@ -110,6 +110,8 @@ The `tools/list` request body:
 
 The formula template (`compiler/homebrew/Formula/ironplc.rb`) installs four binaries: `ironplcc`, `ironplcvm`, `ironplcmcp` and `ironplcvmd` (the DAP server, added after this design). Each is placed in `libexec` with `libexec.install` and exposed on the `PATH` with `bin.install_symlink`.
 
+The template offers one archive for each processor it supports: Apple Silicon and Intel on macOS, and x86_64 on Linux. `just publish <version>` in `compiler/` fills in the version and checksums. The release job and the Homebrew end-to-end test both use that recipe, so the formula that is tested is the formula that is published.
+
 **REQ-DST-050** The Homebrew formula template lists `ironplcmcp` in the `libexec.install` call and adds `bin.install_symlink libexec/"ironplcmcp"` to the `install` block.
 
 **REQ-DST-051** No new template variables are required. The formula downloads the same `.tar.gz` archive as before; the archive now contains the additional binary.

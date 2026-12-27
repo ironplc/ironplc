@@ -311,7 +311,7 @@ jobs:
 
       # Execute build recipes
       - name: Build Homebrew repository
-        run: just publish ${{ needs.release.outputs.version }} ironplcc-x86_64-macos.tar.gz ironplcc-x86_64-linux-musl.tar.gz
+        run: just publish ${{ needs.release.outputs.version }}
 
       # Save artifacts
       - name: Copy to Homebrew Tap Repository
