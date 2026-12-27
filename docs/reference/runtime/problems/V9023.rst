@@ -1,0 +1,21 @@
+=====
+V9023
+=====
+
+.. problem-summary:: V9023
+
+The VM read a form byte that names no form.
+
+An instruction that reads or writes through a reference states how the
+value is stored: its width, its sign when it is narrower than 32 bits, or
+that it is a reference. The VM compares that form with the variable the
+reference names. The form is one byte after the instruction, from ``0`` to
+``7``. This trap fires when the byte holds any other value.
+
+The compiler writes a form for every such instruction, so this trap is
+reached only through a compiler bug that writes a wrong byte, or a
+``.iplc`` file that was built by hand or changed after it was compiled.
+
+.. include:: ../../../includes/internal-vm-error-cause.rst
+
+.. include:: ../../../includes/report-internal-vm-error.rst

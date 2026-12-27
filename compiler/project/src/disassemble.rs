@@ -1254,6 +1254,36 @@ mod tests {
         ]
     }
 
+    /// An access through a reference shows the form it states by name, and
+    /// a form byte that names none as the byte.
+    #[rstest]
+    #[case::bool(0, "form: BOOL")]
+    #[case::signed_8(1, "form: S8")]
+    #[case::unsigned_8(2, "form: U8")]
+    #[case::signed_16(3, "form: S16")]
+    #[case::unsigned_16(4, "form: U16")]
+    #[case::bits_32(5, "form: B32")]
+    #[case::bits_64(6, "form: B64")]
+    #[case::reference(7, "form: REF")]
+    #[case::no_form(8, "form: UNKNOWN(8)")]
+    fn decode_when_indirect_then_operand_names_the_form(#[case] form: u8, #[case] expected: &str) {
+        let load = first_instruction(vec![opcode::LOAD_INDIRECT, form, opcode::RET_VOID]);
+        assert_eq!(load["opcode"], "LOAD_INDIRECT");
+        assert_eq!(load["operands"], expected);
+
+        let store = first_instruction(vec![
+            opcode::STORE_ARRAY_DEREF,
+            1,
+            0,
+            2,
+            0,
+            form,
+            opcode::RET_VOID,
+        ]);
+        assert_eq!(store["opcode"], "STORE_ARRAY_DEREF");
+        assert_eq!(store["operands"], format!("ref[1], desc[2], {expected}"));
+    }
+
     #[test]
     fn decode_when_find_str_then_opcode_and_two_data_offsets() {
         let instr = first_instruction(string_op_bytecode(opcode::FIND_STR, 0, 0x1C));

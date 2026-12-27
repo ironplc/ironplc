@@ -1,0 +1,40 @@
+=====
+V4012
+=====
+
+.. problem-summary:: V4012
+
+The program followed a reference whose value does not name a variable.
+
+A reference names a variable when ``REF()`` or ``ADR()`` made it from that
+variable, or when the compiler made it to pass a variable to a
+``VAR_IN_OUT`` parameter. The program file lists each variable a reference
+can name. Each time the program follows a reference, the runtime looks the
+reference up in that list, and stops the program when it is not there. The
+access reads and writes nothing.
+
+A ``NULL`` reference is reported separately, as :doc:`V4004`.
+
+The compiler keeps a program from making a reference out of anything else.
+A reference takes only ``REF()``, ``ADR()``, ``NULL`` or another reference:
+the compiler reports :doc:`/reference/compiler/problems/P2032` for a
+number, and for a reference to a type that is stored another way. So a
+program that the compiler built stops with this error only when something
+other than the program changed a reference.
+
+To resolve:
+
+* Recompile the program from its source, so the program file lists the
+  variables its references name.
+* If the program file was built or changed by another tool, list each
+  variable a reference can name in the file's object table.
+* If the program stops with this error as the compiler built it, report it
+  at https://github.com/ironplc/ironplc/issues with the source program.
+
+See Also
+--------
+
+- :doc:`V4004` — Dereference of a ``NULL`` reference
+- :doc:`V4013` — Access through a reference does not fit the variable
+- :doc:`/reference/compiler/problems/P2032` — Reference type mismatch
+- :doc:`/reference/language/data-types/derived/reference-types` — Reference types

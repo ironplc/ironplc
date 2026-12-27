@@ -1,6 +1,6 @@
 # Every Access Through a Reference Is Checked When It Runs
 
-status: proposed
+status: accepted
 date: 2026-12-27
 
 ## Context and Problem Statement
@@ -80,7 +80,9 @@ Chosen option: **C**, decided by the maintainer.
    object table. A reference names its entry, each instruction that follows
    a reference states how what it reads or writes is held, and the table is
    checked when the program is loaded.
-6. **The trap has a code of its own.** A null reference keeps V4004.
+6. **The trap has a code of its own.** A null reference keeps V4004. An
+   access that does not fit its variable, and a reference that names no
+   entry, are each reported as a fault in the program, with a `V4` code.
 
 [Pointers and the Bytes of a Value](../design/pointer-memory-model.md#the-check)
 holds the design.
@@ -143,11 +145,12 @@ holds the design.
 
 ## More Information
 
-Three questions are left to the design: which class of code reports a
-reference that names no entry
-([#2527](https://github.com/ironplc/ironplc/issues/2527) asks the same of
-V9005), what the check costs, and whether a backend that compiles to machine
-code may leave out a check it can prove never fails, as a compiler removes a
-bounds check on an array.
+The maintainer decided the class of code for a reference that names no
+entry on 2026-12-27: a `V4` code, as
+[#2527](https://github.com/ironplc/ironplc/issues/2527) asked of V9005.
+
+Two questions are left to the design: what the check costs, and whether a
+backend that compiles to machine code may leave out a check it can prove
+never fails, as a compiler removes a bounds check on an array.
 
 This record applies item 2 of ADR-0005's checklist to references.

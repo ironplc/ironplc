@@ -197,10 +197,25 @@ Because a slot is 8 bytes and untyped, the I32/I64/F32/F64 variants differ only 
 
 | Byte | Opcode | Operands | Stack effect | Description |
 |---|--------|----------|-------------|-------------|
-| 0x14 | LOAD_INDIRECT | — | [ref] → [value] | Pop a reference, load the value it names, push it |
-| 0x18 | STORE_INDIRECT | — | [value, ref] → [] | Pop a reference and a value, store the value in what the reference names |
+| 0x14 | LOAD_INDIRECT | form: u8 | [ref] → [value] | Pop a reference, load the value it names, push it |
+| 0x18 | STORE_INDIRECT | form: u8 | [value, ref] → [] | Pop a reference and a value, store the value in what the reference names |
 
-The reference is a variable reference or a data-region reference to an 8-byte slot, an element or a field ([var-in-out-parameters.md](var-in-out-parameters.md#references)). Both trap `V4004 NullDereference` when the reference is the NULL sentinel (`u64::MAX`), `V9005 InvalidVariableIndex` when a variable reference's index is out of scope or the value is of neither form, and `V9008 DataRegionOutOfBounds` when a data-region reference's slot does not fit in the data region.
+The reference is a variable reference or a data-region reference to an 8-byte slot, an element or a field ([var-in-out-parameters.md](var-in-out-parameters.md#references)). Both trap `V4004 NullDereference` when the reference is the NULL sentinel (`u64::MAX`).
+
+`form` states how the value is held, and the VM checks the access against the variable the reference names in the container's [object table](bytecode-container-format.md#object-table) ([Pointers and the Bytes of a Value](pointer-memory-model.md#what-the-bytecode-vm-checks)). A reference that names no listed variable traps `V4012 InvalidReference`, and an access the variable does not hold in that form traps `V4013 AccessDoesNotFit`. A `form` byte that names no form traps `V9023 InvalidValueForm`.
+
+| `form` | The value is held as |
+|---|---|
+| 0 | a `BOOL` |
+| 1 | a signed 8-bit number |
+| 2 | an unsigned 8-bit number |
+| 3 | a signed 16-bit number |
+| 4 | an unsigned 16-bit number |
+| 5 | 32 bits |
+| 6 | 64 bits |
+| 7 | a reference |
+
+`LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF` state the form of the element the same way.
 
 #### Process image (I/O)
 
@@ -217,8 +232,8 @@ The array's variable-table slot holds the base `data_offset` into the unified da
 | 0xA8 | LOAD_ARRAY | var: u16, desc: u16 | [I32] → [value] | Load element; flat index on stack |
 | 0xA9 | REF_ELEM | var: u16, desc: u16 | [I32] → [ref] | Push a data-region reference to the element `LOAD_ARRAY` would load, checked the same way, at the descriptor's stride. A `VAR_IN_OUT` argument `arr[i]` or `s.x` is passed this way |
 | 0xAC | STORE_ARRAY | var: u16, desc: u16 | [value, I32] → [] | Store element; flat index on top |
-| 0xB0 | LOAD_ARRAY_DEREF | ref_var: u16, desc: u16 | [I32] → [value] | As `LOAD_ARRAY`, but `ref_var` holds a reference to the target array's variable index (double indirection) |
-| 0xB4 | STORE_ARRAY_DEREF | ref_var: u16, desc: u16 | [value, I32] → [] | As `STORE_ARRAY`, through a reference |
+| 0xB0 | LOAD_ARRAY_DEREF | ref_var: u16, desc: u16, form: u8 | [I32] → [value] | As `LOAD_ARRAY`, but `ref_var` holds a reference to the target array, and the element is checked against the variable the reference names, in the [form](#indirect-access) stated |
+| 0xB4 | STORE_ARRAY_DEREF | ref_var: u16, desc: u16, form: u8 | [value, I32] → [] | As `STORE_ARRAY`, through a reference, checked as `LOAD_ARRAY_DEREF` is |
 
 The array descriptor is `[element_type: u8][reserved: u8][total_elements: u32 LE][element_extra: u16 LE]`. `element_extra` carries the declared max string length for arrays of STRING/WSTRING.
 
@@ -500,7 +515,7 @@ A reference is a variable-table index carried in an I64 slot, with `u64::MAX` re
 - `r^ := e` compiles to the value, the reference, then `STORE_INDIRECT`.
 - Element access through a reference to an array uses `LOAD_ARRAY_DEREF` / `STORE_ARRAY_DEREF`, which resolve the reference and bounds-check in one instruction.
 
-Every indirect access null-checks first (`V4004 NullDereference`) and scope-checks the resolved index (`V9005 InvalidVariableIndex`) against the program instance's scope rather than the current frame's, since a reference names a variable in a caller's frame. Codegen initializes every reference variable to the NULL sentinel during program setup, because a zeroed slot would otherwise be a *valid* index to variable 0. See `specs/design/ref-to.md` for the full safety rules (no `REF` of array elements, no `REF` of function-local temporaries, `=`/`<>` comparison only).
+Every indirect access null-checks first (`V4004 NullDereference`), and then looks the reference up in the object table (`V4012 InvalidReference`). A variable reference must also name a slot in the program instance's scope rather than the current frame's, since a reference names a variable in a caller's frame. The access is then compared with the variable (`V4013 AccessDoesNotFit`). Codegen initializes every reference variable to the NULL sentinel during program setup, because a zeroed slot would otherwise be a *valid* index to variable 0. See `specs/design/ref-to.md` for the full safety rules (no `REF` of array elements, no `REF` of function-local temporaries, `=`/`<>` comparison only).
 
 #### Example
 
@@ -514,11 +529,11 @@ END_FUNCTION_BLOCK
 
 (* FB body bytecode for counter := counter + increment *)
 LOAD_VAR_I64   <counter_ref>   -- load the reference held in the VAR_IN_OUT slot
-LOAD_INDIRECT                  -- dereference: push the caller's value
+LOAD_INDIRECT  5               -- dereference: push the caller's value, 32 bits
 LOAD_VAR_I32   <increment>     -- push increment
 ADD_I32                        -- counter + increment
 LOAD_VAR_I64   <counter_ref>   -- reload the reference
-STORE_INDIRECT                 -- write back through the reference
+STORE_INDIRECT 5               -- write back through the reference
 ```
 
 ---
@@ -866,7 +881,11 @@ is a no-op rather than corruption.
 data-region reference to the aggregate's first byte, or a variable reference
 to the aggregate's variable, whose slot holds that byte's offset. A null
 reference traps `NullDereference` (V4004). The sizes come from the descriptors
-and must agree, as for `COPY_REGION`.
+and must agree, as for `COPY_REGION`. The bytes written must be the whole of
+a variable, an element or a field that the object table lists for the
+reference: a reference that names no listed variable traps `InvalidReference`
+(V4012), and a copy that is not the whole of one traps `AccessDoesNotFit`
+(V4013).
 
 Descriptors cannot distinguish `ARRAY[1..6] OF INT` from
 `ARRAY[1..2,1..3] OF INT`, nor `INT` elements from `DINT` elements (both are
@@ -950,7 +969,7 @@ Operands marked `data_offset` are u32 byte offsets into the data region, fixed a
 
 String *arrays* have their own opcodes, because the element's `data_offset` is computed at runtime from the flat index. The first three take the array's variable index and an array descriptor index, and bounds-check like `LOAD_ARRAY`.
 
-The element load and store also have a deref form, which takes the variable holding a reference to the array, as `LOAD_ARRAY_DEREF` does. The reference is a data-region reference to the first element's header, or a variable reference to the array's variable ([var-in-out-parameters.md](var-in-out-parameters.md), References); a null reference traps `V4004`, and an index outside the array traps `V4005` naming the reference variable. A single string a reference refers to is the one element of a one-element array.
+The element load and store also have a deref form, which takes the variable holding a reference to the array, as `LOAD_ARRAY_DEREF` does. The reference is a data-region reference to the first element's header, or a variable reference to the array's variable ([var-in-out-parameters.md](var-in-out-parameters.md), References); a null reference traps `V4004`, and an index outside the array traps `V4005` naming the reference variable. A single string a reference refers to is the one element of a one-element array. The element must be a string of the descriptor's encoding in the variable the reference names, as the object table lists it: a reference that names no listed variable traps `V4012`, and an element that is not such a string traps `V4013`. A store keeps to the shorter of the descriptor's capacity and the string's own.
 
 | Byte | Opcode | Operands | Stack effect | Description |
 |---|--------|----------|-------------|-------------|
@@ -1062,10 +1081,11 @@ Every byte not listed above is unassigned; executing one traps `V9003 InvalidIns
 
 | Size | Instructions |
 |------|-------------|
-| 1 byte | All arithmetic, comparison, boolean, bitwise, `TRUNC_*`, `LOAD_TRUE`/`LOAD_FALSE`, `LOAD_INDIRECT`/`STORE_INDIRECT`, `POP`/`DUP`/`SWAP`, `RET`/`RET_VOID` |
-| 2 bytes | `FB_STORE_PARAM`, `FB_LOAD_PARAM` (u8 field index) |
+| 1 byte | All arithmetic, comparison, boolean, bitwise, `TRUNC_*`, `LOAD_TRUE`/`LOAD_FALSE`, `POP`/`DUP`/`SWAP`, `RET`/`RET_VOID` |
+| 2 bytes | `FB_STORE_PARAM`, `FB_LOAD_PARAM` (u8 field index); `LOAD_INDIRECT`, `STORE_INDIRECT` (u8 form) |
 | 3 bytes | `LOAD_CONST_*`, `LOAD_CONST_STR`, `LOAD_VAR_*`, `STORE_VAR_*`, `FB_LOAD_INSTANCE`, `FB_CALL`, `JMP`, `JMP_IF_NOT`, `BUILTIN` (u16) |
-| 5 bytes | `CALL`, `LOAD_ARRAY`, `REF_ELEM`, `STORE_ARRAY`, `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF`, `STR_INIT_ARRAY`, `STR_LOAD_ARRAY_ELEM`, `STR_STORE_ARRAY_ELEM`, `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` (u16 + u16); `STR_LOAD_VAR`, `STR_STORE_VAR`, `LEN_STR`, `DELETE_STR`, `LEFT_STR`, `RIGHT_STR`, `MID_STR` (u32) |
+| 5 bytes | `CALL`, `LOAD_ARRAY`, `REF_ELEM`, `STORE_ARRAY`, `STR_INIT_ARRAY`, `STR_LOAD_ARRAY_ELEM`, `STR_STORE_ARRAY_ELEM`, `STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF` (u16 + u16); `STR_LOAD_VAR`, `STR_STORE_VAR`, `LEN_STR`, `DELETE_STR`, `LEFT_STR`, `RIGHT_STR`, `MID_STR` (u32) |
+| 6 bytes | `LOAD_ARRAY_DEREF`, `STORE_ARRAY_DEREF` (u16 + u16 + u8) |
 | 7 bytes | `COPY_REGION`, `COPY_REGION_DEREF` (u16 + u16 + u16) |
 | 8 bytes | `STR_INIT` (u32 + u16 + u8); `CMP_BR_I32`, `CMP_BR_I64` (u8 + u16 + u16 + i16); `METHOD_CALL` (u16 + u16 + u8 + u16) |
 | 9 bytes | `FIND_STR`, `REPLACE_STR`, `INSERT_STR`, `CONCAT_STR` (u32 + u32) |
@@ -1268,6 +1288,8 @@ Verification runs on the bytecode that ships, independently of the emitter's own
 | V4005 | ArrayIndexOutOfBounds | Flat index outside the descriptor's `total_elements` |
 | V4006 | StringNotConvertible | `CONV_STR_TO_*_TRAP` given a string that is not convertible to its target |
 | V4011 | NegativeShiftRight | `SHR_SIGNED_*_TRAP` with a negative value |
+| V4012 | InvalidReference | Indirect access through a reference that names no variable on the object table |
+| V4013 | AccessDoesNotFit | Indirect access that the variable the reference names does not hold |
 | V9001 / V9002 | StackOverflow / StackUnderflow | Operand stack limits |
 | V9003 | InvalidInstruction | Unassigned opcode byte |
 | V9004 | InvalidConstantIndex | Constant pool index out of range or wrong type |
@@ -1286,6 +1308,7 @@ Verification runs on the bytecode that ships, independently of the emitter's own
 | V9017 | ZeroCallDepth | Container declares a call depth of zero |
 | V9019 | VariableTableTooSmall | Variable table has fewer slots than the container requires |
 | V9020 | CallStackUnderflow | Dispatch loop found no call frame where it requires one |
+| V9023 | InvalidValueForm | Indirect access with a `form` byte above 7 |
 
 V4xxx codes are user errors (exit code 1); V9xxx codes are internal errors (exit code 3).
 
