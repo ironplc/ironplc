@@ -1271,7 +1271,14 @@ function renderDiagnostics(diagnostics: Diagnostic[]): void {
       // PostHog captures both as breakdown dimensions via
       // custom_campaign_params in docs/_static/posthog-init.js.
       const v = encodeURIComponent(compilerVersion);
-      const url = `https://www.ironplc.com/reference/${section}/problems/${d.code}.html?version=${v}&channel=playground`;
+      let url = `https://www.ironplc.com/reference/${section}/problems/${d.code}.html?version=${v}&channel=playground`;
+      // The compiler's own location (never the user's program), recorded for
+      // the P9xxx family. The compiler's `problem_help_url` appends the same
+      // two parameters for the CLI and the editor.
+      if (d.compiler_file) {
+        url += `&file=${encodeURIComponent(d.compiler_file)}`;
+        if (d.compiler_line) url += `&line=${d.compiler_line}`;
+      }
       html += `<a class="diagnostic-code" href="${url}" target="_blank" rel="noopener">${code}</a>`;
     } else {
       html += `<span class="diagnostic-code">${code}</span>`;

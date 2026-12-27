@@ -1141,6 +1141,20 @@ INVALID_SYNTAX"
         assert!(href.contains("&line=42"));
     }
 
+    // `lsp_types::Uri` rejects a backslash, so a compiler built on Windows
+    // used to publish its P9xxx diagnostics with no documentation link.
+    #[test]
+    fn map_diagnostic_when_windows_source_path_then_has_url() {
+        let proj = new_empty_project();
+        let diag = ironplc_dsl::diagnostic::Diagnostic::internal_error()
+            .with_source(r"analyzer\src\rule_example.rs", 42);
+
+        let lsp_diag = super::map_diagnostic(diag, proj.wrapped.as_ref());
+
+        let href = lsp_diag.code_description.unwrap().href.to_string();
+        assert!(href.ends_with("&file=analyzer/src/rule_example.rs&line=42"));
+    }
+
     #[test]
     fn document_symbols_when_no_document_then_empty() {
         let proj = new_empty_project();

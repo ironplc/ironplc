@@ -149,6 +149,27 @@ def append_problem_feedback(app, docname, source):
     source[0] = source[0] + feedback_rst
 
 
+def check_problem_page_title(app, doctree):
+    """Fail the build when a problem-code page is titled with another code.
+
+    A new page usually starts as a copy of an existing one. A title left over
+    from the original sends the reader to the wrong code, and nothing else on
+    the page reveals it.
+    """
+    code = _problem_code_for_docname(app.env.docname)
+    if code is None:
+        return
+
+    title = next(doctree.findall(nodes.title), None)
+    text = title.astext() if title is not None else None
+    if text != code:
+        from sphinx.util import logging
+        logging.getLogger(__name__).warning(
+            f"{app.env.docname}: page title is {text!r} but the page documents {code}",
+            type='ironplc', subtype='problem_page_title',
+        )
+
+
 REDIRECT_TEMPLATE = """\
 <!DOCTYPE html>
 <html>
@@ -314,6 +335,7 @@ def setup(app):
     app.add_directive("problem-index", ProblemIndex)
 
     app.connect('source-read', append_problem_feedback)
+    app.connect('doctree-read', check_problem_page_title)
     app.connect('build-finished', generate_redirects)
     app.connect('build-finished', check_problem_page_lengths)
 

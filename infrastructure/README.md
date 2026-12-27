@@ -139,9 +139,27 @@ registers them via `custom_campaign_params` so PostHog captures them as event
 properties anyway. These tiles re-cut the docs `$pageview` stream to show *from
 where* and *on which version* people reach problem-code docs — a channel-adoption
 signal that needs no new telemetry. Tiles: total arrivals, reach by channel,
-channel trend, top problem codes, version freshness, and referrers. This
-dashboard's insights only appear once a release ships the client-side URL
-changes (the docs `$pageview` already flows).
+channel trend, top problem codes, version freshness, referrers, and compiler
+source locations.
+
+### Finding the compiler line behind a problem-code visit
+
+A P9xxx code (such as P9998, an internal error) marks a gap in the compiler, so
+the useful question is which compiler line raised it. Links to these codes carry
+that line as `file` and `line` query params, which PostHog keeps in the
+`$current_url` of the `$pageview`:
+
+- **All visits:** the **Compiler source locations** tile on the problem-code
+  reach dashboard lists each location as a GitHub link, at the version that
+  raised it (line numbers move between releases).
+- **One visit:** open the `$pageview` in PostHog's Activity view and read
+  `$current_url`.
+- **Playground compiles, whether or not the user opened the docs:** the **Top P9
+  compiler error locations** tile on the adoption dashboard.
+
+A visit without `file` is organic navigation, an MCP client (whose
+`explain_diagnostic` tool is given only the code), or a playground link from
+version 0.266.0 or earlier.
 
 ## PostHog Authorized URLs
 
