@@ -15,9 +15,10 @@ use ironplc_codegen::compile as codegen_compile;
 use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::Container;
 use ironplc_dsl::core::FileId;
+use ironplc_dsl::diagnostic::Diagnostic;
 use ironplc_parser::options::CompilerOptions;
 use ironplc_sources::{parse_source, FileType};
-use ironplc_vm::{FaultLocation, Slot, VariableView, Vm, VmBuffers};
+use ironplc_vm::{FaultLocation, VariableView, Vm, VmBuffers};
 use serde::{Deserialize, Serialize};
 
 /// A variable value read from the VM after execution.
@@ -42,14 +43,41 @@ pub struct RunResult {
     pub error: Option<String>,
 }
 
+impl RunResult {
+    /// The result of an operation that succeeded and has no variables to show.
+    pub(crate) fn succeeded(total_scans: u64) -> Self {
+        RunResult {
+            ok: true,
+            variables: vec![],
+            total_scans,
+            error: None,
+        }
+    }
+
+    /// The result of an operation that failed and has no variables to show.
+    pub(crate) fn failed(total_scans: u64, error: impl Into<String>) -> Self {
+        RunResult {
+            ok: false,
+            variables: vec![],
+            total_scans,
+            error: Some(error.into()),
+        }
+    }
+
+    /// The result of loading a program that did not compile.
+    fn did_not_compile(diagnostics: &[Diagnostic]) -> Self {
+        let descriptions: Vec<_> = diagnostics.iter().map(|d| d.description()).collect();
+        Self::failed(0, descriptions.join("; "))
+    }
+}
+
 /// Persistent state for step-through execution.
 ///
-/// Stores compiled bytecode and variable buffer so variables persist
-/// across calls to [`VmRunner::step`].
+/// Holds the loaded program and the VM's buffers, so variables persist across
+/// calls to [`VmRunner::step`].
 pub struct VmRunner {
-    container_bytes: Vec<u8>,
-    var_buf: Vec<Slot>,
-    data_region: Vec<u8>,
+    container: Container,
+    bufs: VmBuffers,
     scan_count: u64,
     cycle_time_us: u64,
     faulted: bool,
@@ -65,15 +93,7 @@ impl VmRunner {
         cycle_time_us: u64,
         options: &CompilerOptions,
     ) -> Result<(Self, RunResult), RunResult> {
-        let container_bytes = compile_to_bytes(source, options)?;
-
-        let container =
-            Container::read_from(&mut Cursor::new(&container_bytes)).map_err(|e| RunResult {
-                ok: false,
-                variables: vec![],
-                total_scans: 0,
-                error: Some(format!("Failed to load bytecode: {e}")),
-            })?;
+        let container = compile(source, options)?;
 
         // Run init to apply initial values
         let mut bufs = VmBuffers::from_container(&container);
@@ -86,31 +106,18 @@ impl VmRunner {
             Err(trap) => Some(trap),
         };
         if let Some(trap) = trap {
-            return Err(RunResult {
-                ok: false,
-                variables: vec![],
-                total_scans: 0,
-                error: Some(format!("VM init trap: {trap}")),
-            });
+            return Err(RunResult::failed(0, format!("VM init trap: {trap}")));
         }
 
         let runner = VmRunner {
-            container_bytes,
-            var_buf: bufs.vars,
-            data_region: bufs.data_region,
+            container,
+            bufs,
             scan_count: 0,
             cycle_time_us,
             faulted: false,
         };
 
-        let result = RunResult {
-            ok: true,
-            variables: vec![],
-            total_scans: 0,
-            error: None,
-        };
-
-        Ok((runner, result))
+        Ok((runner, RunResult::succeeded(0)))
     }
 
     /// Execute N scan cycles within the session.
@@ -119,43 +126,19 @@ impl VmRunner {
     /// re-initialization.
     pub fn step(&mut self, scans: u32) -> RunResult {
         if self.faulted {
-            return RunResult {
-                ok: false,
-                variables: vec![],
-                total_scans: self.scan_count,
-                error: Some("Session is faulted. Load a new program to restart.".to_string()),
-            };
+            return RunResult::failed(
+                self.scan_count,
+                "Session is faulted. Load a new program to restart.",
+            );
         }
 
-        let container = match Container::read_from(&mut Cursor::new(&self.container_bytes)) {
-            Ok(c) => c,
-            Err(e) => {
-                return RunResult {
-                    ok: false,
-                    variables: vec![],
-                    total_scans: self.scan_count,
-                    error: Some(format!("Failed to load bytecode: {e}")),
-                };
-            }
-        };
-
-        let mut bufs = VmBuffers::from_container(&container);
-        // Swap the session's persistent buffers into VmBuffers so the VM
-        // operates on them directly, avoiding a copy.
-        std::mem::swap(&mut bufs.vars, &mut self.var_buf);
-        std::mem::swap(&mut bufs.data_region, &mut self.data_region);
-
         let result = run_step_scans(
-            &container,
-            &mut bufs,
+            &self.container,
+            &mut self.bufs,
             self.scan_count,
             scans,
             self.cycle_time_us,
         );
-
-        // Swap the (now-updated) persistent buffers back to the session.
-        std::mem::swap(&mut bufs.vars, &mut self.var_buf);
-        std::mem::swap(&mut bufs.data_region, &mut self.data_region);
 
         self.scan_count = result.total_scans;
         if !result.ok {
@@ -177,14 +160,7 @@ fn run_step_scans(
 ) -> RunResult {
     let mut running = match Vm::new().load(container, bufs) {
         Ok(ready) => ready.resume(base_scan_count),
-        Err(trap) => {
-            return RunResult {
-                ok: false,
-                variables: vec![],
-                total_scans: base_scan_count,
-                error: Some(format!("VM trap: {trap}")),
-            };
-        }
+        Err(trap) => return RunResult::failed(base_scan_count, format!("VM trap: {trap}")),
     };
 
     let mut execution_clock = InstantClock::new();
@@ -221,73 +197,30 @@ fn run_step_scans(
     }
 }
 
-/// Compile IEC 61131-3 source to bytecode bytes.
-fn compile_to_bytes(source: &str, options: &CompilerOptions) -> Result<Vec<u8>, RunResult> {
+/// Compiles IEC 61131-3 source, and reads the container back from the bytes an
+/// `.iplc` file of it would hold, which is what the other hosts of the VM run.
+fn compile(source: &str, options: &CompilerOptions) -> Result<Container, RunResult> {
     let file_type = FileType::from_content(source);
-    let library =
-        parse_source(file_type, source, &FileId::default(), options).map_err(|diag| RunResult {
-            ok: false,
-            variables: vec![],
-            total_scans: 0,
-            error: Some(diag.description()),
-        })?;
+    let library = parse_source(file_type, source, &FileId::default(), options)
+        .map_err(|diagnostic| RunResult::did_not_compile(&[diagnostic]))?;
 
-    let (library, context) = analyze(&[&library], options).map_err(|diagnostics| RunResult {
-        ok: false,
-        variables: vec![],
-        total_scans: 0,
-        error: Some(
-            diagnostics
-                .iter()
-                .map(|d| d.description())
-                .collect::<Vec<_>>()
-                .join("; "),
-        ),
-    })?;
+    let (library, context) = analyze(&[&library], options)
+        .map_err(|diagnostics| RunResult::did_not_compile(&diagnostics))?;
 
-    let analysis = CleanAnalysis::new(&library, &context).map_err(|diagnostics| RunResult {
-        ok: false,
-        variables: vec![],
-        total_scans: 0,
-        error: Some(
-            diagnostics
-                .iter()
-                .map(|d| d.description())
-                .collect::<Vec<_>>()
-                .join("; "),
-        ),
-    })?;
+    let analysis = CleanAnalysis::new(&library, &context).map_err(RunResult::did_not_compile)?;
 
-    let program = ironplc_lowering::lower(&analysis).map_err(|diagnostics| RunResult {
-        ok: false,
-        variables: vec![],
-        total_scans: 0,
-        error: Some(
-            diagnostics
-                .iter()
-                .map(|d| d.description())
-                .collect::<Vec<_>>()
-                .join("; "),
-        ),
-    })?;
+    let program = ironplc_lowering::lower(&analysis)
+        .map_err(|diagnostics| RunResult::did_not_compile(&diagnostics))?;
 
-    let container =
-        codegen_compile(&program, &ironplc_codegen::EmptyLookup).map_err(|diag| RunResult {
-            ok: false,
-            variables: vec![],
-            total_scans: 0,
-            error: Some(diag.description()),
-        })?;
+    let container = codegen_compile(&program, &ironplc_codegen::EmptyLookup)
+        .map_err(|diagnostic| RunResult::did_not_compile(&[diagnostic]))?;
 
-    let mut buf = Vec::new();
-    container.write_to(&mut buf).map_err(|e| RunResult {
-        ok: false,
-        variables: vec![],
-        total_scans: 0,
-        error: Some(format!("Failed to serialize bytecode: {e}")),
-    })?;
-
-    Ok(buf)
+    let mut bytes = Vec::new();
+    container
+        .write_to(&mut bytes)
+        .map_err(|e| RunResult::failed(0, format!("Failed to serialize bytecode: {e}")))?;
+    Container::read_from(&mut Cursor::new(&bytes))
+        .map_err(|e| RunResult::failed(0, format!("Failed to load bytecode: {e}")))
 }
 
 /// Snapshots every variable slot with its debug name, type and formatted value.
@@ -377,5 +310,85 @@ END_PROGRAM
         let result = runner.step(3);
         assert!(result.ok);
         assert_eq!(result.total_scans, 8);
+    }
+
+    /// Counts scans in a variable, and keeps a string and a function block's
+    /// state, which are in the data region rather than in a slot.
+    const STATEFUL_PROGRAM: &str = "
+PROGRAM main
+  VAR
+    n : DINT;
+    text : STRING[10];
+    delay : TON;
+    done : BOOL;
+  END_VAR
+  n := n + 1;
+  text := CONCAT(text, 'a');
+  delay(IN := TRUE, PT := T#300ms);
+  done := delay.Q;
+END_PROGRAM
+";
+
+    /// Divides by zero in its third scan.
+    const FAULTING_PROGRAM: &str = "
+PROGRAM main
+  VAR
+    n : DINT;
+    q : DINT;
+  END_VAR
+  n := n + 1;
+  q := 10 / (3 - n);
+END_PROGRAM
+";
+
+    fn load(source: &str) -> VmRunner {
+        VmRunner::load(source, 100_000, &CompilerOptions::default())
+            .unwrap()
+            .0
+    }
+
+    fn value<'a>(result: &'a RunResult, name: &str) -> &'a str {
+        let variable = result.variables.iter().find(|v| v.name == name);
+        &variable.unwrap().value
+    }
+
+    #[test]
+    fn step_when_called_again_then_continues_from_the_state_it_left() {
+        let mut runner = load(STATEFUL_PROGRAM);
+
+        let first = runner.step(2);
+        assert_eq!(value(&first, "n"), "2");
+        assert_eq!(value(&first, "text"), "'aa'");
+        assert_eq!(value(&first, "done"), "FALSE");
+
+        let second = runner.step(2);
+        assert_eq!(value(&second, "n"), "4");
+        assert_eq!(value(&second, "text"), "'aaaa'");
+        assert_eq!(value(&second, "done"), "TRUE");
+    }
+
+    #[test]
+    fn step_when_scan_faults_then_returns_error_and_values_at_the_fault() {
+        let mut runner = load(FAULTING_PROGRAM);
+        assert!(runner.step(2).ok);
+
+        let result = runner.step(1);
+
+        assert!(!result.ok);
+        assert!(result.error.as_ref().unwrap().starts_with("VM trap: "));
+        assert_eq!(value(&result, "n"), "3");
+    }
+
+    #[test]
+    fn step_when_faulted_then_returns_error_without_variables() {
+        let mut runner = load(FAULTING_PROGRAM);
+        let fault = runner.step(3);
+
+        let result = runner.step(1);
+
+        assert!(!result.ok);
+        assert_eq!(result.total_scans, fault.total_scans);
+        assert!(result.error.unwrap().contains("Session is faulted"));
+        assert!(result.variables.is_empty());
     }
 }
