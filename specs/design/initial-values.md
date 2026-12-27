@@ -336,4 +336,4 @@ lower bound.
   which have no storage of their own in an instance; a non-empty starting
   value for one is refused as not implemented. A string field has storage of
   its own, and its starting value is stored as any other field's
-  (REQ-LOW-codegen-228 in [Lowered Program](lowered-program.md)).
+  (REQ-LOW-codegen-235 in [Lowered Program](lowered-program.md)).

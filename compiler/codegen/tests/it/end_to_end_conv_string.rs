@@ -1,6 +1,6 @@
 //! End-to-end tests for numeric ↔ STRING type conversions.
 
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{CompilerOptions, Profile};
 use rstest::rstest;
 
 use crate::common::Snapshot;
@@ -31,6 +31,17 @@ use crate::common::Snapshot;
 #[case::real_positive("REAL", "3.5", "3.5")]
 #[case::real_negative("REAL", "-0.5", "-0.5")]
 #[case::real_integer_value("REAL", "100.0", "100")]
+#[case::lint_min("LINT", "-9223372036854775808", "-9223372036854775808")]
+#[case::lint_max("LINT", "9223372036854775807", "9223372036854775807")]
+#[case::ulint_max("ULINT", "18446744073709551615", "18446744073709551615")]
+#[case::lword_max("LWORD", "16#FFFFFFFFFFFFFFFF", "18446744073709551615")]
+#[case::lword("LWORD", "42", "42")]
+// LREAL formats as REAL does: the shortest decimal that reads back as it.
+#[case::lreal_positive("LREAL", "3.5", "3.5")]
+#[case::lreal_negative("LREAL", "-0.25", "-0.25")]
+#[case::lreal_integer_value("LREAL", "100.0", "100")]
+#[case::lreal_precise("LREAL", "0.1", "0.1")]
+#[case::lreal_seventeen_digits("LREAL", "1.2345678901234567", "1.2345678901234567")]
 fn num_to_string(#[case] ty: &str, #[case] value: &str, #[case] expected: &str) {
     let source = format!(
         "
@@ -45,6 +56,31 @@ END_PROGRAM
     );
     let snapshot = Snapshot::run(&source, &CompilerOptions::default());
     assert_eq!(snapshot.read("s"), expected);
+}
+
+/// REQ-LOW-codegen-233: a conversion to a `STRING` writes the whole text of
+/// its number and cuts it only at the default capacity: an `LREAL` of 1e300,
+/// whose text is 301 digits, gives its first 254 by default and its first 80
+/// under the `twincat` profile, whose default string length is 80.
+#[rstest]
+#[case::default(CompilerOptions::default(), 254)]
+#[case::twincat(CompilerOptions::from_profile(Profile::TwinCat), 80)]
+fn lreal_to_string_when_text_longer_than_default_capacity_then_cut_at_capacity(
+    #[case] options: CompilerOptions,
+    #[case] capacity: usize,
+) {
+    let source = "
+PROGRAM main
+  VAR
+    x : LREAL := 1.0E300;
+    s : STRING;
+  END_VAR
+  s := LREAL_TO_STRING(x);
+END_PROGRAM
+";
+    let snapshot = Snapshot::run(source, &options);
+    let expected = format!("1{}", "0".repeat(capacity - 1));
+    assert_eq!(snapshot.read("s"), expected.as_str());
 }
 
 // =========================================================================

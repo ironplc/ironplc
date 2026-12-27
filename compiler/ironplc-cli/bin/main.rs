@@ -319,6 +319,12 @@ struct FileArgs {
     #[arg(long)]
     allow_mixed_located_var_declarations: bool,
 
+    /// Allow an incomplete address on an element of a structure, such as
+    /// `STRUCT start AT %I* : BOOL; END_STRUCT`.
+    /// This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_structure_member_address: bool,
+
     /// Allow a VAR initializer to be a constant expression (e.g. SCALE*4.0)
     /// rather than only a bare literal. This is an extension not part
     /// of the IEC 61131-3 standard.
@@ -692,6 +698,7 @@ impl FileArgs {
         options.allow_pragmas |= self.allow_pragmas;
         options.allow_short_circuit_operators |= self.allow_short_circuit_operators;
         options.allow_mixed_located_var_declarations |= self.allow_mixed_located_var_declarations;
+        options.allow_structure_member_address |= self.allow_structure_member_address;
         options.allow_constant_initializer_expressions |=
             self.allow_constant_initializer_expressions;
         options.allow_radix_case_labels |= self.allow_radix_case_labels;

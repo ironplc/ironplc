@@ -119,7 +119,7 @@ fn compile_when_block_string_through_alias_then_compiles() {
 
 /// A block with string, wide-string, structure and array fields, whose body
 /// reads none of them. Each keeps a run of the data region of its own, whose
-/// offset its slot holds (REQ-LOW-codegen-219, REQ-LOW-codegen-228);
+/// offset its slot holds (REQ-LOW-codegen-219, REQ-LOW-codegen-235);
 /// `end_to_end_block_string_field.rs` runs the strings.
 const AGGREGATES: &str = "
     TYPE P : STRUCT x : DINT; END_STRUCT; END_TYPE

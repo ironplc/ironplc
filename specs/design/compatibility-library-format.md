@@ -46,7 +46,7 @@ The directory name is the library's identity — what a project reference or
 
 ## Manifest
 
-**REQ-LF-sources-002** The manifest is `library.toml` with these fields:
+The manifest is `library.toml` with these fields:
 
 | Requirement | Field | Type | Required | Meaning |
 |-------------|-------|------|----------|---------|

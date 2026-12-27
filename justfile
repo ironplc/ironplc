@@ -417,9 +417,9 @@ library-e2e-brew compiler-version:
 
 # Fill the repository's Homebrew formula for the requested release and install it.
 # Homebrew has no way to pin a version on a plain tap, so we fill the formula
-# template with the release's tarball + checksum and install that. `sed` (not
-# `just publish`) avoids an envsubst/gettext dependency on macOS. The mac tarball
-# matches the runner architecture; the install logic under test is arch-agnostic.
+# template for the release and install that. `just publish` does the filling
+# because it is what the release job runs: a formula filled any other way would
+# not be the formula that users install.
 #
 # Homebrew refuses to install a formula that is not in a tap ("Homebrew requires
 # formulae to be in a tap"), so the filled-in formula goes into a throwaway local
@@ -429,12 +429,7 @@ library-e2e-brew compiler-version:
 library-e2e-brew-download compiler-version:
   #!/usr/bin/env sh
   set -eu
-  case "$(uname -m)" in
-    arm64|aarch64) MAC="ironplcc-aarch64-macos.tar.gz" ;;
-    *)             MAC="ironplcc-x86_64-macos.tar.gz" ;;
-  esac
-  URL="https://github.com/ironplc/ironplc/releases/download/v{{compiler-version}}"
-  SHA="$(curl -fsSL "$URL/$MAC.sha256" | cut -d' ' -f1)"
+  (cd compiler && just publish "{{compiler-version}}")
   # Start from a clean slate so the recipe can be re-run locally.
   brew uninstall --force ironplc >/dev/null 2>&1 || true
   brew untap --force ironplc/e2e >/dev/null 2>&1 || true
@@ -442,16 +437,27 @@ library-e2e-brew-download compiler-version:
   TAP="$(brew --repository ironplc/e2e)"
   mkdir -p "$TAP/Formula"
   # The file name must match the formula's class name (Ironplc).
-  sed -e "s#\${VERSION}#{{compiler-version}}#g" -e "s#\${MACFILENAME}#$MAC#g" \
-      -e "s#\${MACSHA256}#$SHA#g" -e "s#\${LINUXFILENAME}#$MAC#g" -e "s#\${LINUXSHA256}#$SHA#g" \
-      compiler/homebrew/Formula/ironplc.rb > "$TAP/Formula/ironplc.rb"
+  cp compiler/target/homebrew/Formula/ironplc.rb "$TAP/Formula/ironplc.rb"
   brew install --formula ironplc/e2e/ironplc
 
 # Compile + run against the Homebrew keg: binaries are symlinked into the keg bin
 # and current_exe() resolves them back to libexec, where resources/libs lives.
+#
+# The processor check is here and not in verify.sh because it is about which
+# archive the formula chose, and verify.sh also runs the Intel package on an
+# Apple Silicon runner on purpose. Without it, a formula that installs the Intel
+# archive everywhere passes on any runner that has Rosetta 2.
 [macos]
 library-e2e-brew-test:
-  PREFIX="$(brew --prefix ironplc)"; sh tests/e2e/library/verify.sh "$PREFIX/bin/ironplcc" "$PREFIX/bin/ironplcvm"
+  #!/usr/bin/env sh
+  set -eu
+  PREFIX="$(brew --prefix ironplc)"
+  INSTALLED="$(file -b "$PREFIX/libexec/ironplcc")"
+  case "$INSTALLED" in
+    *"$(uname -m)"*) ;;
+    *) echo "Homebrew installed a build for another processor: $INSTALLED (this machine is $(uname -m))" >&2; exit 1 ;;
+  esac
+  sh tests/e2e/library/verify.sh "$PREFIX/bin/ironplcc" "$PREFIX/bin/ironplcvm"
 
 # Windows uses the NSIS installer, which installs to a fixed Program Files path.
 # Each line is a separate PowerShell process (set windows-shell), so each step is

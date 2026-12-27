@@ -688,6 +688,25 @@ The parser accepts the type in every dialect, and
 `--allow-typed-subrange-default` (P4137), on for `rusty`, `codesys` and
 `twincat`.
 
+#### 3.18 An Incomplete Address on a Structure's Element
+
+```
+TYPE ST_Io : STRUCT
+    bStart AT %I* : BOOL;
+END_STRUCT END_TYPE
+```
+
+Beckhoff's *AT-Declaration* page describes `AT` on "structure or function
+block components". CODESYS's *Structure* page says "the AT declaration is not
+permitted here". RuSTy parses an address on a structure's element, complete
+or not, and collects it in its hardware map.
+`rule_structure_member_address_allowed` enforces
+`--allow-structure-member-address` (P4138), on for `rusty` and `twincat`. A
+complete address on an element is still a syntax error: it would put every
+variable of the type at one address, which IronPLC does not implement. No
+toolchain is known to take an address on a union's element, so that is a
+syntax error too.
+
 ## Parser Integration
 
 ### Dialect Gating: Token Transforms as the Gate
