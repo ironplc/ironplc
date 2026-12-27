@@ -899,8 +899,17 @@ parser! {
     // A bound may also be a radix integer (`16#0F`), an extension that
     // rule_token_radix_subrange_bound gates. It is unsigned, so it is never
     // negative.
-    rule subrange_bound() -> SignedIntegerRef = signed_integer_ref() / value:radix_integer() { SignedIntegerRef::Literal(SignedInteger { value, is_neg: false }) }
-    rule subrange() -> Subrange = start:subrange_bound() _ tok(TokenType::Range) _ end:subrange_bound() { Subrange{start, end} }
+    rule subrange_bound() -> SignedIntegerRef = signed_integer_ref() / value:radix_signed_integer() { SignedIntegerRef::Literal(value) }
+    // An integer written with its type, which is a CASE label or a bound of
+    // one under an extension that rule_typed_case_label_allowed gates. A bit
+    // string has no sign.
+    rule typed_integer() -> TypedInteger
+      = type_name:integer_literal_type() tok(TokenType::Hash) value:(radix_signed_integer() / signed_integer()) { TypedInteger { type_name: type_name.into(), value } }
+      / type_name:bit_string_literal_type() tok(TokenType::Hash) value:(radix_signed_integer() / signed_integer__unsigned()) { TypedInteger { type_name: type_name.into(), value } }
+    rule radix_signed_integer() -> SignedInteger = value:radix_integer() { SignedInteger { value, is_neg: false } }
+    rule signed_integer__unsigned() -> SignedInteger = value:integer() { SignedInteger { value, is_neg: false } }
+    rule case_label_bound() -> SignedIntegerRef = typed:typed_integer() { SignedIntegerRef::Typed(Box::new(typed)) } / subrange_bound()
+    rule case_label_range() -> Subrange = start:case_label_bound() _ tok(TokenType::Range) _ end:case_label_bound() { Subrange{start, end} }
     // An array bound may also be a constant expression (`N - 1`, `(N - 1)`),
     // an extension that xform_resolve_constant_expressions evaluates and gates
     // under allow_constant_type_params. A bound that is a whole literal or
@@ -2799,7 +2808,7 @@ parser! {
       }
     }
     rule case_list() -> Vec<CaseSelectionKind> = cases_list:case_list_element() ++ (_ tok(TokenType::Comma) _) { cases_list }
-    rule case_list_element() -> CaseSelectionKind = sr:subrange() {CaseSelectionKind::Subrange(sr)} / si:signed_integer() {CaseSelectionKind::SignedInteger(si)} / ev:enumerated_value() {CaseSelectionKind::EnumeratedValue(ev)} / bsl:case_bit_string_literal() {CaseSelectionKind::BitStringLiteral(bsl)}
+    rule case_list_element() -> CaseSelectionKind = sr:case_label_range() {CaseSelectionKind::Subrange(sr)} / typed:typed_integer() {CaseSelectionKind::TypedInteger(typed)} / si:signed_integer() {CaseSelectionKind::SignedInteger(si)} / ev:enumerated_value() {CaseSelectionKind::EnumeratedValue(ev)} / bsl:case_bit_string_literal() {CaseSelectionKind::BitStringLiteral(bsl)}
     // A radix-prefixed bit-string literal used as a CASE label (e.g.
     // `16#D012:`, `2#1010:`) -- a real grammar gap, not a stdlib gap.
     // Deliberately narrower than the general bit_string_literal() rule,

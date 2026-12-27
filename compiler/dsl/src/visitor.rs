@@ -142,6 +142,7 @@ pub trait Visitor<E> {
 
     // 2.2.1
     dispatch!(IntegerLiteral);
+    dispatch!(TypedInteger);
 
     // 2.2.1
     leaf!(RealLiteral);

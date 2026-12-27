@@ -313,6 +313,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nx : DINT;\ny : DINT;\nEND_VAR\nCASE x OF\n16#D012: y := 1;\nEND_CASE;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `INT#5:`: rejected (P4136) when the flag is off.
+    FlagFixture {
+        key: "allow_typed_case_labels",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nn : INT;\nEND_VAR\nCASE n OF\nINT#5: n := 1;\nEND_CASE;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `CASE b OF` on a BYTE: rejected (P4133) when the flag is off.
     FlagFixture {
         key: "allow_bit_string_case_selector",

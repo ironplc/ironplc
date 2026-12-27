@@ -421,6 +421,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.visit_integer(&node.value)
     }
 
+    fn visit_typed_integer(&mut self, node: &TypedInteger) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
+        Ok(())
+    }
+
     fn visit_real_literal(&mut self, node: &RealLiteral) -> Result<Self::Value, Diagnostic> {
         self.write_ws(&node.to_string());
         Ok(())

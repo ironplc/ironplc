@@ -571,6 +571,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_radix_case_labels,
 
+    "Allow an integer written with its type as a CASE label or a bound of one, e.g. INT#5: or INT#5..INT#7:",
+    "--allow-typed-case-labels",
+    [Rusty, Codesys, TwinCat],
+    allow_typed_case_labels,
+
     "Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE statement",
     "--allow-bit-string-case-selector",
     [Codesys, TwinCat],
