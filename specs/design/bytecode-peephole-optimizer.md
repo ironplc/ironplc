@@ -120,9 +120,17 @@ both are accumulated from surviving instruction sizes.
 Line-map remapping (`remap_line_map`) is the one consumer that can discard
 entries, and both cases are legitimate rather than errors: an entry whose
 remapped offset lands at or past the new end of the function has no
-instruction left to attribute a source position to, and an entry landing on
-the same offset as the previous kept entry collapses, because a line map
-holds one position per offset.
+instruction left to attribute a source position to, and entries landing on
+the same offset collapse to one, because a line map holds one position per
+offset.
+
+**REQ-PEEP-codegen-008** When several line-map entries land on the same
+offset, the last of them is kept. Entries share an offset only when every
+instruction between them was removed, so the last one describes the
+instruction that survives there. A statement removed whole therefore gives up
+its line and the statement after it keeps its own, as the
+[Optimizer Contract](debugger-support.md#optimizer-contract) needs for a
+breakpoint on a removed line to resolve to the next surviving one.
 
 **REQ-PEEP-codegen-005** A line-map entry whose offset is absent from the map
 is reported as an internal error (`P9998`), not dropped. The map covers every
