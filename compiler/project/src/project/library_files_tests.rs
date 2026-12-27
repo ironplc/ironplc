@@ -77,3 +77,77 @@ fn semantic_when_preparsed_library_supplied_then_its_file_belongs_to_it() {
 
     assert_eq!(library_of(&project, &file_id), Some(Id::from("Tc2_Math")));
 }
+
+/// Writes the TwinCAT project `name` into `dir`: one source, `text`, and a
+/// `.plcproj` that references each of `references`.
+fn write_project(dir: &std::path::Path, name: &str, text: &str, references: &[&str]) {
+    std::fs::write(dir.join(format!("{name}.st")), text).unwrap();
+    let references: String = references
+        .iter()
+        .map(|reference| format!("    <PlaceholderReference Include=\"{reference}\" />\n"))
+        .collect();
+    std::fs::write(
+        dir.join(format!("{name}.plcproj")),
+        format!(
+            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Compile Include="{name}.st" />
+{references}  </ItemGroup>
+</Project>"#
+        ),
+    )
+    .unwrap();
+}
+
+/// The problem codes of analyzing three projects loaded together: `App`,
+/// declaring a variable of type `type_name`, references `Lib`, which
+/// references `Dep`, which declares `E_Mode`.
+fn codes_of_project_chain(type_name: &str) -> Vec<String> {
+    let root = tempfile::TempDir::new().unwrap();
+    let [app, lib, dep] = ["App", "Lib", "Dep"].map(|name| {
+        let dir = root.path().join(name);
+        std::fs::create_dir(&dir).unwrap();
+        dir
+    });
+    write_project(
+        &app,
+        "App",
+        &format!("PROGRAM main VAR m : {type_name}; END_VAR END_PROGRAM"),
+        &["Lib"],
+    );
+    write_project(&lib, "Lib", "TYPE E_Access : (AM_READ); END_TYPE", &["Dep"]);
+    write_project(&dep, "Dep", "TYPE E_Mode : (Off, Run); END_TYPE", &[]);
+    let mut project = FileBackedProject::with_options(CompilerOptions::from_dialect(
+        ironplc_parser::options::Dialect::TwinCat,
+    ));
+    // Each directory is discovered on its own, so a reference to a sibling
+    // project is reported as an unbundled library; analysis goes on.
+    let errors = project.initialize_many(&[&app, &lib, &dep]);
+    assert!(
+        errors
+            .iter()
+            .all(|error| error.code == ironplc_problems::Problem::LibraryNotFound.code()),
+        "unexpected discovery errors: {errors:?}"
+    );
+    project
+        .semantic()
+        .into_iter()
+        .map(|diagnostic| diagnostic.code)
+        .collect()
+}
+
+#[test]
+fn semantic_when_prefix_levels_follow_project_references_then_no_problem() {
+    assert_eq!(
+        codes_of_project_chain("Lib.Dep.E_Mode"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn semantic_when_prefix_level_not_a_project_reference_then_level_not_library() {
+    assert_eq!(
+        codes_of_project_chain("Dep.Lib.E_Access"),
+        [ironplc_problems::Problem::QualifiedTypeNameLevelNotLibrary.code()]
+    );
+}

@@ -111,6 +111,11 @@ pub struct NamedProject {
     /// The files of [`DiscoveredProject::files`] the project brought, in the
     /// same order. A file two projects list is the first one's.
     pub files: Vec<PathBuf>,
+    /// The libraries and projects the project's own `.plcproj` references,
+    /// each with its `<Namespace>`. Unlike
+    /// [`DiscoveredProject::library_references`], a reference another project
+    /// also declares is kept.
+    pub references: Vec<LibraryReference>,
 }
 
 /// The outcome of running one detector against a directory.

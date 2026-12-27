@@ -128,6 +128,36 @@ fn sources_spec_req_lf_004_manifest_records_references() {
     assert_eq!(err.code, Problem::LibraryManifestInvalid.code());
 }
 
+/// REQ-LF-sources-009: The manifest may list the libraries the library itself
+/// references, each with its name and an optional namespace.
+#[spec_test(REQ_LF_sources_009)]
+fn sources_spec_req_lf_009_manifest_lists_library_references() {
+    let dir = TempDir::new().unwrap();
+    write_library_package(
+        dir.path(),
+        "SysFile",
+        "TYPE ACCESS_MODE : (AM_READ); END_TYPE",
+    );
+    let manifest = dir.path().join("SysFile").join("library.toml");
+    let mut text = fs::read_to_string(&manifest).unwrap();
+    text.push_str(
+        "\n[[library_references]]\nname = \"SysTypes2 Interfaces\"\nnamespace = \"SysTypes\"\n",
+    );
+    fs::write(&manifest, text).unwrap();
+
+    let registry = LibraryRegistry::with_root(dir.path());
+    let loaded = registry.load(&LibraryName::from("SysFile")).unwrap();
+    let references = &loaded.manifest.library_references;
+    assert_eq!(references.len(), 1);
+    assert_eq!(references[0].name, "SysTypes2 Interfaces");
+    assert_eq!(references[0].namespace.as_deref(), Some("SysTypes"));
+
+    // A library that lists none references none.
+    write_library_package(dir.path(), "Plain", "TYPE T : INT; END_TYPE");
+    let plain = registry.load(&LibraryName::from("Plain")).unwrap();
+    assert!(plain.manifest.library_references.is_empty());
+}
+
 // ---------------------------------------------------------------------------
 // Loader / activation behavior (REQ-CL-sources-*)
 // ---------------------------------------------------------------------------
@@ -392,6 +422,39 @@ fn write_project_referencing(dir: &std::path::Path, libraries: &[&str]) {
         ),
     )
     .unwrap();
+}
+
+/// REQ-CL-sources-015: A project loaded alongside records the references its
+/// `.plcproj` declares, with each one's namespace.
+#[spec_test(REQ_CL_sources_015)]
+fn sources_spec_req_cl_015_project_records_its_references_with_namespaces() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("main.st"),
+        "FUNCTION_BLOCK FB END_FUNCTION_BLOCK",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("Lib.plcproj"),
+        r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Compile Include="main.st" />
+    <PlaceholderReference Include="Dep">
+      <Namespace>D</Namespace>
+    </PlaceholderReference>
+  </ItemGroup>
+</Project>"#,
+    )
+    .unwrap();
+
+    let mut project = SourceProject::new();
+    project.set_ignored_libraries(vec![LibraryName::from("Dep")]);
+    project.initialize_from_directory(dir.path());
+
+    let references = &project.project_references()["Lib"];
+    assert_eq!(references.len(), 1);
+    assert_eq!(references[0].name.as_str(), "Dep");
+    assert_eq!(references[0].namespace.as_deref(), Some("D"));
 }
 
 /// REQ-CL-sources-010: A project-file library reference whose name equals an

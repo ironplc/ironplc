@@ -138,6 +138,19 @@ END_PROGRAM",
         "BROTLib"
     );
 
+    // A prefix of more than one level is reported once, at its first level.
+    rule_err_at!(
+        apply_when_two_level_prefix_and_flag_disabled_then_label_names_first_level,
+        "
+PROGRAM main
+VAR
+    h : SysFile.SysTypes.RTS_IEC_HANDLE;
+END_VAR
+END_PROGRAM",
+        Problem::QualifiedTypeNameNotAllowed,
+        "SysFile"
+    );
+
     // The type of a `Lib.Type.value` carries the prefix as well.
     rule_err!(
         apply_when_dotted_value_has_library_prefix_then_error,

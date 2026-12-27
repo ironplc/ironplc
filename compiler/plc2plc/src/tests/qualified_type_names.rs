@@ -60,3 +60,31 @@ END_PROGRAM
     assert!(rendered.contains("BROTLib.E_Blink.off"), "{rendered}");
     assert!(!rendered.contains('#'), "TwinCAT rejects `#`:\n{rendered}");
 }
+
+#[test]
+fn write_to_string_when_prefix_has_several_levels_then_every_level_kept() {
+    let source = "
+FUNCTION_BLOCK FB_FileControl
+VAR
+    handle : SysFile.SysTypes.RTS_IEC_HANDLE;
+    deep : Outer.SysFile.SysTypes.RTS_IEC_SIZE;
+END_VAR
+METHOD Close : SysFile.SysTypes.RTS_IEC_RESULT
+END_METHOD
+END_FUNCTION_BLOCK
+";
+    let rendered = assert_round_trips(source, &twincat());
+
+    assert!(
+        rendered.contains("SysFile.SysTypes.RTS_IEC_HANDLE"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("Outer.SysFile.SysTypes.RTS_IEC_SIZE"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("SysFile.SysTypes.RTS_IEC_RESULT"),
+        "{rendered}"
+    );
+}
