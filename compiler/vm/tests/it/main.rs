@@ -76,6 +76,7 @@ mod execute_string_ops;
 mod execute_sub_i32;
 mod fuel;
 mod load_max_call_depth;
+mod load_object_table;
 mod load_system_uptime;
 mod profiling;
 mod proptest_robustness;

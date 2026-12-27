@@ -1,11 +1,18 @@
-//! Checks, before a container runs, that every `FB_CALL` in its code names a
-//! function block the VM can run.
+//! Checks made before a container runs: that every `FB_CALL` in its code
+//! names a function block the VM can run, and that its object table
+//! describes storage it has.
 //!
 //! An `FB_CALL` that names no block traps with `InvalidFbTypeId` when it runs,
 //! which may be rounds after the program started, or never. A container
 //! compiled for a VM that runs more standard blocks than this one, such as a
 //! counter width this VM lacks, would then fail part way through a run. This
 //! check makes it fail at load instead.
+//!
+//! The object table is the record of the variables a reference can name,
+//! which ADR-0089 requires for checking an access through a reference. A
+//! check made against a table that names storage the container lacks would
+//! pass accesses it should not. The table comes from disk, so it is checked
+//! here, on every load.
 
 use ironplc_container::opcode::{self, decode_body};
 use ironplc_container::{Container, FbTypeId};
@@ -55,10 +62,34 @@ pub(crate) fn validate_fb_call_types(container: &Container) -> Result<(), Trap> 
     Ok(())
 }
 
+/// Checks that `container`'s object table describes storage the container
+/// has: its held types are well formed, its slot objects are slots of the
+/// variable table, and its run objects are runs of the data region that do
+/// not overlap (`specs/design/bytecode-container-format.md`, "Checking the
+/// table").
+///
+/// Returns `Err(Trap::InvalidObjectTable)` with the first defect. A
+/// container without a type section has no object table, and passes.
+pub(crate) fn validate_object_table(container: &Container) -> Result<(), Trap> {
+    let Some(types) = container.type_section.as_ref() else {
+        return Ok(());
+    };
+    types
+        .object_table
+        .validate(
+            container.header.num_variables,
+            container.header.data_region_bytes,
+        )
+        .map_err(Trap::InvalidObjectTable)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ironplc_container::{fb_type, ContainerBuilder, FunctionId, UserFbDescriptor};
+    use ironplc_container::{
+        fb_type, ContainerBuilder, FunctionId, HeldType, ObjectTable, ObjectTableDefect, RunObject,
+        ScalarForm, UserFbDescriptor,
+    };
 
     /// A container whose scan function is `bytecode`, with a user-defined
     /// block of type id `0x1000` whose body is function 2.
@@ -119,6 +150,56 @@ mod tests {
         assert_eq!(
             validate_fb_call_types(&container),
             Err(Trap::InvalidFbTypeId(FbTypeId::new(0x002F)))
+        );
+    }
+
+    /// An object table with one 8-byte run object at `data_offset`.
+    fn table_with_run_at(data_offset: u32) -> ObjectTable {
+        ObjectTable {
+            held_types: vec![HeldType::Scalar(ScalarForm::B64)],
+            slots: vec![],
+            runs: vec![RunObject {
+                data_offset,
+                held_type: 0,
+            }],
+        }
+    }
+
+    /// A container with a data region of 80 bytes and the object table
+    /// `table`.
+    fn container_with_table(table: ObjectTable) -> Container {
+        ContainerBuilder::new()
+            .num_variables(1)
+            .data_region_bytes(80)
+            .add_function(FunctionId::INIT, &[opcode::RET_VOID], 0, 1, 0)
+            .object_table(table)
+            .build()
+    }
+
+    #[test]
+    fn validate_object_table_when_no_type_section_then_ok() {
+        let container = container_with_table(ObjectTable::default());
+
+        assert!(container.type_section.is_none());
+        assert_eq!(validate_object_table(&container), Ok(()));
+    }
+
+    #[test]
+    fn validate_object_table_when_run_inside_data_region_then_ok() {
+        let container = container_with_table(table_with_run_at(72));
+
+        assert_eq!(validate_object_table(&container), Ok(()));
+    }
+
+    #[test]
+    fn validate_object_table_when_run_past_data_region_then_invalid_object_table() {
+        let container = container_with_table(table_with_run_at(76));
+
+        assert_eq!(
+            validate_object_table(&container),
+            Err(Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange {
+                data_offset: 76
+            }))
         );
     }
 
