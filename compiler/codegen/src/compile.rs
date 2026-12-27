@@ -886,6 +886,11 @@ pub(crate) struct CompileContext<'p> {
     /// The descriptor that sizes the whole array or structure each
     /// reference variable whose target is an array or a structure refers to.
     pub(crate) region_refs: Scoped<u16>,
+    /// Where the run that a string, structure or array field of a function
+    /// block holds starts in each instance.
+    pub(crate) field_runs: crate::layout::FieldRuns,
+    /// The variables a reference can name, which the object table lists.
+    pub(crate) objects: crate::objects::Objects,
     /// Next available byte offset in the data region.
     pub(crate) data_region_offset: u32,
     /// The templates of the initial state of the instances that start again
@@ -984,6 +989,8 @@ impl<'p> CompileContext<'p> {
             struct_array_vars: Scoped::default(),
             string_refs: Scoped::default(),
             region_refs: Scoped::default(),
+            field_runs: HashMap::new(),
+            objects: crate::objects::Objects::default(),
             in_out_params: Scoped::default(),
             region_scratch: HashMap::new(),
             data_region_offset: 0,

@@ -251,7 +251,10 @@ pub(super) fn copy_slots(lowering: &Program, pou: PouId) -> Option<Vec<(FieldIdx
 /// input, each in declaration order. A base's copy slots are then the first of the
 /// block's, so a call of a method the block inherits copies the fields the
 /// base's layout puts there (REQ-LOW-ir-176).
-fn block_copy_slots(types: &TypeTable, block: TypeId) -> Option<Vec<(FieldIdx, &Field)>> {
+pub(super) fn block_copy_slots(
+    types: &TypeTable,
+    block: TypeId,
+) -> Option<Vec<(FieldIdx, &Field)>> {
     let TypeKind::FunctionBlock { fields, base, .. } = types.kind(block)? else {
         return None;
     };
@@ -273,6 +276,19 @@ fn block_copy_slots(types: &TypeTable, block: TypeId) -> Option<Vec<(FieldIdx, &
         }
     }
     Some(slots)
+}
+
+/// The place of the field `field` among the copy slots of the function
+/// block type `block` ([`block_copy_slots`]). `None` when `block` is not a
+/// function block, or keeps no copy slot for the field.
+pub(crate) fn copy_slot_position(
+    types: &TypeTable,
+    block: TypeId,
+    field: FieldIdx,
+) -> Option<usize> {
+    block_copy_slots(types, block)?
+        .iter()
+        .position(|(idx, _)| *idx == field)
 }
 
 /// The slots of the frame of the function block `pou`, in the order they

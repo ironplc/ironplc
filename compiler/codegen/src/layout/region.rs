@@ -15,7 +15,7 @@ use ironplc_ir::lowered::StandardFunctionBlock;
 use ironplc_ir::lowered::{Encoding, PouId, StringShape, TypeId, TypeKind, TypeTable};
 
 use super::members::field_slots;
-use super::pous::copy_slots;
+use super::pous::{block_copy_slots, copy_slots};
 use super::shape::ArrayShape;
 use crate::compile::{string_region_size, FbFieldIndex, StringVarInfo};
 use crate::compile_call::standard_fb_layout;
@@ -45,7 +45,16 @@ pub(super) struct Region<'a> {
     standard_blocks: &'a HashMap<PouId, StandardFunctionBlock>,
     /// Where the next run starts.
     next: u32,
+    /// The runs the fields of the instances hold ([`FieldRuns`]).
+    field_runs: FieldRuns,
 }
+
+/// Where the run that a string, structure or array field of a function
+/// block holds starts in each instance: by the block's type and the
+/// field's place among the block's copy slots. An instance of a block that
+/// extends another holds the base's fields in the base's places, so its
+/// runs are recorded for the base too.
+pub(crate) type FieldRuns = HashMap<(TypeId, usize), Vec<u32>>;
 
 impl<'a> Region<'a> {
     /// An empty data region, for the declarations of `lowering`, whose
@@ -60,6 +69,38 @@ impl<'a> Region<'a> {
             blocks,
             standard_blocks,
             next: 0,
+            field_runs: FieldRuns::new(),
+        }
+    }
+
+    /// The runs the fields of the instances reserved so far hold, which
+    /// the region then no longer has.
+    pub(super) fn take_field_runs(&mut self) -> FieldRuns {
+        std::mem::take(&mut self.field_runs)
+    }
+
+    /// Records that the field at the place `position` among the copy slots
+    /// of an instance of the block `block` holds the run that starts at
+    /// `start`, for the block and for each block it extends that has the
+    /// field.
+    fn record_field_run(&mut self, block: TypeId, position: usize, start: u32) {
+        let types = self.types();
+        let mut next = Some(block);
+        while let Some(block) = next {
+            self.field_runs
+                .entry((block, position))
+                .or_default()
+                .push(start);
+            next = match types.kind(block) {
+                Some(TypeKind::FunctionBlock {
+                    base: Some(base), ..
+                }) if block_copy_slots(types, *base)
+                    .is_some_and(|slots| position < slots.len()) =>
+                {
+                    Some(*base)
+                }
+                _ => None,
+            };
         }
     }
 
@@ -166,6 +207,7 @@ impl<'a> Region<'a> {
             for (index, field) in fields.iter().enumerate() {
                 if has_field_run(self.types(), field.ty) {
                     let run = self.variable(field.ty)??;
+                    self.record_field_run(ty, index, run.start);
                     let index = FbFieldIndex::try_from(index).ok()?;
                     let mut held_run = HeldInstance::new(start, index, run.start);
                     // A string's header is written where its run starts.
@@ -250,7 +292,10 @@ impl<'a> Region<'a> {
     pub(super) fn instance_stride(&mut self, ty: TypeId) -> Option<u32> {
         let start = self.next;
         let mut held = Vec::new();
+        // The instance is measured, not reserved, so it holds no run.
+        let recorded = self.take_field_runs();
         let reserved = self.instances(ty, 1, &mut held);
+        self.field_runs = recorded;
         let bytes = self.next.checked_sub(start);
         self.next = start;
         reserved?.then_some(())?;

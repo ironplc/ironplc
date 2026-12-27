@@ -1,7 +1,7 @@
 use core::time::Duration;
 use ironplc_container::{
     ArrayDescriptor, CharWidth, ConstantIndex, Container, FbTypeId, FunctionId, InstanceId, TaskId,
-    TaskType, VarIndex, STRING_HEADER_BYTES,
+    TaskType, ValueForm, VarIndex, STRING_HEADER_BYTES,
 };
 
 use crate::buffers::VmBuffers;
@@ -1403,14 +1403,27 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             // a punned program wrote) traps instead of naming the variable at
             // `value & 0xFFFF` (`indirect.rs`).
             opcode::LOAD_INDIRECT => {
+                let form = read_value_form(bytecode, &mut pc)?;
                 let ref_slot = stack.pop()?;
-                let value = indirect::load(entry_scope, variables, data_region, ref_slot)?;
+                let value = indirect::References::new(container, entry_scope).load(
+                    variables,
+                    data_region,
+                    ref_slot,
+                    form,
+                )?;
                 stack.push(value)?;
             }
             opcode::STORE_INDIRECT => {
+                let form = read_value_form(bytecode, &mut pc)?;
                 let ref_slot = stack.pop()?;
                 let value = stack.pop()?;
-                indirect::store(entry_scope, variables, data_region, ref_slot, value)?;
+                indirect::References::new(container, entry_scope).store(
+                    variables,
+                    data_region,
+                    ref_slot,
+                    form,
+                    value,
+                )?;
             }
             // --- Integer arithmetic (wrapping) ---
             opcode::ADD_I32 => binop!(stack, as_i32, from_i32, a, b, a.wrapping_add(b)),
@@ -2390,20 +2403,21 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
                 let index = stack.pop()?.as_i64();
-                let base = indirect::referenced_data_offset(
-                    &scope,
-                    entry_scope,
-                    variables,
-                    ref_var_index,
-                )?;
+                let reference = indirect::held_reference(&scope, variables, ref_var_index)?;
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
-                let elem_offset = string_array::element_offset(desc, ref_var_index, base, index)?;
+                let element = indirect::References::new(container, entry_scope).string_element(
+                    variables,
+                    reference,
+                    ref_var_index,
+                    desc,
+                    index,
+                )?;
                 let buf_idx = string_array::load(
                     data_region,
                     temp_buf,
                     &mut temp_alloc,
-                    elem_offset,
-                    desc.element_extra,
+                    element.offset,
+                    element.max_length,
                 )?;
                 stack.push(Slot::from_i32(buf_idx))?;
             }
@@ -2444,22 +2458,23 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
                 let index = stack.pop()?.as_i64();
                 let buf_idx = stack.pop()?.as_i32() as usize;
-                let base = indirect::referenced_data_offset(
-                    &scope,
-                    entry_scope,
-                    variables,
-                    ref_var_index,
-                )?;
+                let reference = indirect::held_reference(&scope, variables, ref_var_index)?;
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
-                let elem_offset = string_array::element_offset(desc, ref_var_index, base, index)?;
+                let element = indirect::References::new(container, entry_scope).string_element(
+                    variables,
+                    reference,
+                    ref_var_index,
+                    desc,
+                    index,
+                )?;
                 string_array::store(
                     data_region,
                     temp_buf,
                     &mut temp_alloc,
                     max_temp_buf_bytes,
                     buf_idx,
-                    elem_offset,
-                    desc.element_extra,
+                    element.offset,
+                    element.max_length,
                 )?;
             }
 
@@ -2821,55 +2836,50 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let src_offset_slot = stack.pop()?;
                 let count = region::size(container, dst_desc_index, src_desc_index, ref_var_index)?;
 
-                let dst_offset = indirect::referenced_data_offset(
-                    &scope,
-                    entry_scope,
-                    variables,
-                    ref_var_index,
-                )?;
+                let reference = indirect::held_reference(&scope, variables, ref_var_index)?;
+                let dst_offset = indirect::References::new(container, entry_scope)
+                    .region(variables, reference, count)?;
                 let src_offset = src_offset_slot.as_i32() as u32 as usize;
                 region::copy(data_region, dst_offset, src_offset, count)?;
             }
             opcode::LOAD_ARRAY_DEREF => {
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
+                let form = read_value_form(bytecode, &mut pc)?;
                 let index = stack.pop()?.as_i64();
 
-                let target =
-                    indirect::referenced_variable(&scope, entry_scope, variables, ref_var_index)?;
+                let reference = indirect::held_reference(&scope, variables, ref_var_index)?;
                 let descriptor = array_descriptor(container, desc_index, ref_var_index)?;
-                let byte_offset = indirect::referenced_element_offset(
+                let value = indirect::References::new(container, entry_scope).load_element(
                     variables,
-                    target,
+                    data_region,
+                    reference,
+                    ref_var_index,
                     descriptor,
                     index,
-                    data_region.len(),
+                    form,
                 )?;
-
-                let mut buf = [0u8; 8];
-                buf.copy_from_slice(&data_region[byte_offset..byte_offset + 8]);
-                let raw = i64::from_le_bytes(buf);
-                stack.push(Slot::from_i64(raw))?;
+                stack.push(value)?;
             }
             opcode::STORE_ARRAY_DEREF => {
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
+                let form = read_value_form(bytecode, &mut pc)?;
                 let index = stack.pop()?.as_i64();
-                let value_slot = stack.pop()?;
+                let value = stack.pop()?;
 
-                let target =
-                    indirect::referenced_variable(&scope, entry_scope, variables, ref_var_index)?;
+                let reference = indirect::held_reference(&scope, variables, ref_var_index)?;
                 let descriptor = array_descriptor(container, desc_index, ref_var_index)?;
-                let byte_offset = indirect::referenced_element_offset(
+                indirect::References::new(container, entry_scope).store_element(
                     variables,
-                    target,
+                    data_region,
+                    reference,
+                    ref_var_index,
                     descriptor,
                     index,
-                    data_region.len(),
+                    form,
+                    value,
                 )?;
-
-                data_region[byte_offset..byte_offset + 8]
-                    .copy_from_slice(&value_slot.as_i64().to_le_bytes());
             }
             opcode::RET_VOID => {
                 handle_frame_return(&mut temp_alloc, frame_stack, data_region, variables, hook)?;
@@ -3003,6 +3013,14 @@ fn read_u8(bytecode: &[u8], pc: &mut usize) -> Result<u8, Trap> {
     let value = bytecode[*pc];
     *pc += 1;
     Ok(value)
+}
+
+/// Reads the byte at pc that states how the value an access through a
+/// reference reads or writes is held, advancing pc by 1. A byte that states
+/// no form traps.
+fn read_value_form(bytecode: &[u8], pc: &mut usize) -> Result<ValueForm, Trap> {
+    let byte = read_u8(bytecode, pc)?;
+    ValueForm::from_u8(byte).map_err(|_| Trap::InvalidValueForm(byte))
 }
 
 /// Reads a little-endian u16 from bytecode at pc, advancing pc by 2.

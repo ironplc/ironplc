@@ -63,7 +63,7 @@ use super::names::{ScopeId, Scoped};
 use super::pous::{
     block_frame, copy_slots, frame, globals, instance_type, named, named_field, Pous,
 };
-use super::region::{has_field_run, string_at, Region};
+use super::region::{has_field_run, string_at, FieldRuns, Region};
 use super::shape::ArrayShape;
 use super::var_table::Counter;
 use super::{BlockLayout, FunctionLayout, MethodLayout};
@@ -97,6 +97,7 @@ pub(crate) struct Layout {
     pub(super) struct_array_vars: Scoped<StructArrayVarInfo>,
     pub(super) string_refs: Scoped<StringRefInfo>,
     pub(super) region_refs: Scoped<u16>,
+    pub(super) field_runs: FieldRuns,
     pub(super) fb_instances: Scoped<FbInstanceInfo>,
     pub(super) fb_arrays: Scoped<FbArrayInfo>,
     pub(super) held_slots: Scoped<HeldSlot>,
@@ -524,6 +525,7 @@ impl Layout {
         }
         layout.slot_end = next;
         layout.data_end = storage.region.end();
+        layout.field_runs = storage.region.take_field_runs();
         layout.descriptors = storage.descriptors.into_added();
         layout.debug.enumerations(types);
         Some(layout)
@@ -556,6 +558,7 @@ impl Layout {
         ctx.struct_array_vars = self.struct_array_vars;
         ctx.string_refs = self.string_refs;
         ctx.region_refs = self.region_refs;
+        ctx.field_runs = self.field_runs;
         ctx.fb_instances = self.fb_instances;
         ctx.fb_arrays = self.fb_arrays;
         ctx.held_slots = self.held_slots;

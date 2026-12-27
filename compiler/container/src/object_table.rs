@@ -33,7 +33,7 @@ use crate::{CharWidth, ContainerError, VarIndex};
 /// signed and an unsigned one are held differently. Wider values are all
 /// held one way: a `DINT`, a `UDINT`, a `DWORD`, a `REAL` and a `TIME` are
 /// each 32 bits in a slot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum ScalarForm {
     /// A `BOOL`: 0 or 1.
@@ -70,7 +70,7 @@ impl ScalarForm {
 
 /// One field of a structure: where it starts in the structure, in bytes,
 /// and the index of its held type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct HeldField {
     pub offset: u32,
     pub held_type: u16,
@@ -79,7 +79,7 @@ pub struct HeldField {
 /// How one value is held. An array and a structure name the held types of
 /// their elements and fields by index, and each such index is lower than
 /// the type's own, so the types cannot form a cycle.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum HeldType {
     /// A scalar in an 8-byte slot.
     Scalar(ScalarForm),

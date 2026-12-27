@@ -10,6 +10,8 @@ V4008,BcdInvalidDigit,Bit string is not BCD because a digit is above 9,struct
 V4009,BcdOverflow,Value has more digits than the BCD bit string holds,struct
 V4010,OutOfFuel,The program used all the fuel the host allowed,none
 V4011,NegativeShiftRight,Right shift of a negative integer,none
+V4012,InvalidReference,Reference names no variable,tuple
+V4013,AccessDoesNotFit,Access through a reference does not fit the variable it names,struct
 V9001,StackOverflow,VM operand stack overflow,none
 V9002,StackUnderflow,VM operand stack underflow,none
 V9003,InvalidInstruction,Unknown bytecode instruction,tuple
@@ -32,3 +34,4 @@ V9019,VariableTableTooSmall,Variable table has fewer slots than the container re
 V9020,CallStackUnderflow,VM call frame stack has no frame where the dispatch loop requires one,none
 V9021,StringCapacityExceeded,String value has more code units than the string can hold,struct
 V9022,InvalidObjectTable,Object table does not describe the storage of the container,tuple
+V9023,InvalidValueForm,Invalid value form byte,tuple

@@ -11,6 +11,7 @@
 
 use ironplc_container::{SlotIndex, VarIndex};
 use ironplc_ir::lowered::TypeTable;
+use ironplc_container::ValueForm;
 use ironplc_ir::{Diagnostic, Label};
 use ironplc_ir::{Located, SourceSpan};
 
@@ -33,6 +34,10 @@ pub(crate) struct Place<S> {
     /// context records no type for, which is loaded and stored at the default
     /// type and not truncated.
     type_info: Option<VarTypeInfo>,
+    /// How the value the place holds is held, which an access through a
+    /// reference states so that the VM can check it against the variable
+    /// the reference names. `None` until [`Place::holding`] gives it.
+    form: Option<ValueForm>,
     /// Where the place is named, for a diagnostic about its subscripts.
     span: SourceSpan,
 }
@@ -118,6 +123,7 @@ impl<S: Clone> Place<S> {
                         index: ElementIndex::Slot(slot),
                     },
                     type_info: Some(type_info),
+                    form: None,
                     span,
                 });
             }
@@ -160,6 +166,7 @@ impl<S: Clone> Place<S> {
                 field: index,
             },
             type_info,
+            form: None,
             span: field.span(),
         }))
     }
@@ -215,6 +222,7 @@ impl<S: Clone> Place<S> {
         Ok(Place {
             address,
             type_info,
+            form: None,
             span,
         })
     }
@@ -245,13 +253,32 @@ impl<S> Place<S> {
         Ok(Place {
             address: Address::Indirect(ref_slot),
             type_info: target,
+            form: None,
             span,
         })
     }
 }
 
+impl<S> Place<S> {
+    /// The same place, whose value is held as `form`: the form of the type
+    /// the lowered program gives the place.
+    pub(crate) fn holding(self, form: Option<ValueForm>) -> Self {
+        Place { form, ..self }
+    }
+
+    /// How the value the place holds is held, for an access through a
+    /// reference to state.
+    fn value_form(&self) -> Result<ValueForm, Diagnostic> {
+        self.form.ok_or_else(|| {
+            Diagnostic::internal_error_at(Label::span(
+                self.span.clone(),
+                "An access through a reference to a value of no known form",
+            ))
+        })
+    }
+}
+
 impl<S: Subscript> Place<S> {
-    /// The type the place's value is loaded and stored at.
     /// The variable whose slot the place is, when it is the whole of one.
     pub(crate) fn variable(&self) -> Option<VarIndex> {
         match &self.address {
@@ -274,7 +301,7 @@ impl<S: Subscript> Place<S> {
     ) -> Result<(), Diagnostic> {
         match &self.address {
             Address::Variable(var_index) => emit_load_var(emitter, *var_index, self.op_type()),
-            Address::Indirect(ref_slot) => emit_load_in_out(emitter, *ref_slot),
+            Address::Indirect(ref_slot) => emit_load_in_out(emitter, *ref_slot, self.value_form()?),
             Address::FbField { instance, field } => {
                 instance.emit_load(emitter, ctx)?;
                 emitter.emit_fb_load_param(*field);
@@ -289,7 +316,7 @@ impl<S: Subscript> Place<S> {
             } => {
                 index.emit(emitter, ctx, *var_index, &self.span)?;
                 if *through_ref {
-                    emitter.emit_load_array_deref(*var_index, *desc_index);
+                    emitter.emit_load_array_deref(*var_index, *desc_index, self.value_form()?);
                 } else {
                     emitter.emit_load_array(*var_index, *desc_index);
                 }
@@ -398,13 +425,14 @@ impl<S: Subscript> Place<S> {
                 emit_store_var(emitter, *var_index, self.op_type());
             }
             Address::Indirect(ref_slot) => {
+                let form = self.value_form()?;
                 emitter.emit_load_var_i64(*ref_slot);
                 emitter.emit_dup();
-                emitter.emit_load_indirect();
+                emitter.emit_load_indirect(form);
                 modify(emitter, ctx)?;
                 truncate(emitter);
                 emitter.emit_swap();
-                emitter.emit_store_indirect();
+                emitter.emit_store_indirect(form);
             }
             // `FB_LOAD_PARAM` leaves the instance below the value, where
             // `FB_STORE_PARAM` takes it.
@@ -425,7 +453,7 @@ impl<S: Subscript> Place<S> {
                 index.emit(emitter, ctx, *var_index, &self.span)?;
                 emitter.emit_dup();
                 if *through_ref {
-                    emitter.emit_load_array_deref(*var_index, *desc_index);
+                    emitter.emit_load_array_deref(*var_index, *desc_index, self.value_form()?);
                 } else {
                     emitter.emit_load_array(*var_index, *desc_index);
                 }
@@ -433,7 +461,7 @@ impl<S: Subscript> Place<S> {
                 truncate(emitter);
                 emitter.emit_swap();
                 if *through_ref {
-                    emitter.emit_store_array_deref(*var_index, *desc_index);
+                    emitter.emit_store_array_deref(*var_index, *desc_index, self.value_form()?);
                 } else {
                     emitter.emit_store_array(*var_index, *desc_index);
                 }
@@ -454,7 +482,7 @@ impl<S: Subscript> Place<S> {
             Address::Variable(var_index) => emit_store_var(emitter, *var_index, self.op_type()),
             Address::Indirect(ref_slot) => {
                 emitter.emit_load_var_i64(*ref_slot);
-                emitter.emit_store_indirect();
+                emitter.emit_store_indirect(self.value_form()?);
             }
             Address::FbField { instance, field } => {
                 instance.emit_load(emitter, ctx)?;
@@ -470,7 +498,7 @@ impl<S: Subscript> Place<S> {
             } => {
                 index.emit(emitter, ctx, *var_index, &self.span)?;
                 if *through_ref {
-                    emitter.emit_store_array_deref(*var_index, *desc_index);
+                    emitter.emit_store_array_deref(*var_index, *desc_index, self.value_form()?);
                 } else {
                     emitter.emit_store_array(*var_index, *desc_index);
                 }

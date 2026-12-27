@@ -64,13 +64,20 @@ pub enum Operand {
     FieldVarOffset,
     /// u16 variable index where the callee's parameters start.
     ParamVarOffset,
+    /// u8 form the value an access through a reference reads or writes is
+    /// held in: a scalar form (0 to 6), or 7 for a reference.
+    ValueForm,
 }
 
 impl Operand {
     /// The operand's width in bytes.
     pub const fn width(self) -> usize {
         match self {
-            Operand::FieldIndex | Operand::CmpOp | Operand::CharWidth | Operand::NumFields => 1,
+            Operand::FieldIndex
+            | Operand::CmpOp
+            | Operand::CharWidth
+            | Operand::NumFields
+            | Operand::ValueForm => 1,
             Operand::ConstIndex
             | Operand::VarIndex
             | Operand::RefIndex

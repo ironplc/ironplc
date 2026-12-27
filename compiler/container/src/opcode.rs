@@ -580,15 +580,17 @@ declare_instruction_set! {
     /// Operand 1: u16 reference variable index (little-endian). The slot holds the
     ///            target array's variable index.
     /// Operand 2: u16 array descriptor index (little-endian).
+    /// Operand 3: u8 form the element is held in (`crate::ValueForm`).
     /// Pops 1 (flat index), pushes 1 (element value). Net stack: 0.
-    LOAD_ARRAY_DEREF = (OP_CLASS_LOAD_ARRAY_DEREF, 0) => [RefIndex, ArrayDescIndex];
+    LOAD_ARRAY_DEREF = (OP_CLASS_LOAD_ARRAY_DEREF, 0) => [RefIndex, ArrayDescIndex, ValueForm];
 
     /// Store a value to an array element through a reference (double indirection).
     /// Operand 1: u16 reference variable index (little-endian). The slot holds the
     ///            target array's variable index.
     /// Operand 2: u16 array descriptor index (little-endian).
+    /// Operand 3: u8 form the element is held in (`crate::ValueForm`).
     /// Pops 2 (value, flat index). Net stack: -2.
-    STORE_ARRAY_DEREF = (OP_CLASS_STORE_ARRAY_DEREF, 0) => [RefIndex, ArrayDescIndex];
+    STORE_ARRAY_DEREF = (OP_CLASS_STORE_ARRAY_DEREF, 0) => [RefIndex, ArrayDescIndex, ValueForm];
 
     /// Copy a whole aggregate (array or structure) within the data region.
     ///
@@ -682,13 +684,15 @@ declare_instruction_set! {
     /// Indirect load: pops a reference from the stack, loads the value it
     /// names, and pushes it. The reference is a variable reference or a
     /// data-region reference to an 8-byte slot (`crate::reference`).
-    /// No operand. Stack: [..., ref] → [..., value].
-    LOAD_INDIRECT = (OP_CLASS_LOAD_INDIRECT, 0) => [];
+    /// Operand: u8 form the value is held in (`crate::ValueForm`).
+    /// Stack: [..., ref] → [..., value].
+    LOAD_INDIRECT = (OP_CLASS_LOAD_INDIRECT, 0) => [ValueForm];
 
     /// Indirect store: pops a reference and a value from the stack, and
     /// stores the value in what the reference names, as for `LOAD_INDIRECT`.
-    /// No operand. Stack: [..., value, ref] → [...].
-    STORE_INDIRECT = (OP_CLASS_STORE_INDIRECT, 0) => [];
+    /// Operand: u8 form the value is held in (`crate::ValueForm`).
+    /// Stack: [..., value, ref] → [...].
+    STORE_INDIRECT = (OP_CLASS_STORE_INDIRECT, 0) => [ValueForm];
 
     /// Store a 64-bit integer to the variable table.
     /// Operand: u16 variable index (little-endian).

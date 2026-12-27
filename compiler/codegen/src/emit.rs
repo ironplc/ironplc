@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use ironplc_container::opcode;
 use ironplc_container::{
-    CharWidth, FbTypeId, FunctionId, SourceColumn, SourceFileId, SourceLine, VarIndex,
+    CharWidth, FbTypeId, FunctionId, SourceColumn, SourceFileId, SourceLine, ValueForm, VarIndex,
 };
 use ironplc_ir::Diagnostic;
 
@@ -494,12 +494,19 @@ impl Emitter {
     emit_unaryop!(emit_trunc_u16, opcode::TRUNC_U16);
 
     // --- Reference (indirect) ops ---
-    emit_unaryop!(emit_load_indirect, opcode::LOAD_INDIRECT);
 
-    /// Emits STORE_INDIRECT.
+    /// Emits LOAD_INDIRECT with the form the value loaded is held in.
+    /// Pops 1 (reference), pushes 1 (value). Net: 0.
+    pub fn emit_load_indirect(&mut self, form: ValueForm) {
+        self.emit_opcode(opcode::LOAD_INDIRECT);
+        self.bytecode.push(form.as_u8());
+    }
+
+    /// Emits STORE_INDIRECT with the form the value stored is held in.
     /// Pops 2 (value and reference). Net: -2.
-    pub fn emit_store_indirect(&mut self) {
+    pub fn emit_store_indirect(&mut self, form: ValueForm) {
         self.emit_opcode(opcode::STORE_INDIRECT);
+        self.bytecode.push(form.as_u8());
         self.pop_stack(2);
     }
 
@@ -535,24 +542,38 @@ impl Emitter {
         self.pop_stack(2);
     }
 
-    /// Emits LOAD_ARRAY_DEREF with ref_var_index and desc_index operands.
+    /// Emits LOAD_ARRAY_DEREF with ref_var_index and desc_index operands,
+    /// and the form the element loaded is held in.
     /// Pops 1 (flat index), pushes 1 (element value). Net: 0.
-    pub fn emit_load_array_deref(&mut self, ref_var_index: VarIndex, desc_index: u16) {
+    pub fn emit_load_array_deref(
+        &mut self,
+        ref_var_index: VarIndex,
+        desc_index: u16,
+        form: ValueForm,
+    ) {
         self.emit_opcode(opcode::LOAD_ARRAY_DEREF);
         self.bytecode
             .extend_from_slice(&ref_var_index.to_le_bytes());
         self.bytecode.extend_from_slice(&desc_index.to_le_bytes());
+        self.bytecode.push(form.as_u8());
         self.pop_stack(1);
         self.push_stack(1);
     }
 
-    /// Emits STORE_ARRAY_DEREF with ref_var_index and desc_index operands.
+    /// Emits STORE_ARRAY_DEREF with ref_var_index and desc_index operands,
+    /// and the form the element stored is held in.
     /// Pops 2 (value and flat index). Net: -2.
-    pub fn emit_store_array_deref(&mut self, ref_var_index: VarIndex, desc_index: u16) {
+    pub fn emit_store_array_deref(
+        &mut self,
+        ref_var_index: VarIndex,
+        desc_index: u16,
+        form: ValueForm,
+    ) {
         self.emit_opcode(opcode::STORE_ARRAY_DEREF);
         self.bytecode
             .extend_from_slice(&ref_var_index.to_le_bytes());
         self.bytecode.extend_from_slice(&desc_index.to_le_bytes());
+        self.bytecode.push(form.as_u8());
         self.pop_stack(2);
     }
 
