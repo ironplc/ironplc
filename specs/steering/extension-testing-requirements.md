@@ -18,11 +18,7 @@ Set the initial threshold at **80% line coverage** on unit-testable modules. Thi
 
 ### Enforcement
 
-The `test:unit` npm script must fail if coverage drops below the threshold. Use `c8` (the Node.js coverage tool):
-
-```json
-"test:unit": "c8 --check-coverage --lines 80 mocha 'out/test/unit/**/*.test.js'"
-```
+The `test:unit` npm script must fail if coverage drops below the threshold. It uses `c8`, the Node.js coverage tool, as [Coverage with c8](../design/extension-testing-implementation.md#coverage-with-c8) describes.
 
 The `just ci` target must include `test-unit` and must run it before functional tests so that a coverage failure is caught early.
 
