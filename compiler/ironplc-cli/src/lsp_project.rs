@@ -407,24 +407,14 @@ impl LspProject {
     pub(crate) fn run_step(&mut self, scans: u32) -> RunResult {
         match self.runner.as_mut() {
             Some(runner) => runner.step(scans),
-            None => RunResult {
-                ok: false,
-                variables: vec![],
-                total_scans: 0,
-                error: Some("No program loaded. Send ironplc/run first.".to_string()),
-            },
+            None => RunResult::failed(0, "No program loaded. Send ironplc/run first."),
         }
     }
 
     /// Stop the current execution session and release resources.
     pub(crate) fn run_stop(&mut self) -> RunResult {
         self.runner = None;
-        RunResult {
-            ok: true,
-            variables: vec![],
-            total_scans: 0,
-            error: None,
-        }
+        RunResult::succeeded(0)
     }
 }
 

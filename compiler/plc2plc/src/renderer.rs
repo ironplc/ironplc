@@ -628,7 +628,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(init) = &node.default {
             self.write_ws(":=");
-            self.visit_signed_integer(init)?;
+            self.write_ws(&init.to_string());
         }
 
         Ok(())
@@ -938,7 +938,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(iv) = &node.initial_value {
             self.write_ws(":=");
-            self.visit_signed_integer(iv)?;
+            self.write_ws(&iv.to_string());
         }
 
         Ok(())
