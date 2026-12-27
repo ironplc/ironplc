@@ -6,6 +6,10 @@
 //! reads the header and content there; this module renders the content as an
 //! IEC 61131-3 literal. The header's own `char_width` decides the encoding,
 //! which is why nothing here needs the variable's IEC type tag.
+//!
+//! Every surface that shows a string as text shows it through
+//! [`string_literal`]: the renderer, for a string in the data region, and a
+//! caller that kept the content of a string the data region no longer holds.
 
 use std::format;
 use std::string::String;
@@ -13,17 +17,25 @@ use std::string::String;
 use crate::{CharWidth, StoredString, StringReadError};
 
 /// Reads a string value from the data region at `data_offset` and renders it
-/// as an IEC 61131-3 literal: single-quoted for a narrow (Latin-1) string,
-/// double-quoted for a wide (UTF-16LE) one.
+/// as the [`string_literal`] of its content.
 pub(super) fn read_string_value(
     data_region: &[u8],
     data_offset: u32,
 ) -> Result<String, StringReadError> {
     let stored = StoredString::read(data_region, data_offset)?;
-    Ok(match stored.char_width {
-        CharWidth::Narrow => format_narrow_literal(stored.content),
-        CharWidth::Wide => format_wide_literal(stored.content),
-    })
+    Ok(string_literal(stored.char_width, stored.content))
+}
+
+/// The IEC 61131-3 literal that a string with the bytes `content` is written
+/// as: single-quoted for a narrow (Latin-1) string, double-quoted for a wide
+/// (UTF-16LE) one, with `$` escapes for what is not printable ASCII.
+///
+/// `content` is what [`StoredString::content`] holds, without the header.
+pub fn string_literal(char_width: CharWidth, content: &[u8]) -> String {
+    match char_width {
+        CharWidth::Narrow => format_narrow_literal(content),
+        CharWidth::Wide => format_wide_literal(content),
+    }
 }
 
 /// Renders Latin-1 STRING bytes as a single-quoted IEC 61131-3 literal.
@@ -152,5 +164,16 @@ mod tests {
     fn read_string_value_when_null_or_high_byte_then_hex_escape() {
         let data = region(3, 1, &[0x00, 0x01, 0xFF]);
         assert_eq!(read_string_value(&data, 0).unwrap(), "'$00$01$FF'");
+    }
+
+    #[test]
+    fn string_literal_when_narrow_then_single_quoted_with_escapes() {
+        assert_eq!(string_literal(CharWidth::Narrow, b"it's\n"), "'it$'s$L'");
+    }
+
+    #[test]
+    fn string_literal_when_wide_then_double_quoted_with_escapes() {
+        let (_, content) = utf16("it's \u{E9}");
+        assert_eq!(string_literal(CharWidth::Wide, &content), "\"it's $00E9\"");
     }
 }
