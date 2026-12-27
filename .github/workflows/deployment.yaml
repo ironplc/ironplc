@@ -192,7 +192,7 @@ jobs:
     # Scopes VS_MARKETPLACE_TOKEN, OVSX_PAT to deployments from main.
     # See specs/adrs/0032-ci-gating-and-secret-scoping.md.
     environment: production
-    # irongut/EditRelease flips the release to latest via GITHUB_TOKEN.
+    # The last step marks the release as the latest via GITHUB_TOKEN.
     permissions:
       contents: write
     defaults:
@@ -247,15 +247,16 @@ jobs:
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
 
-      # Save artifacts
+      # Take the release out of prerelease and mark it as the latest one.
+      # `make_latest` has to be explicit: without it, GitHub can keep calling an
+      # older release the latest. install.sh installs the release that GitHub
+      # calls the latest.
       - name: Publish GitHub Release
         if: ${{ !inputs.dryrun }}
-        uses: irongut/EditRelease@ccf529ad26dddf9996e7dd0f24ca5da4ea507cc2 # v1.2.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          id: ${{ needs.release.outputs.gh-release-id }}
-          prerelease: false
-          makeLatest: true
+        run: gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F prerelease=false -f make_latest=true --jq .html_url
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.release.outputs.gh-release-id }}
 
   publish-playground:
     name: Publish Playground to playground.ironplc.com
