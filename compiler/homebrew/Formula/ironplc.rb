@@ -8,7 +8,8 @@
 # * VERSION - the bare version number, such as 1.2.3
 # * MACARMSHA256 - the SHA256 of the macOS archive for Apple Silicon
 # * MACINTELSHA256 - the SHA256 of the macOS archive for Intel
-# * LINUXSHA256 - the SHA256 of the Linux archive
+# * LINUXARMSHA256 - the SHA256 of the Linux archive for ARM64
+# * LINUXINTELSHA256 - the SHA256 of the Linux archive for x86_64
 #
 # `just publish` in the compiler directory fills in the template.
 #
@@ -33,8 +34,14 @@ class Ironplc < Formula
         end
     end
     on_linux do
-        url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/ironplcc-x86_64-linux-musl.tar.gz"
-        sha256 "${LINUXSHA256}"
+        on_arm do
+            url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/ironplcc-aarch64-linux-musl.tar.gz"
+            sha256 "${LINUXARMSHA256}"
+        end
+        on_intel do
+            url "https://github.com/ironplc/ironplc/releases/download/v${VERSION}/ironplcc-x86_64-linux-musl.tar.gz"
+            sha256 "${LINUXINTELSHA256}"
+        end
     end
   
     def install

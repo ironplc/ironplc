@@ -185,11 +185,9 @@ detect_platform() {
 
     case "${os}-${arch}" in
         linux-x86_64)    artifact="ironplcc-x86_64-linux-musl.tar.gz" ;;
+        linux-aarch64)   artifact="ironplcc-aarch64-linux-musl.tar.gz" ;;
         macos-x86_64)    artifact="ironplcc-x86_64-macos.tar.gz" ;;
         macos-aarch64)   artifact="ironplcc-aarch64-macos.tar.gz" ;;
-        linux-aarch64)
-            die "Linux aarch64 (arm64) prebuilt binaries are not available yet. Track ${ISSUES_URL} or build from source."
-            ;;
         *)
             die "unsupported platform combination: ${os}/${arch}"
             ;;

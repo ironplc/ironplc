@@ -128,8 +128,12 @@ _package-macos version filename target:
   tar -czvf {{filename}} --directory=target/{{target}}/release {{binaries}} bom.cdx.json resources
   shasum -a 256 {{filename}} > {{filename}}.sha256
 
+# `blake3` compiles C for ARM. The `cc` crate falls back to the system compiler for
+# x86_64 musl but looks only for `aarch64-linux-musl-gcc` for ARM64 musl, which
+# Linux distributions do not have by default, so name the system compiler here.
+# To cross-compile, set the variable to a compiler for ARM64.
 _package-linux version filename target:
-  cargo build --release --target {{target}}
+  CC_aarch64_unknown_linux_musl="${CC_aarch64_unknown_linux_musl:-cc}" cargo build --release --target {{target}}
   cp bom.cdx.json target/{{target}}/release/bom.cdx.json
   # Stage the compatibility libraries so they ship beside the binaries; the
   # loader reads them from `<bindir>/resources/libs` at runtime.
@@ -199,13 +203,15 @@ publish version:
   }
   mac_arm="$(sha256_of ironplcc-aarch64-macos.tar.gz)"
   mac_intel="$(sha256_of ironplcc-x86_64-macos.tar.gz)"
-  linux="$(sha256_of ironplcc-x86_64-linux-musl.tar.gz)"
+  linux_arm="$(sha256_of ironplcc-aarch64-linux-musl.tar.gz)"
+  linux_intel="$(sha256_of ironplcc-x86_64-linux-musl.tar.gz)"
   rm -rf target/homebrew
   mkdir -p target
   cp -r homebrew target
   # `sed` rather than `envsubst`, which macOS does not have.
   sed -e "s#\${VERSION}#{{version}}#g" -e "s#\${MACARMSHA256}#$mac_arm#g" \
-      -e "s#\${MACINTELSHA256}#$mac_intel#g" -e "s#\${LINUXSHA256}#$linux#g" \
+      -e "s#\${MACINTELSHA256}#$mac_intel#g" -e "s#\${LINUXARMSHA256}#$linux_arm#g" \
+      -e "s#\${LINUXINTELSHA256}#$linux_intel#g" \
       homebrew/Formula/ironplc.rb > target/homebrew/Formula/ironplc.rb
 
 # Generate a CycloneDX JSON SBOM (bom.cdx.json) for the workspace. Requires cargo-cyclonedx and cyclonedx CLI on PATH.

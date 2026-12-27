@@ -26,7 +26,7 @@ IronPLC supports the following platforms:
 
 - Windows (x64, arm64)
 - macOS (x64, arm64)
-- Linux (x64)
+- Linux (x64, arm64)
 
 -------------
 Prerequisites
@@ -113,8 +113,6 @@ Follow the steps below to install IronPLC.
    .. code-block:: sh
 
       curl -fsSL https://www.ironplc.com/install.sh | IRONPLC_VERSION=v0.201.0 sh
-
-   Prebuilt binaries are currently provided for x86_64 Linux only.
 
 Then install the IronPLC extension, which is the same on every operating
 system.
