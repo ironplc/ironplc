@@ -193,13 +193,13 @@ parsing the text.
 | **REQ-VH-vm-variables-012** | `REAL`, `LREAL` | The value; none for a NaN or an infinity |
 | **REQ-VH-vm-variables-013** | `TIME`, `LTIME` | Milliseconds, with a fraction |
 | **REQ-VH-vm-variables-014** | Enumerations | The number the member stands for; none for a number that is no member's |
-| **REQ-VH-vm-variables-015** | `DATE`, `LDATE`, `DATE_AND_TIME`, `LDATE_AND_TIME` | Whole seconds since 1970-01-01 |
+| **REQ-VH-vm-variables-015** | `DATE`, `LDATE`, `DATE_AND_TIME`, `LDATE_AND_TIME` | Whole seconds since 1970-01-01; none after 9999-12-31, the last day a `Value` holds |
 | **REQ-VH-vm-variables-009** | `TIME_OF_DAY`, `LTIME_OF_DAY` | Whole milliseconds since midnight |
 | **REQ-VH-vm-variables-016** | `STRING`, `WSTRING` | A number that stands for the content (below) |
 | **REQ-VH-vm-variables-017** | Any type the API does not read | None, and no history |
 
-A number is an `f64`, so a 64-bit integer beyond 2^53 is drawn at the nearest
-one. Its text is exact.
+A number is a `ChartNumber`, an `f64` that is always finite. A 64-bit integer
+beyond 2^53 is drawn at the nearest one. Its text is exact.
 
 A date or time is drawn as that integer. It is shown to a person as text, like
 every other value: the Value column and hover give `D#2026-12-26`, not the count

@@ -205,12 +205,7 @@ impl Variable {
     /// (REQ-VA-vm-variables-031).
     pub fn read(&self, vm: &impl VariableView) -> Result<Value, AccessError> {
         match &self.storage {
-            Storage::Slot(value_type) => value_type
-                .decode_slot(self.read_slot(vm)?)
-                .map_err(|error| self.decode_error(error)),
-            Storage::Enumerated(members) => members
-                .decode_slot(self.read_slot(vm)?)
-                .map_err(|error| self.decode_error(error)),
+            Storage::Slot(_) | Storage::Enumerated(_) => self.decode_slot(self.read_slot(vm)?),
             Storage::String {
                 data_offset,
                 capacity,
@@ -271,6 +266,16 @@ impl Variable {
             // the storage it was made for.
             _ => Err(self.unsupported()),
         }
+    }
+
+    /// The value `slot` holds, for a variable whose whole value is in its slot.
+    pub(crate) fn decode_slot(&self, slot: Slot) -> Result<Value, AccessError> {
+        match &self.storage {
+            Storage::Slot(value_type) => value_type.decode_slot(slot),
+            Storage::Enumerated(members) => members.decode_slot(slot),
+            Storage::String { .. } | Storage::Unsupported => Err(DecodeError::NotInSlot),
+        }
+        .map_err(|error| self.decode_error(error))
     }
 
     /// The variable's slot.
