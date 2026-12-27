@@ -426,6 +426,13 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    // The type prefix is part of the value's meaning: `r := INT#100` and
+    // `r := 100` need not both be accepted.
+    fn visit_integer_literal(&mut self, node: &IntegerLiteral) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
+        Ok(())
+    }
+
     fn visit_real_literal(&mut self, node: &RealLiteral) -> Result<Self::Value, Diagnostic> {
         self.write_ws(&node.to_string());
         Ok(())
