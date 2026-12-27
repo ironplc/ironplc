@@ -626,6 +626,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_radix_subrange_bounds,
 
+    "Allow an integer written with its type as the default of a subrange, e.g. INT(1..5) := INT#3",
+    "--allow-typed-subrange-default",
+    [Rusty, Codesys, TwinCat],
+    allow_typed_subrange_default,
+
     "Allow RETURN(condition), a RETURN that happens only when the BOOL condition is TRUE",
     "--allow-conditional-return",
     [Codesys, TwinCat],

@@ -4,6 +4,9 @@ Function Blocks
 
 Standard function blocks defined by IEC 61131-3.
 
+Which of these function blocks a program has depends on the selected base set.
+See :ref:`standard-library-availability`.
+
 Timers
 ------
 
