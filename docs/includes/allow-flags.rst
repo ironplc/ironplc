@@ -237,6 +237,15 @@
    *only* located variables is unaffected by this flag — it is standard
    syntax and always allowed.
 
+``--allow-structure-member-address``
+   Allow an incomplete address on an element of a :doc:`structure
+   </reference/language/data-types/derived/structure-types>`, such as
+   ``STRUCT start AT %I* : BOOL; END_STRUCT``. IEC 61131-3:2003 gives one
+   only to a variable. IronPLC does not connect the element to an input or
+   output: it is an ordinary element. Without this flag, such an element
+   produces :doc:`P4138 </reference/compiler/problems/P4138>`. Enabled by
+   ``--dialect=rusty`` and ``--dialect=twincat``.
+
 ``--allow-constant-initializer-expressions``
    Allow a ``VAR`` initializer or a ``TYPE`` default to be a constant
    *expression* — the name of a declared ``CONSTANT`` variable

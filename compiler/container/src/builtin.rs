@@ -388,6 +388,23 @@ declare_builtins! {
     /// As [`ROUND_EVEN_F32`], on f64.
     ROUND_EVEN_F64 = 0x03AD, args 1;
 
+    // --- 64-bit numeric to STRING ---
+    //
+    // Dispatched inline in the VM main loop, like CONV_I32_TO_STR, because
+    // they need the temp buffers.
+
+    /// Convert signed 64-bit integer to decimal string.
+    /// Stack: pop i64, push buf_idx (temp buffer with result).
+    CONV_I64_TO_STR = 0x03AE, args 1;
+
+    /// Convert unsigned 64-bit integer to decimal string.
+    /// Stack: pop i64 (treated as u64), push buf_idx.
+    CONV_U64_TO_STR = 0x03AF, args 1;
+
+    /// Convert 64-bit float to decimal string.
+    /// Stack: pop f64, push buf_idx (temp buffer with result).
+    CONV_F64_TO_STR = 0x03B0, args 1;
+
     // =========================================================================
     // STRING_TO_<numeric> under behavior policies (ADR-0049)
     //
@@ -769,7 +786,15 @@ pub fn arg_count_opt(func_id: u16) -> Option<u16> {
 /// container header's pool size cannot drift from the bytecode that draws on
 /// the pool; a new string-producing built-in must be added here.
 pub fn allocates_temp_buf(func_id: u16) -> bool {
-    matches!(func_id, CONV_I32_TO_STR | CONV_U32_TO_STR | CONV_F32_TO_STR)
+    matches!(
+        func_id,
+        CONV_I32_TO_STR
+            | CONV_U32_TO_STR
+            | CONV_F32_TO_STR
+            | CONV_I64_TO_STR
+            | CONV_U64_TO_STR
+            | CONV_F64_TO_STR
+    )
 }
 
 #[cfg(test)]
@@ -781,6 +806,9 @@ mod tests {
         assert!(allocates_temp_buf(CONV_I32_TO_STR));
         assert!(allocates_temp_buf(CONV_U32_TO_STR));
         assert!(allocates_temp_buf(CONV_F32_TO_STR));
+        assert!(allocates_temp_buf(CONV_I64_TO_STR));
+        assert!(allocates_temp_buf(CONV_U64_TO_STR));
+        assert!(allocates_temp_buf(CONV_F64_TO_STR));
     }
 
     #[test]

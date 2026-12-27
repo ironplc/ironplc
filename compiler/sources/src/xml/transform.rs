@@ -226,6 +226,7 @@ fn transform_struct_decl(
             let member_type = transform_data_type(&member.member_type, file_id)?;
             Ok(StructureElementDeclaration {
                 name: make_id(&member.name, file_id),
+                address: None,
                 init: InitialValueAssignmentKind::Simple(SimpleInitializer {
                     type_name: member_type,
                     initial_value: None,

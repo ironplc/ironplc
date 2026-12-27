@@ -29,6 +29,7 @@ mod calendar;
 mod enumerations;
 mod errors;
 mod finding;
+mod functions;
 mod history;
 mod instances;
 mod listing;
