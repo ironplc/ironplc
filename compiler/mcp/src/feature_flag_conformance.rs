@@ -372,6 +372,22 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK FB_Base\nVAR\nx : INT;\nEND_VAR\nEND_FUNCTION_BLOCK\nFUNCTION_BLOCK FB_Derived EXTENDS FB_Base\nEND_FUNCTION_BLOCK",
         project_files: &[],
     },
+    // A PROPERTY declaration: rejected (P4142) when the flag is off.
+    // `allow_fb_inheritance` is what recognizes PROPERTY at all.
+    FlagFixture {
+        key: "allow_property",
+        prereqs: &["allow_fb_inheritance"],
+        source: "FUNCTION_BLOCK FB_Motor\nVAR\nx : INT;\nEND_VAR\nPROPERTY Speed : INT\nGET\nSpeed := x;\nEND_GET\nEND_PROPERTY\nEND_FUNCTION_BLOCK",
+        project_files: &[],
+    },
+    // `THIS^`: rejected (P4143) when the flag is off. `allow_fb_inheritance`
+    // is what recognizes METHOD and THIS at all.
+    FlagFixture {
+        key: "allow_this_pointer",
+        prereqs: &["allow_fb_inheritance"],
+        source: "FUNCTION_BLOCK FB_Motor\nMETHOD Stop\nEND_METHOD\nMETHOD Halt\nTHIS^.Stop();\nEND_METHOD\nEND_FUNCTION_BLOCK",
+        project_files: &[],
+    },
     // An explicit per-member value in an enum declaration. The parser accepts
     // it unconditionally; a semantic rule rejects it (P4055) when the flag is
     // off. A declaration whose members are all bare names is Edition 2 syntax

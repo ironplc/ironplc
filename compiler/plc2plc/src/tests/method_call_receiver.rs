@@ -34,6 +34,7 @@ END_FUNCTION_BLOCK
     );
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         allow_pointer_to: true,
         ..CompilerOptions::default()
     };

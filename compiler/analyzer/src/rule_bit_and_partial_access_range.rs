@@ -275,6 +275,7 @@ mod tests {
     fn self_ref_codes(body: &str) -> Vec<String> {
         let options = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             allow_partial_access_syntax: true,
             ..CompilerOptions::default()
         };
@@ -586,6 +587,7 @@ END_CONFIGURATION",
     fn apply_when_method_local_bit_out_of_range_then_err() {
         let opts = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             ..CompilerOptions::default()
         };
         let program = "FUNCTION_BLOCK FB_Motor

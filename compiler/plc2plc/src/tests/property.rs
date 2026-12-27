@@ -136,6 +136,7 @@ END_FUNCTION_BLOCK
 fn write_to_string_when_property_then_round_trips(#[case] source: &str) {
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
         ..CompilerOptions::default()
     };
     assert_round_trips(source, &options);
@@ -163,6 +164,7 @@ END_FUNCTION_BLOCK
 ";
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
         ..CompilerOptions::default()
     };
     let library = parse_program(source, &FileId::default(), &options).unwrap();

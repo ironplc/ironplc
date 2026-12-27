@@ -18,6 +18,7 @@ fn qualifier(library: &Library, name: &str) -> DeclarationQualifier {
 fn oop_options() -> CompilerOptions {
     CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     }
 }

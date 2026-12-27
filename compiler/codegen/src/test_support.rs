@@ -29,6 +29,7 @@ pub(crate) fn compile_analyzed(
 pub(crate) fn lowered(source: &str) -> ironplc_ir::lowered::Program {
     let options = ironplc_parser::options::CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..Default::default()
     };
     let library =

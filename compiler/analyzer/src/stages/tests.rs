@@ -278,6 +278,8 @@ END_FUNCTION_BLOCK";
 fn self_ref_codes(body: &str) -> Vec<String> {
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     };
     let program = format!(
@@ -334,6 +336,8 @@ fn analyze_when_self_ref_member_then_ok(#[case] body: &str) {
 pub(super) fn analysis_codes(program: &str) -> Vec<String> {
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
+        allow_this_pointer: true,
         allow_top_level_var_global: true,
         ..CompilerOptions::default()
     };
@@ -769,6 +773,8 @@ fn analyze_when_bare_self_ref_then_not_implemented() {
 fn analyze_when_no_self_ref_then_no_not_implemented() {
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     };
     let program = "

@@ -113,7 +113,8 @@ information from your build of :program:`ironplcc`.
 
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
    ``--allow-continue``, ``--allow-variable-length-arrays``, and
    ``--allow-sub-millisecond-units``.
 
@@ -141,7 +142,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-typed-case-labels``,
    ``--allow-string-length-expression``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-typed-subrange-default``,
@@ -179,7 +181,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-typed-case-labels``,
    ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-typed-subrange-default``,
@@ -235,7 +238,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-typed-case-labels``,
    ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-typed-subrange-default``,

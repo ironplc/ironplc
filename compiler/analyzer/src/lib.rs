@@ -100,6 +100,7 @@ mod rule_pou_hierarchy;
 mod rule_pou_member_allowed;
 mod rule_program_task_definition_exists;
 mod rule_program_var_hides_global;
+mod rule_property_allowed;
 mod rule_qualified_name_allowed;
 mod rule_qualified_name_library;
 mod rule_range_limits;

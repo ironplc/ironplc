@@ -11,6 +11,7 @@ fn opts() -> CompilerOptions {
     CompilerOptions {
         allow_input_constant: true,
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         allow_pointer_to: true,
         allow_adr: true,
         ..CompilerOptions::default()

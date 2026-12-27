@@ -577,6 +577,7 @@ END_CONFIGURATION"#;
             allow_c_style_comments: true,
             allow_continue: true,
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             allow_long_time_types: true,
             allow_partial_access_syntax: true,
             allow_persistent_var: true,

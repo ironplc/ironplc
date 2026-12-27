@@ -7,6 +7,7 @@ use spec_test_macro::spec_test;
 fn inheritance_options() -> CompilerOptions {
     CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     }
 }

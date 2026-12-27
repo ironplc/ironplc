@@ -19,6 +19,11 @@ type cannot redeclare a variable it inherits
 .. |flag| replace:: ``--allow-fb-inheritance``
 .. include:: /includes/oop-keyword-flag.rst
 
+``THIS`` also needs the ``--allow-this-pointer`` flag, which every dialect
+that enables |flag| enables too. Without it, ``THIS^`` and ``THIS`` are
+:doc:`P4143 </reference/compiler/problems/P4143>`. ``SUPER^`` does not need
+it.
+
 .. list-table::
    :widths: 30 70
 
@@ -33,8 +38,8 @@ type cannot redeclare a variable it inherits
        (:doc:`P9999 </reference/compiler/problems/P9999>`).
        A ``THIS^`` call of a method that a type derived from the calling
        one overrides also reports P9999: it needs dispatch at run time.
-       Enable with
-       ``--allow-fb-inheritance``; see
+       Enable with ``--allow-fb-inheritance``, and ``--allow-this-pointer``
+       for ``THIS``; see
        :doc:`/explanation/enabling-dialects-and-features`.
 
 Syntax

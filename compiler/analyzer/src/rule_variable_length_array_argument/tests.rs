@@ -7,6 +7,7 @@ fn options() -> CompilerOptions {
     CompilerOptions {
         allow_variable_length_arrays: true,
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     }
 }

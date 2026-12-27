@@ -47,6 +47,7 @@ END_PROGRAM
     );
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     };
 
@@ -93,6 +94,7 @@ END_PROGRAM
     );
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     };
 
