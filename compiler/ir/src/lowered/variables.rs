@@ -311,7 +311,7 @@ pub enum Declaration {
 }
 
 /// The statements a POU runs: the stores at its head that give its
-/// variables their starting values (REQ-LOW-lowering-195, 201), then its
+/// variables their starting values (REQ-LOW-lowering-238, 201), then its
 /// own.
 #[derive(Clone, Debug)]
 struct Body {

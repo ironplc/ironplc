@@ -52,7 +52,8 @@ fn initialized_and_assigned(
 #[case::same_type("REF_TO INT", "i", &[])]
 #[case::reference_to_a_reference("REF_TO REF_TO INT", "r", &[])]
 #[case::array_spelled_in_place("REF_TO ARRAY[1..3] OF DINT", "a3", &[])]
-#[case::other_array_spelled_in_place("REF_TO ARRAY[1..3] OF DINT", "a4", &[])]
+#[case::longer_array_spelled_in_place("REF_TO ARRAY[1..3] OF DINT", "a4", &[])]
+#[case::shorter_array_spelled_in_place("REF_TO ARRAY[1..4] OF DINT", "a3", &[Problem::ReferenceTypeMismatch])]
 #[case::another_type("REF_TO INT", "d", &[Problem::ReferenceTypeMismatch])]
 #[case::a_reference_for_a_value("REF_TO INT", "r", &[Problem::ReferenceTypeMismatch])]
 #[case::a_value_for_a_reference("REF_TO REF_TO INT", "i", &[Problem::ReferenceTypeMismatch])]
@@ -71,11 +72,13 @@ fn apply_when_initialized_with_ref_then_as_assigned(
 
 #[spec_test(REQ_IC_analyzer_136)]
 #[rstest]
-#[case::another_type("REF_TO INT", "d")]
-#[case::a_reference_for_a_value("REF_TO INT", "r")]
-fn apply_when_initialized_with_ref_of_another_type_and_type_punning_allowed_then_ok(
+#[case::another_type_held_the_same_way("REF_TO UDINT", "d", &[])]
+#[case::another_type_held_differently("REF_TO INT", "d", &[Problem::ReferenceTypeMismatch])]
+#[case::a_reference_for_a_value("REF_TO INT", "r", &[Problem::ReferenceTypeMismatch])]
+fn apply_when_initialized_with_ref_of_another_type_and_type_punning_allowed_then_as_assigned(
     #[case] target: &str,
     #[case] operand: &str,
+    #[case] expected: &[Problem],
 ) {
     let options = CompilerOptions {
         allow_ref_type_punning: true,
@@ -83,8 +86,8 @@ fn apply_when_initialized_with_ref_of_another_type_and_type_punning_allowed_then
     };
     let (initialized, assigned) = initialized_and_assigned(target, operand, &options);
 
-    assert_eq!(initialized, codes(&[]));
-    assert_eq!(assigned, codes(&[]));
+    assert_eq!(initialized, codes(expected));
+    assert_eq!(assigned, codes(expected));
 }
 
 #[spec_test(REQ_IC_analyzer_136)]

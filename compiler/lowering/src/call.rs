@@ -2,7 +2,7 @@
 //! POU (`function.rs`). Of the standard functions, a function form of an
 //! operator, and `MOVE`, lower to what the operator, or the operand, lowers
 //! to; a type conversion between numbers and `TRUNC` to a `Convert`;
-//! `SIZEOF` to a constant;
+//! `SIZEOF` to a constant (`sizeof.rs`);
 //! a time or date function to arithmetic (`time.rs`); any other function is
 //! the `Intrinsic` for its function at its operand types
 //! (REQ-LOW-lowering-147), a string function at the encoding of its strings
@@ -18,9 +18,8 @@ use ironplc_dsl::textual::{
     CompareOp, Expr as AstExpr, ExprKind as AstExprKind, Function, Operator,
 };
 use ironplc_ir::lowered::{
-    Arg, BinaryOp, CompareOp as LoweredCompareOp, DigitOverflow, Encoding, Expr, Intrinsic,
-    InvalidDigit, NarrowWidth, NegativeShift, Param, ScalarType, Signedness, StringShape, TypeId,
-    TypeKind, TypeTable,
+    Arg, BinaryOp, CompareOp as LoweredCompareOp, DigitOverflow, Expr, Intrinsic, InvalidDigit,
+    NarrowWidth, NegativeShift, Param, ScalarType, Signedness,
 };
 
 use crate::typed::Arithmetic;
@@ -254,6 +253,7 @@ impl Lowering<'_> {
         // The analyzer recorded the target as the type of the call.
         let target = self.typed(expr)?;
         let to = target.scalar()?;
+        let value_expr = value;
         let value = self.expr(frame, value)?;
         if to == ScalarType::Bool {
             let zero = Expr::integer(0, value.ty(), span.clone())?;
@@ -267,11 +267,7 @@ impl Lowering<'_> {
         } else {
             value
         };
-        let value = if value.ty() == to {
-            value
-        } else {
-            Expr::convert(value, to, span.clone())?
-        };
+        let value = self.convert_value(value, value_expr, expr, to, &span)?;
         match self.program.types().narrowed_storage(target.ty) {
             Some(width) => Ok(Expr::truncate(width, value, span)?),
             None => Ok(value),
@@ -391,23 +387,6 @@ impl Lowering<'_> {
         self.of_own_type(expr, encoded)
     }
 
-    /// `SIZEOF(value)`, the expression `expr`: the size in bytes of the type
-    /// of `value`, which is not evaluated, as a constant of the integer the
-    /// analyzer recorded for the call (REQ-LOW-lowering-103). A type whose
-    /// size only a layout gives, such as a structure, is not lowered.
-    fn sizeof(&mut self, expr: &AstExpr, value: &AstExpr) -> Lowered<Expr> {
-        let ty = self.typed(expr)?.scalar()?;
-        let of = self.typed(value)?.ty;
-        let size = byte_size(self.program.types(), of).ok_or(Unlowered::NotYet)?;
-        if !ty
-            .integer_range()
-            .is_some_and(|(min, max)| (min..=max).contains(&size))
-        {
-            return Err(Unlowered::NotYet);
-        }
-        Ok(Expr::integer(size, ty, expr.span())?)
-    }
-
     /// The call `expr` of the numeric function `function` with `args`. The
     /// operator `a ** b` is a call of `EXPT`.
     pub(crate) fn numeric_call(
@@ -492,7 +471,7 @@ impl Lowering<'_> {
     /// `SEL` or `MUX` of `BOOL`s, the call `expr`: the selection `intrinsic`
     /// at the signed 32-bit integer, of each `BOOL` it selects between
     /// converted to that integer as `BOOL_TO_DINT` converts it, compared with
-    /// zero as `DINT_TO_BOOL` converts the integer back (REQ-LOW-lowering-202).
+    /// zero as `DINT_TO_BOOL` converts the integer back (REQ-LOW-lowering-239).
     /// No `Intrinsic` selects between `BOOL`s, and the integers of `TRUE` and
     /// `FALSE` select as the `BOOL`s do. The selector is lowered as it is.
     fn bool_selection(
@@ -848,45 +827,6 @@ fn at_width(width: u8, [bits_8, bits_16, bits_32, bits_64]: [Intrinsic; 4]) -> O
         64 => Some(bits_64),
         // No integer or bit string has any other width.
         _ => None,
-    }
-}
-
-/// The size in bytes of a value of `ty`, from the language's storage widths
-/// (REQ-LOW-lowering-103): a `BOOL` takes a byte, a string one code unit
-/// more than its capacity, as CODESYS, TwinCAT and RuSTy store its
-/// terminator, an enumeration its underlying type's size, and an array its
-/// element's size for each element. `None` for a type whose size is a
-/// target's layout, such as a structure.
-fn byte_size(types: &TypeTable, ty: TypeId) -> Option<i128> {
-    match types.kind(ty)? {
-        TypeKind::Bool => Some(1),
-        TypeKind::Integer { width, .. } | TypeKind::BitString { width } => {
-            Some(i128::from(width.bits() / 8))
-        }
-        TypeKind::Real { width } | TypeKind::Temporal { width, .. } => {
-            Some(i128::from(width.bits() / 8))
-        }
-        TypeKind::Subrange { base, .. } => byte_size(types, *base),
-        TypeKind::Array {
-            element,
-            dimensions,
-        } => dimensions
-            .iter()
-            .try_fold(byte_size(types, *element)?, |size, (lower, upper)| {
-                size.checked_mul(i128::from(*upper) - i128::from(*lower) + 1)
-            }),
-        TypeKind::Enumeration { underlying, .. } => byte_size(types, *underlying),
-        TypeKind::String(StringShape { encoding, capacity }) => {
-            let code_unit = match encoding {
-                Encoding::Narrow => 1,
-                Encoding::Wide => 2,
-            };
-            Some(code_unit * (i128::from(*capacity) + 1))
-        }
-        TypeKind::Structure { .. }
-        | TypeKind::FunctionBlock { .. }
-        | TypeKind::Program { .. }
-        | TypeKind::Reference { .. } => None,
     }
 }
 

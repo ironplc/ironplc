@@ -344,12 +344,13 @@ program's own files still parse under the program's options.
 A loop that waits for `TIME()` to change therefore never ends. An input of a
 scan does not change during the scan, and the time is such an input.
 
-`TIME` is signed, 32 bits of milliseconds, where the three products' is
-unsigned. The uptime passes the largest positive value after about 24.8 days
-and continues from the most negative one. The difference of two results is
-still the time between them, when that is under about 24.8 days. Two results
-compared with each other, or converted to a real, differ from the vendor's
-from then on. Under `rusty`, the difference across midnight is negative.
+`TIME` is 32 bits of milliseconds, and the `codesys`, `twincat` and `rusty`
+profiles count it unsigned, as the three products do
+([ADR-0088](../adrs/0088-time-sign-is-a-behavior-policy.md)). The uptime
+reaches the largest value after about 49.7 days and continues from zero, and
+the difference of two results is the time between them while that is under
+about 49.7 days. Under `rusty`, the difference across midnight wraps to
+2^32 ms less the day it fell short by.
 
 ### The `rusty` base set
 

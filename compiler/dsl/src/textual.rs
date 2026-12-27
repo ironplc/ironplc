@@ -1364,8 +1364,9 @@ pub enum CaseSelectionKind {
 #[derive(Debug, PartialEq, Clone, Recurse, Located)]
 pub struct For {
     /// The variable that is assigned and contains the value for each loop
-    /// iteration. The grammar takes a name alone, which may be one of a named
-    /// global variable list's variables.
+    /// iteration. The grammar takes a name, which may be one of a named
+    /// global variable list's variables, or a name with one subscript list,
+    /// an element of an array (under `--allow-array-element-for-control`).
     pub control: SymbolicVariableKind,
     pub from: Expr,
     pub to: Expr,

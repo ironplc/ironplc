@@ -8,6 +8,11 @@
 //! unslugged form (`**REQ-EN-001**`) is rejected at build time — a listed doc
 //! containing one panics this generator.
 //!
+//! A bold marker is the definition of its requirement, so an ID has one in
+//! the documents a crate lists. A second one panics this generator too: it
+//! would give two rules one ID, and one `#[spec_test]` would then count as
+//! the test of both. A citation of a requirement is the ID without the bold.
+//!
 //! The generator is *crate-aware*: it derives the current crate's slug from
 //! `CARGO_PKG_NAME` and is accountable only for the requirements whose slug
 //! matches. Several crates may therefore list the same `.md`, each owning and
@@ -100,7 +105,8 @@ fn owner(raw: &str) -> Option<String> {
 /// # Panics
 ///
 /// Panics if a listed document contains a `**REQ-…**` marker with no crate
-/// slug (the unslugged form is no longer valid).
+/// slug (the unslugged form is no longer valid), or if the listed documents
+/// define one ID more than once.
 pub fn generate(spec_files: &[&str]) {
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
     let specs_dir = Path::new(&manifest_dir).join("../../specs/design");
@@ -197,7 +203,8 @@ fn collect_rs_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Extracts all `**REQ-<AREA>-<slug>-<NNN>**` bold markers from markdown
-/// content, validating that each carries a crate slug.
+/// content into `out`, validating that each carries a crate slug and defines
+/// an ID that `out` does not hold yet.
 ///
 /// # Panics
 ///
@@ -205,6 +212,11 @@ fn collect_rs_files(dir: &Path) -> Vec<PathBuf> {
 /// marker does not parse to a slugged ID. This is the mechanism that removes
 /// the single-crate (unslugged) form: an unslugged requirement fails the build
 /// of any crate that lists its document.
+///
+/// Panics the same way if a marker's ID is already in `out`, whether this
+/// document or one read before it defined it. An ID is never reused, and
+/// `out` is a set: without the panic the second definition would vanish into
+/// the first, and the tests of one rule would stand for both.
 fn extract_requirements(content: &str, filename: &str, out: &mut BTreeSet<String>) {
     let mut rest = content;
     while let Some(start) = rest.find("**REQ-") {
@@ -220,7 +232,15 @@ fn extract_requirements(content: &str, filename: &str, out: &mut BTreeSet<String
                          valid. See specs/design/cross-crate-spec-conformance.md."
                     );
                 }
-                out.insert(id.to_string());
+                if !out.insert(id.to_string()) {
+                    panic!(
+                        "spec requirement `**{id}**` in `{filename}` is defined more than \
+                         once. A bold marker defines a requirement, and an ID is never \
+                         reused: give the later rule the next unused number, or, where \
+                         the marker only cites the rule, write the ID without the `**`. \
+                         See specs/steering/development-standards.md."
+                    );
+                }
             }
             rest = &after_open[end + 2..];
         } else {
@@ -316,6 +336,60 @@ mod tests {
         let md = "**REQ-CF-001** An unslugged marker must be rejected.";
         let mut reqs = BTreeSet::new();
         extract_requirements(md, "bytecode-container-format.md", &mut reqs);
+    }
+
+    #[test]
+    #[should_panic(expected = "`**REQ-CF-container-001**` in `doc.md` is defined more than once")]
+    fn extract_requirements_when_id_defined_twice_in_document_then_panics() {
+        let md = "**REQ-CF-container-001** The header is 256 bytes.\n\
+                  **REQ-CF-container-002** Magic.\n\
+                  **REQ-CF-container-001** The header is little-endian.";
+        let mut reqs = BTreeSet::new();
+        extract_requirements(md, "doc.md", &mut reqs);
+    }
+
+    /// A table row defines a requirement as a line does, so an ID a line
+    /// defines cannot label a row as well.
+    #[test]
+    #[should_panic(expected = "defined more than once")]
+    fn extract_requirements_when_id_defined_on_line_and_in_table_row_then_panics() {
+        let md = "**REQ-CF-container-001** The header is 256 bytes.\n\n\
+                  | Requirement | Field |\n\
+                  |-------------|-------|\n\
+                  | **REQ-CF-container-001** | magic |";
+        let mut reqs = BTreeSet::new();
+        extract_requirements(md, "doc.md", &mut reqs);
+    }
+
+    /// The documents a crate lists share one set of IDs, so the second of two
+    /// that define an ID is the one named.
+    #[test]
+    #[should_panic(
+        expected = "`**REQ-CF-container-001**` in `second.md` is defined more than once"
+    )]
+    fn extract_requirements_when_id_defined_in_two_documents_then_panics() {
+        let mut reqs = BTreeSet::new();
+        extract_requirements(
+            "**REQ-CF-container-001** The header is 256 bytes.",
+            "first.md",
+            &mut reqs,
+        );
+        extract_requirements(
+            "**REQ-CF-container-001** The header is little-endian.",
+            "second.md",
+            &mut reqs,
+        );
+    }
+
+    /// A citation is the ID without the bold, and defines nothing.
+    #[test]
+    fn extract_requirements_when_id_cited_without_bold_then_collected_once() {
+        let md = "**REQ-CF-container-001** The header is 256 bytes.\n\
+                  The magic follows it (REQ-CF-container-001).";
+        let mut reqs = BTreeSet::new();
+        extract_requirements(md, "doc.md", &mut reqs);
+        assert_eq!(reqs.len(), 1);
+        assert!(reqs.contains("REQ-CF-container-001"));
     }
 
     /// A requirement owned by another crate is excluded from this crate's owned

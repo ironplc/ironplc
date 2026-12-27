@@ -59,14 +59,16 @@ Not in scope:
   takes from this API and what it keeps; each extends the API when it is built.
 - Structures, arrays, function block instances and references (§1.2). `Value`
   is `#[non_exhaustive]`, so adding them later does not break a caller.
-- Variables of functions and function blocks.
+- Finding a variable of a function or function block by name. They can be
+  listed (§1.1.3).
 - Names qualified by program instance in the container itself, such as
   `find("Line.Eye")`: the container records no instance names. A host that
   knows them finds a program variable within one program instance instead
   (§1.1.2). Qualified names in the container come with running more than one
   program instance ([issue 1613](https://github.com/ironplc/ironplc/issues/1613)).
-- Values as text. `VariableRenderer` stays the one text renderer
-  ([Variable Value Rendering](variable-value-rendering.md)).
+- How a value looks as text. `VariableRenderer` stays the one text renderer
+  ([Variable Value Rendering](variable-value-rendering.md)); this API only
+  reaches it (§1.7).
 
 ### Requirements and conformance
 
@@ -111,6 +113,8 @@ impl Variables {
     pub fn iter(&self) -> impl Iterator<Item = &Variable>;
     pub fn find_in(&self, instance: usize, name: &str) -> Result<Variable, AccessError>;
     pub fn iter_in(&self, instance: usize) -> impl Iterator<Item = &Variable>;
+    pub fn iter_function(&self, function: FunctionId) -> impl Iterator<Item = &Variable>;
+    pub fn render(&self, variable: &Variable, vm: &impl VariableView) -> RenderedValue;
 }
 
 #[derive(Clone, Debug)]
@@ -168,6 +172,10 @@ pub enum VarSection { Var, Temp, Input, Output, InOut, External, Global }
 The calendar values are types of the [`time`](https://docs.rs/time) crate.
 `ironplc-vm-variables` re-exports `time`, so a caller builds them with the
 version the API uses.
+
+The crate also holds `History`, which records the values of the variables
+`Variables::iter` lists at the end of each scan and reads back the recent
+ones. [Variable History](variable-history.md) §2 specifies it.
 
 A `Variable` is an owned handle: it holds whatever IronPLC needs to reach the
 variable, and none of it is public. The same handle reads and writes, and works
@@ -287,6 +295,24 @@ record two program variables of one instance whose names differ only in case,
 `find_in` reports a name it does not find with the same `NotFound` as `find`,
 whose text names the variable but not the instance.
 
+### 1.1.3 Of a function or function block
+
+A host that shows a call stack, as the debugger does, lists the variables of
+the function each frame runs. It has that function's id from the VM's frame.
+
+**REQ-VA-vm-variables-070** `iter_function(function)` yields every variable the
+debug section records for the function, method or function block whose function
+id is `function`, once each, in the order it records them.
+
+**REQ-VA-vm-variables-071** `iter_function` yields nothing for a function the
+debug section records no variables for, and nothing for the program or for
+`FunctionId::GLOBAL_SCOPE`, whose variables `iter` and `iter_in` list.
+
+These are the same handles `find` returns. All calls of a function, and all
+instances of a function block, use the same slots, so the variables hold the
+values of the call in progress, or of the latest one when there is none. A host
+shows them only for a function that has a frame on the call stack.
+
 ### 1.2 Values
 
 A variable's declared type decides which `Value` it reads as and accepts.
@@ -298,7 +324,7 @@ A variable's declared type decides which `Value` it reads as and accepts.
 | **REQ-VA-vm-variables-012** | `BYTE`, `WORD`, `DWORD`, `LWORD` | `Bits` | the value at the declared width | `Bits` that fit the width |
 | **REQ-VA-vm-variables-013** | `LREAL` | `Real` | the value | any `Real` |
 | **REQ-VA-vm-variables-014** | `REAL` | `Real` | the value, widened exactly | a `Real`, rounded to the nearest `REAL` as `LREAL_TO_REAL` rounds; a finite value beyond the range of `REAL` is `OutOfRange` |
-| **REQ-VA-vm-variables-015** | `TIME`, `LTIME` | `Duration` | the value | a duration inside the type's range that the type holds exactly; both hold whole milliseconds today ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)) |
+| **REQ-VA-vm-variables-015** | `TIME`, `LTIME` | `Duration` | the value | a duration inside the type's range that the type holds exactly: a `TIME` holds whole milliseconds ([ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md)) and an `LTIME` nanoseconds, signed or unsigned as its debug type tag says ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) |
 | **REQ-VA-vm-variables-016** | `STRING`, `STRING[n]` | `String` | the characters | characters from U+0000 to U+00FF |
 | **REQ-VA-vm-variables-017** | `WSTRING`, `WSTRING[n]` | `String` | the characters | characters from U+0000 to U+FFFF |
 | **REQ-VA-vm-variables-021** | `DATE`, `LDATE` | `Date` | the day | a day inside the type's range; both start at 1970-01-01 today ([ADR-0025](../adrs/0025-datetime-unsigned-representation.md)) |
@@ -479,6 +505,20 @@ or `write` names the variable, and for `TypeMismatch`, `OutOfRange` and
 `Vm` reports a VM check of §3.2 that the checks above did not already
 make. Reaching it means a corrupt data region or a defect in this crate.
 
+### 1.7 Values as text
+
+A host that shows values rather than working with them renders a handle:
+
+**REQ-VA-vm-variables-072** `render` returns the text and validity that
+`VariableRenderer` gives the variable, for a variable of any type, those §1.2
+does not support among them.
+
+**REQ-VA-vm-variables-073** `render` of a variable the VM has no slot for
+returns the placeholder `<unavailable>`, marked as not valid.
+
+The handle comes from the `Variables` that renders it. `render` accepts any VM
+state, as `read` does.
+
 ## 2. One path for values
 
 Every IronPLC surface that reads or writes the value of a variable does so
@@ -519,10 +559,9 @@ is extracted when its second or third caller arrives
   [FMI design](fmi-co-simulation-support.md) exists, a write to a variable
   located in `%I` has to go to the input image: written to the variable
   itself, it would be overwritten at the next input snapshot. The handle hides
-  that, so every surface sees the same result. The debugger needs fields, array
-  elements, and the variables of functions and function blocks, once the
-  [Variable Inspection Model](variable-inspection-model.md) records their
-  layout.
+  that, so every surface sees the same result. The debugger needs fields and array
+  elements, once the [Variable Inspection Model](variable-inspection-model.md)
+  records their layout.
 - **More types.** MCP's JSON and the debugger need structures and arrays.
   `Value` and `ValueType` are `#[non_exhaustive]` for this.
 - **Direct addresses.** OIP's manifest and FMI's model description want a
@@ -643,6 +682,12 @@ renderer and this API:
 - **The slot.** `Slot` moves from `ironplc-vm` to `ironplc-container` (no_std),
   and `ironplc-vm` re-exports it unchanged. The codec encodes and decodes slots
   through it, as the VM does.
+
+  **REQ-VA-container-016** A `REAL` fills its slot as every value of 32 bits
+  does: its bits in the low half, extended by their sign, so the slot of a
+  `REAL` is the slot of the `DINT` with the same bits. It used to leave the
+  high half zero, so a negative `REAL` read as a `DINT` through a reference and
+  widened to `LINT` came out positive.
 - **The string header.** `container/src/string_layout.rs`, already the single
   definition of the layout, gains the function that reads a string's header and
   content from a data region. The renderer's `read_string_value` and this API
@@ -732,7 +777,8 @@ business.
   that it has an integer, not always which width the variable has. The range is
   checked against the declared type when writing.
 - **Durations in nanoseconds.** The unit is independent of how a duration is
-  stored (milliseconds today), and an `i128` holds any `LTIME` in nanoseconds.
+  stored (milliseconds for a `TIME`, nanoseconds for an `LTIME`), and an
+  `i128` holds any `LTIME` in nanoseconds, signed or unsigned.
 - **Calendar values as `time` crate types.** The project maintainer decided on
   2026-12-08 that the date and time-of-day types read and write as
   `time::Date`, `time::Time` and `time::PrimitiveDateTime`. The alternative was
@@ -762,6 +808,11 @@ business.
 - **`#[non_exhaustive]` on `Value`, `ValueType`, `AccessError` and
   `ReadOnlyReason`**, so IronPLC can add types and reasons without breaking a
   compiled caller.
+- **The debugger lists by function and renders through this API.** The project
+  maintainer decided on 2026-12-26 that the debugger's variables view goes
+  through this API, which gains the listing of a function's variables (§1.1.3)
+  and the text of a handle (§1.7), rather than reading the debug section and
+  calling the renderer itself.
 - **Errors carry the variable's name.** The project maintainer decided on
   2026-12-08 that each variant of `AccessError` holds the name, and the
   declared type where it is the reason, as fields (§1.6). The alternatives were

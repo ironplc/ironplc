@@ -128,7 +128,11 @@ impl ImplicitConversions<'_> {
             return;
         }
         if let ExprKind::Const(constant) = &mut expr.kind {
-            if let Ok(value) = constant_value::of(constant, &SemanticType::Bool) {
+            if let Ok(value) = constant_value::of(
+                constant,
+                &SemanticType::Bool,
+                self.context.compiler_options().temporal_policies(),
+            ) {
                 *constant = value;
             }
         }
@@ -546,8 +550,9 @@ impl ImplicitConversions<'_> {
     }
 
     /// Types the literals of the bounds and step of `node` by its control
-    /// variable.
+    /// variable, and those of the control variable's subscripts.
     pub(super) fn type_for_literals(&self, node: &mut For) {
+        self.type_symbolic_literals(&mut node.control);
         let control = self.control_at(node);
         self.type_literals(&mut node.from, control);
         self.type_literals(&mut node.to, control);

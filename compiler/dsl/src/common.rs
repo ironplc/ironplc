@@ -372,13 +372,17 @@ impl SignedInteger {
 pub enum IntegerRef {
     Literal(Integer),
     Constant(Box<ConstantRef>),
+    /// A constant expression such as `N * 2`, accepted only as a string
+    /// length. An extension, evaluated to a `Literal` before the type
+    /// environment is built.
+    Expression(Box<Expr>),
 }
 
 impl IntegerRef {
     pub fn as_integer(&self) -> Option<&Integer> {
         match self {
             IntegerRef::Literal(i) => Some(i),
-            IntegerRef::Constant(_) => None,
+            IntegerRef::Constant(_) | IntegerRef::Expression(_) => None,
         }
     }
 }
@@ -1912,7 +1916,9 @@ impl fmt::Display for EnumeratedValue {
 pub struct SubrangeDeclaration {
     pub type_name: TypeName,
     pub spec: SubrangeSpecificationKind,
-    pub default: Option<SignedInteger>,
+    /// The value written after `:=`, if any. One written with its type
+    /// (`INT#3`) is an extension.
+    pub default: Option<IntegerLiteral>,
 }
 
 /// Subrange specification: either a reference to a named subrange type
@@ -2107,6 +2113,9 @@ pub struct StructureDeclaration {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub struct StructureElementDeclaration {
     pub name: Id,
+    /// The incomplete address the element is declared at (`AT %I*`), an
+    /// extension. The I/O configuration completes it.
+    pub address: Option<AddressAssignment>,
     pub init: InitialValueAssignmentKind,
 }
 
@@ -3250,8 +3259,9 @@ pub struct ArrayInitialValueAssignment {
 pub struct SubrangeInitialValueAssignment {
     pub spec: SubrangeSpecificationKind,
     /// The value written after `:=`, if any. Without one, the variable
-    /// starts at the lower bound of the range.
-    pub initial_value: Option<SignedInteger>,
+    /// starts at the lower bound of the range. One written with its type
+    /// (`INT#3`) is an extension.
+    pub initial_value: Option<IntegerLiteral>,
 }
 
 impl SubrangeInitialValueAssignment {

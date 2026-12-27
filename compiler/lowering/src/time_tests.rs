@@ -39,7 +39,7 @@ fn lower_statement_when_typed_time_function_then_arithmetic_of_its_units() {
             "assign v0^.f4 (convert i32u (add i32s (convert i32s (read i32u v0^.f6)) \
              (div i32s (convert i32s (read i32u v0^.f2)) (const i32s 1000))))",
             "assign v0^.f8 (convert i64u (sub i64s (convert i64s (read i64u v0^.f8)) \
-             (div i64s (read i64s v0^.f7) (const i64s 1000))))",
+             (div i64s (read i64s v0^.f7) (const i64s 1000000000))))",
         ]
     );
 }
@@ -178,7 +178,8 @@ fn lower_statement_when_time_or_date_literal_then_constant_of_its_count() {
 }
 
 /// A duration is negated at the signed integer it is stored as (ADR-0025):
-/// the milliseconds of a `TIME` at 32 bits and of an `LTIME` at 64.
+/// the milliseconds of a `TIME` at 32 bits and the nanoseconds of an `LTIME`
+/// at 64.
 #[test]
 fn lower_statement_when_duration_negated_then_negation_of_its_count() {
     let outcome = lower(

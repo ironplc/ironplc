@@ -259,6 +259,19 @@ fn analyzer_spec_req_cvi_011_for_control_variable_is_a_write() {
     assert_eq!(DeclarationQualifier::Unspecified, qualifier(&library, "x"));
 }
 
+/// An element of an array that a `FOR` loop counts with writes the array.
+#[test]
+fn analyze_when_for_control_is_array_element_then_array_is_written() {
+    let options = CompilerOptions {
+        allow_array_element_for_control: true,
+        ..CompilerOptions::default()
+    };
+    let program = "PROGRAM main VAR o : ARRAY[1..2] OF DINT; n : DINT; END_VAR
+FOR o[1] := 0 TO 3 DO n := n + 1; END_FOR; END_PROGRAM";
+    let (library, _) = analyze_with(program, &options);
+    assert_eq!(DeclarationQualifier::Unspecified, qualifier(&library, "o"));
+}
+
 /// REQ-CVI-analyzer-012: An output binding `Q => v` writes `v`.
 #[spec_test(REQ_CVI_analyzer_012)]
 fn analyzer_spec_req_cvi_012_output_binding_is_a_write() {

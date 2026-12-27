@@ -141,15 +141,13 @@ impl Lowering<'_> {
                 let value = self.expr(frame, &conversion.value)?;
                 match conversion.kind {
                     ConversionKind::Ordinary => {
-                        if value.ty() == to {
-                            // The two types are operated alike, as an `INT`
-                            // widened to a `DINT` is: nothing converts.
-                            return Ok(value);
-                        }
-                        if !(value.ty().is_numeric() && to.is_numeric()) {
+                        if value.ty() != to && !(value.ty().is_numeric() && to.is_numeric()) {
                             return Err(Unlowered::NotYet);
                         }
-                        Ok(Expr::convert(value, to, span)?)
+                        // Types operated alike, as an `INT` widened to a
+                        // `DINT` is, convert nothing, unless they count
+                        // different units, as a `TIME` and an `LTIME` do.
+                        self.convert_value(value, &conversion.value, expr, to, &span)
                     }
                     ConversionKind::Narrowing => {
                         if !(value.ty().is_integer() && to.is_integer()) {
@@ -329,10 +327,12 @@ impl Lowering<'_> {
         let stored = match self.typed(expr)?.class.temporal() {
             Some(kind) => {
                 let (_, nanoseconds) = constant.temporal_value().ok_or(Unlowered::NotYet)?;
-                let storage = crate::time::storage(kind, ty).ok_or(Unlowered::NotYet)?;
+                let storage = self.temporal_storage(kind, ty).ok_or(Unlowered::NotYet)?;
                 storage.count(nanoseconds)
             }
-            None => constant.temporal_stored_count().ok_or(Unlowered::NotYet)?,
+            None => constant
+                .temporal_stored_count(self.temporal_policies())
+                .ok_or(Unlowered::NotYet)?,
         };
         Ok(Some(stored.count))
     }

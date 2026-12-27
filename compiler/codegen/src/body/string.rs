@@ -11,7 +11,7 @@
 //! ([`StringPlace`](crate::compile_string_place::StringPlace)). A string
 //! field of a function block is in the run of the data region each
 //! instance keeps for it, at the offset the field's slot holds, reached by
-//! `STR_LOAD_ARRAY_ELEM` and `STR_STORE_ARRAY_ELEM` (REQ-LOW-codegen-228,
+//! `STR_LOAD_ARRAY_ELEM` and `STR_STORE_ARRAY_ELEM` (REQ-LOW-codegen-235,
 //! REQ-LOW-codegen-229). The string a reference refers to, `rs^` or
 //! `rsa^[i]`, is reached through the reference, by `STR_LOAD_ARRAY_DEREF`
 //! and `STR_STORE_ARRAY_DEREF` (REQ-LOW-codegen-189).

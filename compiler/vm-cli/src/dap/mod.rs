@@ -7,7 +7,8 @@
 //! §"Layer 3: DAP Server"). So far: the wire
 //! [`framing`] layer, the hand-rolled message [`types`], the request [`state`]
 //! legality table, the [`launch`] preconditions, the isolated [`debug_info`]
-//! resolver, and the [`server`] event loop implementing the
+//! resolver, the [`scopes`] a frame's variables are grouped into, and the
+//! [`server`] event loop implementing the
 //! `initialize`/`launch`/`disconnect` handshake. The run/stop loop that drives
 //! execution arrives in a later commit.
 
@@ -16,6 +17,7 @@ pub mod debug_info;
 pub mod framing;
 pub mod launch;
 pub mod problem_codes;
+pub mod scopes;
 pub mod server;
 pub mod state;
 pub mod types;

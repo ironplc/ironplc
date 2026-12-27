@@ -197,7 +197,12 @@ impl RuleConstantRange<'_> {
     fn check_stored_constant(&mut self, constant: &ConstantKind, expected: &SemanticType) {
         if *expected != SemanticType::Bool {
             self.check_constant(constant, expected);
-        } else if constant_value::of(constant, expected) == Err(NotAValue::OutOfRange) {
+        } else if constant_value::of(
+            constant,
+            expected,
+            self.context.compiler_options().temporal_policies(),
+        ) == Err(NotAValue::OutOfRange)
+        {
             let span = constant.span();
             let diagnostic = Diagnostic::problem(
                 Problem::BooleanConstantNotZeroOrOne,
@@ -215,7 +220,12 @@ impl RuleConstantRange<'_> {
             // Every integer literal arrives here as a value, whatever radix
             // it was written in.
             ConstantKind::IntegerLiteral(_) | ConstantKind::BitStringLiteral(_) => {
-                if constant_value::of(constant, expected) == Err(NotAValue::OutOfRange) {
+                if constant_value::of(
+                    constant,
+                    expected,
+                    self.context.compiler_options().temporal_policies(),
+                ) == Err(NotAValue::OutOfRange)
+                {
                     self.report_out_of_range(constant, expected);
                 }
             }
@@ -440,7 +450,10 @@ impl RuleConstantRange<'_> {
             InitialValueAssignmentKind::Subrange(subrange) => {
                 if let Some(value) = &subrange.initial_value {
                     if let Some(declared) = self.subrange_representation(&subrange.spec) {
-                        self.check_constant(&integer_constant(value), &declared);
+                        self.check_constant(
+                            &ConstantKind::IntegerLiteral(value.clone()),
+                            &declared,
+                        );
                     }
                 }
             }
@@ -775,7 +788,7 @@ impl Visitor<Infallible> for RuleConstantRange<'_> {
     fn visit_subrange_declaration(&mut self, node: &SubrangeDeclaration) -> Result<(), Infallible> {
         if let Some(default) = &node.default {
             if let Some(declared) = self.representation_of(&node.type_name) {
-                self.check_constant(&integer_constant(default), &declared);
+                self.check_constant(&ConstantKind::IntegerLiteral(default.clone()), &declared);
             }
         }
         node.recurse_visit(self)
@@ -930,3 +943,6 @@ mod subrange_return_type_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod typed_subrange_default_tests;

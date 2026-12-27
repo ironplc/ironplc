@@ -338,6 +338,82 @@ impl BehaviorPolicy for LibraryGlobalConflict {
     }
 }
 
+/// Whether an `LTIME`, a 64-bit count of nanoseconds, is signed
+/// (ADR-0087).
+///
+/// IEC 61131-3 leaves the representation of a duration to the implementer.
+/// Unlike the policies that select a func_id, this one is a property of a
+/// type that analysis applies (ADR-0049 rule 7): the debug type tag of each
+/// `LTIME` variable says which alternative it was compiled under, so its
+/// offsets only order the alternatives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum LtimeStorage {
+    /// A signed count of nanoseconds, about ±292 years. IEC 61131-3
+    /// Edition 3 and Siemens S7.
+    #[default]
+    SignedNanoseconds = 0,
+    /// An unsigned count of nanoseconds, 0 to 2^64 - 1 ns, about 584 years.
+    /// TwinCAT (observed); CODESYS assumed as TwinCAT.
+    UnsignedNanoseconds = 1,
+}
+
+impl BehaviorPolicy for LtimeStorage {
+    const ALL: &'static [Self] = &[Self::SignedNanoseconds, Self::UnsignedNanoseconds];
+    const NAMES: &'static [&'static str] = &["signed-ns", "unsigned-ns"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::SignedNanoseconds => "a signed 64-bit count of nanoseconds (about ±292 years)",
+            Self::UnsignedNanoseconds => {
+                "an unsigned 64-bit count of nanoseconds (0 to about 584 years)"
+            }
+        }
+    }
+}
+
+/// Whether a `TIME`, a 32-bit count of milliseconds, is signed
+/// (ADR-0088).
+///
+/// IEC 61131-3 leaves the representation of a duration to the implementer.
+/// Like [`LtimeStorage`], this is a property of a type that analysis applies
+/// (ADR-0049 rule 7). The debug type tag of each `TIME` variable, and the
+/// `FB_CALL` type id of each timer, say which alternative it was compiled
+/// under.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u16)]
+pub enum TimeStorage {
+    /// A signed count of milliseconds, about ±24.8 days. Siemens S7.
+    #[default]
+    SignedMilliseconds = 0,
+    /// An unsigned count of milliseconds, 0 to 2^32 - 1 ms, about 49.7 days.
+    /// TwinCAT (documented maximum `T#49D17H2M47S295MS`); CODESYS assumed as
+    /// TwinCAT.
+    UnsignedMilliseconds = 1,
+}
+
+impl BehaviorPolicy for TimeStorage {
+    const ALL: &'static [Self] = &[Self::SignedMilliseconds, Self::UnsignedMilliseconds];
+    const NAMES: &'static [&'static str] = &["signed-ms", "unsigned-ms"];
+
+    fn index(self) -> u16 {
+        self as u16
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::SignedMilliseconds => "a signed 32-bit count of milliseconds (about ±24.8 days)",
+            Self::UnsignedMilliseconds => {
+                "an unsigned 32-bit count of milliseconds (0 to about 49.7 days)"
+            }
+        }
+    }
+}
+
 macro_rules! impl_policy_text {
     ($($ty:ident),*) => {
         $(
@@ -367,7 +443,9 @@ impl_policy_text!(
     BcdOverflow,
     EnEno,
     ShrNegative,
-    LibraryGlobalConflict
+    LibraryGlobalConflict,
+    LtimeStorage,
+    TimeStorage
 );
 
 /// The text named no alternative of the policy it was parsed against.
@@ -414,6 +492,12 @@ mod tests {
         for (position, alt) in LibraryGlobalConflict::ALL.iter().enumerate() {
             assert_eq!(alt.index() as usize, position);
         }
+        for (position, alt) in LtimeStorage::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
+        for (position, alt) in TimeStorage::ALL.iter().enumerate() {
+            assert_eq!(alt.index() as usize, position);
+        }
     }
 
     #[test]
@@ -432,6 +516,8 @@ mod tests {
             LibraryGlobalConflict::default(),
             LibraryGlobalConflict::ALL[0]
         );
+        assert_eq!(LtimeStorage::default(), LtimeStorage::ALL[0]);
+        assert_eq!(TimeStorage::default(), TimeStorage::ALL[0]);
     }
 
     #[test]
@@ -468,6 +554,12 @@ mod tests {
                 LibraryGlobalConflict::from_cli_name(alt.cli_name()),
                 Some(*alt)
             );
+        }
+        for alt in LtimeStorage::ALL {
+            assert_eq!(LtimeStorage::from_cli_name(alt.cli_name()), Some(*alt));
+        }
+        for alt in TimeStorage::ALL {
+            assert_eq!(TimeStorage::from_cli_name(alt.cli_name()), Some(*alt));
         }
     }
 
@@ -527,6 +619,12 @@ mod tests {
             assert!(!alt.description().is_empty());
         }
         for alt in LibraryGlobalConflict::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in LtimeStorage::ALL {
+            assert!(!alt.description().is_empty());
+        }
+        for alt in TimeStorage::ALL {
             assert!(!alt.description().is_empty());
         }
     }

@@ -177,11 +177,12 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION MyFunc : INT\nVAR_INPUT\ninVal : INT;\nEND_VAR\nVAR\nr : REF_TO INT;\nEND_VAR\nr := REF(inVal);\nMyFunc := 0;\nEND_FUNCTION\nPROGRAM p\nEND_PROGRAM",
         project_files: &[],
     },
-    // Assigning between REF_TO of different base types (P2032, type punning).
+    // A reference to a variable of another type that is stored the same way
+    // (P2032, type punning).
     FlagFixture {
         key: "allow_ref_type_punning",
         prereqs: &["allow_ref_to"],
-        source: "PROGRAM Main\nVAR\nx : REAL;\nr : REF_TO INT;\nEND_VAR\nr := REF(x);\nEND_PROGRAM",
+        source: "PROGRAM Main\nVAR\nx : REAL;\nr : REF_TO DWORD;\nEND_VAR\nr := REF(x);\nEND_PROGRAM",
         project_files: &[],
     },
     // SIZEOF() operator — registered as a builtin only when the flag is on.
@@ -293,6 +294,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK FB_Example\nVAR\ntempSensor AT%I* : INT;\nfbComm : BOOL;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM p\nEND_PROGRAM",
         project_files: &[],
     },
+    // `AT %I*` on a structure's element: rejected (P4138) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_structure_member_address",
+        prereqs: &[],
+        source: "TYPE Io : STRUCT start AT %I* : BOOL; END_STRUCT; END_TYPE\nPROGRAM main\nVAR\nio : Io;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A VAR initializer that is a constant expression (not a bare literal).
     // The parser accepts this unconditionally; the flag gates a later
     // semantic fold pass (P4037 when off, even though the expression is
@@ -326,6 +335,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_paren_string_length",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nhostName : STRING(255);\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `STRING[2 * 5]`: rejected (P4139) when the flag is off.
+    FlagFixture {
+        key: "allow_string_length_expression",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\ns : STRING[2 * 5];\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
     // A general expression (pointer deref + member access) as a struct/FB
@@ -419,6 +435,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_radix_subrange_bounds",
         prereqs: &[],
         source: "PROGRAM main\nVAR\na : ARRAY[16#0..16#F] OF INT;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `INT(1..5) := INT#3`: rejected (P4137) when the flag is off.
+    FlagFixture {
+        key: "allow_typed_subrange_default",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nn : INT(1..5) := INT#3;\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
     // `RETURN(cond)`: the grammar accepts it unconditionally; a token-stream
@@ -524,6 +547,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK CNT\nVAR_INPUT\ninc : INT;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR\na : ARRAY[1..3] OF CNT;\nEND_VAR\na[2](inc := 1);\nEND_PROGRAM",
         project_files: &[],
     },
+    // `FOR o[1] := ...`, an array element as a FOR control variable:
+    // rejected (P4134) when the flag is off.
+    FlagFixture {
+        key: "allow_array_element_for_control",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\no : ARRAY[1..2] OF DINT;\nn : DINT;\nEND_VAR\nFOR o[1] := 0 TO 3 DO\nn := n + 1;\nEND_FOR;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A function block instance in a function's VAR: rejected (P4124) when
     // the flag is off.
     FlagFixture {
@@ -589,6 +620,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_time_of_day_without_seconds",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nt : TOD := TOD#12:30;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `us`/`ns` duration units: rejected (P0013) when the flag is off.
+    FlagFixture {
+        key: "allow_sub_millisecond_units",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TIME := T#1ms1000us;\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
     // `Type.value`: rejected (P4104) when the flag is off.

@@ -290,6 +290,8 @@ fn unquote(text: &str, width: &StringType) -> Vec<char> {
 /// order is the order of magnitude.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum DurationUnit {
+    Nanoseconds,
+    Microseconds,
     Milliseconds,
     Seconds,
     Minutes,
@@ -338,6 +340,8 @@ fn combine_interval_parts(
             DurationUnit::Minutes => DurationLiteral::minutes(value),
             DurationUnit::Seconds => DurationLiteral::seconds(value),
             DurationUnit::Milliseconds => DurationLiteral::milliseconds(value),
+            DurationUnit::Microseconds => DurationLiteral::from_microseconds(value),
+            DurationUnit::Nanoseconds => DurationLiteral::from_nanoseconds(value),
         };
         total = Some(match total {
             None => part,
@@ -673,6 +677,8 @@ parser! {
       / contextual_keyword("h") { DurationUnit::Hours }
       / contextual_keyword("m") { DurationUnit::Minutes }
       / contextual_keyword("s") { DurationUnit::Seconds }
+      / contextual_keyword("us") { DurationUnit::Microseconds }
+      / contextual_keyword("ns") { DurationUnit::Nanoseconds }
     rule fixed_point() -> FixedPoint =
       fp:tok(TokenType::FixedPoint) {?
         FixedPoint::parse(fp.text.as_str())
@@ -875,9 +881,15 @@ parser! {
         default: spec.1,
       }
     }
-    rule subrange_spec_init__with_range() -> (SubrangeSpecificationKind, Option<SignedInteger>) = spec:subrange_specification__with_range() _ default:(tok(TokenType::Assignment) _ def:signed_integer() { def })? {
+    rule subrange_spec_init__with_range() -> (SubrangeSpecificationKind, Option<IntegerLiteral>) = spec:subrange_specification__with_range() _ default:(tok(TokenType::Assignment) _ def:subrange_default() { def })? {
       (spec, default)
     }
+    // The standard takes a signed integer. One written with its type
+    // (`INT#3`), in any radix, is an extension that
+    // rule_typed_subrange_default_allowed gates.
+    rule subrange_default() -> IntegerLiteral
+      = &(integer_literal_type() tok(TokenType::Hash)) typed:integer_literal() { typed }
+      / value:signed_integer() { IntegerLiteral { value, data_type: None } }
     // An integer type keyword followed by `(` can only start a subrange, so
     // trying this ahead of the elementary type alternatives changes no other
     // declaration's meaning.
@@ -1095,14 +1107,14 @@ parser! {
     }
     // A UNION is only a named type: the UNION and END_UNION tokens reach
     // the parser only with --allow-union (the keywords demote otherwise).
-    / tok(TokenType::Union) _ elements:semisep_oneplus(<structure_element_declaration()>) _ tok(TokenType::EndUnion) {
+    / tok(TokenType::Union) _ elements:semisep_oneplus(<union_element_declaration()>) _ tok(TokenType::EndUnion) {
       StructureDeclaration {
         type_name: TypeName::from(""),
         elements,
         layout: MemberLayout::Overlapping,
       }
     }
-    rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ tok(TokenType::Colon) _ init:(
+    rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ address:incompl_location()? _ tok(TokenType::Colon) _ init:(
       arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) }
       // handle the initial value
       / subrange_spec_init__inline()
@@ -1128,9 +1140,14 @@ parser! {
     ) {
         StructureElementDeclaration {
           name,
+          address,
           init,
         }
     }
+    // The address of a structure's element is an extension that
+    // rule_structure_member_address_allowed gates. No toolchain is known to
+    // take one on a union's element.
+    rule union_element_declaration() -> StructureElementDeclaration = !(structure_element_name() _ tok(TokenType::At)) element:structure_element_declaration() { element }
     rule structure_element_name() ->Id = identifier()
     rule structure_initialization() -> Vec<StructureElementInit> = tok(TokenType::LeftParen) _ elems:structure_element_initialization() ** (_ tok(TokenType::Comma) _) _ tok(TokenType::RightParen) { elems }
     // `constant()` and a qualified `Type#VALUE` are grammatically a strict
@@ -1221,7 +1238,7 @@ parser! {
     // The standard's grammar accepts either delimiter for a string type
     // declaration's default, and the declared width governs, so the literal
     // takes the declared width rather than the one its delimiter spelled.
-    rule string_type_declaration() -> StringDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ width:(tok(TokenType::String) { StringType::String } / tok(TokenType::WString) { StringType::WString }) _ tok(TokenType::LeftBracket) _ length:integer_ref() _ tok(TokenType::RightBracket) _ init:(tok(TokenType::Assignment) _ str:character_string_literal() {str})? {
+    rule string_type_declaration() -> StringDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ width:(tok(TokenType::String) { StringType::String } / tok(TokenType::WString) { StringType::WString }) _ tok(TokenType::LeftBracket) _ length:string_length(TokenType::RightBracket) _ tok(TokenType::RightBracket) _ init:(tok(TokenType::Assignment) _ str:character_string_literal() {str})? {
       StringDeclaration {
         type_name,
         length,
@@ -1229,7 +1246,7 @@ parser! {
         width,
       }
     }
-    rule string_type_declaration__parenthesis() -> StringDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ width:(tok(TokenType::String) { StringType::String } / tok(TokenType::WString) { StringType::WString }) _ tok(TokenType::LeftParen) _ length:integer_ref() _ tok(TokenType::RightParen) _ init:(tok(TokenType::Assignment) _ str:character_string_literal() {str})? {
+    rule string_type_declaration__parenthesis() -> StringDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ width:(tok(TokenType::String) { StringType::String } / tok(TokenType::WString) { StringType::WString }) _ tok(TokenType::LeftParen) _ length:string_length(TokenType::RightParen) _ tok(TokenType::RightParen) _ init:(tok(TokenType::Assignment) _ str:character_string_literal() {str})? {
       StringDeclaration {
         type_name,
         length,
@@ -1785,8 +1802,15 @@ parser! {
     // rule_token_no_paren_string_length rejects it (P4042) unless
     // allow_paren_string_length is set.
     rule string_length_spec() -> IntegerRef =
-      tok(TokenType::LeftBracket) _ i:integer_ref() _ tok(TokenType::RightBracket) { i }
-      / tok(TokenType::LeftParen) _ i:integer_ref() _ tok(TokenType::RightParen) { i }
+      tok(TokenType::LeftBracket) _ i:string_length(TokenType::RightBracket) _ tok(TokenType::RightBracket) { i }
+      / tok(TokenType::LeftParen) _ i:string_length(TokenType::RightParen) _ tok(TokenType::RightParen) { i }
+    // A length may also be a constant expression (`N * 2`), an extension that
+    // xform_resolve_constant_expressions evaluates and gates. A length that is
+    // a whole literal or name keeps its plain form, so the expression is
+    // tried only when the plain length is not followed by `end`.
+    rule string_length(end: TokenType) -> IntegerRef
+      = i:integer_ref() &(_ tok(end.clone())) { i }
+      / e:expression() { IntegerRef::Expression(Box::new(e)) }
     rule incompl_located_var_declarations() -> VarDeclarations = tok(TokenType::Var) _ qualifier:(tok(TokenType::Retain) {DeclarationQualifier::Retain} / tok(TokenType::NonRetain) {DeclarationQualifier::NonRetain})? _ declarations:semisep_or_empty(<incompl_located_var_decl()>) _ tok(TokenType::EndVar) {
       let declarations = declarations.into_iter().map(|decl| {
         let qualifier = qualifier
@@ -2820,7 +2844,17 @@ parser! {
         span: SourceSpan::join(&start.span, &end.span),
       }
     }
-    rule control_variable() -> SymbolicVariableKind = name:variable_identifier() { SymbolicVariableKind::Named(NamedVariable { name }) }
+    // IEC 61131-3 counts with a plain identifier. An element of an array
+    // (`FOR o[1] := ...`) is recognized here unconditionally, and
+    // `rule_for_control_allowed` enforces `--allow-array-element-for-control`
+    // for it (ADR-0040).
+    rule control_variable() -> SymbolicVariableKind = name:variable_identifier() subscripts:(_ s:subscript_list() { s })? {
+      let named = SymbolicVariableKind::Named(NamedVariable { name });
+      match subscripts {
+        Some(subscripts) => SymbolicVariableKind::Array(ArrayVariable { subscripted_variable: Box::new(named), subscripts }),
+        None => named,
+      }
+    }
     rule for_list() -> (Expr, Expr, Option<Expr>) = from:expression() _ tok(TokenType::To) _ to:expression() _ step:(tok(TokenType::By) _ s:expression() { s })? { (from, to, step) }
     rule while_statement() -> While = start:tok(TokenType::While) _ condition:expression() _ tok(TokenType::Do) _ body:statement_list() _ end:tok(TokenType::EndWhile) {
       While {

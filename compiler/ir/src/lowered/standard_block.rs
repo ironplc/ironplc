@@ -7,7 +7,7 @@
 //! identity, not by its spelling: a user-defined block named like one is a
 //! user-defined block.
 
-use super::policy::FirstCall;
+use super::policy::{FirstCall, TimerCount};
 
 /// The integer type a standard counter counts in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,12 +40,13 @@ pub enum StandardFunctionBlock {
     /// Falling edge detection, whose first execution is an edge or not as
     /// the behaviour policy lowering selects says.
     FTrig(FirstCall),
-    /// On-delay timer.
-    Ton,
+    /// On-delay timer, whose `PT` and `ET` are counted as the behaviour
+    /// policy lowering selects says.
+    Ton(TimerCount),
     /// Off-delay timer.
-    Tof,
+    Tof(TimerCount),
     /// Pulse timer.
-    Tp,
+    Tp(TimerCount),
     /// Up counter.
     Ctu(CounterWidth),
     /// Down counter.

@@ -421,6 +421,13 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         self.visit_integer(&node.value)
     }
 
+    // The type prefix is part of the value's meaning: `r := INT#100` and
+    // `r := 100` need not both be accepted.
+    fn visit_integer_literal(&mut self, node: &IntegerLiteral) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
+        Ok(())
+    }
+
     fn visit_real_literal(&mut self, node: &RealLiteral) -> Result<Self::Value, Diagnostic> {
         self.write_ws(&node.to_string());
         Ok(())
@@ -621,7 +628,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(init) = &node.default {
             self.write_ws(":=");
-            self.visit_signed_integer(init)?;
+            self.write_ws(&init.to_string());
         }
 
         Ok(())
@@ -668,6 +675,10 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &StructureElementDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
         self.visit_id(&node.name)?;
+        if let Some(address) = &node.address {
+            self.write_ws("AT");
+            self.visit_address_assignment(address)?;
+        }
         self.write_ws(":");
         self.visit_initial_value_assignment_kind(&node.init)
     }
@@ -931,7 +942,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(iv) = &node.initial_value {
             self.write_ws(":=");
-            self.visit_signed_integer(iv)?;
+            self.write_ws(&iv.to_string());
         }
 
         Ok(())

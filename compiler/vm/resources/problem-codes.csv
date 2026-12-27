@@ -31,3 +31,4 @@ V9018,RegionSizeMismatch,Region copy source and destination differ in size,struc
 V9019,VariableTableTooSmall,Variable table has fewer slots than the container requires,struct
 V9020,CallStackUnderflow,VM call frame stack has no frame where the dispatch loop requires one,none
 V9021,StringCapacityExceeded,String value has more code units than the string can hold,struct
+V9022,InvalidObjectTable,Object table does not describe the storage of the container,tuple

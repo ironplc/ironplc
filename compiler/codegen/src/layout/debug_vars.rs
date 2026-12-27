@@ -138,7 +138,7 @@ impl DebugVars {
         });
     }
 
-    /// Records the variable `name` of the function or function block
+    /// Records the variable `name` of the function, method or function block
     /// `function_id`, of the section `section`, whose slot `var_index`
     /// holds a value of the type `ty`, or refers to one for a `VAR_IN_OUT`.
     pub(super) fn local(
@@ -177,7 +177,7 @@ impl DebugVars {
         );
     }
 
-    /// Records the result `name` of the function `function_id`, of the
+    /// Records the result `name` of the function or method `function_id`, of the
     /// type `ty`, in the slot `var_index`. A result has no section of its
     /// own; it is shown with the outputs.
     pub(super) fn result(
@@ -427,9 +427,18 @@ fn elementary(kind: Option<&TypeKind>) -> Option<(u8, &'static str)> {
             WideWidth::B32 => (iec_type_tag::REAL, "REAL"),
             WideWidth::B64 => (iec_type_tag::LREAL, "LREAL"),
         },
-        TypeKind::Temporal { kind, width } => match (kind, width) {
-            (TemporalKind::Time, WideWidth::B32) => (iec_type_tag::TIME, "TIME"),
-            (TemporalKind::Time, WideWidth::B64) => (iec_type_tag::LTIME, "LTIME"),
+        // The tag of a `TIME` or an `LTIME` says which behavior policy it was
+        // compiled under, so a reader knows how to read its count
+        // (REQ-BP-codegen-007, REQ-BP-codegen-008).
+        TypeKind::Temporal {
+            kind,
+            width,
+            signed,
+        } => match (kind, width) {
+            (TemporalKind::Time, WideWidth::B32) if *signed => (iec_type_tag::TIME, "TIME"),
+            (TemporalKind::Time, WideWidth::B32) => (iec_type_tag::TIME_UNSIGNED, "TIME"),
+            (TemporalKind::Time, WideWidth::B64) if *signed => (iec_type_tag::LTIME, "LTIME"),
+            (TemporalKind::Time, WideWidth::B64) => (iec_type_tag::LTIME_UNSIGNED, "LTIME"),
             (TemporalKind::Date, WideWidth::B32) => (iec_type_tag::DATE, "DATE"),
             (TemporalKind::Date, WideWidth::B64) => (iec_type_tag::LDATE, "LDATE"),
             (TemporalKind::TimeOfDay, WideWidth::B32) => (iec_type_tag::TIME_OF_DAY, "TIME_OF_DAY"),
@@ -459,6 +468,7 @@ mod tests {
         let kind = TypeKind::Temporal {
             kind: TemporalKind::TimeOfDay,
             width: WideWidth::B64,
+            signed: false,
         };
         assert_eq!(
             elementary(Some(&kind)),
@@ -467,6 +477,7 @@ mod tests {
         let kind = TypeKind::Temporal {
             kind: TemporalKind::DateAndTime,
             width: WideWidth::B32,
+            signed: false,
         };
         assert_eq!(
             elementary(Some(&kind)),

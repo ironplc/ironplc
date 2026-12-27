@@ -26,29 +26,30 @@ use crate::{
     rule_dotted_enum_value_allowed, rule_edge_input_owner, rule_edge_input_type,
     rule_enable_variable, rule_enum_base_type_allowed, rule_enum_explicit_value_allowed,
     rule_enumeration_values_unique, rule_extends_base_declared, rule_extends_field_duplicated,
-    rule_for_control_type, rule_for_step_nonzero, rule_function_block_call_unsupported,
-    rule_function_block_invocation, rule_function_call_declared,
-    rule_function_call_in_out_argument, rule_function_call_statement_allowed,
-    rule_function_call_type_check, rule_function_call_without_result,
-    rule_function_inputs_common_type, rule_function_return_type_allowed,
-    rule_in_out_constant_allowed, rule_initializer_field_declared, rule_input_constant_allowed,
-    rule_interface_conformance, rule_interface_conversion, rule_keyword_name_allowed,
-    rule_loop_control_inside_loop, rule_member_qualifier_allowed, rule_member_qualifier_invalid,
-    rule_method_call_declared, rule_mixed_located_var_declarations, rule_no_top_level_var_global,
+    rule_for_control_allowed, rule_for_control_type, rule_for_step_nonzero,
+    rule_function_block_call_unsupported, rule_function_block_invocation,
+    rule_function_call_declared, rule_function_call_in_out_argument,
+    rule_function_call_statement_allowed, rule_function_call_type_check,
+    rule_function_call_without_result, rule_function_inputs_common_type,
+    rule_function_return_type_allowed, rule_in_out_constant_allowed,
+    rule_initializer_field_declared, rule_input_constant_allowed, rule_interface_conformance,
+    rule_interface_conversion, rule_keyword_name_allowed, rule_loop_control_inside_loop,
+    rule_member_qualifier_allowed, rule_member_qualifier_invalid, rule_method_call_declared,
+    rule_mixed_located_var_declarations, rule_no_top_level_var_global,
     rule_operator_operand_type_check, rule_override_signature, rule_persistent_var_owner,
     rule_pou_hierarchy, rule_pou_member_allowed, rule_program_task_definition_exists,
     rule_program_var_hides_global, rule_qualified_name_allowed, rule_qualified_name_library,
     rule_range_limits, rule_real_literal_integer_position, rule_real_literal_range, rule_ref_to,
     rule_return_type_declared, rule_self_reference_context, rule_stdlib_type_redefinition,
     rule_string_encoding_compat, rule_string_length_range, rule_string_literal_char_range,
-    rule_struct_initializer_expression_allowed, rule_subrange_return_type_allowed,
-    rule_task_configuration, rule_task_names_unique, rule_temporal_literal_range,
-    rule_unary_plus_allowed, rule_unsupported_extension, rule_use_declared_enumerated_value,
-    rule_use_declared_field, rule_use_declared_symbolic_var, rule_var_decl_const_initialized,
-    rule_var_decl_const_not_fb, rule_var_decl_global_const_requires_external_const,
-    rule_var_decl_initializer_type_compat, rule_var_external_matches_global,
-    rule_var_temp_fb_instance_allowed, rule_variable_length_array,
-    rule_variable_length_array_argument,
+    rule_struct_initializer_expression_allowed, rule_structure_member_address_allowed,
+    rule_subrange_return_type_allowed, rule_task_configuration, rule_task_names_unique,
+    rule_temporal_literal_range, rule_typed_subrange_default_allowed, rule_unary_plus_allowed,
+    rule_unsupported_extension, rule_use_declared_enumerated_value, rule_use_declared_field,
+    rule_use_declared_symbolic_var, rule_var_decl_const_initialized, rule_var_decl_const_not_fb,
+    rule_var_decl_global_const_requires_external_const, rule_var_decl_initializer_type_compat,
+    rule_var_external_matches_global, rule_var_temp_fb_instance_allowed,
+    rule_variable_length_array, rule_variable_length_array_argument,
     semantic_context::SemanticContext,
     symbol_environment::{ScopeKind, SymbolEnvironment, SymbolKind},
     system_globals::system_globals,
@@ -59,8 +60,9 @@ use crate::{
     xform_resolve_decl_types, xform_resolve_expr_types, xform_resolve_initial_values,
     xform_resolve_late_bound_expr_kind, xform_resolve_late_bound_type_initializer,
     xform_resolve_list_variables::{self, ListNames},
-    xform_resolve_self_method_calls, xform_resolve_symbol_and_function_environment,
-    xform_resolve_type_decl_environment, xform_toposort_declarations,
+    xform_resolve_self_method_calls, xform_resolve_sizeof_type,
+    xform_resolve_symbol_and_function_environment, xform_resolve_type_decl_environment,
+    xform_toposort_declarations,
 };
 
 /// Analyze runs semantic analysis on the set of files as a self-contained and complete unit.
@@ -249,6 +251,13 @@ pub(crate) fn resolve_types_with_library_files(
         xform_resolve_list_variables::apply(lib, &list_names)
     });
 
+    // Resolve SIZEOF of a type's name before any pass that needs a
+    // constant's value, so that to each of those the size is a literal.
+    let (resolved, type_sizes, sizeof_diagnostics) =
+        xform_resolve_sizeof_type::apply(library, options);
+    library = resolved;
+    diagnostics.extend(sizeof_diagnostics);
+
     // Resolve constant references in type parameters (STRING lengths, array bounds).
     // Must run before toposort so that concrete integer values are available.
     // Best effort: an unresolvable reference is diagnosed and left as a
@@ -312,6 +321,7 @@ pub(crate) fn resolve_types_with_library_files(
         &type_environment,
         &library,
         options.policy_default_string_length,
+        options.temporal_policies(),
     );
 
     // Best effort: a repeated declaration name is diagnosed here, by the
@@ -447,7 +457,8 @@ pub(crate) fn resolve_types_with_library_files(
         reachable,
         *options,
     )
-    .with_type_defaults(type_defaults);
+    .with_type_defaults(type_defaults)
+    .with_type_sizes(type_sizes);
     context.add_diagnostics(diagnostics);
 
     Ok((library, context))
@@ -467,6 +478,7 @@ pub(crate) fn semantic(
         rule_array_initializer_length::apply,
         rule_array_initializer_type::apply,
         rule_array_element_fb_call_allowed::apply,
+        rule_for_control_allowed::apply,
         rule_array_subrange_element_allowed::apply,
         rule_assignment_aggregate_type_compat::apply,
         rule_decl_struct_element_unique_names::apply,
@@ -544,6 +556,8 @@ pub(crate) fn semantic(
         rule_bit_shift_input_type::apply,
         rule_bit_type_placement::apply,
         rule_case_radix_label::apply,
+        rule_structure_member_address_allowed::apply,
+        rule_typed_subrange_default_allowed::apply,
         rule_call_input_type::apply,
         rule_case_selector_type::apply,
         rule_case_label_type::apply,

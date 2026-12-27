@@ -138,7 +138,7 @@ Additional IEC 61131-3 types are handled as follows:
 | BYTE, WORD, DWORD | I32 | Bit-string ops use `BIT_*_32`; `TRUNC_U8`/`TRUNC_U16` constrain the value range |
 | LWORD | I64 | `BIT_*_64` |
 | TIME | I32 milliseconds | 32 bits per [ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md); loaded with `LOAD_CONST_I32` |
-| LTIME | I64 milliseconds | Loaded with `LOAD_CONST_I64` |
+| LTIME | I64 nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) | Loaded with `LOAD_CONST_I64` |
 | DATE, TOD, DT, LDT | I32 / I64 | Unsigned representation per [ADR-0025](../adrs/0025-datetime-unsigned-representation.md) |
 | STRING, WSTRING | data-region `data_offset` (compile-time constant operand) or temp `buf_idx` (on the stack) | See [String Operations](#string-operations) |
 | ARRAY, STRUCT, FB instance | I32 `data_offset` in the variable slot | See [Array Access](#array-access) and [Function Block Operations](#function-block-operations) |
@@ -174,7 +174,7 @@ Stack effects show what the instruction pops from and pushes to the operand stac
 
 The constant pool tags each entry with a `ConstType` (0=I32, 1=U32, 2=I64, 3=U64, 4=F32, 5=F64, 6=Str, 7=WStr). `LOAD_CONST_STR` reads the entry's tag to decide the temp buffer's `char_width`, which is how one opcode serves both STRING and WSTRING (ADR-0034). An index outside the pool traps `V9004 InvalidConstantIndex`.
 
-TIME and LTIME literals are ordinary integer constants: `LOAD_CONST_I32` for TIME (i32 milliseconds), `LOAD_CONST_I64` for LTIME. There is no `LOAD_CONST_TIME` opcode.
+TIME and LTIME literals are ordinary integer constants: `LOAD_CONST_I32` for TIME (i32 milliseconds), `LOAD_CONST_I64` for LTIME (i64 nanoseconds). There is no `LOAD_CONST_TIME` opcode.
 
 #### Variables
 
@@ -362,7 +362,7 @@ There are no `WIDEN_*`, `NARROW_*`, `REINTERPRET_*`, or `*_TO_*` opcodes. All wi
 
 #### TIME arithmetic
 
-There are no `TIME_ADD` / `TIME_SUB` opcodes. TIME is I32 milliseconds and LTIME is I64 milliseconds (ADR-0021), so duration arithmetic uses the ordinary `ADD_I32` / `SUB_I32` / `ADD_I64` / `SUB_I64` opcodes. Type discipline between TIME and unrelated integers is enforced by the analyzer at compile time, not by dedicated opcodes.
+There are no `TIME_ADD` / `TIME_SUB` opcodes. TIME is I32 milliseconds (ADR-0021) and LTIME is I64 nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)), so duration arithmetic uses the ordinary `ADD_I32` / `SUB_I32` / `ADD_I64` / `SUB_I64` opcodes. Type discipline between TIME and unrelated integers is enforced by the analyzer at compile time, not by dedicated opcodes.
 
 ---
 
@@ -430,6 +430,9 @@ Function block invocation follows the pattern: load the FB instance reference, s
 | 0x0010 | TON | 0x0031 | RS |
 | 0x0011 | TOF | 0x0040 | R_TRIG |
 | 0x0012 | TP | 0x0041 | F_TRIG, no edge on the first call |
+| 0x0013 | TON, unsigned `PT` | | |
+| 0x0014 | TOF, unsigned `PT` | | |
+| 0x0015 | TP, unsigned `PT` | | |
 | 0x002C | CTU | 0x0042 | F_TRIG, edge on the first call |
 | 0x002D | CTD | | |
 | 0x002E | CTUD | 0x0050 | CTU_WORD |
@@ -443,6 +446,13 @@ Each counter has a type id for each width it counts in: `0x002C`–`0x002E` coun
 `0x0042` is IEC 61131-3 table 45's block, whose first execution with `CLK`
 `FALSE` is a falling edge, and `0x0041`, the id `F_TRIG` had before the
 policy, keeps its meaning, no edge until `CLK` has been `TRUE`.
+
+Each timer has a type id for each alternative of `--policy-time-storage`
+([ADR-0088](../adrs/0088-time-sign-is-a-behavior-policy.md); see
+[behavior-policies.md](behavior-policies.md#ninth-application-the-storage-of-time)):
+`0x0010`–`0x0012` read `PT` and `ET` as signed 32-bit counts of
+milliseconds, and `0x0013`–`0x0015` as unsigned ones, each run in `TON`,
+`TOF`, `TP` order.
 
 Timer instances (TON, TOF, TP) use a shared 6-field layout: `IN`, `PT`, `Q`, `ET`, plus two hidden fields for the start timestamp and the running flag.
 
@@ -533,7 +543,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, and string-conversion builtins |
 | 0x03A9–0x03AB | Array subscript checks |
 | 0x03AC–0x03AD | Real rounding, half to even |
-| 0x03AE–0x03FF | Unassigned |
+| 0x03AE–0x03B0 | 64-bit numeric to string conversions |
+| 0x03B1–0x03FF | Unassigned |
 | 0x0402–0x0410 | `MUX` on I32 (base 0x0400 + arity) |
 | 0x0422–0x0430 | `MUX` on I64 (base 0x0420 + arity) |
 | 0x0442–0x0450 | `MUX` on F32 (base 0x0440 + arity) |
@@ -673,6 +684,9 @@ These are dispatched inline in the VM main loop rather than through the shared b
 | 0x039D | CONV_I32_TO_STR | 1 | [I32] → [buf_idx] | Signed decimal to string |
 | 0x039E | CONV_U32_TO_STR | 1 | [I32] → [buf_idx] | Unsigned decimal to string |
 | 0x03A0 | CONV_F32_TO_STR | 1 | [F32] → [buf_idx] | Float to decimal string |
+| 0x03AE | CONV_I64_TO_STR | 1 | [I64] → [buf_idx] | Signed decimal to string |
+| 0x03AF | CONV_U64_TO_STR | 1 | [I64] → [buf_idx] | Unsigned decimal to string |
+| 0x03B0 | CONV_F64_TO_STR | 1 | [F64] → [buf_idx] | Float to decimal string |
 | 0x03A2 | CMP_STR | 2 | [data_offset, data_offset] → [I32] | Three-way compare by code unit; −1 / 0 / +1 |
 
 `CMP_STR` is how the compiler lowers `=`, `<>`, `<`, `<=`, `>`, `>=` on strings: emit `CMP_STR`, then compare its result to 0 with the ordinary integer comparison opcodes.

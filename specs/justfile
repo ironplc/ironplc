@@ -6,7 +6,7 @@ set windows-shell := ["powershell.exe", "-c"]
 # comments, workflows and documentation all over the repository, not only here.
 
 alias ci := default
-default: adr-numbers adr-front-matter design-front-matter plan-citations
+default: adr-numbers adr-front-matter design-front-matter requirement-ids plan-citations
 
 # Fail if one ADR number names more than one decision. The four-digit prefix of
 # a file in specs/adrs/ is that decision's identity: prose and code comments cite
@@ -123,6 +123,38 @@ design-front-matter:
     exit 1
   fi
   echo "Design document front matter: all well-formed. Check passed."
+
+# Fail if a requirement ID is defined more than once, in one design document
+# or in two. A bold `**REQ-<AREA>-<crate-slug>-<NNN>**` marker is the definition
+# of a requirement, and an ID is never reused
+# (specs/steering/development-standards.md). Two rules under one ID cannot be
+# told apart: a citation does not say which it means, and one `#[spec_test]`
+# counts as the test of both while testing at most one of them.
+#
+# The build script that generates the requirement constants
+# (compiler/spec_requirements_gen) refuses a second definition too, but it
+# reads only the documents a crate's build.rs lists. This reads every design
+# document, so one that no crate lists yet is held to the same rule.
+requirement-ids:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  cd {{justfile_directory()}}/..
+  marker='\*\*REQ-[A-Z0-9]+-[a-z0-9-]+-[0-9]+\*\*'
+  dupes=$(git ls-files 'specs/design/**.md' 'specs/design/*.md' | sort -u \
+    | xargs grep -ohE "$marker" | sort | uniq -d || true)
+  if [ -n "$dupes" ]; then
+    echo "error: a requirement ID is defined more than once." >&2
+    echo "A bold marker defines a requirement, and an ID is never reused." >&2
+    echo "Give the later rule the next unused number and update the citations" >&2
+    echo "and tests that meant it. Where a marker only cites the rule, write" >&2
+    echo "the ID without the bold." >&2
+    echo >&2
+    for id in $dupes; do
+      git grep -noF -e "$id" -- 'specs/design' >&2
+    done
+    exit 1
+  fi
+  echo "Requirement IDs: each defined once. Check passed."
 
 # Fail if anything cites specs/plans/. A plan never reaches main, so a
 # reference to one dangles. Rationale that something needs to point at

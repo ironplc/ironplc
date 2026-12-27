@@ -8,7 +8,7 @@ use ironplc_cli::lsp;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
     BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
-    Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
+    LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
 };
 use ironplc_sources::LibraryName;
 
@@ -111,6 +111,8 @@ clap_policy!(ClapBcdOverflow, BcdOverflow);
 clap_policy!(ClapEnEno, EnEno);
 clap_policy!(ClapShrNegative, ShrNegative);
 clap_policy!(ClapLibraryGlobalConflict, LibraryGlobalConflict);
+clap_policy!(ClapLtimeStorage, LtimeStorage);
+clap_policy!(ClapTimeStorage, TimeStorage);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -228,9 +230,9 @@ struct FileArgs {
     #[arg(long)]
     allow_ref_stack_variables: bool,
 
-    /// Allow assigning between REF_TO types of different base types (type punning).
-    /// Required for OSCAT patterns like interpreting REAL bits as DWORD via
-    /// REF(real_var) into a REF_TO DWORD.
+    /// Allow a reference to a variable of another type that is stored the same way
+    /// (type punning). Required for OSCAT patterns like interpreting REAL bits as
+    /// DWORD via REF(real_var) into a REF_TO DWORD.
     #[arg(long)]
     allow_ref_type_punning: bool,
 
@@ -317,6 +319,12 @@ struct FileArgs {
     #[arg(long)]
     allow_mixed_located_var_declarations: bool,
 
+    /// Allow an incomplete address on an element of a structure, such as
+    /// `STRUCT start AT %I* : BOOL; END_STRUCT`.
+    /// This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_structure_member_address: bool,
+
     /// Allow a VAR initializer to be a constant expression (e.g. SCALE*4.0)
     /// rather than only a bare literal. This is an extension not part
     /// of the IEC 61131-3 standard.
@@ -340,11 +348,25 @@ struct FileArgs {
     #[arg(long)]
     allow_paren_string_length: bool,
 
+    /// Allow a constant expression as the length of a string, such as
+    /// `STRING[MAX_LEN * 2]`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// an integer literal.
+    #[arg(long)]
+    allow_string_length_expression: bool,
+
     /// Allow hex/binary/octal literals (e.g. 16#FF, 2#1010) as the bounds
     /// of a subrange type or an array dimension. This is an extension not
     /// part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_radix_subrange_bounds: bool,
+
+    /// Allow an integer written with its type as the default of a subrange,
+    /// such as `INT(1..5) := INT#3`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// a plain integer.
+    #[arg(long)]
+    allow_typed_subrange_default: bool,
 
     /// Allow RETURN(condition), a RETURN that happens only when the BOOL
     /// condition is TRUE. This is an extension not part of the IEC 61131-3
@@ -440,6 +462,12 @@ struct FileArgs {
     /// of IEC 61131-3, which calls an instance by its name alone.
     #[arg(long)]
     allow_array_element_fb_call: bool,
+    /// Allow an element of an array, with integer literal subscripts, as the
+    /// control variable of a `FOR` loop (e.g. `FOR offset[1] := 0 TO 9 DO`).
+    /// This is a dialect extension not part of IEC 61131-3, which counts
+    /// with a plain identifier.
+    #[arg(long)]
+    allow_array_element_for_control: bool,
     /// Allow a function block instance declared in a function's `VAR` or
     /// `VAR_TEMP`, which starts again on every call of the function, and
     /// calls of it. A `VAR_TEMP` instance also needs
@@ -477,6 +505,12 @@ struct FileArgs {
     /// This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_time_of_day_without_seconds: bool,
+    /// Allow the microsecond (`us`) and nanosecond (`ns`) units in a duration
+    /// literal, such as `LTIME#1s5ms6us7ns`. Standardized in IEC 61131-3:2013,
+    /// so enabled by `--dialect=iec61131-3-ed3` as well as by the vendor
+    /// dialects.
+    #[arg(long)]
+    allow_sub_millisecond_units: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -560,6 +594,17 @@ struct FileArgs {
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_library_global_conflict: Option<ClapLibraryGlobalConflict>,
 
+    /// Whether an LTIME, a 64-bit count of nanoseconds, is signed. A
+    /// behavior policy: the profile selects an alternative and this flag
+    /// replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_ltime_storage: Option<ClapLtimeStorage>,
+
+    /// Whether a TIME, a 32-bit count of milliseconds, is signed. A behavior
+    /// policy: the profile selects an alternative and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_time_storage: Option<ClapTimeStorage>,
+
     /// The most characters a STRING or WSTRING declared without a length
     /// holds, from 0 to 65535. A behavior policy: the profile selects a
     /// length (80 for rusty, codesys and twincat, 254 for the IEC profiles)
@@ -604,6 +649,12 @@ impl FileArgs {
         if let Some(policy) = self.policy_library_global_conflict {
             options.policy_library_global_conflict = policy.0;
         }
+        if let Some(policy) = self.policy_ltime_storage {
+            options.policy_ltime_storage = policy.0;
+        }
+        if let Some(policy) = self.policy_time_storage {
+            options.policy_time_storage = policy.0;
+        }
         if let Some(length) = self.policy_default_string_length {
             options.policy_default_string_length = length;
         }
@@ -640,12 +691,15 @@ impl FileArgs {
         options.allow_pragmas |= self.allow_pragmas;
         options.allow_short_circuit_operators |= self.allow_short_circuit_operators;
         options.allow_mixed_located_var_declarations |= self.allow_mixed_located_var_declarations;
+        options.allow_structure_member_address |= self.allow_structure_member_address;
         options.allow_constant_initializer_expressions |=
             self.allow_constant_initializer_expressions;
         options.allow_radix_case_labels |= self.allow_radix_case_labels;
         options.allow_bit_string_case_selector |= self.allow_bit_string_case_selector;
         options.allow_paren_string_length |= self.allow_paren_string_length;
+        options.allow_string_length_expression |= self.allow_string_length_expression;
         options.allow_radix_subrange_bounds |= self.allow_radix_subrange_bounds;
+        options.allow_typed_subrange_default |= self.allow_typed_subrange_default;
         options.allow_conditional_return |= self.allow_conditional_return;
         options.allow_pou_header_semicolon |= self.allow_pou_header_semicolon;
         options.allow_omitted_call_argument |= self.allow_omitted_call_argument;
@@ -665,8 +719,10 @@ impl FileArgs {
         options.allow_input_constant |= self.allow_input_constant;
         options.allow_variable_length_arrays |= self.allow_variable_length_arrays;
         options.allow_time_of_day_without_seconds |= self.allow_time_of_day_without_seconds;
+        options.allow_sub_millisecond_units |= self.allow_sub_millisecond_units;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
+        options.allow_array_element_for_control |= self.allow_array_element_for_control;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;

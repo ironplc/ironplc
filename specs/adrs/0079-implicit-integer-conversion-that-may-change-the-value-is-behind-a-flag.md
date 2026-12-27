@@ -2,6 +2,7 @@
 
 status: accepted
 date: 2026-12-25
+amended: 2026-12-27 (cross-reference to a requirement that was renumbered)
 
 ## Context and Problem Statement
 
@@ -74,7 +75,7 @@ it.
 ### Confirmation
 
 REQ-IC-analyzer-141 to REQ-IC-analyzer-143, REQ-IC-codegen-029 and
-REQ-LOW-lowering-234, in
+REQ-LOW-lowering-241, in
 [implicit-conversions.md](../design/implicit-conversions.md) and
 [lowered-program.md](../design/lowered-program.md), have tests. Another test holds that no dialect enables the flag.
 

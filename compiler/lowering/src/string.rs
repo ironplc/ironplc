@@ -124,7 +124,7 @@ impl Lowering<'_> {
             Some(FunctionReturnType::String(spec) | FunctionReturnType::WString(spec)) => {
                 match &spec.length {
                     Some(IntegerRef::Literal(length)) => u32::try_from(length.value).ok(),
-                    Some(IntegerRef::Constant(_)) | None => None,
+                    Some(IntegerRef::Constant(_) | IntegerRef::Expression(_)) | None => None,
                 }
             }
             Some(
@@ -332,11 +332,12 @@ impl Lowering<'_> {
             ScalarType::I32(Signedness::Signed) => Intrinsic::I32ToString,
             ScalarType::I32(Signedness::Unsigned) => Intrinsic::U32ToString,
             ScalarType::F32 => Intrinsic::F32ToString,
-            ScalarType::I64(_)
-            | ScalarType::F64
-            | ScalarType::Bool
-            | ScalarType::Ref
-            | ScalarType::Interface => return Err(Unlowered::NotYet),
+            ScalarType::I64(Signedness::Signed) => Intrinsic::I64ToString,
+            ScalarType::I64(Signedness::Unsigned) => Intrinsic::U64ToString,
+            ScalarType::F64 => Intrinsic::F64ToString,
+            ScalarType::Bool | ScalarType::Ref | ScalarType::Interface => {
+                return Err(Unlowered::NotYet)
+            }
         };
         let args = self.intrinsic_args(frame, intrinsic, args)?;
         let capacity = u32::from(self.default_string_length());

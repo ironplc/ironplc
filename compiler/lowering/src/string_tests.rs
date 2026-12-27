@@ -300,6 +300,32 @@ fn lower_statement_when_string_conversion_then_intrinsic_of_number_type() {
     );
 }
 
+/// REQ-LOW-lowering-168: a conversion of a 64-bit integer, a 64-bit bit
+/// string or an `LREAL` to a `STRING` writes a number of its operation type,
+/// an `LWORD` as the unsigned integer of its width, into a string of the
+/// default capacity.
+#[test]
+fn lower_statement_when_64_bit_conversion_to_string_then_intrinsic_of_number_type() {
+    let outcome = lower(
+        "PROGRAM main VAR s : STRING; l : LINT; u : ULINT; w : LWORD; r : LREAL; END_VAR
+            s := LINT_TO_STRING(l);
+            s := ULINT_TO_STRING(u);
+            s := LWORD_TO_STRING(w);
+            s := LREAL_TO_STRING(r);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign-str v0^.f0 (call i64_to_string string[254] (read i64s v0^.f1))",
+            "assign-str v0^.f0 (call u64_to_string string[254] (read i64u v0^.f2))",
+            "assign-str v0^.f0 (call u64_to_string string[254] (read i64u v0^.f3))",
+            "assign-str v0^.f0 (call f64_to_string string[254] (read f64 v0^.f4))",
+        ]
+    );
+}
+
 /// REQ-LOW-lowering-169: a comparison of two strings compares with zero the
 /// order the intrinsic of their encoding gives them, in the operator and the
 /// function form (REQ-LOW-lowering-101), whichever string is a literal.

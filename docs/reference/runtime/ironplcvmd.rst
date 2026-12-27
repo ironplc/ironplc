@@ -123,7 +123,11 @@ Supported Requests
    * - ``stackTrace``
      - Frames named by POU, with the source file and line.
    * - ``scopes``
-     - Two scopes: ``Program`` and ``Runtime``.
+     - The scopes of the frame ``frameId`` names: ``Locals``, ``Inputs``,
+       ``Outputs``, ``In/Out`` and ``Globals``, each only when it has a
+       variable in it, then ``Runtime``. A container without variable names has
+       one ``Program`` scope in place of the groups. See
+       :ref:`Inspecting Variables <debugging-inspecting-variables>`.
    * - ``variables``
      - Named, typed values for the requested scope.
    * - ``continue``, ``next``, ``stepIn``, ``stepOut``
@@ -140,9 +144,11 @@ program is not in a state to accept it, both answer with the DAP error
 ``requestNotApplicable``. ``pause``, ``setVariable``, ``evaluate``, and
 ``restart`` are recognized but always refused.
 
-Inspection requests (``threads``, ``stackTrace``, ``scopes``, ``variables``)
-are also accepted after a trap, so a failure can be examined. Execution
-control is not: a trapped program cannot resume.
+A trap sends a ``stopped`` event with the reason ``exception``. Its ``text``
+is the problem code and message, which the server also writes to the debug
+console. Inspection requests (``threads``, ``stackTrace``, ``scopes``,
+``variables``) are accepted after a trap, so a failure can be examined.
+Execution control is not: a trapped program cannot resume.
 
 Using Another Editor
 ====================

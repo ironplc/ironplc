@@ -635,6 +635,66 @@ extension, which `--allow-top-level-var-global` enables. Each of a list's
 variables is a global of the lowered program (REQ-EM-lowering-055,
 REQ-LOW-lowering-231).
 
+#### 3.15 An Array Element as a FOR Control Variable
+
+```
+FOR Offset[1] := 0 TO SizeOfExpecteds[1] - 1 DO
+```
+
+TcUnit 1.3.1 counts with an element of a local array in the
+`AssertArray2dEquals_*` and `AssertArray3dEquals_*` methods of
+`FB_TestSuite`, always with integer literal subscripts (issue 3022). IEC
+61131-3 does not: Ed. 2 has `control_variable ::= identifier`, and Ed. 3's
+control variable is an identifier too. Neither the TwinCAT nor the CODESYS
+documentation says what the counter may be, so the basis is what TwinCAT is
+observed to accept: TcUnit builds with it. The parser accepts an identifier
+followed by one subscript list in every dialect, and
+`rule_for_control_allowed` enforces `--allow-array-element-for-control`
+(P4134; ADR-0040), on for the `twincat` dialect only. CODESYS was not
+checked. A structure member or a dereference as the control variable is
+still a syntax error.
+
+With the flag, a subscript that is not an integer literal (after constant
+folding) is P4135. No toolchain documents whether such a subscript is
+evaluated once or on every iteration, and the two count different elements
+when the body changes it, so IronPLC accepts neither until one is observed.
+The element is otherwise checked as a variable is: its element type is held
+to an integer (P4091), and the loop writes the array. Lowering counts with
+the element in place (REQ-LOW-lowering-237).
+
+#### 3.17 A Subrange's Default Written With Its Type
+
+```
+nLevel : INT(1..5) := INT#3;
+```
+
+Beckhoff and CODESYS both document that "you can use typed constants wherever
+you can use normal constants". IEC 61131-3 Ed. 2 has a `signed_integer`,
+which has no type, as a subrange's default. RuSTy parses an expression there.
+The parser accepts the type in every dialect, and
+`rule_typed_subrange_default_allowed` enforces
+`--allow-typed-subrange-default` (P4137), on for `rusty`, `codesys` and
+`twincat`.
+
+#### 3.18 An Incomplete Address on a Structure's Element
+
+```
+TYPE ST_Io : STRUCT
+    bStart AT %I* : BOOL;
+END_STRUCT END_TYPE
+```
+
+Beckhoff's *AT-Declaration* page describes `AT` on "structure or function
+block components". CODESYS's *Structure* page says "the AT declaration is not
+permitted here". RuSTy parses an address on a structure's element, complete
+or not, and collects it in its hardware map.
+`rule_structure_member_address_allowed` enforces
+`--allow-structure-member-address` (P4138), on for `rusty` and `twincat`. A
+complete address on an element is still a syntax error: it would put every
+variable of the type at one address, which IronPLC does not implement. No
+toolchain is known to take an address on a union's element, so that is a
+syntax error too.
+
 ## Parser Integration
 
 ### Dialect Gating: Token Transforms as the Gate

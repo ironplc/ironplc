@@ -73,7 +73,7 @@ Per-file source integrity lives in the debug section's `SOURCE_FILE_TABLE` (tag 
 | Requirement | Offset | Field | Type | Description |
 |-------------|--------|-------|------|-------------|
 | **REQ-CF-container-002** | 0 | magic | u32 | `0x49504C43` ("IPLC" in ASCII) |
-| **REQ-CF-container-003** | 4 | format_version | u16 | Container format version (currently 5; bumped to 2 from 1 by ADR-0033 opcode-encoding migration, then to 3 by ADR-0035 WSTRING string-header/constant-pool encoding tags, then to 4 by ADR-0054 explicit array element stride, then to 5 by retiring the BCD and `STRING_TO_*` builtin func_ids from before [behavior policies](behavior-policies.md)) |
+| **REQ-CF-container-003** | 4 | format_version | u16 | Container format version (currently 7; bumped to 2 from 1 by ADR-0033 opcode-encoding migration, then to 3 by ADR-0035 WSTRING string-header/constant-pool encoding tags, then to 4 by ADR-0054 explicit array element stride, then to 5 by retiring the BCD and `STRING_TO_*` builtin func_ids from before [behavior policies](behavior-policies.md), then to 6 by ADR-0087, under which the `LTIME` debug type tag counts nanoseconds, then to 7 by ADR-0089, for the object table that ends the type section) |
 | | 6 | profile | u8 | Reserved for future VM profile definitions; must be zero |
 | **REQ-CF-container-007** | 7 | flags | u8 | Bit 0: has system uptime variables (`FLAG_HAS_SYSTEM_UPTIME`), which occupy variable slots 0 and 1, so a container setting it must declare at least two variables (rejected at load with trap `V9019` otherwise); Bit 1: has debug section (`FLAG_HAS_DEBUG_SECTION`); Bit 2: has type section (`FLAG_HAS_TYPE_SECTION`); Bit 3: has the time of day variable (`FLAG_HAS_SYSTEM_TIME_OF_DAY`), in slot 2 when bit 0 is set and in slot 0 otherwise, which must be declared likewise; bits 4–7 reserved. No bit indicates a signature section (see below) |
 | | 8 | content_hash | [u8; 32] | BLAKE3 over the masked header, task table, type section, constant pool and code section (see Content Hash Scope). All zeros means no hash was computed |
@@ -166,9 +166,9 @@ Present when `debug_sig_offset` is nonzero, which requires a debug section (`fla
 
 Present when `flags` bit 2 is set. Required for on-device verification (ADR-0006). May be stripped for constrained targets using the signature fallback.
 
-The type section describes the aggregate types a program uses. The interpreter reads the array descriptors (element stride and bounds) and the user FB descriptors (body dispatch) at runtime; the FB type descriptors are for the verifier.
+The type section describes the aggregate types a program uses. The interpreter reads the array descriptors (element stride and bounds) and the user FB descriptors (body dispatch) at runtime; the FB type descriptors are for the verifier. The [object table](#object-table) is the record that [ADR-0089](../adrs/0089-every-access-through-a-reference-is-checked-when-it-runs.md) requires for checking an access through a reference.
 
-**REQ-CF-container-018** The type section is three sub-tables in this order, each prefixed by a u16 count: FB type descriptors, array descriptors, user FB descriptors.
+**REQ-CF-container-018** The type section starts with three sub-tables in this order, each prefixed by a u16 count: FB type descriptors, array descriptors, user FB descriptors.
 
 | Offset | Field | Type | Description |
 |--------|-------|------|-------------|
@@ -178,6 +178,7 @@ The type section describes the aggregate types a program uses. The interpreter r
 | varies | arrays | [ArrayDescriptor; num_arrays] | 12 bytes each |
 | varies | num_user_fb_types | u16 | Number of user FB descriptors |
 | varies | user_fb_types | [UserFbDescriptor; num_user_fb_types] | 8 bytes each |
+| varies | object_table | ObjectTable | Variable size (see [Object Table](#object-table)) |
 
 ### FB Type Descriptors
 
@@ -237,6 +238,69 @@ Each user FB descriptor maps a user-defined `FUNCTION_BLOCK` type to the compile
 | 4 | var_offset | u16 | Variable-table offset where the instance's fields are mapped |
 | 6 | num_fields | u8 | Number of data-region fields in an instance |
 | 7 | reserved | u8 | Reserved; must be zero |
+
+### Object Table
+
+The object table records variables a reference can name: where each is stored, and how it is held, down to each element and field ([Pointers and the Bytes of a Value](pointer-memory-model.md#what-the-check-needs)). A whole array or structure is one object.
+
+**REQ-CF-container-046** The object table follows the user FB descriptors, and is three lists in this order: held types prefixed by a u16 count, slot objects prefixed by a u16 count, and run objects prefixed by a u32 count.
+
+| Offset | Field | Type | Description |
+|--------|-------|------|-------------|
+| 0 | num_held_types | u16 | Number of held types |
+| 2 | held_types | [HeldType; num_held_types] | Variable size each (see below) |
+| varies | num_slot_objects | u16 | Number of slot objects |
+| varies | slot_objects | [SlotObject; num_slot_objects] | 4 bytes each |
+| varies | num_run_objects | u32 | Number of run objects |
+| varies | run_objects | [RunObject; num_run_objects] | 8 bytes each |
+
+A type section always ends with an object table. One with nothing to record is the three counts, each zero.
+
+#### Held types
+
+A held type says how one value is held in storage. Objects, arrays and structures name a held type by its index in the list.
+
+**REQ-CF-container-047** A held type starts with a `kind` byte: 0 = scalar, 1 = reference, 2 = string, 3 = array, 4 = structure. A type section with any other kind is rejected with `ContainerError::InvalidHeldType`.
+
+| Kind | Layout after the kind byte | Bytes on disk | Size of a value |
+|------|----------------------------|---------------|-----------------|
+| 0 scalar | `form` (u8) | 2 | 8: one slot |
+| 1 reference | reserved (u8) | 2 | 8: one slot |
+| 2 string | `char_width` (u8), `max_length` (u16) | 4 | The 6-byte string header, then `max_length` code units of `char_width` bytes |
+| 3 array | reserved (u8), `element` (u16), `count` (u32), `stride` (u32) | 12 | `count` × `stride` |
+| 4 structure | reserved (u8), `num_fields` (u16), `size` (u32), then `num_fields` fields of `offset` (u32), `held_type` (u16) | 8 + 6 × `num_fields` | `size` |
+
+An array has `count` elements of the held type `element`, each `stride` bytes after the one before. A structure's field starts `offset` bytes from the start of the structure.
+
+**REQ-CF-container-048** The `form` of a scalar is: 0 = BOOL, 1 = S8, 2 = U8, 3 = S16, 4 = U16, 5 = B32, 6 = B64. A type section with any other form is rejected with `ContainerError::InvalidHeldType`.
+
+A form says how the value fills its slot. A value narrower than 32 bits is extended by its own type's sign, so S8 and U8 differ, and S16 and U16. A 32-bit value of any type is B32, and a 64-bit value of any type is B64.
+
+#### Objects
+
+**REQ-CF-container-049** A slot object is 4 bytes: `var_index` (u16), then `held_type` (u16). A run object is 8 bytes: `data_offset` (u32), `held_type` (u16), then 2 reserved bytes.
+
+A slot object is a slot of the variable table. When its held type is a scalar or a reference, the slot holds the value. When it is a string, an array or a structure, the slot holds the offset of the variable's run of the data region.
+
+A run object is a run of the data region. It starts at `data_offset`, and its size is the size of a value of its held type.
+
+#### Checking the table
+
+A check made against the table is only as good as the table, so a table is checked against the container that carries it. `ObjectTable::validate` makes the check, given the header's `num_variables` and `data_region_bytes`, and reports the first defect it finds.
+
+**REQ-CF-container-050** A held type that names an element or a field type whose index is not lower than its own is a defect, so held types cannot form a cycle.
+
+**REQ-CF-container-051** An array with no elements, with a `stride` smaller than the size of its element, or with a size that does not fit in 32 bits, is a defect.
+
+**REQ-CF-container-052** A structure with a field that starts before the end of the field ahead of it, or that ends past the structure's `size`, is a defect.
+
+**REQ-CF-container-053** A slot object or a run object that names a held type the table does not have is a defect.
+
+**REQ-CF-container-054** A slot object whose `var_index` is not higher than that of the slot object ahead of it, or is not lower than `num_variables`, is a defect. So no slot has two objects.
+
+**REQ-CF-container-055** A run object that starts before the end of the run object ahead of it, or that ends past `data_region_bytes`, is a defect. So no two runs overlap.
+
+**REQ-CF-vm-001** The VM rejects a container whose object table has a defect when it loads the container, before any code runs, with `Trap::InvalidObjectTable` (V9022).
 
 ### Variable Table (planned, not emitted)
 
@@ -470,8 +534,8 @@ iec_type_tag encoding:
 | 14 | LWORD | Unsigned 64-bit, display as hex |
 | 15 | STRING | Latin-1 string |
 | 16 | WSTRING | UTF-16 string |
-| 17 | TIME | Duration |
-| 18 | LTIME | Long duration |
+| 17 | TIME | Duration: a signed count of milliseconds |
+| 18 | LTIME | Long duration: a signed count of nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) |
 | 19 | DATE | Calendar date |
 | 20 | LDATE | Long calendar date |
 | 21 | TIME_OF_DAY | Time of day |
@@ -482,6 +546,8 @@ iec_type_tag encoding:
 | 26 | ARRAY | As STRUCT; includes an array of structures |
 | 27 | FB_INSTANCE | As STRUCT |
 | 28 | BIT | As BOOL ([ADR-0072](../adrs/0072-bit-is-an-elementary-type-with-debug-tag-28.md)) |
+| 29 | LTIME_UNSIGNED | Long duration: an unsigned count of nanoseconds (ADR-0087) |
+| 30 | TIME_UNSIGNED | Duration: an unsigned count of milliseconds ([ADR-0088](../adrs/0088-time-sign-is-a-behavior-policy.md)) |
 | 255 | OTHER | Fallback; use type_name for display |
 
 Tags 25-27 mark a variable whose slot holds a data-region offset rather than
@@ -644,7 +710,7 @@ The VM loads a bytecode container in this order:
 14. Begin execution
 ```
 
-Steps 6–9 are the minimum for constrained targets (signature fallback). Step 10 adds on-device verification for capable targets. Step 13 is optional — invalid debug info is discarded, not fatal.
+Steps 6–9 are the minimum for constrained targets (signature fallback). Step 10 adds on-device verification for capable targets. The [object table](#checking-the-table) is checked on every target, before any code runs, whether or not step 10 is taken. Step 13 is optional — invalid debug info is discarded, not fatal.
 
 ## Content Hash Scope
 
@@ -762,7 +828,7 @@ Per-variable migration (adding a variable while preserving others) is an advance
 
 ## Versioning
 
-The `format_version` field allows future changes to the container format. The VM must reject versions it does not support. The current version is 5 (`FORMAT_VERSION`; see the header table for the history), and the reader rejects any other value.
+The `format_version` field allows future changes to the container format. The VM must reject versions it does not support. The current version is 7 (`FORMAT_VERSION`; see the header table for the history), and the reader rejects any other value.
 
 Rules for version increments:
 - Adding new optional sections → minor version (backward compatible)

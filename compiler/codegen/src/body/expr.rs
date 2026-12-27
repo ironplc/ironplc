@@ -522,6 +522,9 @@ pub(super) fn instruction_of(intrinsic: Intrinsic, args: usize) -> Option<Instru
         Intrinsic::I32ToString => builtin::CONV_I32_TO_STR,
         Intrinsic::U32ToString => builtin::CONV_U32_TO_STR,
         Intrinsic::F32ToString => builtin::CONV_F32_TO_STR,
+        Intrinsic::I64ToString => builtin::CONV_I64_TO_STR,
+        Intrinsic::U64ToString => builtin::CONV_U64_TO_STR,
+        Intrinsic::F64ToString => builtin::CONV_F64_TO_STR,
     }))
 }
 

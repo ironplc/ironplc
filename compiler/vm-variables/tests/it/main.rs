@@ -28,6 +28,7 @@ mod calendar;
 mod enumerations;
 mod errors;
 mod finding;
+mod functions;
 mod instances;
 mod listing;
 mod read_only;

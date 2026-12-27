@@ -128,6 +128,9 @@ fn main() {
     }
     ironplc_spec_requirements_gen::generate(&[
         "runtime-execution-model.md",
+        // The container format (`REQ-CF-vm-*`): the check of the object
+        // table when a container is loaded.
+        "bytecode-container-format.md",
         // Behavior policies (`REQ-BP-vm-*`): the STRING_TO_<numeric> scan
         // and failure semantics.
         "behavior-policies.md",

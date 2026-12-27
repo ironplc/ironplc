@@ -148,10 +148,10 @@ The `compile` step already compiles all TypeScript under `src/` to `out/` (tscon
 The `test:unit` npm script uses c8 for coverage:
 
 ```json
-"test:unit": "c8 --check-coverage --lines 80 --include 'out/iplcRendering.js' --include 'out/compilerDiscovery.js' mocha 'out/test/unit/**/*.test.js'"
+"test:unit": "c8 --check-coverage --lines 80 --include 'out/**/*.js' --exclude 'out/test/**' --exclude 'out/screenshots/**' mocha --ui tdd 'out/test/unit/**/*.test.js'"
 ```
 
-The `--include` flags restrict coverage measurement to the extracted unit-testable modules. Without them, `c8` would measure coverage of all loaded files (including test helpers and test files themselves), producing misleading numbers.
+`c8` measures the files the unit tests load, so a module that imports `vscode` is never measured. `--include` covers every folder under `src/`, so a module counts wherever it is. The `--exclude` flags leave out the tests and their helpers, which would produce misleading numbers, and the script that takes the screenshots.
 
 ### Test Helpers
 

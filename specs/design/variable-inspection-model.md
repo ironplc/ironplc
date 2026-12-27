@@ -89,7 +89,8 @@ declared in programs, globals, functions and function block bodies.
 - Expression evaluation. Each child carries an `evaluateName` in IEC syntax
   so the v1 `evaluate` subset in [Debugger Support](debugger-support.md) can
   resolve it later.
-- The playground and the LSP run panel. Both render through the same
+- The playground and the LSP run panel
+  ([Variable History](variable-history.md)). Both render through the same
   renderer and can adopt the tree later; this design changes neither.
 
 ## Design decisions
@@ -565,8 +566,9 @@ and `type` equal to its type name.
 unresolved or unreadable aggregate (§3.4) has `variablesReference` zero and
 shows its placeholder as its value.
 
-The `Program` and `Runtime` scopes, and their `variablesReference` handles,
-are unchanged. Which scope lists a variable is the concern of
+The scopes, and their `variablesReference` handles, are unchanged. The scopes
+use the references below 2^20, so the references allocated here start at 2^20.
+Which scope lists a variable is the concern of
 [Debugger Support — Scopes](debugger-support.md#scopes); what a variable
 expands into is the concern of this design, and does not depend on the scope.
 

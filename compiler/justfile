@@ -182,17 +182,31 @@ _verify-package-windows target:
   Copy-Item -Recurse "sources\resources\libs" "target\{{target}}\release\resources\libs"
   bash ../tests/e2e/library/verify.sh compiler/target/{{target}}/release/ironplcc.exe compiler/target/{{target}}/release/ironplcvm.exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# Builds the Homebrew repository to release for Mac and Linux
-publish $VERSION $MACFILENAME $LINUXFILENAME:
+# Builds the Homebrew repository to release for Mac and Linux, in target/homebrew.
+#
+# This is the only recipe that fills in the formula template. The release job
+# publishes the result, and `just library-e2e-brew` installs the same result, so
+# the formula that is tested is the formula that users get.
+publish version:
+  #!/usr/bin/env sh
+  set -eu
   # Use actual releases in order to build the Homebrew tap.
   # The advantage of using a real release is that we are guaranteed that the
   # files are accessible and do not publish a new release if the release failed.
-  curl -LO --fail https://github.com/ironplc/ironplc/releases/download/v{{VERSION}}/{{MACFILENAME}}.sha256 --output {{MACFILENAME}}.sha256
-  curl -LO --fail https://github.com/ironplc/ironplc/releases/download/v{{VERSION}}/{{LINUXFILENAME}}.sha256 --output {{LINUXFILENAME}}.sha256
+  sha256_of() {
+    line="$(curl -fsSL "https://github.com/ironplc/ironplc/releases/download/v{{version}}/$1.sha256")" || return 1
+    echo "${line%% *}"
+  }
+  mac_arm="$(sha256_of ironplcc-aarch64-macos.tar.gz)"
+  mac_intel="$(sha256_of ironplcc-x86_64-macos.tar.gz)"
+  linux="$(sha256_of ironplcc-x86_64-linux-musl.tar.gz)"
   rm -rf target/homebrew
   mkdir -p target
   cp -r homebrew target
-  export MACSHA256=`cat {{MACFILENAME}}.sha256 | cut -f 1 -d " "` && export LINUXSHA256=`cat {{LINUXFILENAME}}.sha256 | cut -f 1 -d " "` && envsubst < homebrew/Formula/ironplc.rb > target/homebrew/Formula/ironplc.rb
+  # `sed` rather than `envsubst`, which macOS does not have.
+  sed -e "s#\${VERSION}#{{version}}#g" -e "s#\${MACARMSHA256}#$mac_arm#g" \
+      -e "s#\${MACINTELSHA256}#$mac_intel#g" -e "s#\${LINUXSHA256}#$linux#g" \
+      homebrew/Formula/ironplc.rb > target/homebrew/Formula/ironplc.rb
 
 # Generate a CycloneDX JSON SBOM (bom.cdx.json) for the workspace. Requires cargo-cyclonedx and cyclonedx CLI on PATH.
 sbom version:

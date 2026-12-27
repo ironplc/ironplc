@@ -57,7 +57,8 @@ fn default_when_called_then_ed2_preset() {
 /// IEC 61131-3 Ed. 3 is a preset assembled from the descriptors tagged with
 /// `Iec61131_3Ed3`: the long-time-type keywords, the `REF_TO`/`REF`/`NULL`
 /// reference keywords, partial-access syntax, explicit enumeration member
-/// values, the `CONTINUE` statement, and the object-oriented syntax
+/// values, the `CONTINUE` statement, variable-length arrays, the `us` and
+/// `ns` duration units, and the object-oriented syntax
 /// (`allow_fb_inheritance`) that is the headline addition of the 2013
 /// edition.
 #[test]
@@ -72,6 +73,7 @@ fn ed3_dialect_enables_edition3_descriptors() {
             "allow_enum_explicit_values",
             "allow_continue",
             "allow_variable_length_arrays",
+            "allow_sub_millisecond_units",
         ],
     );
 }
@@ -106,9 +108,11 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_pragmas",
             "allow_short_circuit_operators",
             "allow_mixed_located_var_declarations",
+            "allow_structure_member_address",
             "allow_constant_initializer_expressions",
             "allow_radix_case_labels",
             "allow_paren_string_length",
+            "allow_string_length_expression",
             "allow_struct_initializer_expressions",
             "allow_fb_inheritance",
             "allow_enum_explicit_values",
@@ -116,6 +120,7 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_continue",
             "allow_keywords_as_names",
             "allow_radix_subrange_bounds",
+            "allow_typed_subrange_default",
             "allow_var_temp_fb_instances",
             "allow_program_methods",
         ],
@@ -172,6 +177,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_continue",
             "allow_keywords_as_names",
             "allow_radix_subrange_bounds",
+            "allow_typed_subrange_default",
             "allow_conditional_return",
             "allow_omitted_call_argument",
             "allow_trailing_call_comma",
@@ -191,6 +197,7 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_bit_type",
             "allow_variable_length_arrays",
             "allow_time_of_day_without_seconds",
+            "allow_sub_millisecond_units",
         ],
     );
 }
@@ -234,6 +241,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_pragmas",
             "allow_short_circuit_operators",
             "allow_mixed_located_var_declarations",
+            "allow_structure_member_address",
             "allow_constant_initializer_expressions",
             "allow_radix_case_labels",
             "allow_bit_string_case_selector",
@@ -245,6 +253,7 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_continue",
             "allow_keywords_as_names",
             "allow_radix_subrange_bounds",
+            "allow_typed_subrange_default",
             "allow_conditional_return",
             "allow_pou_header_semicolon",
             "allow_omitted_call_argument",
@@ -264,9 +273,11 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_input_constant",
             "allow_bit_type",
             "allow_array_element_fb_call",
+            "allow_array_element_for_control",
             "allow_function_fb_instances",
             "allow_variable_length_arrays",
             "allow_time_of_day_without_seconds",
+            "allow_sub_millisecond_units",
         ],
     );
 }
@@ -338,6 +349,8 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
             ("policy_en_eno", "execution-control"),
             ("policy_shr_negative", "trap"),
             ("policy_library_global_conflict", "ambiguous"),
+            ("policy_ltime_storage", "signed-ns"),
+            ("policy_time_storage", "signed-ms"),
         ],
     );
 }
@@ -360,6 +373,8 @@ fn rusty_profile_selects_reject_and_zero() {
             ("policy_en_eno", "ordinary"),
             ("policy_shr_negative", "sign-fill"),
             ("policy_library_global_conflict", "ambiguous"),
+            ("policy_ltime_storage", "unsigned-ns"),
+            ("policy_time_storage", "unsigned-ms"),
         ],
     );
 }
@@ -389,6 +404,8 @@ fn codesys_family_profiles_select_ignore_trailing_and_zero(
             ("policy_en_eno", en_eno),
             ("policy_shr_negative", "sign-fill"),
             ("policy_library_global_conflict", "project-first"),
+            ("policy_ltime_storage", "unsigned-ns"),
+            ("policy_time_storage", "unsigned-ms"),
         ],
     );
 }

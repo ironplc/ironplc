@@ -17,7 +17,9 @@
 use ironplc_analyzer::TimeFunction;
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::diagnostic::Diagnostic;
-use ironplc_dsl::temporal_storage::{TemporalFamily, TemporalStorage, TemporalUnit};
+use ironplc_dsl::temporal_storage::{
+    TemporalFamily, TemporalPolicies, TemporalStorage, TemporalUnit,
+};
 use ironplc_dsl::textual::Expr as AstExpr;
 use ironplc_dsl::time::TemporalWidth;
 use ironplc_ir::lowered::{BinaryOp, Expr, ScalarType, Signedness, TemporalKind};
@@ -60,14 +62,20 @@ impl Lowering<'_> {
         let result_unit = typed
             .class
             .temporal()
-            .and_then(|kind| storage(kind, result))
+            .and_then(|kind| self.temporal_storage(kind, result))
             .ok_or(Unlowered::NotYet)?
             .unit;
         let in1_unit = self.unit_of(in1)?.ok_or(Unlowered::NotYet)?;
         let in2_unit = self.unit_of(in2)?;
         let in1 = self.expr(frame, in1)?;
         let in2 = self.expr(frame, in2)?;
-        let at = signed(result).ok_or(Unlowered::NotYet)?;
+        // A duration computes at its own type, so an unsigned `LTIME` is
+        // divided and scaled as unsigned (ADR-0087); a date or a time of day
+        // computes signed, since a difference of two can be negative.
+        let at = match typed.class.temporal() {
+            Some(TemporalKind::Time) => result,
+            _ => signed(result).ok_or(Unlowered::NotYet)?,
+        };
         let in1 = of_width(in1, at, &span)?;
         let value = match in2_unit {
             Some(in2_unit) => {
@@ -106,12 +114,14 @@ impl Lowering<'_> {
         expr: &AstExpr,
         value: &AstExpr,
     ) -> Lowered<Expr> {
+        let policies = self.temporal_policies();
+        let date_and_time =
+            TemporalStorage::of(TemporalFamily::DateAndTime, TemporalWidth::Short, policies);
+        let time_of_day =
+            TemporalStorage::of(TemporalFamily::TimeOfDay, TemporalWidth::Short, policies);
         self.of_day(frame, expr, value, |value, ty, span| {
             let day = Expr::integer(SECONDS_PER_DAY, ty, span.clone())?;
             let seconds = Expr::binary(BinaryOp::Mod, value, day, span.clone())?;
-            let date_and_time =
-                TemporalStorage::of(TemporalFamily::DateAndTime, TemporalWidth::Short);
-            let time_of_day = TemporalStorage::of(TemporalFamily::TimeOfDay, TemporalWidth::Short);
             rescale(seconds, date_and_time.unit, time_of_day.unit, &span)
         })
     }
@@ -142,15 +152,65 @@ impl Lowering<'_> {
         let Some(kind) = typed.class.temporal() else {
             return Ok(None);
         };
-        let storage = storage(kind, typed.scalar()?).ok_or(Unlowered::NotYet)?;
+        let storage = self
+            .temporal_storage(kind, typed.scalar()?)
+            .ok_or(Unlowered::NotYet)?;
         Ok(Some(storage.unit))
+    }
+
+    /// `value`, the lowered `from`, converted to the type `to` is operated
+    /// at, `to_ty`. A time or date converted to one of the same kind that
+    /// counts another unit, a `TIME` to an `LTIME`, is rescaled: multiplied
+    /// after it is widened, so no digit is lost, and divided before it is
+    /// narrowed, rounding toward zero (ADR-0087).
+    pub(crate) fn convert_value(
+        &mut self,
+        value: Expr,
+        from: &AstExpr,
+        to: &AstExpr,
+        to_ty: ScalarType,
+        span: &SourceSpan,
+    ) -> Lowered<Expr> {
+        let units = match (self.unit_of(from)?, self.unit_of(to)?) {
+            (Some(from_unit), Some(to_unit)) if from_unit != to_unit => Some((from_unit, to_unit)),
+            _ => None,
+        };
+        let convert = |value: Expr| -> Lowered<Expr> {
+            if value.ty() == to_ty {
+                Ok(value)
+            } else {
+                Ok(Expr::convert(value, to_ty, span.clone())?)
+            }
+        };
+        match units {
+            None => convert(value),
+            Some((from_unit, to_unit)) if from_unit.nanoseconds() > to_unit.nanoseconds() => {
+                Ok(rescale(convert(value)?, from_unit, to_unit, span)?)
+            }
+            Some((from_unit, to_unit)) => convert(rescale(value, from_unit, to_unit, span)?),
+        }
+    }
+
+    /// The storage of a time or date of `kind` operated at `ty`, under the
+    /// policies the compiler's options select: the width of `ty` says which
+    /// member of the family it is. `None` when `ty` is not an integer of a
+    /// temporal width.
+    pub(crate) fn temporal_storage(
+        &self,
+        kind: TemporalKind,
+        ty: ScalarType,
+    ) -> Option<TemporalStorage> {
+        storage(kind, ty, self.temporal_policies())
     }
 }
 
-/// The storage of a time or date of `kind` operated at `ty`: the width of
-/// `ty` says which member of the family it is. `None` when `ty` is not an
-/// integer of a temporal width.
-pub(crate) fn storage(kind: TemporalKind, ty: ScalarType) -> Option<TemporalStorage> {
+/// The storage of a time or date of `kind` operated at `ty` under
+/// `policies`.
+fn storage(
+    kind: TemporalKind,
+    ty: ScalarType,
+    policies: TemporalPolicies,
+) -> Option<TemporalStorage> {
     let family = match kind {
         TemporalKind::Time => TemporalFamily::Duration,
         TemporalKind::TimeOfDay => TemporalFamily::TimeOfDay,
@@ -166,7 +226,7 @@ pub(crate) fn storage(kind: TemporalKind, ty: ScalarType) -> Option<TemporalStor
         | ScalarType::Ref
         | ScalarType::Interface => return None,
     };
-    Some(TemporalStorage::of(family, width))
+    Some(TemporalStorage::of(family, width, policies))
 }
 
 /// The operation of `function`.

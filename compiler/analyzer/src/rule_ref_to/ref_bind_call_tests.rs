@@ -9,7 +9,8 @@ use spec_test_macro::spec_test;
 
 /// A function block whose methods return a reference to an `INT`, a
 /// reference to a `REAL` and an `INT`, a function returning an `INT`, and a
-/// program that binds `r : REFERENCE TO INT` with `body`.
+/// program that binds `r : REFERENCE TO INT` or `rw : REFERENCE TO DWORD`
+/// with `body`.
 fn program(body: &str) -> String {
     format!(
         "TYPE RINT : REFERENCE TO INT; END_TYPE
@@ -39,6 +40,7 @@ PROGRAM Main
 VAR
     source : FB_Source;
     r : REFERENCE TO INT;
+    rw : REFERENCE TO DWORD;
 END_VAR
     {body}
 END_PROGRAM"
@@ -78,17 +80,28 @@ fn analyzer_spec_req_rto_320_ref_bind_to_call_not_returning_reference_then_p2051
 }
 
 /// REQ-RTO-analyzer-321: a call returning a reference to another type is a
-/// reference type mismatch, unless type punning is allowed.
+/// reference type mismatch, unless type punning is allowed and the two
+/// types are held the same way, as a `REAL` and a `DWORD` are.
 #[spec_test(REQ_RTO_analyzer_321)]
 fn analyzer_spec_req_rto_321_ref_bind_to_call_returning_other_reference_then_p2032() {
-    let source = program("r REF= source.GetLevel();");
+    let held_differently = program("r REF= source.GetLevel();");
+    let held_the_same_way = program("rw REF= source.GetLevel();");
+    let mismatch = vec![Problem::ReferenceTypeMismatch.code()];
     assert_eq!(
-        rule_codes(super::apply, &source, &twincat()),
-        vec![Problem::ReferenceTypeMismatch.code()]
+        rule_codes(super::apply, &held_differently, &twincat()),
+        mismatch
+    );
+    assert_eq!(
+        rule_codes(super::apply, &held_the_same_way, &twincat()),
+        mismatch
     );
     let punning = CompilerOptions {
         allow_ref_type_punning: true,
         ..twincat()
     };
-    assert!(rule_codes(super::apply, &source, &punning).is_empty());
+    assert_eq!(
+        rule_codes(super::apply, &held_differently, &punning),
+        mismatch
+    );
+    assert!(rule_codes(super::apply, &held_the_same_way, &punning).is_empty());
 }

@@ -246,6 +246,11 @@ END_CONFIGURATION"
     CompilerOptions::default
 )]
 #[case::string_length("TYPE S : STRING·[·10·]; END_TYPE", verbatim, CompilerOptions::default)]
+#[case::string_length_expression(
+    "PROGRAM main VAR s·:·STRING·[·N·*·2·]·; END_VAR s := 'a'; END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::array_element_string_length(
     "TYPE A : ARRAY[0..3] OF STRING·[·10·]; END_TYPE",
     verbatim,
@@ -289,6 +294,11 @@ END_CONFIGURATION"
     opts_with_union
 )]
 #[case::subscript_interior("v := grid[·1·,·2·];", in_program, CompilerOptions::default)]
+#[case::array_element_for_control(
+    "FOR o·[·1·]·:=·0 TO 3 DO v := 1; END_FOR;",
+    in_program,
+    CompilerOptions::default
+)]
 #[case::array_element_fb_call("t·[·1·]·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
 #[case::deref_fb_call("p·^·^·(·IN·:=·TRUE·)·;", in_program, CompilerOptions::default)]
 #[case::function_arguments("v := ADD(·1·,·2·);", in_program, CompilerOptions::default)]
@@ -359,6 +369,16 @@ END_CONFIGURATION"
 // invariance instead. It is the one gap in the #1437 family that `self_ref`
 // already permitted -- `self_ref_chain` below covers the rest of the same
 // construct.
+#[case::structure_member_address(
+    "TYPE A : STRUCT x AT·%I*·:·BOOL·;· END_STRUCT; END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
+#[case::typed_subrange_default(
+    "TYPE A : INT·(·0·..·15·)·:=·INT#3·; END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::self_ref_caret("THIS·^.count := 1;", in_method, opts_with_fb_inheritance)]
 #[case::this_pointer_value("p·:=·THIS·;", in_method, opts_with_fb_inheritance)]
 #[case::method_call_expression(

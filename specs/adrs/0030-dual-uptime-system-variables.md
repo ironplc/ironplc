@@ -3,6 +3,7 @@
 status: accepted
 date: 2026-08-24
 amended: 2026-08-31 (converted to the front-matter format; accepted)
+amended: 2026-12-26 (`__SYSTEM_UP_LTIME` counts nanoseconds, per ADR-0087)
 
 ## Context and Problem Statement
 
@@ -61,7 +62,7 @@ provides a wrap-free alternative without requiring any compromise in the common 
 | Variable | Type | Storage | Wrap |
 |----------|------|---------|------|
 | `__SYSTEM_UP_TIME` | TIME | i32 ms | ~24.8 days |
-| `__SYSTEM_UP_LTIME` | LTIME | i64 ms | ~292M years |
+| `__SYSTEM_UP_LTIME` | LTIME | i64 ns ([ADR-0087](0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) | ~292 years |
 
 Both are injected at the start of the global variable table (indices 0 and 1)
 and written by the VM before each scan round.

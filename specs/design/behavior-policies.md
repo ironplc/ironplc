@@ -549,6 +549,91 @@ is a departure from ADR-0049, which has a policy select a func_id. As with
 `EN` and `ENO`, two selections of the same program differ in the variables
 they use and not in an operand that records the choice.
 
+## Eighth application: the storage of `LTIME`
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| LTIME storage: whether an `LTIME`, a 64-bit count of nanoseconds, is signed | `policy_ltime_storage` | `signed-ns`, `unsigned-ns` | `signed-ns` |
+
+IEC 61131-3 leaves the representation of a duration to the implementer.
+[ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)
+decides that an `LTIME` counts nanoseconds under every profile and that its
+sign is this policy. Like the default string length, it is a property of a
+type, which analysis applies
+([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md)
+rule 7).
+
+| Alternative | Range | Emulates |
+|---|---|---|
+| `signed-ns` | about ±292 years | IEC 61131-3 Edition 3; Siemens S7 |
+| `unsigned-ns` | 0 to 2^64 − 1 ns, about 584 years | TwinCAT (observed: TcUnit 1.3.1, which TwinCAT compiles, writes `LTIME#213503D23H34M33S709MS551US615NS`); CODESYS, assumed as TwinCAT |
+
+**REQ-BP-parser-016** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `signed-ns`.
+
+**REQ-BP-parser-017** The `rusty`, `codesys` and `twincat` profiles select `unsigned-ns`.
+
+RuSTy seems to aim to support CODESYS, so the `rusty` profile follows
+CODESYS. That is a guess, not a documented or observed behavior: the
+maintainer's departure from ADR-0049 rule 5.
+
+### Where the storage is applied
+
+`TemporalStorage::of` (`compiler/dsl/src/temporal_storage.rs`) takes the
+selection and gives the unit, bits and signedness of every temporal type.
+Analysis checks a literal against it (P2039), stores an initial value at its
+count, and lowering gives the lowered type its signedness, so an unsigned
+`LTIME` is compared, divided and converted as an unsigned integer. A `TIME`
+widened to an `LTIME` is multiplied by 10^6.
+
+**REQ-BP-codegen-007** An `LTIME` variable is described in the debug section with the type tag `LTIME` (18) under `signed-ns` and `LTIME_UNSIGNED` (29) under `unsigned-ns`; both tags read the slot as a count of nanoseconds.
+
+The container needs no other record of the selection: no VM reads one, and
+`__SYSTEM_UP_LTIME` counts nanoseconds under both alternatives.
+
+## Ninth application: the storage of `TIME`
+
+### The policy
+
+| Policy | Option key | Alternatives (encoding order) | Default |
+|---|---|---|---|
+| TIME storage: whether a `TIME`, a 32-bit count of milliseconds, is signed | `policy_time_storage` | `signed-ms`, `unsigned-ms` | `signed-ms` |
+
+IEC 61131-3 leaves the representation of a duration to the implementer.
+[ADR-0088](../adrs/0088-time-sign-is-a-behavior-policy.md) decides that
+whether a `TIME` is signed is this policy; it counts milliseconds under both,
+as [ADR-0021](../adrs/0021-time-32bit-ltime-64bit.md) decided. Like the
+storage of `LTIME`, it is a property of a type, which analysis applies
+(ADR-0049 rule 7).
+
+| Alternative | Range | Emulates |
+|---|---|---|
+| `signed-ms` | `T#-24d20h31m23s648ms` to `T#24d20h31m23s647ms` | Siemens S7 |
+| `unsigned-ms` | `T#0ms` to `T#49d17h2m47s295ms` | TwinCAT, whose documented maximum `TIME` is `T#49D17H2M47S295MS`; CODESYS, assumed as TwinCAT |
+
+**REQ-BP-parser-018** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `signed-ms`.
+
+**REQ-BP-parser-019** The `rusty`, `codesys` and `twincat` profiles select `unsigned-ms`.
+
+RuSTy seems to aim to support CODESYS, so the `rusty` profile follows
+CODESYS. That is a guess, not a documented or observed behavior: the
+maintainer's departure from ADR-0049 rule 5.
+
+### Where the storage is applied
+
+As for `LTIME`: `TemporalStorage::of` takes the selection, analysis checks a
+literal against it (P2039), and lowering gives the lowered type its
+signedness, so an unsigned `TIME` is compared, divided and converted as an
+unsigned integer. The standard timers, which the VM runs natively, read
+their `PT` and `ET`, both `TIME`s, as the policy says: lowering names the
+alternative in the standard function block (`TimerCount`), and codegen
+selects the timer's `FB_CALL` type id from it.
+
+**REQ-BP-codegen-008** A `TIME` variable is described in the debug section with the type tag `TIME` (17) under `signed-ms` and `TIME_UNSIGNED` (30) under `unsigned-ms`, and a call of `TON`, `TOF` or `TP` uses the type id `fb_type::timers` gives for the selected alternative: `TON`, `TOF` and `TP` (`0x0010`–`0x0012`) under `signed-ms`, `TON_UNSIGNED`, `TOF_UNSIGNED` and `TP_UNSIGNED` (`0x0013`–`0x0015`) under `unsigned-ms`.
+
+**REQ-BP-vm-017** A timer run under `TON_UNSIGNED`, `TOF_UNSIGNED` or `TP_UNSIGNED` reads `PT` as an unsigned 32-bit count of milliseconds, so a `PT` above `T#24d20h31m23s647ms` times its full length; under `TON`, `TOF` and `TP` it reads `PT` as a signed count, as before.
+
 ## Adding a policy
 
 1. Add the enum to `ironplc_container::policy` implementing `BehaviorPolicy`,
