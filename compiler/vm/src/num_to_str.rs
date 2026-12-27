@@ -10,57 +10,45 @@ use ironplc_container::{CharWidth, Slot, STRING_HEADER_BYTES};
 use crate::error::Trap;
 use crate::string_ops::{self, TempBufAllocator};
 
-/// Formats `value` with `Display` into a newly allocated temp buffer slot
-/// and returns the slot to push: the buffer index.
+/// Formats `value` with `Display` straight into a newly allocated temp
+/// buffer slot and returns the slot to push: the buffer index.
 ///
 /// The result is narrow (numeric formatting is always ASCII). Text longer
-/// than the slot's capacity is cut at the capacity.
+/// than the slot's capacity is cut at the capacity, and nowhere before it.
 pub(crate) fn num_to_str(
     value: impl Display,
     temp_alloc: &mut TempBufAllocator,
     temp_buf: &mut [u8],
     max_temp_buf_bytes: usize,
 ) -> Result<Slot, Trap> {
-    let mut fmt_buf = StackFmtBuf::new();
-    let _ = write!(fmt_buf, "{}", value);
-    let bytes = fmt_buf.as_bytes();
     let slot = temp_alloc.alloc(temp_buf.len(), CharWidth::Narrow)?;
     let (buf_idx, buf_start) = (slot.buf_idx as usize, slot.buf_start);
     let max_len = (max_temp_buf_bytes - STRING_HEADER_BYTES) as u16;
-    let cur_len = (bytes.len() as u16).min(max_len);
+    let text_start = buf_start + STRING_HEADER_BYTES;
+    let mut text = SlotText {
+        bytes: &mut temp_buf[text_start..text_start + max_len as usize],
+        len: 0,
+    };
+    let _ = write!(text, "{}", value);
+    let cur_len = text.len as u16;
     string_ops::str_write_header(temp_buf, buf_start, max_len, cur_len, CharWidth::Narrow);
-    temp_buf[buf_start + STRING_HEADER_BYTES..buf_start + STRING_HEADER_BYTES + cur_len as usize]
-        .copy_from_slice(&bytes[..cur_len as usize]);
     Ok(Slot::from_i32(buf_idx as i32))
 }
 
-/// A small stack-allocated buffer for formatting numbers as strings,
-/// to avoid heap allocation. 48 bytes is enough for any i32, u32, or f32
-/// decimal representation.
-struct StackFmtBuf {
-    buf: [u8; 48],
+/// The text bytes of a temp buffer slot, written through `fmt::Write`.
+///
+/// Copies only what fits and stops silently at the end of `bytes`, so a
+/// number's text is formatted in place with no intermediate buffer.
+struct SlotText<'a> {
+    bytes: &'a mut [u8],
     len: usize,
 }
 
-impl StackFmtBuf {
-    fn new() -> Self {
-        Self {
-            buf: [0u8; 48],
-            len: 0,
-        }
-    }
-
-    fn as_bytes(&self) -> &[u8] {
-        &self.buf[..self.len]
-    }
-}
-
-impl Write for StackFmtBuf {
+impl Write for SlotText<'_> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        let bytes = s.as_bytes();
-        let remaining = self.buf.len() - self.len;
-        let to_copy = bytes.len().min(remaining);
-        self.buf[self.len..self.len + to_copy].copy_from_slice(&bytes[..to_copy]);
+        let src = s.as_bytes();
+        let to_copy = src.len().min(self.bytes.len() - self.len);
+        self.bytes[self.len..self.len + to_copy].copy_from_slice(&src[..to_copy]);
         self.len += to_copy;
         Ok(())
     }
@@ -113,6 +101,16 @@ mod tests {
         .unwrap();
 
         assert_eq!(text_at(&temp_buf, 0), b"1234");
+    }
+
+    #[test]
+    fn num_to_str_when_text_exactly_capacity_then_writes_whole_text() {
+        let mut alloc = TempBufAllocator::new(STRING_HEADER_BYTES + 4);
+        let mut temp_buf = [0u8; STRING_HEADER_BYTES + 4];
+
+        num_to_str(-123i32, &mut alloc, &mut temp_buf, STRING_HEADER_BYTES + 4).unwrap();
+
+        assert_eq!(text_at(&temp_buf, 0), b"-123");
     }
 
     #[test]
