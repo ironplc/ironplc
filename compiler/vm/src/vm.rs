@@ -1,7 +1,7 @@
 use core::time::Duration;
 use ironplc_container::{
-    reference, ArrayDescriptor, CharWidth, ConstantIndex, Container, FbTypeId, FunctionId,
-    InstanceId, TaskId, TaskType, VarIndex, STRING_HEADER_BYTES,
+    ArrayDescriptor, CharWidth, ConstantIndex, Container, FbTypeId, FunctionId, InstanceId, TaskId,
+    TaskType, VarIndex, STRING_HEADER_BYTES,
 };
 
 use crate::buffers::VmBuffers;
@@ -2390,7 +2390,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
                 let index = stack.pop()?.as_i64();
-                let base = referenced_data_offset(&scope, entry_scope, variables, ref_var_index)?;
+                let base = indirect::referenced_data_offset(
+                    &scope,
+                    entry_scope,
+                    variables,
+                    ref_var_index,
+                )?;
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
                 let elem_offset = string_array::element_offset(desc, ref_var_index, base, index)?;
                 let buf_idx = string_array::load(
@@ -2439,7 +2444,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
                 let index = stack.pop()?.as_i64();
                 let buf_idx = stack.pop()?.as_i32() as usize;
-                let base = referenced_data_offset(&scope, entry_scope, variables, ref_var_index)?;
+                let base = indirect::referenced_data_offset(
+                    &scope,
+                    entry_scope,
+                    variables,
+                    ref_var_index,
+                )?;
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
                 let elem_offset = string_array::element_offset(desc, ref_var_index, base, index)?;
                 string_array::store(
@@ -2811,56 +2821,30 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let src_offset_slot = stack.pop()?;
                 let count = region::size(container, dst_desc_index, src_desc_index, ref_var_index)?;
 
-                let dst_offset =
-                    referenced_data_offset(&scope, entry_scope, variables, ref_var_index)?;
+                let dst_offset = indirect::referenced_data_offset(
+                    &scope,
+                    entry_scope,
+                    variables,
+                    ref_var_index,
+                )?;
                 let src_offset = src_offset_slot.as_i32() as u32 as usize;
                 region::copy(data_region, dst_offset, src_offset, count)?;
             }
             opcode::LOAD_ARRAY_DEREF => {
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
-                let index_slot = stack.pop()?;
-                let index_i64 = index_slot.as_i64();
+                let index = stack.pop()?.as_i64();
 
-                // Resolve the reference to the target array's variable with
-                // the checks `LOAD_INDIRECT` applies to a variable reference: null, a value that is
-                // not a variable index, and the program instance's scope
-                // (not the frame's: the array lives in a caller's frame).
-                scope.check_access(ref_var_index)?;
-                let target_slot = variables.load(ref_var_index)?;
-                if target_slot.is_null_ref() {
-                    return Err(Trap::NullDereference);
-                }
-                let target_var_index = target_slot
-                    .as_var_index()
-                    .ok_or(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))?;
-                entry_scope.check_access(target_var_index)?;
-
-                // Bounds check via descriptor.
-                let total_elements = container
-                    .type_section
-                    .as_ref()
-                    .and_then(|ts| ts.array_descriptors.get(desc_index as usize))
-                    .map(|d| d.total_elements)
-                    .ok_or(Trap::InvalidVariableIndex(ref_var_index))?;
-
-                if index_i64 < 0 || index_i64 >= total_elements as i64 {
-                    return Err(Trap::ArrayIndexOutOfBounds {
-                        var_index: target_var_index,
-                        index: index_i64 as i32,
-                        total_elements,
-                    });
-                }
-                let index = index_i64 as u32;
-
-                // Double indirection: the target array's slot holds its
-                // data offset. The target passed the scope check above.
-                let data_offset = variables.load(target_var_index)?.as_i32() as u32 as usize;
-                let byte_offset = data_offset + index as usize * 8;
-
-                if byte_offset + 8 > data_region.len() {
-                    return Err(Trap::DataRegionOutOfBounds(byte_offset as u32));
-                }
+                let target =
+                    indirect::referenced_variable(&scope, entry_scope, variables, ref_var_index)?;
+                let descriptor = array_descriptor(container, desc_index, ref_var_index)?;
+                let byte_offset = indirect::referenced_element_offset(
+                    variables,
+                    target,
+                    descriptor,
+                    index,
+                    data_region.len(),
+                )?;
 
                 let mut buf = [0u8; 8];
                 buf.copy_from_slice(&data_region[byte_offset..byte_offset + 8]);
@@ -2870,49 +2854,19 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
             opcode::STORE_ARRAY_DEREF => {
                 let ref_var_index = VarIndex::new(read_u16_le(bytecode, &mut pc)?);
                 let desc_index = read_u16_le(bytecode, &mut pc)?;
-                let index_slot = stack.pop()?;
+                let index = stack.pop()?.as_i64();
                 let value_slot = stack.pop()?;
-                let index_i64 = index_slot.as_i64();
 
-                // Resolve the reference to the target array's variable with
-                // the checks `LOAD_INDIRECT` applies to a variable reference: null, a value that is
-                // not a variable index, and the program instance's scope
-                // (not the frame's: the array lives in a caller's frame).
-                scope.check_access(ref_var_index)?;
-                let target_slot = variables.load(ref_var_index)?;
-                if target_slot.is_null_ref() {
-                    return Err(Trap::NullDereference);
-                }
-                let target_var_index = target_slot
-                    .as_var_index()
-                    .ok_or(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))?;
-                entry_scope.check_access(target_var_index)?;
-
-                // Bounds check via descriptor.
-                let total_elements = container
-                    .type_section
-                    .as_ref()
-                    .and_then(|ts| ts.array_descriptors.get(desc_index as usize))
-                    .map(|d| d.total_elements)
-                    .ok_or(Trap::InvalidVariableIndex(ref_var_index))?;
-
-                if index_i64 < 0 || index_i64 >= total_elements as i64 {
-                    return Err(Trap::ArrayIndexOutOfBounds {
-                        var_index: target_var_index,
-                        index: index_i64 as i32,
-                        total_elements,
-                    });
-                }
-                let index = index_i64 as u32;
-
-                // Double indirection: the target array's slot holds its
-                // data offset. The target passed the scope check above.
-                let data_offset = variables.load(target_var_index)?.as_i32() as u32 as usize;
-                let byte_offset = data_offset + index as usize * 8;
-
-                if byte_offset + 8 > data_region.len() {
-                    return Err(Trap::DataRegionOutOfBounds(byte_offset as u32));
-                }
+                let target =
+                    indirect::referenced_variable(&scope, entry_scope, variables, ref_var_index)?;
+                let descriptor = array_descriptor(container, desc_index, ref_var_index)?;
+                let byte_offset = indirect::referenced_element_offset(
+                    variables,
+                    target,
+                    descriptor,
+                    index,
+                    data_region.len(),
+                )?;
 
                 data_region[byte_offset..byte_offset + 8]
                     .copy_from_slice(&value_slot.as_i64().to_le_bytes());
@@ -3008,40 +2962,6 @@ fn intrinsic_instance(
     data_region
         .get_mut(instance_start..instance_start + fields * 8)
         .ok_or(Trap::DataRegionOutOfBounds(instance_start as u32))
-}
-
-/// Reads a single byte from bytecode at pc, advancing pc by 1.
-/// The data offset of what the reference in `ref_var_index`'s slot refers
-/// to: the offset a data-region reference names, or the offset the slot of
-/// the variable a variable reference names holds, as `LOAD_ARRAY_DEREF`
-/// follows one. The null reference traps, and so does a value of neither
-/// form.
-///
-/// `scope` is the current frame's, which must cover `ref_var_index`;
-/// `entry_scope` is the program instance's, which must cover the variable
-/// a variable reference names. The target is checked against the instance's
-/// scope rather than the frame's for the reason `LOAD_INDIRECT` gives: the
-/// reference names a variable in a caller's frame, while another instance's
-/// partition stays out of reach.
-fn referenced_data_offset(
-    scope: &VariableScope,
-    entry_scope: &VariableScope,
-    variables: &VariableTable,
-    ref_var_index: VarIndex,
-) -> Result<usize, Trap> {
-    scope.check_access(ref_var_index)?;
-    let reference = variables.load(ref_var_index)?;
-    if reference.is_null_ref() {
-        return Err(Trap::NullDereference);
-    }
-    if let Some(offset) = reference::data_region_offset(reference.as_u64()) {
-        return Ok(offset as usize);
-    }
-    let target = reference
-        .as_var_index()
-        .ok_or(Trap::InvalidVariableIndex(VarIndex::new(u16::MAX)))?;
-    entry_scope.check_access(target)?;
-    Ok(variables.load(target)?.as_i32() as u32 as usize)
 }
 
 /// The array descriptor `desc_index` names. A missing one traps, naming
