@@ -69,7 +69,7 @@ jobs:
               git pull --tags
           
           # Configure the execution environment
-          - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+          - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
             with:
               tool: just
           - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v1
@@ -95,7 +95,7 @@ jobs:
           - name: Create Github Release
             if: ${{ !inputs.dryrun }}
             id: create-release
-            uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+            uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
             with:
               token: "${{ secrets.GITHUB_TOKEN }}"
               tag_name: v${{ steps.nextversion.outputs.version }}

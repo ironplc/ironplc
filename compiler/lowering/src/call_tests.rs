@@ -626,8 +626,32 @@ fn lower_statement_when_sizeof_enumeration_then_underlying_type_size() {
     );
 }
 
+/// REQ-LOW-lowering-103: the size of a type's name is the one the analyzer
+/// gives it, which a structure has too.
+#[test]
+fn lower_statement_when_sizeof_type_name_then_constant_of_its_size() {
+    let outcome = lower(
+        "TYPE P : STRUCT x : DINT; y : INT; z : INT; END_STRUCT; END_TYPE
+         TYPE PS : ARRAY[1..2] OF P; END_TYPE
+         PROGRAM main VAR d : DINT; l : LINT; END_VAR
+            d := SIZEOF(P);
+            l := SIZEOF(PS);
+            d := SIZEOF(LREAL);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f0 (const i32s 8)",
+            "assign v0^.f1 (const i64s 16)",
+            "assign v0^.f0 (const i32s 8)",
+        ]
+    );
+}
+
 /// REQ-LOW-lowering-103: the size of a structure is a target's layout, so
-/// its `SIZEOF` is not lowered, nor is that of an array of structures.
+/// `SIZEOF` of a variable of one is not lowered, nor of an array of them.
 #[test]
 fn lower_statement_when_sizeof_of_layout_then_unsupported() {
     let outcome = lower(

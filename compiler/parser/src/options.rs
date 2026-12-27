@@ -730,6 +730,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_time_of_day_without_seconds,
 
+    "Allow the microsecond (us) and nanosecond (ns) units in a duration literal, e.g. LTIME#1s5ms6us7ns",
+    "--allow-sub-millisecond-units",
+    [Iec61131_3Ed3, Codesys, TwinCat],
+    allow_sub_millisecond_units,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

@@ -17,6 +17,11 @@ One display serves both ways the extension runs a program:
 - **Run Program**, where it updates while the program runs;
 - **the debugger**, where each stop shows the scans that led up to it.
 
+The display learns about a program only through two requests (§3), so whatever
+answers them can fill it. A live view of a program running in the Open
+Industry Project (OIP) simulator is meant to be the third
+([issue 2982](https://github.com/ironplc/ironplc/issues/2982)).
+
 It builds on:
 
 - **[Value-Level Variable Access](vm-variable-access.md)**: the
@@ -33,8 +38,9 @@ The project maintainer made these on 2026-12-26.
 | Question | Answer | Why |
 |----------|--------|-----|
 | Which surface? | Run Program and the debugger, with one display | A person learns one display, and the scans before a breakpoint are what a debugger cannot otherwise show |
+| Does a live view of OIP use it too? | Yes, through the same two requests | A person learns one display, wherever the program runs |
 | Where in VS Code? | The bottom panel | It is wide enough for sparklines, it leaves the code visible, and it is where Run Program's output appears today |
-| What is the horizontal axis? | Program time, with one evenly spaced point per scan | A debugged program can sit stopped for minutes between two scans, and then runs far faster than real time (§1) |
+| What is the horizontal axis? | Program time, with one point per recorded scan | A debugged program can sit stopped for minutes between two scans, and then runs far faster than real time (§1) |
 | What happens to the *IronPLC Run* output channel? | Variable History replaces it | Two places would show the same values |
 | What draws the sparklines? | uPlot, as in the playground | The display is expected to grow with hover and other capabilities (§5.2) |
 | What does a new extension do with an older `ironplcc`? | It runs the program and shows values without sparklines (§3.4) | VS Code updates the extension by itself; people update `ironplcc` by hand |
@@ -58,6 +64,8 @@ and functional tests.
   ([Extension points](vm-variable-access.md#21-extension-points)). When it
   does, they are variables like any other here.
 - Updating while the debugger runs freely (§1).
+- How a live view of OIP gathers values and answers the requests. Its own
+  design specifies that; §3 says what the answers have to hold.
 - A debug setting for the number of scans to keep. It is wanted, and it changes
   only what the server passes to `History::new` (§2): the display already takes
   the length from the server (§3.1).
@@ -67,15 +75,22 @@ and functional tests.
 
 ## 1. What a history is
 
-The history of a variable is its value at the end of each recent **scan**.
+The history of a variable is its value at the end of each recent **recorded
+scan**. The language server and the debug server record every scan.
 
 - **One point per scan, not per interval of real time.** The output channel
   this replaces shows a value every 500 ms. At one scan every 100 ms that
   misses four scans in five, and a pulse that lasts one scan is often exactly
   what the person is looking for.
-- **The axis is program time**, the clock the program's timers read. Both
-  surfaces advance it by a fixed step per scan, so evenly spaced scans and
-  program time are the same axis, and it can be labelled with either.
+- **The axis is program time**, the clock the program's timers read. A point
+  lies at the program time its scan ran at. Run Program and the debugger
+  advance that clock by a fixed step per scan, so their points are evenly
+  spaced.
+- **A history says which scans it recorded.** Not every source can record every
+  scan: OIP sends its clients at most ten updates a second, which for a 10 ms
+  task is about one scan in ten. Between two recorded scans that are not
+  consecutive, a variable may have changed and changed back. The history does
+  not claim otherwise, and the display says that it shows samples (§4.2).
 
 Real time would not work in the debugger. A pause to read the code would fill
 the chart. And between stops the debugger does not wait for the clock: with a
@@ -114,11 +129,20 @@ impl History {
     pub fn capacity(&self) -> NonZeroUsize;
 
     /// Records the values `vm` holds as those at the end of `scan`, which ran
-    /// at `program_time`.
+    /// at `program_time`. Neither goes back within a history: when a program
+    /// starts over, so does its history.
     pub fn record(&mut self, vm: &impl VariableView, scan: u64, program_time: Duration);
+
+    /// The recorded scans after `after`, or all of them for `None`, oldest
+    /// first, each with the program time it ran at.
+    pub fn scans(&self, after: Option<u64>) -> impl Iterator<Item = RecordedScan>;
 
     /// What changed after scan `after`, or in every recorded scan for `None`.
     pub fn changes(&self, variable: &Variable, after: Option<u64>) -> Changes;
+
+    /// The text and the number (§2.1) of the value `vm` holds for `variable`
+    /// now, whether or not a scan has recorded it.
+    pub fn current(&self, variable: &Variable, vm: &impl VariableView) -> CurrentValue;
 }
 ```
 
@@ -126,28 +150,36 @@ It belongs in this crate because recording copies storage, and only this crate
 may know how a value is stored
 ([One path for values](vm-variable-access.md#2-one-path-for-values)). `record`
 copies the slots as they are, gives each string its number (§2.1), and decodes
-nothing. `changes` decodes, for the
-variables someone is looking at. A scan therefore pays for a copy, and never
-for text or numbers nobody sees.
+nothing. `changes` and `current` decode, for the variables someone is looking
+at. A scan therefore pays for a copy, and never for text or numbers nobody
+sees.
 
 **REQ-VH-vm-variables-001** A `History` covers the variables `Variables::iter`
 lists, and no others.
 
 **REQ-VH-vm-variables-002** `changes` yields a point for the oldest recorded
-scan and then one for each scan at whose end the variable held a different
-value from the scan before. A variable that never changes has one point.
+scan and then one for each recorded scan at whose end the variable held a
+different value from the recorded scan before. A variable that never changes
+has one point.
 
-**REQ-VH-vm-variables-003** A point holds the scan, the program time the scan
-ran at, the value's number (§2.1) and the value's text, which is the text
-`VariableRenderer` gives for the same value.
+**REQ-VH-vm-variables-003** A point holds the scan, the value's number (§2.1)
+and the value's text, which is the text `VariableRenderer` gives for the same
+value.
 
 **REQ-VH-vm-variables-004** With `after`, `changes` yields only the points of
-later scans. If scans between `after` and the oldest recorded scan have been
-dropped, it yields every point it has, starting with one for the oldest
-recorded scan.
+later scans. If the oldest recorded scan is later than `after`, it yields every
+point it has, starting with one for the oldest recorded scan.
 
 **REQ-VH-vm-variables-005** Recording never fails and changes nothing in the
 VM.
+
+**REQ-VH-vm-variables-006** `scans` yields each recorded scan after `after`
+once, oldest first, with the program time `record` was given for it.
+
+**REQ-VH-vm-variables-007** `current` gives the text `VariableRenderer` gives
+for the value `vm` holds, and its number. A string whose content no recorded
+scan holds has the number the content would take if the scan completed now.
+Asking changes nothing in the history.
 
 ### 2.1 Numbers
 
@@ -228,57 +260,79 @@ little, and a history switched on after the interesting stop is empty.
 
 ## 3. Getting the history to the extension
 
-Both servers answer the same two requests with the same bodies: the language
-server as LSP requests, the debug server as custom DAP requests. The extension
-has one client for both.
+A **source** answers two requests about the program it runs. The language
+server answers them as LSP requests and the debug server as custom DAP
+requests, with the same bodies. The extension has one client for every source,
+and nothing in the display depends on which one answers. A debug adapter for a
+program that runs elsewhere answers the same two requests, and needs no change
+to the display.
 
 ### 3.1 `ironplc/variableList`
 
-No arguments. The answer lists the variables, once per program:
+No arguments. The answer lists the variables, which stay the same for as long
+as `historyId` does:
 
 ```json
-{ "scans": 200,
+{ "historyId": 1, "capacity": 200,
   "variables": [
-    { "name": "Buzzer", "typeName": "BOOL", "chart": "stepped" },
-    { "name": "Level",  "typeName": "REAL", "chart": "line" },
-    { "name": "Label",  "typeName": "STRING", "chart": "stepped" },
-    { "name": "Started", "typeName": "DATE_AND_TIME", "chart": "line" },
-    { "name": "Pulse", "typeName": "TON" } ] }
+    { "evaluateName": "Buzzer", "name": "Buzzer", "typeName": "BOOL", "chart": "stepped" },
+    { "evaluateName": "Level", "name": "Level", "typeName": "REAL", "chart": "line" },
+    { "evaluateName": "Label", "name": "Label", "typeName": "STRING", "chart": "stepped" },
+    { "evaluateName": "Started", "name": "Started", "typeName": "DATE_AND_TIME", "chart": "line" },
+    { "evaluateName": "Pulse", "name": "Pulse", "typeName": "TON" } ] }
 ```
 
-`scans` is the capacity of the history. `chart` is `stepped` for a `BOOL`, an
-enumeration and a string, whose values have nothing between them,
-`line` for the other types with a number, and absent for a type without one.
+- `historyId` is a number the source gives each history it starts, and no two
+  of its histories have the same one. It starts another when the scans it
+  recorded are no longer the past of the program it runs: another program is
+  loaded, the program starts over, or a simulator is taken back to an earlier
+  moment. A client that finds a new `historyId` in an answer discards what it
+  holds, and asks for the list and for every recorded scan.
+- `capacity` is the most scans the history keeps.
+- `evaluateName` identifies the variable in every message. It is DAP's word for
+  the path that leads to a variable. No two in a list match without regard to
+  case. Both servers give the variable's name, which is unique because
+  `Variables::iter` lists no two whose names match. A source that knows the
+  program instance puts it in front, as in `Line.Eye`.
+- `name` is what the display shows.
+- `chart` is `stepped` for a `BOOL`, an enumeration and a string, whose values
+  have nothing between them, `line` for the other types with a number, and
+  absent for a type without one.
 
 ### 3.2 `ironplc/variableHistory`
 
 ```json
-{ "names": ["Buzzer", "Label"], "after": 412 }
+{ "evaluateNames": ["Buzzer", "Label"], "after": 412 }
 ```
 
 ```json
-{ "firstScan": 218, "lastScan": 417, "firstTimeMs": 21700, "lastTimeMs": 41600,
+{ "historyId": 1, "firstScan": 218,
+  "scans": [ [413, 41200], [414, 41300], [415, 41400], [416, 41500], [417, 41600] ],
   "variables": [
-    { "name": "Buzzer", "value": "FALSE",
-      "points": [ { "scan": 416, "timeMs": 41500, "number": 1, "text": "TRUE" },
-                  { "scan": 417, "timeMs": 41600, "number": 0, "text": "FALSE" } ],
+    { "evaluateName": "Buzzer", "value": "FALSE",
+      "points": [ { "scan": 416, "number": 1, "text": "TRUE" },
+                  { "scan": 417, "number": 0, "text": "FALSE" } ],
       "current": 0 },
-    { "name": "Label", "value": "'ok'", "points": [], "current": 3 } ] }
+    { "evaluateName": "Label", "value": "'ok'", "points": [], "current": 3 } ] }
 ```
 
-`value` is the text of the variable's current value and `current` its number. A
-string whose current content no recorded scan holds has the number the content
-would take if the scan completed now.
-`after` is the last scan the client already has; without it the answer covers
-every recorded scan. A client that finds `firstScan` later than its `after`
-discards what it holds, because the scans between are gone.
+- `after` is the last scan the client already has. Without it the answer covers
+  every recorded scan.
+- `scans` lists the recorded scans the answer covers, oldest first, each with
+  its number and the program time it ran at in milliseconds, with a fraction if
+  it has one. The numbers are the program's own, so two neighbours that are not
+  consecutive mean that the scans between them were not recorded.
+- `points` holds the changes (§2). A recorded scan without a point has the
+  value of the recorded scan before it.
+- `firstScan` is the oldest recorded scan. The client drops what is older. When
+  it is later than the client's `after`, that is everything the client has, and
+  the answer covers every recorded scan.
+- `value` is the text of the variable's current value and `current` its number.
 
 The client names the variables it wants, so that a stop in a program with
-thousands of variables sends only the rows on screen. Asking with `after`
-means that a step within a scan sends no points at all.
-
-A name identifies one variable: `Variables::iter` lists no two whose names
-match without regard to case.
+thousands of variables sends only the rows on screen. A name the source does
+not list is left out of the answer. Asking with `after` means that a step
+within a scan sends no scans and no points.
 
 ### 3.3 The servers
 
@@ -286,13 +340,16 @@ match without regard to case.
 |-------------|--------|-------|
 | **REQ-VH-cli-001** | Language | Records the initial values as scan 0 on `ironplc/run`, and every scan of `ironplc/step`, whatever the number of scans it asks for |
 | **REQ-VH-cli-002** | Language | Answers both requests while a program is loaded, one that has faulted included, and with an error when none is |
-| **REQ-VH-cli-003** | Language | A new `ironplc/run` starts an empty history |
+| **REQ-VH-cli-003** | Language | A new `ironplc/run` starts an empty history, with a `historyId` no earlier one had |
 | **REQ-VH-cli-004** | Language | The answer to a successful `ironplc/run` holds `"history": true` |
 | **REQ-VH-cli-005** | Language | The rest of the answers to `ironplc/run` and `ironplc/step` is what it is without this design, so an older extension sees no difference |
+| **REQ-VH-cli-006** | Language | Leaves a name it does not list out of the answer to `ironplc/variableHistory`, and answers for the others |
 | **REQ-VH-vm-cli-001** | Debug | Records the initial values as scan 0 before the first scan, and every scan that completes, whether or not the session stops there |
 | **REQ-VH-vm-cli-002** | Debug | Does not record a scan that a stop or a runtime fault interrupted. A paused scan is recorded once, when it completes |
 | **REQ-VH-vm-cli-003** | Debug | Answers both requests at every stop at which it answers `variables`, and refuses them in every other phase |
 | **REQ-VH-vm-cli-004** | Debug | `value` and `current` are what the variable holds at the stop, which within a scan can differ from its last point |
+| **REQ-VH-vm-cli-005** | Debug | Gives the same `historyId` in every answer of a session |
+| **REQ-VH-vm-cli-006** | Debug | Leaves a name it does not list out of the answer to `ironplc/variableHistory`, and answers for the others |
 
 A scan is complete when `run_round_debug` reports `RoundOutcome::Completed` or
 `RoundOutcome::PausedAfterScan`. Anything the debug server itself writes at the
@@ -315,6 +372,22 @@ Without it, the extension fills the table from the variables that each
 line: *Update IronPLC to see variable history.* An older debug server refuses
 the requests, and the display then holds only that line. Debugging itself is
 unaffected.
+
+### 3.5 Asking while the program runs
+
+The language server can be asked at any time. A debug adapter that answers both
+requests while the program runs says so in its response to `initialize`, beside
+the capabilities DAP defines:
+
+```json
+{ "supportsVariableHistoryWhileRunning": true }
+```
+
+The client asks such an adapter while the program runs, as it asks the language
+server, and any other adapter only at a stop. This cannot be part of an answer
+to the two requests: the debug server does not read requests while the program
+runs, so the client has to know before it asks. The debug server does not have
+the capability.
 
 ## 4. The display
 
@@ -346,16 +419,17 @@ their screenshots, show the view instead.
 
 ### 4.2 One program at a time
 
-The display follows the program started most recently, by either surface. Its
+The display follows the program started most recently, whatever its source. Its
 header names the program and says whether it is running, paused, stopped at a
 fault or ended, and what the sparklines cover, such as *200 scans (20 s)*.
+When the recorded scans are not consecutive it says *200 samples (20 s)*
+instead, with a note that changes between samples are not shown.
 
 | State | What is shown |
 |-------|---------------|
-| Run Program, running | New points every 500 ms |
-| Run Program, paused | Everything up to the pause |
-| Debugger, stopped | Everything up to the stop, and the current values |
-| Debugger, running | The last stop's contents, dimmed, and *Running* |
+| Running, and the source answers while it runs (§3.5) | New points every 500 ms |
+| Running, and it does not | The last stop's contents, dimmed, and *Running* |
+| Paused, or stopped in the debugger | Everything up to that moment, and the current values |
 | Fault | Everything up to the last complete scan, the values at the fault, and the message |
 | Ended | What was last shown, until the next program starts |
 
@@ -384,8 +458,8 @@ For a large program:
 
 - A filter box narrows the rows to names that contain the text, without regard
   to case.
-- A pin on a row keeps it at the top, above the filter. Pins are kept by name
-  for the workspace, so they survive an edit and a new run.
+- A pin on a row keeps it at the top, above the filter. Pins are kept by
+  `evaluateName` for the workspace, so they survive an edit and a new run.
 - Only rows on screen are asked for and drawn.
 
 Rows and sparklines are updated in place. They are rebuilt only when the list
@@ -395,16 +469,17 @@ playground.
 
 ### 4.4 Sparklines
 
-- All sparklines have the same horizontal axis: oldest recorded scan at the
-  left, newest at the right. Until the history is full, the line grows from the
-  left.
+- All sparklines have the same horizontal axis, which is program time: oldest
+  recorded scan at the left, newest at the right. Until the history is full,
+  the line grows from the left, on an axis as long as a full history would be
+  at the average spacing of the scans so far.
 - Each has its own vertical range, from its smallest to its largest number in
   view. A `BOOL` always spans 0 to 1. A value that does not change is a line
   at mid-height.
 - A scan without a number is a gap.
-- **No scan is lost to width.** Where several scans share a pixel column, the
-  column spans the smallest to the largest of them, so that a one-scan pulse
-  shows at any width.
+- **No recorded scan is lost to width.** Where several scans share a pixel
+  column, the column spans the smallest to the largest of them, so that a
+  one-scan pulse shows at any width.
 - A current value that belongs to an unfinished scan (§1) is a dot after the
   end of the line.
 
@@ -430,8 +505,9 @@ for as long as it is hidden.
 
 `RunSession` keeps its timers: a step every 100 ms and an update every 500 ms.
 The update asks for the history of the rows on screen. A debug session is
-followed through a `DebugAdapterTracker`, which sees `stopped`, `continued` and
-`terminated`.
+followed through a `DebugAdapterTracker`, which sees `stopped`, `continued`,
+`terminated` and the capability of §3.5. An adapter with that capability is
+asked every 500 ms while the program runs.
 
 ### 5.2 Drawing
 
@@ -448,8 +524,9 @@ playground use the same version of it.
 - One chart is made per row on screen, and `setData` updates it. It is
   destroyed when its row leaves the table.
 - The model's points hold only changes. The webview script expands them to one
-  number per scan before it hands them to uPlot, with `null` where a scan has
-  no number, which uPlot draws as a gap.
+  number per recorded scan, at the program time the scan ran at, before it
+  hands them to uPlot, with `null` where a scan has no number, which uPlot
+  draws as a gap.
 - A `stepped` variable uses uPlot's stepped path, aligned as in the
   playground, and a `line` variable its linear path.
 - uPlot draws on a canvas, which keeps its colours when the theme changes. The
@@ -458,9 +535,9 @@ playground use the same version of it.
 
 The playground and the extension share the library and not the code that sets
 up a chart. The playground plots samples of parsed text against real time;
-this display plots one number per scan from the API. If the playground moves
-to `History`, which the WebAssembly crate can use as the servers do, the set-up
-becomes the same and is what to share.
+this display plots one number per recorded scan from the API. If the playground
+moves to `History`, which the WebAssembly crate can use as the servers do, the
+set-up becomes the same and is what to share.
 
 ### 5.3 The webview's content security policy
 
@@ -489,7 +566,8 @@ data and never markup.
 - Each sparkline has a text alternative that says what the picture does: *10
   changes in 200 scans, from FALSE to TRUE, last changed 3 scans ago*. The
   range uses the texts of the points with the smallest and largest numbers. A
-  string has no range, so it gives the number of different values instead.
+  string has no range, so it gives the number of different values instead. It
+  counts samples, not scans, whenever the header does (§4.2).
 - Enter on a row, or a click, opens the list of its points: scan, program time
   and value, newest first. This is the history without the picture, and gives
   exact values that a sparkline cannot.
@@ -504,7 +582,7 @@ data and never markup.
 | | Playground | Variable History |
 |---|-----------|------------------|
 | Axis | Real time, 5 seconds | Program time, 200 scans |
-| Points | One per step answer | One per scan |
+| Points | One per step answer | One per recorded scan |
 | Numbers | Parsed from the text | From the variable access API |
 | Enumerations, strings | No sparkline | Stepped sparkline |
 | Dates and times of day | No sparkline | Sparkline |

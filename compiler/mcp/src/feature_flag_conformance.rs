@@ -600,6 +600,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nt : TOD := TOD#12:30;\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
+    // `us`/`ns` duration units: rejected (P0013) when the flag is off.
+    FlagFixture {
+        key: "allow_sub_millisecond_units",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TIME := T#1ms1000us;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",
