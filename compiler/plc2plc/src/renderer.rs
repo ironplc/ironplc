@@ -107,13 +107,13 @@ impl<'a> LibraryRenderer<'a> {
     /// Writes a type name as the source wrote it, with its library prefix.
     /// Raw writes around the `.`, since `write_ws` would put a space after it.
     fn write_type_name(&mut self, name: &TypeName) {
-        match &name.qualifier {
-            Some(qualifier) => {
-                self.write_ws(qualifier.original().as_str());
-                self.write(".");
-                self.write(name.id.original().as_str());
-            }
-            None => self.write_ws(name.id.original().as_str()),
+        let mut parts = name.prefix.iter().chain(std::iter::once(&name.id));
+        if let Some(first) = parts.next() {
+            self.write_ws(first.original().as_str());
+        }
+        for part in parts {
+            self.write(".");
+            self.write(part.original().as_str());
         }
     }
 
@@ -583,7 +583,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
     }
 
     fn visit_type_name(&mut self, node: &TypeName) -> Result<Self::Value, Diagnostic> {
-        if node.qualifier.is_none() {
+        if node.prefix.is_empty() {
             return self.visit_id(&node.id);
         }
         self.write_type_name(node);
