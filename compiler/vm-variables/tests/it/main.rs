@@ -7,14 +7,13 @@
 mod common;
 
 /// Spec-conformance requirements generated from
-/// `specs/design/vm-variable-access.md` and `specs/design/variable-history.md`.
-/// Referenced by `#[spec_test(REQ_VA_vm_variables_NNN)]` and
-/// `#[spec_test(REQ_VH_vm_variables_NNN)]`. See `vm-variables/build.rs`.
+/// `specs/design/vm-variable-access.md`. Referenced by
+/// `#[spec_test(REQ_VA_vm_variables_NNN)]`. See `vm-variables/build.rs`.
 mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
 
-/// Meta-test: every requirement those documents have for this crate has a
+/// Meta-test: every `REQ-VA-vm-variables-NNN` requirement has a
 /// `#[spec_test(...)]` somewhere in this crate's `src/` or `tests/`.
 #[test]
 fn all_spec_requirements_have_tests() {

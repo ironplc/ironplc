@@ -67,5 +67,5 @@ fn main() {
         eprintln!("problem generating io_codes.rs: {err}");
         process::exit(1);
     }
-    ironplc_spec_requirements_gen::generate(&["vm-cli.md", "variable-history.md"]);
+    ironplc_spec_requirements_gen::generate(&["vm-cli.md"]);
 }

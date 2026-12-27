@@ -159,6 +159,12 @@ impl Variables {
         }
     }
 
+    /// The text of the value `slot` holds for the variable at `index`, one of
+    /// these variables, whose whole value is in its slot.
+    pub(crate) fn render_slot(&self, index: VarIndex, slot: u64) -> RenderedValue {
+        self.renderer.render(index.raw(), slot, &[])
+    }
+
     /// The program variables of the program instance at position `instance`,
     /// or none for an instance the task table does not have.
     fn of_instance(&self, instance: usize) -> &[Variable] {
