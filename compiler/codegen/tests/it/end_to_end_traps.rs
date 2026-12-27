@@ -105,7 +105,7 @@ fn end_to_end_when_subscript_out_of_bounds_then_traps(
 /// A subscript outside the range of `DINT` traps before the array is
 /// reached, rather than wrapping to the position of another element: each
 /// of these would otherwise select one.
-#[spec_test(REQ_IC_codegen_022)]
+#[spec_test(REQ_IC_codegen_031)]
 #[rstest]
 #[case::lint_beyond_32_bits(
     "cells : ARRAY[0..3] OF DINT; i : LINT := 4294967297; r : DINT;",

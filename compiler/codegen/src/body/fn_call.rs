@@ -12,7 +12,7 @@
 //! function's structure on the stack, the outputs are stored, and
 //! `COPY_REGION` copies the structure to the target. A function called as a
 //! statement, `F(a, q => x);`, lowers to a `Call` statement, then the store
-//! of each output (REQ-LOW-lowering-223): its result is dropped.
+//! of each output (REQ-LOW-lowering-240): its result is dropped.
 //!
 //! Each is emitted where its expression is evaluated (REQ-LOW-codegen-175):
 //! the call's inputs, `STR_INIT` of a string result, its `CALL` or
@@ -23,7 +23,7 @@
 //! this backend's layout keeps the output in and which keeps its value until
 //! the callee is called again (ADR-0046), so a call passes no reference for
 //! it. The caller reads a scalar output through a reference to that variable
-//! (REQ-LOW-codegen-228).
+//! (REQ-LOW-codegen-234).
 
 use std::collections::HashMap;
 
@@ -516,7 +516,7 @@ fn emit_output(
 
 /// Pushes the scalar output the callee left in its variable `slot`, read
 /// through a reference to it: the slot's index as a constant, then
-/// `LOAD_INDIRECT` (REQ-LOW-codegen-228).
+/// `LOAD_INDIRECT` (REQ-LOW-codegen-234).
 ///
 /// `LOAD_VAR` would read the slot directly, but the VM checks it against the
 /// scope of the body that runs it, and the scope of a function block, method

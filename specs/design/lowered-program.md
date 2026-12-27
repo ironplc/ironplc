@@ -765,7 +765,7 @@ storage cleared, and a store into a global its layout keeps no storage for
 (REQ-EM-codegen-007). A starting value lowering does not express yet, or a
 store the backend does not emit yet, is not supported yet (P9999).
 
-**REQ-LOW-lowering-195** The body of a function or method begins with the
+**REQ-LOW-lowering-238** The body of a function or method begins with the
 stores of the completed initializer of each of its declarations the analyzer
 flags as starting again on every call (`VarDecl::reset_on_call`: its `VAR`,
 `VAR_TEMP` and `VAR_OUTPUT`), in declaration order, and then of its result.
@@ -1289,7 +1289,7 @@ from its own.
 `Convert` node; a backend never converts between operation types on its own
 initiative.
 
-**REQ-LOW-lowering-234** A conversion the analyzer recorded as narrowing is the
+**REQ-LOW-lowering-241** A conversion the analyzer recorded as narrowing is the
 value converted to the target's operation type, where that differs, and then
 narrowed to the target's storage as a stored value is (REQ-LOW-lowering-046):
 the `DINT` of `INT_TO_REAL(d)` is a `Truncate` to 16 bits.
@@ -1508,7 +1508,7 @@ region of its own (REQ-LOW-codegen-206), so a `Copy` into or out of one moves
 its bytes, as for a program's variable. So does a structure or array field
 of the block (REQ-LOW-codegen-219), but one that holds a string, for which
 the layout keeps no data region yet. A string field of the block has a run
-of its own too (REQ-LOW-codegen-228). It calls an instance
+of its own too (REQ-LOW-codegen-235). It calls an instance
 that a field of the block holds (REQ-LOW-codegen-221), but not one in its
 `VAR_TEMP`, which has no storage yet. The backend compiles no read inside a
 structure or array field that holds a string there, and no call of an
@@ -1550,7 +1550,7 @@ destination's field holds, sized by the descriptor of the field's type, so
 of another instance, `f.p.a` or `f.d[i]`, is not reached from outside the
 block yet (P9999), except by `init` (REQ-LOW-codegen-227).
 
-**REQ-LOW-codegen-228** The bytecode backend gives each `STRING` or
+**REQ-LOW-codegen-235** The bytecode backend gives each `STRING` or
 `WSTRING` field of a function block instance, of any section, a run of the
 data region of its own, sized by the field's capacity, which the layout
 reserves after the instance's fields, as it reserves the run of a structure
@@ -1792,7 +1792,7 @@ field read or written outside a call. A `Copy` to such a field shares the
 source's region rather than meeting REQ-LOW-codegen-165, but the backend
 compiles no read of what such a field holds, in the block's body, a method
 or a caller, so no program observes the difference. A string field has a run
-of its own (REQ-LOW-codegen-228, REQ-LOW-codegen-229). A `Copy` of an instance to a field of a function block type,
+of its own (REQ-LOW-codegen-235, REQ-LOW-codegen-229). A `Copy` of an instance to a field of a function block type,
 `g(inner := f)` or `g.inner := f`, copies it into the instance the field
 holds (REQ-LOW-codegen-196), which the block's body calls
 (REQ-LOW-codegen-221).
@@ -1940,7 +1940,7 @@ element of an array of structures as REQ-LOW-codegen-205 says.
 A statement may call a function and discard its result,
 `F_T('x');` (REQ-CB-analyzer-071).
 
-**REQ-LOW-lowering-223** A statement that calls a user-defined function lowers
+**REQ-LOW-lowering-240** A statement that calls a user-defined function lowers
 to a `Call` statement, passing a `Ref` to a new temporary for the result
 parameter where the result is a string or a structure, then the stores of its
 outputs, if any. Nothing reads the result. A statement that calls a standard
@@ -2117,7 +2117,7 @@ its expression is evaluated: its inputs, `STR_INIT` of a string result, `CALL` o
 `METHOD_CALL`, then each store, with the result on the stack throughout. It
 gives no result or output temporary storage of its own.
 
-**REQ-LOW-codegen-228** The bytecode backend reads a scalar output of a
+**REQ-LOW-codegen-234** The bytecode backend reads a scalar output of a
 function or method, to store it, as `LOAD_CONST_I64` of the index of the
 callee's variable that holds it, then `LOAD_INDIRECT`, in the body of a
 program, function block, method or function alike.
@@ -2938,7 +2938,7 @@ implements it.
 | `TRUNC(x)` | A `Convert` to the integer the analyzer recorded for the call, narrowed where it is stored, as an arithmetic result is |
 | Enumerated value | `Const` |
 | `MOVE(x)`, parenthesised expression | The operand, whatever its type: the operand's `Expr`, `StrExpr` or `Place` (REQ-LOW-lowering-203) |
-| `SEL` and `MUX` of `BOOL`s | The selection at the signed 32-bit integer of each `BOOL` converted to it, compared with zero (REQ-LOW-lowering-202) |
+| `SEL` and `MUX` of `BOOL`s | The selection at the signed 32-bit integer of each `BOOL` converted to it, compared with zero (REQ-LOW-lowering-239) |
 | `MIN`, `MAX` and `LIMIT` of `BOOL`s | The inputs joined from the left by `BoolAnd` for `MIN` and `BoolOr` for `MAX`, and `(MN OR IN) AND MX` for `LIMIT`, as `FALSE` is less than `TRUE` (REQ-LOW-lowering-207) |
 | `x := SEL(g, a, b)` and `x := MUX(k, a, b, ...)` of strings, arrays or structures | The `If` or `Case` whose arms store the input each selects at `x`, after the stores of the selector and each input in temporaries where the inputs need them (REQ-LOW-lowering-204) |
 | `x := MIN(a, b, ...)`, `x := MAX(a, b, ...)` and `x := LIMIT(mn, in, mx)` of strings | The chain of `If`s whose conditions compare the inputs as a comparison of strings does, and whose arms store the input each selects at `x`, after the stores of each input in temporaries where the inputs need them (REQ-LOW-lowering-208) |
@@ -3042,7 +3042,7 @@ No `Intrinsic` selects between `BOOL`s. A `BOOL` converts to the integer 1 or
 lowering selects between the integers, and no backend implements a selection
 of `BOOL`s.
 
-**REQ-LOW-lowering-202** `SEL` and `MUX` of `BOOL`s lower to the `Call` of
+**REQ-LOW-lowering-239** `SEL` and `MUX` of `BOOL`s lower to the `Call` of
 `SelI32` or `MuxI32` with each `BOOL` they select between converted to the
 signed 32-bit integer, its selector as it is, compared with zero: `x := SEL(g,
 a, b)` on `BOOL`s lowers to `(ne (call sel_i32 i32s g (convert i32s a)

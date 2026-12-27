@@ -99,6 +99,13 @@ slug; there is no fallback. Then:
   no crate slug, `generate()` panics with an actionable message. This is what
   enforces the removal of the single-crate form — an unslugged requirement
   fails the build of any crate that lists its doc.
+- **Build-time rejection of a reused ID:** if the docs a crate lists hold two
+  `**REQ-…**` markers with one ID, `generate()` panics, naming the ID and the
+  doc that repeats it. A bold marker is a definition, and a citation is the ID
+  without the bold. The requirements are collected in a set, which would
+  otherwise take the second definition for the first, and the tests of one
+  rule would stand for both. `cd specs && just` checks the same over every
+  design doc, including those no `build.rs` lists.
 - `UNTESTED` = { `req` : `owner(req) == my_slug` **and** `req` not tested in
   this crate's `src`/`tests` }.
 - `ALL` is filtered to the crate's owned subset (informational; nothing outside

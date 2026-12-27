@@ -1,6 +1,6 @@
 //! End-to-end tests for the `STRING` and `WSTRING` fields of a function
 //! block, which each instance keeps in a run of the data region of its own
-//! with its header written before the first scan (REQ-LOW-codegen-228,
+//! with its header written before the first scan (REQ-LOW-codegen-235,
 //! ADR-0068): the block's body and methods read and write them, and a
 //! caller, a call's input or output and a copy of a whole instance copy into
 //! and out of them by value (REQ-LOW-codegen-229).

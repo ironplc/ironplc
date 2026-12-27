@@ -163,6 +163,7 @@ Rules:
 - One design doc may distribute requirements across several crates by giving each requirement the owning crate's slug (e.g. `REQ-EN-codegen-001` and `REQ-EN-container-061` in the same doc)
 - IDs use three-digit zero-padded numbers grouped by section with gaps for future additions
 - IDs are never reused; gaps are allowed
+- The bold marker is the requirement's definition, so an ID has exactly one. Cite a requirement anywhere else, a traceability table included, as the ID without the bold. A second bold marker panics the build of a crate that lists the document, and `cd specs && just` fails on one in any design document
 
 Each requirement **must** have a corresponding conformance test annotated with `#[spec_test(REQ_<AREA>_<crate_slug>_NNN)]` in the owning crate. The build system enforces this bidirectionally: removing a requirement from the spec causes a compile error; adding a requirement without a test causes that crate's completeness meta-test to fail.
 

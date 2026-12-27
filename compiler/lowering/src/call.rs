@@ -471,7 +471,7 @@ impl Lowering<'_> {
     /// `SEL` or `MUX` of `BOOL`s, the call `expr`: the selection `intrinsic`
     /// at the signed 32-bit integer, of each `BOOL` it selects between
     /// converted to that integer as `BOOL_TO_DINT` converts it, compared with
-    /// zero as `DINT_TO_BOOL` converts the integer back (REQ-LOW-lowering-202).
+    /// zero as `DINT_TO_BOOL` converts the integer back (REQ-LOW-lowering-239).
     /// No `Intrinsic` selects between `BOOL`s, and the integers of `TRUE` and
     /// `FALSE` select as the `BOOL`s do. The selector is lowered as it is.
     fn bool_selection(

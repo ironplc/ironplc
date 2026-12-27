@@ -1,5 +1,5 @@
 //! A statement that calls a function runs it for its effects and discards
-//! its result (`--allow-function-call-statement`, REQ-LOW-lowering-223,
+//! its result (`--allow-function-call-statement`, REQ-LOW-lowering-240,
 //! REQ-LOW-codegen-224): the function runs, its in-outs and outputs reach
 //! their targets, and the value, string or structure it returns is dropped.
 
