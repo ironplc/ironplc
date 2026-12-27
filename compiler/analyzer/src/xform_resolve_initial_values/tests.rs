@@ -126,7 +126,7 @@ fn shown(initializer: &InitialValueAssignmentKind) -> String {
         Kind::Subrange(SubrangeInitialValueAssignment {
             initial_value: Some(value),
             ..
-        }) => mark(value.value.span.is_synthesized(), value.to_string()),
+        }) => mark(value.value.value.span.is_synthesized(), value.to_string()),
         Kind::Reference(ReferenceInitializer {
             initial_value: Some(ReferenceInitialValue::Null(span)),
             ..
