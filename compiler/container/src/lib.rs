@@ -60,6 +60,8 @@ mod program_variables;
 pub mod task_table;
 // Shared container fixtures. Compiled for this crate's own tests, and for
 // downstream test suites via the `test-support` feature.
+#[cfg(feature = "std")]
+mod object_table;
 #[cfg(all(feature = "std", any(test, feature = "test-support")))]
 pub mod test_support;
 #[cfg(feature = "std")]
@@ -108,6 +110,10 @@ pub use debug_section::{
     StringLayoutEntry, TaskNameEntry, VarNameEntry, SOURCE_FILE_HASH_LEN,
 };
 #[cfg(feature = "std")]
+pub use object_table::{
+    HeldField, HeldType, ObjectTable, ObjectTableDefect, RunObject, ScalarForm, SlotObject,
+};
+#[cfg(feature = "std")]
 pub use task_table::{ProgramInstanceEntry, TaskEntry, TaskTable};
 #[cfg(feature = "std")]
 pub use type_section::{
@@ -130,6 +136,8 @@ mod debug_section_bytes;
 mod enum_values_tests;
 #[cfg(test)]
 mod long_names_tests;
+#[cfg(test)]
+mod object_table_tests;
 #[cfg(test)]
 mod read_only_vars_tests;
 #[cfg(test)]
