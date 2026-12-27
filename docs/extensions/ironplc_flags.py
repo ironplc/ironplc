@@ -41,6 +41,7 @@ DIALECT_IDENT_TO_CLI = {
     'Rusty': 'rusty',
     'Codesys': 'codesys',
     'TwinCat': 'twincat',
+    'Oip': 'oip',
 }
 
 EXPLANATION_DOC = 'explanation/enabling-dialects-and-features.rst'

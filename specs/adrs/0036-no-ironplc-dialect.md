@@ -2,6 +2,7 @@
 
 status: accepted
 date: 2026-07-12
+amended: 2026-12-27 (postscript: the dialects added since)
 
 ## Context and Problem Statement
 
@@ -118,3 +119,16 @@ ADR-0022 gates Edition 3 features behind an explicit opt-in so that Edition 2
 code is validated against Edition 2. That opt-in model is consistent with this
 ADR: editions and dialects are explicit selections, and the default commits to a
 single real target (strict Edition 2) rather than a permissive superset.
+
+### Postscript (2026-12-27): dialects added since
+
+The decision holds. The set of configurations above is the one that existed
+when it was made. Two vendor-compatible dialects have been added since, each
+matching a real toolchain:
+
+* `twincat` — Beckhoff TwinCAT 3.
+* `oip` — the Structured Text engine of the Open Industry Project (OIP), a
+  plant simulator. It enables only forms OIP's documentation says it reads,
+  and none that OIP refuses by name. OIP's language changes quickly, so the
+  dialect describes the version the end-to-end test pins, and it is
+  experimental.

@@ -57,6 +57,11 @@ fn parser_spec_req_bp_001_strict_selects_reject_and_trap(#[case] options: Compil
     StringToNumNonNumeric::IgnoreTrailing,
     StringToNumFailure::Zero
 )]
+#[case::oip(
+    Profile::Oip,
+    StringToNumNonNumeric::IgnoreTrailing,
+    StringToNumFailure::Zero
+)]
 fn parser_spec_req_bp_002_vendor_profiles_select_surveyed_behavior(
     #[case] profile: Profile,
     #[case] non_numeric: StringToNumNonNumeric,
@@ -163,6 +168,7 @@ fn parser_spec_req_bp_005_strict_selects_f_trig_first_call_edge(#[case] options:
 #[case::rusty(Profile::Rusty)]
 #[case::codesys(Profile::Codesys)]
 #[case::twincat(Profile::TwinCat)]
+#[case::oip(Profile::Oip)]
 fn parser_spec_req_bp_006_vendor_profiles_select_f_trig_first_call_no_edge(
     #[case] profile: Profile,
 ) {
@@ -172,8 +178,8 @@ fn parser_spec_req_bp_006_vendor_profiles_select_f_trig_first_call_no_edge(
     );
 }
 
-/// REQ-BP-parser-007: every profile, and the default options, select `trap`
-/// for both BCD policies.
+/// REQ-BP-parser-007: every profile but `oip`, and the default options,
+/// select `trap` for both BCD policies.
 #[spec_test(REQ_BP_parser_007)]
 #[rstest]
 #[case::default_options(CompilerOptions::default())]
@@ -182,13 +188,26 @@ fn parser_spec_req_bp_006_vendor_profiles_select_f_trig_first_call_no_edge(
 #[case::rusty(CompilerOptions::from_profile(Profile::Rusty))]
 #[case::codesys(CompilerOptions::from_profile(Profile::Codesys))]
 #[case::twincat(CompilerOptions::from_profile(Profile::TwinCat))]
-fn parser_spec_req_bp_007_every_profile_selects_bcd_trap(#[case] options: CompilerOptions) {
+fn parser_spec_req_bp_007_every_profile_but_oip_selects_bcd_trap(#[case] options: CompilerOptions) {
     assert_eq!(
         (
             options.policy_bcd_invalid_digit,
             options.policy_bcd_overflow
         ),
         (BcdInvalidDigit::Trap, BcdOverflow::Trap)
+    );
+}
+
+/// REQ-BP-parser-007: the `oip` profile selects what OIP documents.
+#[spec_test(REQ_BP_parser_007)]
+fn parser_spec_req_bp_007_oip_selects_bcd_zero_and_low_digits() {
+    let options = CompilerOptions::from_profile(Profile::Oip);
+    assert_eq!(
+        (
+            options.policy_bcd_invalid_digit,
+            options.policy_bcd_overflow
+        ),
+        (BcdInvalidDigit::Zero, BcdOverflow::LowDigits)
     );
 }
 
@@ -202,6 +221,7 @@ fn parser_spec_req_bp_007_every_profile_selects_bcd_trap(#[case] options: Compil
 #[case::rusty(CompilerOptions::from_profile(Profile::Rusty), 80)]
 #[case::codesys(CompilerOptions::from_profile(Profile::Codesys), 80)]
 #[case::twincat(CompilerOptions::from_profile(Profile::TwinCat), 80)]
+#[case::oip(CompilerOptions::from_profile(Profile::Oip), 80)]
 fn parser_spec_req_bp_008_profile_selects_default_string_length(
     #[case] options: CompilerOptions,
     #[case] length: u16,

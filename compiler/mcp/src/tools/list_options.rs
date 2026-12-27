@@ -135,7 +135,8 @@ mod tests {
                 "iec61131-3-ed3",
                 "rusty",
                 "codesys",
-                "twincat"
+                "twincat",
+                "oip"
             ]
         );
     }
@@ -151,7 +152,8 @@ mod tests {
                 "iec61131-3-ed3",
                 "rusty",
                 "codesys",
-                "twincat"
+                "twincat",
+                "oip"
             ]
         );
         let defaults: Vec<&str> = resp

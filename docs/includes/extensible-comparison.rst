@@ -7,4 +7,4 @@ comparison gives.
 The ``codesys`` and ``twincat`` base sets take exactly two inputs, so a third
 input there is :doc:`P4018 </reference/compiler/problems/P4018>`; join
 two-input comparisons with ``AND`` instead. The ``iec61131-3-ed2``,
-``iec61131-3-ed3`` and ``rusty`` base sets take the extensible form.
+``iec61131-3-ed3``, ``rusty`` and ``oip`` base sets take the extensible form.

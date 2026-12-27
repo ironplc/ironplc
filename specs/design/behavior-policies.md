@@ -97,7 +97,7 @@ and nothing else changes.
 
 **REQ-BP-parser-001** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `reject` and `trap`.
 
-**REQ-BP-parser-002** The `rusty` profile selects `reject` and `zero`; the `codesys` and `twincat` profiles select `ignore-trailing` and `zero`.
+**REQ-BP-parser-002** The `rusty` profile selects `reject` and `zero`; the `codesys`, `twincat` and `oip` profiles select `ignore-trailing` and `zero`.
 
 The profiles select the surveyed behaviors in ADR-0049: RuSTy rejects trailing
 characters and never faults; CODESYS and TwinCAT (observed) stop at the first
@@ -244,12 +244,13 @@ does it. Edition 1 started `M` at `TRUE`, so the block starts as though
 That is `no-edge`. CODESYS documents its Standard library's `F_TRIG` as
 following Edition 1, TwinCAT's documentation describes the same behaviour,
 and RuSTy's `F_TRIG` does the same (its edge memory starts `FALSE` and
-holds the previous `CLK`). Before the policy, IronPLC did `no-edge` in
+holds the previous `CLK`). The Open Industry Project (OIP) documents that its
+`F_TRIG` does not pulse at startup. Before the policy, IronPLC did `no-edge` in
 every dialect.
 
 **REQ-BP-parser-005** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select `edge`.
 
-**REQ-BP-parser-006** The `rusty`, `codesys` and `twincat` profiles select `no-edge`.
+**REQ-BP-parser-006** The `rusty`, `codesys`, `twincat` and `oip` profiles select `no-edge`.
 
 ### The encoding
 
@@ -292,7 +293,7 @@ which is what it held before the policy.
 nibbles are decimal digits, most significant first, and `INT_TO_BCD` encodes
 an integer that way. IEC 61131-3 (Edition 2, table 22) defines neither what a
 nibble above 9 decodes to nor what a value with more digits than the bit
-string holds encodes to, and no runtime IronPLC has checked documents either.
+string holds encodes to.
 The runtimes that implement them disagree, so each is a policy whose
 alternatives are what those runtimes are observed to do
 ([ADR-0049](../adrs/0049-behavior-policies-selected-at-compile-time.md) rule 5):
@@ -305,15 +306,19 @@ alternatives are what those runtimes are observed to do
 | Alternative | Result | Emulates |
 |---|---|---|
 | invalid digit `trap` | halt with `V4008 BcdInvalidDigit` | truST (observed, `stdlib_conversion_decisions.rs`) |
-| invalid digit `zero` | the whole result is 0 | matiec (observed, `lib/C/iec_std_lib.h`, which also sets `ENO` to `FALSE`) |
+| invalid digit `zero` | the whole result is 0 | matiec (observed, `lib/C/iec_std_lib.h`, which also sets `ENO` to `FALSE`); OIP (documented, for its unsigned decoders) |
 | invalid digit `digit-value` | the nibble counts at its value, so `16#1A` is 20 | 4diac FORTE (observed, `func_BCD_TO.h`) |
 | overflow `trap` | halt with `V4009 BcdOverflow` | truST (observed) |
-| overflow `low-digits` | keep the digits that fit, so 123 to a `BYTE` is `16#23` | matiec (observed) and 4diac FORTE (observed, `func_TO_BCD.h`) |
+| overflow `low-digits` | keep the digits that fit, so 123 to a `BYTE` is `16#23` | matiec (observed) and 4diac FORTE (observed, `func_TO_BCD.h`); OIP (documented, for its unsigned encoders) |
 
-**REQ-BP-parser-007** The default `CompilerOptions`, and every profile, select `trap` for both BCD policies.
+**REQ-BP-parser-007** The default `CompilerOptions`, and every profile but `oip`, select `trap` for both BCD policies. The `oip` profile selects `zero` and `low-digits`.
 
-No profile selects another alternative; a profile selects one once
-its target's behavior is documented or observed. A program ported from matiec or 4diac asks for its runtime's
+OIP documents both for its unsigned conversions. It documents something else
+for the signed pair, which one policy cannot also select: its `BCD_TO_INT`
+counts a digit above nine at its raw value, and its `INT_TO_BCD` gives 0 for a
+negative value. The `oip` profile's documentation lists both as differences.
+Another profile selects an alternative once its target's behavior is
+documented or observed. A program ported from matiec or 4diac asks for its runtime's
 alternatives with the `--policy-bcd-*` flags.
 
 `INT_TO_BCD` takes a signed operand as well, and reads its bits of its width
@@ -386,8 +391,9 @@ rule 7).
 | `rusty` | 80 | RuSTy (observed, `DEFAULT_STRING_LEN` in `src/typesystem.rs`) |
 | `codesys` | 80 | CODESYS (documented: "If a size is not defined, then 80 characters are reserved by default") |
 | `twincat` | 80 | TwinCAT 3 (documented) |
+| `oip` | 80 | OIP (documented: "unbounded is 80") |
 
-**REQ-BP-parser-008** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select a default string length of 254; the `rusty`, `codesys` and `twincat` profiles select 80.
+**REQ-BP-parser-008** The default `CompilerOptions`, and the `iec61131-3-ed2` and `iec61131-3-ed3` profiles, select a default string length of 254; the `rusty`, `codesys`, `twincat` and `oip` profiles select 80.
 
 The policy is not one of `POLICY_DESCRIPTORS`, whose alternatives are
 names. Its own descriptor gives the same surface: a `--policy-*` flag that
@@ -441,13 +447,13 @@ last execution left them.
 **REQ-BP-parser-011** The `rusty` and `twincat` profiles select `ordinary`.
 
 No CODESYS behavior is documented or observed, so its profile keeps the
-default, as every profile does for the BCD policies.
+default.
 
 The policy governs the meaning of the declarations, not whether they parse.
 `EN` and `ENO` are keywords, which name the enable input and output wherever
 the standard uses them and are names anywhere else only under
-`--allow-keywords-as-names`; the `rusty`, `codesys` and `twincat` dialects
-turn that flag on.
+`--allow-keywords-as-names`; the `rusty`, `codesys`, `twincat` and `oip`
+dialects turn that flag on.
 
 ### The encoding
 

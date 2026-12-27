@@ -47,6 +47,11 @@ program references may declare it differently.
      - ``--profile twincat``
      - The operators TwinCAT has in every project, and
        ``BOOL_TO_STRING``, ``TIME()`` and ``ST_LibVersion``. See :doc:`twincat`.
+   * - ``oip``
+     - ``--profile oip`` (experimental)
+     - The functions and function blocks of Edition 3 that the Open Industry
+       Project documents. ``CONCAT`` and the comparisons take any number of
+       inputs. See :doc:`oip`.
 
 .. toctree::
    :maxdepth: 1
@@ -54,3 +59,4 @@ program references may declare it differently.
    rusty <rusty>
    codesys <codesys>
    twincat <twincat>
+   oip <oip>

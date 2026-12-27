@@ -279,7 +279,7 @@ your syntax.
 Dialects (`--dialect`) set the base configuration. Individual `--allow-*` flags can override on top.
 
 The dialects are `iec61131-3-ed2` (the default), `iec61131-3-ed3`, `rusty`,
-`codesys` and `twincat`.
+`codesys`, `twincat` and `oip`.
 
 Which flags each one enables is **not** listed here, for the same reason the
 flags themselves are not: a mirrored table drifts. Run `ironplcc dialects`, or

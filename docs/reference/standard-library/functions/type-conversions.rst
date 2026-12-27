@@ -585,7 +585,7 @@ The profiles select the following alternatives:
    * - ``rusty``
      - ``reject``
      - ``zero``
-   * - ``codesys``, ``twincat``
+   * - ``codesys``, ``twincat``, ``oip``
      - ``ignore-trailing``
      - ``zero``
 

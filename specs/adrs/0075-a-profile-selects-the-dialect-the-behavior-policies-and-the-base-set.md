@@ -2,7 +2,7 @@
 
 status: proposed
 date: 2026-12-18
-amended: 2026-12-25 (fact 3 is established)
+amended: 2026-12-25 (fact 3 is established); 2026-12-27 (the `oip` profile)
 
 ## Context and Problem Statement
 
@@ -255,6 +255,26 @@ Answered by the maintainer on 2026-12-20:
    waiting for CODESYS.
 10. **`--library Tc2_BuiltIns` is an error** (P6011) once the `twincat` base
     set replaces that library, as for any library IronPLC does not bundle.
+
+Answered by the maintainer on 2026-12-27, for a profile of the Open Industry
+Project (OIP), a plant simulator with its own Structured Text engine:
+
+11. **`oip` is a profile with a dialect and a base set of its own**, as
+    decision 9 has for every profile. Its base set comes from
+    [oip-operators.md](../design/library-interfaces/oip-operators.md).
+12. **It describes one version of OIP and is experimental.** OIP's language
+    changes quickly, so the profile follows the commit the end-to-end test
+    pins (`oip_commit`), and what it accepts may change between releases.
+13. **`--profile oip` and `--output-format oip` are independent.** The first
+    is the language a program is written in. The second writes a module OIP
+    loads, from a program of any profile, such as a TwinCAT project tested
+    against an OIP scene. Neither selects the other.
+14. **Behavior OIP documents that no policy covers is documented as a
+    difference**, not added as a policy with the profile. So is a program's
+    own `TON`, which replaces the standard one in OIP and is a duplicate in
+    IronPLC.
+15. **A form OIP's documentation does not mention is left out** of the
+    dialect: `//` comments, and a function called as a statement.
 
 ### Facts to establish before accepting
 

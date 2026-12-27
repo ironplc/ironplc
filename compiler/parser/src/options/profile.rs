@@ -29,6 +29,10 @@ pub enum Profile {
     Codesys,
     /// Beckhoff TwinCAT 3.
     TwinCat,
+    /// The Open Industry Project (OIP), a plant simulator with its own
+    /// Structured Text engine, as documented at the commit the root
+    /// `justfile` pins as `oip_commit`. Experimental.
+    Oip,
 }
 
 impl Profile {
@@ -39,6 +43,7 @@ impl Profile {
         Profile::Rusty,
         Profile::Codesys,
         Profile::TwinCat,
+        Profile::Oip,
     ];
 
     /// The dialect the profile selects.
@@ -49,6 +54,7 @@ impl Profile {
             Profile::Rusty => Dialect::Rusty,
             Profile::Codesys => Dialect::Codesys,
             Profile::TwinCat => Dialect::TwinCat,
+            Profile::Oip => Dialect::Oip,
         }
     }
 
@@ -60,16 +66,17 @@ impl Profile {
             Profile::Rusty => BaseSetName::Rusty,
             Profile::Codesys => BaseSetName::Codesys,
             Profile::TwinCat => BaseSetName::TwinCat,
+            Profile::Oip => BaseSetName::Oip,
         }
     }
 
     /// The most characters a `STRING` or `WSTRING` declared without a length
     /// holds. IEC 61131-3 leaves the length to the implementer; the IEC
-    /// profiles keep 254, and CODESYS, TwinCAT and RuSTy use 80.
+    /// profiles keep 254, and CODESYS, TwinCAT, RuSTy and OIP use 80.
     pub fn default_string_length(&self) -> u16 {
         match self {
             Profile::Iec61131_3Ed2 | Profile::Iec61131_3Ed3 => 254,
-            Profile::Rusty | Profile::Codesys | Profile::TwinCat => 80,
+            Profile::Rusty | Profile::Codesys | Profile::TwinCat | Profile::Oip => 80,
         }
     }
 
@@ -81,6 +88,7 @@ impl Profile {
             Profile::Rusty => "rusty",
             Profile::Codesys => "codesys",
             Profile::TwinCat => "twincat",
+            Profile::Oip => "oip",
         }
     }
 
@@ -92,6 +100,7 @@ impl Profile {
             Profile::Rusty => "RuSTy",
             Profile::Codesys => "CODESYS",
             Profile::TwinCat => "Beckhoff TwinCAT 3",
+            Profile::Oip => "Open Industry Project",
         }
     }
 
@@ -103,6 +112,9 @@ impl Profile {
             Profile::Rusty => "RuSTy: its language, behavior and standard library.",
             Profile::Codesys => "CODESYS: its language, behavior and standard library.",
             Profile::TwinCat => "Beckhoff TwinCAT 3: its language, behavior and standard library.",
+            Profile::Oip => {
+                "Open Industry Project: its language, behavior and standard library. Experimental."
+            }
         }
     }
 }
@@ -231,6 +243,7 @@ mod tests {
             (Profile::Rusty, BaseSetName::Rusty),
             (Profile::Codesys, BaseSetName::Codesys),
             (Profile::TwinCat, BaseSetName::TwinCat),
+            (Profile::Oip, BaseSetName::Oip),
         ];
         for (profile, base_set) in expected {
             assert_eq!(
@@ -304,7 +317,7 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "unknown profile 'TwinCAT'; the profiles are iec61131-3-ed2, \
-             iec61131-3-ed3, rusty, codesys, twincat"
+             iec61131-3-ed3, rusty, codesys, twincat, oip"
         );
     }
 }

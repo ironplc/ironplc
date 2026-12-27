@@ -51,7 +51,7 @@ Every array specification accepts `*` in place of its bounds, and a rule
 rejects what the flag or the placement does not allow, per
 [ADR-0040](../adrs/0040-strategy-for-ungatable-syntax.md).
 
-**REQ-VLA-parser-001** The `iec61131-3-ed3`, `codesys` and `twincat` dialects enable `allow_variable_length_arrays`, and no other dialect does.
+**REQ-VLA-parser-001** The `iec61131-3-ed3`, `codesys`, `twincat` and `oip` dialects enable `allow_variable_length_arrays`, and no other dialect does.
 
 **REQ-VLA-parser-002** An array specification whose bounds are a list of `*` separated by commas is a variable-length array of one dimension for each `*`.
 

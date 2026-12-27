@@ -46,8 +46,8 @@ it:
      - Selected by
    * - ``signed-ms``
      - ``T#-24d20h31m23s648ms`` to ``T#24d20h31m23s647ms``
-     - the default, and the ``iec61131-3-ed2`` and ``iec61131-3-ed3``
-       profiles, as Siemens S7 stores it
+     - the default, and the ``iec61131-3-ed2``, ``iec61131-3-ed3``
+       and ``oip`` profiles, as Siemens S7 stores it
    * - ``unsigned-ms``
      - ``T#0ms`` to ``T#49d17h2m47s295ms``
      - the ``twincat``, ``codesys`` and ``rusty`` profiles, as TwinCAT

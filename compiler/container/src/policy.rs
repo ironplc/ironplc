@@ -162,8 +162,7 @@ impl BehaviorPolicy for FTrigFirstCall {
 /// What `BCD_TO_INT` and the typed `*_BCD_TO_**` conversions do when a
 /// nibble of the bit string is above 9, so the string is not BCD.
 ///
-/// IEC 61131-3 does not define the result; no runtime IronPLC has checked
-/// documents it.
+/// IEC 61131-3 does not define the result.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u16)]
 pub enum BcdInvalidDigit {
@@ -173,7 +172,8 @@ pub enum BcdInvalidDigit {
     #[default]
     Trap = 0,
     /// Produce zero and continue. matiec (observed, `lib/C/iec_std_lib.h`,
-    /// which also sets `ENO` `FALSE`).
+    /// which also sets `ENO` `FALSE`); the Open Industry Project
+    /// (documented, for its unsigned decoders).
     Zero = 1,
     /// Count each nibble at its own value, so `16#1A` is `1 * 10 + 10`, 20.
     /// 4diac FORTE (observed, `func_BCD_TO.h`).
@@ -200,8 +200,7 @@ impl BehaviorPolicy for BcdInvalidDigit {
 /// What `INT_TO_BCD` and the typed `**_TO_BCD_*` conversions do when the
 /// value has more decimal digits than the bit string holds, or is negative.
 ///
-/// IEC 61131-3 does not define the result; no runtime IronPLC has checked
-/// documents it.
+/// IEC 61131-3 does not define the result.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u16)]
 pub enum BcdOverflow {
@@ -213,7 +212,8 @@ pub enum BcdOverflow {
     /// Keep the low digits that fit, so 123 to a `BYTE` is `16#23`. A
     /// negative value is first read as unsigned at its own width. matiec
     /// (observed, `lib/C/iec_std_lib.h`) and 4diac FORTE (observed,
-    /// `func_TO_BCD.h`).
+    /// `func_TO_BCD.h`); the Open Industry Project (documented, for its
+    /// unsigned encoders).
     LowDigits = 1,
 }
 

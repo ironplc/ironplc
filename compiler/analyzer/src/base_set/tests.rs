@@ -164,6 +164,51 @@ fn bundled_when_rusty_then_keeps_edition_3_names_but_those_rusty_lacks() {
     }
 }
 
+/// Whether the Open Industry Project (OIP) lacks this Edition 3 name, per
+/// `specs/design/library-interfaces/oip-operators.md`: the conversions between
+/// a calendar type and a number or bit string, the function forms of its
+/// operators, and four names it does not list.
+fn oip_lacks(name: &str) -> bool {
+    if [
+        "AND", "OR", "XOR", "NOT", "MOD", "ATAN2", "CTU_INT", "CTD_INT", "CTUD_INT",
+    ]
+    .contains(&name)
+    {
+        return true;
+    }
+    let is_calendar = |name: &str| is_date_or_time(name) && !["TIME", "LTIME"].contains(&name);
+    name.split_once("_TO_")
+        .is_some_and(|(source, target)| is_calendar(source) != is_calendar(target))
+}
+
+/// The `oip` base set keeps every Edition 3 name but those OIP lacks.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_027)]
+fn bundled_when_oip_then_keeps_edition_3_names_but_those_oip_lacks() {
+    let base_set = bundled(BaseSetName::Oip);
+    assert_eq!(base_set.edition(), Edition::Ed3);
+    assert!(base_set.extensible_concat());
+    assert!(base_set.extensible_compare());
+    for declared in edition_names(Edition::Ed3) {
+        assert_eq!(
+            base_set.keeps(&declared),
+            !oip_lacks(&declared),
+            "oip and {declared}"
+        );
+    }
+    for kept in [
+        "TON",
+        "CTU_DINT",
+        "TIME_TO_DINT",
+        "DT_TO_DATE",
+        "BCD_TO_INT",
+    ] {
+        assert!(base_set.keeps(kept), "oip does not keep {kept}");
+    }
+    for left_out in ["ATAN2", "DATE_TO_DINT", "UDINT_TO_LTOD", "MOD"] {
+        assert!(!base_set.keeps(left_out), "oip keeps {left_out}");
+    }
+}
+
 /// The names of the functions and function blocks a library declares,
 /// upper case.
 fn declared_pou_names(library: &ironplc_dsl::common::Library) -> Vec<String> {
