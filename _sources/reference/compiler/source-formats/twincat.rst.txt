@@ -43,11 +43,12 @@ Global Variable Lists
 
 IronPLC reads a :file:`.TcGVL` file as a global variable list named by
 the GVL's ``Name`` attribute. Code reaches a variable of the list through
-that name, such as ``GVL.cLimit``. Two lists may declare variables with
-the same name.
+that name, such as ``GVL.cLimit``, or by the variable's name alone, such as
+``cLimit`` (see `Using a Variable by Its Name Alone`_). Two lists may declare
+variables with the same name.
 
-Statements read and write a variable of a list through the list's name,
-and call a function block instance or a method of one the list holds:
+Statements read and write a variable of a list, and call a function block
+instance or a method of one the list holds:
 
 .. code-block:: text
 
@@ -55,8 +56,8 @@ and call a function block instance or a method of one the list holds:
    nTotal := GVL.nCount + GVL.cLimit;
    GVL.fbQueue.Clear();
 
-A variable initializer can use a constant of a list through the list's
-name, alone or in a constant expression:
+A variable initializer can use a constant of a list, alone or in a constant
+expression:
 
 .. code-block:: text
 
@@ -77,10 +78,58 @@ The declaration of a GVL holds only ``VAR_GLOBAL`` blocks. A GVL with no
 
 Not yet supported:
 
-- A variable of a list reached by its name alone, such as ``cLimit``,
-  which TwinCAT accepts for a list without
-  ``{attribute 'qualified_only'}``.
 - A variable of a list that is not a constant, used as an initializer.
+
+Using a Variable by Its Name Alone
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Wherever code can write ``GVL.cLimit``, it can write ``cLimit``. So can the
+length of a string:
+
+.. code-block:: text
+
+   PROGRAM MAIN
+   VAR
+       sName : STRING(cLength);
+       aValues : ARRAY[0..cLimit] OF INT;
+   END_VAR
+   nCount := nCount + 1;
+
+A list with ``{attribute 'qualified_only'}`` above its first ``VAR_GLOBAL``
+requires the list's name: ``nCount`` alone then reports
+:doc:`P4007 </reference/compiler/problems/P4007>`. The attribute applies to the
+whole list, and has no effect above a later ``VAR_GLOBAL``.
+
+A name means the first of these that declares it:
+
+#. a variable of the POU or the method that uses it, or of a function block
+   that the POU extends;
+#. a method or a property of the POU, or of a function block it extends;
+#. a variable of a global variable list, or of a ``VAR_GLOBAL`` that no list
+   holds;
+#. a list, a type, a POU or an enumerated value.
+
+A name that two lists declare reports
+:doc:`P4132 </reference/compiler/problems/P4132>` where code uses it alone.
+
+A library the project references may declare the name too, such as ``PI`` in
+Tc2_System. ``--policy-library-global-conflict`` selects what the name then
+means:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Alternative
+     - Meaning
+     - Selected by
+   * - ``ambiguous``
+     - Using the name reports
+       :doc:`P4132 </reference/compiler/problems/P4132>`.
+     - ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``
+   * - ``project-first``
+     - The name is the project's variable. In the library's own code it is
+       the library's.
+     - ``codesys``, ``twincat``
 
 -----
 Tasks

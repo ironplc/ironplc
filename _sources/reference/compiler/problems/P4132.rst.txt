@@ -1,0 +1,64 @@
+=====
+P4132
+=====
+
+.. problem-summary:: P4132
+
+This error occurs when code uses a global variable by its name alone and more
+than one global variable has that name: two TwinCAT global variable lists
+(GVLs) declare it, or a GVL and a ``VAR_GLOBAL`` that no GVL holds do.
+
+Declaring the name more than once is not an error, because the GVL's name says
+which variable is meant. The error is reported at each use of the name alone.
+CODESYS reports such a use as an error too.
+
+A GVL with ``{attribute 'qualified_only'}`` never causes this error, because its
+variables cannot be used by their names alone.
+
+Example
+-------
+
+The project declares ``nCount`` in the GVL ``GVL_IO``:
+
+.. code-block:: text
+
+   VAR_GLOBAL
+       nCount : INT;
+   END_VAR
+
+and in the GVL ``GVL_HMI``:
+
+.. code-block:: text
+
+   VAR_GLOBAL
+       nCount : INT;
+   END_VAR
+
+The following code will generate error P4132:
+
+.. code-block:: text
+
+   PROGRAM MAIN
+       nCount := nCount + 1;  (* Error: of GVL_IO or of GVL_HMI? *)
+   END_PROGRAM
+
+To fix this error, write the name of the GVL before the variable:
+
+.. code-block:: text
+
+   PROGRAM MAIN
+       GVL_IO.nCount := GVL_IO.nCount + 1;
+   END_PROGRAM
+
+A Name That a Library Declares
+------------------------------
+
+A GVL of the project and a library that the project references may declare the
+same name, such as ``PI`` in Tc2_System. The error is reported for it under
+``--policy-library-global-conflict ambiguous``. The ``codesys`` and ``twincat``
+profiles select ``project-first`` instead, which uses the project's variable.
+
+See Also
+--------
+
+- :doc:`/reference/compiler/source-formats/twincat` — global variable lists

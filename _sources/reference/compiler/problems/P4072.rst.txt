@@ -48,6 +48,9 @@ To fix this error, state the comparison the condition stands for:
        END_IF;
    END_PROGRAM
 
+The literals ``0`` and ``1`` stand for a ``BOOL`` only where one is stored, so
+``IF 1 THEN`` is this error as well. Write ``TRUE`` or ``FALSE``.
+
 Bit strings
 -----------
 

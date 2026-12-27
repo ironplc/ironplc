@@ -56,8 +56,8 @@ a function block declares. Anywhere else, including an array of ``BIT``, a
 BIT is not BOOL
 ---------------
 
-A ``BIT`` is a type of its own. It takes ``TRUE`` and ``FALSE``, and the value
-of another ``BIT``, but not the value of a ``BOOL``, and a ``BOOL`` does not
+A ``BIT`` is a type of its own. It takes ``TRUE`` and ``FALSE``, the literals
+``1`` and ``0`` that stand for them, and the value of another ``BIT``, but not the value of a ``BOOL``, and a ``BOOL`` does not
 take the value of a ``BIT``. Nor is a ``BIT`` an operand of ``AND``, ``OR``,
 ``XOR`` or ``NOT``, or the condition of an ``IF``. Two ``BIT`` values compare
 with ``=`` and ``<>``.

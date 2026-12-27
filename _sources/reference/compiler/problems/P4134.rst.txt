@@ -1,0 +1,52 @@
+=====
+P4134
+=====
+
+.. problem-summary:: P4134
+
+This error occurs when the control variable of a ``FOR`` loop is an element of
+an array, such as ``FOR offset[1] := 0 TO 9 DO``, without the
+``--allow-array-element-for-control`` compiler flag.
+
+IEC 61131-3 counts a ``FOR`` loop with a variable named by a plain
+identifier. Some toolchains also count with an element of an array, and the
+loop assigns that element on each iteration.
+
+Example
+-------
+
+The following code will generate error P4134:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       offset : ARRAY[1..2] OF DINT;
+       n : DINT;
+   END_VAR
+       FOR offset[1] := 0 TO 9 DO
+           n := n + 1;
+       END_FOR;
+   END_PROGRAM
+
+To fix this error, either count with a variable and copy its value to the
+element where the element is needed:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       offset : ARRAY[1..2] OF DINT;
+       i : DINT;
+       n : DINT;
+   END_VAR
+       FOR i := 0 TO 9 DO
+           offset[1] := i;
+           n := n + 1;
+       END_FOR;
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-array-element-for-control``
+.. include:: /includes/enabled-by-flag.rst

@@ -1,0 +1,45 @@
+=====
+P9005
+=====
+
+.. problem-summary:: P9005
+
+This error occurs when ``ironplcc compile --output-format oip`` cannot write the
+program as a controller module for the Open Industry Project simulator, although
+the program compiles. The message says which limit the program reached:
+
+- Its variables take more room than the module's input and output image holds.
+- A ``STRING`` or ``WSTRING`` variable is longer than the simulator takes for a
+  string (32,767 bytes; a ``STRING`` takes two bytes for each character it can
+  hold).
+- The compiled program is larger than a module holds, or the module would be
+  larger than the simulator loads.
+
+These are limits of the module format, so IronPLC will not lift them.
+
+Example
+-------
+
+The following program generates error P9005 when compiled with
+``--output-format oip``:
+
+.. code-block::
+
+   PROGRAM Main
+     VAR
+       Report : STRING[20000];
+     END_VAR
+   END_PROGRAM
+
+``Report`` can hold 20,000 characters, which in the simulator's encoding could
+take 40,000 bytes.
+
+To fix this error, make the variable shorter:
+
+.. code-block::
+
+   PROGRAM Main
+     VAR
+       Report : STRING[1000];
+     END_VAR
+   END_PROGRAM

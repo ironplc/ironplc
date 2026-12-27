@@ -8,8 +8,6 @@ This guide shows how to pause a running program, step through it, and read
 its variables from your editor. For the full launch configuration and the
 current limits, see :doc:`/reference/editor/debugging`.
 
-.. include:: /includes/requires-compiler.rst
-
 --------------------------------------
 Debug the File You Are Editing
 --------------------------------------

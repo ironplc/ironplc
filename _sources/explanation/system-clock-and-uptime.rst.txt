@@ -26,7 +26,7 @@ any task runs. The default name of these variables  are ``__SYSTEM_UP_TIME`` and
 ``__SYSTEM_UP_LTIME``.
 
 These variables are specific to IronPLC so you must enable this feature
-using ``--allow-system-uptime-global`` or a dialect that enables this feature. See
+using ``--allow-system-uptime-global``, or a profile that enables this feature. See
 :doc:`/explanation/enabling-dialects-and-features` for more information about dialects and feature flags.
 
 When enabled, you can write programs that directly reference these variables as external variables,
@@ -44,47 +44,43 @@ for example:
        elapsed := __SYSTEM_UP_TIME;
    END_PROGRAM
 
---------------------------
-Vendor Compatibility Shims
---------------------------
+------------------------------
+The Vendor Function ``TIME()``
+------------------------------
 
-Code written for other vendor environments typically need a shim so that the code will compile
-with IronPLC. The shim emulates the POU(s) provided by the vendors library.
+CODESYS, TwinCAT and RuSTy each have a function ``TIME()``, which is not part
+of IEC 61131-3. IronPLC provides it with the profile of each, so code that
+calls it needs no change:
 
-.. rubric:: Codesys
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
 
-The ``TIME`` function in Codesys returns the system uptime. Follow the steps
-below to configure IronPLC with equivalent behavior:
+   * - Profile
+     - What the vendor documents
+     - What IronPLC returns
+   * - ``codesys``
+     - The time since the system started
+     - The system uptime
+   * - ``twincat``
+     - A time with no fixed starting point, for measuring intervals
+     - The system uptime
+   * - ``rusty``
+     - The time since midnight
+     - The time since midnight, UTC
 
-#. Define a function named ``TIME`` as follows:
+The value does not change during a scan. See
+:doc:`/reference/base-sets/codesys`, :doc:`/reference/base-sets/twincat` and
+:doc:`/reference/base-sets/rusty` for what happens when it wraps.
 
-    .. code-block:: shell
+.. note::
 
-       FUNCTION TIME : TIME
-          TIME := __SYSTEM_UP_TIME;
-       END_FUNCTION
-
-#. Configure IronPLC to use the Codesys dialect, and additionally enable
-   ``--allow-system-uptime-global``. The Codesys dialect does not enable it on
-   its own, because ``__SYSTEM_UP_TIME`` is an IronPLC runtime convention
-   rather than a Codesys feature. See :doc:`/explanation/enabling-dialects-and-features`
-   for how to configure the dialect.
-
-.. rubric:: RuSTy
-
-The ``TIME`` function in RuSTy returns the system uptime. Follow the steps
-below to configure IronPLC with similar behavior:
-
-#. Define a function named ``TIME`` as follows:
-
-    .. code-block:: shell
-
-       FUNCTION TIME : TIME
-          TIME := __SYSTEM_UP_TIME;
-       END_FUNCTION
-
-#. Configure IronPLC to use the RuSTy dialect. See :doc:`/explanation/enabling-dialects-and-features`
-   for how to configure the dialect.
+   Earlier versions of IronPLC did not have ``TIME()``, and this page said to
+   declare a ``FUNCTION TIME`` that returns ``__SYSTEM_UP_TIME``. With these
+   profiles that declaration is now a duplicate
+   (:doc:`P4016 </reference/compiler/problems/P4016>`). Delete it. With the
+   ``rusty`` profile the result also changes, from the uptime to the time
+   since midnight.
 
 -----------
 Clock Drift
@@ -98,3 +94,5 @@ See Also
 
 :doc:`/explanation/enabling-dialects-and-features`
 :doc:`/reference/extension-library/variables/system-uptime`
+
+:doc:`/reference/extension-library/variables/system-time-of-day`

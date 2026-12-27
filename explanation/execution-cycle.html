@@ -9,7 +9,7 @@
 <meta property="og:site_name" content="IronPLC" />
 <meta property="og:description" content="IronPLC runs your programs on a repeating cycle. This page explains what happens during each cycle, how the runtime decides which tasks to run, and what happens when things take longer than expecte..." />
 <meta name="description" content="IronPLC runs your programs on a repeating cycle. This page explains what happens during each cycle, how the runtime decides which tasks to run, and what happens when things take longer than expecte..." />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Variables and I/O" href="variables-and-io.html"><link rel="prev" title="Program Organization" href="program-organization.html">
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Cycle Time and Fuel" href="cycle-time-and-fuel.html"><link rel="prev" title="Program Organization" href="program-organization.html">
         <link rel="canonical" href="https://www.ironplc.com/explanation/execution-cycle.html">
 
     <link rel="shortcut icon" href="../_static/favicon.ico"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.264.0">
+<meta name="ironplc-version" content="0.265.0">
 </head>
   <body>
     
@@ -237,31 +237,36 @@
 <li class="toctree-l3"><a class="reference internal" href="../how-to-guides/getting-started/read-compiler-error-messages.html">Read Compiler Error Messages</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../how-to-guides/beremiz/index.html">Coming from Beremiz</a><input aria-label="Toggle navigation of Coming from Beremiz" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/beremiz/check-beremiz-projects.html">Check Beremiz Projects</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../how-to-guides/coming-from/beremiz/index.html">Coming from Beremiz</a><input aria-label="Toggle navigation of Coming from Beremiz" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/coming-from/beremiz/check-beremiz-projects.html">Check Beremiz Projects</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../how-to-guides/twincat/index.html">Coming from TwinCAT</a><input aria-label="Toggle navigation of Coming from TwinCAT" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/twincat/check-twincat-projects.html">Check TwinCAT 3 Projects</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/twincat/run-twincat-projects.html">Run TwinCAT 3 Projects Without a PLC</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/twincat/use-beckhoff-libraries.html">Use Beckhoff Libraries</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../how-to-guides/coming-from/twincat/index.html">Coming from TwinCAT</a><input aria-label="Toggle navigation of Coming from TwinCAT" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/coming-from/twincat/check-twincat-projects.html">Check TwinCAT 3 Projects</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/coming-from/twincat/run-twincat-projects.html">Run TwinCAT 3 Projects Without a PLC</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/coming-from/twincat/use-beckhoff-libraries.html">Use Beckhoff Libraries</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../how-to-guides/ai-agents/index.html">Using AI Agents</a><input aria-label="Toggle navigation of Using AI Agents" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/ai-agents/write-plc-programs-with-an-ai-agent.html">Write PLC Programs with an AI Agent</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../how-to-guides/integrations/ai-agents/index.html">Using AI Agents</a><input aria-label="Toggle navigation of Using AI Agents" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/integrations/ai-agents/write-plc-programs-with-an-ai-agent.html">Write PLC Programs with an AI Agent</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../how-to-guides/integrations/open-industry-project/index.html">Using the Open Industry Project</a><input aria-label="Toggle navigation of Using the Open Industry Project" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../how-to-guides/integrations/open-industry-project/run-a-program.html">Run a Program in the Open Industry Project</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../how-to-guides/update.html">Update IronPLC on your computer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../how-to-guides/troubleshoot-editor.html">Troubleshoot the Editor Extension</a></li>
 </ul>
 </li>
-<li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Explanation</a><input aria-label="Toggle navigation of Explanation" checked="" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Explanation</a><input aria-label="Toggle navigation of Explanation" checked="" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="what-is-iec-61131-3.html">What is IEC 61131-3?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ironplc-ecosystem.html">IronPLC and the IEC 61131-3 Ecosystem</a></li>
 <li class="toctree-l2"><a class="reference internal" href="why-profiles.html">Why Profiles?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="structured-text-basics.html">Structured Text Basics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="program-organization.html">Program Organization</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">Execution Cycle</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cycle-time-and-fuel.html">Cycle Time and Fuel</a></li>
 <li class="toctree-l2"><a class="reference internal" href="variables-and-io.html">Variables and I/O</a></li>
 <li class="toctree-l2"><a class="reference internal" href="object-orientation.html">Object Oriented Programming</a></li>
 <li class="toctree-l2"><a class="reference internal" href="system-clock-and-uptime.html">System Clock and Uptime</a></li>
@@ -270,10 +275,10 @@
 <li class="toctree-l2"><a class="reference internal" href="enabling-dialects-and-features.html">Profiles, Dialects and Features</a></li>
 </ul>
 </li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../reference/index.html">Reference</a><input aria-label="Toggle navigation of Reference" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/language/index.html">Language</a><input aria-label="Toggle navigation of Language" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../reference/index.html">Reference</a><input aria-label="Toggle navigation of Reference" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/language/index.html">Language</a><input aria-label="Toggle navigation of Language" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/language/edition-support.html">Edition Support</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/data-types/index.html">Data Types</a><input aria-label="Toggle navigation of Data Types" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/data-types/index.html">Data Types</a><input aria-label="Toggle navigation of Data Types" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/elementary/bool.html">BOOL</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/elementary/sint.html">SINT</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/elementary/int.html">INT</a></li>
@@ -308,7 +313,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/data-types/derived/union-types.html">Union Types</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/variables/declarations.html">Variable Declarations</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/variables/io-qualifiers.html">I/O Qualifiers</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/variables/scope.html">Variable Scope</a></li>
@@ -316,7 +321,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/variables/initial-values.html">Initial Values</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/pous/index.html">Program Organization Units</a><input aria-label="Toggle navigation of Program Organization Units" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/pous/index.html">Program Organization Units</a><input aria-label="Toggle navigation of Program Organization Units" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/pous/program.html">PROGRAM</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/pous/function.html">FUNCTION</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/pous/function-block.html">FUNCTION_BLOCK</a></li>
@@ -325,7 +330,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/pous/task.html">TASK</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/object-orientation/index.html">Object Oriented Programming</a><input aria-label="Toggle navigation of Object Oriented Programming" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/object-orientation/index.html">Object Oriented Programming</a><input aria-label="Toggle navigation of Object Oriented Programming" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/object-orientation/extends.html">EXTENDS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/object-orientation/implements.html">IMPLEMENTS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/object-orientation/abstract.html">ABSTRACT</a></li>
@@ -336,7 +341,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/object-orientation/this-and-super.html">THIS and SUPER</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/structured-text/index.html">Structured Text</a><input aria-label="Toggle navigation of Structured Text" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/structured-text/index.html">Structured Text</a><input aria-label="Toggle navigation of Structured Text" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/structured-text/assignment.html">Assignment</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/structured-text/bit-access.html">Bit Access</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/structured-text/if.html">IF</a></li>
@@ -353,7 +358,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/structured-text/function-call.html">Function Call</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/ladder-diagram/index.html">Ladder Diagram</a><input aria-label="Toggle navigation of Ladder Diagram" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/language/ladder-diagram/index.html">Ladder Diagram</a><input aria-label="Toggle navigation of Ladder Diagram" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/ladder-diagram/rungs.html">Rungs</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/ladder-diagram/contacts.html">Contacts</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/language/ladder-diagram/coils.html">Coils</a></li>
@@ -362,8 +367,8 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/standard-library/index.html">Standard Library</a><input aria-label="Toggle navigation of Standard Library" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/standard-library/functions/index.html">Functions</a><input aria-label="Toggle navigation of Functions" class="toctree-checkbox" id="toctree-checkbox-17" name="toctree-checkbox-17" role="switch" type="checkbox"/><label for="toctree-checkbox-17"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/standard-library/index.html">Standard Library</a><input aria-label="Toggle navigation of Standard Library" class="toctree-checkbox" id="toctree-checkbox-17" name="toctree-checkbox-17" role="switch" type="checkbox"/><label for="toctree-checkbox-17"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/standard-library/functions/index.html">Functions</a><input aria-label="Toggle navigation of Functions" class="toctree-checkbox" id="toctree-checkbox-18" name="toctree-checkbox-18" role="switch" type="checkbox"/><label for="toctree-checkbox-18"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/abs.html">ABS</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/sqrt.html">SQRT</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/ln.html">LN</a></li>
@@ -442,7 +447,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/functions/bcd.html">BCD_TO_INT / INT_TO_BCD</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/standard-library/function-blocks/index.html">Function Blocks</a><input aria-label="Toggle navigation of Function Blocks" class="toctree-checkbox" id="toctree-checkbox-18" name="toctree-checkbox-18" role="switch" type="checkbox"/><label for="toctree-checkbox-18"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/standard-library/function-blocks/index.html">Function Blocks</a><input aria-label="Toggle navigation of Function Blocks" class="toctree-checkbox" id="toctree-checkbox-19" name="toctree-checkbox-19" role="switch" type="checkbox"/><label for="toctree-checkbox-19"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/function-blocks/ton.html">TON</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/function-blocks/tof.html">TOF</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/standard-library/function-blocks/tp.html">TP</a></li>
@@ -457,42 +462,44 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/extension-library/index.html">Extension Library</a><input aria-label="Toggle navigation of Extension Library" class="toctree-checkbox" id="toctree-checkbox-19" name="toctree-checkbox-19" role="switch" type="checkbox"/><label for="toctree-checkbox-19"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/extension-library/functions/index.html">Functions</a><input aria-label="Toggle navigation of Functions" class="toctree-checkbox" id="toctree-checkbox-20" name="toctree-checkbox-20" role="switch" type="checkbox"/><label for="toctree-checkbox-20"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/extension-library/index.html">Extension Library</a><input aria-label="Toggle navigation of Extension Library" class="toctree-checkbox" id="toctree-checkbox-20" name="toctree-checkbox-20" role="switch" type="checkbox"/><label for="toctree-checkbox-20"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/extension-library/functions/index.html">Functions</a><input aria-label="Toggle navigation of Functions" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/extension-library/functions/adr.html">ADR</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/extension-library/functions/sizeof.html">SIZEOF</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/extension-library/functions/isvalidref.html">__ISVALIDREF</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/extension-library/function-blocks/index.html">Function Blocks</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/extension-library/variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/extension-library/variables/index.html">Variables</a><input aria-label="Toggle navigation of Variables" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/extension-library/variables/system-uptime.html">System Uptime</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/extension-library/variables/system-time-of-day.html">System Time of Day</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/base-sets/index.html">Base Sets</a><input aria-label="Toggle navigation of Base Sets" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/base-sets/index.html">Base Sets</a><input aria-label="Toggle navigation of Base Sets" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/rusty.html">rusty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/codesys.html">codesys</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/base-sets/twincat.html">twincat</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compatibility-libraries/index.html">Compatibility Libraries</a><input aria-label="Toggle navigation of Compatibility Libraries" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-system.html">Tc2_System</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-math.html">Tc2_Math</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-utilities.html">Tc2_Utilities</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compatibility-libraries/tc2-standard.html">Tc2_Standard</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/compiler/index.html">Compiler</a><input aria-label="Toggle navigation of Compiler" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compiler/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/compiler/ironplcc.html">Command Reference</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/source-formats/index.html">Source Formats</a><input aria-label="Toggle navigation of Source Formats" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/source-formats/text.html">Text</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/source-formats/plcopen-xml.html">PLCopen XML</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/source-formats/twincat.html">TwinCAT</a></li>
 </ul>
 </li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/compiler/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0001.html">P0001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0002.html">P0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0003.html">P0003</a></li>
@@ -505,6 +512,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0010.html">P0010</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0011.html">P0011</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0012.html">P0012</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0013.html">P0013</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P0014.html">P0014</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2001.html">P2001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2002.html">P2002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2003.html">P2003</a></li>
@@ -555,6 +564,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2049.html">P2049</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2050.html">P2050</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2051.html">P2051</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2052.html">P2052</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P2053.html">P2053</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4001.html">P4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4002.html">P4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4003.html">P4003</a></li>
@@ -679,6 +690,11 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4128.html">P4128</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4129.html">P4129</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4130.html">P4130</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4131.html">P4131</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4132.html">P4132</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4133.html">P4133</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4134.html">P4134</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P4135.html">P4135</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P6003.html">P6003</a></li>
@@ -696,6 +712,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9001.html">P9001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9002.html">P9002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9003.html">P9003</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9004.html">P9004</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9005.html">P9005</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9997.html">P9997</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9998.html">P9999</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/compiler/problems/P9999.html">P9999</a></li>
@@ -703,11 +721,11 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/runtime/index.html">Runtime</a><input aria-label="Toggle navigation of Runtime" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/runtime/index.html">Runtime</a><input aria-label="Toggle navigation of Runtime" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/runtime/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/runtime/ironplcvm.html">Command Reference</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/runtime/ironplcvmd.html">Debug Server</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/runtime/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/runtime/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4001.html">V4001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4002.html">V4002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4003.html">V4003</a></li>
@@ -718,6 +736,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4008.html">V4008</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4009.html">V4009</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4010.html">V4010</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V4011.html">V4011</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6001.html">V6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6002.html">V6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/runtime/problems/V6003.html">V6003</a></li>
@@ -753,19 +772,19 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/mcp/index.html">MCP Server</a><input aria-label="Toggle navigation of MCP Server" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/mcp/index.html">MCP Server</a><input aria-label="Toggle navigation of MCP Server" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/mcp/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/mcp/ironplcmcp.html">Command Reference</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/mcp/tools.html">Tool Reference</a></li>
 </ul>
 </li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/editor/index.html">Editor Extension</a><input aria-label="Toggle navigation of Editor Extension" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../reference/editor/index.html">Editor Extension</a><input aria-label="Toggle navigation of Editor Extension" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/overview.html">Overview</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/build-tasks.html">Build Tasks</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/debugging.html">Debugging</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/bytecode-viewer.html">Bytecode Viewer</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../reference/editor/settings.html">Settings</a></li>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/editor/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../reference/editor/problems/index.html">Problem Code Index</a><input aria-label="Toggle navigation of Problem Code Index" class="toctree-checkbox" id="toctree-checkbox-32" name="toctree-checkbox-32" role="switch" type="checkbox"/><label for="toctree-checkbox-32"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../reference/editor/problems/E0001.html">E0001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/editor/problems/E0002.html">E0002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../reference/editor/problems/E0003.html">E0003</a></li>
@@ -891,13 +910,14 @@ temperature monitoring or logging.</p>
 <ol class="arabic simple">
 <li><p><strong>Read the clock.</strong> The runtime reads a monotonic clock to get the
 current time in microseconds since the VM started.</p></li>
-<li><p><strong>Update system variables.</strong> If the program uses system uptime
-variables, the runtime writes the current time into
-<code class="docutils literal notranslate"><span class="pre">__SYSTEM_UP_TIME</span></code> and <code class="docutils literal notranslate"><span class="pre">__SYSTEM_UP_LTIME</span></code> before any task
-executes.</p></li>
 <li><p><strong>Collect and sort ready tasks.</strong> The runtime checks every enabled task
 and collects those that are due. It then sorts the ready list by
 priority (lowest number first).</p></li>
+<li><p><strong>Update system variables.</strong> If the program uses system uptime
+variables, the runtime writes the current time into
+<code class="docutils literal notranslate"><span class="pre">__SYSTEM_UP_TIME</span></code> and <code class="docutils literal notranslate"><span class="pre">__SYSTEM_UP_LTIME</span></code> before any task
+executes. It writes the time since midnight into
+<code class="docutils literal notranslate"><span class="pre">__SYSTEM_TIME_OF_DAY</span></code> in the same way.</p></li>
 <li><p><strong>Execute tasks.</strong> For each ready task, the runtime executes all of
 the task’s program instances in declaration order. Each program
 instance runs its control logic to completion before the next instance
@@ -913,22 +933,77 @@ not preempt a running task.</p>
 </section>
 <section id="overruns">
 <h2>Overruns<a class="headerlink" href="#overruns" title="Link to this heading">¶</a></h2>
-<p>An <strong>overrun</strong> occurs when a task’s execution takes longer than its
-interval. For example, if a task with a 10 ms interval takes 15 ms to
-execute, the next cycle is already 5 ms overdue by the time the task
-finishes.</p>
+<p>When a cycle takes longer than the task’s interval, the next cycle starts
+late. The runtime does not skip a late cycle. It runs the cycle as soon as it
+can, and the task keeps its original schedule. After a single slow cycle, the
+task usually catches up and is on time again.</p>
+<p>If every cycle is slow, the task falls further behind each time. An
+<strong>overrun</strong> occurs when a cycle starts a full interval or more after it was
+due. For example, this is a task with a 10 ms interval that takes 12 ms to
+execute:</p>
+<div class="table-wrapper colwidths-given docutils container">
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 15.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+<col style="width: 45.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Cycle</p></th>
+<th class="head"><p>Due at</p></th>
+<th class="head"><p>Starts at</p></th>
+<th class="head"><p>Result</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>0 ms</p></td>
+<td><p>0 ms</p></td>
+<td><p>On time</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>10 ms</p></td>
+<td><p>12 ms</p></td>
+<td><p>2 ms late</p></td>
+</tr>
+<tr class="row-even"><td><p>3</p></td>
+<td><p>20 ms</p></td>
+<td><p>24 ms</p></td>
+<td><p>4 ms late</p></td>
+</tr>
+<tr class="row-odd"><td><p>4</p></td>
+<td><p>30 ms</p></td>
+<td><p>36 ms</p></td>
+<td><p>6 ms late</p></td>
+</tr>
+<tr class="row-even"><td><p>5</p></td>
+<td><p>40 ms</p></td>
+<td><p>48 ms</p></td>
+<td><p>8 ms late</p></td>
+</tr>
+<tr class="row-odd"><td><p>6</p></td>
+<td><p>50 ms</p></td>
+<td><p>60 ms</p></td>
+<td><p>10 ms late, which is an overrun</p></td>
+</tr>
+<tr class="row-even"><td><p>7</p></td>
+<td><p>70 ms</p></td>
+<td><p>72 ms</p></td>
+<td><p>2 ms late</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p>When the runtime detects an overrun, it:</p>
 <ul class="simple">
-<li><p><strong>Skips the missed cycle.</strong> The runtime does not try to “catch up” by
-running the task again immediately. Instead, it realigns the next-due
-time to the current time plus one interval. This prevents a cascade of
-back-to-back executions that would starve lower-priority tasks.</p></li>
+<li><p><strong>Skips the missed cycles.</strong> The next cycle becomes due one interval after
+the current cycle started. In the example, the cycle due at 60 ms never
+runs, and cycle 7 is due at 70 ms. This keeps missed cycles from piling up.</p></li>
 <li><p><strong>Increments an overrun counter.</strong> The runtime tracks how many times
-each task has overrun. This counter is useful for diagnosing
-performance issues.</p></li>
+each task has overrun.</p></li>
 </ul>
-<p>In short: missed cycles are dropped, not queued. The runtime always looks
-forward, never backward.</p>
+<p>In short: a late cycle still runs, and a missed cycle is dropped.</p>
 <div class="admonition-practical-advice admonition">
 <p class="admonition-title">Practical advice</p>
 <ul class="simple">
@@ -937,7 +1012,7 @@ forward, never backward.</p>
 20 ms interval gives you room for occasional spikes.</p></li>
 <li><p><strong>Split heavy work across tasks.</strong> Move non-time-critical logic
 into a separate, slower task so it does not block the fast task.</p></li>
-<li><p><strong>Monitor overrun counts.</strong> Frequent overruns indicate that the
+<li><p><strong>Treat frequent overruns as a warning.</strong> They indicate that the
 task’s workload exceeds its interval. Either simplify the logic or
 increase the interval.</p></li>
 </ul>
@@ -945,20 +1020,21 @@ increase the interval.</p></li>
 </section>
 <section id="watchdog-timeout">
 <h2>Watchdog Timeout<a class="headerlink" href="#watchdog-timeout" title="Link to this heading">¶</a></h2>
-<p>While an overrun causes the runtime to skip a cycle and continue, a
-<strong>watchdog timeout</strong> is a hard limit that halts the VM.</p>
-<p>Each task can have a watchdog timeout. If a single execution of the task
-exceeds the watchdog duration, the runtime triggers a <strong>fault</strong> and the
-VM stops. This protects against runaway logic that could leave outputs in
-an unsafe state.</p>
+<p>A <strong>watchdog timeout</strong> is the longest that one cycle of a task may take. If a
+cycle takes longer, the runtime triggers a <strong>fault</strong> and the VM stops with
+<a class="reference internal" href="../reference/runtime/problems/V4003.html"><span class="doc">V4003</span></a>.</p>
 <p>The key difference:</p>
 <ul class="simple">
-<li><p><strong>Overrun</strong>: the task finished, but it finished late. The runtime skips
-the missed cycle and keeps running.</p></li>
-<li><p><strong>Watchdog</strong>: the task is still running and has exceeded a safety limit.
-The runtime stops.</p></li>
+<li><p><strong>Overrun</strong>: a cycle started a full interval late. The runtime skips the
+missed cycles and keeps running.</p></li>
+<li><p><strong>Watchdog</strong>: a cycle took longer than its limit. The runtime stops.</p></li>
 </ul>
-<p>A watchdog timeout of zero disables the watchdog for that task.</p>
+<p>The watchdog is off for every program that IronPLC compiles. A watchdog
+timeout of zero disables the watchdog, the compiler always uses zero, and
+there is no setting to change it.</p>
+<p>A watchdog also cannot stop a loop that never finishes. The runtime compares
+the time with the limit when the task finishes, not while the task is running.
+Some tools limit <em>fuel</em> to stop such a loop. See <a class="reference internal" href="cycle-time-and-fuel.html"><span class="doc">Cycle Time and Fuel</span></a>.</p>
 </section>
 <section id="vm-lifecycle">
 <h2>VM Lifecycle<a class="headerlink" href="#vm-lifecycle" title="Link to this heading">¶</a></h2>
@@ -971,15 +1047,15 @@ logic, setting variables to their declared initial values.</p></li>
 <li><p><strong>Run.</strong> The VM enters the scan cycle loop described above. It
 continues until one of:</p>
 <ul class="simple">
-<li><p>The user requests a stop (<kbd class="kbd docutils literal notranslate">Ctrl</kbd>+<kbd class="kbd docutils literal notranslate">C</kbd>).</p></li>
+<li><p>The user requests a stop (<kbd class="kbd docutils literal notranslate">Ctrl</kbd>+<kbd class="kbd docutils literal notranslate">C</kbd>). The VM stops when the current
+round finishes.</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">--scans</span></code> limit is reached.</p></li>
-<li><p>A fault occurs (for example, a watchdog timeout).</p></li>
+<li><p>A fault occurs (for example, a division by zero).</p></li>
 </ul>
 </li>
-<li><p><strong>Stop or Fault.</strong> The VM reaches a terminal state. If it stopped
-normally, it can optionally dump all variable values to a file
-(<code class="docutils literal notranslate"><span class="pre">--dump-vars</span></code>). If it faulted, it reports the fault context
-including which task and program instance caused the fault.</p></li>
+<li><p><strong>Stop or Fault.</strong> The VM reaches a terminal state. In both cases, it can
+optionally dump all variable values to a file (<code class="docutils literal notranslate"><span class="pre">--dump-vars</span></code>). If it
+faulted, it also reports which task and program instance caused the fault.</p></li>
 </ol>
 </section>
 <section id="see-also">
@@ -987,6 +1063,8 @@ including which task and program instance caused the fault.</p></li>
 <ul class="simple">
 <li><p><a class="reference internal" href="program-organization.html"><span class="doc">Program Organization</span></a> — how programs, tasks, resources, and
 configurations fit together</p></li>
+<li><p><a class="reference internal" href="cycle-time-and-fuel.html"><span class="doc">Cycle Time and Fuel</span></a> — what cycle time and fuel mean, and which tools
+use them</p></li>
 <li><p><a class="reference internal" href="../reference/language/pous/task.html"><span class="doc">TASK</span></a> — TASK syntax reference</p></li>
 <li><p><a class="reference internal" href="../reference/runtime/overview.html"><span class="doc">Overview</span></a> — runtime overview</p></li>
 <li><p><a class="reference internal" href="../reference/runtime/ironplcvm.html"><span class="doc">ironplcvm</span></a> — command-line reference</p></li>
@@ -999,12 +1077,12 @@ configurations fit together</p></li>
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="variables-and-io.html">
+          <a class="next-page" href="cycle-time-and-fuel.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">Variables and I/O</div>
+                <div class="title">Cycle Time and Fuel</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
