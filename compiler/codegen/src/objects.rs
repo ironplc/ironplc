@@ -229,3 +229,248 @@ impl Objects {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use ironplc_container::{
+        string_region_size, CharWidth, HeldField, HeldType, ObjectTable, RunObject, ScalarForm,
+        SlotObject, ValueForm, VarIndex,
+    };
+    use rstest::rstest;
+
+    use super::{scalar_form, value_form, Objects};
+    use crate::compile::{OpWidth, Signedness, VarTypeInfo};
+    use crate::layout::field_type;
+
+    /// The types the tests name.
+    const TYPES: &str = "TYPE
+           Level : (LOW, HIGH);
+           Small : INT (0..10);
+           Pair : STRUCT a : DINT; name : STRING[5]; b : ARRAY[1..2] OF INT; END_STRUCT;
+         END_TYPE
+         FUNCTION_BLOCK FB VAR n : INT; END_VAR END_FUNCTION_BLOCK";
+
+    /// The lowered program that declares `x` as `ty`, and the type of `x`.
+    fn variable(ty: &str) -> (ironplc_ir::lowered::Program, ironplc_ir::lowered::TypeId) {
+        field_type(
+            &format!("{TYPES} PROGRAM main VAR x : {ty}; END_VAR END_PROGRAM"),
+            "x",
+        )
+    }
+
+    #[rstest]
+    #[case::bool("BOOL", ScalarForm::Bool)]
+    #[case::sint("SINT", ScalarForm::S8)]
+    #[case::usint("USINT", ScalarForm::U8)]
+    #[case::int("INT", ScalarForm::S16)]
+    #[case::word("WORD", ScalarForm::U16)]
+    #[case::dint("DINT", ScalarForm::B32)]
+    #[case::real("REAL", ScalarForm::B32)]
+    #[case::lword("LWORD", ScalarForm::B64)]
+    #[case::lreal("LREAL", ScalarForm::B64)]
+    #[case::subrange("Small", ScalarForm::S16)]
+    fn value_form_when_scalar_then_form_of_its_slot(#[case] ty: &str, #[case] form: ScalarForm) {
+        let (lowering, ty) = variable(ty);
+
+        assert_eq!(
+            value_form(lowering.types(), ty),
+            Some(ValueForm::Scalar(form))
+        );
+    }
+
+    #[test]
+    fn value_form_when_enumeration_then_a_scalar() {
+        let (lowering, ty) = variable("Level");
+
+        assert!(matches!(
+            value_form(lowering.types(), ty),
+            Some(ValueForm::Scalar(_))
+        ));
+    }
+
+    #[rstest]
+    #[case::string("STRING[5]")]
+    #[case::array("ARRAY[1..2] OF INT")]
+    #[case::structure("Pair")]
+    #[case::instance("FB")]
+    fn value_form_when_not_one_value_in_a_slot_then_none(#[case] ty: &str) {
+        let (lowering, ty) = variable(ty);
+
+        assert_eq!(value_form(lowering.types(), ty), None);
+    }
+
+    #[test]
+    fn scalar_form_when_width_is_no_slot_width_then_none() {
+        let held = VarTypeInfo {
+            op_width: OpWidth::W32,
+            signedness: Signedness::Signed,
+            storage_bits: 12,
+        };
+
+        assert_eq!(scalar_form(held), None);
+    }
+
+    #[test]
+    fn list_slot_when_listed_out_of_order_then_table_in_order_with_one_held_type() {
+        let (lowering, ty) = variable("INT");
+        let mut objects = Objects::default();
+
+        objects.list_slot(lowering.types(), VarIndex::new(7), ty);
+        objects.list_slot(lowering.types(), VarIndex::new(3), ty);
+
+        let int = HeldType::Scalar(ScalarForm::S16);
+        assert_eq!(
+            objects.into_table(),
+            ObjectTable {
+                held_types: vec![int],
+                slots: vec![
+                    SlotObject {
+                        var_index: VarIndex::new(3),
+                        held_type: 0,
+                    },
+                    SlotObject {
+                        var_index: VarIndex::new(7),
+                        held_type: 0,
+                    },
+                ],
+                runs: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn list_slot_when_function_block_then_not_listed() {
+        let (lowering, ty) = variable("FB");
+        let mut objects = Objects::default();
+
+        let listed = objects.list_slot(lowering.types(), VarIndex::new(0), ty);
+
+        assert_eq!(listed, None);
+        assert_eq!(objects.into_table(), ObjectTable::default());
+    }
+
+    #[test]
+    fn list_run_when_array_of_strings_then_stride_is_size_of_a_string() {
+        let (lowering, ty) = variable("ARRAY[1..3] OF STRING[5]");
+        let mut objects = Objects::default();
+
+        objects.list_run(lowering.types(), 16, ty);
+
+        let table = objects.into_table();
+        assert_eq!(
+            table.held_types,
+            vec![
+                HeldType::String {
+                    char_width: CharWidth::Narrow,
+                    max_length: 5,
+                },
+                HeldType::Array {
+                    element: 0,
+                    count: 3,
+                    stride: string_region_size(5, CharWidth::Narrow),
+                },
+            ]
+        );
+        assert_eq!(
+            table.runs,
+            vec![RunObject {
+                data_offset: 16,
+                held_type: 1,
+            }]
+        );
+    }
+
+    /// A field starts at the slot the layout gives it: a string takes
+    /// whole slots, so the field after `STRING[5]`, of 11 bytes, starts
+    /// two slots on.
+    #[test]
+    fn list_run_when_structure_then_fields_at_their_slots() {
+        let (lowering, ty) = variable("Pair");
+        let mut objects = Objects::default();
+
+        objects.list_run(lowering.types(), 0, ty);
+
+        let table = objects.into_table();
+        let index = |held: &HeldType| {
+            table
+                .held_types
+                .iter()
+                .position(|listed| listed == held)
+                .unwrap() as u16
+        };
+        let int = index(&HeldType::Scalar(ScalarForm::S16));
+        let structure = table.held_types.last().unwrap();
+        assert_eq!(
+            structure,
+            &HeldType::Structure {
+                size: 40,
+                fields: vec![
+                    HeldField {
+                        offset: 0,
+                        held_type: index(&HeldType::Scalar(ScalarForm::B32)),
+                    },
+                    HeldField {
+                        offset: 8,
+                        held_type: index(&HeldType::String {
+                            char_width: CharWidth::Narrow,
+                            max_length: 5,
+                        }),
+                    },
+                    HeldField {
+                        offset: 24,
+                        held_type: index(&HeldType::Array {
+                            element: int,
+                            count: 2,
+                            stride: 8,
+                        }),
+                    },
+                ],
+            }
+        );
+        assert_eq!(table.validate(0, 40), Ok(()));
+    }
+
+    /// A run inside another is described by the one that holds it, and of
+    /// two runs that start at one byte the longer describes both, in
+    /// whichever order they are listed.
+    #[rstest]
+    #[case::whole_first(true)]
+    #[case::whole_last(false)]
+    fn into_table_when_runs_overlap_then_only_the_one_that_holds_the_others(
+        #[case] whole_first: bool,
+    ) {
+        let (lowering, whole) = variable("ARRAY[1..4] OF INT");
+        let (other, part) = variable("ARRAY[1..2] OF INT");
+        let mut objects = Objects::default();
+
+        if whole_first {
+            objects.list_run(lowering.types(), 8, whole);
+        }
+        objects.list_run(other.types(), 8, part);
+        objects.list_run(other.types(), 24, part);
+        if !whole_first {
+            objects.list_run(lowering.types(), 8, whole);
+        }
+        objects.list_run(other.types(), 40, part);
+
+        let table = objects.into_table();
+        let held = |run: &RunObject| table.held_types[usize::from(run.held_type)].clone();
+        let counts: Vec<(u32, HeldType)> = table
+            .runs
+            .iter()
+            .map(|run| (run.data_offset, held(run)))
+            .collect();
+        let int = table
+            .held_types
+            .iter()
+            .position(|listed| listed == &HeldType::Scalar(ScalarForm::S16))
+            .unwrap() as u16;
+        let array = |count| HeldType::Array {
+            element: int,
+            count,
+            stride: 8,
+        };
+        assert_eq!(counts, vec![(8, array(4)), (40, array(2))]);
+        assert_eq!(table.validate(0, 56), Ok(()));
+    }
+}

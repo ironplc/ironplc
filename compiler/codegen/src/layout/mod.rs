@@ -28,3 +28,8 @@ pub(crate) use bodies::{BlockLayout, FunctionLayout, MethodCopy, MethodLayout, R
 pub(crate) use members::field_slots;
 pub(crate) use region::{elements, slots, string_shape, FieldRuns};
 pub(crate) use shape::ArrayShape;
+
+/// The type of a program's variable, for a unit test of what is built
+/// from the lowered types.
+#[cfg(test)]
+pub(crate) use shape::tests::field_type;
