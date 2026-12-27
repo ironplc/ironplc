@@ -17,10 +17,11 @@ use crate::library_files::LibraryFiles;
 use crate::symbol_environment::SymbolEnvironment;
 use crate::type_environment::{TypeEnvironment, TypeEnvironmentBuilder};
 use crate::xform_resolve_initial_values::TypeDefaults;
-use crate::xform_resolve_sizeof_type::TypeSizes;
+use crate::xform_resolve_sizeof_type::{TypeSizes, UnsizedPart};
 use ironplc_dsl::common::TypeName;
 use ironplc_dsl::core::Id;
 use ironplc_dsl::diagnostic::Diagnostic;
+use ironplc_dsl::type_id::TypeId;
 use ironplc_parser::options::CompilerOptions;
 
 /// Contains all environments needed for semantic analysis.
@@ -116,6 +117,15 @@ impl SemanticContext {
     /// that has none, which analysis reports where the size is asked for.
     pub fn size_of_type(&self, type_name: &TypeName) -> Option<i128> {
         self.type_sizes.size_of(type_name).ok()
+    }
+
+    /// The size in bytes that `SIZEOF` gives a value of the structure `id`,
+    /// which is that of the structure's name, or why it has none.
+    pub fn structure_size(&self, id: TypeId) -> Result<i128, UnsizedPart> {
+        match self.types.name_of(id) {
+            Some(name) => self.type_sizes.size_of(name),
+            None => Err("a structure without a name".into()),
+        }
     }
 
     /// Adds diagnostics to the context.

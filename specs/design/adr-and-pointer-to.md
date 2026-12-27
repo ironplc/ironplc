@@ -247,19 +247,32 @@ its name ([Variable Binding](variable-binding.md), section 2.1).
 
 The size is the one TwinCAT gives the type, so that a buffer sized from it
 holds what TwinCAT's does. It is computed from the declarations, because a
-bound is resolved before the types are. A structure has a size only when its
-members need no padding, since then its size is the same under every
-`pack_mode`, which IronPLC does not read. Any other type whose size TwinCAT and
-IronPLC might not agree on is reported rather than sized.
+bound is resolved before the types are. A structure is laid out as
+[Pointers and the Bytes of a Value](pointer-memory-model.md#the-bytes-of-a-value)
+says, with the padding that [its `pack_mode`](#how-closely-a-structure-is-packed)
+leaves. This is the layout a program sees, and not how IronPLC stores a
+structure (ADR-0026).
+
+A type whose size TwinCAT and IronPLC might not agree on is reported rather
+than sized. That includes a structure whose padding depends on what the
+vendors do not document:
+
+- whether a `WSTRING` starts at any byte, as a `STRING` does, or at an even one
+- whether a structure with a `pack_mode`, inside one that is packed less
+  closely, starts where its own packing or the outer one's puts it
 
 `SIZEOF` of a variable is a constant only to lowering, which computes its size
 from the variable's type (REQ-LOW-lowering-103 in
-[lowered-program.md](lowered-program.md)).
+[lowered-program.md](lowered-program.md)). A structure's variable has the size
+of the structure's name, so its layout is computed in one place.
 
 - **REQ-PTR-analyzer-423** With `allow_sizeof` on, `SIZEOF` of the name of a type is the type's size in bytes, in an array's bound, in an initializer and in a statement.
 - **REQ-PTR-analyzer-424** The name means a variable where a variable of that name is in scope, one of the enclosing block or an inherited one included, and `SIZEOF` is then of the variable.
-- **REQ-PTR-analyzer-425** `SIZEOF` of a type whose size IronPLC does not compute is not supported (P9997), reported once: a structure that needs padding, and a type that holds a `BIT`, a union, a reference or a function block.
+- **REQ-PTR-analyzer-425** `SIZEOF` of a type whose size IronPLC does not compute is not supported (P9997), reported once: a type that holds a `BIT`, a union, a reference or a function block, and a structure whose padding the vendors do not document.
 - **REQ-PTR-analyzer-426** In a statement, `SIZEOF` of the name of a type is accepted where `SIZEOF` of a variable is, and nowhere else: stored in a `BOOL` or an enumeration it is P4027.
+- **REQ-PTR-analyzer-427** The size of a structure includes its padding: each member starts at a multiple of its alignment, up to 8, and the size is a multiple of the largest member's.
+- **REQ-PTR-analyzer-428** `{attribute 'pack_mode'}` above a structure limits the alignment to 1 byte for `'0'` and `'1'`, and to 2, 4 and 8 for `'2'`, `'4'` and `'8'`. With any other value the structure has no size.
+- **REQ-PTR-analyzer-429** `SIZEOF` of a value that is a structure, or an array of them, is P9997 where `SIZEOF` of the structure's name is.
 
 ### How closely a structure is packed
 

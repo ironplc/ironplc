@@ -85,7 +85,7 @@ Reading a variable as another type means something only once each value has byte
 | Union | Its members' bytes, each starting at the union's first byte (ADR-0073) |
 | Enumeration, subrange | The bytes of its underlying type |
 
-`SIZEOF` already gives these sizes for every row but a structure, which it reports as not implemented (REQ-LOW-lowering-103). The structure row gives it that size.
+`SIZEOF` gives these sizes ([ADR and POINTER TO](adr-and-pointer-to.md#sizeof-of-a-types-name)), except for a union, which it does not size.
 
 A structure is laid out as TwinCAT 3 and the `pack_mode` pages describe. An elementary field lies at a multiple of its own size, or of the packing limit when that is smaller. A string lies at any byte. An array or a nested structure lies where its largest elementary part would. The structure is padded at its end to the same multiple. A padding byte reads 0 and a write to it is dropped, so two structures with equal fields have equal bytes.
 

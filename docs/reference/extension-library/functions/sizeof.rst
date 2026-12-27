@@ -56,34 +56,54 @@ The size is the one the language gives the type, not the memory IronPLC uses
 to store it.
 
 For arrays, ``SIZEOF`` returns the total number of bytes occupied by all
-elements (element count × element size).
+elements (element count × element size). For a structure, it includes the
+padding between the members.
 
 A Type the Program Declares
 ---------------------------
 
-``SIZEOF`` of a type's name is the size TwinCAT gives the type, so that a
-buffer sized from it matches TwinCAT's. A ``STRING[n]`` takes ``n + 1`` bytes, a
-``WSTRING[n]`` ``2 * (n + 1)``, and an enumeration its base type's size (an
-``INT`` when it names none). A string without a length has the default length
-that the profile selects (see
+``SIZEOF`` of a type's name, or of a variable of the type, is the size TwinCAT
+gives the type, so that a buffer sized from it matches TwinCAT's. A
+``STRING[n]`` takes ``n + 1`` bytes, a ``WSTRING[n]`` ``2 * (n + 1)``, and an
+enumeration its base type's size (an ``INT`` when it names none). A string
+without a length has the default length that the profile selects (see
 :doc:`/reference/language/data-types/elementary/string`).
 
-A structure is sized only when its members need no padding: each member
-starts at a multiple of its alignment (its size for an elementary type, one
-byte for a ``STRING``, two for a ``WSTRING``), and the structure's size is a
-multiple of its largest member's alignment. Such a size is the same whatever
-``pack_mode`` the structure has.
+The size of a structure includes its padding. Each member starts at a multiple
+of its own size, an array or a nested structure at a multiple of its largest
+part's, and a ``STRING`` at any byte. The size of the structure is a multiple
+of its largest part's:
+
+.. code-block::
+
+   TYPE Pair :
+   STRUCT
+       a : INT;      (* bytes 0 and 1, then 2 bytes of padding *)
+       b : DINT;     (* bytes 4 to 7 *)
+   END_STRUCT;
+   END_TYPE          (* SIZEOF(Pair) = 8 *)
+
+The attribute ``pack_mode`` above the structure's declaration (with
+``--allow-pragmas``) limits the padding. With ``{attribute 'pack_mode' := '1'}`` there is none, and
+``SIZEOF(Pair)`` is 6. The value is the most bytes that the start of a member is
+aligned to: ``0`` or ``1`` (no padding), ``2``, ``4`` or ``8``.
+
+Without the attribute the limit is 8 bytes, as in TwinCAT 3. In CODESYS it is 4
+or 8, depending on the device. The two differ only for a structure that holds an
+8-byte value, such as an ``LREAL``. For a device where the limit is 4, set
+``pack_mode`` to ``4`` on such a structure.
 
 ``SIZEOF`` is error :doc:`P9997 </reference/compiler/problems/P9997>`, rather
 than a size that might differ from TwinCAT's, for:
 
-- a structure that needs padding, such as
-  ``STRUCT a : DINT; b : BYTE; END_STRUCT``
 - a type that holds a ``BIT``, a ``UNION``, a pointer or a function block
+- a structure whose padding depends on whether a ``WSTRING`` starts at an even
+  byte, such as ``STRUCT a : BYTE; w : WSTRING[10]; END_STRUCT``
+- a structure whose padding depends on where a nested structure with a
+  ``pack_mode`` starts
+- a structure whose ``pack_mode`` has any other value
 
 A variable hides a type of the same name: ``SIZEOF`` is then of the variable.
-``SIZEOF`` of a variable that is a structure is not implemented; use the name
-of its type.
 
 In a Constant Expression
 ------------------------

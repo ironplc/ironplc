@@ -108,6 +108,7 @@ mod rule_real_literal_range;
 mod rule_ref_to;
 mod rule_return_type_declared;
 mod rule_self_reference_context;
+mod rule_sizeof_structure_sized;
 mod rule_stdlib_type_redefinition;
 mod rule_string_encoding_compat;
 mod rule_string_length_range;

@@ -85,7 +85,7 @@ problems the rule reports**:
 - **Name codes as `Problem` variants**, never `"P####"` strings. The
   compiler-located `P9xxx` variants are deprecated so that only their
   `Diagnostic` constructors build them; compare against
-  `test_helpers::NOT_IMPLEMENTED_CODE` instead.
+  `test_helpers::NOT_IMPLEMENTED_CODE` or `NOT_SUPPORTED_CODE` instead.
 - **Use the context the rule sees.** Every helper and macro below runs the
   rule against the context resolution builds. Never hand a rule an empty
   `SemanticContextBuilder` context: a rule that reads its context is then

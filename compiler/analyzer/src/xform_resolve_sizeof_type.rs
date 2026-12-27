@@ -44,7 +44,7 @@ use crate::xform_resolve_symbol_and_function_environment::declared_names;
 mod type_sizes;
 
 use type_sizes::type_declarations;
-pub(crate) use type_sizes::TypeSizes;
+pub(crate) use type_sizes::{TypeSizes, UnsizedPart};
 
 /// The size recorded for a type that has none here, once that is reported.
 /// It lets what surrounds the `SIZEOF` be checked without a second report:
@@ -131,7 +131,10 @@ impl<'a> SizeofTypeResolver<'a> {
 
     /// The type that `kind` asks the size of, when it is `SIZEOF` of one.
     fn sized_type(&self, kind: &ExprKind) -> Option<TypeName> {
-        match sizeof_operand(kind)? {
+        let ParamAssignmentKind::PositionalInput(input) = sizeof_argument(kind)? else {
+            return None;
+        };
+        match &input.expr.kind {
             ExprKind::TypeName(type_name) => Some(type_name.clone()),
             operand => {
                 let ConstantReference::Bare(name) = ConstantReference::of(operand)? else {
@@ -153,9 +156,9 @@ impl<'a> SizeofTypeResolver<'a> {
     }
 }
 
-/// The operand of `kind`, when `kind` is exactly a call of `SIZEOF` with one
-/// positional argument, written without a library prefix.
-fn sizeof_operand(kind: &ExprKind) -> Option<&ExprKind> {
+/// The argument of `kind`, when `kind` is exactly a call of `SIZEOF` with one
+/// argument, written without a library prefix.
+pub(crate) fn sizeof_argument(kind: &ExprKind) -> Option<&ParamAssignmentKind> {
     let ExprKind::Function(function) = kind else {
         return None;
     };
@@ -163,7 +166,7 @@ fn sizeof_operand(kind: &ExprKind) -> Option<&ExprKind> {
         return None;
     }
     match function.param_assignment.as_slice() {
-        [ParamAssignmentKind::PositionalInput(input)] => Some(&input.expr.kind),
+        [argument] => Some(argument),
         _ => None,
     }
 }

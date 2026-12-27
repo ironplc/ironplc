@@ -650,19 +650,42 @@ fn lower_statement_when_sizeof_type_name_then_constant_of_its_size() {
     );
 }
 
-/// REQ-LOW-lowering-103: the size of a structure is a target's layout, so
-/// `SIZEOF` of a variable of one is not lowered, nor of an array of them.
+/// REQ-LOW-lowering-103: the size of a structure's variable is that of its
+/// type's name, padding included, and an array of them takes it for each.
 #[test]
-fn lower_statement_when_sizeof_of_layout_then_unsupported() {
+fn lower_statement_when_sizeof_structure_then_constant_with_padding() {
     let outcome = lower(
-        "TYPE P : STRUCT x : DINT; END_STRUCT; END_TYPE
-         PROGRAM main VAR p : P; ps : ARRAY[1..2] OF P; d : DINT; END_VAR
+        "TYPE P : STRUCT x : INT; y : DINT; END_STRUCT; END_TYPE
+         PROGRAM main VAR p : P; ps : ARRAY[1..2, 0..2] OF P; d : DINT; END_VAR
             d := SIZEOF(p);
             d := SIZEOF(ps);
+            d := SIZEOF(ps[1, 2]);
+            d := SIZEOF(p.x);
          END_PROGRAM",
         "main",
     );
-    assert_eq!(outcome.statements, ["unsupported"; 2]);
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign v0^.f2 (const i32s 8)",
+            "assign v0^.f2 (const i32s 48)",
+            "assign v0^.f2 (const i32s 8)",
+            "assign v0^.f2 (const i32s 2)",
+        ]
+    );
+}
+
+/// REQ-LOW-lowering-103: a function block has no size.
+#[test]
+fn lower_statement_when_sizeof_function_block_then_unsupported() {
+    let outcome = lower(
+        "FUNCTION_BLOCK FB VAR x : DINT; END_VAR x := 1; END_FUNCTION_BLOCK
+         PROGRAM main VAR f : FB; d : DINT; END_VAR
+            d := SIZEOF(f);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(outcome.statements, ["unsupported"]);
 }
 
 /// REQ-LOW-lowering-202: `SEL` and `MUX` of `BOOL`s select between the

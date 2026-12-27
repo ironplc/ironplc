@@ -14,7 +14,7 @@ use rstest::rstest;
 
 const TYPES: &str = "
 TYPE ST_Rec : STRUCT a : DWORD; b : WORD; c : WORD; END_STRUCT; END_TYPE
-TYPE ST_Pad : STRUCT a : DWORD; b : BYTE; END_STRUCT; END_TYPE
+TYPE ST_Odd : STRUCT a : BYTE; w : WSTRING[1]; END_STRUCT; END_TYPE
 TYPE Hidden : STRUCT a : DWORD; END_STRUCT; END_TYPE
 ";
 
@@ -176,11 +176,11 @@ TYPE B : ARRAY[1..SIZEOF(A)] OF BYTE; END_TYPE";
 }
 
 #[rstest]
-fn analyze_when_sizeof_of_padded_structure_then_only_not_supported(
+fn analyze_when_sizeof_of_unsized_structure_then_only_not_supported(
     #[values(in_bound, in_initializer, in_statement)] position: fn(&str) -> String,
 ) {
     assert_eq!(
-        analyzed_codes(&position("SIZEOF(ST_Pad) - 1"), &twincat()),
+        analyzed_codes(&position("SIZEOF(ST_Odd) - 1"), &twincat()),
         [NOT_SUPPORTED_CODE]
     );
 }

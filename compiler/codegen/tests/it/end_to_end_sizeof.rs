@@ -418,3 +418,38 @@ END_PROGRAM
     assert_eq!(snapshot.read_as::<i32>("r_color"), 2);
     assert_eq!(snapshot.read_as::<i32>("r_small"), 1);
 }
+
+// An array, a structure and a named array type, with only `--allow-sizeof`.
+// The structure has 2 bytes of padding before `b`.
+e2e_i32_with!(
+    end_to_end_when_sizeof_array_and_structure_then_returns_each_size,
+    sizeof_options(),
+    "
+TYPE
+  Pair : STRUCT
+    a : INT;
+    b : DINT;
+  END_STRUCT;
+  Row : ARRAY[1..4] OF DINT;
+END_TYPE
+
+PROGRAM main
+  VAR
+    arr : ARRAY[1..10] OF INT;
+    p : Pair;
+    r : Row;
+    of_array : DINT;
+    of_structure : DINT;
+    of_named_array : DINT;
+  END_VAR
+  of_array := SIZEOF(arr);
+  of_structure := SIZEOF(p);
+  of_named_array := SIZEOF(r);
+END_PROGRAM
+",
+    &[
+        ("of_array", 20),
+        ("of_structure", 8),
+        ("of_named_array", 16)
+    ],
+);

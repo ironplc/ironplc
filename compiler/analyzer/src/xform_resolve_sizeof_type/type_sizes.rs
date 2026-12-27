@@ -7,18 +7,20 @@
 //! environment exists. IronPLC's own storage (an 8-byte slot per structure
 //! field, ADR-0026) plays no part.
 //!
-//! A structure is sized only when its layout needs no padding: every
-//! member starts at a multiple of its natural alignment (its size, for an
-//! elementary type; one byte for a `STRING`, two for a `WSTRING`; the
-//! element's, for an array; the largest member's, for a structure), and
-//! the size is a multiple of the structure's alignment. Such a layout is
-//! the same under every `{attribute 'pack_mode'}`, since each packing
-//! aligns to a divisor of the natural alignment, so the attribute, which
-//! IronPLC does not read, cannot change the size. A structure that would
-//! need padding is not sized; neither is a type whose TwinCAT size IronPLC
-//! does not know for certain: a `BIT`, a `UNION`, a reference, a function
-//! block. Each is reported as not supported rather than given a size that
-//! might differ from TwinCAT's.
+//! A structure is laid out as CODESYS and TwinCAT document
+//! (`specs/design/pointer-memory-model.md`): each member starts at a multiple
+//! of its alignment, which is an elementary type's size, and the structure
+//! is padded to a multiple of its largest member's. The structure's
+//! `{attribute 'pack_mode'}` limits the alignment, to
+//! [`DEFAULT_PACKING`] without one.
+//!
+//! The vendors do not document two alignments, which [`Alignment`] keeps as
+//! a range: a `WSTRING`'s, and that of a structure with a `pack_mode` inside
+//! one that is packed less closely. A structure whose layout depends on which
+//! it is has no size here. Nor has a type whose size IronPLC does not know
+//! for certain: a `BIT`, a `UNION`, a reference, a function block. Each is
+//! reported as not supported rather than given a size that might differ from
+//! TwinCAT's.
 //!
 //! A `STRING` without a length has the default length that the behavior
 //! policy selects (ADR-0049), 80 characters under the `twincat` profile, as
@@ -42,16 +44,65 @@ const MAX_DEPTH: usize = 32;
 /// size, to follow "SIZEOF of".
 pub(crate) type UnsizedPart = String;
 
-/// A type's size and the alignment its natural layout gives it.
+/// The most bytes that the start of a member is aligned to in a structure
+/// without a `pack_mode`: 8 in TwinCAT 3. In CODESYS it is 4 or 8 "depending
+/// on the device description", and a program for a device where it is 4 can
+/// say so with the attribute.
+const DEFAULT_PACKING: u128 = 8;
+
+/// A type's size and what its start is aligned to in a structure.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Layout {
     size: u128,
-    align: u128,
+    align: Alignment,
 }
 
 impl Layout {
     fn scalar(size: u128) -> Self {
-        Layout { size, align: size }
+        Layout {
+            size,
+            align: Alignment::exactly(size),
+        }
+    }
+}
+
+/// What a value starts at a multiple of, in bytes: a power of two between
+/// `least` and `most`, which are the same where the vendors document it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Alignment {
+    least: u128,
+    most: u128,
+}
+
+impl Alignment {
+    fn exactly(align: u128) -> Self {
+        Alignment {
+            least: align,
+            most: align,
+        }
+    }
+
+    /// The alignment in a structure that aligns to at most `packing` bytes.
+    fn within(self, packing: u128) -> Self {
+        Alignment {
+            least: self.least.min(packing),
+            most: self.most.min(packing),
+        }
+    }
+
+    /// The alignment of what holds a value of each.
+    fn max(self, other: Self) -> Self {
+        Alignment {
+            least: self.least.max(other.least),
+            most: self.most.max(other.most),
+        }
+    }
+
+    /// The first aligned offset from `offset`, or `None` if it depends on
+    /// which alignment it is.
+    fn next(self, offset: u128) -> Option<u128> {
+        let aligned = offset.checked_next_multiple_of(self.least)?;
+        aligned.is_multiple_of(self.most).then_some(aligned)
     }
 }
 
@@ -256,30 +307,59 @@ impl TypeSizes {
             .checked_add(1)
             .and_then(|units| units.checked_mul(unit))
             .map_or_else(too_large, Ok)?;
-        Ok(Layout { size, align: unit })
+        // The vendors document that strings are "always at byte addresses",
+        // and not whether that includes a `WSTRING`.
+        let align = Alignment {
+            least: 1,
+            most: unit,
+        };
+        Ok(Layout { size, align })
     }
 
     fn structure(&self, decl: &StructureDeclaration, depth: usize) -> Result<Layout, UnsizedPart> {
+        let name = &decl.type_name.id;
+        let packing = packing(decl)?;
         let mut size: u128 = 0;
-        let mut align: u128 = 1;
+        let mut align = Alignment::exactly(1);
         for element in &decl.elements {
             let member = self.initializer(&element.init, depth)?;
-            if !size.is_multiple_of(member.align) {
+            let Some(start) = member.align.within(packing).next(size) else {
                 return unsupported(format!(
-                    "the structure '{}', whose member '{}' needs padding before it",
-                    decl.type_name.id, element.name
+                    "the structure '{name}', where IronPLC does not know the padding before '{}'",
+                    element.name
                 ));
-            }
-            size = size.checked_add(member.size).map_or_else(too_large, Ok)?;
+            };
+            size = start.checked_add(member.size).map_or_else(too_large, Ok)?;
             align = align.max(member.align);
         }
-        if !size.is_multiple_of(align) {
+        let Some(size) = align.within(packing).next(size) else {
             return unsupported(format!(
-                "the structure '{}', which needs padding at its end",
-                decl.type_name.id
+                "the structure '{name}', where IronPLC does not know the padding at the end"
             ));
-        }
+        };
+        // Inside a structure that is packed less closely, a `pack_mode` might
+        // or might not limit where this one starts.
+        let align = Alignment {
+            least: align.least.min(packing),
+            ..align
+        };
         Ok(Layout { size, align })
+    }
+}
+
+/// The most bytes that the start of a member of `decl` is aligned to, by the
+/// values that CODESYS and TwinCAT document for `pack_mode`.
+fn packing(decl: &StructureDeclaration) -> Result<u128, UnsizedPart> {
+    match decl.pack_mode.as_deref() {
+        None => Ok(DEFAULT_PACKING),
+        Some("0" | "1") => Ok(1),
+        Some("2") => Ok(2),
+        Some("4") => Ok(4),
+        Some("8") => Ok(8),
+        Some(other) => unsupported(format!(
+            "the structure '{}', whose pack_mode '{other}' IronPLC does not know",
+            decl.type_name.id
+        )),
     }
 }
 

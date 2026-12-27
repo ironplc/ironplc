@@ -240,7 +240,7 @@ const OK_SIDE: &[&str] = &[
     "&[]",
 ];
 
-const ERR_SIDE: &[&str] = &["Problem::", "NOT_IMPLEMENTED_CODE"];
+const ERR_SIDE: &[&str] = &["Problem::", "NOT_IMPLEMENTED_CODE", "NOT_SUPPORTED_CODE"];
 
 /// Every violation of `conventions` by one rule's tests.
 pub fn check(rule: &RuleSource, conventions: &[Convention]) -> Vec<Violation> {

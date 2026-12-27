@@ -3,6 +3,7 @@
 //!
 //! See `specs/design/adr-and-pointer-to.md`.
 
+use ironplc_dsl::common::TypeName;
 use ironplc_dsl::core::FileId;
 use ironplc_parser::options::{CompilerOptions, Dialect};
 use ironplc_parser::parse_program;
@@ -11,6 +12,14 @@ use spec_test_macro::spec_test;
 
 use crate::stages::analyze;
 use crate::test_helpers::NOT_SUPPORTED_CODE;
+
+/// The size that `SIZEOF(Rec)` has in `types`, which declare `Rec`.
+fn size_of_rec(types: &str) -> Option<i128> {
+    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+    let library = parse_program(types, &FileId::default(), &options).unwrap();
+    let (_library, context) = analyze(&[&library], &options).unwrap();
+    context.size_of_type(&TypeName::from("Rec"))
+}
 
 /// A program that writes `SIZEOF(Rec)` in each position a size has, where
 /// `Rec` is a structure with the given `members`.
@@ -107,8 +116,8 @@ fn analyze_when_inherited_variable_hides_type_then_bound_is_not_constant() {
 
 /// REQ-PTR-analyzer-425: once for each of the three places it is written.
 #[spec_test(REQ_PTR_analyzer_425)]
-fn analyze_when_sizeof_padded_structure_name_then_not_supported_once_each() {
-    let source = sizeof_structure("x : DINT; y : BYTE;");
+fn analyze_when_sizeof_structure_with_bit_name_then_not_supported_once_each() {
+    let source = sizeof_structure("x : BIT;");
 
     assert_eq!(analyze_dialect_codes(&source), [NOT_SUPPORTED_CODE; 3]);
 }
@@ -125,4 +134,42 @@ fn analyze_when_sizeof_type_name_stored_in_bool_then_return_type_mismatch() {
         analyze_dialect_codes(source),
         [Problem::FunctionCallReturnTypeMismatch.code(); 3]
     );
+}
+
+/// REQ-PTR-analyzer-427: 3 bytes of padding before `b`, and 7 after `c`.
+#[spec_test(REQ_PTR_analyzer_427)]
+fn size_of_type_when_structure_needs_padding_then_included() {
+    let types = "TYPE Rec : STRUCT a : BYTE; b : DINT; l : LREAL; c : BYTE; END_STRUCT; END_TYPE";
+
+    assert_eq!(size_of_rec(types), Some(24));
+}
+
+/// REQ-PTR-analyzer-428
+#[spec_test(REQ_PTR_analyzer_428)]
+fn size_of_type_when_pack_mode_then_limits_padding() {
+    let sizes = ["0", "1", "2", "4", "8", "3"].map(|mode| {
+        size_of_rec(&format!(
+            "{{attribute 'pack_mode' := '{mode}'}}
+             TYPE Rec : STRUCT a : BYTE; l : LREAL; END_STRUCT; END_TYPE"
+        ))
+    });
+
+    assert_eq!(
+        sizes,
+        [Some(9), Some(9), Some(10), Some(12), Some(16), None]
+    );
+}
+
+/// REQ-PTR-analyzer-429: `Bits` has no size, so neither has `b`, nor an
+/// array of them.
+#[spec_test(REQ_PTR_analyzer_429)]
+fn analyze_when_sizeof_structure_variable_then_not_supported_only_if_name_is() {
+    let source = "TYPE Rec : STRUCT a : BYTE; b : DINT; END_STRUCT; END_TYPE
+         TYPE Bits : STRUCT x : BIT; END_STRUCT; END_TYPE
+         PROGRAM main
+         VAR r : Rec; rs : ARRAY[1..2] OF Rec; b : Bits; bs : ARRAY[1..2] OF Bits; n : UDINT; END_VAR
+         n := SIZEOF(r); n := SIZEOF(rs); n := SIZEOF(b); n := SIZEOF(bs);
+         END_PROGRAM";
+
+    assert_eq!(analyze_dialect_codes(source), [NOT_SUPPORTED_CODE; 2]);
 }

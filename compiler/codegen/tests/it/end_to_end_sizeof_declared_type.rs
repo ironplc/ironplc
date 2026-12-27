@@ -77,6 +77,8 @@ END_PROGRAM
 #[case::enumeration_with_base("(A, B) LWORD", 8)]
 #[case::subrange("UINT(1..10)", 2)]
 #[case::alias("LTIME", 8)]
+#[case::padded_structure("STRUCT a : INT; b : DINT; END_STRUCT", 8)]
+#[case::structure_padded_at_the_end("STRUCT a : LREAL; b : BYTE; END_STRUCT", 16)]
 fn end_to_end_when_sizeof_of_type_then_size_of_a_variable(
     #[case] specification: &str,
     #[case] size: i32,
@@ -98,6 +100,43 @@ fn end_to_end_when_sizeof_of_type_then_size_of_a_variable(
             ("of_constant", size),
             ("of_type", size),
             ("of_variable", size),
+        ],
+    );
+}
+
+/// The attribute reaches a variable of the structure, and what it holds is
+/// not affected.
+#[test]
+fn end_to_end_when_structure_has_pack_mode_then_size_without_padding() {
+    let source = "
+{attribute 'pack_mode' := '1'}
+TYPE Packed : STRUCT a : BYTE; b : DINT; END_STRUCT; END_TYPE
+PROGRAM main
+VAR
+    p : Packed;
+    list : ARRAY[1..3] OF Packed;
+    of_type : DINT;
+    of_variable : DINT;
+    of_array : DINT;
+    held : DINT;
+END_VAR
+    p.a := 1;
+    p.b := 70000;
+    list[2] := p;
+    of_type := SIZEOF(Packed);
+    of_variable := SIZEOF(p);
+    of_array := SIZEOF(list);
+    held := list[2].b;
+END_PROGRAM
+";
+    assert_run_with::<i32>(
+        source,
+        &CompilerOptions::from_profile(Profile::TwinCat),
+        &[
+            ("of_type", 5),
+            ("of_variable", 5),
+            ("of_array", 15),
+            ("held", 70000),
         ],
     );
 }

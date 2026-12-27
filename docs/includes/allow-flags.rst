@@ -201,8 +201,10 @@
    including Beckhoff TwinCAT and Schneider Electric Machine Expert). A
    pragma is discarded like a comment, except for
    ``{attribute 'qualified_only'}`` on a TwinCAT global variable list (see
-   :doc:`/reference/compiler/source-formats/twincat`). Pragmas do not nest; an
-   unclosed ``{`` still produces a parse error.
+   :doc:`/reference/compiler/source-formats/twincat`) and
+   ``{attribute 'pack_mode'}`` on a structure (see
+   :doc:`/reference/extension-library/functions/sizeof`). Pragmas do not nest;
+   an unclosed ``{`` still produces a parse error.
 
 ``--allow-short-circuit-operators``
    Allow the ``AND_THEN`` and ``OR_ELSE`` short-circuit boolean

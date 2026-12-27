@@ -87,20 +87,11 @@ TYPE T : P := (x := 1); END_TYPE",
 TYPE T : STRUCT a : A; END_STRUCT; END_TYPE",
     4
 )]
-fn size_of_when_layout_needs_no_padding_then_twincat_size(
-    #[case] types: &str,
-    #[case] expected: i128,
-) {
+fn size_of_when_no_padding_then_twincat_size(#[case] types: &str, #[case] expected: i128) {
     assert_eq!(size_of_t(types), Ok(expected));
 }
 
 #[rstest]
-#[case::padding_at_end("TYPE T : STRUCT a : DINT; b : BYTE; END_STRUCT; END_TYPE")]
-#[case::padding_before_member("TYPE T : STRUCT a : BYTE; b : DINT; END_STRUCT; END_TYPE")]
-#[case::padding_inside_nested_alignment(
-    "TYPE P : STRUCT x : LINT; END_STRUCT; END_TYPE
-TYPE T : STRUCT a : DINT; p : P; END_STRUCT; END_TYPE"
-)]
 #[case::bit_member("TYPE T : STRUCT a : BIT; b : BIT; END_STRUCT; END_TYPE")]
 #[case::union("TYPE T : UNION a : DINT; b : REAL; END_UNION; END_TYPE")]
 #[case::function_block_member(
@@ -140,18 +131,155 @@ fn size_of_when_string_without_length_then_policy_selects_length(
     assert_eq!(size_of_t_with(types, &of_10), Ok(with_10));
 }
 
+/// The size of a structure `T` of `members`, with `pack_mode` above it if
+/// there is one.
+fn size_of_structure(pack_mode: Option<&str>, members: &str) -> Result<i128, UnsizedPart> {
+    let attribute = pack_mode
+        .map(|value| format!("{{attribute 'pack_mode' := '{value}'}}"))
+        .unwrap_or_default();
+    size_of_t(&format!(
+        "{attribute} TYPE T : STRUCT {members} END_STRUCT; END_TYPE"
+    ))
+}
+
+/// The samples of Beckhoff's page on alignment, with the sizes it gives.
+#[rstest]
+#[case::largest_first(None, "f : LREAL; n1 : DINT; n2 : SINT;", 16)]
+#[case::largest_last(None, "n2 : SINT; n1 : DINT; f : LREAL;", 16)]
+#[case::largest_between(None, "n2 : SINT; f : LREAL; n1 : DINT;", 24)]
+#[case::largest_first_packed(Some("1"), "f : LREAL; n1 : DINT; n2 : SINT;", 13)]
+#[case::largest_last_packed(Some("1"), "n2 : SINT; n1 : DINT; f : LREAL;", 13)]
+#[case::largest_between_packed(Some("1"), "n2 : SINT; f : LREAL; n1 : DINT;", 13)]
+#[case::wider_than_packing(Some("4"), "d : DWORD; l : LWORD;", 12)]
+#[case::as_wide_as_packing(Some("8"), "d : DWORD; l : LWORD;", 16)]
+fn size_of_when_sample_of_alignment_page_then_documented_size(
+    #[case] pack_mode: Option<&str>,
+    #[case] members: &str,
+    #[case] expected: i128,
+) {
+    assert_eq!(size_of_structure(pack_mode, members), Ok(expected));
+}
+
+/// The three samples of the vendors' pages on `pack_mode`, whose tables give
+/// each member's offset. The size is where the last member ends, padded to
+/// the structure's alignment.
+#[rstest]
+#[case::sample_1("a : BOOL; b : INT; c : INT; d : BOOL; e : BOOL;", [7, 7, 8, 8, 8])]
+#[case::sample_2(
+    "a : BOOL; b : BYTE; c : WORD; d : BYTE; e : DWORD; f : BYTE; g : BYTE; h : DWORD;",
+    [15, 15, 16, 20, 20]
+)]
+#[case::sample_3(
+    "a : BYTE; b : LWORD; c : BYTE; d : BYTE; e : DWORD; f : BYTE; g : BYTE; h : WORD;",
+    [19, 19, 20, 24, 32]
+)]
+fn size_of_when_sample_of_pack_mode_page_then_size_for_each_mode(
+    #[case] members: &str,
+    #[case] expected: [i128; 5],
+) {
+    let sizes = ["0", "1", "2", "4", "8"].map(|mode| size_of_structure(Some(mode), members));
+
+    assert_eq!(sizes, expected.map(Ok));
+    assert_eq!(size_of_structure(None, members), Ok(expected[4]));
+}
+
+const PACKED: &str = "{attribute 'pack_mode' := '1'}
+TYPE P : STRUCT a : BYTE; b : DINT; END_STRUCT; END_TYPE
+";
+const PADDED: &str = "TYPE P : STRUCT a : BYTE; b : DINT; END_STRUCT; END_TYPE
+";
+
+#[rstest]
+#[case::string_at_byte_address(
+    "",
+    "TYPE T : STRUCT a : BYTE; s : STRING[3]; b : DINT; END_STRUCT; END_TYPE",
+    12
+)]
+#[case::array_aligned_as_its_element(
+    "",
+    "TYPE T : STRUCT a : BYTE; b : ARRAY[1..2] OF INT; END_STRUCT; END_TYPE",
+    6
+)]
+#[case::nested_aligned_as_its_largest_member(
+    PADDED,
+    "TYPE T : STRUCT a : BYTE; p : P; b : BYTE; END_STRUCT; END_TYPE",
+    16
+)]
+#[case::nested_keeps_its_padding_when_outer_is_packed(
+    PADDED,
+    "{attribute 'pack_mode' := '1'} TYPE T : STRUCT a : BYTE; p : P; END_STRUCT; END_TYPE",
+    9
+)]
+#[case::array_of_padded(PADDED, "TYPE T : ARRAY[1..3] OF P; END_TYPE", 24)]
+#[case::array_of_packed(PACKED, "TYPE T : ARRAY[1..3] OF P; END_TYPE", 15)]
+#[case::packed_in_packed(
+    PACKED,
+    "{attribute 'pack_mode' := '1'} TYPE T : STRUCT a : BYTE; p : P; END_STRUCT; END_TYPE",
+    6
+)]
+#[case::packed_at_aligned_offset(
+    PACKED,
+    "TYPE T : STRUCT a : DINT; p : P; b : BYTE; END_STRUCT; END_TYPE",
+    12
+)]
+#[case::wide_string_at_even_offset(
+    "",
+    "TYPE T : STRUCT a : BYTE; b : INT; w : WSTRING[1]; END_STRUCT; END_TYPE",
+    8
+)]
+#[case::wide_string_in_packed(
+    "",
+    "{attribute 'pack_mode' := '1'} TYPE T : STRUCT a : BYTE; w : WSTRING[1]; END_STRUCT; END_TYPE",
+    5
+)]
+fn size_of_when_structure_holds_other_types_then_twincat_size(
+    #[case] nested: &str,
+    #[case] types: &str,
+    #[case] expected: i128,
+) {
+    assert_eq!(size_of_t(&format!("{nested}{types}")), Ok(expected));
+}
+
 /// The reason names the part of the type that has no size, not only the type
 /// asked for.
-#[test]
-fn size_of_when_nested_member_needs_padding_then_reason_names_it() {
-    let reason = size_of_t(
-        "TYPE Inner : STRUCT a : BYTE; b : DINT; END_STRUCT; END_TYPE
-         TYPE T : ARRAY[1..2] OF Inner; END_TYPE",
-    );
-
+#[rstest]
+#[case::wide_string_at_odd_offset(
+    "",
+    "TYPE T : STRUCT a : BYTE; w : WSTRING[1]; END_STRUCT; END_TYPE",
+    "the structure 'T', where IronPLC does not know the padding before 'w'"
+)]
+#[case::wide_string_before_odd_end(
+    "",
+    "TYPE T : STRUCT w : WSTRING[1]; a : BYTE; END_STRUCT; END_TYPE",
+    "the structure 'T', where IronPLC does not know the padding at the end"
+)]
+#[case::packed_in_padded(
+    PACKED,
+    "TYPE T : STRUCT a : BYTE; p : P; END_STRUCT; END_TYPE",
+    "the structure 'T', where IronPLC does not know the padding before 'p'"
+)]
+#[case::unknown_pack_mode(
+    "{attribute 'pack_mode' := '3'}
+TYPE P : STRUCT a : BYTE; END_STRUCT; END_TYPE
+",
+    "TYPE T : ARRAY[1..2] OF P; END_TYPE",
+    "the structure 'P', whose pack_mode '3' IronPLC does not know"
+)]
+#[case::pack_mode_without_value(
+    "{attribute 'pack_mode'}
+TYPE P : STRUCT a : BYTE; END_STRUCT; END_TYPE
+",
+    "TYPE T : P; END_TYPE",
+    "the structure 'P', whose pack_mode '' IronPLC does not know"
+)]
+fn size_of_when_layout_not_documented_then_reason(
+    #[case] nested: &str,
+    #[case] types: &str,
+    #[case] expected: &str,
+) {
     assert_eq!(
-        reason,
-        Err("the structure 'Inner', whose member 'b' needs padding before it".into())
+        size_of_t(&format!("{nested}{types}")),
+        Err(expected.to_string())
     );
 }
 
