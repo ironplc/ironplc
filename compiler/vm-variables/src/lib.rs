@@ -29,7 +29,7 @@ mod variable;
 mod variables;
 
 pub use error::{AccessError, ReadOnlyReason};
-pub use history::{History, Point, RecordedScan};
+pub use history::{History, Point, RecordedScan, ScanNumber};
 pub use ironplc_container::debug_format::{RenderedValue, Value, ValueType};
 /// The `time` crate, whose types the date and time-of-day values are.
 pub use time;

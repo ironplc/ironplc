@@ -131,14 +131,14 @@ impl History {
     /// Records the values `vm` holds as those at the end of `scan`, which ran
     /// at `program_time`. Neither goes back within a history: when a program
     /// starts over, so does its history.
-    pub fn record(&mut self, vm: &impl VariableView, scan: u64, program_time: Duration);
+    pub fn record(&mut self, vm: &impl VariableView, scan: ScanNumber, program_time: Duration);
 
     /// The recorded scans after `after`, or all of them for `None`, oldest
     /// first, each with the program time it ran at.
-    pub fn scans(&self, after: Option<u64>) -> impl Iterator<Item = RecordedScan>;
+    pub fn scans(&self, after: Option<ScanNumber>) -> impl Iterator<Item = RecordedScan>;
 
     /// What changed after scan `after`, or in every recorded scan for `None`.
-    pub fn changes(&self, variable: &Variable, after: Option<u64>) -> impl Iterator<Item = Point>;
+    pub fn changes(&self, variable: &Variable, after: Option<ScanNumber>) -> impl Iterator<Item = Point>;
 
     /// The text and the number (§2.1) of the value `vm` holds for `variable`
     /// now, whether or not a scan has recorded it.

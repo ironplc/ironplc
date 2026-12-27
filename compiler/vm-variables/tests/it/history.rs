@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::debug_section::{function_id, iec_type_tag, var_section, VarNameEntry};
-use ironplc_container::{Container, ContainerBuilder, VarIndex};
-use ironplc_vm::VmBuffers;
-use ironplc_vm_variables::{AccessError, History, RecordedScan, Variables};
+use ironplc_container::{Container, ContainerBuilder, Slot, VarIndex};
+use ironplc_vm::{VariableView, VmBuffers};
+use ironplc_vm_variables::{AccessError, History, RecordedScan, ScanNumber, Variables};
 
 use crate::common::{compile, start, storage, var_index, variable};
 use crate::instances;
@@ -39,6 +39,12 @@ fn scans(count: usize) -> NonZeroUsize {
     NonZeroUsize::new(count).unwrap()
 }
 
+/// Records the values `vm` holds as those at the end of the scan with the
+/// number `scan`.
+fn record(history: &mut History, vm: &impl VariableView, scan: u64) {
+    history.record(vm, ScanNumber::new(scan), Duration::ZERO);
+}
+
 /// Runs [`PROGRAM`] for `count` scans, with a history that keeps `keep` of
 /// them.
 fn history_after(container: &Container, count: u64, keep: usize) -> History {
@@ -47,7 +53,7 @@ fn history_after(container: &Container, count: u64, keep: usize) -> History {
     let mut vm = start(container, &mut bufs);
     for scan in 1..=count {
         vm.run_round(Duration::ZERO).unwrap();
-        history.record(&*vm, scan, Duration::ZERO);
+        record(&mut history, &*vm, scan);
     }
     history
 }
@@ -60,8 +66,8 @@ fn changes(
     after: Option<u64>,
 ) -> Vec<(u64, String)> {
     history
-        .changes(&variable(container, name), after)
-        .map(|point| (point.scan, point.text))
+        .changes(&variable(container, name), after.map(ScanNumber::new))
+        .map(|point| (point.scan.raw(), point.text))
         .collect()
 }
 
@@ -75,7 +81,10 @@ fn points(points: &[(u64, &str)]) -> Vec<(u64, String)> {
 
 /// The numbers of the recorded scans.
 fn recorded(history: &History) -> Vec<u64> {
-    history.scans(None).map(|recorded| recorded.scan).collect()
+    history
+        .scans(None)
+        .map(|recorded| recorded.scan.raw())
+        .collect()
 }
 
 /// A container that declares `count` variables of type `DINT`, without the
@@ -109,7 +118,7 @@ fn changes_when_variable_not_listed_then_no_history() {
     // storage of the compiled container is that of the split one.
     let bufs = VmBuffers::from_container(&container);
     let mut history = History::new(&two, scans(10)).unwrap();
-    history.record(&bufs, 1, Duration::ZERO);
+    record(&mut history, &bufs, 1);
 
     let histories = vars
         .iter()
@@ -147,7 +156,7 @@ fn changes_when_slots_differ_but_value_does_not_then_no_point() {
     for (scan, bits) in [(1, 0x7FC0_0000), (2, 0x7FC0_0001), (3, 0)] {
         vm.write_variable_raw(var_index(&container, "level"), bits)
             .unwrap();
-        history.record(&*vm, scan, Duration::ZERO);
+        record(&mut history, &*vm, scan);
     }
 
     assert_eq!(
@@ -165,7 +174,7 @@ fn changes_when_any_type_then_text_is_that_of_renderer() {
     let mut bufs = VmBuffers::from_container(&container);
     let mut vm = start(&container, &mut bufs);
     vm.run_round(Duration::ZERO).unwrap();
-    history.record(&*vm, 1, Duration::ZERO);
+    record(&mut history, &*vm, 1);
 
     for name in ["count", "odd", "level", "elapsed"] {
         let index = var_index(&container, name);
@@ -227,7 +236,7 @@ fn record_when_vm_runs_then_changes_nothing_in_it() {
     let mut vm = start(&container, &mut bufs);
     vm.run_round(Duration::ZERO).unwrap();
     let before = storage(&*vm);
-    history.record(&*vm, 1, Duration::ZERO);
+    record(&mut history, &*vm, 1);
     assert_eq!(storage(&*vm), before);
 }
 
@@ -238,14 +247,18 @@ fn scans_when_recorded_with_gaps_then_each_once_with_its_time() {
     let bufs = VmBuffers::from_container(&container);
     let mut history = History::new(&container, scans(3)).unwrap();
     let all = [(0, 0), (1, 1_500), (4, 1_500), (9, 7_250)].map(|(scan, micros)| RecordedScan {
-        scan,
+        scan: ScanNumber::new(scan),
         program_time: Duration::from_micros(micros),
     });
     for recorded in all {
         history.record(&bufs, recorded.scan, recorded.program_time);
     }
 
-    let from = |after| history.scans(after).collect::<Vec<_>>();
+    let from = |after: Option<u64>| {
+        history
+            .scans(after.map(ScanNumber::new))
+            .collect::<Vec<_>>()
+    };
     assert_eq!(from(None), all[1..]);
     assert_eq!(from(Some(0)), all[1..]);
     assert_eq!(from(Some(3)), all[2..]);
@@ -257,10 +270,10 @@ fn record_when_scan_not_later_than_newest_then_left_out() {
     let container = dints(1);
     let mut bufs = VmBuffers::from_container(&container);
     let mut history = History::new(&container, scans(5)).unwrap();
-    history.record(&bufs, 3, Duration::ZERO);
-    bufs.vars[0] = ironplc_container::Slot::from_i32(7);
-    history.record(&bufs, 3, Duration::ZERO);
-    history.record(&bufs, 2, Duration::ZERO);
+    record(&mut history, &bufs, 3);
+    bufs.vars[0] = Slot::from_i32(7);
+    record(&mut history, &bufs, 3);
+    record(&mut history, &bufs, 2);
 
     assert_eq!(
         changes(&history, &container, "n0", None),
@@ -285,7 +298,7 @@ fn capacity_when_scans_do_not_fit_then_keeps_as_many_as_do() {
         assert_eq!(history.capacity(), scans(expected), "{variables}");
         let last = expected as u64 + 5;
         for scan in 1..=last {
-            history.record(&bufs, scan, Duration::ZERO);
+            record(&mut history, &bufs, scan);
         }
         assert_eq!(recorded(&history), (6..=last).collect::<Vec<_>>());
     }

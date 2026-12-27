@@ -5,7 +5,7 @@ use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
-use ironplc_container::{Container, VarIndex};
+use ironplc_container::{Container, Slot, VarIndex};
 use ironplc_vm::VariableView;
 
 use crate::error::AccessError;
@@ -16,11 +16,27 @@ use crate::ValueType;
 /// The most bytes the recorded slots take (REQ-VH-vm-variables-021).
 const MAX_SLOT_BYTES: usize = 16 * 1024 * 1024;
 
+/// The number of a scan, as the program counts them: the first one is 1, and
+/// 0 stands for the values the program starts with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ScanNumber(u64);
+
+impl ScanNumber {
+    /// The scan with the number `raw`.
+    pub const fn new(raw: u64) -> Self {
+        ScanNumber(raw)
+    }
+
+    /// The number itself.
+    pub const fn raw(self) -> u64 {
+        self.0
+    }
+}
+
 /// A scan a [`History`] holds the values of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecordedScan {
-    /// The number of the scan, as the program counts them.
-    pub scan: u64,
+    pub scan: ScanNumber,
     /// The program time the scan ran at.
     pub program_time: Duration,
 }
@@ -29,7 +45,7 @@ pub struct RecordedScan {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Point {
     /// The first recorded scan at whose end the variable held the value.
-    pub scan: u64,
+    pub scan: ScanNumber,
     /// The text of the value.
     pub text: String,
 }
@@ -42,9 +58,10 @@ pub struct Point {
 /// program that starts over needs a new one.
 pub struct History {
     variables: Variables,
-    /// The slots a scan copies. A slot's position is its column.
-    slots: Vec<VarIndex>,
-    /// The column of each slot.
+    /// The variables whose slots a scan copies. A variable's position is its
+    /// column.
+    indices: Vec<VarIndex>,
+    /// The column of each variable.
     columns: HashMap<VarIndex, usize>,
     capacity: NonZeroUsize,
     /// The recorded scans, oldest first.
@@ -54,7 +71,7 @@ pub struct History {
 /// A recorded scan and what each column's slot held at its end.
 struct Row {
     recorded: RecordedScan,
-    slots: Vec<u64>,
+    slots: Vec<Slot>,
 }
 
 impl History {
@@ -72,19 +89,19 @@ impl History {
     /// section, whose variables have no names.
     pub fn new(container: &Container, scans: NonZeroUsize) -> Result<History, AccessError> {
         let variables = Variables::new(container)?;
-        let slots: Vec<VarIndex> = variables
+        let indices: Vec<VarIndex> = variables
             .iter()
             .filter(|variable| is_in_slot(variable))
             .map(Variable::var_index)
             .collect();
-        let row_bytes = slots.len().max(1) * size_of::<u64>();
+        let row_bytes = indices.len().max(1) * size_of::<Slot>();
         Ok(History {
-            columns: slots.iter().copied().zip(0..).collect(),
+            columns: indices.iter().copied().zip(0..).collect(),
             capacity: NonZeroUsize::new(MAX_SLOT_BYTES / row_bytes)
                 .map_or(NonZeroUsize::MIN, |fitting| fitting.min(scans)),
             rows: VecDeque::new(),
             variables,
-            slots,
+            indices,
         })
     }
 
@@ -102,7 +119,7 @@ impl History {
     /// later than any recorded before. One that is not is left out, so what a
     /// history holds is always in order. Recording never fails and changes
     /// nothing in the VM (REQ-VH-vm-variables-005).
-    pub fn record(&mut self, vm: &impl VariableView, scan: u64, program_time: Duration) {
+    pub fn record(&mut self, vm: &impl VariableView, scan: ScanNumber, program_time: Duration) {
         let newest = self.rows.back();
         if newest.is_some_and(|newest| newest.recorded.scan >= scan) {
             return;
@@ -113,14 +130,14 @@ impl History {
             .then(|| self.rows.pop_front())
             .flatten();
         let mut slots =
-            oldest.map_or_else(|| Vec::with_capacity(self.slots.len()), |row| row.slots);
+            oldest.map_or_else(|| Vec::with_capacity(self.indices.len()), |row| row.slots);
         slots.clear();
         // A VM that runs the container has a slot for each variable the
         // container names.
         slots.extend(
-            self.slots
+            self.indices
                 .iter()
-                .map(|slot| vm.read_variable_raw(*slot).unwrap_or_default()),
+                .map(|index| Slot::from_u64(vm.read_variable_raw(*index).unwrap_or_default())),
         );
         self.rows.push_back(Row {
             recorded: RecordedScan { scan, program_time },
@@ -130,7 +147,7 @@ impl History {
 
     /// The recorded scans after `after`, or all of them for `None`, oldest
     /// first (REQ-VH-vm-variables-006).
-    pub fn scans(&self, after: Option<u64>) -> impl Iterator<Item = RecordedScan> + '_ {
+    pub fn scans(&self, after: Option<ScanNumber>) -> impl Iterator<Item = RecordedScan> + '_ {
         self.rows
             .range(self.first_after(after)..)
             .map(|row| row.recorded)
@@ -147,7 +164,7 @@ impl History {
     pub fn changes(
         &self,
         variable: &Variable,
-        after: Option<u64>,
+        after: Option<ScanNumber>,
     ) -> impl Iterator<Item = Point> + '_ {
         let index = variable.var_index();
         let column = self.columns.get(&index).copied();
@@ -174,7 +191,7 @@ impl History {
 
     /// The position of the oldest recorded scan after `after`. When there is
     /// none, the number of recorded scans.
-    fn first_after(&self, after: Option<u64>) -> usize {
+    fn first_after(&self, after: Option<ScanNumber>) -> usize {
         after.map_or(0, |after| {
             self.rows.partition_point(|row| row.recorded.scan <= after)
         })
