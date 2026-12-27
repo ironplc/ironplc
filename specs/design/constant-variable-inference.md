@@ -38,8 +38,10 @@ Two consequences follow, and both are deliberate:
   compile without the transform, as a non-optimized build would, so that a
   read never disagrees with the stored value. A build that runs it must
   refuse to change an inferred constant just as it refuses a declared one.
-  Selecting the transform per build is not wired up yet; it is a single
-  call in `stages::resolve_types` to gate when the time comes.
+  The compiler option `--no-constant-inference`, specified in
+  [Writing and Forcing Variables](variable-forcing.md) §3.1, leaves out the
+  marking, but not the value the transform records for each declared constant
+  (REQ-CVI-analyzer-060).
 - The transform runs on the whole library as one unit. A variable is only
   constant with respect to the program that was analyzed with it; the
   qualifier is a property of the analyzed library, not of the declaration
