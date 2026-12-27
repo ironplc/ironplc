@@ -1,0 +1,54 @@
+=====
+P4138
+=====
+
+.. problem-summary:: P4138
+
+This error occurs when an element of a structure has an incomplete address,
+such as ``start AT %I* : BOOL;``, without the
+``--allow-structure-member-address`` compiler flag.
+
+IEC 61131-3:2003 gives an incomplete address only to a variable. Some
+toolchains also take one on an element of a structure, and complete it for
+each variable of the structure's type.
+
+Example
+-------
+
+The following code will generate error P4138:
+
+.. code-block::
+
+   TYPE
+       Station : STRUCT
+           start AT %I* : BOOL;
+           count : INT;
+       END_STRUCT;
+   END_TYPE
+
+To fix this error, declare the element without an address, and copy a located
+variable to it:
+
+.. code-block::
+
+   TYPE
+       Station : STRUCT
+           start : BOOL;
+           count : INT;
+       END_STRUCT;
+   END_TYPE
+
+   PROGRAM main
+   VAR
+       start_input AT %I* : BOOL;
+   END_VAR
+   VAR
+       station : Station;
+   END_VAR
+       station.start := start_input;
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-structure-member-address``
+.. include:: /includes/enabled-by-flag.rst
