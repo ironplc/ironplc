@@ -33,7 +33,8 @@ It builds on:
 
 ### Decisions
 
-The project maintainer made these on 2026-12-26.
+The project maintainer made these on 2026-12-26, and the last one on
+2026-12-27.
 
 | Question | Answer | Why |
 |----------|--------|-----|
@@ -43,7 +44,7 @@ The project maintainer made these on 2026-12-26.
 | What is the horizontal axis? | Program time, with one point per recorded scan | A debugged program can sit stopped for minutes between two scans, and then runs far faster than real time (§1) |
 | What happens to the *IronPLC Run* output channel? | Variable History replaces it | Two places would show the same values |
 | What draws the sparklines? | uPlot, as in the playground | The display is expected to grow with hover and other capabilities (§5.2) |
-| What does a new extension do with an older `ironplcc`? | It runs the program and shows values without sparklines (§3.4) | VS Code updates the extension by itself; people update `ironplcc` by hand |
+| Does the display work with an `ironplcc` that does not record? | No | IronPLC promises no compatibility between versions of its own parts, and a second way to fill the display would have to be maintained |
 
 ### Requirements and conformance
 
@@ -341,9 +342,8 @@ within a scan sends no scans and no points.
 | **REQ-VH-cli-001** | Language | Records the initial values as scan 0 on `ironplc/run`, and every scan of `ironplc/step`, whatever the number of scans it asks for |
 | **REQ-VH-cli-002** | Language | Answers both requests while a program is loaded, one that has faulted included, and with an error when none is |
 | **REQ-VH-cli-003** | Language | A new `ironplc/run` starts an empty history, with a `historyId` no earlier one had |
-| **REQ-VH-cli-004** | Language | The answer to a successful `ironplc/run` holds `"history": true` |
-| **REQ-VH-cli-005** | Language | The rest of the answers to `ironplc/run` and `ironplc/step` is what it is without this design, so an older extension sees no difference |
 | **REQ-VH-cli-006** | Language | Leaves a name it does not list out of the answer to `ironplc/variableHistory`, and answers for the others |
+| **REQ-VH-cli-007** | Language | The answers to `ironplc/run`, `ironplc/step` and `ironplc/stop` hold no variables |
 | **REQ-VH-vm-cli-001** | Debug | Records the initial values as scan 0 before the first scan, and every scan that completes, whether or not the session stops there |
 | **REQ-VH-vm-cli-002** | Debug | Does not record a scan that a stop or a runtime fault interrupted. A paused scan is recorded once, when it completes |
 | **REQ-VH-vm-cli-003** | Debug | Answers both requests at every stop at which it answers `variables`, and refuses them in every other phase |
@@ -356,24 +356,16 @@ A scan is complete when `run_round_debug` reports `RoundOutcome::Completed` or
 end of a scan, such as a value it holds a variable at, is written before the
 scan is recorded, so the history shows what the next scan starts from.
 
+In Run Program the two requests are the only way to read a value. If the answer
+to `ironplc/step` held the variables, the server would write every value as text
+in every scan, though the display needs only the rows on screen.
+
 The debug server stays single-threaded and sends nothing while the program
 runs. It records during the run and answers at the next stop. Sending events
 during the run would be possible, because only reading requests has to wait,
 but §1 is why there is nothing useful to send.
 
-### 3.4 An older compiler
-
-`"history": true` in the answer to `ironplc/run` tells the extension that the
-language server records. It has to be asked for this way because a server
-without these requests does not answer them at all.
-
-Without it, the extension fills the table from the variables that each
-`ironplc/step` answer carries, with values and no sparklines, and shows one
-line: *Update IronPLC to see variable history.* An older debug server refuses
-the requests, and the display then holds only that line. Debugging itself is
-unaffected.
-
-### 3.5 Asking while the program runs
+### 3.4 Asking while the program runs
 
 The language server can be asked at any time. A debug adapter that answers both
 requests while the program runs says so in its response to `initialize`, beside
@@ -427,7 +419,7 @@ instead, with a note that changes between samples are not shown.
 
 | State | What is shown |
 |-------|---------------|
-| Running, and the source answers while it runs (§3.5) | New points every 500 ms |
+| Running, and the source answers while it runs (§3.4) | New points every 500 ms |
 | Running, and it does not | The last stop's contents, dimmed, and *Running* |
 | Paused, or stopped in the debugger | Everything up to that moment, and the current values |
 | Fault | Everything up to the last complete scan, the values at the fault, and the message |
@@ -506,7 +498,7 @@ for as long as it is hidden.
 `RunSession` keeps its timers: a step every 100 ms and an update every 500 ms.
 The update asks for the history of the rows on screen. A debug session is
 followed through a `DebugAdapterTracker`, which sees `stopped`, `continued`,
-`terminated` and the capability of §3.5. An adapter with that capability is
+`terminated` and the capability of §3.4. An adapter with that capability is
 asked every 500 ms while the program runs.
 
 ### 5.2 Drawing
