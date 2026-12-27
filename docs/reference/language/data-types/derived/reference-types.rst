@@ -98,6 +98,13 @@ Operators
       value := r^;    (* read through reference *)
       r^ := 99;       (* write through reference *)
 
+   The runtime checks each read and write through a reference against the
+   variable the reference names. The program stops when the reference is
+   ``NULL`` (:doc:`/reference/runtime/problems/V4004`), and when the read or
+   write does not fit the variable
+   (:doc:`/reference/runtime/problems/V4013`), so it never reads or changes
+   another variable.
+
 .. _ref-operator-null:
 
 ``NULL``
@@ -261,6 +268,9 @@ Related Problem Codes
 - :doc:`/reference/compiler/problems/P2034` — NULL can only be assigned to REF_TO types
 - :doc:`/reference/compiler/problems/P2036` — REFERENCE TO a reference is not supported
 - :doc:`/reference/compiler/problems/P2051` — REF= binds to a call whose result is not a reference
+- :doc:`/reference/runtime/problems/V4004` — Dereference of a ``NULL`` reference
+- :doc:`/reference/runtime/problems/V4012` — Reference names no variable
+- :doc:`/reference/runtime/problems/V4013` — Access through a reference does not fit the variable
 
 External References
 -------------------

@@ -9,6 +9,12 @@ that the code that is running may not use. This is an internal error: the
 compiler allocated too few variable slots, or named a slot of another part
 of the program.
 
+Every variable of a program has a slot in one table. Each part of the
+program, such as a function or a function block, may use only its own run of
+slots, so that a fault in one part cannot change the variables of another.
+The VM checks each slot an instruction names against the table and against
+that run before it reads or writes the slot.
+
 A reference whose value does not name a variable is reported separately, as
 :doc:`V4012`.
 
