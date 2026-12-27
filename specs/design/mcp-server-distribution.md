@@ -16,7 +16,7 @@ These are bundled together in three distribution channels:
 | Channel | Platform | Mechanism |
 |---------|----------|-----------|
 | Windows installer | Windows x86_64, aarch64 | NSIS `.exe` installer |
-| Homebrew tap | macOS x86_64, aarch64 + Linux x86_64 | `ironplc/homebrew-brew` tap |
+| Homebrew tap | macOS and Linux x86_64, aarch64 | `ironplc/homebrew-brew` tap |
 | GitHub Release tarball | macOS + Linux | `.tar.gz` downloaded directly |
 
 The MCP server produces a third binary, `ironplcmcp`, that must be distributed alongside the existing two. Users who install IronPLC to get the VS Code extension or the CLI should automatically get the MCP server without any additional steps.
@@ -110,7 +110,7 @@ The `tools/list` request body:
 
 The formula template (`compiler/homebrew/Formula/ironplc.rb`) installs four binaries: `ironplcc`, `ironplcvm`, `ironplcmcp` and `ironplcvmd` (the DAP server, added after this design). Each is placed in `libexec` with `libexec.install` and exposed on the `PATH` with `bin.install_symlink`.
 
-The template offers one archive for each processor it supports: Apple Silicon and Intel on macOS, and x86_64 on Linux. `just publish <version>` in `compiler/` fills in the version and checksums. The release job and the Homebrew end-to-end test both use that recipe, so the formula that is tested is the formula that is published.
+The template offers one archive for each processor it supports: Apple Silicon and Intel on macOS, and ARM64 and x86_64 on Linux. `just publish <version>` in `compiler/` fills in the version and checksums. The release job and the Homebrew end-to-end test both use that recipe, so the formula that is tested is the formula that is published.
 
 **REQ-DST-050** The Homebrew formula template lists `ironplcmcp` in the `libexec.install` call and adds `bin.install_symlink libexec/"ironplcmcp"` to the `install` block.
 
@@ -130,5 +130,4 @@ No new crates, no new workflow files, and no new distribution channels are intro
 ## Future Work
 
 - **Standalone MCP package**: Some users (e.g. those using the MCP server from a non-IronPLC IDE) may want to install only `ironplcmcp` without the compiler or VM. A separate Homebrew formula, a PyPI wrapper (`uvx`-compatible), or an npm package could address this.
-- **ARM Linux**: The current Linux distribution targets `x86_64-unknown-linux-musl`. An `aarch64-unknown-linux-musl` target would follow the same pattern as the macOS aarch64 target.
 - **Package manager integrations**: `winget`, `scoop`, `apt`/`deb`, and `rpm` are not currently supported. Adding `ironplcmcp` to those channels would follow the same "include alongside the other binaries" principle described here.

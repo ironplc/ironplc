@@ -45,7 +45,9 @@ POSIX paths such as `mktemp -d`'s `/tmp/tmp.XXXX`. Keep it that way.
 ## Running it
 
 Each OS installs differently, so there are per-OS recipes. The release version is
-required (no "latest" resolution) and must be one that ships the libraries:
+required (no "latest" resolution) and must be one that ships the libraries. The
+Homebrew recipe, and every recipe on ARM64 Linux, also need a release that has
+`ironplcc-aarch64-linux-musl.tar.gz`:
 
 ```sh
 # Linux / macOS — tarball + install.sh
@@ -55,7 +57,7 @@ just library-e2e 0.234.0
 just library-e2e 0.234.0
 
 # macOS — Homebrew formula (libexec layout; separate from the tarball path)
-just library-e2e-brew 0.234.0
+just library-e2e-brew <version>
 ```
 
 Like the VS Code `endtoend-smoke` test, each is split into a download step and a
@@ -65,7 +67,7 @@ test step, so you can install once and re-run the verification repeatedly:
 just library-e2e-download 0.234.0   # acquire + install (tarball/NSIS)
 just library-e2e-test               # compile + run + verify (repeatable)
 
-just library-e2e-brew-download 0.234.0   # acquire + install (Homebrew)
+just library-e2e-brew-download <version>   # acquire + install (Homebrew)
 just library-e2e-brew-test               # compile + run + verify (repeatable)
 ```
 
