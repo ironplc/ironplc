@@ -113,7 +113,8 @@ information from your build of :program:`ironplcc`.
 
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
    ``--allow-continue``, ``--allow-variable-length-arrays``, and
    ``--allow-sub-millisecond-units``.
 
@@ -138,7 +139,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-constant-initializer-expressions``,
    ``--allow-radix-case-labels``, ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
@@ -174,7 +176,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
    ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-omitted-call-argument``,
@@ -227,7 +230,8 @@ information from your build of :program:`ironplcc`.
    ``--allow-radix-case-labels``, ``--allow-bit-string-case-selector``,
    ``--allow-paren-string-length``,
    ``--allow-struct-initializer-expressions``,
-   ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
+   ``--allow-fb-inheritance``, ``--allow-property``,
+   ``--allow-this-pointer``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,

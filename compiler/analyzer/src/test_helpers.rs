@@ -282,6 +282,8 @@ pub fn declared_ids(
 pub fn fb_inheritance_options() -> ironplc_parser::options::CompilerOptions {
     ironplc_parser::options::CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
+        allow_this_pointer: true,
         ..ironplc_parser::options::CompilerOptions::default()
     }
 }

@@ -235,6 +235,7 @@ pub(crate) fn opts_with_constant_initializer_expressions() -> CompilerOptions {
 pub(crate) fn opts_with_fb_inheritance() -> CompilerOptions {
     CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     }
 }
@@ -245,6 +246,7 @@ pub(crate) fn opts_with_pou_header_semicolon() -> CompilerOptions {
     CompilerOptions {
         allow_pou_header_semicolon: true,
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     }
 }

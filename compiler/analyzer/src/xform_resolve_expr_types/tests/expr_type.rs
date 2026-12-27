@@ -308,6 +308,7 @@ END_FUNCTION_BLOCK
         &program,
         &CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             allow_top_level_var_global: true,
             ..CompilerOptions::default()
         },
@@ -326,6 +327,7 @@ TYPE E_State : (Idle, Error); END_TYPE
         &program,
         &CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             allow_top_level_var_global: true,
             ..CompilerOptions::default()
         },

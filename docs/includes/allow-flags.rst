@@ -317,8 +317,9 @@
    </reference/language/object-orientation/index>`:
    ``EXTENDS``/``IMPLEMENTS`` and qualifiers (``ABSTRACT``, ``FINAL``,
    ``PUBLIC``, ...) on ``FUNCTION_BLOCK`` declarations, ``INTERFACE``
-   declarations, ``METHOD`` and ``PROPERTY`` declarations, and
-   ``THIS``/``SUPER``. Support beyond parsing varies by keyword — see
+   declarations, ``METHOD`` declarations, and ``SUPER``. ``PROPERTY`` and
+   ``THIS`` each need a flag of their own as well: ``--allow-property`` and
+   ``--allow-this-pointer``. Support beyond parsing varies by keyword — see
    :doc:`/reference/language/object-orientation/index` for what each one
    analyzes and executes today; the parts that are parsed but not yet
    analyzed produce problem
@@ -330,13 +331,33 @@
    ``--dialect=iec61131-3-ed3``, ``--dialect=rusty``,
    ``--dialect=codesys``, and ``--dialect=twincat``.
 
+``--allow-property``
+   Allow :doc:`PROPERTY </reference/language/object-orientation/property>`
+   declarations, a value on a function block that runs a ``GET`` or ``SET``
+   accessor when it is read or written. Also needs
+   ``--allow-fb-inheritance``, which makes ``PROPERTY`` a keyword. Without
+   this flag a property produces
+   :doc:`P4142 </reference/compiler/problems/P4142>`. Enabled by
+   ``--dialect=iec61131-3-ed3``, ``--dialect=rusty``,
+   ``--dialect=codesys``, and ``--dialect=twincat``.
+
+``--allow-this-pointer``
+   Allow :doc:`THIS </reference/language/object-orientation/this-and-super>`
+   as a pointer to the function block instance: ``THIS^`` to reach the
+   instance, and ``THIS`` as a value. Also needs ``--allow-fb-inheritance``,
+   which makes ``THIS`` a keyword. Without this flag either form produces
+   :doc:`P4143 </reference/compiler/problems/P4143>`. ``SUPER^`` does not
+   need it. Enabled by ``--dialect=iec61131-3-ed3``, ``--dialect=rusty``,
+   ``--dialect=codesys``, and ``--dialect=twincat``.
+
 ``--allow-program-methods``
    Allow :doc:`METHOD </reference/language/object-orientation/method>` and
    :doc:`PROPERTY </reference/language/object-orientation/property>`
    declarations in a ``PROGRAM``, between its variable blocks and its body,
    as in a function block. IEC 61131-3:2013 declares members only in a
    function block, so the ``iec61131-3-ed3`` dialect leaves this flag off.
-   Members also need ``--allow-fb-inheritance``. Calling a program's method
+   Members also need ``--allow-fb-inheritance``, and a property needs
+   ``--allow-property``. Calling a program's method
    is not yet supported and produces
    :doc:`P9999 </reference/compiler/problems/P9999>`. Without this flag a
    member in a program produces

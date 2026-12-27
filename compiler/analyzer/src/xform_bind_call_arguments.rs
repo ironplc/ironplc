@@ -212,6 +212,7 @@ mod tests {
     fn calls(program: &str) -> Vec<String> {
         let options = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             ..CompilerOptions::default()
         };
         let lib = parse_program(program, &FileId::default(), &options).unwrap();
@@ -237,6 +238,7 @@ mod tests {
     fn method_calls(program: &str) -> Vec<String> {
         let options = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             ..CompilerOptions::default()
         };
         let lib = parse_program(program, &FileId::default(), &options).unwrap();
@@ -473,6 +475,7 @@ END_PROGRAM"
     fn output_values(program: &str) -> Vec<String> {
         let options = CompilerOptions {
             allow_fb_inheritance: true,
+            allow_this_pointer: true,
             ..CompilerOptions::default()
         };
         let lib = parse_program(program, &FileId::default(), &options).unwrap();

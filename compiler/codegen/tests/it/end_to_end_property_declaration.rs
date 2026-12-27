@@ -40,6 +40,7 @@ END_PROGRAM
 ";
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
         ..CompilerOptions::default()
     };
     let snapshot = Snapshot::run(source, &options);

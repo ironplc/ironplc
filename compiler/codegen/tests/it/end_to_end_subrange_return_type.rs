@@ -11,6 +11,7 @@ fn options() -> CompilerOptions {
     CompilerOptions {
         allow_subrange_return_type: true,
         allow_fb_inheritance: true,
+        allow_property: true,
         ..CompilerOptions::default()
     }
 }

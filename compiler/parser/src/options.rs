@@ -586,10 +586,20 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_struct_initializer_expressions,
 
-    "Allow IEC 61131-3:2013 object-oriented syntax: EXTENDS/IMPLEMENTS/ABSTRACT on FUNCTION_BLOCK declarations, INTERFACE declarations, METHOD and PROPERTY declarations, and THIS/SUPER",
+    "Allow IEC 61131-3:2013 object-oriented syntax: EXTENDS/IMPLEMENTS/ABSTRACT on FUNCTION_BLOCK declarations, INTERFACE declarations, METHOD declarations, and SUPER",
     "--allow-fb-inheritance",
     [Rusty, Iec61131_3Ed3, Codesys, TwinCat],
     allow_fb_inheritance,
+
+    "Allow PROPERTY declarations, a value on a function block that runs a GET or SET accessor when it is read or written (also needs --allow-fb-inheritance)",
+    "--allow-property",
+    [Rusty, Iec61131_3Ed3, Codesys, TwinCat],
+    allow_property,
+
+    "Allow THIS as a pointer to the function block instance: THIS^ to reach the instance, and THIS as a value (also needs --allow-fb-inheritance)",
+    "--allow-this-pointer",
+    [Rusty, Iec61131_3Ed3, Codesys, TwinCat],
+    allow_this_pointer,
 
     "Allow explicit per-member values in an enumeration declaration, e.g. (Deutsch := 1, English := 2) (standardized in IEC 61131-3:2013)",
     "--allow-enum-explicit-values",

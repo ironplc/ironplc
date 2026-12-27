@@ -46,6 +46,7 @@ fn write_to_string_when_corpus_source_then_round_trips(
 fn write_to_string_when_oop_corpus_source_then_round_trips() {
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     };
     assert_resource_renders_to("oop.st", "oop_rendered.st", &options);

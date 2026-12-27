@@ -501,10 +501,24 @@ struct FileArgs {
 
     /// Allow IEC 61131-3:2013 object-oriented syntax: EXTENDS/IMPLEMENTS/
     /// ABSTRACT on FUNCTION_BLOCK declarations, INTERFACE declarations,
-    /// METHOD and PROPERTY declarations, and THIS/SUPER. Enabled by
+    /// METHOD declarations, and SUPER. Enabled by
     /// `--dialect=iec61131-3-ed3` and by the vendor dialects.
     #[arg(long)]
     allow_fb_inheritance: bool,
+
+    /// Allow PROPERTY declarations, a value on a function block that runs a
+    /// GET or SET accessor when it is read or written. Also needs
+    /// `--allow-fb-inheritance`. Enabled by `--dialect=iec61131-3-ed3` and
+    /// by the vendor dialects.
+    #[arg(long)]
+    allow_property: bool,
+
+    /// Allow THIS as a pointer to the function block instance: `THIS^` to
+    /// reach the instance, and `THIS` as a value. Also needs
+    /// `--allow-fb-inheritance`. Enabled by `--dialect=iec61131-3-ed3` and
+    /// by the vendor dialects.
+    #[arg(long)]
+    allow_this_pointer: bool,
 
     /// Allow explicit per-member values in an enumeration declaration (e.g.
     /// `(Deutsch := 1, English := 2)`). Standardized in IEC 61131-3:2013, so
@@ -703,6 +717,8 @@ impl FileArgs {
         options.allow_function_fb_instances |= self.allow_function_fb_instances;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;
+        options.allow_property |= self.allow_property;
+        options.allow_this_pointer |= self.allow_this_pointer;
         options.allow_enum_explicit_values |= self.allow_enum_explicit_values;
         options.allow_enum_base_type |= self.allow_enum_base_type;
         options.allow_continue |= self.allow_continue;

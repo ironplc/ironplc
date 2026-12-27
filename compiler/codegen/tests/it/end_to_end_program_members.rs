@@ -39,6 +39,7 @@ END_PROGRAM
 ";
     let options = CompilerOptions {
         allow_fb_inheritance: true,
+        allow_property: true,
         allow_program_methods: true,
         ..CompilerOptions::default()
     };

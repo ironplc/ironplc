@@ -152,6 +152,7 @@ pub(crate) fn options() -> CompilerOptions {
         allow_partial_access_syntax: true,
         allow_sizeof: true,
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         allow_untyped_int_to_bit_string: true,
         allow_struct_initializer_expressions: true,
         allow_persistent_var: true,

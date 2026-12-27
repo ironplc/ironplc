@@ -551,6 +551,18 @@ pub fn apply(tokens: &mut [Token], options: &CompilerOptions) {
 }
 ```
 
+`PROPERTY` and `THIS` are keywords under `allow_fb_inheritance` as the rest
+are, but each needs a flag of its own too, because a target can have methods,
+inheritance and interfaces and refuse both (the Open Industry Project's engine
+documents that it does). `rule_property_allowed` enforces `--allow-property`
+(P4142) in the analyzer (ADR-0040). `rule_token_no_this_pointer` enforces
+`--allow-this-pointer` (P4143) in the parser, for `THIS^` and for `THIS` as a
+value; `SUPER^` needs only `--allow-fb-inheritance`. The second checks tokens
+because the analyzer writes a bare call of a block's own method as a call on
+`THIS^`, which the source does not spell. The grammar and the keyword demotion
+do not change. Every dialect that enables
+`--allow-fb-inheritance` enables both.
+
 The flag-to-dialect mapping is declared once in the `define_compiler_options!`
 table in `compiler/parser/src/options.rs` (for example `--allow-fb-inheritance`
 is enabled for the `Rusty` and `Codesys` dialects). This dialect table is the

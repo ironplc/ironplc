@@ -9,6 +9,7 @@ use ironplc_parser::options::CompilerOptions;
 fn opts_with_fb_inheritance() -> CompilerOptions {
     CompilerOptions {
         allow_fb_inheritance: true,
+        allow_this_pointer: true,
         ..CompilerOptions::default()
     }
 }
