@@ -70,6 +70,7 @@ mod sfc;
 mod short_circuit;
 mod sizeof_type_name;
 mod struct_init_expressions;
+mod structure_member_address;
 mod tasks;
 mod this_super;
 mod time_functions;

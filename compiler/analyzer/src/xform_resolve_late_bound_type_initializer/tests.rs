@@ -83,6 +83,7 @@ END_FUNCTION_BLOCK
                     type_name: TypeName::from("the_struct"),
                     elements: vec![StructureElementDeclaration {
                         name: Id::from("member"),
+                        address: None,
                         init: InitialValueAssignmentKind::simple_uninitialized(TypeName::from(
                             "BOOL",
                         )),
