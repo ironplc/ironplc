@@ -144,19 +144,13 @@ impl Objects {
             TypeKind::Array { .. } => {
                 let shape = ArrayShape::of(types, ty)?;
                 let element = self.held_type(types, shape.element)?;
-                // A string element takes its own size, and any other a
-                // whole number of slots (`layout/region.rs`).
-                let stride = match types.kind(shape.element)? {
-                    TypeKind::String(string) => {
-                        let (max_length, char_width) = string_shape(*string)?;
-                        string_region_size(max_length, char_width)
-                    }
-                    _ => slots(types, shape.element)?.checked_mul(SLOT_BYTES)?,
-                };
+                // One element after another: a string element takes its
+                // own size, and any other a whole number of slots
+                // (`layout/region.rs`).
                 HeldType::Array {
                     element,
                     count: shape.elements()?,
-                    stride,
+                    stride: self.size_of(element),
                 }
             }
             TypeKind::Structure { .. } => {

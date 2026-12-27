@@ -9,9 +9,9 @@
 //!
 //! A place's subscripts are any [`Subscript`]: the access's own.
 
+use ironplc_container::ValueForm;
 use ironplc_container::{SlotIndex, VarIndex};
 use ironplc_ir::lowered::TypeTable;
-use ironplc_container::ValueForm;
 use ironplc_ir::{Diagnostic, Label};
 use ironplc_ir::{Located, SourceSpan};
 

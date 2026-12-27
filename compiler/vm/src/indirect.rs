@@ -97,6 +97,32 @@ pub(crate) struct StringElement {
     pub(crate) max_length: u16,
 }
 
+/// The element an instruction asks for through a reference to an array:
+/// the reference, the slot the instruction took it from, the descriptor of
+/// the array type the access is made at, and the flat index.
+pub(crate) struct Element<'a> {
+    pub(crate) reference: Slot,
+    pub(crate) ref_var_index: VarIndex,
+    pub(crate) descriptor: &'a ArrayDescriptor,
+    pub(crate) index: i64,
+}
+
+impl Element<'_> {
+    /// Checks the index against the descriptor, the bounds of the type the
+    /// access is made at. The trap names `variable`, the slot the reference
+    /// names, or else the slot the reference was taken from.
+    fn check_index(&self, variable: Option<VarIndex>) -> Result<(), Trap> {
+        if self.index < 0 || self.index >= i64::from(self.descriptor.total_elements) {
+            return Err(Trap::ArrayIndexOutOfBounds {
+                var_index: variable.unwrap_or(self.ref_var_index),
+                index: self.index as i32,
+                total_elements: self.descriptor.total_elements,
+            });
+        }
+        Ok(())
+    }
+}
+
 /// The check every access through a reference makes: the variables a
 /// reference can name, and the scope a variable reference must stay in.
 pub(crate) struct References<'a> {
@@ -220,110 +246,67 @@ impl<'a> References<'a> {
         store_target(variables, data_region, target, value)
     }
 
-    /// Where element `index` of what `reference` names is, when that
-    /// element is one value of the form `form`: the elements are 8-byte
-    /// slots, one after another from the byte the reference names. The
-    /// index is checked against `descriptor`, the bounds of the type the
-    /// access is made at, and then the element against the variable itself.
+    /// Where the element `element` asks for is, when it is one value of
+    /// the form `form`: the elements are 8-byte slots, one after another
+    /// from the byte the reference names. The index is checked against the
+    /// descriptor, the bounds of the type the access is made at, and then
+    /// the element against the variable itself.
     fn element(
         &self,
         variables: &VariableTable,
-        reference: Slot,
-        ref_var_index: VarIndex,
-        descriptor: &ArrayDescriptor,
-        index: i64,
+        element: &Element,
         form: ValueForm,
         data_len: usize,
     ) -> Result<Target, Trap> {
-        let named = self.named(variables, reference)?;
-        if index < 0 || index >= i64::from(descriptor.total_elements) {
-            return Err(Trap::ArrayIndexOutOfBounds {
-                var_index: named.variable.unwrap_or(ref_var_index),
-                index: index as i32,
-                total_elements: descriptor.total_elements,
-            });
-        }
-        let place = (index as u32)
+        let named = self.named(variables, element.reference)?;
+        element.check_index(named.variable)?;
+        let place = (element.index as u32)
             .checked_mul(SLOT_BYTES)
             .and_then(|bytes| named.offset.checked_add(bytes));
         self.value(&named, place, form, data_len)
     }
 
-    /// Element `index` of what `reference` names (`LOAD_ARRAY_DEREF`).
-    /// `ref_var_index` is the slot the instruction took the reference from.
-    #[allow(clippy::too_many_arguments)]
+    /// The value of the element `element` asks for (`LOAD_ARRAY_DEREF`).
     pub(crate) fn load_element(
         &self,
         variables: &VariableTable,
         data_region: &[u8],
-        reference: Slot,
-        ref_var_index: VarIndex,
-        descriptor: &ArrayDescriptor,
-        index: i64,
+        element: &Element,
         form: ValueForm,
     ) -> Result<Slot, Trap> {
-        let target = self.element(
-            variables,
-            reference,
-            ref_var_index,
-            descriptor,
-            index,
-            form,
-            data_region.len(),
-        )?;
+        let target = self.element(variables, element, form, data_region.len())?;
         load_target(variables, data_region, target)
     }
 
-    /// Stores `value` in element `index` of what `reference` names
+    /// Stores `value` in the element `element` asks for
     /// (`STORE_ARRAY_DEREF`).
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn store_element(
         &self,
         variables: &mut VariableTable,
         data_region: &mut [u8],
-        reference: Slot,
-        ref_var_index: VarIndex,
-        descriptor: &ArrayDescriptor,
-        index: i64,
+        element: &Element,
         form: ValueForm,
         value: Slot,
     ) -> Result<(), Trap> {
-        let target = self.element(
-            variables,
-            reference,
-            ref_var_index,
-            descriptor,
-            index,
-            form,
-            data_region.len(),
-        )?;
+        let target = self.element(variables, element, form, data_region.len())?;
         store_target(variables, data_region, target, value)
     }
 
-    /// The string that is element `index` of what `reference` names, as
-    /// `descriptor` lays the strings out (`STR_LOAD_ARRAY_DEREF`,
-    /// `STR_STORE_ARRAY_DEREF`). The index is checked against the
-    /// descriptor. The variable must hold a string of the descriptor's
-    /// encoding that starts at the element's byte. The access may reach as
-    /// many code units as both the descriptor and the variable's own string
-    /// allow.
+    /// The string `element` asks for, as its descriptor lays the strings
+    /// out (`STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF`). The index is
+    /// checked against the descriptor. The variable must hold a string of
+    /// the descriptor's encoding that starts at the element's byte. The
+    /// access may reach as many code units as both the descriptor and the
+    /// variable's own string allow.
     pub(crate) fn string_element(
         &self,
         variables: &VariableTable,
-        reference: Slot,
-        ref_var_index: VarIndex,
-        descriptor: &ArrayDescriptor,
-        index: i64,
+        element: &Element,
     ) -> Result<StringElement, Trap> {
-        let named = self.named(variables, reference)?;
-        if index < 0 || index >= i64::from(descriptor.total_elements) {
-            return Err(Trap::ArrayIndexOutOfBounds {
-                var_index: ref_var_index,
-                index: index as i32,
-                total_elements: descriptor.total_elements,
-            });
-        }
-        let place = (index as u32)
+        let named = self.named(variables, element.reference)?;
+        element.check_index(None)?;
+        let descriptor = element.descriptor;
+        let place = (element.index as u32)
             .checked_mul(descriptor.element_stride())
             .and_then(|bytes| named.offset.checked_add(bytes))
             .ok_or(misfit(&named, u32::MAX))?;
@@ -595,10 +578,12 @@ mod tests {
         let loaded = references.load_element(
             &variables,
             &[0u8; 16],
-            Slot::from_i64(1),
-            VarIndex::new(1),
-            &descriptor,
-            1 << 29,
+            &Element {
+                reference: Slot::from_i64(1),
+                ref_var_index: VarIndex::new(1),
+                descriptor: &descriptor,
+                index: 1 << 29,
+            },
             B32,
         );
 

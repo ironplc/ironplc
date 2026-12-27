@@ -2407,10 +2407,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
                 let element = indirect::References::new(container, entry_scope).string_element(
                     variables,
-                    reference,
-                    ref_var_index,
-                    desc,
-                    index,
+                    &indirect::Element {
+                        reference,
+                        ref_var_index,
+                        descriptor: desc,
+                        index,
+                    },
                 )?;
                 let buf_idx = string_array::load(
                     data_region,
@@ -2462,10 +2464,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
                 let element = indirect::References::new(container, entry_scope).string_element(
                     variables,
-                    reference,
-                    ref_var_index,
-                    desc,
-                    index,
+                    &indirect::Element {
+                        reference,
+                        ref_var_index,
+                        descriptor: desc,
+                        index,
+                    },
                 )?;
                 string_array::store(
                     data_region,
@@ -2853,10 +2857,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let value = indirect::References::new(container, entry_scope).load_element(
                     variables,
                     data_region,
-                    reference,
-                    ref_var_index,
-                    descriptor,
-                    index,
+                    &indirect::Element {
+                        reference,
+                        ref_var_index,
+                        descriptor,
+                        index,
+                    },
                     form,
                 )?;
                 stack.push(value)?;
@@ -2873,10 +2879,12 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 indirect::References::new(container, entry_scope).store_element(
                     variables,
                     data_region,
-                    reference,
-                    ref_var_index,
-                    descriptor,
-                    index,
+                    &indirect::Element {
+                        reference,
+                        ref_var_index,
+                        descriptor,
+                        index,
+                    },
                     form,
                     value,
                 )?;

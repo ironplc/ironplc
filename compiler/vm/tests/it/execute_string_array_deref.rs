@@ -404,6 +404,9 @@ fn execute_when_str_array_deref_reaches_shorter_variable_then_stops_at_its_capac
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
         vm.run_round(Duration::ZERO).unwrap();
     }
-    assert_eq!(&b.data_region[STRIDE + 2..STRIDE + 4], &CAPACITY.to_le_bytes());
+    assert_eq!(
+        &b.data_region[STRIDE + 2..STRIDE + 4],
+        &CAPACITY.to_le_bytes()
+    );
     assert_eq!(&b.data_region[STRIDE + 6..STRIDE + 9], b"xyz");
 }

@@ -184,9 +184,7 @@ fn execute_when_copy_region_deref_of_null_then_null_dereference() {
 #[case::bit_above_the_tag(1 << 33)]
 #[case::just_past_the_variable_indices(u64::from(u16::MAX) + 1)]
 #[case::other_instance(u64::from(OTHER_INSTANCE_VAR))]
-fn execute_when_copy_region_deref_names_no_variable_then_invalid_reference(
-    #[case] reference: u64,
-) {
+fn execute_when_copy_region_deref_names_no_variable_then_invalid_reference(#[case] reference: u64) {
     assert_eq!(
         run(&deref_container(4, 4, reference)),
         Err(Trap::InvalidReference(reference))
@@ -225,10 +223,7 @@ fn execute_when_copy_region_deref_of_part_of_variable_then_copies() {
     }
 
     assert_eq!(&bufs.data_region[0..16], &[0u8; 16]);
-    assert_eq!(
-        &bufs.data_region[16..24],
-        &i64::from(SEED).to_le_bytes()
-    );
+    assert_eq!(&bufs.data_region[16..24], &i64::from(SEED).to_le_bytes());
 }
 
 /// The two ends are sized from their descriptors, as `COPY_REGION`'s are.

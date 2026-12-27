@@ -315,7 +315,10 @@ fn execute_when_array_deref_does_not_fit_then_access_does_not_fit(
     let misfit = Trap::AccessDoesNotFit { reference, offset };
 
     assert_eq!(
-        run(&deref_container(&load_scan_as(index, desc, form), reference)),
+        run(&deref_container(
+            &load_scan_as(index, desc, form),
+            reference
+        )),
         Err(misfit.clone())
     );
     assert_eq!(
