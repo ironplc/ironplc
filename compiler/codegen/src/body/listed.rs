@@ -36,7 +36,8 @@ fn stored_type(lowering: &Program, stored: Stored) -> Option<TypeId> {
 
 /// Lists the variable `name`, which a reference names whole
 /// (`compile_reference::reference_to`): a string variable by the run its
-/// header starts, and any other by its slot.
+/// header starts, and any other by its slot, with its runs when the slot
+/// holds the offset of one.
 ///
 /// A variable the table has no held type for is not listed. No instruction
 /// follows a reference to one: it is a function block instance, which this

@@ -17,6 +17,8 @@ program stops, and nothing is read or written, when the access:
 * reads or writes a value that is stored another way than the one that is
   there, such as a ``BYTE`` where a ``STRING`` is, or an ``INT`` where a
   ``UINT`` is
+* reaches a string whose stored length or encoding is not the one the
+  variable was declared with, or would copy such a string over it
 
 Without the check, such an access would read or change the memory of
 another variable.

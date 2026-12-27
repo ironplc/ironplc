@@ -280,7 +280,7 @@ A form says how the value fills its slot. A value narrower than 32 bits is exten
 
 **REQ-CF-container-049** A slot object is 4 bytes: `var_index` (u16), then `held_type` (u16). A run object is 8 bytes: `data_offset` (u32), `held_type` (u16), then 2 reserved bytes.
 
-A slot object is a slot of the variable table. When its held type is a scalar or a reference, the slot holds the value. When it is a string, an array or a structure, the slot holds the offset of the variable's run of the data region.
+A slot object is a slot of the variable table. When its held type is a scalar or a reference, the slot holds the value. When it is a string, an array or a structure, the slot holds the offset of the variable's run of the data region, and the table lists that run too, as a run object of the same held type: the VM follows a reference to the slot only to a run the table lists ([REQ-PMM-vm-009](pointer-memory-model.md#what-the-bytecode-vm-checks)).
 
 A run object is a run of the data region. It starts at `data_offset`, and its size is the size of a value of its held type.
 

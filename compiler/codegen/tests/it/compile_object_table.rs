@@ -7,6 +7,7 @@ use ironplc_container::{
     ValueForm, VarIndex,
 };
 use ironplc_parser::options::{CompilerOptions, Dialect};
+use ironplc_vm::error::Trap;
 use rstest::rstest;
 use spec_test_macro::spec_test;
 
@@ -330,4 +331,177 @@ fn run_when_pointer_bound_to_variable_held_the_same_way_then_reads_and_writes_it
     assert_eq!(snapshot.read_as::<i64>("bits"), 0x3F80_0000);
     assert_eq!(snapshot.read_as::<i64>("high"), 0xFFFF_FFFF);
     assert_eq!(snapshot.read_as::<i64>("w"), 65535);
+}
+
+/// A reference to a whole array or structure names the variable's slot,
+/// which holds the offset of its run, so the slot and the run are both
+/// listed. A variable of a function block has a run in each instance.
+#[test]
+fn compile_when_reference_made_to_whole_array_then_slot_and_runs_listed() {
+    let source = "TYPE V2 : ARRAY[0..1] OF INT; V3 : ARRAY[0..2] OF INT; END_TYPE
+         FUNCTION_BLOCK FB
+           VAR vals : V2; pv : REF_TO V2; END_VAR
+           VAR_OUTPUT seen : INT; END_VAR
+           pv := REF(vals);
+           pv^[1] := pv^[1] + 3;
+           seen := vals[1];
+         END_FUNCTION_BLOCK
+         PROGRAM main
+           VAR f : FB; g : FB; a : V3; pa : REF_TO V3;
+               r1 : INT; r2 : INT; r3 : INT; END_VAR
+           f(); g(); g();
+           pa := REF(a);
+           pa^[2] := 9;
+           r1 := f.seen; r2 := g.seen; r3 := a[2];
+         END_PROGRAM";
+    let options = CompilerOptions::from_dialect(Dialect::Codesys);
+    let container = parse_and_compile(source, &options);
+    let table = &container.type_section.as_ref().unwrap().object_table;
+
+    let int = held_index(table, &HeldType::Scalar(ScalarForm::S16));
+    let of = |count| HeldType::Array {
+        element: int,
+        count,
+        stride: 8,
+    };
+    let mut slots: Vec<HeldType> = listed_slots(table)
+        .into_iter()
+        .map(|(_, held)| held)
+        .collect();
+    slots.sort_by_key(|held| format!("{held:?}"));
+    assert_eq!(slots, vec![of(2), of(3)]);
+    let mut runs = listed_runs(table);
+    runs.sort_by_key(|held| format!("{held:?}"));
+    assert_eq!(runs, vec![of(2), of(2), of(3)]);
+
+    let snapshot = Snapshot::run(source, &options);
+    assert_eq!(snapshot.read_as::<i64>("r1"), 3);
+    assert_eq!(snapshot.read_as::<i64>("r2"), 6);
+    assert_eq!(snapshot.read_as::<i64>("r3"), 9);
+}
+
+/// REQ-PMM-codegen-026: an output of a function that the function passes
+/// on to a `VAR_IN_OUT` parameter is listed as the value its own variable
+/// holds, and so is the result of a function whose field is passed on.
+#[spec_test(REQ_PMM_codegen_026)]
+fn compile_when_reference_made_to_output_or_result_then_listed_as_its_value() {
+    let source = "TYPE P : STRUCT a : INT; b : INT; END_STRUCT; END_TYPE
+         FUNCTION BUMP : BOOL VAR_IN_OUT v : INT; END_VAR
+           v := v + 1;
+           BUMP := TRUE;
+         END_FUNCTION
+         FUNCTION F : INT
+           VAR_OUTPUT o : INT; END_VAR
+           VAR ok : BOOL; END_VAR
+           o := 1;
+           ok := BUMP(o);
+           F := o;
+         END_FUNCTION
+         FUNCTION G : P
+           VAR ok : BOOL; END_VAR
+           G.a := 5;
+           G.b := 7;
+           ok := BUMP(G.b);
+           ok := BUMP(G.a);
+         END_FUNCTION
+         PROGRAM main
+           VAR s : P; r : INT; r1 : INT; r2 : INT; END_VAR
+           r := F();
+           s := G();
+           r1 := s.a;
+           r2 := s.b;
+         END_PROGRAM";
+    let (container, table) = compile(source);
+
+    let int = held_index(&table, &HeldType::Scalar(ScalarForm::S16));
+    assert_eq!(
+        listed_slots(&table),
+        vec![(
+            function_var_index(&container, "o"),
+            HeldType::Scalar(ScalarForm::S16)
+        )]
+    );
+    assert_eq!(
+        listed_runs(&table),
+        vec![HeldType::Structure {
+            size: 16,
+            fields: vec![
+                HeldField {
+                    offset: 0,
+                    held_type: int,
+                },
+                HeldField {
+                    offset: 8,
+                    held_type: int,
+                },
+            ],
+        }]
+    );
+
+    let snapshot = Snapshot::run(source, &options());
+    assert_eq!(snapshot.read_as::<i64>("r"), 2);
+    assert_eq!(snapshot.read_as::<i64>("r1"), 6);
+    assert_eq!(snapshot.read_as::<i64>("r2"), 8);
+}
+
+/// A `VAR_IN_OUT` parameter passed on to another call hands on the
+/// reference its caller made, so nothing is listed for it: what the
+/// reference names was listed where it was made.
+#[test]
+fn compile_when_in_out_parameter_passed_on_then_only_the_callers_variable_listed() {
+    let source = "FUNCTION BUMP : BOOL VAR_IN_OUT v : INT; END_VAR
+           v := v + 1;
+           BUMP := TRUE;
+         END_FUNCTION
+         FUNCTION TWICE : BOOL VAR_IN_OUT v : INT; END_VAR
+           TWICE := BUMP(v) AND BUMP(v);
+         END_FUNCTION
+         PROGRAM main
+           VAR x : INT; ok : BOOL; END_VAR
+           ok := TWICE(x);
+         END_PROGRAM";
+    let (container, table) = compile(source);
+
+    assert_eq!(
+        listed_slots(&table),
+        vec![(
+            vm_var_index(&container, "x"),
+            HeldType::Scalar(ScalarForm::S16)
+        )]
+    );
+    assert_eq!(table.runs, vec![]);
+    assert_eq!(Snapshot::run(source, &options()).read_as::<i64>("x"), 2);
+}
+
+/// REQ-PMM-vm-009, end to end: an array of strings of a function block
+/// has no run of its own, so a reference to it leads to no variable. The
+/// program stops, and does not read the string of the program that lies
+/// at the offset the array's slot holds.
+#[test]
+fn run_when_reference_made_to_block_variable_with_no_run_then_invalid_reference() {
+    let source = "TYPE Names : ARRAY[0..1] OF STRING[5]; END_TYPE
+         FUNCTION_BLOCK FB
+           VAR names : Names; pn : REF_TO Names; t : STRING[5]; END_VAR
+           VAR_OUTPUT seen : STRING[5]; END_VAR
+           pn := REF(names);
+           t := pn^[0];
+           seen := t;
+         END_FUNCTION_BLOCK
+         PROGRAM main
+           VAR first : STRING[5] := 'zzzzz'; f : FB; r : STRING[5]; END_VAR
+           f();
+           r := f.seen;
+         END_PROGRAM";
+
+    let (snapshot, fault) =
+        Snapshot::try_run(source, &CompilerOptions::from_dialect(Dialect::Codesys));
+
+    let fault = fault.expect("the scan traps");
+    assert!(
+        matches!(fault.trap, Trap::InvalidReference(_)),
+        "trapped with {:?}",
+        fault.trap
+    );
+    assert_eq!(snapshot.read("first"), "zzzzz");
+    assert_eq!(snapshot.read("r"), "");
 }

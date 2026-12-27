@@ -515,7 +515,7 @@ A reference is a variable-table index carried in an I64 slot, with `u64::MAX` re
 - `r^ := e` compiles to the value, the reference, then `STORE_INDIRECT`.
 - Element access through a reference to an array uses `LOAD_ARRAY_DEREF` / `STORE_ARRAY_DEREF`, which resolve the reference and bounds-check in one instruction.
 
-Every indirect access null-checks first (`V4004 NullDereference`), and then looks the reference up in the object table (`V4012 InvalidReference`). A variable reference must also name a slot in the program instance's scope rather than the current frame's, since a reference names a variable in a caller's frame. The access is then compared with the variable (`V4013 AccessDoesNotFit`). Codegen initializes every reference variable to the NULL sentinel during program setup, because a zeroed slot would otherwise be a *valid* index to variable 0. See `specs/design/ref-to.md` for the full safety rules (no `REF` of array elements, no `REF` of function-local temporaries, `=`/`<>` comparison only).
+Every indirect access null-checks first (`V4004 NullDereference`), and then looks the reference up in the object table (`V4012 InvalidReference`). A variable reference must also name a slot in the program instance's scope rather than the current frame's, since a reference names a variable in a caller's frame. Where that slot holds the offset of an array, a structure or a string, the offset must be where the table lists a run of the same held type (`V4012`). The access is then compared with the variable (`V4013 AccessDoesNotFit`). Codegen initializes every reference variable to the NULL sentinel during program setup, because a zeroed slot would otherwise be a *valid* index to variable 0. See `specs/design/ref-to.md` for the full safety rules (no `REF` of array elements, no `REF` of function-local temporaries, `=`/`<>` comparison only).
 
 #### Example
 
@@ -885,7 +885,9 @@ and must agree, as for `COPY_REGION`. The bytes written must be the whole of
 a variable, an element or a field that the object table lists for the
 reference: a reference that names no listed variable traps `InvalidReference`
 (V4012), and a copy that is not the whole of one traps `AccessDoesNotFit`
-(V4013).
+(V4013). Where the copy covers a string, the bytes it brings there must start
+with the header of a string of the same encoding and capacity, no longer than
+that capacity (V4013): every later store to the string goes by its header.
 
 Descriptors cannot distinguish `ARRAY[1..6] OF INT` from
 `ARRAY[1..2,1..3] OF INT`, nor `INT` elements from `DINT` elements (both are
@@ -969,7 +971,7 @@ Operands marked `data_offset` are u32 byte offsets into the data region, fixed a
 
 String *arrays* have their own opcodes, because the element's `data_offset` is computed at runtime from the flat index. The first three take the array's variable index and an array descriptor index, and bounds-check like `LOAD_ARRAY`.
 
-The element load and store also have a deref form, which takes the variable holding a reference to the array, as `LOAD_ARRAY_DEREF` does. The reference is a data-region reference to the first element's header, or a variable reference to the array's variable ([var-in-out-parameters.md](var-in-out-parameters.md), References); a null reference traps `V4004`, and an index outside the array traps `V4005` naming the reference variable. A single string a reference refers to is the one element of a one-element array. The element must be a string of the descriptor's encoding in the variable the reference names, as the object table lists it: a reference that names no listed variable traps `V4012`, and an element that is not such a string traps `V4013`. A store keeps to the shorter of the descriptor's capacity and the string's own.
+The element load and store also have a deref form, which takes the variable holding a reference to the array, as `LOAD_ARRAY_DEREF` does. The reference is a data-region reference to the first element's header, or a variable reference to the array's variable ([var-in-out-parameters.md](var-in-out-parameters.md), References); a null reference traps `V4004`, and an index outside the array traps `V4005` naming the reference variable. A single string a reference refers to is the one element of a one-element array. The element must be a string of the descriptor's encoding in the variable the reference names, as the object table lists it, and its header must state that encoding: a reference that names no listed variable traps `V4012`, and an element that is not such a string traps `V4013`. A store keeps to the shorter of the descriptor's capacity and the string's own.
 
 | Byte | Opcode | Operands | Stack effect | Description |
 |---|--------|----------|-------------|-------------|
