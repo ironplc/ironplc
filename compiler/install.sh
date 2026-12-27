@@ -25,7 +25,6 @@ REPO="ironplc/ironplc"
 RELEASE_URL="${IRONPLC_RELEASE_URL:-https://github.com/${REPO}/releases/download}"
 LATEST_API="https://api.github.com/repos/${REPO}/releases/latest"
 LATEST_REDIRECT="https://github.com/${REPO}/releases/latest"
-ISSUES_URL="https://github.com/${REPO}/issues"
 DEFAULT_INSTALL_DIR="${HOME}/.ironplc"
 # Every executable a release archive carries. There is no optional binary: the
 # compiler, the runtime, the MCP server and the debug server are one toolchain,
