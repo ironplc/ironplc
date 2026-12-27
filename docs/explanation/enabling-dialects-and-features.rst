@@ -139,6 +139,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-constant-initializer-expressions``,
    ``--allow-radix-case-labels``, ``--allow-paren-string-length``,
    ``--allow-typed-case-labels``,
+   ``--allow-string-length-expression``,
    ``--allow-struct-initializer-expressions``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,

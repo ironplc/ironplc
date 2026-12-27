@@ -219,3 +219,5 @@ P4135,ForControlSubscriptNotLiteral,A subscript of the array element that is the
 P4136,TypedCaseLabelNotAllowed,An integer written with its type as a CASE label requires choosing a dialect or --allow-typed-case-labels flag
 P4137,TypedSubrangeDefaultNotAllowed,An integer written with its type as the default of a subrange requires choosing a dialect or --allow-typed-subrange-default flag
 P4138,StructureMemberAddressNotAllowed,An address on an element of a structure requires choosing a dialect or --allow-structure-member-address flag
+P4139,StringLengthExpressionNotAllowed,An expression as the length of a string requires choosing a dialect or --allow-string-length-expression flag
+P4140,StringLengthNotConstantExpression,String length expression is not a constant expression a length accepts

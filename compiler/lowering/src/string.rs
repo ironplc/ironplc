@@ -124,7 +124,7 @@ impl Lowering<'_> {
             Some(FunctionReturnType::String(spec) | FunctionReturnType::WString(spec)) => {
                 match &spec.length {
                     Some(IntegerRef::Literal(length)) => u32::try_from(length.value).ok(),
-                    Some(IntegerRef::Constant(_)) | None => None,
+                    Some(IntegerRef::Constant(_) | IntegerRef::Expression(_)) | None => None,
                 }
             }
             Some(

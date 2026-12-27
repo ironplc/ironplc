@@ -246,6 +246,11 @@ END_CONFIGURATION"
     CompilerOptions::default
 )]
 #[case::string_length("TYPE S : STRING·[·10·]; END_TYPE", verbatim, CompilerOptions::default)]
+#[case::string_length_expression(
+    "PROGRAM main VAR s·:·STRING·[·N·*·2·]·; END_VAR s := 'a'; END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::array_element_string_length(
     "TYPE A : ARRAY[0..3] OF STRING·[·10·]; END_TYPE",
     verbatim,

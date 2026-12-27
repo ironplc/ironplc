@@ -243,7 +243,7 @@ impl TypeSizes {
     ) -> Result<Layout, UnsizedPart> {
         let length = match length {
             Some(IntegerRef::Literal(literal)) => literal.value,
-            Some(IntegerRef::Constant(_)) => {
+            Some(IntegerRef::Constant(_) | IntegerRef::Expression(_)) => {
                 return unsupported("a string length that is not known")
             }
             None => u128::from(self.default_string_length),

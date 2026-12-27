@@ -64,8 +64,9 @@ impl Vm {
     ///
     /// Returns `Err(Trap)` if the container's declared call depth is invalid
     /// or exceeds the frame buffer, if it declares the system variables
-    /// without slots to hold them, or if an `FB_CALL` in its code
-    /// names no function block the VM can run. The checks run here, before
+    /// without slots to hold them, if an `FB_CALL` in its code
+    /// names no function block the VM can run, or if its object table does
+    /// not describe storage it has. The checks run here, before
     /// either entry path ([`start`](VmReady::start) or
     /// [`resume`](VmReady::resume)), and before any buffer is written. The
     /// error is a bare [`Trap`] rather than a [`FaultContext`] because it
@@ -78,6 +79,7 @@ impl Vm {
         validate_call_depth(container, bufs.frames.len())?;
         system_globals::validate(container, bufs.vars.len())?;
         load_check::validate_fb_call_types(container)?;
+        load_check::validate_object_table(container)?;
 
         // Populate task_states from the container's task table.
         for (i, t) in container.task_table.tasks.iter().enumerate() {
