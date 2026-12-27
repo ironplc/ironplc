@@ -21,10 +21,15 @@ OIP has no Debug Adapter Protocol (DAP) support. Its live link is an HTTP
 service: a client loads a module, streams values, forces them, and controls
 the simulation. IronPLC's own debugger launches programs in IronPLC's VM
 (`ironplcvmd`) and speaks DAP. It will gain forcing through the custom
-requests `ironplc/forceVariable` and `ironplc/unforceVariable`
-([Debugger Support](../design/debugger-support.md)), and the members of
-structures, arrays and function block instances through DAP's `variables`
+requests `ironplc/forceVariable`, `ironplc/unforceVariable` and
+`ironplc/unforceAll` and the event `ironplc/forcesChanged`
+([Writing and Forcing Variables in the Debugger](https://github.com/ironplc/ironplc/pull/3042),
+under review), and the members of structures, arrays and function block
+instances through DAP's `variables`
 ([Variable Inspection Model](../design/variable-inspection-model.md)).
+[Variable History](../design/variable-history.md) shows a program's variables
+with sparklines, for Run Program and the debugger, through two requests of its
+own.
 
 In VS Code, the Variables panel and DAP's inline values fill in only while the
 debuggee is stopped. Live view needs values while the line runs.
@@ -69,12 +74,14 @@ also speaks, and it gives F5 and the debug toolbar with no new process.
 * Standard DAP carries `launch`, `pause`, `continue`, `next` (one physics
   step), `restart` (send the program again) and `disconnect`, and, while the
   simulation is paused, `scopes`, `variables` and `evaluate`.
-* IronPLC's own DAP messages carry the rest: `ironplc/watch` and the
-  `ironplc/values` event for values while running, `ironplc/forceVariable` and
-  `ironplc/unforceVariable` (the names Debugger Support reserves) with the
-  `ironplc/forced` event for forces, `ironplc/stepUntil` to step to a time, and
-  the `ironplc/liveState` event for the connection and faults. They are named
-  for what they do, not for OIP, so `ironplcvmd` can implement them.
+* IronPLC's own DAP messages carry the rest, and wherever the debugger has a
+  message for something, the adapter uses that one: the forcing design's
+  requests and its `ironplc/forcesChanged` event for forces, and Variable
+  History's `ironplc/variableList` and `ironplc/variableHistory`. What is new,
+  the `ironplc/values` event for values while running, `ironplc/stepUntil` to
+  step to a time, and the `ironplc/liveState` event for the connection and
+  faults, is named for what it does, not for OIP, so `ironplcvmd` can
+  implement it.
 * Variables are named by their `evaluateName`, an access path qualified by
   program instance.
 * `setBreakpoints` answers every breakpoint unverified, until OIP can pause a
@@ -83,8 +90,11 @@ also speaks, and it gives F5 and the debug toolbar with no new process.
 ### Consequences
 
 * Good, because the editor's features work with any adapter that implements
-  the same messages, IronPLC's own debugger included, and members shown
-  through `variables` reach live view with no new editor code.
+  the same messages, and the forcing design's marks, Variable History, and
+  members shown through `variables` reach live view with no new editor code.
+* Bad, because IronPLC's own debugger can implement the new messages only once
+  the container records program instance names, so that it names a variable
+  `Line.Eye` as a live view does.
 * Good, because F5, the debug toolbar, Restart and Stop work as in every
   VS Code debugger, and values update while the line runs.
 * Good, because there is no adapter binary to build, ship or locate.

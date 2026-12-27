@@ -109,16 +109,17 @@ source, `.TcPOU` files included.
 
 A live view is a VS Code debug session, and the editor reaches it only
 through the Debug Adapter Protocol (DAP), as it reaches IronPLC's own debugger
-([ADR-0089](../adrs/0089-the-editor-reaches-an-oip-live-view-only-through-dap.md)).
+([ADR-0090](../adrs/0090-the-editor-reaches-an-oip-live-view-only-through-dap.md)).
 The session's adapter is the only part that talks to the live link. Standard
 DAP gives F5, the debug toolbar, Restart and the Variables panel. VS Code
 shows standard DAP values only while the debuggee is stopped, so values while
 the line runs, forces and stepping to a time travel as IronPLC's own DAP
-requests and events. Forcing uses the requests
-[Debugger Support](debugger-support.md) reserves for the debugger's forcing.
-What the editor builds on this interface, values in the source, force markers
-and the replay, works with any adapter that implements it, IronPLC's own
-debugger included.
+requests and events. Forcing uses the debugger's forcing requests, and
+[Variable History](variable-history.md) shows a live view through the same two
+requests it uses for Run Program and the debugger. What the editor builds on
+this interface, values in the source, force markers and the replay, works
+with any adapter that implements it. IronPLC's own debugger can be one once
+its container records program instance names (§4.2).
 
 The Testing panel uses none of that: it runs OIP's test runner as a process,
 as CI does.
@@ -177,7 +178,13 @@ Out of scope, and not blocked by this design (§11):
     link documents a `TIME` as milliseconds, and nanoseconds for the other time
     types of OIP's own engine; this design takes the manifest's unit
     (REQ-OIP-oip-036);
-  - that `stop` then `run` starts the scene afresh, as a test does (§3).
+  - that `stop` then `run` starts the scene afresh, as a test does (§3);
+  - that the stream's `time` goes backwards when OIP takes a running
+    simulation back to an earlier step, which this design reads from OIP's
+    source and has not tried (§4.3).
+- **The forcing design**, [Writing and Forcing Variables in the Debugger](https://github.com/ironplc/ironplc/pull/3042),
+  under review. Live view uses its requests, its event and its rules for
+  reading a value as text, with the changes §4.2 lists.
 
 ### Requirements and conformance
 
@@ -213,7 +220,8 @@ follows its answer.
 | Are function block internals, arrays and structures in scope? | No; deferred (§11.1). |
 | When they return, what happens to a member that doesn't fit in the module's I/O image? | It is left out of the manifest, as a variable of an unsupported type is today. The variables listed today keep their entries and addresses (§11). |
 | Does VS Code repeat what OIP's own app does with the module? | No: no watch list of its own, no writing or forcing a value by hand, and no speed control (§Overview). |
-| Does live view have an interface of its own, or IronPLC's debugger's? | The debugger's: the editor reaches a live view only through DAP, and forces with the debugger's `ironplc/forceVariable` and `ironplc/unforceVariable` (§4, ADR-0089). |
+| Does live view have an interface of its own, or IronPLC's debugger's? | The debugger's: the editor reaches a live view only through DAP, with the forcing design's requests and event, made the same in both designs (§4.2, ADR-0090). |
+| Does a live view show in Variable History? | Yes, through its two requests, as Variable History already says (§4.3). |
 
 ## 1. Architecture
 
@@ -226,8 +234,8 @@ follows its answer.
  │   │                        (Node, headless)    │        │                  │
  │   │ "Open in Live View"                        │        │                  │
  │   ▼                                            │        │                  │
- │  editor side: values in the source,            │        │                  │
- │  force markers, replay, Release All Forces     │        │                  │
+ │  editor side: values in the source, Variable   │        │                  │
+ │  History, force marks, replay, Release All     │        │                  │
  │   │                                            │        │                  │
  │   │ DAP: standard requests, and IronPLC's own  │        │                  │
  │   │ requests and events (§4)                   │  HTTP  │                  │
@@ -244,8 +252,8 @@ follows its answer.
 ```
 
 The **Testing panel** finds the OIP projects in the workspace and runs their
-tests with OIP's runner. The **editor side** shows values in the source, marks
-forces, replays a failed test and releases forces. It talks to the session
+tests with OIP's runner. The **editor side** shows values in the source and
+Variable History, marks forces, replays a failed test and releases forces. It talks to the session
 only through DAP, and knows nothing of OIP. The **`ironplc-oip` adapter** owns
 one connection to OIP for one debug session. Its **live model** holds what OIP
 last reported: the manifest IronPLC sent, the value of each streamed name, the
@@ -329,7 +337,7 @@ OIP, and run the test again from the Testing panel.
 
 **REQ-LV-vscode-021** After the last input, it sends `ironplc/stepUntil` with the earliest `failedAt` of the test's failed checks, and leaves the simulation paused.
 
-**REQ-LV-vscode-022** The value it forces is the test input's value with `{"text": …}` unwrapped to its text and a quoted IEC `TIME` literal turned into its milliseconds; a Boolean, a number and a quoted 64-bit integer are passed as they are.
+**REQ-LV-vscode-022** The text it forces is the test input's value written as IEC text: `TRUE` or `FALSE` for a Boolean, the decimal digits of a number or of a quoted 64-bit integer, a quoted `TIME` literal as it is, and `{"text": …}` as a string literal in single quotes.
 
 **REQ-LV-vscode-024** An `ironplc/forceVariable` that fails, because the tag is not a variable the manifest lists (such as a tag only a part publishes), stops the replay paused at that input's time, with a message naming the tag.
 
@@ -352,7 +360,7 @@ A live view is a debug session of type `ironplc-oip`, with an adapter that
 runs inside the VS Code extension (`DebugAdapterInlineImplementation`). It
 starts no process. The editor reaches the session only through DAP, as it
 reaches IronPLC's own debugger, and the adapter is the only part that talks to
-the live link (ADR-0089).
+the live link (ADR-0090).
 
 **REQ-LV-vscode-030** The VS Code extension contributes a debugger of type `ironplc-oip` whose adapter runs in the VS Code extension's own process.
 
@@ -387,44 +395,117 @@ the live link (ADR-0089).
 ### 4.2 IronPLC's own requests and events
 
 VS Code shows standard DAP values only while the debuggee is stopped, and DAP
-has no request to force a value or step to a time. The adapter adds these.
-`ironplc/forceVariable` and `ironplc/unforceVariable` are the names
-[Debugger Support](debugger-support.md) reserves for the debugger's forcing.
-The others are named for what they do, not for OIP, so IronPLC's own debugger
-can implement them too.
+has no request to force a value or step to a time. The adapter adds what is
+missing, and uses the messages IronPLC's debugger uses wherever the debugger
+has one:
 
-A variable is named in every request and event by its `evaluateName`: its
-access path qualified by its program instance, as the manifest writes it
-(`Line.Eye`).
+- **Forcing** uses the requests and the event of
+  [Writing and Forcing Variables in the Debugger](https://github.com/ironplc/ironplc/pull/3042)
+  (`variable-forcing.md`, under review in pull request 3042).
+- **Variable History** uses its two requests (§4.3).
+- **Values while running**, **stepping to a time** and the **connection and
+  faults** are new. They are named for what they do, not for OIP, so
+  IronPLC's own debugger can implement them.
+
+A variable is named in every message by its `evaluateName`: its access path
+qualified by its program instance, as the manifest writes it (`Line.Eye`).
+Times are in milliseconds of simulated time, as Variable History gives them.
 
 | Message | Kind | Arguments or body | What the adapter does |
 |---------|------|-------------------|-----------------------|
-| `ironplc/watch` | request | `{"names": [...]}` | Streams exactly these names (§6.3) |
-| `ironplc/values` | event | `{"time": s, "values": [{"evaluateName", "value", "type"}]}` | Sent for the names whose values changed, each formatted as §6.2 says |
-| `ironplc/forceVariable` | request | `{"evaluateName", "value"}` | `POST /v1/force`; fails with OIP's reason when OIP refuses it |
-| `ironplc/unforceVariable` | request | `{"evaluateNames": [...]}` | `POST /v1/release` naming them |
-| `ironplc/forced` | event | `{"forced": [{"evaluateName", "bySession", "around"}]}` | Sent whenever the forced set changes |
-| `ironplc/stepUntil` | request | `{"time": s}` | Steps the simulation to simulated time `s` and answers when it has paused there |
+| `ironplc/values` | event | `{"timeMs", "values": [{"evaluateName", "value", "type"}]}` | Sent for the variables whose values changed (§6.3) |
+| `ironplc/forceVariable` | request | `{"evaluateName", "value"}`, the value as text | `POST /v1/force`; fails with OIP's reason when OIP refuses it |
+| `ironplc/unforceVariable` | request | `{"evaluateName"}` | `POST /v1/release` naming it |
+| `ironplc/unforceAll` | request | none | `POST /v1/release` naming the session's own forces (§8.2) |
+| `ironplc/forcesChanged` | event | `{"forced": [{"evaluateName", "value", "bySession", "around"}]}` | Sent whenever the forced set changes |
+| `ironplc/variableList`, `ironplc/variableHistory` | request | as [Variable History](variable-history.md) §3 says | Answers from the stream's samples (§4.3) |
+| `ironplc/stepUntil` | request | `{"timeMs"}` | Steps the simulation to that simulated time and answers when it has paused there |
 | `ironplc/liveState` | event | `{"connected", "programMatches", "fault"}` | Sent whenever one of them changes (§6.3, §7, §9.2) |
 
-**REQ-LV-vscode-037** `ironplc/watch` makes the adapter stream exactly the names it gives that the manifest lists, at most 20,000, replacing the names of the previous `ironplc/watch`.
+The forcing design gives the same requests and the same event, with these
+changes, which the forcing design adopts so that the two stay one interface:
 
-**REQ-LV-vscode-038** The adapter sends `ironplc/values` with an entry for each watched name whose value changed, each with the value formatted as §6.2 says and the manifest's type, and with every watched name the first time it has a value.
+| | Forcing design today | Both |
+|---|---|---|
+| Variable | `name`, optional `variablesReference` | `evaluateName` |
+| Release all | `ironplc/unforceAll` | The same. In a live view, the adapter releases this session's own forces, by name (§0) |
+| Event | `ironplc/forcesChanged`, with names and values | The same, with `evaluateName`, and `bySession` and `around` where an adapter knows them. `value` is optional, because OIP's stream names a force set in OIP's editor without its value |
 
-**REQ-LV-vscode-039** `ironplc/forceVariable` sends `POST /v1/force` with `{"program":<hello.program.id>,"values":{<evaluateName>:<value>}}`, where a BOOL is a JSON Boolean, an integer outside ±9,007,199,254,740,991 is a string of its digits, any other number is a JSON number, and text is a JSON string; it fails with OIP's reason for a name OIP refuses, and otherwise adds the name to the session's own forces.
+With one event, the forcing design's status bar count and its force marks in
+the Variables panel and in Variable History work for a live view with no code
+of their own. Its *Force Value...* menu appears only on rows the adapter marks
+as forceable (`__vscodeVariableMenuContext`), and this adapter marks none, so
+forcing by hand stays with OIP's own app. Unlike the debug server, this adapter
+answers the forcing requests while the simulation runs.
 
-**REQ-LV-vscode-130** `ironplc/unforceVariable` sends one `POST /v1/release` with `{"program":<id>,"names":[…]}` naming the given names, removes them from the session's own forces, and never sends `"all": true`.
+**REQ-LV-vscode-038** The adapter sends `ironplc/values` with an entry for each streamed variable whose value changed, each with its value formatted as §6.2 says and its type from the build (REQ-LV-cli-004), and with every streamed variable the first time it has a value; `timeMs` is the event's simulated time in milliseconds.
 
-**REQ-LV-vscode-131** The adapter sends `ironplc/forced` whenever the forced set changes, with each forced name, whether it is among the session's own forces, and whether OIP listed it in a force's `around`.
+**REQ-LV-vscode-039** `ironplc/forceVariable` reads its text as the forcing design's text rules say (REQ-VF-container-001 to REQ-VF-container-003) through the language server's `ironplc/oipValue` (REQ-LV-cli-005), and sends `POST /v1/force` with `{"program":<hello.program.id>,"values":{<evaluateName>:<value>}}`; it fails with OIP's reason for a variable OIP refuses or text that is refused, and otherwise adds the variable to the session's own forces.
 
-**REQ-LV-vscode-132** `ironplc/stepUntil` with a time more than 120 s of simulated time ahead sends several `step` actions of at most 120 s, OIP's limit, and answers once the simulation is paused at that time.
+**REQ-LV-vscode-130** `ironplc/unforceVariable` sends `POST /v1/release` with `{"program":<id>,"names":[<evaluateName>]}`, removes the variable from the session's own forces, and never sends `"all": true`.
+
+**REQ-LV-vscode-131** The adapter sends `ironplc/forcesChanged` whenever the forced set changes, with each forced variable's `evaluateName`, its forced value as text when the session forced it, whether it is among the session's own forces, and whether OIP listed it in a force's `around`.
+
+**REQ-LV-vscode-132** `ironplc/stepUntil` with a time more than 120,000 ms of simulated time ahead sends several `step` actions of at most 120 s, OIP's limit, and answers once the simulation is paused at that time.
 
 **REQ-LV-vscode-133** The adapter sends `ironplc/liveState` whenever the session's connection, whether OIP runs the program IronPLC sent, or the fault changes, with the fault as its V code, its task's name and its text (§7), or `null`.
 
+**REQ-LV-vscode-134** While paused, a forced variable's value in `variables` is marked as the forcing design marks it (REQ-VF-vm-cli-040), and `scopes` includes its `Forced` scope (REQ-VF-vm-cli-041).
+
 The Variables panel fills only while the simulation is paused, as it does for
-every debugger. The values in the source are what update while the line runs.
-The `ironplc` debug type, which runs a program in IronPLC's own VM with
-`ironplcvmd`, does not change.
+every debugger. The values in the source and Variable History are what update
+while the line runs. The `ironplc` debug type, which runs a program in
+IronPLC's own VM with `ironplcvmd`, does not change.
+
+**Names in IronPLC's debugger.** For the editor's features to work with
+IronPLC's own debugger, the debugger has to name a program variable as a live
+view does, `Line.Eye`. It cannot yet: the container records no program
+instance's name, so `ironplcvmd` calls the variable `Eye`, and values in the
+source would find no match. The container's debug section has to record each
+program instance's name, as it records each task's (tag 13), before the
+debugger adopts these messages (§11.2).
+
+### 4.3 Variable History
+
+[Variable History](variable-history.md) shows a table of the program's
+variables, each with its value and a sparkline, for Run Program and the
+debugger, and is meant to show a live view too: it learns about a program only
+through `ironplc/variableList` and `ironplc/variableHistory`. The adapter
+answers both from a buffer of the stream's values, so the display needs no OIP
+code. This is not a second watch list: it is the same display with one more
+source, and OIP has no chart of a variable's history of its own.
+
+What the adapter has to handle:
+
+- **Samples, not scans.** The stream sends at most ten updates a second, so a
+  10 ms task shows about one scan in ten. The adapter records a **sample** at
+  each `values` event and numbers its samples itself, because the stream does
+  not count a module's scans. The list says the history holds samples
+  (`"sampled": true`, an addition to Variable History, §12), and the display
+  then says it shows samples.
+- **Quiet periods.** OIP sends no `values` event when nothing changed. While
+  the simulation runs and no event has come for 500 ms, the adapter reads
+  `GET /v1/hello` and records a sample at its `time`, with no changes, so the
+  axis keeps moving.
+- **A run that goes back.** OIP can take a running simulation back to an
+  earlier step of the same program, so its time goes backwards. No stream
+  event announces it, as far as OIP's source at the pinned commit shows. The
+  adapter starts a new history when a sample's time is earlier than the one
+  before. This has not been tried against OIP (§Dependencies).
+- **A new program.** A `hello` event that names another program, and Send to
+  OIP, start a new history.
+
+**REQ-LV-vscode-140** The adapter answers `ironplc/variableList` with the build's variables (REQ-LV-cli-004), the capacity of its buffer, `"sampled": true`, and a `historyId` no earlier history of the session had.
+
+**REQ-LV-vscode-141** The adapter records a sample at each `values` event, numbered one more than the sample before, at the event's time in milliseconds, and answers `ironplc/variableHistory` from those samples as Variable History §3.2 says.
+
+**REQ-LV-vscode-142** While the simulation runs and no `values` event has come for 500 ms, the adapter records a sample with no changes at the `time` of `GET /v1/hello`.
+
+**REQ-LV-vscode-143** A sample whose time is earlier than the sample before it, a `hello` event naming another program, and Send to OIP each start a new history with a new `historyId`.
+
+**REQ-LV-vscode-144** The adapter answers `initialize` with `supportsVariableHistoryWhileRunning` true.
+
+**REQ-LV-vscode-145** An answer to `ironplc/variableHistory` gives a variable the session forced the forcing design's `forcedTo`, and `forcedScans` over the samples at which it was forced.
 
 ## 5. Connecting and sending
 
@@ -487,6 +568,10 @@ the same build.
 
 **REQ-LV-cli-003** `ironplc/oipBuild` with `fuelPerScan` builds the module with that budget, as `--oip-fuel-per-scan` does.
 
+**REQ-LV-cli-004** A successful `ironplc/oipBuild` also answers `variables`, one entry per variable the manifest lists, in its order, in the shape of an entry of Variable History's `ironplc/variableList` (`evaluateName` the manifest name, `name`, `typeName` the declared type, `chart`), and `enumerations`, which gives for each enumeration type a variable has its members' names and the number each holds.
+
+**REQ-LV-cli-005** The language server's `ironplc/oipValue` request, given a variable's declared type name and a text, reads the text as the forcing design's text rules say (REQ-VF-container-001 to REQ-VF-container-003) and answers the JSON value the live link takes for it: a Boolean, a number, a string of digits for an integer outside ±9,007,199,254,740,991, milliseconds for a duration, the number a member holds for an enumeration, and text for a string; or the message that refuses the text.
+
 "Send to OIP" (the command, Restart, or F5 while running) sends DAP's
 `restart` to the session, and the adapter does the same as the first launch
 from the build on:
@@ -539,18 +624,20 @@ Values show after the location as faint text, like TwinCAT's online view. A
 BOOL that is `TRUE` gets a highlighted background. A forced name shows a
 marker (§8). Hovering a value shows its full name and type.
 
-| Type in the manifest | Shown as |
+| Type | Shown as |
 |----------------------|----------|
 | `BOOL` | `TRUE` or `FALSE` |
 | integer, bit string, `REAL`, `LREAL` | the number OIP sends, or its text (`NaN`, `Infinity`, or the digits of a 64-bit integer) |
 | `TIME`, `LTIME` | an IEC duration literal (`T#1s200ms`), from the manifest's `unit` |
 | `DATE`, `LDATE`, `TOD`, `LTOD`, `DT`, `LDT` | an IEC literal (`D#2026-12-26`, `TOD#08:30:00`, `DT#2026-12-26-08:30:00`), from the manifest's `unit` |
 | `STRING`, `WSTRING` | the text in single quotes |
-| an enumeration | the number, as the manifest lists it (REQ-OIP-oip-022) |
+| an enumeration | `<MEMBER> (<number>)`, the member that holds the number OIP sends, as the debugger shows it (REQ-VR-container-050); the number alone when no member holds it |
 
-The adapter formats the JSON values OIP sends, and gives the text in
-`ironplc/values` and `variables`. It does not decode VM storage, so it does
-not duplicate [Variable Value Rendering](variable-value-rendering.md),
+The manifest lists an enumeration as a `DINT` (REQ-OIP-oip-022), so the
+adapter takes each variable's declared type and each enumeration's members
+from the build (REQ-LV-cli-004), not from the manifest. It formats the JSON
+values OIP sends, and gives the text in `ironplc/values`, `variables` and
+Variable History. It does not decode VM storage, so it does not duplicate [Variable Value Rendering](variable-value-rendering.md),
 which formats what the VM holds.
 
 **REQ-LV-vscode-062** The adapter formats each value as the table above says, and each location shows the text the latest `ironplc/values` gives for its name, with a `TRUE` BOOL in the theme colour `ironplc.liveValue.trueBackground`.
@@ -568,13 +655,13 @@ the same name for different signals.
 
 The live link sends at most ten updates a second of wall time, so a pulse
 shorter than that can be missed. Pausing and stepping, which a replay does,
-show the exact state at a moment. A stream is opened with the names it
-watches, so the editor asks only for the names visible editors show, with
-`ironplc/watch`. When that set changes, the adapter opens a stream for the new
-set, then closes the old one when the new one's first `values` event arrives,
-so no update is lost in between.
+show the exact state at a moment.
 
-**REQ-LV-vscode-065** The editor sends `ironplc/watch` naming exactly the listed names that visible editors show, whenever that set changes.
+The adapter streams every listed variable, not only the ones an editor shows,
+so that a variable's history in Variable History starts with the session and
+not when its row comes into view. OIP sends only the values that changed.
+
+**REQ-LV-vscode-065** The adapter opens one stream with `{"all": true}` when the manifest lists at most 20,000 variables, and otherwise names the first 20,000, OIP's limit.
 
 **REQ-LV-vscode-066** A `values` event replaces the live model's value of each name it carries, and leaves every other name's value as it was; a `hello` event clears every value, and `forced` replaces the set of forced names.
 
@@ -610,11 +697,13 @@ panel.
 The editor sets forces only when it replays a test (§3), with
 `ironplc/forceVariable`. OIP's `forced` list holds every forced name, whoever
 forced it, and OIP's own editor marks them. The adapter passes the list on in
-`ironplc/forced`.
+`ironplc/forcesChanged`, the forcing design's event (§4.2), so the forcing
+design's status bar count and its marks in the Variables panel and Variable
+History show a live view's forces too.
 
 ### 8.1 How forces show
 
-**REQ-LV-vscode-080** A name the latest `ironplc/forced` lists shows a force marker beside its locations, and its tooltip says "forced by IronPLC" when the event marks it `bySession`, and "forced in OIP" otherwise.
+**REQ-LV-vscode-080** A name the latest `ironplc/forcesChanged` lists shows a force marker beside its locations, and its tooltip says "forced by IronPLC" when the event marks it `bySession`, and "forced in OIP" otherwise.
 
 **REQ-LV-vscode-081** A name the event marks `around` shows a note that OIP writes its forced value before and after each scan, so the program can change it during a scan.
 
@@ -631,7 +720,7 @@ lists as forced (§0). OIP holds one force per name, so a
 name forced both by IronPLC and in OIP's editor is released too. A force set
 only in OIP's editor is kept.
 
-**REQ-LV-vscode-082** "Release All Forces" sends one `ironplc/unforceVariable` naming each name the latest `ironplc/forced` marks `bySession`, and no other name; with none, it sends nothing.
+**REQ-LV-vscode-082** "Release All Forces" sends `ironplc/unforceAll`, the forcing design's command and request; the adapter then sends one `POST /v1/release` naming each of the session's own forces that OIP still lists, and no other name, and sends nothing when there is none.
 
 **REQ-LV-vscode-083** A name that leaves OIP's forced set, whoever released it, leaves the session's own forces.
 
@@ -644,7 +733,7 @@ IronPLC's forces (item 10, §8.2) and closes the stream. It leaves the simulatio
 and the program in OIP as they are: OIP owns the simulation, and the line
 running on is what the user sees in OIP.
 
-**REQ-LV-vscode-100** `disconnect` and `terminate` release the session's own forces that OIP still lists, as `ironplc/unforceVariable` does, before the adapter answers, then close every stream; they send no `/v1/control` action.
+**REQ-LV-vscode-100** `disconnect` and `terminate` release the session's own forces that OIP still lists, as `ironplc/unforceAll` does, before the adapter answers, then close every stream; they send no `/v1/control` action.
 
 **REQ-LV-vscode-101** When the VS Code extension is deactivated during a session, it sends the same release, then closes every stream.
 
@@ -759,8 +848,32 @@ for the module to list them:
 - **More than one instance of a program type** (§6.1).
 - **Applying operator `uses` and faults in a replay**, if the live link gains
   a way to.
+- **IronPLC's debugger on the same interface.** The debugger can implement
+  `ironplc/values`, `ironplc/stepUntil` and `ironplc/liveState` once the
+  container's debug section records each program instance's name, as it
+  records each task's, so that it names `Line.Eye` as a live view does (§4.2).
+- **A failed test in Variable History, from the runner.** The runner records
+  more than live view can. Run with `--trace` naming the variables, it gives
+  every scan up to the failure, a one-scan pulse at its true length, with no
+  desktop app and in a remote workspace. On the end-to-end fixture's must-fail
+  test at the pinned commit, a counter that changes every scan gave 248 changes
+  with `--trace`, and 149 in the default lead-up, which samples a variable no
+  check reads at each physics step. The Testing panel could show a failed test
+  in Variable History from that trace. The report gives times and no scan
+  numbers, and `--trace` takes the names on the command line, which limits how
+  many fit.
 
 ## 12. Amendments to other documents
+
+[Variable History](variable-history.md) §3.1 gains `sampled`: `true` in an
+answer to `ironplc/variableList` says the history's scan numbers count samples
+a source took, not the program's scans, and the display then says it shows
+samples (its §4.2). A source that records every scan leaves it out.
+
+[Writing and Forcing Variables in the Debugger](https://github.com/ironplc/ironplc/pull/3042)
+names a variable by `evaluateName` in its requests and in
+`ironplc/forcesChanged`, and gives the event's `value` as optional, with
+`bySession` and `around` where an adapter knows them (§4.2).
 
 The VS Code extension's README and the how-to guide
 [Run a Program in the Open Industry Project](../../docs/how-to-guides/integrations/open-industry-project/run-a-program.rst)
