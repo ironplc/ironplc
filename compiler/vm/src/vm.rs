@@ -1614,6 +1614,21 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                         let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
                         stack.push(slot)?;
                     }
+                    opcode::builtin::CONV_I64_TO_STR => {
+                        let val = stack.pop()?.as_i64();
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
+                    opcode::builtin::CONV_U64_TO_STR => {
+                        let val = stack.pop()?.as_i64() as u64;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
+                    opcode::builtin::CONV_F64_TO_STR => {
+                        let val = stack.pop()?.as_f64();
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
                     opcode::builtin::CMP_STR => {
                         let right_offset = stack.pop()?.as_i32() as usize;
                         let left_offset = stack.pop()?.as_i32() as usize;

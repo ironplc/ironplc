@@ -404,7 +404,7 @@ Conversions from numeric types to string representation.
      - Supported
    * - ``LINT_TO_STRING``
      - 64-bit signed to string
-     - Not yet supported
+     - Supported
    * - ``USINT_TO_STRING``
      - 8-bit unsigned to string
      - Supported
@@ -413,6 +413,9 @@ Conversions from numeric types to string representation.
      - Supported
    * - ``UDINT_TO_STRING``
      - 32-bit unsigned to string
+     - Supported
+   * - ``ULINT_TO_STRING``
+     - 64-bit unsigned to string
      - Supported
    * - ``BYTE_TO_STRING``
      - Byte to string
@@ -423,12 +426,15 @@ Conversions from numeric types to string representation.
    * - ``DWORD_TO_STRING``
      - Double word to string
      - Supported
+   * - ``LWORD_TO_STRING``
+     - Long word to string
+     - Supported
    * - ``REAL_TO_STRING``
      - Single-precision to string
      - Supported
    * - ``LREAL_TO_STRING``
      - Double-precision to string
-     - Not yet supported
+     - Supported
 
 String to Numeric
 ^^^^^^^^^^^^^^^^^
