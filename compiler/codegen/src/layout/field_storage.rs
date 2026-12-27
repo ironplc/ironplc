@@ -99,4 +99,17 @@ impl Layout {
         self.region_scratch.insert(scope, scratch);
         self.counter.after(next)
     }
+
+    /// The scratch slot a copy of an inherited method takes at `next`, as
+    /// its method takes one of its own ([`Self::insert_region_scratch`]),
+    /// and the slot after it; none, and `next`, when no scope takes one.
+    /// The program's scope, which is laid out first, takes one when every
+    /// scope does.
+    pub(super) fn copy_region_scratch(&mut self, next: VarIndex) -> (Option<VarIndex>, VarIndex) {
+        if !self.region_scratch.contains_key(&self.program) {
+            return (None, next);
+        }
+        let scratch = self.counter.slot(usize::from(next.raw()));
+        (Some(scratch), self.counter.after(next))
+    }
 }
