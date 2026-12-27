@@ -83,6 +83,12 @@ these features of OIP under any profile:
 - functions with generic parameters, such as ``ANY_NUM``
 - ``CHAR``, ``WCHAR``, ``UCHAR`` and ``USTRING``
 - the ``LT#`` prefix. Write ``LTIME#`` instead.
+- the last declaration of a ``TYPE`` block without its ``;``, as in
+  ``TYPE Mode : (Idle, Run) END_TYPE``. Write ``(Idle, Run);`` instead. A
+  structure does not need the ``;``.
+- a library prefix that does not name the library that declares the type, as
+  in ``JsonLib.Parser``. IronPLC reports
+  :doc:`P2046 </reference/compiler/problems/P2046>`. Leave out the prefix.
 - the function blocks ``RTC``, ``SEMA`` and ``MUTEX``, the ``MC_`` motion
   blocks, ``ASSERT``, and the other functions :doc:`/reference/base-sets/oip`
   lists
@@ -125,6 +131,14 @@ These programs compile, but do not do in IronPLC what OIP documents:
    * - ``TIME``, and the ``ET`` of a timer
      - Can hold a fraction of a millisecond
      - Holds whole milliseconds
+   * - ``VAR_CONFIG``
+     - Sets the starting value or the address of a program's variable
+     - Ignores it, with no message. Set the starting value or the address
+       where the program declares the variable.
+   * - A function block on a task of its own, such as ``counter`` in
+       ``PROGRAM Line WITH Slow : Worker(counter WITH Fast)``
+     - Runs the function block on that task
+     - Never runs the function block, with no message
 
 IronPLC also differs in what it reports:
 
