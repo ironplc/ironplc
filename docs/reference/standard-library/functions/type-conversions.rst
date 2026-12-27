@@ -465,7 +465,7 @@ the literal that writes it. Every profile writes the same text.
      - ``DT#1998-02-13-14:20``
      - ``'DT#1998-02-13-14:20:00'``
 
-The text is the one TwinCAT 3 writes, which IEC 61131-3 allows:
+The text is a literal of the type, as IEC 61131-3 requires:
 
 * the short keyword, ``T#``, ``LTIME#``, ``TOD#``, ``D#`` or ``DT#``,
   whichever way the type is spelled;
@@ -478,12 +478,6 @@ The text is the one TwinCAT 3 writes, which IEC 61131-3 allows:
   three of milliseconds;
 * for a date, a four-digit year and two digits each of month and day; a date
   and time adds the time of day in seconds.
-
-TwinCAT has not been observed to write a duration with a zero unit in the
-middle, a zero duration, a ``TIME`` of a day or more, or a time of day with
-zero milliseconds, so the text IronPLC writes for these may differ from
-TwinCAT's. Versions of TwinCAT before 3.1.4024 write a ``TIME``'s hours as
-minutes, as in ``T#754m15s10ms``; IronPLC writes hours.
 
 Like every conversion to a ``STRING``, the result has the default string
 length, and a literal longer than the string it is stored in is cut. The long
