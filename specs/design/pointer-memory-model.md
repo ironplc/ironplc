@@ -164,6 +164,42 @@ The rule also refuses what is only a matter of the language: two types with diff
 
 On the bytecode VM the instructions that follow a reference are `LOAD_INDIRECT` and `STORE_INDIRECT`, `LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF`, `STR_LOAD_ARRAY_DEREF` and `STR_STORE_ARRAY_DEREF`, and `COPY_REGION_DEREF`. Each makes the check, and so does any instruction added later that follows a reference, or that turns one into the base other instructions work from. The bytecode backend also reads a scalar output of a call through a reference ([Lowered Program](lowered-program.md)), so that read is checked, and the output is listed.
 
+### What the bytecode VM checks
+
+The VM finds the variable a reference names in the object table, and compares the access with what the table records of that variable. It takes nothing on the word of the instruction but the form the instruction states, which it compares too.
+
+**REQ-PMM-vm-001** `LOAD_INDIRECT` reads, and `STORE_INDIRECT` writes, the value a reference names when the variable holds one value there, in the form the instruction states.
+
+**REQ-PMM-vm-002** An access through a reference that names no variable on the object table traps with V4012, and reads and writes nothing: a slot the table does not list, a slot of another program instance, a byte of the data region that no listed run holds, and a value that is neither kind of reference.
+
+**REQ-PMM-vm-003** `LOAD_INDIRECT` and `STORE_INDIRECT` trap with V4013, and read and write nothing, when the variable does not hold one value of the stated form at the byte the reference names: a value of another width or sign, a reference where a number is, a byte inside a value, and any byte of a string.
+
+**REQ-PMM-vm-004** `LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF` reach the 8-byte slot `index` slots after the byte the reference names. The index is checked against the instruction's descriptor first (V4005), and the slot is then checked against the variable as REQ-PMM-vm-003 checks a value.
+
+**REQ-PMM-vm-005** `STR_LOAD_ARRAY_DEREF` and `STR_STORE_ARRAY_DEREF` reach a string only where the variable holds a string of the descriptor's encoding at the element's byte, and trap with V4013 otherwise. They read and write no more code units than the variable's own string holds.
+
+**REQ-PMM-vm-006** `COPY_REGION_DEREF` writes only whole values of the variable, from the byte the reference names, and traps with V4013 otherwise: a copy longer than what is left of the variable, one that ends inside a value, and one whose destination is a variable in a slot.
+
+**REQ-PMM-vm-007** The null reference traps with V4004 at each of these instructions.
+
+**REQ-PMM-vm-008** A form byte that names no form traps with V9023.
+
+### What the compiler lists
+
+The bytecode backend lists a variable where it makes a reference to it, so the table holds the variables a reference can name and no others.
+
+**REQ-PMM-codegen-020** A variable a reference is made to is listed: a variable in a slot by its slot, with how it is held, and a string variable by its run of the data region.
+
+**REQ-PMM-codegen-021** A reference to an element of an array, or to a field of a structure, lists the run of the whole array or structure. For a variable of a function block, that is the variable's run in every instance of the block.
+
+**REQ-PMM-codegen-022** A variable passed to a `VAR_IN_OUT` parameter is listed, and so is the variable of a callee whose scalar output a call reads.
+
+**REQ-PMM-codegen-023** A variable that no reference is made to is not listed.
+
+**REQ-PMM-codegen-024** `LOAD_INDIRECT`, `STORE_INDIRECT`, `LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF` state the form of the type the lowered program gives the value: its width, its sign when it is narrower than 32 bits, or that it is a reference.
+
+**REQ-PMM-codegen-025** A program the compiler accepts runs as it did before the check: a reference bound to a variable that is held the same way reads and writes it.
+
 ### What it costs
 
 - **The container format** has a new version, for the table and for what an instruction states.
@@ -172,9 +208,9 @@ On the bytecode VM the instructions that follow a reference are `LOAD_INDIRECT` 
 
 ### The trap
 
-An access that does not fit traps with a code of its own, and so does a reference that names no entry. A null reference keeps its code (V4004).
+An access that does not fit traps with a code of its own (V4013), and so does a reference that names no entry (V4012). A null reference keeps its code (V4004).
 
-A program the compiler accepts can walk a pointer out of its variable, so an access that does not fit is a fault in the program, a `V4` code. No such program can make a reference that names no entry. Which class of code reports that is an [open question](#open-questions).
+A program the compiler accepts can walk a pointer out of its variable, so an access that does not fit is a fault in the program, a `V4` code. A reference that names no entry is a `V4` code too. The maintainer decided so on 2026-12-27: it is reported as a fault in the program, whatever made the reference. At the instructions that follow a reference it takes the place of V9005 and V9008, which a made-up reference reached before ([issue 2527](https://github.com/ironplc/ironplc/issues/2527)). V9005 and V9008 still report a variable or an offset that an instruction names itself.
 
 ### What the check does not answer
 
@@ -264,9 +300,8 @@ With the flag:
 
 ## Open questions
 
-This document has no requirement IDs. Each rule gets one together with its conformance test.
+A rule of this document gets its requirement ID together with its conformance test. [The check](#the-check) has them; the other rules do not yet.
 
-- Which class of code reports a reference that names no entry. A `V9` code reports a fault of the compiler or the VM, and a `V4` code a fault in the program. [Issue 2527](https://github.com/ironplc/ironplc/issues/2527) asks the same of V9005, which a made-up reference reaches today.
 - What the check costs when a program runs. Every access through a reference pays it, and it has not been measured.
 - Whether a backend that compiles a program to machine code may leave out a check it can prove never fails, as a compiler removes a bounds check on an array. The bytecode VM makes every check.
 - What the `pValue` of an `ANY` argument names, and how long it lasts, above all when the argument is not a variable.

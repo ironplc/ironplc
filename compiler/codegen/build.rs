@@ -5,6 +5,10 @@ fn main() {
         // The codegen crate owns the execution requirements
         // (`REQ-PTR-codegen-*`) for the ADR operator and POINTER TO.
         "adr-and-pointer-to.md",
+        // Pointers and the bytes of a value (`REQ-PMM-codegen-*`): the
+        // variables the object table lists, and the form an access through
+        // a reference states.
+        "pointer-memory-model.md",
         // The function forms of operators (`REQ-KF-codegen-*`).
         "keyword-function-forms.md",
         // Arithmetic operator overloads (`REQ-AO-codegen-*`).
