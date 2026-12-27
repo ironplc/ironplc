@@ -9,7 +9,7 @@ which the profile selects:
      - Default length
    * - ``iec61131-3-ed2``, ``iec61131-3-ed3``
      - 254 characters
-   * - ``rusty``, ``codesys``, ``twincat``
+   * - ``rusty``, ``codesys``, ``twincat``, ``oip``
      - 80 characters
 
 ``--policy-default-string-length`` replaces the profile's length with any

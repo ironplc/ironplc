@@ -53,6 +53,7 @@ impl clap::ValueEnum for ClapDialect {
             ClapDialect(Dialect::Rusty),
             ClapDialect(Dialect::Codesys),
             ClapDialect(Dialect::TwinCat),
+            ClapDialect(Dialect::Oip),
         ]
     }
 
@@ -634,7 +635,7 @@ struct FileArgs {
 
     /// The most characters a STRING or WSTRING declared without a length
     /// holds, from 0 to 65535. A behavior policy: the profile selects a
-    /// length (80 for rusty, codesys and twincat, 254 for the IEC profiles)
+    /// length (80 for rusty, codesys, twincat and oip, 254 for the IEC profiles)
     /// and this flag replaces it.
     #[arg(long, value_name = "LENGTH")]
     policy_default_string_length: Option<u16>,

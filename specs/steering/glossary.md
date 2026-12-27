@@ -109,7 +109,8 @@ function or function block: that is the [base set](#base-set)'s.
 ### Vendor
 
 A real PLC **product or company** whose platform a program targets — e.g.
-CODESYS, Beckhoff TwinCAT, Siemens, RuSTy. A vendor is a concrete thing in the
+CODESYS, Beckhoff TwinCAT, Siemens, RuSTy, the Open Industry Project (OIP).
+A vendor is a concrete thing in the
 world with its own toolchain, its own accepted syntax (its dialect), and its own
 runtime library.
 
@@ -254,6 +255,11 @@ language.
 
 *Canonical uses:* "the `twincat` profile", "select a profile", "the
 `--profile` option", "the profile's base set".
+
+Two things are named `oip`. The `oip` *profile* emulates the Open Industry
+Project's own Structured Text engine: it is about the language a program is
+written in. The `oip` *output format* (`--output-format oip`) writes a module
+that OIP loads, from a program of any profile. Neither selects the other.
 
 *Do not say:* "configuration" for a profile (`CONFIGURATION` is an IEC 61131-3
 language element), "target" (a backend's target is what code generation

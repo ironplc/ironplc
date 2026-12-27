@@ -58,6 +58,11 @@ The command writes two files with the same name:
 - :file:`line.json` is its manifest, which lists the program's tasks and
   variables.
 
+``--output-format oip`` works with every profile, so add the ``--profile`` of
+the platform your program is written for, such as ``--profile twincat``. The
+``--profile oip`` option is something else: it is for a program written in
+OIP's own editor. See :doc:`/reference/compiler/oip-profile`.
+
 OIP finds the manifest by the module's name, so keep the two files together
 and keep their names alike.
 

@@ -7,7 +7,7 @@ V4008
 A ``BCD_TO_INT`` conversion received a bit string with a nibble above 9, so
 the bit string is not BCD, and the program was compiled with the ``trap``
 alternative of the ``--policy-bcd-invalid-digit`` behavior policy (the
-default in every dialect). The message names the bit string's type and value.
+default in every profile but ``oip``). The message names the bit string's type and value.
 
 Example
 -------

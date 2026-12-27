@@ -126,7 +126,7 @@ Options
    extensions the code may use. The profile's behavior policies and base
    set stay. Applied after ``--profile`` and before the options below. Available values:
    ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``,
-   ``twincat``; run :program:`ironplcc dialects` for what each enables.
+   ``twincat``, ``oip``; run :program:`ironplcc dialects` for what each enables.
 
 ``--base-set`` *BASE_SET*
    Replace the base set that the profile selects: the
@@ -183,7 +183,7 @@ Options
 ``--policy-bcd-invalid-digit`` *ALTERNATIVE*
    Select what ``BCD_TO_INT`` does when a nibble of the bit string is above
    9: ``trap`` (halt with :doc:`V4008 </reference/runtime/problems/V4008>`;
-   the default in every profile), ``zero`` (the result is 0), or
+   the default in every profile but ``oip``), ``zero`` (the result is 0), or
    ``digit-value`` (the nibble counts at its value, so ``16#1A`` is 20). A
    behavior policy: the profile selects an alternative and this flag
    replaces it. See :doc:`/reference/standard-library/functions/bcd`.
@@ -192,7 +192,7 @@ Options
    Select what ``INT_TO_BCD`` does when the value has more digits than the
    bit string holds: ``trap`` (halt with
    :doc:`V4009 </reference/runtime/problems/V4009>`; the default in every
-   profile) or ``low-digits`` (keep the digits that fit, so 123 to a
+   profile but ``oip``) or ``low-digits`` (keep the digits that fit, so 123 to a
    ``BYTE`` is ``16#23``). A behavior policy: the profile selects an
    alternative and this flag replaces it. See
    :doc:`/reference/standard-library/functions/bcd`.

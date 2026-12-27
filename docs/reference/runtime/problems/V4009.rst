@@ -7,7 +7,7 @@ V4009
 An ``INT_TO_BCD`` conversion received a value with more decimal digits than
 its bit string holds, and the program was compiled with the ``trap``
 alternative of the ``--policy-bcd-overflow`` behavior policy (the default in
-every dialect). The message names the value and the bit string's type.
+every profile but ``oip``). The message names the value and the bit string's type.
 
 A ``BYTE`` holds 2 digits, a ``WORD`` 4, a ``DWORD`` 8 and an ``LWORD`` 16.
 ``INT_TO_BCD`` reads a signed value's bits as unsigned, so a negative value

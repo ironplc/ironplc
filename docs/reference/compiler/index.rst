@@ -14,5 +14,6 @@ This chapter describes how to use the command line interface.
 
    Overview <overview>
    Command Reference <ironplcc>
+   The oip Profile <oip-profile>
    Source Formats <source-formats/index>
    Problem Code Index <problems/index>

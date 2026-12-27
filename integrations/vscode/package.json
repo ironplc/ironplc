@@ -151,25 +151,28 @@
             "iec61131-3-ed3",
             "rusty",
             "codesys",
-            "twincat"
+            "twincat",
+            "oip"
           ],
           "enumItemLabels": [
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy",
             "CODESYS",
-            "Beckhoff TwinCAT 3"
+            "Beckhoff TwinCAT 3",
+            "Open Industry Project (experimental)"
           ],
           "enumDescriptions": [
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy",
             "CODESYS",
-            "Beckhoff TwinCAT 3"
+            "Beckhoff TwinCAT 3",
+            "Open Industry Project (experimental)"
           ]
         },
         "ironplc.dialect": {
-          "markdownDescription": "Language dialect, replacing the dialect `ironplc.profile` selects: the IEC edition and extensions. The profile's behavior policies and base set stay. Leave empty to use the profile's.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)",
+          "markdownDescription": "Language dialect, replacing the dialect `ironplc.profile` selects: the IEC edition and extensions. The profile's behavior policies and base set stay. Leave empty to use the profile's.\n\n- `iec61131-3-ed2`: Strict IEC 61131-3:2003 (Edition 2)\n- `iec61131-3-ed3`: IEC 61131-3:2013 (Edition 3) with `LTIME`, `REF_TO`, and the object-oriented keywords (`EXTENDS`, `INTERFACE`, `METHOD`, etc.)\n- `rusty`: RuSTy-compatible — Edition 2 base with `REF_TO` and the extensions RuSTy accepts\n- `codesys`: CODESYS-compatible — Edition 2 base with `REF_TO` and the CODESYS extensions\n- `twincat`: TwinCAT-compatible — Edition 2 base with the extensions TwinCAT shares with CODESYS (no `REF_TO`; TwinCAT uses `REFERENCE TO`/`POINTER TO`)\n- `oip`: Open Industry Project-compatible (experimental) — Edition 3 base with the extensions OIP accepts",
           "type": "string",
           "default": "",
           "enum": [
@@ -178,7 +181,8 @@
             "iec61131-3-ed3",
             "rusty",
             "codesys",
-            "twincat"
+            "twincat",
+            "oip"
           ],
           "enumItemLabels": [
             "The profile's",
@@ -186,7 +190,8 @@
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy-compatible",
             "CODESYS-compatible",
-            "TwinCAT-compatible"
+            "TwinCAT-compatible",
+            "Open Industry Project-compatible (experimental)"
           ],
           "enumDescriptions": [
             "The dialect ironplc.profile selects",
@@ -194,7 +199,8 @@
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy-compatible",
             "CODESYS-compatible",
-            "TwinCAT-compatible"
+            "TwinCAT-compatible",
+            "Open Industry Project-compatible (experimental)"
           ]
         },
         "ironplc.baseSet": {
@@ -207,7 +213,8 @@
             "iec61131-3-ed3",
             "rusty",
             "codesys",
-            "twincat"
+            "twincat",
+            "oip"
           ],
           "enumItemLabels": [
             "The profile's",
@@ -215,7 +222,8 @@
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy",
             "CODESYS",
-            "Beckhoff TwinCAT 3"
+            "Beckhoff TwinCAT 3",
+            "Open Industry Project (experimental)"
           ],
           "enumDescriptions": [
             "The base set ironplc.profile selects",
@@ -223,7 +231,8 @@
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy",
             "CODESYS",
-            "Beckhoff TwinCAT 3"
+            "Beckhoff TwinCAT 3",
+            "Open Industry Project (experimental)"
           ]
         }
       }

@@ -45,6 +45,7 @@ fn options(profile: Profile) -> CompilerOptions {
 #[case::rusty(Profile::Rusty, 80)]
 #[case::codesys(Profile::Codesys, 80)]
 #[case::twincat(Profile::TwinCat, 80)]
+#[case::oip(Profile::Oip, 80)]
 fn end_to_end_when_profile_then_unsized_string_holds_its_default_length(
     #[case] profile: Profile,
     #[case] length: usize,

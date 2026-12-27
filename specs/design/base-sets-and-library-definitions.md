@@ -102,6 +102,7 @@ replaces the profile's selection (ADR-0075):
 | `rusty` | `rusty` |
 | `codesys` | `codesys` |
 | `twincat` | `twincat` |
+| `oip` | `oip` |
 
 `--base-set` is a field of `CompilerOptions` that holds the name, so
 every surface that builds compiler options can set it:
@@ -171,6 +172,7 @@ compilation until an activated library declares it.
 | `rusty` | 3 | true | true | the names RuSTy provides, with an entry for `TRUNC` | `TIME` |
 | `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | `TIME` |
 | `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT` | `BOOL_TO_STRING`, `ST_LibVersion` and `TIME` |
+| `oip` | 3 | true | true | the names the Open Industry Project (OIP) documents | none |
 
 For example, the `twincat` base set's `base-set.toml` might start:
 
@@ -388,6 +390,29 @@ set keeps those functions with IEC 61131-3's declarations.
   `LREAL` is a `DINT`.
 - **REQ-BSD-codegen-005** With `rusty` selected, `TRUNC(REAL#2.7)` is `2` and
   `TRUNC(LREAL#-2.7)` is `-2`.
+
+### The `oip` base set
+
+The `oip` base set is what the Open Industry Project (OIP), a plant simulator
+with its own Structured Text engine, has. OIP has no libraries, so all of it
+is there with no reference. Its content comes from the clean-room spec
+[oip-operators.md](library-interfaces/oip-operators.md), written from OIP's
+documentation at the commit the root `justfile` pins as `oip_commit`. It keeps
+the names of the Edition 3 tables that OIP documents, and leaves out:
+
+- the conversions between a calendar type (`DATE`, `TOD`, `DT` and their
+  64-bit forms) and a number or a bit string, which OIP refuses;
+- the function forms of `AND`, `OR`, `XOR`, `NOT` and `MOD`, which OIP has
+  only as operators;
+- `ATAN2`, `CTU_INT`, `CTD_INT` and `CTUD_INT`, which OIP does not list.
+
+In OIP a program's own function block replaces a standard one of the same
+name. IronPLC reports a duplicate, as it does under every base set
+(*Shadowing*, below).
+
+- **REQ-BSD-analyzer-027** The `oip` base set keeps every name of the
+  Edition 3 tables but those listed above, and a call of one of those is
+  P4017.
 
 ## Library definitions
 
