@@ -225,7 +225,8 @@ END_PROGRAM
     const link = diagnosticsPanel.locator("a.diagnostic-code");
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", /https:\/\/www\.ironplc\.com\/reference\/compiler\/problems\/P\d{4}\.html\?version=/);
-    await expect(link).toHaveAttribute("href", /channel=playground/);
+    // A user's own mistake has no compiler location to report.
+    await expect(link).toHaveAttribute("href", /channel=playground$/);
     await expect(link).toHaveAttribute("target", "_blank");
 
     // Diagnostic message should include the label context
@@ -242,6 +243,18 @@ END_PROGRAM
   %QX0.0 := TRUE;
 END_PROGRAM
 `;
+
+  test("start_when_p9999_then_documentation_link_carries_compiler_location", async ({ page }) => {
+    await page.locator('[data-testid="editor"]').fill(P9999_PROGRAM);
+    await page.click('[data-testid="start-btn"]');
+
+    const link = page.locator('[data-testid="diagnostics-panel"] a.diagnostic-code').first();
+    await expect(link).toHaveText("P9999", { timeout: 10000 });
+    const url = new URL((await link.getAttribute("href")) ?? "");
+    expect(url.searchParams.get("channel")).toBe("playground");
+    expect(url.searchParams.get("file")).toMatch(/\.rs$/);
+    expect(Number(url.searchParams.get("line"))).toBeGreaterThan(0);
+  });
 
   test("start_when_p9999_then_shows_submit_code_panel", async ({ page }) => {
     await page.locator('[data-testid="editor"]').fill(P9999_PROGRAM);

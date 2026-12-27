@@ -463,6 +463,13 @@ pub fn docs_section(code: &str) -> &'static str {
 /// people reach these pages. `source_file`/`source_line` — the Rust source
 /// location that raised the diagnostic — are appended when present so a
 /// maintainer can see what a remote user hit.
+///
+/// `source_file` comes from `file!()`, which uses the path separator of the
+/// machine that built the compiler. A Windows build therefore records
+/// backslashes, which are not legal in a URL: the language server's URI parser
+/// rejects them, and the editor then shows the problem code with no link at
+/// all. The separator is written as `/` on every platform, which also gives one
+/// location one spelling in PostHog.
 pub fn problem_help_url(
     code: &str,
     version: &str,
@@ -475,7 +482,7 @@ pub fn problem_help_url(
         section = docs_section(code),
     );
     if let Some(file) = source_file {
-        url.push_str(&format!("&file={file}"));
+        url.push_str(&format!("&file={}", file.replace('\\', "/")));
     }
     if let Some(line) = source_line {
         url.push_str(&format!("&line={line}"));
@@ -730,6 +737,18 @@ mod tests {
         );
         assert!(url.contains("&file=compiler/analyzer/src/rule_example.rs"));
         assert!(url.contains("&line=42"));
+    }
+
+    #[test]
+    fn problem_help_url_when_windows_source_path_then_uses_forward_slashes() {
+        let url = problem_help_url(
+            "P9998",
+            "1.2.3",
+            "extension",
+            Some(r"analyzer\src\rule_example.rs"),
+            Some(42),
+        );
+        assert!(url.ends_with("&file=analyzer/src/rule_example.rs&line=42"));
     }
 
     #[test]
