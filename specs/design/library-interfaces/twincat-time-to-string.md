@@ -10,8 +10,10 @@ git entry before the code that writes the text.
 
 [twincat-operators.md](twincat-operators.md) (fact 3) establishes that TwinCAT
 has these conversions with no library reference. This spec establishes what
-they return. It is behavior, not a declaration: the text is a behavior policy's
-value (ADR-0049), not part of the base set.
+they return, and what IEC 61131-3 requires them to return. It is behavior, not
+a declaration, so it is not part of the base set. Because TwinCAT's text is a
+result IEC 61131-3 allows, every profile gives the same text and no behavior
+policy (ADR-0049) selects it.
 
 ## Allowed inputs used
 
@@ -48,8 +50,13 @@ recorded in the pull request that adds this spec. The files read:
   `LogAssertFailure`, which puts each into the message unchanged, after
   `EXP: ` and `ACT: `.
 
-No vendor implementation source, no exported `.library` file and no IEC
-standard text was used.
+**IEC 61131-3, second edition (2003)**, for its *behavior* only, paraphrased
+here and cited by section; none of its text is reproduced. The project owner
+supplied the copy. The sections read: 2.2.3 (time literals, tables 7, 8 and
+9), 2.5.1.5.1 (type conversion functions, table 22 and its footnote e) and
+2.5.1.5.6 (functions of time data types, table 30 and its notes).
+
+No vendor implementation source and no exported `.library` file was used.
 
 ## Facts
 
@@ -77,6 +84,22 @@ standard text was used.
    seconds since 1970-01-01, and `TOD` milliseconds since midnight, each in a
    `DWORD` (Date and time conversion). `LDATE`, `LDT` and `LTOD` are
    nanosecond counts in 64 bits (Date and time data types).
+
+### Required by IEC 61131-3 (second edition)
+
+5. A type conversion whose input or output is `STRING` or `WSTRING` gives the
+   data's external representation as section 2.2 specifies it: the text is a
+   literal of the type (table 22, footnote e). Table 30's notes apply this to
+   the conversions between the time types and `STRING` and `WSTRING`.
+6. Section 2.2.3 allows more than one spelling of the same value: a short or a
+   long keyword (`T#` or `TIME#`, `D#` or `DATE#`, `TOD#` or `TIME_OF_DAY#`,
+   `DT#` or `DATE_AND_TIME#`), units in either case, optional underscores
+   between the units of a duration, a fraction in a duration's least
+   significant unit, and overflow of its most significant unit. The standard
+   does not say which spelling a conversion writes.
+7. A duration may be negative, with the sign after the keyword (table 7 has
+   `T#-14ms`).
+8. The second edition has no `LTIME`, `LDATE`, `LDT` or `LTOD`.
 
 ### Observed in TcUnit-Verifier
 
@@ -122,7 +145,8 @@ logs nothing, so its message is evidence of nothing.
 - Whether a `TIME` of a day or more writes days.
 - Whether a `TOD` whose milliseconds are zero writes `.000`.
 - The text of `LDATE`, `LDT` and `LTOD`.
-- A negative duration: TwinCAT's `TIME` and `LTIME` are unsigned.
+- A negative duration in TwinCAT's text: TwinCAT's `TIME` and `LTIME` are
+  unsigned. IEC 61131-3 places the sign after the keyword (fact 7).
 
 The implementation's choice for each, and the reason, is recorded where the
 implementation is documented, marked as not established, so that a later
