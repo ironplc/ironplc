@@ -50,5 +50,3 @@ See Also
 * :doc:`/explanation/system-clock-and-uptime` — how programs read time
 * `CODESYS: functions <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_operands_functions.html>`_
   — the vendor documentation of ``TIME()``
-* `CODESYS: Operators (overview) <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_struct_reference_operators.html>`_
-  — the vendor documentation of the conversions

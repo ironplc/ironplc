@@ -172,5 +172,3 @@ See Also
   — the vendor documentation of the version structure
 * `Beckhoff TwinCAT 3: functions <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529365899.html>`_
   — the vendor documentation of ``TIME()``
-* `Beckhoff TwinCAT 3: Type conversion (overview) <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/63050398781277579.html>`_
-  — the vendor documentation of the conversions

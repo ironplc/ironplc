@@ -775,4 +775,6 @@ References
 ----------
 
 * IEC 61131-3 §2.5.1.5.1, Table 22
+* `CODESYS: Operators (overview) <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_struct_reference_operators.html>`_
+* `Beckhoff TwinCAT 3: Type conversion (overview) <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/63050398781277579.html>`_
 * `Fernhill SCADA: Conversion Functions <https://www.fernhillsoftware.com/help/iec-61131/common-elements/conversion-functions/index.html>`_
