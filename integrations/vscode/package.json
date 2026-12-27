@@ -461,7 +461,7 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "validate-grammars": "node scripts/validate-grammars.js",
-    "lint": "eslint src && npm run validate-grammars",
+    "lint": "eslint src --max-warnings 0 && npm run validate-grammars",
     "test:unit": "c8 --check-coverage --lines 80 --include 'out/**/*.js' --exclude 'out/test/**' --exclude 'out/screenshots/**' mocha --ui tdd 'out/test/unit/**/*.test.js'",
     "test:functional": "node ./out/test/functional/runTest.js",
     "test:grammar": "vscode-tmgrammar-snap -s source.plcopen-xml \"tests/grammar/snap/**/*.xml\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.st\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcPOU\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcGVL\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcDUT\" && vscode-tmgrammar-snap \"tests/grammar/snap/**/*.TcTTO\"",

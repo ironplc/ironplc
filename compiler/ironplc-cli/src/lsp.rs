@@ -1265,7 +1265,7 @@ mod test {
         let result: serde_json::Value = server.receive_response(req_id);
 
         assert_eq!(result["ok"], true);
-        assert_eq!(result["total_scans"], 0);
+        assert_eq!(result["totalScans"], 0);
     }
 
     #[test]
@@ -1303,11 +1303,14 @@ mod test {
         let result: serde_json::Value = server.receive_response(step_id);
 
         assert_eq!(result["ok"], true);
-        assert_eq!(result["total_scans"], 1);
-        let vars = result["variables"].as_array().unwrap();
-        assert!(!vars.is_empty());
-        assert_eq!(vars[0]["name"], "x");
-        assert_eq!(vars[0]["value"], "42");
+        assert_eq!(result["totalScans"], 1);
+        // The names of the fields are those the VS Code extension reads.
+        assert_eq!(
+            result["variables"],
+            serde_json::json!([
+                {"index": 0, "name": "x", "typeName": "DINT", "value": "42"}
+            ])
+        );
     }
 
     #[test]

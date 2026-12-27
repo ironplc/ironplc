@@ -3,8 +3,9 @@ import { LanguageClientLike } from './iplcEditorLogic';
 /** Result returned by the LSP for run/step/stop requests. */
 export interface RunResult {
   ok: boolean;
-  variables: VariableInfo[];
-  total_scans: number;
+  /** Left out when there are none. */
+  variables?: VariableInfo[];
+  totalScans: number;
   error?: string;
 }
 
@@ -12,7 +13,7 @@ export interface VariableInfo {
   index: number;
   value: string;
   name: string;
-  type_name: string;
+  typeName: string;
 }
 
 export type RunState = 'idle' | 'running' | 'paused' | 'error';
@@ -45,6 +46,7 @@ export class RunSession {
   private renderTimer: ReturnType<typeof setInterval> | undefined;
   private latestVariables: VariableInfo[] = [];
   private latestTotalScans = 0;
+  private stepPending = false;
 
   constructor(
     private readonly client: LanguageClientLike,
@@ -131,23 +133,35 @@ export class RunSession {
     }
   }
 
+  /**
+   * Runs one scan, unless the last one is not answered yet. The server answers
+   * requests in order, so steps it cannot keep up with would queue up, and
+   * stopping the program would have to wait for all of them.
+   */
   private async doStep(): Promise<void> {
-    const result = await this.client.sendRequest('ironplc/step', {
-      scans: 1,
-    }) as RunResult;
+    if (this.stepPending) {
+      return;
+    }
+    this.stepPending = true;
+    let result: RunResult;
+    try {
+      result = await this.client.sendRequest('ironplc/step', {
+        scans: 1,
+      }) as RunResult;
+    }
+    finally {
+      this.stepPending = false;
+    }
+
+    this.latestVariables = result.variables ?? [];
+    this.latestTotalScans = result.totalScans;
 
     if (!result.ok) {
       this.clearTimers();
       this.setState('error');
       this.callbacks.onError(result.error ?? 'Runtime error.');
-      this.latestVariables = result.variables;
-      this.latestTotalScans = result.total_scans;
       this.doRender();
-      return;
     }
-
-    this.latestVariables = result.variables;
-    this.latestTotalScans = result.total_scans;
   }
 
   private doRender(): void {

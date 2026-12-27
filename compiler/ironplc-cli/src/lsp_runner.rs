@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 /// A variable value read from the VM after execution.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VariableInfo {
     pub index: u16,
     pub value: String,
@@ -34,6 +35,7 @@ pub struct VariableInfo {
 
 /// Result of a run/step operation.
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RunResult {
     pub ok: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

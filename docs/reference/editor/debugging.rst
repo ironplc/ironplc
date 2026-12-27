@@ -152,10 +152,10 @@ Breakpoints bind to lines that generate code. A breakpoint on a blank line, a
 comment, or a declaration moves down to the next line that does, and the dot
 in the gutter moves with it to show where the breakpoint actually bound.
 
-A breakpoint that cannot bind --- on ``END_IF``, on ``END_PROGRAM``, past the
-end of the code, or in a file that is not part of the program --- stays
-unverified, and the editor shows it as a hollow dot. The session still runs;
-that breakpoint never pauses it, and breakpoints in other files still do.
+A breakpoint that cannot bind --- on ``END_PROGRAM``, past the end of the code,
+or in a file that is not part of the program --- stays unverified, and the
+editor shows it as a hollow dot. The session still runs; that breakpoint never
+pauses it, and breakpoints in other files still do.
 
 A breakpoint in a scan-cycle program pauses *every* scan, not once. Continuing
 from a breakpoint runs to the same breakpoint on the next cycle.
@@ -198,6 +198,13 @@ While the program is paused:
    * - :guilabel:`Stop`
      - :kbd:`Shift+F5`
      - End the session.
+
+Stepping from a ``CASE`` line goes to the first statement of the branch that
+runs. It does not stop on the labels.
+
+When an ``IF``, a ``CASE``, or a loop is the last statement of a POU, a step out
+of it stops on the line that closes it, such as ``END_CASE``. When another
+statement follows, the step usually goes straight to that statement.
 
 A step that reaches the end of the program stops on its first line, in the next
 scan cycle.
