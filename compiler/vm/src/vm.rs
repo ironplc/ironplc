@@ -2407,6 +2407,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
                 let element = indirect::References::new(container, entry_scope).string_element(
                     variables,
+                    data_region,
                     &indirect::Element {
                         reference,
                         ref_var_index,
@@ -2464,6 +2465,7 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let desc = array_descriptor(container, desc_index, ref_var_index)?;
                 let element = indirect::References::new(container, entry_scope).string_element(
                     variables,
+                    data_region,
                     &indirect::Element {
                         reference,
                         ref_var_index,
@@ -2841,9 +2843,14 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                 let count = region::size(container, dst_desc_index, src_desc_index, ref_var_index)?;
 
                 let reference = indirect::held_reference(&scope, variables, ref_var_index)?;
-                let dst_offset = indirect::References::new(container, entry_scope)
-                    .region(variables, reference, count)?;
                 let src_offset = src_offset_slot.as_i32() as u32 as usize;
+                let dst_offset = indirect::References::new(container, entry_scope).region(
+                    variables,
+                    data_region,
+                    reference,
+                    src_offset,
+                    count,
+                )?;
                 region::copy(data_region, dst_offset, src_offset, count)?;
             }
             opcode::LOAD_ARRAY_DEREF => {

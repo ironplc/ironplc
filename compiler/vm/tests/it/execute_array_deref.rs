@@ -49,8 +49,11 @@ const REF_CONST: [u8; 2] = [0x01, 0x00];
 const INDEX_CONST: [u8; 2] = [0x02, 0x00];
 const SEED_CONST: [u8; 2] = [0x03, 0x00];
 const PAST_CONST: [u8; 2] = [0x04, 0x00];
+const MOVED_CONST: [u8; 2] = [0x05, 0x00];
 /// An index the longer descriptor allows and the array does not have.
 const PAST_THE_ARRAY: i32 = 4;
+/// A byte of the array's run that is not where the run starts.
+const MOVED: i32 = 8;
 
 /// Function ids: the instance under test's init and scan, the idle
 /// instance's `RET_VOID`, and the function the call test's scan calls.
@@ -190,6 +193,7 @@ fn deref_container(scan: &[u8], reference: u64) -> Container {
         .add_i32_constant(INDEX)
         .add_i32_constant(SEED)
         .add_i32_constant(PAST_THE_ARRAY)
+        .add_i32_constant(MOVED)
         .object_table(objects());
     assert_eq!(builder.add_array_descriptor(0, ELEMENTS, 0), 0);
     assert_eq!(builder.add_array_descriptor(0, LONGER, 0), 1);
@@ -246,6 +250,39 @@ fn execute_when_array_deref_of_element_reference_then_counts_from_that_element(
     let element = data_region_reference(INDEX as u32 * 8);
 
     assert_eq!(run(&deref_container(&scan, element)), Ok(SEED));
+}
+
+/// REQ-PMM-vm-009: the slot of an array holds the offset of its run, and
+/// the VM does not take the slot's word for it. A slot that holds another
+/// offset, here one inside the array's own run, leads to no variable, so
+/// an element past the end of the array is neither read nor written.
+#[spec_test(REQ_PMM_vm_009)]
+#[rstest]
+#[case::load(opcode::LOAD_ARRAY_DEREF)]
+#[case::store(opcode::STORE_ARRAY_DEREF)]
+fn execute_when_array_deref_of_slot_that_holds_no_listed_run_then_invalid_reference(
+    #[case] deref: u8,
+) {
+    // The last element counted from the moved offset is past the array.
+    #[rustfmt::skip]
+    let scan = vec![
+        opcode::LOAD_CONST_I32, MOVED_CONST[0], MOVED_CONST[1],
+        opcode::STORE_VAR_I32, le(ARRAY_VAR)[0], le(ARRAY_VAR)[1],
+        opcode::LOAD_CONST_I32, SEED_CONST[0], SEED_CONST[1],
+        opcode::LOAD_CONST_I32, SEED_CONST[0], SEED_CONST[1],
+        opcode::LOAD_CONST_I32, INDEX_CONST[0], INDEX_CONST[1],
+        deref, le(REF_VAR)[0], le(REF_VAR)[1], 0x00, 0x00, B32,
+        opcode::RET_VOID,
+    ];
+    let container = deref_container(&scan, u64::from(ARRAY_VAR));
+    let mut bufs = VmBuffers::from_container(&container);
+    let trap = {
+        let mut vm = load_and_start(&container, &mut bufs).unwrap();
+        vm.run_round(Duration::ZERO).unwrap_err().trap
+    };
+
+    assert_eq!(trap, Trap::InvalidReference(u64::from(ARRAY_VAR)));
+    assert!(bufs.data_region.iter().all(|byte| *byte == 0));
 }
 
 #[rstest]

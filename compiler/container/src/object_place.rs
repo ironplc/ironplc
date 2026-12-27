@@ -71,6 +71,35 @@ pub struct Leaf<'a> {
     pub start: u32,
 }
 
+/// The strings that start in a run of bytes of a value, one after another
+/// ([`ObjectTable::strings_in`]).
+pub struct Strings<'a> {
+    table: &'a ObjectTable,
+    held_type: u16,
+    byte: u32,
+    end: u32,
+}
+
+impl<'a> Iterator for Strings<'a> {
+    type Item = Leaf<'a>;
+
+    fn next(&mut self) -> Option<Leaf<'a>> {
+        while self.byte < self.end {
+            let at = self.byte;
+            let (leaf, next) = self.table.leaf_and_next(self.held_type, at);
+            // Onward at each step, whatever the table says.
+            self.byte = next.max(at.saturating_add(1));
+            match leaf {
+                Some(leaf) if leaf.start == at && matches!(leaf.held, HeldType::String { .. }) => {
+                    return Some(leaf);
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+}
+
 impl ObjectTable {
     /// The object of the slot `var_index`, when a reference can name the
     /// slot.
@@ -142,6 +171,102 @@ impl ObjectTable {
                 return None;
             }
             held_type = inner;
+        }
+    }
+
+    /// Each string that starts in the `count` bytes from the byte `offset`
+    /// of a value of the held type `held_type`, in the order they lie.
+    pub fn strings_in(&self, held_type: u16, offset: u32, count: u32) -> Strings<'_> {
+        // No string starts past the end of the value.
+        let size = self.size_of(held_type).unwrap_or(0);
+        Strings {
+            table: self,
+            held_type,
+            byte: offset,
+            end: offset.saturating_add(count).min(size),
+        }
+    }
+
+    /// The scalar, reference or string that holds the byte `offset` of a
+    /// value of the held type `held_type`, as [`Self::leaf_at`] finds it,
+    /// and the byte to look at next for a string: the byte after that
+    /// value, or after the gap or the values with no string that the byte
+    /// is in.
+    fn leaf_and_next(&self, held_type: u16, offset: u32) -> (Option<Leaf<'_>>, u32) {
+        let mut held_type = held_type;
+        let mut start = 0u32;
+        // The byte after the part of the value the walk has come down to.
+        let mut limit = self.size_of(held_type).unwrap_or(0);
+        loop {
+            let Some(held) = self.held_types.get(usize::from(held_type)) else {
+                return (None, limit);
+            };
+            let within = offset.saturating_sub(start);
+            let inner = match held {
+                HeldType::Scalar(_) | HeldType::Reference | HeldType::String { .. } => {
+                    let size = self.size_of(held_type).unwrap_or(0);
+                    return if within < size {
+                        (Some(Leaf { held, start }), start.saturating_add(size))
+                    } else {
+                        (None, limit)
+                    };
+                }
+                HeldType::Array {
+                    element,
+                    count,
+                    stride,
+                } => {
+                    let Some(index) = within.checked_div(*stride).filter(|index| index < count)
+                    else {
+                        return (None, limit);
+                    };
+                    if self.holds_no_string(*element) {
+                        let end = start.saturating_add(count.saturating_mul(*stride));
+                        return (None, end);
+                    }
+                    start = start.saturating_add(index.saturating_mul(*stride));
+                    limit = start.saturating_add(*stride);
+                    *element
+                }
+                HeldType::Structure { fields, size } => {
+                    let after = fields.partition_point(|field| field.offset <= within);
+                    let next = fields
+                        .get(after)
+                        .map_or(*size, |field| field.offset)
+                        .saturating_add(start);
+                    let Some(field) = after.checked_sub(1).and_then(|index| fields.get(index))
+                    else {
+                        return (None, next);
+                    };
+                    limit = next;
+                    start = start.saturating_add(field.offset);
+                    field.held_type
+                }
+            };
+            // A held type names only types before it, so the walk ends.
+            if inner >= held_type {
+                return (None, limit);
+            }
+            held_type = inner;
+        }
+    }
+
+    /// Whether a value of the held type `held_type` is seen to hold no
+    /// string by looking no further than its own fields: a scalar, a
+    /// reference, or a structure of those. Any other value may hold one.
+    fn holds_no_string(&self, held_type: u16) -> bool {
+        let in_a_slot = |held_type: u16| {
+            matches!(
+                self.held_types.get(usize::from(held_type)),
+                Some(HeldType::Scalar(_) | HeldType::Reference)
+            )
+        };
+        match self.held_types.get(usize::from(held_type)) {
+            Some(HeldType::Scalar(_) | HeldType::Reference) => true,
+            Some(HeldType::Structure { fields, .. }) => {
+                fields.iter().all(|field| in_a_slot(field.held_type))
+            }
+            Some(HeldType::String { .. } | HeldType::Array { .. }) | None => false,
         }
     }
 

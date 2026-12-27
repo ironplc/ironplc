@@ -24,17 +24,25 @@
 //! on the word of the instruction, so it holds whatever the compiler
 //! emitted.
 //!
+//! It takes nothing on the word of the storage either. The slot of an
+//! array, a structure or a string holds the offset of the variable's run,
+//! and that offset must be where a run the table lists starts. A string's
+//! header says how wide its code units are and how many it has room for,
+//! so a string is reached only when its header says what the table does,
+//! and a copy over a string must bring such a header.
+//!
 //! `REF_ELEM` makes the data-region reference to an element of an array or
 //! a field of a structure, so a `VAR_IN_OUT` parameter refers to the
 //! caller's element in place (`specs/design/var-in-out-parameters.md`,
 //! "References").
 
 use ironplc_container::{
-    reference, ArrayDescriptor, Container, HeldType, ObjectTable, Slot, ValueForm, VarIndex,
-    SLOT_BYTES,
+    reference, ArrayDescriptor, CharWidth, Container, HeldType, ObjectTable, Slot, ValueForm,
+    VarIndex, SLOT_BYTES, STRING_HEADER_BYTES,
 };
 
 use crate::error::Trap;
+use crate::string_ops;
 use crate::variable_table::{VariableScope, VariableTable};
 
 /// The object table of a container that has none: it lists no variable, so
@@ -150,8 +158,9 @@ impl<'a> References<'a> {
 
     /// What `reference` names. The null reference traps, and so does a
     /// reference that names no variable on the object table: a slot that is
-    /// not listed or is outside the program instance's scope, a byte of the
-    /// data region that no listed run holds, and a value of neither form.
+    /// not listed or is outside the program instance's scope, a slot whose
+    /// run is not listed, a byte of the data region that no listed run
+    /// holds, and a value of neither form.
     fn named(&self, variables: &VariableTable, reference: Slot) -> Result<Named, Trap> {
         if reference.is_null_ref() {
             return Err(Trap::NullDereference);
@@ -173,12 +182,22 @@ impl<'a> References<'a> {
             .filter(|index| self.entry_scope.check_access(*index).is_ok())
             .ok_or(invalid.clone())?;
         let slot = self.objects.slot_object(index).ok_or(invalid.clone())?;
-        let held = self.held(slot.held_type).ok_or(invalid)?;
+        let held = self.held(slot.held_type).ok_or(invalid.clone())?;
         // A scalar or a reference is in the slot. The slot of a string, an
-        // array or a structure holds the offset of the variable's run.
+        // array or a structure holds the offset of the variable's run. What
+        // a slot holds is not taken on its word: the offset must be where a
+        // run the table lists starts, of the same held type.
         let storage = match held.value_form() {
             Some(_) => Storage::Slot(index),
-            None => Storage::Run(variables.load(index)?.as_i32() as u32),
+            None => {
+                let base = variables.load(index)?.as_i32() as u32;
+                self.objects
+                    .run_object(base)
+                    .filter(|run| run.data_offset == base)
+                    .filter(|run| self.held(run.held_type) == Some(held))
+                    .map(|run| Storage::Run(run.data_offset))
+                    .ok_or(invalid)?
+            }
         };
         Ok(Named {
             reference: raw,
@@ -295,12 +314,14 @@ impl<'a> References<'a> {
     /// The string `element` asks for, as its descriptor lays the strings
     /// out (`STR_LOAD_ARRAY_DEREF`, `STR_STORE_ARRAY_DEREF`). The index is
     /// checked against the descriptor. The variable must hold a string of
-    /// the descriptor's encoding that starts at the element's byte. The
-    /// access may reach as many code units as both the descriptor and the
-    /// variable's own string allow.
+    /// the descriptor's encoding that starts at the element's byte, and the
+    /// header there must carry that encoding. The access may reach as many
+    /// code units as both the descriptor and the variable's own string
+    /// allow.
     pub(crate) fn string_element(
         &self,
         variables: &VariableTable,
+        data_region: &[u8],
         element: &Element,
     ) -> Result<StringElement, Trap> {
         let named = self.named(variables, element.reference)?;
@@ -324,8 +345,15 @@ impl<'a> References<'a> {
             .ok_or(misfit(&named, place))?;
         // A variable that holds a string is stored in the data region.
         let base = named.storage.run().ok_or(misfit(&named, place))?;
+        let offset = base as usize + place as usize;
+        // The string's own header says how wide a code unit is, and the
+        // copy goes by it, so it must say what the table does.
+        let header = string_header(data_region, offset)?;
+        if header.char_width != Some(descriptor.element_char_width()) {
+            return Err(misfit(&named, place));
+        }
         Ok(StringElement {
-            offset: base as usize + place as usize,
+            offset,
             max_length: max_length.min(descriptor.element_extra),
         })
     }
@@ -334,24 +362,81 @@ impl<'a> References<'a> {
     /// `COPY_REGION_DEREF` writes start: the byte `reference` names. The
     /// bytes must be whole values of the variable, so the copy stays inside
     /// it and cuts no value of it.
+    ///
+    /// The copy writes the header of each string it covers, and every later
+    /// store to that string goes by the header. So the bytes it copies there,
+    /// from `source` on, must be the header of a string of the encoding and
+    /// the capacity the table records.
     pub(crate) fn region(
         &self,
         variables: &VariableTable,
+        data_region: &[u8],
         reference: Slot,
+        source: usize,
         count: usize,
     ) -> Result<usize, Trap> {
         let named = self.named(variables, reference)?;
-        let whole = u32::try_from(count).is_ok_and(|count| {
-            self.objects
-                .holds_whole(named.held_type, named.offset, count)
-        });
-        named
-            .storage
-            .run()
-            .filter(|_| whole)
-            .map(|base| base as usize + named.offset as usize)
-            .ok_or(misfit(&named, named.offset))
+        let outside = misfit(&named, named.offset);
+        let length = u32::try_from(count)
+            .ok()
+            .filter(|count| {
+                self.objects
+                    .holds_whole(named.held_type, named.offset, *count)
+            })
+            .ok_or(outside.clone())?;
+        let base = named.storage.run().ok_or(outside)?;
+        for string in self
+            .objects
+            .strings_in(named.held_type, named.offset, length)
+        {
+            let copied = source.saturating_add((string.start - named.offset) as usize);
+            let header = string_header(data_region, copied)?;
+            if !header.is_of(string.held) {
+                return Err(misfit(&named, string.start));
+            }
+        }
+        Ok(base as usize + named.offset as usize)
     }
+}
+
+/// The header of a string in the data region.
+struct StringHeader {
+    max_length: u16,
+    length: u16,
+    /// `None` for a header that states no encoding.
+    char_width: Option<CharWidth>,
+}
+
+impl StringHeader {
+    /// Whether this is the header of a value of the held type `held`: a
+    /// string of the same encoding and capacity, no longer than its
+    /// capacity.
+    fn is_of(&self, held: &HeldType) -> bool {
+        matches!(
+            held,
+            HeldType::String { char_width, max_length }
+                if self.char_width == Some(*char_width)
+                    && self.max_length == *max_length
+                    && self.length <= *max_length
+        )
+    }
+}
+
+/// The string header at the byte `offset` of the data region, which must
+/// lie inside it.
+fn string_header(data_region: &[u8], offset: usize) -> Result<StringHeader, Trap> {
+    let outside = Trap::DataRegionOutOfBounds(offset as u32);
+    if offset
+        .checked_add(STRING_HEADER_BYTES)
+        .is_none_or(|end| end > data_region.len())
+    {
+        return Err(outside);
+    }
+    Ok(StringHeader {
+        max_length: string_ops::str_read_max_len(data_region, offset),
+        length: string_ops::str_read_cur_len(data_region, offset),
+        char_width: string_ops::str_read_char_width(data_region, offset).ok(),
+    })
 }
 
 /// The trap of an access at the byte `offset` of the variable `named`
@@ -459,7 +544,8 @@ mod tests {
 
     /// A table that lists slot 0, a 32-bit value, slot 1, an array of two
     /// 32-bit values whose offset the slot holds, slot 2, of a held type
-    /// the table does not have, and the array's run at byte 0.
+    /// the table does not have, the array's run at byte 8, and the run of
+    /// an array of one such value at byte 24.
     fn objects() -> ObjectTable {
         ObjectTable {
             held_types: vec![
@@ -467,6 +553,11 @@ mod tests {
                 HeldType::Array {
                     element: 0,
                     count: 2,
+                    stride: 8,
+                },
+                HeldType::Array {
+                    element: 0,
+                    count: 1,
                     stride: 8,
                 },
             ],
@@ -484,10 +575,16 @@ mod tests {
                     held_type: 9,
                 },
             ],
-            runs: vec![RunObject {
-                data_offset: 0,
-                held_type: 1,
-            }],
+            runs: vec![
+                RunObject {
+                    data_offset: 8,
+                    held_type: 1,
+                },
+                RunObject {
+                    data_offset: 24,
+                    held_type: 2,
+                },
+            ],
         }
     }
 
@@ -527,12 +624,20 @@ mod tests {
         assert_eq!(loaded.unwrap().as_i64(), -7);
     }
 
-    /// The offset in a slot is the compiler's, not a reference's, so one
-    /// that leads past the data region is a fault of the container.
-    #[test]
-    fn load_when_slot_holds_offset_past_data_region_then_out_of_bounds() {
+    /// What a slot holds is not taken on its word: the offset must be
+    /// where the table lists a run of the slot's held type.
+    #[rstest::rstest]
+    #[case::before_every_run(0)]
+    #[case::inside_its_run(16)]
+    #[case::run_of_another_held_type(24)]
+    #[case::after_every_run(32)]
+    #[case::past_the_data_region(4096)]
+    #[case::negative(-8)]
+    fn load_when_slot_holds_offset_of_no_run_of_its_held_type_then_invalid_reference(
+        #[case] held: i64,
+    ) {
         let table = objects();
-        let mut backing = slots(&[0, 16, 0]);
+        let mut backing = slots(&[0, held, 0]);
         let variables = VariableTable::new(&mut backing);
         let scope = VariableScope::permissive(variables.len());
         let references = References {
@@ -540,9 +645,27 @@ mod tests {
             entry_scope: &scope,
         };
 
-        let loaded = references.load(&variables, &[0u8; 16], Slot::from_i64(1), B32);
+        let loaded = references.load(&variables, &[0u8; 32], Slot::from_i64(1), B32);
 
-        assert_eq!(loaded, Err(Trap::DataRegionOutOfBounds(16)));
+        assert_eq!(loaded, Err(Trap::InvalidReference(1)));
+    }
+
+    /// A run the table lists lies inside the data region of a container
+    /// the VM loaded. One that does not is a fault of the container.
+    #[test]
+    fn load_when_listed_run_past_data_region_then_out_of_bounds() {
+        let table = objects();
+        let mut backing = slots(&[0, 8, 0]);
+        let variables = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(variables.len());
+        let references = References {
+            objects: &table,
+            entry_scope: &scope,
+        };
+
+        let loaded = references.load(&variables, &[0u8; 8], Slot::from_i64(1), B32);
+
+        assert_eq!(loaded, Err(Trap::DataRegionOutOfBounds(8)));
     }
 
     #[test]
@@ -566,7 +689,7 @@ mod tests {
     #[test]
     fn load_element_when_place_overflows_then_access_does_not_fit() {
         let table = objects();
-        let mut backing = slots(&[0, 0, 0]);
+        let mut backing = slots(&[0, 8, 0]);
         let variables = VariableTable::new(&mut backing);
         let scope = VariableScope::permissive(variables.len());
         let references = References {

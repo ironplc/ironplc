@@ -112,7 +112,7 @@ pub use debug_section::{
     StringLayoutEntry, TaskNameEntry, VarNameEntry, SOURCE_FILE_HASH_LEN,
 };
 #[cfg(feature = "std")]
-pub use object_place::{Leaf, ValueForm};
+pub use object_place::{Leaf, Strings, ValueForm};
 #[cfg(feature = "std")]
 pub use object_table::{
     HeldField, HeldType, ObjectTable, ObjectTableDefect, RunObject, ScalarForm, SlotObject,

@@ -298,10 +298,19 @@ fn store_through_reference() -> Vec<u8> {
 /// strings `table` lists, and the data region it leaves. The data region
 /// starts as two strings, `'xy'` and `'ABCDE'`, then zeroes.
 fn run_holding(table: ObjectTable, bytecode: &[u8], reference: u64) -> (Option<Trap>, Vec<u8>) {
+    run_from(&initial_data(), table, bytecode, reference)
+}
+
+/// As [`run_holding`], with the data region starting as `data`.
+fn run_from(
+    data: &[u8],
+    table: ObjectTable,
+    bytecode: &[u8],
+    reference: u64,
+) -> (Option<Trap>, Vec<u8>) {
     let c = deref_container_holding(table, bytecode, reference, &[0, 1], &[b"abcdefgh"]);
     let mut b = VmBuffers::from_container(&c);
-    write_element(&mut b.data_region, 0, b"xy");
-    write_element(&mut b.data_region, STRIDE, b"ABCDE");
+    b.data_region.copy_from_slice(data);
     let trap = {
         let mut vm = crate::common::load_and_start(&c, &mut b).unwrap();
         vm.run_round(Duration::ZERO).err().map(|fault| fault.trap)
@@ -349,6 +358,36 @@ fn execute_when_str_array_deref_reaches_no_string_then_access_does_not_fit(
 
         assert_eq!(trap, Some(Trap::AccessDoesNotFit { reference, offset }));
         assert_eq!(data, initial_data());
+    }
+}
+
+/// REQ-PMM-vm-010: the copy goes by the width of a code unit the string's
+/// own header states, so a header that states another encoding than the
+/// table records, or none, traps, and nothing is read or written. A wide
+/// header on a narrow string would carry a store past the variable.
+#[spec_test(REQ_PMM_vm_010)]
+#[rstest]
+#[case::wide(2)]
+#[case::none(0)]
+#[case::no_encoding(7)]
+fn execute_when_str_array_deref_header_states_other_encoding_then_access_does_not_fit(
+    #[case] char_width: u16,
+    #[values(data_region_reference(0), 0)] reference: u64,
+) {
+    let mut data = initial_data();
+    data[4..6].copy_from_slice(&char_width.to_le_bytes());
+
+    for bytecode in [load_through_reference(), store_through_reference()] {
+        let (trap, after) = run_from(&data, objects(MAX_LEN), &bytecode, reference);
+
+        assert_eq!(
+            trap,
+            Some(Trap::AccessDoesNotFit {
+                reference,
+                offset: 0
+            })
+        );
+        assert_eq!(after, data);
     }
 }
 

@@ -894,7 +894,7 @@ pub(super) fn held_type(lowering: &Program, var: VarId) -> Option<VarTypeInfo> {
 /// The type of what the variable `var` of a function or method holds: for
 /// a `VAR_IN_OUT`, a `VAR_OUTPUT` or a result parameter, which lowering
 /// makes a reference to the caller's place, the type of what it refers to.
-pub(super) fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
+pub(crate) fn held(lowering: &Program, var: VarId) -> Option<TypeId> {
     let types = lowering.types();
     let ty = lowering.variables().get(var)?.ty();
     Some(match types.reference(ty) {

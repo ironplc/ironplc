@@ -2,6 +2,7 @@
 //! makes in an object table.
 
 use std::vec;
+use std::vec::Vec;
 
 use rstest::rstest;
 
@@ -253,4 +254,125 @@ fn holds_whole_when_bytes_given_then_whether_no_value_is_cut(
     #[case] whole: bool,
 ) {
     assert_eq!(table().holds_whole(held_type, offset, count), whole);
+}
+
+/// The bytes the strings found by `strings_in` start at.
+fn string_starts(table: &ObjectTable, held_type: u16, offset: u32, count: u32) -> Vec<u32> {
+    table
+        .strings_in(held_type, offset, count)
+        .map(|leaf| {
+            assert_eq!(leaf.held, &STRING_10);
+            leaf.start
+        })
+        .collect()
+}
+
+#[rstest]
+#[case::string_itself(2, 0, 16, vec![0])]
+#[case::structure(5, 0, 32, vec![8])]
+#[case::only_the_field_before_the_string(5, 0, 8, vec![])]
+#[case::only_the_field_after_the_string(5, 24, 8, vec![])]
+#[case::each_element_of_an_array(6, 0, 64, vec![8, 40])]
+#[case::second_element_only(6, 32, 32, vec![40])]
+#[case::array_of_scalars(3, 0, 24, vec![])]
+#[case::scalar(0, 0, 8, vec![])]
+#[case::no_bytes(5, 8, 0, vec![])]
+#[case::starts_inside_the_string(5, 9, 23, vec![])]
+#[case::count_overflows(5, 8, u32::MAX, vec![8])]
+#[case::past_the_value(5, 32, 64, vec![])]
+#[case::no_such_type(7, 0, 8, vec![])]
+fn strings_in_when_bytes_given_then_each_string_that_starts_in_them(
+    #[case] held_type: u16,
+    #[case] offset: u32,
+    #[case] count: u32,
+    #[case] starts: Vec<u32>,
+) {
+    assert_eq!(string_starts(&table(), held_type, offset, count), starts);
+}
+
+/// An array of values that hold no string is passed over whole, and a
+/// gap between two fields too, so the string after them is still found.
+#[test]
+fn strings_in_when_string_follows_values_with_none_and_a_gap_then_found() {
+    let table = ObjectTable {
+        held_types: vec![
+            S16,
+            B32,
+            STRING_10,
+            // Two numbers in 16 bytes.
+            HeldType::Structure {
+                size: 16,
+                fields: vec![
+                    HeldField {
+                        offset: 0,
+                        held_type: 0,
+                    },
+                    HeldField {
+                        offset: 8,
+                        held_type: 1,
+                    },
+                ],
+            },
+            HeldType::Array {
+                element: 3,
+                count: 1000,
+                stride: 16,
+            },
+            // The array, a gap of 8 bytes, a string, a gap of 8 bytes and
+            // a number.
+            HeldType::Structure {
+                size: 16_048,
+                fields: vec![
+                    HeldField {
+                        offset: 0,
+                        held_type: 4,
+                    },
+                    HeldField {
+                        offset: 16_008,
+                        held_type: 2,
+                    },
+                    HeldField {
+                        offset: 16_032,
+                        held_type: 1,
+                    },
+                ],
+            },
+            HeldType::Array {
+                element: 5,
+                count: 2,
+                stride: 16_056,
+            },
+        ],
+        slots: vec![],
+        runs: vec![],
+    };
+
+    assert_eq!(string_starts(&table, 5, 0, 16_048), vec![16_008]);
+    assert_eq!(
+        string_starts(&table, 6, 0, 2 * 16_056),
+        vec![16_008, 16_056 + 16_008]
+    );
+    // From inside the array of numbers, and from the gap before the string.
+    assert_eq!(string_starts(&table, 5, 24, 16_024), vec![16_008]);
+    assert_eq!(string_starts(&table, 5, 16_004, 44), vec![16_008]);
+}
+
+/// A table that was not validated ends the search: an array with no
+/// stride, a structure with no fields, and a type that names itself.
+#[rstest]
+#[case::array_with_no_stride(HeldType::Array { element: 0, count: 4, stride: 0 })]
+#[case::structure_with_no_fields(HeldType::Structure { size: 64, fields: vec![] })]
+#[case::array_of_itself(HeldType::Array { element: 1, count: 4, stride: 16 })]
+#[case::structure_of_itself(HeldType::Structure {
+    size: 64,
+    fields: vec![HeldField { offset: 0, held_type: 1 }],
+})]
+fn strings_in_when_table_not_valid_then_ends_with_none(#[case] held: HeldType) {
+    let table = ObjectTable {
+        held_types: vec![STRING_10, held],
+        slots: vec![],
+        runs: vec![],
+    };
+
+    assert_eq!(string_starts(&table, 1, 0, 64), Vec::<u32>::new());
 }

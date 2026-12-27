@@ -168,6 +168,8 @@ On the bytecode VM the instructions that follow a reference are `LOAD_INDIRECT` 
 
 The VM finds the variable a reference names in the object table, and compares the access with what the table records of that variable. It takes nothing on the word of the instruction but the form the instruction states, which it compares too.
 
+It takes nothing on the word of the storage either. A slot that holds the offset of a variable's run, and the header of a string, are bytes any store can change, so the table decides where a variable is, and how wide and how long its strings are.
+
 **REQ-PMM-vm-001** `LOAD_INDIRECT` reads, and `STORE_INDIRECT` writes, the value a reference names when the variable holds one value there, in the form the instruction states.
 
 **REQ-PMM-vm-002** An access through a reference that names no variable on the object table traps with V4012, and reads and writes nothing: a slot the table does not list, a slot of another program instance, a byte of the data region that no listed run holds, and a value that is neither kind of reference.
@@ -184,11 +186,17 @@ The VM finds the variable a reference names in the object table, and compares th
 
 **REQ-PMM-vm-008** A form byte that names no form traps with V9023.
 
+**REQ-PMM-vm-009** The slot of a variable that is an array, a structure or a string holds the offset of the variable's run. A reference to that slot names the variable only when the offset is where the object table lists a run of the same held type, and traps with V4012 otherwise.
+
+**REQ-PMM-vm-010** `STR_LOAD_ARRAY_DEREF` and `STR_STORE_ARRAY_DEREF` trap with V4013, and read and write nothing, when the header of the string they reach does not state the encoding the object table records for it.
+
+**REQ-PMM-vm-011** `COPY_REGION_DEREF` writes a string of the variable only from bytes that start with the header of a string of the same encoding and capacity, no longer than that capacity, and traps with V4013 otherwise.
+
 ### What the compiler lists
 
 The bytecode backend lists a variable where it makes a reference to it, so the table holds the variables a reference can name and no others.
 
-**REQ-PMM-codegen-020** A variable a reference is made to is listed: a variable in a slot by its slot, with how it is held, and a string variable by its run of the data region.
+**REQ-PMM-codegen-020** A variable a reference is made to is listed: a variable in a slot by its slot, with how it is held, and a string variable by its run of the data region. An array or a structure is listed by its slot and by its run, which for a variable of a function block is the run in every instance of the block.
 
 **REQ-PMM-codegen-021** A reference to an element of an array, or to a field of a structure, lists the run of the whole array or structure. For a variable of a function block, that is the variable's run in every instance of the block.
 
@@ -199,6 +207,8 @@ The bytecode backend lists a variable where it makes a reference to it, so the t
 **REQ-PMM-codegen-024** `LOAD_INDIRECT`, `STORE_INDIRECT`, `LOAD_ARRAY_DEREF` and `STORE_ARRAY_DEREF` state the form of the type the lowered program gives the value: its width, its sign when it is narrower than 32 bits, or that it is a reference.
 
 **REQ-PMM-codegen-025** A program the compiler accepts runs as it did before the check: a reference bound to a variable that is held the same way reads and writes it.
+
+**REQ-PMM-codegen-026** An output or the result of a function or method is listed as the value its own variable holds. The lowered program makes it a reference to the caller's place, and the bytecode backend keeps the value in the variable.
 
 ### What it costs
 

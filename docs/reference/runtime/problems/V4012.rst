@@ -9,8 +9,9 @@ The program followed a reference whose value does not name a variable.
 A reference names a variable when ``REF()`` or ``ADR()`` made it from that
 variable, or when the compiler made it to pass a variable to a
 ``VAR_IN_OUT`` parameter. The program file lists each variable a reference
-can name. Each time the program follows a reference, the runtime looks the
-reference up in that list, and stops the program when it is not there. The
+can name, and where the variable is stored. Each time the program follows a
+reference, the runtime looks the reference up in that list, and stops the
+program when the variable, or the place it is stored, is not there. The
 access reads and writes nothing.
 
 A ``NULL`` reference is reported separately, as :doc:`V4004`.
