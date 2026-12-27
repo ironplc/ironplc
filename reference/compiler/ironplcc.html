@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.265.0">
+<meta name="ironplc-version" content="0.266.0">
 </head>
   <body>
     
@@ -695,6 +695,8 @@
 <li class="toctree-l4"><a class="reference internal" href="problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4137.html">P4137</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/P4138.html">P4138</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/P6003.html">P6003</a></li>
@@ -768,6 +770,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9020.html">V9020</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9021.html">V9021</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9022.html">V9022</a></li>
 </ul>
 </li>
 </ul>
@@ -1207,6 +1210,13 @@ this flag, mixing produces problem
 <em>only</em> located variables is unaffected by this flag — it is standard
 syntax and always allowed.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-structure-member-address</span></code></dt><dd><p>Allow an incomplete address on an element of a <a class="reference internal" href="../language/data-types/derived/structure-types.html"><span class="doc">structure</span></a>, such as
+<code class="docutils literal notranslate"><span class="pre">STRUCT</span> <span class="pre">start</span> <span class="pre">AT</span> <span class="pre">%I*</span> <span class="pre">:</span> <span class="pre">BOOL;</span> <span class="pre">END_STRUCT</span></code>. IEC 61131-3:2003 gives one
+only to a variable. IronPLC does not connect the element to an input or
+output: it is an ordinary element. Without this flag, such an element
+produces <a class="reference internal" href="problems/P4138.html"><span class="doc">P4138</span></a>. Enabled by
+<code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code> and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-constant-initializer-expressions</span></code></dt><dd><p>Allow a <code class="docutils literal notranslate"><span class="pre">VAR</span></code> initializer or a <code class="docutils literal notranslate"><span class="pre">TYPE</span></code> default to be a constant
 <em>expression</em> — the name of a declared <code class="docutils literal notranslate"><span class="pre">CONSTANT</span></code> variable
 (e.g. <code class="docutils literal notranslate"><span class="pre">level</span> <span class="pre">:</span> <span class="pre">UDINT</span> <span class="pre">:=</span> <span class="pre">DEFAULT_LEVEL;</span></code>)
@@ -1260,6 +1270,12 @@ Without this flag, such a bound produces
 <a class="reference internal" href="problems/P4096.html"><span class="doc">P4096</span></a>. The bounds of a
 <code class="docutils literal notranslate"><span class="pre">CASE</span></code> subrange label are allowed by <code class="docutils literal notranslate"><span class="pre">--allow-radix-case-labels</span></code>
 instead.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--allow-typed-subrange-default</span></code></dt><dd><p>Allow an integer written with its type as the default of a <a class="reference internal" href="../language/data-types/derived/subrange-types.html"><span class="doc">subrange</span></a>, such as
+<code class="docutils literal notranslate"><span class="pre">INT(1..5)</span> <span class="pre">:=</span> <span class="pre">INT#3</span></code>. IEC 61131-3 takes a plain integer. Without this
+flag, such a default produces
+<a class="reference internal" href="problems/P4137.html"><span class="doc">P4137</span></a>. Enabled by
+<code class="docutils literal notranslate"><span class="pre">--dialect=rusty</span></code>, <code class="docutils literal notranslate"><span class="pre">--dialect=codesys</span></code>, and <code class="docutils literal notranslate"><span class="pre">--dialect=twincat</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">--allow-struct-initializer-expressions</span></code></dt><dd><p>Allow a general (non-constant) expression — such as a pointer
 dereference plus member access (<code class="docutils literal notranslate"><span class="pre">pDevice^.Delta</span></code>) — as the value in a

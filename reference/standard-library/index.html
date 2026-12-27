@@ -7,8 +7,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://www.ironplc.com/reference/standard-library/index.html" />
 <meta property="og:site_name" content="IronPLC" />
-<meta property="og:description" content="IronPLC provides the standard functions and function blocks defined by IEC 61131-3. These are available in all programming languages. Functions:,, Function, Description,,, ABS, Absolute value,, SQR..." />
-<meta name="description" content="IronPLC provides the standard functions and function blocks defined by IEC 61131-3. These are available in all programming languages. Functions:,, Function, Description,,, ABS, Absolute value,, SQR..." />
+<meta property="og:description" content="IEC 61131-3 defines a set of standard functions and function blocks. Which of them a program has depends on the selected base set. Availability: A base set is the standard functions and function bl..." />
+<meta name="description" content="IEC 61131-3 defines a set of standard functions and function blocks. Which of them a program has depends on the selected base set. Availability: A base set is the standard functions and function bl..." />
 <link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Functions" href="functions/index.html"><link rel="prev" title="Branches" href="../language/ladder-diagram/branches.html">
         <link rel="canonical" href="https://www.ironplc.com/reference/standard-library/index.html">
 
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.265.0">
+<meta name="ironplc-version" content="0.266.0">
 </head>
   <body>
     
@@ -695,6 +695,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4137.html">P4137</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4138.html">P4138</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6003.html">P6003</a></li>
@@ -768,6 +770,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9020.html">V9020</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9021.html">V9021</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../runtime/problems/V9022.html">V9022</a></li>
 </ul>
 </li>
 </ul>
@@ -843,13 +846,29 @@
         <article role="main" id="furo-main-content">
           <section id="standard-library">
 <h1>Standard Library<a class="headerlink" href="#standard-library" title="Link to this heading">¶</a></h1>
-<p>IronPLC provides the standard functions and function blocks defined by
-IEC 61131-3. These are available in all programming languages.</p>
+<p>IEC 61131-3 defines a set of standard functions and function blocks. Which of
+them a program has depends on the selected
+<a class="reference internal" href="../base-sets/index.html"><span class="doc">base set</span></a>.</p>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
 <p>Examples on supported function pages are interactive — you can edit and run
 them directly in the <a class="reference external" href="https://playground.ironplc.com">IronPLC Playground</a>.</p>
 </div>
+<section id="availability">
+<span id="standard-library-availability"></span><h2>Availability<a class="headerlink" href="#availability" title="Link to this heading">¶</a></h2>
+<p>A base set is the standard functions and function blocks a program has without
+naming a library. Platforms differ here, so the profile selects the base set of
+its platform. <code class="docutils literal notranslate"><span class="pre">--base-set</span></code> replaces that selection.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">twincat</span></code> base set, for example, has <code class="docutils literal notranslate"><span class="pre">ABS</span></code> but not <code class="docutils literal notranslate"><span class="pre">LEN</span></code> or <code class="docutils literal notranslate"><span class="pre">TON</span></code>.
+In TwinCAT, the string functions and the function blocks come from a library,
+so a program has them only when it references
+<a class="reference internal" href="../compatibility-libraries/tc2-standard.html"><span class="doc">Tc2_Standard</span></a>.</p>
+<p>The pages in this section show each name as IEC 61131-3 declares it. A base
+set or a library may declare it differently. See
+<a class="reference internal" href="../base-sets/index.html"><span class="doc">Base Sets</span></a> for what each base set has, and
+<a class="reference internal" href="../../explanation/enabling-dialects-and-features.html"><span class="doc">Profiles, Dialects and Features</span></a> for how to choose a profile
+or a base set.</p>
+</section>
 <section id="functions">
 <h2>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h2>
 <div class="table-wrapper colwidths-given docutils container">
@@ -1110,6 +1129,7 @@ them directly in the <a class="reference external" href="https://playground.iron
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Standard Library</a><ul>
+<li><a class="reference internal" href="#availability">Availability</a></li>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#function-blocks">Function Blocks</a></li>
 </ul>

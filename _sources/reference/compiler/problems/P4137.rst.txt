@@ -1,0 +1,36 @@
+=====
+P4137
+=====
+
+.. problem-summary:: P4137
+
+This error occurs when the default of a subrange is an integer written with
+its type, such as ``INT(1..5) := INT#3``, without the
+``--allow-typed-subrange-default`` compiler flag.
+
+IEC 61131-3 takes a plain integer as the default of a subrange, in a type
+declaration and in a variable declaration.
+
+Example
+-------
+
+The following code will generate error P4137:
+
+.. code-block::
+
+   TYPE
+       Level : INT (1 .. 5) := INT#3;
+   END_TYPE
+
+To fix this error, write the default without the type:
+
+.. code-block::
+
+   TYPE
+       Level : INT (1 .. 5) := 3;
+   END_TYPE
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-typed-subrange-default``
+.. include:: /includes/enabled-by-flag.rst

@@ -7,8 +7,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://www.ironplc.com/reference/standard-library/functions/index.html" />
 <meta property="og:site_name" content="IronPLC" />
-<meta property="og:description" content="IEC 61131-3 defines a set of standard functions available in all programming languages. Functions are stateless — they produce the same output for the same inputs every time. Numeric Functions:,, F..." />
-<meta name="description" content="IEC 61131-3 defines a set of standard functions available in all programming languages. Functions are stateless — they produce the same output for the same inputs every time. Numeric Functions:,, F..." />
+<meta property="og:description" content="IEC 61131-3 defines a set of standard functions. Functions are stateless — they produce the same output for the same inputs every time. Which of these functions a program has depends on the selecte..." />
+<meta name="description" content="IEC 61131-3 defines a set of standard functions. Functions are stateless — they produce the same output for the same inputs every time. Which of these functions a program has depends on the selecte..." />
 <link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="ABS" href="abs.html"><link rel="prev" title="Standard Library" href="../index.html">
         <link rel="canonical" href="https://www.ironplc.com/reference/standard-library/functions/index.html">
 
@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.265.0">
+<meta name="ironplc-version" content="0.266.0">
 </head>
   <body>
     
@@ -695,6 +695,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4137.html">P4137</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4138.html">P4138</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -768,6 +770,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9020.html">V9020</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9021.html">V9021</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9022.html">V9022</a></li>
 </ul>
 </li>
 </ul>
@@ -843,9 +846,10 @@
         <article role="main" id="furo-main-content">
           <section id="functions">
 <h1>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h1>
-<p>IEC 61131-3 defines a set of standard functions available in all
-programming languages. Functions are stateless — they produce the same
-output for the same inputs every time.</p>
+<p>IEC 61131-3 defines a set of standard functions. Functions are stateless —
+they produce the same output for the same inputs every time.</p>
+<p>Which of these functions a program has depends on the selected base set. See
+<a class="reference internal" href="../index.html#standard-library-availability"><span class="std std-ref">Availability</span></a>.</p>
 <section id="numeric-functions">
 <h2>Numeric Functions<a class="headerlink" href="#numeric-functions" title="Link to this heading">¶</a></h2>
 <div class="table-wrapper colwidths-given docutils container">
@@ -1242,7 +1246,8 @@ output for the same inputs every time.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><a class="reference internal" href="array_bounds.html"><span class="doc">LOWER_BOUND / UPPER_BOUND</span></a></p></td>
-<td><p>Bounds of a variable-length array parameter</p></td>
+<td><p>Bounds of a variable-length array parameter (requires
+<code class="docutils literal notranslate"><span class="pre">--allow-variable-length-arrays</span></code>)</p></td>
 </tr>
 </tbody>
 </table>

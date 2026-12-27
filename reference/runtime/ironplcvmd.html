@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.265.0">
+<meta name="ironplc-version" content="0.266.0">
 </head>
   <body>
     
@@ -695,6 +695,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4137.html">P4137</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P4138.html">P4138</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../compiler/problems/P6003.html">P6003</a></li>
@@ -768,6 +770,7 @@
 <li class="toctree-l4"><a class="reference internal" href="problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/V9020.html">V9020</a></li>
 <li class="toctree-l4"><a class="reference internal" href="problems/V9021.html">V9021</a></li>
+<li class="toctree-l4"><a class="reference internal" href="problems/V9022.html">V9022</a></li>
 </ul>
 </li>
 </ul>
@@ -983,7 +986,11 @@ debug information.</p></td>
 <td><p>Frames named by POU, with the source file and line.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scopes</span></code></p></td>
-<td><p>Two scopes: <code class="docutils literal notranslate"><span class="pre">Program</span></code> and <code class="docutils literal notranslate"><span class="pre">Runtime</span></code>.</p></td>
+<td><p>The scopes of the frame <code class="docutils literal notranslate"><span class="pre">frameId</span></code> names: <code class="docutils literal notranslate"><span class="pre">Locals</span></code>, <code class="docutils literal notranslate"><span class="pre">Inputs</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Outputs</span></code>, <code class="docutils literal notranslate"><span class="pre">In/Out</span></code> and <code class="docutils literal notranslate"><span class="pre">Globals</span></code>, each only when it has a
+variable in it, then <code class="docutils literal notranslate"><span class="pre">Runtime</span></code>. A container without variable names has
+one <code class="docutils literal notranslate"><span class="pre">Program</span></code> scope in place of the groups. See
+<a class="reference internal" href="../editor/debugging.html#debugging-inspecting-variables"><span class="std std-ref">Inspecting Variables</span></a>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">variables</span></code></p></td>
 <td><p>Named, typed values for the requested scope.</p></td>

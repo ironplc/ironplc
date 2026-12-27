@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.265.0">
+<meta name="ironplc-version" content="0.266.0">
 </head>
   <body>
     
@@ -695,6 +695,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4137.html">P4137</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4138.html">P4138</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -768,6 +770,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9020.html">V9020</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9021.html">V9021</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9022.html">V9022</a></li>
 </ul>
 </li>
 </ul>
@@ -1425,7 +1428,7 @@ and bit string types are supported.</p>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">LINT_TO_STRING</span></code></p></td>
 <td><p>64-bit signed to string</p></td>
-<td><p>Not yet supported</p></td>
+<td><p>Supported</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">USINT_TO_STRING</span></code></p></td>
 <td><p>8-bit unsigned to string</p></td>
@@ -1439,16 +1442,24 @@ and bit string types are supported.</p>
 <td><p>32-bit unsigned to string</p></td>
 <td><p>Supported</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">BYTE_TO_STRING</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ULINT_TO_STRING</span></code></p></td>
+<td><p>64-bit unsigned to string</p></td>
+<td><p>Supported</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">BYTE_TO_STRING</span></code></p></td>
 <td><p>Byte to string</p></td>
 <td><p>Supported</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WORD_TO_STRING</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">WORD_TO_STRING</span></code></p></td>
 <td><p>Word to string</p></td>
 <td><p>Supported</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">DWORD_TO_STRING</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">DWORD_TO_STRING</span></code></p></td>
 <td><p>Double word to string</p></td>
+<td><p>Supported</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">LWORD_TO_STRING</span></code></p></td>
+<td><p>Long word to string</p></td>
 <td><p>Supported</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">REAL_TO_STRING</span></code></p></td>
@@ -1457,7 +1468,7 @@ and bit string types are supported.</p>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">LREAL_TO_STRING</span></code></p></td>
 <td><p>Double-precision to string</p></td>
-<td><p>Not yet supported</p></td>
+<td><p>Supported</p></td>
 </tr>
 </tbody>
 </table>

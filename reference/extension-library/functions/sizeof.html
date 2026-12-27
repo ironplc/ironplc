@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.265.0">
+<meta name="ironplc-version" content="0.266.0">
 </head>
   <body>
     
@@ -695,6 +695,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4137.html">P4137</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P4138.html">P4138</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../compiler/problems/P6003.html">P6003</a></li>
@@ -768,6 +770,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9020.html">V9020</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9021.html">V9021</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../runtime/problems/V9022.html">V9022</a></li>
 </ul>
 </li>
 </ul>
@@ -904,14 +907,38 @@ occupies:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">TIME</span></code> / <code class="docutils literal notranslate"><span class="pre">DATE</span></code> / <code class="docutils literal notranslate"><span class="pre">TIME_OF_DAY</span></code> / <code class="docutils literal notranslate"><span class="pre">DATE_AND_TIME</span></code> → 4</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">LTIME</span></code> / <code class="docutils literal notranslate"><span class="pre">LDATE</span></code> / <code class="docutils literal notranslate"><span class="pre">LTIME_OF_DAY</span></code> / <code class="docutils literal notranslate"><span class="pre">LDATE_AND_TIME</span></code> → 8</p></li>
 </ul>
-<p>The argument may be a variable or the name of an elementary type:
-<code class="docutils literal notranslate"><span class="pre">SIZEOF(LREAL)</span></code> is the size of any <code class="docutils literal notranslate"><span class="pre">LREAL</span></code>. The names <code class="docutils literal notranslate"><span class="pre">STRING</span></code>,
-<code class="docutils literal notranslate"><span class="pre">WSTRING</span></code> and <code class="docutils literal notranslate"><span class="pre">BIT</span></code> are not accepted; use a variable of the type instead.
-A typed literal, such as <code class="docutils literal notranslate"><span class="pre">SIZEOF(INT#5)</span></code>, gives the size of its type.</p>
+<p>The argument may be a variable or the name of a type: <code class="docutils literal notranslate"><span class="pre">SIZEOF(LREAL)</span></code> is the
+size of any <code class="docutils literal notranslate"><span class="pre">LREAL</span></code>. The names <code class="docutils literal notranslate"><span class="pre">STRING</span></code>, <code class="docutils literal notranslate"><span class="pre">WSTRING</span></code> and <code class="docutils literal notranslate"><span class="pre">BIT</span></code> are not
+accepted; use a variable of the type instead. A typed literal, such as
+<code class="docutils literal notranslate"><span class="pre">SIZEOF(INT#5)</span></code>, gives the size of its type.</p>
 <p>The size is the one the language gives the type, not the memory IronPLC uses
 to store it.</p>
 <p>For arrays, <code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code> returns the total number of bytes occupied by all
 elements (element count × element size).</p>
+</section>
+<section id="a-type-the-program-declares">
+<h2>A Type the Program Declares<a class="headerlink" href="#a-type-the-program-declares" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code> of a type’s name is the size TwinCAT gives the type, so that a
+buffer sized from it matches TwinCAT’s. A <code class="docutils literal notranslate"><span class="pre">STRING[n]</span></code> takes <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code> bytes, a
+<code class="docutils literal notranslate"><span class="pre">WSTRING[n]</span></code> <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">(n</span> <span class="pre">+</span> <span class="pre">1)</span></code>, and an enumeration its base type’s size (an
+<code class="docutils literal notranslate"><span class="pre">INT</span></code> when it names none). A string without a length has the default length
+that the profile selects (see
+<a class="reference internal" href="../../language/data-types/elementary/string.html"><span class="doc">STRING</span></a>).</p>
+<p>A structure is sized only when its members need no padding: each member
+starts at a multiple of its alignment (its size for an elementary type, one
+byte for a <code class="docutils literal notranslate"><span class="pre">STRING</span></code>, two for a <code class="docutils literal notranslate"><span class="pre">WSTRING</span></code>), and the structure’s size is a
+multiple of its largest member’s alignment. Such a size is the same whatever
+<code class="docutils literal notranslate"><span class="pre">pack_mode</span></code> the structure has.</p>
+<p><code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code> is error <a class="reference internal" href="../../compiler/problems/P9997.html"><span class="doc">P9997</span></a>, rather
+than a size that might differ from TwinCAT’s, for:</p>
+<ul class="simple">
+<li><p>a structure that needs padding, such as
+<code class="docutils literal notranslate"><span class="pre">STRUCT</span> <span class="pre">a</span> <span class="pre">:</span> <span class="pre">DINT;</span> <span class="pre">b</span> <span class="pre">:</span> <span class="pre">BYTE;</span> <span class="pre">END_STRUCT</span></code></p></li>
+<li><p>a type that holds a <code class="docutils literal notranslate"><span class="pre">BIT</span></code>, a <code class="docutils literal notranslate"><span class="pre">UNION</span></code>, a pointer or a function block</p></li>
+</ul>
+<p>A variable hides a type of the same name: <code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code> is then of the variable.
+<code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code> of a variable that is a structure is not implemented; use the name
+of its type.</p>
 </section>
 <section id="in-a-constant-expression">
 <h2>In a Constant Expression<a class="headerlink" href="#in-a-constant-expression" title="Link to this heading">¶</a></h2>
@@ -920,7 +947,7 @@ elements (element count × element size).</p>
 (with <code class="docutils literal notranslate"><span class="pre">--allow-constant-initializer-expressions</span></code>):</p>
 <div class="tab-set docutils">
 <input checked="True" class="tab-input" id="tab-set--0-input--1" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--1">Try it</label><div class="tab-content docutils">
-<iframe src="https://playground.ironplc.com/?embed=true&allows=sizeof,constant-type-params,constant-initializer-expressions&source=ironplc-docs&host=reference%2Fextension-library%2Ffunctions%2Fsizeof&code=VFlQRSBSZWNvcmQgOgpTVFJVQ1QKICAgIG1hc2sgOiBEV09SRDsKICAgIHRleHQgOiBTVFJJTkdbMjU1XTsKRU5EX1NUUlVDVDsKRU5EX1RZUEUKClBST0dSQU0gbWFpbgogIFZBUiBDT05TVEFOVAogICAgUkVDT1JEX1NJWkUgOiBVRElOVCA6PSBTSVpFT0YoUmVjb3JkKTsgICAoKiAyNjAgKikKICBFTkRfVkFSCiAgVkFSCiAgICBidWZmZXIgOiBBUlJBWVswLi4oNCAqIFNJWkVPRihSZWNvcmQpKSAtIDFdIE9GIEJZVEU7CiAgICBzaXplIDogVURJTlQ7CiAgRU5EX1ZBUgogIHNpemUgOj0gUkVDT1JEX1NJWkU7CkVORF9QUk9HUkFN" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
+<iframe src="https://playground.ironplc.com/?embed=true&allows=sizeof,constant-type-params,constant-initializer-expressions&source=ironplc-docs&host=reference%2Fextension-library%2Ffunctions%2Fsizeof&code=VFlQRSBSZWNvcmQgOgpTVFJVQ1QKICAgIG1hc2sgOiBEV09SRDsKICAgIHRleHQgOiBTVFJJTkdbMjU1XTsKRU5EX1NUUlVDVDsKRU5EX1RZUEUKClBST0dSQU0gbWFpbgogIFZBUiBDT05TVEFOVAogICAgUkVDT1JEX1NJWkUgOiBVRElOVCA6PSBTSVpFT0YoUmVjb3JkKTsgICAoKiAyNjAgKikKICBFTkRfVkFSCiAgVkFSCiAgICBidWZmZXIgOiBBUlJBWVswLi4oNCAqIFNJWkVPRihSZWNvcmQpKSAtIDFdIE9GIEJZVEU7CiAgICBzaXplIDogVURJTlQ7CiAgRU5EX1ZBUgogIHNpemUgOj0gU0laRU9GKFJlY29yZCk7ICAgICAgICAgICAgICAgICAgICAoKiAyNjAgKikKRU5EX1BST0dSQU0%3D" class="ironplc-playground" loading="lazy" title="IronPLC Playground" style="width:100%;height:533px;border:1px solid #3e3e5e;border-radius:4px;"></iframe></div>
 <input class="tab-input" id="tab-set--0-input--2" name="tab-set--0" type="radio" /><label class="tab-label" for="tab-set--0-input--2">Source</label><div class="tab-content docutils">
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TYPE</span> <span class="n">Record</span> <span class="p">:</span>
 <span class="n">STRUCT</span>
@@ -937,29 +964,13 @@ elements (element count × element size).</p>
     <span class="n">buffer</span> <span class="p">:</span> <span class="n">ARRAY</span><span class="p">[</span><span class="mf">0.</span><span class="o">.</span><span class="p">(</span><span class="mi">4</span> <span class="o">*</span> <span class="n">SIZEOF</span><span class="p">(</span><span class="n">Record</span><span class="p">))</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="n">OF</span> <span class="n">BYTE</span><span class="p">;</span>
     <span class="n">size</span> <span class="p">:</span> <span class="n">UDINT</span><span class="p">;</span>
   <span class="n">END_VAR</span>
-  <span class="n">size</span> <span class="o">:=</span> <span class="n">RECORD_SIZE</span><span class="p">;</span>
+  <span class="n">size</span> <span class="o">:=</span> <span class="n">SIZEOF</span><span class="p">(</span><span class="n">Record</span><span class="p">);</span>                    <span class="p">(</span><span class="o">*</span> <span class="mi">260</span> <span class="o">*</span><span class="p">)</span>
 <span class="n">END_PROGRAM</span>
 </pre></div>
 </div>
 </div>
 </div>
-<p>The size is the one TwinCAT gives the type, so that a buffer sized from it
-matches TwinCAT’s. A <code class="docutils literal notranslate"><span class="pre">STRING[n]</span></code> takes <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">+</span> <span class="pre">1</span></code> bytes, a <code class="docutils literal notranslate"><span class="pre">WSTRING[n]</span></code>
-<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">(n</span> <span class="pre">+</span> <span class="pre">1)</span></code>, and an enumeration its base type’s size (an <code class="docutils literal notranslate"><span class="pre">INT</span></code> when it
-names none). A string without a length has the default length that the profile
-selects (see <a class="reference internal" href="../../language/data-types/elementary/string.html"><span class="doc">STRING</span></a>).</p>
-<p>A structure is sized only when its members need no padding: each member
-starts at a multiple of its alignment (its size for an elementary type, one
-byte for a <code class="docutils literal notranslate"><span class="pre">STRING</span></code>, two for a <code class="docutils literal notranslate"><span class="pre">WSTRING</span></code>), and the structure’s size is a
-multiple of its largest member’s alignment. Such a size is the same whatever
-<code class="docutils literal notranslate"><span class="pre">pack_mode</span></code> the structure has. For a structure that needs padding, such as
-<code class="docutils literal notranslate"><span class="pre">STRUCT</span> <span class="pre">a</span> <span class="pre">:</span> <span class="pre">DINT;</span> <span class="pre">b</span> <span class="pre">:</span> <span class="pre">BYTE;</span> <span class="pre">END_STRUCT</span></code>, and for a type that holds a
-<code class="docutils literal notranslate"><span class="pre">BIT</span></code>, a <code class="docutils literal notranslate"><span class="pre">UNION</span></code>, a pointer or a function block, the constant is error
-<a class="reference internal" href="../../compiler/problems/P9997.html"><span class="doc">P9997</span></a> rather than a size that
-might differ from TwinCAT’s.</p>
-<p>The type may be one the program declares or an elementary type such as
-<code class="docutils literal notranslate"><span class="pre">LREAL</span></code>. <code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code> of a variable is not a constant, and a variable hides a
-type of the same name: in a bound it is error
+<p><code class="docutils literal notranslate"><span class="pre">SIZEOF</span></code> of a variable is not a constant: in a bound it is error
 <a class="reference internal" href="../../compiler/problems/P4117.html"><span class="doc">P4117</span></a>, and in an initializer error
 <a class="reference internal" href="../../compiler/problems/P4038.html"><span class="doc">P4038</span></a>.</p>
 </section>
@@ -1061,6 +1072,7 @@ dialects and flags.</p>
 <li><a class="reference internal" href="#">SIZEOF</a><ul>
 <li><a class="reference internal" href="#signatures">Signatures</a></li>
 <li><a class="reference internal" href="#description">Description</a></li>
+<li><a class="reference internal" href="#a-type-the-program-declares">A Type the Program Declares</a></li>
 <li><a class="reference internal" href="#in-a-constant-expression">In a Constant Expression</a></li>
 <li><a class="reference internal" href="#enabling">Enabling</a></li>
 <li><a class="reference internal" href="#example">Example</a></li>

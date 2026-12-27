@@ -61,7 +61,7 @@
   }
 </style>
 
-<meta name="ironplc-version" content="0.265.0">
+<meta name="ironplc-version" content="0.266.0">
 </head>
   <body>
     
@@ -695,6 +695,8 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4133.html">P4133</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4134.html">P4134</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4135.html">P4135</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4137.html">P4137</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P4138.html">P4138</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P6001.html">P6001</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P6002.html">P6002</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../compiler/problems/P6003.html">P6003</a></li>
@@ -768,6 +770,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../runtime/problems/V9019.html">V9019</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../runtime/problems/V9020.html">V9020</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../runtime/problems/V9021.html">V9021</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../runtime/problems/V9022.html">V9022</a></li>
 </ul>
 </li>
 </ul>
@@ -989,11 +992,27 @@ hex, binary, or octal:</p>
 </pre></div>
 </div>
 </section>
+<section id="typed-default-language-extension">
+<h2>Typed Default (Language Extension)<a class="headerlink" href="#typed-default-language-extension" title="Link to this heading">¶</a></h2>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This is an extension not part of the IEC 61131-3 standard.
+See <a class="reference internal" href="../../../../explanation/enabling-dialects-and-features.html"><span class="doc">Profiles, Dialects and Features</span></a> for how to enable it.</p>
+</div>
+<p>With the <code class="docutils literal notranslate"><span class="pre">--allow-typed-subrange-default</span></code> flag, the default can be written
+with its type:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TYPE</span>
+    <span class="n">Level</span> <span class="p">:</span> <span class="n">INT</span> <span class="p">(</span><span class="mi">1</span> <span class="o">..</span> <span class="mi">5</span><span class="p">)</span> <span class="o">:=</span> <span class="n">INT</span><span class="c1">#3;</span>
+<span class="n">END_TYPE</span>
+</pre></div>
+</div>
+</section>
 <section id="related-problem-codes">
 <h2>Related Problem Codes<a class="headerlink" href="#related-problem-codes" title="Link to this heading">¶</a></h2>
 <ul class="simple">
 <li><p><a class="reference internal" href="../../../compiler/problems/P2026.html"><span class="doc">P2026</span></a> — Constant outside the subrange</p></li>
 <li><p><a class="reference internal" href="../../../compiler/problems/P4096.html"><span class="doc">P4096</span></a> — Radix bound without the flag</p></li>
+<li><p><a class="reference internal" href="../../../compiler/problems/P4137.html"><span class="doc">P4137</span></a> — Typed default without the flag</p></li>
 </ul>
 </section>
 <section id="see-also">
@@ -1075,6 +1094,7 @@ hex, binary, or octal:</p>
 <li><a class="reference internal" href="#range-checking">Range Checking</a></li>
 <li><a class="reference internal" href="#constant-bounds-language-extension">Constant Bounds (Language Extension)</a></li>
 <li><a class="reference internal" href="#radix-bounds-language-extension">Radix Bounds (Language Extension)</a></li>
+<li><a class="reference internal" href="#typed-default-language-extension">Typed Default (Language Extension)</a></li>
 <li><a class="reference internal" href="#related-problem-codes">Related Problem Codes</a></li>
 <li><a class="reference internal" href="#see-also">See Also</a></li>
 </ul>
