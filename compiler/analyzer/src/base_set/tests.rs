@@ -114,7 +114,14 @@ fn bundled_when_twincat_then_keeps_edition_2_names_twincat_documents_but_tc2_sta
             "twincat and {declared}"
         );
     }
-    for kept in ["TRUNC", "EXPT", "MUX", "DATE_AND_TIME_TO_DATE"] {
+    for kept in [
+        "TRUNC",
+        "EXPT",
+        "MUX",
+        "DATE_AND_TIME_TO_DATE",
+        "TIME_TO_STRING",
+        "DT_TO_STRING",
+    ] {
         assert!(base_set.keeps(kept), "twincat does not keep {kept}");
     }
 }
@@ -128,8 +135,8 @@ fn is_date_or_time(name: &str) -> bool {
 /// Whether RuSTy lacks this Edition 3 name, per
 /// `specs/design/library-interfaces/rusty-operators.md`: `CONCAT_DATE_TOD`,
 /// the BCD conversions, two of the conversions to `STRING`, and the
-/// conversions between a date or time type and a number or bit string, other
-/// than those to `TIME` and `LTIME`.
+/// conversions between a date or time type and a number, a bit string or a
+/// `STRING`, other than those to `TIME` and `LTIME`.
 fn rusty_lacks(name: &str) -> bool {
     if ["CONCAT_DATE_TOD", "SINT_TO_STRING", "WORD_TO_STRING"].contains(&name)
         || name.contains("BCD")
@@ -159,14 +166,20 @@ fn bundled_when_rusty_then_keeps_edition_3_names_but_those_rusty_lacks() {
     for kept in ["ATAN2", "CTU_INT", "INT_TO_STRING", "DINT_TO_TIME"] {
         assert!(base_set.keeps(kept), "rusty does not keep {kept}");
     }
-    for left_out in ["BCD_TO_INT", "TIME_TO_DINT", "DWORD_TO_LDT"] {
+    for left_out in [
+        "BCD_TO_INT",
+        "TIME_TO_DINT",
+        "DWORD_TO_LDT",
+        "TIME_TO_STRING",
+    ] {
         assert!(!base_set.keeps(left_out), "rusty keeps {left_out}");
     }
 }
 
 /// Whether the Open Industry Project (OIP) lacks this Edition 3 name, per
 /// `specs/design/library-interfaces/oip-operators.md`: the conversions between
-/// a calendar type and a number or bit string, the function forms of its
+/// a calendar type and a number or bit string (not a `STRING`, which OIP
+/// has), the function forms of its
 /// operators, and four names it does not list.
 fn oip_lacks(name: &str) -> bool {
     if [
@@ -177,8 +190,9 @@ fn oip_lacks(name: &str) -> bool {
         return true;
     }
     let is_calendar = |name: &str| is_date_or_time(name) && !["TIME", "LTIME"].contains(&name);
-    name.split_once("_TO_")
-        .is_some_and(|(source, target)| is_calendar(source) != is_calendar(target))
+    name.split_once("_TO_").is_some_and(|(source, target)| {
+        target != "STRING" && is_calendar(source) != is_calendar(target)
+    })
 }
 
 /// The `oip` base set keeps every Edition 3 name but those OIP lacks.
@@ -201,6 +215,7 @@ fn bundled_when_oip_then_keeps_edition_3_names_but_those_oip_lacks() {
         "TIME_TO_DINT",
         "DT_TO_DATE",
         "BCD_TO_INT",
+        "DATE_TO_STRING",
     ] {
         assert!(base_set.keeps(kept), "oip does not keep {kept}");
     }

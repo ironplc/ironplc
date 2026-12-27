@@ -300,10 +300,9 @@ pub(crate) struct FinalizedFunction {
     /// many times its string operations execute.
     pub(crate) max_temp_depth: u16,
     /// Per-statement line-map entries with `bytecode_offset` already
-    /// remapped through the optimizer's old→new offset table. Entries
-    /// whose pre-optimization offset fell on an instruction that was
-    /// elided snap forward to the next surviving instruction; entries
-    /// past the new end-of-function are dropped.
+    /// remapped through the optimizer's old→new offset table by
+    /// [`remap_line_map`](crate::optimize::remap_line_map), which says
+    /// which entries it drops.
     pub(crate) line_map: Vec<crate::emit::EmittedLineMapEntry>,
 }
 

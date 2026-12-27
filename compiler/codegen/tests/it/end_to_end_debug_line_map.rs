@@ -174,6 +174,28 @@ fn line_map_when_optimizer_runs_then_bytecode_offsets_are_on_instruction_boundar
     }
 }
 
+/// A statement the optimizer removes leaves no instruction of its own, so the
+/// statement after it keeps its line: a breakpoint there binds to it, and a
+/// step stops at it.
+#[rstest]
+#[case::one_removed("n := n;\ni := 1;\ni := 2;\n", vec![4, 5])]
+#[case::two_removed_in_a_row("n := n;\ni := i;\nn := 1;\ni := 2;\n", vec![5, 6])]
+#[case::removed_between_statements("i := 1;\nn := n;\ni := 2;\n", vec![3, 5])]
+fn line_map_when_optimizer_removes_statement_then_next_keeps_its_line(
+    #[case] body: &str,
+    #[case] expected: Vec<u16>,
+) {
+    assert_eq!(scan_lines(body), expected);
+}
+
+/// Loading a variable just stored is a `DUP` before the store, not an
+/// instruction of the statement that loads it. That statement starts at its
+/// next instruction, and both statements have a line.
+#[test]
+fn line_map_when_statement_loads_variable_just_stored_then_each_keeps_its_line() {
+    assert_eq!(scan_lines("i := 1;\nn := i;\ni := 2;\n"), vec![3, 4, 5]);
+}
+
 /// The lines the line map gives the function named `name`, by its entry in
 /// the function name table.
 fn lines_of(container: &ironplc_container::Container, name: &str) -> Vec<u16> {

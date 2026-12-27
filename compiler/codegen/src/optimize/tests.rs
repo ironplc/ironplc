@@ -525,6 +525,30 @@ fn remap_line_map_when_entry_removed_by_first_pass_then_snaps_past_second_pass()
     );
 }
 
+#[spec_test(REQ_PEEP_codegen_008)]
+fn remap_line_map_when_entries_land_on_one_offset_then_last_is_kept() {
+    let bytecode = two_pass_bytecode();
+    let (result, offset_map) = optimize_two_pass_bytecode(&bytecode);
+
+    // Offsets 3 and 9 are the starts of the two removed pairs, and offset 13
+    // is the LOAD_TRUE that survives. All three move to offset 3, where the
+    // only instruction left is line 30's.
+    let raw = vec![
+        line_entry(0, 5),
+        line_entry(3, 10),
+        line_entry(9, 20),
+        line_entry(13, 30),
+        line_entry(14, 40),
+    ];
+    let remapped = remap_line_map(raw, &offset_map, result.len() as u16)
+        .expect("every entry sits on an instruction boundary");
+
+    assert_eq!(
+        remapped,
+        vec![line_entry(0, 5), line_entry(3, 30), line_entry(4, 40)]
+    );
+}
+
 #[spec_test(REQ_PEEP_codegen_005)]
 fn remap_line_map_when_entry_is_not_an_instruction_boundary_then_internal_error() {
     // The offset map covers every instruction boundary, so an entry that

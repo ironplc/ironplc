@@ -529,6 +529,13 @@ pub(super) fn instruction_of(intrinsic: Intrinsic, args: usize) -> Option<Instru
         Intrinsic::I64ToString => builtin::CONV_I64_TO_STR,
         Intrinsic::U64ToString => builtin::CONV_U64_TO_STR,
         Intrinsic::F64ToString => builtin::CONV_F64_TO_STR,
+        Intrinsic::TimeToString => builtin::CONV_TIME_TO_STR,
+        Intrinsic::UTimeToString => builtin::CONV_UTIME_TO_STR,
+        Intrinsic::LTimeToString => builtin::CONV_LTIME_TO_STR,
+        Intrinsic::ULTimeToString => builtin::CONV_ULTIME_TO_STR,
+        Intrinsic::TodToString => builtin::CONV_TOD_TO_STR,
+        Intrinsic::DateToString => builtin::CONV_DATE_TO_STR,
+        Intrinsic::DtToString => builtin::CONV_DT_TO_STR,
     }))
 }
 

@@ -41,6 +41,11 @@ OIP also has these, which IronPLC does not declare under any profile:
   ``UINT_TO_BCD_WORD`` and ``WORD_BCD_TO_UINT``;
 * the conversions between a string and an array of ``BYTE``.
 
+Conversions from STRING
+-----------------------
+
+.. include:: ../../includes/string-to-num-ignore-trailing.rst
+
 Independence
 ------------
 

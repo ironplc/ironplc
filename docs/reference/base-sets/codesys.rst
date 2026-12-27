@@ -31,6 +31,13 @@ Besides the standard functions, the base set declares this one.
 :doc:`system uptime variables </reference/extension-library/variables/system-uptime>`,
 so a program that selects this base set has them.
 
+Conversions from STRING
+-----------------------
+
+.. include:: ../../includes/string-to-num-ignore-trailing.rst
+
+.. include:: ../../includes/string-to-num-codesys-range.rst
+
 Independence
 ------------
 
