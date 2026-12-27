@@ -109,7 +109,7 @@ source, `.TcPOU` files included.
 
 A live view is a VS Code debug session, and the editor reaches it only
 through the Debug Adapter Protocol (DAP), as it reaches IronPLC's own debugger
-([ADR-0090](../adrs/0090-the-editor-reaches-an-oip-live-view-only-through-dap.md)).
+([ADR-0093](../adrs/0093-the-editor-reaches-an-oip-live-view-only-through-dap.md)).
 The session's adapter is the only part that talks to the live link. Standard
 DAP gives F5, the debug toolbar, Restart and the Variables panel. VS Code
 shows standard DAP values only while the debuggee is stopped, so values while
@@ -182,8 +182,8 @@ Out of scope, and not blocked by this design (§11):
   - that the stream's `time` goes backwards when OIP takes a running
     simulation back to an earlier step, which this design reads from OIP's
     source and has not tried (§4.3).
-- **The forcing design**, [Writing and Forcing Variables in the Debugger](https://github.com/ironplc/ironplc/pull/3042),
-  under review. Live view uses its requests, its event and its rules for
+- **The forcing design**, [Writing and Forcing Variables in the Debugger](variable-forcing.md).
+  Live view uses its requests, its event and its rules for
   reading a value as text, with the changes §4.2 lists.
 
 ### Requirements and conformance
@@ -220,7 +220,7 @@ follows its answer.
 | Are function block internals, arrays and structures in scope? | No; deferred (§11.1). |
 | When they return, what happens to a member that doesn't fit in the module's I/O image? | It is left out of the manifest, as a variable of an unsupported type is today. The variables listed today keep their entries and addresses (§11). |
 | Does VS Code repeat what OIP's own app does with the module? | No: no watch list of its own, no writing or forcing a value by hand, and no speed control (§Overview). |
-| Does live view have an interface of its own, or IronPLC's debugger's? | The debugger's: the editor reaches a live view only through DAP, with the forcing design's requests and event, made the same in both designs (§4.2, ADR-0090). |
+| Does live view have an interface of its own, or IronPLC's debugger's? | The debugger's: the editor reaches a live view only through DAP, with the forcing design's requests and event, made the same in both designs (§4.2, ADR-0093). |
 | Does a live view show in Variable History? | Yes, through its two requests, as Variable History already says (§4.3). |
 
 ## 1. Architecture
@@ -360,7 +360,7 @@ A live view is a debug session of type `ironplc-oip`, with an adapter that
 runs inside the VS Code extension (`DebugAdapterInlineImplementation`). It
 starts no process. The editor reaches the session only through DAP, as it
 reaches IronPLC's own debugger, and the adapter is the only part that talks to
-the live link (ADR-0090).
+the live link (ADR-0093).
 
 **REQ-LV-vscode-030** The VS Code extension contributes a debugger of type `ironplc-oip` whose adapter runs in the VS Code extension's own process.
 
@@ -400,8 +400,7 @@ missing, and uses the messages IronPLC's debugger uses wherever the debugger
 has one:
 
 - **Forcing** uses the requests and the event of
-  [Writing and Forcing Variables in the Debugger](https://github.com/ironplc/ironplc/pull/3042)
-  (`variable-forcing.md`, under review in pull request 3042).
+  [Writing and Forcing Variables in the Debugger](variable-forcing.md).
 - **Variable History** uses its two requests (§4.3).
 - **Values while running**, **stepping to a time** and the **connection and
   faults** are new. They are named for what they do, not for OIP, so
@@ -870,7 +869,7 @@ answer to `ironplc/variableList` says the history's scan numbers count samples
 a source took, not the program's scans, and the display then says it shows
 samples (its §4.2). A source that records every scan leaves it out.
 
-[Writing and Forcing Variables in the Debugger](https://github.com/ironplc/ironplc/pull/3042)
+[Writing and Forcing Variables in the Debugger](variable-forcing.md)
 names a variable by `evaluateName` in its requests and in
 `ironplc/forcesChanged`, and gives the event's `value` as optional, with
 `bySession` and `around` where an adapter knows them (§4.2).

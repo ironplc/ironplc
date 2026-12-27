@@ -23,8 +23,8 @@ the simulation. IronPLC's own debugger launches programs in IronPLC's VM
 (`ironplcvmd`) and speaks DAP. It will gain forcing through the custom
 requests `ironplc/forceVariable`, `ironplc/unforceVariable` and
 `ironplc/unforceAll` and the event `ironplc/forcesChanged`
-([Writing and Forcing Variables in the Debugger](https://github.com/ironplc/ironplc/pull/3042),
-under review), and the members of structures, arrays and function block
+([Writing and Forcing Variables in the Debugger](../design/variable-forcing.md)),
+and the members of structures, arrays and function block
 instances through DAP's `variables`
 ([Variable Inspection Model](../design/variable-inspection-model.md)).
 [Variable History](../design/variable-history.md) shows a program's variables
