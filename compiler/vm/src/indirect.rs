@@ -63,6 +63,17 @@ enum Storage {
     Run(u32),
 }
 
+impl Storage {
+    /// The byte of the data region the variable starts at, when it is
+    /// stored there.
+    fn run(self) -> Option<u32> {
+        match self {
+            Storage::Run(base) => Some(base),
+            Storage::Slot(_) => None,
+        }
+    }
+}
+
 /// What a reference names: a variable on the object table, and a byte of
 /// it.
 struct Named {
@@ -328,9 +339,8 @@ impl<'a> References<'a> {
                 _ => None,
             })
             .ok_or(misfit(&named, place))?;
-        let Storage::Run(base) = named.storage else {
-            return Err(misfit(&named, place));
-        };
+        // A variable that holds a string is stored in the data region.
+        let base = named.storage.run().ok_or(misfit(&named, place))?;
         Ok(StringElement {
             offset: base as usize + place as usize,
             max_length: max_length.min(descriptor.element_extra),
@@ -352,10 +362,12 @@ impl<'a> References<'a> {
             self.objects
                 .holds_whole(named.held_type, named.offset, count)
         });
-        match named.storage {
-            Storage::Run(base) if whole => Ok(base as usize + named.offset as usize),
-            Storage::Run(_) | Storage::Slot(_) => Err(misfit(&named, named.offset)),
-        }
+        named
+            .storage
+            .run()
+            .filter(|_| whole)
+            .map(|base| base as usize + named.offset as usize)
+            .ok_or(misfit(&named, named.offset))
     }
 }
 
@@ -451,4 +463,220 @@ pub(crate) fn element(
         .and_then(|bytes| base.checked_add(bytes))
         .ok_or(Trap::DataRegionOutOfBounds(base))?;
     Ok(Slot::from_u64(reference::data_region_reference(offset)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ironplc_container::{FieldType, RunObject, ScalarForm, SlotObject};
+
+    fn slots(values: &[i64]) -> Vec<Slot> {
+        values.iter().map(|value| Slot::from_i64(*value)).collect()
+    }
+
+    /// A table that lists slot 0, a 32-bit value, slot 1, an array of two
+    /// 32-bit values whose offset the slot holds, slot 2, of a held type
+    /// the table does not have, and the array's run at byte 0.
+    fn objects() -> ObjectTable {
+        ObjectTable {
+            held_types: vec![
+                HeldType::Scalar(ScalarForm::B32),
+                HeldType::Array {
+                    element: 0,
+                    count: 2,
+                    stride: 8,
+                },
+            ],
+            slots: vec![
+                SlotObject {
+                    var_index: VarIndex::new(0),
+                    held_type: 0,
+                },
+                SlotObject {
+                    var_index: VarIndex::new(1),
+                    held_type: 1,
+                },
+                SlotObject {
+                    var_index: VarIndex::new(2),
+                    held_type: 9,
+                },
+            ],
+            runs: vec![RunObject {
+                data_offset: 0,
+                held_type: 1,
+            }],
+        }
+    }
+
+    const B32: ValueForm = ValueForm::Scalar(ScalarForm::B32);
+
+    #[test]
+    fn load_when_variable_in_slot_then_slot_value() {
+        let table = objects();
+        let mut backing = slots(&[42, 0, 0]);
+        let variables = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(variables.len());
+        let references = References {
+            objects: &table,
+            entry_scope: &scope,
+        };
+
+        let loaded = references.load(&variables, &[0u8; 16], Slot::from_i64(0), B32);
+
+        assert_eq!(loaded.unwrap().as_i64(), 42);
+    }
+
+    #[test]
+    fn load_when_slot_holds_offset_of_array_then_first_element() {
+        let table = objects();
+        let mut backing = slots(&[0, 8, 0]);
+        let variables = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(variables.len());
+        let references = References {
+            objects: &table,
+            entry_scope: &scope,
+        };
+        let mut data = [0u8; 24];
+        data[8..16].copy_from_slice(&(-7i64).to_le_bytes());
+
+        let loaded = references.load(&variables, &data, Slot::from_i64(1), B32);
+
+        assert_eq!(loaded.unwrap().as_i64(), -7);
+    }
+
+    /// The offset in a slot is the compiler's, not a reference's, so one
+    /// that leads past the data region is a fault of the container.
+    #[test]
+    fn load_when_slot_holds_offset_past_data_region_then_out_of_bounds() {
+        let table = objects();
+        let mut backing = slots(&[0, 16, 0]);
+        let variables = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(variables.len());
+        let references = References {
+            objects: &table,
+            entry_scope: &scope,
+        };
+
+        let loaded = references.load(&variables, &[0u8; 16], Slot::from_i64(1), B32);
+
+        assert_eq!(loaded, Err(Trap::DataRegionOutOfBounds(16)));
+    }
+
+    #[test]
+    fn load_when_slot_object_has_no_held_type_then_invalid_reference() {
+        let table = objects();
+        let mut backing = slots(&[0, 0, 0]);
+        let variables = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(variables.len());
+        let references = References {
+            objects: &table,
+            entry_scope: &scope,
+        };
+
+        let loaded = references.load(&variables, &[0u8; 16], Slot::from_i64(2), B32);
+
+        assert_eq!(loaded, Err(Trap::InvalidReference(2)));
+    }
+
+    /// An element so far from the byte the reference names that its place
+    /// does not fit in 32 bits is not an element of the variable.
+    #[test]
+    fn load_element_when_place_overflows_then_access_does_not_fit() {
+        let table = objects();
+        let mut backing = slots(&[0, 0, 0]);
+        let variables = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(variables.len());
+        let references = References {
+            objects: &table,
+            entry_scope: &scope,
+        };
+        let descriptor = ArrayDescriptor::new(FieldType::I32 as u8, u32::MAX, 0);
+
+        let loaded = references.load_element(
+            &variables,
+            &[0u8; 16],
+            Slot::from_i64(1),
+            VarIndex::new(1),
+            &descriptor,
+            1 << 29,
+            B32,
+        );
+
+        assert_eq!(
+            loaded,
+            Err(Trap::AccessDoesNotFit {
+                reference: 1,
+                offset: u32::MAX,
+            })
+        );
+    }
+
+    #[test]
+    fn held_reference_when_variable_in_scope_then_its_value() {
+        let mut backing = slots(&[0, 5]);
+        let variables = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(variables.len());
+
+        let held = held_reference(&scope, &variables, VarIndex::new(1));
+
+        assert_eq!(held.unwrap().as_i64(), 5);
+    }
+
+    #[test]
+    fn held_reference_when_variable_outside_scope_then_invalid_variable_index() {
+        let mut backing = slots(&[0, 5]);
+        let variables = VariableTable::new(&mut backing);
+        let scope = VariableScope {
+            shared_globals_size: 0,
+            instance_offset: 0,
+            instance_count: 1,
+        };
+
+        let held = held_reference(&scope, &variables, VarIndex::new(1));
+
+        assert_eq!(held, Err(Trap::InvalidVariableIndex(VarIndex::new(1))));
+    }
+
+    #[test]
+    fn element_when_index_in_bounds_then_reference_to_its_slot() {
+        let mut backing = slots(&[24]);
+        let table = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(table.len());
+        let descriptor = ArrayDescriptor::new(FieldType::I32 as u8, 3, 0);
+        let reference = element(&scope, &table, VarIndex::new(0), &descriptor, 2).unwrap();
+        assert_eq!(
+            reference::data_region_offset(reference.as_u64()),
+            Some(24 + 2 * 8)
+        );
+    }
+
+    #[test]
+    fn element_when_index_out_of_bounds_then_trap() {
+        let mut backing = slots(&[24]);
+        let table = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(table.len());
+        let descriptor = ArrayDescriptor::new(FieldType::I32 as u8, 3, 0);
+        for index in [-1, 3] {
+            assert_eq!(
+                element(&scope, &table, VarIndex::new(0), &descriptor, index),
+                Err(Trap::ArrayIndexOutOfBounds {
+                    var_index: VarIndex::new(0),
+                    index: index as i32,
+                    total_elements: 3,
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn element_when_offset_overflows_then_out_of_bounds() {
+        let mut backing = slots(&[-8]);
+        let table = VariableTable::new(&mut backing);
+        let scope = VariableScope::permissive(table.len());
+        let descriptor = ArrayDescriptor::new(FieldType::I32 as u8, 3, 0);
+
+        let reference = element(&scope, &table, VarIndex::new(0), &descriptor, 2);
+
+        assert_eq!(reference, Err(Trap::DataRegionOutOfBounds(-8i32 as u32)));
+    }
 }

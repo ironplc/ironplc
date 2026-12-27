@@ -325,3 +325,23 @@ fn execute_when_indirect_states_no_form_then_invalid_value_form() {
     assert_eq!(stored.trap, Some(Trap::InvalidValueForm(no_form)));
     assert_eq!(stored.target, INITIAL);
 }
+
+/// A container with no type section lists no variable, so every reference
+/// names none.
+#[test]
+fn execute_when_indirect_and_no_object_table_then_invalid_reference() {
+    #[rustfmt::skip]
+    let bytecode: Vec<u8> = vec![
+        opcode::LOAD_CONST_I64, 0x00, 0x00, // a reference to var[0]
+        opcode::LOAD_INDIRECT, B32,
+        opcode::RET_VOID,
+    ];
+    let mut container = crate::common::single_function_container_i64(&bytecode, 1, &[0]);
+    container.type_section = None;
+    let mut bufs = VmBuffers::from_container(&container);
+    let mut vm = load_and_start(&container, &mut bufs).unwrap();
+
+    let fault = vm.run_round(Duration::ZERO).unwrap_err();
+
+    assert_eq!(fault.trap, Trap::InvalidReference(0));
+}
