@@ -16,6 +16,7 @@ use crate::indirect;
 use crate::intrinsic;
 use crate::intrinsic_id::Intrinsic;
 use crate::load_check;
+use crate::num_to_str::num_to_str;
 #[cfg(feature = "profiling")]
 use crate::profile::InstructionProfile;
 use crate::region;
@@ -25,7 +26,6 @@ use crate::str_to_num;
 use crate::string_array;
 use crate::string_ops;
 use crate::variable_table::{VariableScope, VariableTable};
-use core::fmt::Write as FmtWrite;
 use ironplc_container::opcode;
 use ironplc_container::Slot;
 
@@ -1601,75 +1601,33 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     // because they need access to temp_buf and data_region.
                     opcode::builtin::CONV_I32_TO_STR => {
                         let val = stack.pop()?.as_i32();
-                        let mut fmt_buf = StackFmtBuf::new();
-                        let _ = write!(fmt_buf, "{}", val);
-                        let bytes = fmt_buf.as_bytes();
-                        // Numeric formatting always produces ASCII (narrow).
-                        let (buf_idx, buf_start) = {
-                            let slot = temp_alloc.alloc(temp_buf.len(), CharWidth::Narrow)?;
-                            (slot.buf_idx as usize, slot.buf_start)
-                        };
-                        let max_len = (max_temp_buf_bytes - STRING_HEADER_BYTES) as u16;
-                        let cur_len = (bytes.len() as u16).min(max_len);
-                        string_ops::str_write_header(
-                            temp_buf,
-                            buf_start,
-                            max_len,
-                            cur_len,
-                            CharWidth::Narrow,
-                        );
-                        temp_buf[buf_start + STRING_HEADER_BYTES
-                            ..buf_start + STRING_HEADER_BYTES + cur_len as usize]
-                            .copy_from_slice(&bytes[..cur_len as usize]);
-                        stack.push(Slot::from_i32(buf_idx as i32))?;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
                     }
                     opcode::builtin::CONV_U32_TO_STR => {
                         let val = stack.pop()?.as_i32() as u32;
-                        let mut fmt_buf = StackFmtBuf::new();
-                        let _ = write!(fmt_buf, "{}", val);
-                        let bytes = fmt_buf.as_bytes();
-                        // Numeric formatting always produces ASCII (narrow).
-                        let (buf_idx, buf_start) = {
-                            let slot = temp_alloc.alloc(temp_buf.len(), CharWidth::Narrow)?;
-                            (slot.buf_idx as usize, slot.buf_start)
-                        };
-                        let max_len = (max_temp_buf_bytes - STRING_HEADER_BYTES) as u16;
-                        let cur_len = (bytes.len() as u16).min(max_len);
-                        string_ops::str_write_header(
-                            temp_buf,
-                            buf_start,
-                            max_len,
-                            cur_len,
-                            CharWidth::Narrow,
-                        );
-                        temp_buf[buf_start + STRING_HEADER_BYTES
-                            ..buf_start + STRING_HEADER_BYTES + cur_len as usize]
-                            .copy_from_slice(&bytes[..cur_len as usize]);
-                        stack.push(Slot::from_i32(buf_idx as i32))?;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
                     }
                     opcode::builtin::CONV_F32_TO_STR => {
                         let val = stack.pop()?.as_f32();
-                        let mut fmt_buf = StackFmtBuf::new();
-                        let _ = write!(fmt_buf, "{}", val);
-                        let bytes = fmt_buf.as_bytes();
-                        // Numeric formatting always produces ASCII (narrow).
-                        let (buf_idx, buf_start) = {
-                            let slot = temp_alloc.alloc(temp_buf.len(), CharWidth::Narrow)?;
-                            (slot.buf_idx as usize, slot.buf_start)
-                        };
-                        let max_len = (max_temp_buf_bytes - STRING_HEADER_BYTES) as u16;
-                        let cur_len = (bytes.len() as u16).min(max_len);
-                        string_ops::str_write_header(
-                            temp_buf,
-                            buf_start,
-                            max_len,
-                            cur_len,
-                            CharWidth::Narrow,
-                        );
-                        temp_buf[buf_start + STRING_HEADER_BYTES
-                            ..buf_start + STRING_HEADER_BYTES + cur_len as usize]
-                            .copy_from_slice(&bytes[..cur_len as usize]);
-                        stack.push(Slot::from_i32(buf_idx as i32))?;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
+                    opcode::builtin::CONV_I64_TO_STR => {
+                        let val = stack.pop()?.as_i64();
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
+                    opcode::builtin::CONV_U64_TO_STR => {
+                        let val = stack.pop()?.as_i64() as u64;
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
+                    opcode::builtin::CONV_F64_TO_STR => {
+                        let val = stack.pop()?.as_f64();
+                        let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
                     }
                     opcode::builtin::CMP_STR => {
                         let right_offset = stack.pop()?.as_i32() as usize;
@@ -3161,40 +3119,6 @@ fn read_i16_le(bytecode: &[u8], pc: &mut usize) -> Result<i16, Trap> {
     let value = i16::from_le_bytes([bytecode[*pc], bytecode[*pc + 1]]);
     *pc = end;
     Ok(value)
-}
-
-/// A small stack-allocated buffer for formatting numbers as strings.
-///
-/// Used by CONV_I32_TO_STR, CONV_U32_TO_STR, and CONV_F32_TO_STR to
-/// avoid heap allocation. 48 bytes is enough for any i32, u32, or f32
-/// decimal representation.
-struct StackFmtBuf {
-    buf: [u8; 48],
-    len: usize,
-}
-
-impl StackFmtBuf {
-    fn new() -> Self {
-        Self {
-            buf: [0u8; 48],
-            len: 0,
-        }
-    }
-
-    fn as_bytes(&self) -> &[u8] {
-        &self.buf[..self.len]
-    }
-}
-
-impl core::fmt::Write for StackFmtBuf {
-    fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        let bytes = s.as_bytes();
-        let remaining = self.buf.len() - self.len;
-        let to_copy = bytes.len().min(remaining);
-        self.buf[self.len..self.len + to_copy].copy_from_slice(&bytes[..to_copy]);
-        self.len += to_copy;
-        Ok(())
-    }
 }
 
 #[cfg(test)]

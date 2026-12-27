@@ -73,7 +73,7 @@ fn lower_statement_when_recorded_conversion_then_convert() {
     );
 }
 
-/// REQ-LOW-lowering-234: a narrowing conversion is a `Convert` where the
+/// REQ-LOW-lowering-241: a narrowing conversion is a `Convert` where the
 /// operation type differs, then a `Truncate` to the target's storage.
 #[test]
 fn lower_statement_when_narrowing_conversion_then_truncated() {

@@ -294,6 +294,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK FB_Example\nVAR\ntempSensor AT%I* : INT;\nfbComm : BOOL;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM p\nEND_PROGRAM",
         project_files: &[],
     },
+    // `AT %I*` on a structure's element: rejected (P4138) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_structure_member_address",
+        prereqs: &[],
+        source: "TYPE Io : STRUCT start AT %I* : BOOL; END_STRUCT; END_TYPE\nPROGRAM main\nVAR\nio : Io;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A VAR initializer that is a constant expression (not a bare literal).
     // The parser accepts this unconditionally; the flag gates a later
     // semantic fold pass (P4037 when off, even though the expression is

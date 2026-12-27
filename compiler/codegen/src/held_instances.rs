@@ -20,7 +20,7 @@
 //! slot as it reaches its own variable's.
 //!
 //! A string field, `t` in `VAR_OUTPUT t : STRING; END_VAR`, has a run of
-//! its own the same way (ADR-0068, REQ-LOW-codegen-228), whose header the
+//! its own the same way (ADR-0068, REQ-LOW-codegen-235), whose header the
 //! setup block writes. The block's body and its methods reach the string at
 //! the offset the field's copy slot holds ([`StringField`]); a caller at the
 //! offset the field's slot holds, which it first takes in the scope's region
@@ -78,7 +78,7 @@ pub(crate) struct RegionField {
 /// A string field of a user-defined function block, which the block's body
 /// and its methods reach at the offset its copy slot holds: the string, as
 /// the one element of a one-element array of strings, through
-/// `STR_LOAD_ARRAY_ELEM` and `STR_STORE_ARRAY_ELEM` (REQ-LOW-codegen-228).
+/// `STR_LOAD_ARRAY_ELEM` and `STR_STORE_ARRAY_ELEM` (REQ-LOW-codegen-235).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct StringField {
     /// The descriptor of the one-element array of strings the field is.
@@ -348,7 +348,7 @@ pub(crate) fn layout_of_type<'c>(
 /// offset of that instance's fields, or of that string, structure or array:
 /// the holder's offset pushed as the instance `FB_STORE_PARAM` stores in,
 /// the held offset stored in the field, and the holder's offset popped; and
-/// the header of each string, which leaves it empty (REQ-LOW-codegen-228).
+/// the header of each string, which leaves it empty (REQ-LOW-codegen-235).
 pub(crate) fn emit_offsets(
     emitter: &mut Emitter,
     ctx: &mut CompileContext,

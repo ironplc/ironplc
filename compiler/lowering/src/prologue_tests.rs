@@ -33,7 +33,7 @@ fn prologue(program: &PartialProgram, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// REQ-LOW-lowering-195: a function's `VAR`, `VAR_TEMP` and `VAR_OUTPUT`
+/// REQ-LOW-lowering-238: a function's `VAR`, `VAR_TEMP` and `VAR_OUTPUT`
 /// start again on every call, in declaration order, then its result; an
 /// input does not, and an output is stored through the reference the call
 /// passes for it.
@@ -67,7 +67,7 @@ END_PROGRAM
     );
 }
 
-/// REQ-LOW-lowering-195: a structure local is stored field by field, a
+/// REQ-LOW-lowering-238: a structure local is stored field by field, a
 /// string result is stored through the result parameter, and a member
 /// initializer that is an expression is lowered in the body it runs in.
 #[test]
@@ -97,7 +97,7 @@ END_PROGRAM
     );
 }
 
-/// REQ-LOW-lowering-195: a method's locals and result start again on every
+/// REQ-LOW-lowering-238: a method's locals and result start again on every
 /// call; a program's or function block's body without a `VAR_TEMP` has no
 /// prologue.
 #[test]

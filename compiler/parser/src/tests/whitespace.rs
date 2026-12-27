@@ -364,6 +364,11 @@ END_CONFIGURATION"
 // invariance instead. It is the one gap in the #1437 family that `self_ref`
 // already permitted -- `self_ref_chain` below covers the rest of the same
 // construct.
+#[case::structure_member_address(
+    "TYPE A : STRUCT x AT·%I*·:·BOOL·;· END_STRUCT; END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::typed_subrange_default(
     "TYPE A : INT·(·0·..·15·)·:=·INT#3·; END_TYPE",
     verbatim,

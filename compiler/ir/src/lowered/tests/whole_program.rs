@@ -431,7 +431,7 @@ fn declare_standard_block_when_pou_has_parts_or_block_then_internal_error() {
     assert!(is_internal_error_naming(body, "ProgramBuilder::set_body"));
 }
 
-/// REQ-LOW-lowering-195, 201: a POU's body runs its prologue and then its own
+/// REQ-LOW-lowering-238, 201: a POU's body runs its prologue and then its own
 /// statements, and the program tells the two apart.
 #[test]
 fn set_body_when_prologue_and_statements_then_body_runs_both_in_order() {

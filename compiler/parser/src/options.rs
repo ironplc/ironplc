@@ -561,6 +561,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_mixed_located_var_declarations,
 
+    "Allow an incomplete address on an element of a structure, e.g. STRUCT start AT %I* : BOOL; END_STRUCT",
+    "--allow-structure-member-address",
+    [Rusty, TwinCat],
+    allow_structure_member_address,
+
     "Allow constant expressions (not just bare literals) in VAR initializers, e.g. SCALE*4.0",
     "--allow-constant-initializer-expressions",
     [Rusty, Codesys, TwinCat],

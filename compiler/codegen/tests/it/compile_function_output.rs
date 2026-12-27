@@ -85,7 +85,7 @@ fn run_when_function_with_outputs_called_in_loop_and_if_then_each_call() {
     assert_eq!(snapshot.read_as::<i32>("b"), 0);
 }
 
-/// REQ-LOW-codegen-228: a function that calls another reads its outputs
+/// REQ-LOW-codegen-234: a function that calls another reads its outputs
 /// through a reference to the called function's own variable, where this
 /// backend's layout keeps them.
 #[test]

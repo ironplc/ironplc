@@ -240,7 +240,7 @@ impl<'a> Lowering<'a> {
     }
 
     /// The statement `stmt`, which calls a function and discards its result
-    /// (REQ-LOW-lowering-223). A call of a user-defined function is a `Call`
+    /// (REQ-LOW-lowering-240). A call of a user-defined function is a `Call`
     /// statement, then the assignments of its outputs. A call of a standard
     /// function computes a value and has no other effect, so it lowers to no
     /// statement, unless an argument calls a user-defined function or a
