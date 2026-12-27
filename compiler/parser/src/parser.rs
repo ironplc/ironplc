@@ -496,28 +496,28 @@ parser! {
     // declares without one (see `declared_type_name`).
     rule type_name() -> TypeName = q:(q:identifier() _ tok(TokenType::Period) _ { q })? i:identifier() {
       match q {
-        Some(q) => TypeName::qualified(q, i),
+        Some(q) => TypeName::prefixed(vec![q], i),
         None => TypeName::from_id(&i),
       }
     } / generic_type_name()
     // The name a declaration gives the type it declares, which takes no
     // library prefix.
     rule declared_type_name() -> TypeName = n:type_name() {?
-      if n.qualifier.is_none() { Ok(n) } else { Err("a type name without a library prefix") }
+      if n.prefix.is_empty() { Ok(n) } else { Err("a type name without a library prefix") }
     }
 
     // B.1.3.2 Generic data types - used for polymorphic function signatures
     rule generic_type_name() -> TypeName =
-        t:tok(TokenType::Any) { TypeName { qualifier: None, id: Id::from("ANY").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyDerived) { TypeName { qualifier: None, id: Id::from("ANY_DERIVED").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyElementary) { TypeName { qualifier: None, id: Id::from("ANY_ELEMENTARY").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyMagnitude) { TypeName { qualifier: None, id: Id::from("ANY_MAGNITUDE").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyNum) { TypeName { qualifier: None, id: Id::from("ANY_NUM").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyReal) { TypeName { qualifier: None, id: Id::from("ANY_REAL").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyInt) { TypeName { qualifier: None, id: Id::from("ANY_INT").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyBit) { TypeName { qualifier: None, id: Id::from("ANY_BIT").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyString) { TypeName { qualifier: None, id: Id::from("ANY_STRING").with_position(t.span.clone()) } }
-        / t:tok(TokenType::AnyDate) { TypeName { qualifier: None, id: Id::from("ANY_DATE").with_position(t.span.clone()) } }
+        t:tok(TokenType::Any) { TypeName { prefix: Vec::new(), id: Id::from("ANY").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyDerived) { TypeName { prefix: Vec::new(), id: Id::from("ANY_DERIVED").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyElementary) { TypeName { prefix: Vec::new(), id: Id::from("ANY_ELEMENTARY").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyMagnitude) { TypeName { prefix: Vec::new(), id: Id::from("ANY_MAGNITUDE").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyNum) { TypeName { prefix: Vec::new(), id: Id::from("ANY_NUM").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyReal) { TypeName { prefix: Vec::new(), id: Id::from("ANY_REAL").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyInt) { TypeName { prefix: Vec::new(), id: Id::from("ANY_INT").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyBit) { TypeName { prefix: Vec::new(), id: Id::from("ANY_BIT").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyString) { TypeName { prefix: Vec::new(), id: Id::from("ANY_STRING").with_position(t.span.clone()) } }
+        / t:tok(TokenType::AnyDate) { TypeName { prefix: Vec::new(), id: Id::from("ANY_DATE").with_position(t.span.clone()) } }
 
     // B.1.2 Constants
     // Every literal kind records the span of the tokens it matched. Recording
@@ -980,7 +980,7 @@ parser! {
     // for `Lib.Type` and leave no value.
     rule enumerated_value__dotted() -> EnumeratedValue =
       lib:identifier() _ tok(TokenType::Period) _ ty:identifier() _ tok(TokenType::Period) _ value:variable_identifier() {
-        EnumeratedValue { type_name: Some(TypeName::qualified(lib, ty)), value, dotted: true, explicit_value: None }
+        EnumeratedValue { type_name: Some(TypeName::prefixed(vec![lib], ty)), value, dotted: true, explicit_value: None }
       }
       / ty:identifier() _ tok(TokenType::Period) _ value:variable_identifier() {
         EnumeratedValue { type_name: Some(TypeName::from_id(&ty)), value, dotted: true, explicit_value: None }

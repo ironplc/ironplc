@@ -202,7 +202,10 @@ impl LateBoundResolver<'_> {
                 else {
                     return None;
                 };
-                (library, TypeName::qualified(library.clone(), field.clone()))
+                (
+                    library,
+                    TypeName::prefixed(vec![library.clone()], field.clone()),
+                )
             }
             _ => return None,
         };

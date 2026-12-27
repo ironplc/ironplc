@@ -20,7 +20,7 @@ fn parse(source: &str) -> Library {
 
 /// The prefix `name` was written with, as written.
 fn prefix(name: &TypeName) -> Option<String> {
-    name.qualifier.as_ref().map(|q| q.original().to_string())
+    name.prefix.last().map(|q| q.original().to_string())
 }
 
 fn function_block(lib: &Library) -> &FunctionBlockDeclaration {

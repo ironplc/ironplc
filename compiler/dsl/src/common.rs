@@ -740,8 +740,9 @@ impl fmt::Display for BitStringLiteral {
 /// separately.
 #[derive(Clone, Debug, Recurse, Located)]
 pub struct TypeName {
-    /// The library prefix written before the name (`BROTLib` in
-    /// `BROTLib.E_Blink`), or `None` for a name written without one.
+    /// The library prefix written before the name, outermost level first
+    /// (`[BROTLib]` in `BROTLib.E_Blink`), or empty for a name written
+    /// without one.
     ///
     /// The prefix is kept so the source text is reproduced as written. It
     /// takes no part in equality, hashing or lookup: a library's names are
@@ -749,7 +750,7 @@ pub struct TypeName {
     /// finds the type `E_Blink` names. That the prefix names the library
     /// that declares the type is a rule of the analyzer.
     #[recurse(ignore)]
-    pub qualifier: Option<Id>,
+    pub prefix: Vec<Id>,
     #[located(delegate)]
     pub id: Id,
 }
@@ -758,24 +759,22 @@ impl TypeName {
     /// Converts a `&str` into an `Identifier`.
     pub fn from(str: &str) -> Self {
         Self {
-            qualifier: None,
+            prefix: Vec::new(),
             id: Id::from(str),
         }
     }
 
     pub fn from_id(id: &Id) -> Self {
         Self {
-            qualifier: None,
+            prefix: Vec::new(),
             id: id.clone(),
         }
     }
 
-    /// A name written with the library prefix `qualifier`.
-    pub fn qualified(qualifier: Id, id: Id) -> Self {
-        Self {
-            qualifier: Some(qualifier),
-            id,
-        }
+    /// A name written with the library prefix `prefix`, outermost level
+    /// first.
+    pub fn prefixed(prefix: Vec<Id>, id: Id) -> Self {
+        Self { prefix, id }
     }
 }
 
