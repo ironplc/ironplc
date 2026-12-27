@@ -55,6 +55,7 @@ mod compile_mux;
 mod compile_not_implemented_location;
 mod compile_program;
 mod compile_program_count;
+mod compile_object_table;
 mod compile_ref;
 mod compile_reproducible;
 mod compile_self_reference;

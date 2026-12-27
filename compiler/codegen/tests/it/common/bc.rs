@@ -13,7 +13,7 @@
 //! helpers here just delegate to those constants.
 
 use ironplc_container::opcode;
-use ironplc_container::VarIndex;
+use ironplc_container::{ValueForm, VarIndex};
 
 // --- 1-byte instructions (opcode only). -------------------------------
 
@@ -255,11 +255,11 @@ pub fn load_true() -> Vec<u8> {
 pub fn load_false() -> Vec<u8> {
     op1(opcode::LOAD_FALSE)
 }
-pub fn load_indirect() -> Vec<u8> {
-    op1(opcode::LOAD_INDIRECT)
+pub fn load_indirect(form: ValueForm) -> Vec<u8> {
+    vec![opcode::LOAD_INDIRECT, form.as_u8()]
 }
-pub fn store_indirect() -> Vec<u8> {
-    op1(opcode::STORE_INDIRECT)
+pub fn store_indirect(form: ValueForm) -> Vec<u8> {
+    vec![opcode::STORE_INDIRECT, form.as_u8()]
 }
 
 pub fn pop() -> Vec<u8> {
@@ -429,11 +429,15 @@ pub fn copy_region(dst_var: u16, dst_desc: u16, src_desc: u16) -> Vec<u8> {
 pub fn store_array(var_idx: u16, desc_idx: u16) -> Vec<u8> {
     op_u16_u16(opcode::STORE_ARRAY, var_idx, desc_idx)
 }
-pub fn load_array_deref(ref_idx: u16, desc_idx: u16) -> Vec<u8> {
-    op_u16_u16(opcode::LOAD_ARRAY_DEREF, ref_idx, desc_idx)
+pub fn load_array_deref(ref_idx: u16, desc_idx: u16, form: ValueForm) -> Vec<u8> {
+    let mut bytes = op_u16_u16(opcode::LOAD_ARRAY_DEREF, ref_idx, desc_idx);
+    bytes.push(form.as_u8());
+    bytes
 }
-pub fn store_array_deref(ref_idx: u16, desc_idx: u16) -> Vec<u8> {
-    op_u16_u16(opcode::STORE_ARRAY_DEREF, ref_idx, desc_idx)
+pub fn store_array_deref(ref_idx: u16, desc_idx: u16, form: ValueForm) -> Vec<u8> {
+    let mut bytes = op_u16_u16(opcode::STORE_ARRAY_DEREF, ref_idx, desc_idx);
+    bytes.push(form.as_u8());
+    bytes
 }
 pub fn str_init_array(var_idx: u16, desc_idx: u16) -> Vec<u8> {
     op_u16_u16(opcode::STR_INIT_ARRAY, var_idx, desc_idx)
