@@ -123,7 +123,11 @@ Supported Requests
    * - ``stackTrace``
      - Frames named by POU, with the source file and line.
    * - ``scopes``
-     - Two scopes: ``Program`` and ``Runtime``.
+     - The scopes of the frame ``frameId`` names: ``Locals``, ``Inputs``,
+       ``Outputs``, ``In/Out`` and ``Globals``, each only when it has a
+       variable in it, then ``Runtime``. A container without variable names has
+       one ``Program`` scope in place of the groups. See
+       :ref:`Inspecting Variables <debugging-inspecting-variables>`.
    * - ``variables``
      - Named, typed values for the requested scope.
    * - ``continue``, ``next``, ``stepIn``, ``stepOut``
