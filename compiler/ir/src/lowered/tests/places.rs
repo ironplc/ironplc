@@ -2,23 +2,6 @@
 
 use super::*;
 
-/// An `ARRAY[1..5, 0..3] OF DINT` global, and the fixture it is added to.
-fn with_array() -> (Fixture, VarId) {
-    let mut f = fixture();
-    let element = f.ty(f.dint);
-    let array =
-        f.b.push_type(
-            entry(TypeKind::Array {
-                element,
-                dimensions: vec![(1, 5), (0, 3)],
-            }),
-            &span(),
-        )
-        .unwrap();
-    let var = f.b.push_variable(name("a"), Owner::Global, array).unwrap();
-    (f, var)
-}
-
 /// REQ-LOW-lowering-031: an `Index` applies to an array, with one subscript
 /// per dimension, and its place has the element's type.
 #[test]

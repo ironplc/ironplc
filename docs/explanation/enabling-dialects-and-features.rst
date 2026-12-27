@@ -114,7 +114,8 @@ information from your build of :program:`ironplcc`.
    **Enables:** ``--allow-long-time-types``, ``--allow-ref-to`` (the
    Edition 3 keywords), ``--allow-partial-access-syntax``,
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
-   ``--allow-continue``, and ``--allow-variable-length-arrays``.
+   ``--allow-continue``, ``--allow-variable-length-arrays``, and
+   ``--allow-sub-millisecond-units``.
 
 
 **rusty**
@@ -186,8 +187,9 @@ information from your build of :program:`ironplcc`.
    ``--allow-array-subrange-element``,
    ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
    ``--allow-input-constant``, ``--allow-bit-type``,
-   ``--allow-variable-length-arrays``, and
-   ``--allow-time-of-day-without-seconds``.
+   ``--allow-variable-length-arrays``,
+   ``--allow-time-of-day-without-seconds``, and
+   ``--allow-sub-millisecond-units``.
 
 
 **twincat**
@@ -238,8 +240,10 @@ information from your build of :program:`ironplcc`.
    ``--allow-array-subrange-element``, ``--allow-subrange-return-type``,
    ``--allow-in-out-constant``, ``--allow-input-constant``,
    ``--allow-bit-type``, ``--allow-array-element-fb-call``,
-   ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``, and
-   ``--allow-time-of-day-without-seconds``.
+   ``--allow-array-element-for-control``,
+   ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``,
+   ``--allow-time-of-day-without-seconds``, and
+   ``--allow-sub-millisecond-units``.
 
 
 Editions are additive — enabling a later edition includes all features from
@@ -352,13 +356,19 @@ profile, and the selected alternative is compiled into the program, so a
    ``signed-ns`` (default, about ±292 years) or ``unsigned-ns`` (0 to about
    584 years).
 
+``--policy-time-storage``
+   Whether a ``TIME``, a 32-bit count of milliseconds, is signed:
+   ``signed-ms`` (default, about ±24.8 days) or ``unsigned-ms`` (0 to about
+   49.7 days).
+
 The alternatives, their results, and the profiles' selections are on
 :doc:`/reference/standard-library/functions/type-conversions`,
 :doc:`/reference/standard-library/function-blocks/f-trig`,
 :doc:`/reference/standard-library/functions/bcd`,
 :doc:`/reference/language/data-types/elementary/string`,
-:doc:`/reference/language/pous/function-block` and
-:doc:`/reference/language/data-types/elementary/ltime`. To compile a
+:doc:`/reference/language/pous/function-block`,
+:doc:`/reference/language/data-types/elementary/ltime` and
+:doc:`/reference/language/data-types/elementary/time`. To compile a
 CODESYS program with the strict failure behavior:
 
 .. code-block:: shell

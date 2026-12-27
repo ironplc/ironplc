@@ -75,6 +75,11 @@ pub(crate) fn load(
 /// Copies the string in temp buffer `buf_idx` into the string element at
 /// `elem_offset`, truncated to `max_len` code units per IEC 61131-3, and
 /// hands the buffer back.
+///
+/// `max_len` is the length the storing instruction's type declares. A store
+/// through a reference may declare a longer string than the one it reaches
+/// (a `POINTER TO STRING` bound to a `STRING[10]`), so the copy also stops at
+/// the length the string's own header declares, which is the room it has.
 pub(crate) fn store(
     data_region: &mut [u8],
     temp_buf: &[u8],
@@ -100,6 +105,7 @@ pub(crate) fn store(
     string_ops::verify_encoding(dest_width, src_width)?;
 
     // Copy, truncating to max_len code units per IEC 61131-3.
+    let max_len = max_len.min(string_ops::str_read_max_len(data_region, elem_offset));
     let copy_units = src_cur_len.min(max_len) as usize;
     let copy_bytes = copy_units * dest_width.as_usize();
     if elem_offset + STRING_HEADER_BYTES + copy_bytes > data_region.len() {

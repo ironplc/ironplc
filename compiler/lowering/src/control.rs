@@ -136,10 +136,18 @@ impl Lowering<'_> {
     /// `FOR`, whose step is a nonzero constant (REQ-LOW-lowering-067).
     pub(crate) fn for_statement(&mut self, frame: &BodyFrame, stmt: &For) -> Lowered<Stmt> {
         let span = stmt.span();
+        // The control variable, or an element of an array by constant
+        // subscripts (REQ-LOW-lowering-237).
         let control = self.symbolic_place(frame, &stmt.control)?;
         // What a `VAR_IN_OUT` refers to is not a control variable yet; what
         // a `VAR_OUTPUT` parameter refers to is (REQ-LOW-lowering-067).
-        let is_in_out = matches!(&stmt.control, SymbolicVariableKind::Named(named)
+        // An element is judged by the array it is an element of.
+        let variable = if let SymbolicVariableKind::Array(element) = &stmt.control {
+            element.subscripted_variable.as_ref()
+        } else {
+            &stmt.control
+        };
+        let is_in_out = matches!(variable, SymbolicVariableKind::Named(named)
             if self.is_in_out(frame, &named.name));
         if !is_loop_control(&control) || is_in_out {
             return Err(Unlowered::NotYet);

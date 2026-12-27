@@ -177,11 +177,12 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION MyFunc : INT\nVAR_INPUT\ninVal : INT;\nEND_VAR\nVAR\nr : REF_TO INT;\nEND_VAR\nr := REF(inVal);\nMyFunc := 0;\nEND_FUNCTION\nPROGRAM p\nEND_PROGRAM",
         project_files: &[],
     },
-    // Assigning between REF_TO of different base types (P2032, type punning).
+    // A reference to a variable of another type that is stored the same way
+    // (P2032, type punning).
     FlagFixture {
         key: "allow_ref_type_punning",
         prereqs: &["allow_ref_to"],
-        source: "PROGRAM Main\nVAR\nx : REAL;\nr : REF_TO INT;\nEND_VAR\nr := REF(x);\nEND_PROGRAM",
+        source: "PROGRAM Main\nVAR\nx : REAL;\nr : REF_TO DWORD;\nEND_VAR\nr := REF(x);\nEND_PROGRAM",
         project_files: &[],
     },
     // SIZEOF() operator — registered as a builtin only when the flag is on.
@@ -524,6 +525,14 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "FUNCTION_BLOCK CNT\nVAR_INPUT\ninc : INT;\nEND_VAR\nEND_FUNCTION_BLOCK\nPROGRAM main\nVAR\na : ARRAY[1..3] OF CNT;\nEND_VAR\na[2](inc := 1);\nEND_PROGRAM",
         project_files: &[],
     },
+    // `FOR o[1] := ...`, an array element as a FOR control variable:
+    // rejected (P4134) when the flag is off.
+    FlagFixture {
+        key: "allow_array_element_for_control",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\no : ARRAY[1..2] OF DINT;\nn : DINT;\nEND_VAR\nFOR o[1] := 0 TO 3 DO\nn := n + 1;\nEND_FOR;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A function block instance in a function's VAR: rejected (P4124) when
     // the flag is off.
     FlagFixture {
@@ -589,6 +598,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_time_of_day_without_seconds",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nt : TOD := TOD#12:30;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `us`/`ns` duration units: rejected (P0013) when the flag is off.
+    FlagFixture {
+        key: "allow_sub_millisecond_units",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nt : TIME := T#1ms1000us;\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
     // `Type.value`: rejected (P4104) when the flag is off.

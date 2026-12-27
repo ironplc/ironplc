@@ -107,9 +107,11 @@
    reference does not escape the call. This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-ref-type-punning``
-   Allow assigning between ``REF_TO`` types of different base types (type
-   punning), such as reinterpreting the bits of a ``REAL`` through a
-   ``REF_TO DWORD``. This is an extension, not part of the IEC 61131-3 standard.
+   Allow a reference to a variable of another type that is stored the same
+   way (type punning), such as reinterpreting the bits of a ``REAL`` through a
+   ``REF_TO DWORD``. A reference to a type that is stored differently, such as
+   a ``REF_TO BYTE`` to a ``STRING``, is :doc:`/reference/compiler/problems/P2032`
+   with this flag too. This is an extension, not part of the IEC 61131-3 standard.
 
 ``--allow-sizeof``
    Allow the ``SIZEOF()`` operator that returns the size in bytes of a
@@ -440,6 +442,15 @@
    :doc:`P0014 </reference/compiler/problems/P0014>`. Enabled by
    ``--dialect=codesys`` and ``--dialect=twincat``.
 
+``--allow-sub-millisecond-units``
+   Allow the microsecond (``us``) and nanosecond (``ns``) units in a duration
+   literal, such as ``LTIME#1s5ms6us7ns``. An ``LTIME`` holds the value
+   exactly; a ``TIME``, which counts milliseconds, holds it only when it is
+   whole milliseconds. IEC 61131-3 has these units since Edition 3. Without this flag the unit
+   produces :doc:`P0013 </reference/compiler/problems/P0013>`. Enabled by
+   ``--dialect=iec61131-3-ed3``, ``--dialect=codesys`` and
+   ``--dialect=twincat``.
+
 ``--allow-function-fb-instances``
    Allow a function block instance declared in a function's ``VAR`` or
    ``VAR_TEMP``, and calls of it and of its methods. IEC 61131-3 lets a
@@ -467,6 +478,16 @@
    block instance by its name alone. Without this flag such a call produces
    :doc:`P4123 </reference/compiler/problems/P4123>`. Reading an element's
    output, such as ``timers[i].Q``, is always allowed. Enabled by
+   ``--dialect=twincat``.
+
+``--allow-array-element-for-control``
+   Allow an element of an array as the control variable of a
+   :doc:`FOR </reference/language/structured-text/for>` loop, such as
+   ``FOR offset[1] := 0 TO 9 DO``. IEC 61131-3 counts with a variable named by
+   a plain identifier. Without this flag such a loop produces
+   :doc:`P4134 </reference/compiler/problems/P4134>`. Each subscript must be
+   an integer literal, or an expression of literals; any other subscript
+   produces :doc:`P4135 </reference/compiler/problems/P4135>`. Enabled by
    ``--dialect=twincat``.
 
 ``--allow-enum-explicit-values``

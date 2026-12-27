@@ -1120,7 +1120,12 @@ mod tests {
         // Check that a stdlib FB has the correct type
         let ton = env.get(&TypeName::from("ton")).unwrap();
         assert!(ton.representation.is_function_block());
-        assert_eq!(ton.standard_block, Some(StandardFunctionBlock::Ton));
+        assert_eq!(
+            ton.standard_block,
+            Some(StandardFunctionBlock::Ton(
+                crate::standard_function_block::TimerCount::Signed
+            ))
+        );
     }
 
     #[test]

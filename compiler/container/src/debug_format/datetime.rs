@@ -27,7 +27,9 @@ use super::{Value, ValueType};
 /// date or a time of day.
 pub fn temporal_literal(value_type: ValueType, value: &Value) -> Option<String> {
     Some(match (value_type, value) {
-        (ValueType::Time, Value::Duration(nanos)) => format_duration("T", *nanos),
+        (ValueType::Time | ValueType::TimeUnsigned, Value::Duration(nanos)) => {
+            format_duration("T", *nanos)
+        }
         (_, Value::Duration(nanos)) => format_duration("LTIME", *nanos),
         (ValueType::Date, Value::Date(date)) => format_date("D", *date),
         (_, Value::Date(date)) => format_date("LDATE", *date),

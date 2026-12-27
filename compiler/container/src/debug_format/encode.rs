@@ -92,6 +92,9 @@ impl ValueType {
             (ValueType::Time, Value::Duration(nanos)) => {
                 Slot::from_i32(fit(whole_milliseconds(*nanos)?)?)
             }
+            (ValueType::TimeUnsigned, Value::Duration(nanos)) => {
+                low_half(fit::<u32, _>(whole_milliseconds(*nanos)?)?.into())?
+            }
             (ValueType::Ltime, Value::Duration(nanos)) => Slot::from_i64(fit(*nanos)?),
             (ValueType::LtimeUnsigned, Value::Duration(nanos)) => Slot::from_u64(fit(*nanos)?),
             (ValueType::Date, Value::Date(date)) => {

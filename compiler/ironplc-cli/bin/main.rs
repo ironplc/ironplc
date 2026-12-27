@@ -8,7 +8,7 @@ use ironplc_cli::lsp;
 use ironplc_parser::options::{
     describe_dialects, describe_profiles, BaseSetName, BcdInvalidDigit, BcdOverflow,
     BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
-    LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric,
+    LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
 };
 use ironplc_sources::LibraryName;
 
@@ -112,6 +112,7 @@ clap_policy!(ClapEnEno, EnEno);
 clap_policy!(ClapShrNegative, ShrNegative);
 clap_policy!(ClapLibraryGlobalConflict, LibraryGlobalConflict);
 clap_policy!(ClapLtimeStorage, LtimeStorage);
+clap_policy!(ClapTimeStorage, TimeStorage);
 
 /// Shared arguments for commands that operate on source files.
 #[derive(clap::Args, Debug)]
@@ -229,9 +230,9 @@ struct FileArgs {
     #[arg(long)]
     allow_ref_stack_variables: bool,
 
-    /// Allow assigning between REF_TO types of different base types (type punning).
-    /// Required for OSCAT patterns like interpreting REAL bits as DWORD via
-    /// REF(real_var) into a REF_TO DWORD.
+    /// Allow a reference to a variable of another type that is stored the same way
+    /// (type punning). Required for OSCAT patterns like interpreting REAL bits as
+    /// DWORD via REF(real_var) into a REF_TO DWORD.
     #[arg(long)]
     allow_ref_type_punning: bool,
 
@@ -441,6 +442,12 @@ struct FileArgs {
     /// of IEC 61131-3, which calls an instance by its name alone.
     #[arg(long)]
     allow_array_element_fb_call: bool,
+    /// Allow an element of an array, with integer literal subscripts, as the
+    /// control variable of a `FOR` loop (e.g. `FOR offset[1] := 0 TO 9 DO`).
+    /// This is a dialect extension not part of IEC 61131-3, which counts
+    /// with a plain identifier.
+    #[arg(long)]
+    allow_array_element_for_control: bool,
     /// Allow a function block instance declared in a function's `VAR` or
     /// `VAR_TEMP`, which starts again on every call of the function, and
     /// calls of it. A `VAR_TEMP` instance also needs
@@ -478,6 +485,12 @@ struct FileArgs {
     /// This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_time_of_day_without_seconds: bool,
+    /// Allow the microsecond (`us`) and nanosecond (`ns`) units in a duration
+    /// literal, such as `LTIME#1s5ms6us7ns`. Standardized in IEC 61131-3:2013,
+    /// so enabled by `--dialect=iec61131-3-ed3` as well as by the vendor
+    /// dialects.
+    #[arg(long)]
+    allow_sub_millisecond_units: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -567,6 +580,11 @@ struct FileArgs {
     #[arg(long, value_name = "ALTERNATIVE")]
     policy_ltime_storage: Option<ClapLtimeStorage>,
 
+    /// Whether a TIME, a 32-bit count of milliseconds, is signed. A behavior
+    /// policy: the profile selects an alternative and this flag replaces it.
+    #[arg(long, value_name = "ALTERNATIVE")]
+    policy_time_storage: Option<ClapTimeStorage>,
+
     /// The most characters a STRING or WSTRING declared without a length
     /// holds, from 0 to 65535. A behavior policy: the profile selects a
     /// length (80 for rusty, codesys and twincat, 254 for the IEC profiles)
@@ -613,6 +631,9 @@ impl FileArgs {
         }
         if let Some(policy) = self.policy_ltime_storage {
             options.policy_ltime_storage = policy.0;
+        }
+        if let Some(policy) = self.policy_time_storage {
+            options.policy_time_storage = policy.0;
         }
         if let Some(length) = self.policy_default_string_length {
             options.policy_default_string_length = length;
@@ -675,8 +696,10 @@ impl FileArgs {
         options.allow_input_constant |= self.allow_input_constant;
         options.allow_variable_length_arrays |= self.allow_variable_length_arrays;
         options.allow_time_of_day_without_seconds |= self.allow_time_of_day_without_seconds;
+        options.allow_sub_millisecond_units |= self.allow_sub_millisecond_units;
         options.allow_bit_type |= self.allow_bit_type;
         options.allow_array_element_fb_call |= self.allow_array_element_fb_call;
+        options.allow_array_element_for_control |= self.allow_array_element_for_control;
         options.allow_function_fb_instances |= self.allow_function_fb_instances;
         options.allow_struct_initializer_expressions |= self.allow_struct_initializer_expressions;
         options.allow_fb_inheritance |= self.allow_fb_inheritance;

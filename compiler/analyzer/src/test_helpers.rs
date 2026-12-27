@@ -127,6 +127,11 @@ pub fn declaration_qualifiers(library: &Library, name: &str) -> Vec<DeclarationQ
 #[cfg(test)]
 pub const NOT_IMPLEMENTED_CODE: &str = "P9999";
 
+/// The code of `Problem::NotSupported`, deprecated for the same reason as
+/// `Problem::NotImplemented` (see [`NOT_IMPLEMENTED_CODE`]).
+#[cfg(test)]
+pub const NOT_SUPPORTED_CODE: &str = "P9997";
+
 /// A rule's `apply`, as every analyzer rule declares it.
 #[cfg(test)]
 pub type Rule = fn(

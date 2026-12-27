@@ -5,7 +5,8 @@ use ironplc_parser::options::{CompilerOptions, Dialect};
 use rstest::rstest;
 
 /// The size of each type is the one TwinCAT documents, and the same as
-/// `SIZEOF` of a variable of the type gives.
+/// `SIZEOF` of a variable of the type gives. It is the same where it is a
+/// constant: in a `VAR CONSTANT` initializer and in an array bound.
 #[rstest]
 #[case::bool("BOOL", 1)]
 #[case::byte("BYTE", 1)]
@@ -36,14 +37,29 @@ fn run_when_sizeof_type_name_then_size_of_a_variable_of_the_type(
 ) {
     let source = format!(
         "PROGRAM main
-           VAR v : {type_name}; of_type : DINT; of_variable : DINT; END_VAR
+           VAR CONSTANT K : DINT := SIZEOF({type_name}); END_VAR
+           VAR
+             v : {type_name};
+             bytes : ARRAY[1..SIZEOF({type_name})] OF BYTE;
+             of_type : DINT;
+             of_variable : DINT;
+             of_constant : DINT;
+             of_bound : DINT;
+           END_VAR
            of_type := SIZEOF({type_name});
            of_variable := SIZEOF(v);
+           of_constant := K;
+           of_bound := SIZEOF(bytes);
          END_PROGRAM"
     );
     assert_run_with::<i32>(
         &source,
         &CompilerOptions::from_dialect(Dialect::TwinCat),
-        &[("of_type", size), ("of_variable", size)],
+        &[
+            ("of_type", size),
+            ("of_variable", size),
+            ("of_constant", size),
+            ("of_bound", size),
+        ],
     );
 }

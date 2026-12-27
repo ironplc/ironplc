@@ -20,7 +20,8 @@ pub use ironplc_base_sets::{BaseSetName, ParseBaseSetNameError};
 mod profile;
 pub use ironplc_container::policy::{
     BcdInvalidDigit, BcdOverflow, BehaviorPolicy, EnEno, FTrigFirstCall, LibraryGlobalConflict,
-    LtimeStorage, ShrNegative, StringToNumFailure, StringToNumNonNumeric, UnknownAlternative,
+    LtimeStorage, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
+    UnknownAlternative,
 };
 pub use profile::{describe_profiles, ParseProfileError, Profile};
 
@@ -205,9 +206,10 @@ impl CompilerOptions {
 
     /// The behavior policies that decide the storage of a temporal type,
     /// as [`TemporalStorage::of`](ironplc_dsl::temporal_storage::TemporalStorage::of)
-    /// takes them (ADR-0087).
+    /// takes them (ADR-0087, ADR-0088).
     pub fn temporal_policies(&self) -> ironplc_dsl::temporal_storage::TemporalPolicies {
         ironplc_dsl::temporal_storage::TemporalPolicies {
+            time_unsigned: self.policy_time_storage == TimeStorage::UnsignedMilliseconds,
             ltime_unsigned: self.policy_ltime_storage == LtimeStorage::UnsignedNanoseconds,
         }
     }
@@ -484,7 +486,7 @@ define_compiler_options! {
     [Rusty, Codesys],
     allow_ref_stack_variables,
 
-    "Allow assigning between REF_TO types of different base types (type punning)",
+    "Allow a reference to a variable of another type that is stored the same way (type punning)",
     "--allow-ref-type-punning",
     [Rusty, Codesys],
     allow_ref_type_punning,
@@ -708,6 +710,11 @@ define_compiler_options! {
     [TwinCat],
     allow_array_element_fb_call,
 
+    "Allow an element of an array, with literal subscripts, as the control variable of a FOR loop, e.g. FOR offset[1] := 0 TO 9 DO",
+    "--allow-array-element-for-control",
+    [TwinCat],
+    allow_array_element_for_control,
+
     "Allow a function block instance declared in a function's VAR or VAR_TEMP, which starts again on every call of the function",
     "--allow-function-fb-instances",
     [TwinCat],
@@ -722,6 +729,11 @@ define_compiler_options! {
     "--allow-time-of-day-without-seconds",
     [Codesys, TwinCat],
     allow_time_of_day_without_seconds,
+
+    "Allow the microsecond (us) and nanosecond (ns) units in a duration literal, e.g. LTIME#1s5ms6us7ns",
+    "--allow-sub-millisecond-units",
+    [Iec61131_3Ed3, Codesys, TwinCat],
+    allow_sub_millisecond_units,
 
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
@@ -777,6 +789,12 @@ define_compiler_options! {
         LtimeStorage,
         [Rusty => UnsignedNanoseconds, Codesys => UnsignedNanoseconds, TwinCat => UnsignedNanoseconds],
         policy_ltime_storage,
+
+        "Whether a TIME, a 32-bit count of milliseconds, is signed",
+        "--policy-time-storage",
+        TimeStorage,
+        [Rusty => UnsignedMilliseconds, Codesys => UnsignedMilliseconds, TwinCat => UnsignedMilliseconds],
+        policy_time_storage,
     }
 }
 

@@ -236,7 +236,8 @@ reference is rejected (P2051).
 
 **REQ-RTO-analyzer-321** `r REF= call()` where the call returns a reference to
 another type than `r` refers to is rejected (P2032), unless
-`allow_ref_type_punning` is set.
+`allow_ref_type_punning` is set and the two types are held the same way
+(REQ-IC-analyzer-153).
 
 ### Execution (codegen)
 

@@ -290,6 +290,8 @@ fn unquote(text: &str, width: &StringType) -> Vec<char> {
 /// order is the order of magnitude.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum DurationUnit {
+    Nanoseconds,
+    Microseconds,
     Milliseconds,
     Seconds,
     Minutes,
@@ -338,6 +340,8 @@ fn combine_interval_parts(
             DurationUnit::Minutes => DurationLiteral::minutes(value),
             DurationUnit::Seconds => DurationLiteral::seconds(value),
             DurationUnit::Milliseconds => DurationLiteral::milliseconds(value),
+            DurationUnit::Microseconds => DurationLiteral::from_microseconds(value),
+            DurationUnit::Nanoseconds => DurationLiteral::from_nanoseconds(value),
         };
         total = Some(match total {
             None => part,
@@ -673,6 +677,8 @@ parser! {
       / contextual_keyword("h") { DurationUnit::Hours }
       / contextual_keyword("m") { DurationUnit::Minutes }
       / contextual_keyword("s") { DurationUnit::Seconds }
+      / contextual_keyword("us") { DurationUnit::Microseconds }
+      / contextual_keyword("ns") { DurationUnit::Nanoseconds }
     rule fixed_point() -> FixedPoint =
       fp:tok(TokenType::FixedPoint) {?
         FixedPoint::parse(fp.text.as_str())
@@ -2820,7 +2826,17 @@ parser! {
         span: SourceSpan::join(&start.span, &end.span),
       }
     }
-    rule control_variable() -> SymbolicVariableKind = name:variable_identifier() { SymbolicVariableKind::Named(NamedVariable { name }) }
+    // IEC 61131-3 counts with a plain identifier. An element of an array
+    // (`FOR o[1] := ...`) is recognized here unconditionally, and
+    // `rule_for_control_allowed` enforces `--allow-array-element-for-control`
+    // for it (ADR-0040).
+    rule control_variable() -> SymbolicVariableKind = name:variable_identifier() subscripts:(_ s:subscript_list() { s })? {
+      let named = SymbolicVariableKind::Named(NamedVariable { name });
+      match subscripts {
+        Some(subscripts) => SymbolicVariableKind::Array(ArrayVariable { subscripted_variable: Box::new(named), subscripts }),
+        None => named,
+      }
+    }
     rule for_list() -> (Expr, Expr, Option<Expr>) = from:expression() _ tok(TokenType::To) _ to:expression() _ step:(tok(TokenType::By) _ s:expression() { s })? { (from, to, step) }
     rule while_statement() -> While = start:tok(TokenType::While) _ condition:expression() _ tok(TokenType::Do) _ body:statement_list() _ end:tok(TokenType::EndWhile) {
       While {

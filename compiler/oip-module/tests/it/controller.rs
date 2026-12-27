@@ -212,12 +212,39 @@ END_PROGRAM
 }
 
 #[spec_test(REQ_OIP_oip_module_031)]
-fn run_task_when_trap_then_text_names_code_message_task_and_instance() {
+fn run_task_when_trap_in_named_task_then_text_names_code_message_task_and_instance() {
+    let source = "
+PROGRAM Spin
+  VAR n : DINT; END_VAR
+  WHILE TRUE DO n := n + 1; END_WHILE;
+END_PROGRAM
+CONFIGURATION Cfg
+  RESOURCE Res ON PLC
+    TASK Fast(INTERVAL := T#10ms, PRIORITY := 1);
+    PROGRAM Line WITH Fast : Spin;
+  END_RESOURCE
+END_CONFIGURATION
+";
+    let mut started = start(source);
+    let text = started.run(0, 0).unwrap_err().text;
+    assert!(text.starts_with("V4010: "), "{text}");
+    assert!(
+        text.ends_with(" (task 0 Fast, instance 0, during a scan)"),
+        "{text}"
+    );
+}
+
+#[spec_test(REQ_OIP_oip_module_031)]
+fn run_task_when_trap_in_implicit_task_then_text_gives_task_number_only() {
+    // A program with no CONFIGURATION runs in an implicit task, which the
+    // container records no name for.
     let mut started = start(LOOP_FOREVER);
     let text = started.run(0, 0).unwrap_err().text;
     assert!(text.starts_with("V4010: "), "{text}");
-    assert!(text.contains("task 0"), "{text}");
-    assert!(text.contains("program instance 0"), "{text}");
+    assert!(
+        text.ends_with(" (task 0, instance 0, during a scan)"),
+        "{text}"
+    );
 }
 
 #[spec_test(REQ_OIP_oip_module_040)]

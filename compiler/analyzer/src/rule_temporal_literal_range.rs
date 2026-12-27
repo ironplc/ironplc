@@ -247,8 +247,17 @@ impl Visitor<Infallible> for RuleTemporalLiteralRange {
 #[cfg(test)]
 mod tests {
     use crate::test_helpers::edition3_options;
-    use ironplc_parser::options::{CompilerOptions, LtimeStorage};
+    use ironplc_parser::options::{CompilerOptions, LtimeStorage, TimeStorage};
     use ironplc_problems::Problem;
+
+    /// A `TIME` stored as an unsigned count, as the TwinCAT, CODESYS and
+    /// RuSTy profiles select.
+    fn unsigned_time_options() -> CompilerOptions {
+        CompilerOptions {
+            policy_time_storage: TimeStorage::UnsignedMilliseconds,
+            ..CompilerOptions::default()
+        }
+    }
 
     /// Edition 3, with an `LTIME` stored as an unsigned count, as the
     /// TwinCAT, CODESYS and RuSTy profiles select.
@@ -418,6 +427,45 @@ VAR
 END_VAR
 END_PROGRAM",
         edition3_options()
+    );
+
+    // --- A `TIME` is signed or not as its policy says (ADR-0088) ---
+
+    rule_ok!(
+        apply_when_unsigned_time_is_largest_twincat_time_then_ok,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#49d17h2m47s295ms;
+END_VAR
+END_PROGRAM",
+        unsigned_time_options()
+    );
+
+    rule_err_at!(
+        apply_when_unsigned_time_is_past_its_range_then_error,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#49d17h2m47s296ms;
+END_VAR
+END_PROGRAM",
+        Problem::DurationLiteralOutOfRange,
+        "T#49d17h2m47s296ms",
+        unsigned_time_options()
+    );
+
+    rule_err_at!(
+        apply_when_unsigned_time_is_negative_then_error,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#-1ms;
+END_VAR
+END_PROGRAM",
+        Problem::DurationLiteralOutOfRange,
+        "T#-1ms",
+        unsigned_time_options()
     );
 
     // --- An `LTIME` counts nanoseconds, signed or not as the policy says ---
@@ -687,5 +735,42 @@ END_VAR
 END_PROGRAM",
         Problem::TemporalLiteralNotExact,
         "T#0.5ms"
+    );
+
+    // --- `us` and `ns` parts (REQ-TL-014), which Edition 3 enables ---
+
+    rule_err_at!(
+        apply_when_time_has_microseconds_finer_than_millisecond_then_not_exact,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#1ms500us;
+END_VAR
+END_PROGRAM",
+        Problem::TemporalLiteralNotExact,
+        "T#1ms500us",
+        edition3_options()
+    );
+
+    rule_ok!(
+        apply_when_time_microseconds_come_to_whole_milliseconds_then_ok,
+        "
+PROGRAM main
+VAR
+    t : TIME := T#999us1000ns;
+END_VAR
+END_PROGRAM",
+        edition3_options()
+    );
+
+    rule_ok!(
+        apply_when_ltime_has_microseconds_and_nanoseconds_then_ok,
+        "
+PROGRAM main
+VAR
+    t : LTIME := LTIME#1000D15H23M12S34MS2US44NS;
+END_VAR
+END_PROGRAM",
+        edition3_options()
     );
 }

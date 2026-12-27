@@ -46,6 +46,7 @@ mod interface;
 mod place;
 mod program;
 mod selection;
+mod sizeof;
 mod statement;
 mod string;
 mod string_result;

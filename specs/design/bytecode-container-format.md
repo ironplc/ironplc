@@ -470,7 +470,7 @@ iec_type_tag encoding:
 | 14 | LWORD | Unsigned 64-bit, display as hex |
 | 15 | STRING | Latin-1 string |
 | 16 | WSTRING | UTF-16 string |
-| 17 | TIME | Duration |
+| 17 | TIME | Duration: a signed count of milliseconds |
 | 18 | LTIME | Long duration: a signed count of nanoseconds ([ADR-0087](../adrs/0087-ltime-counts-nanoseconds-and-its-sign-is-a-behavior-policy.md)) |
 | 19 | DATE | Calendar date |
 | 20 | LDATE | Long calendar date |
@@ -483,6 +483,7 @@ iec_type_tag encoding:
 | 27 | FB_INSTANCE | As STRUCT |
 | 28 | BIT | As BOOL ([ADR-0072](../adrs/0072-bit-is-an-elementary-type-with-debug-tag-28.md)) |
 | 29 | LTIME_UNSIGNED | Long duration: an unsigned count of nanoseconds (ADR-0087) |
+| 30 | TIME_UNSIGNED | Duration: an unsigned count of milliseconds ([ADR-0088](../adrs/0088-time-sign-is-a-behavior-policy.md)) |
 | 255 | OTHER | Fallback; use type_name for display |
 
 Tags 25-27 mark a variable whose slot holds a data-region offset rather than
