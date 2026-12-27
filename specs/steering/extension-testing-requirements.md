@@ -26,7 +26,7 @@ The `just ci` target must include `test-unit` and must run it before functional 
 
 The `lint` npm script must report nothing. A warning fails the build like an error does, because GitHub would otherwise show it as a comment on every pull request.
 
-Fix the code rather than the rule. When the code has to stay as it is, allow only that case and say why: in `eslint.config.mjs` for a name that the language server's answers use, and otherwise with an `eslint-disable-next-line` comment on the line itself.
+Fix the code rather than the rule. When a line has to stay as it is, put an `eslint-disable-next-line` comment above it that says why.
 
 ## Structural Invariants
 

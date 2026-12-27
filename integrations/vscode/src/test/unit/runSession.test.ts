@@ -10,7 +10,7 @@ function createRunMockClient(overrides?: {
 }): { client: LanguageClientLike; requests: { method: string; params: unknown }[] } {
   const requests: { method: string; params: unknown }[] = [];
 
-  const defaultOk: RunResult = { ok: true, variables: [], total_scans: 0 };
+  const defaultOk: RunResult = { ok: true, variables: [], totalScans: 0 };
 
   const client: LanguageClientLike = {
     isRunning: () => true,
@@ -20,7 +20,7 @@ function createRunMockClient(overrides?: {
         return Promise.resolve(overrides?.runResult ?? defaultOk);
       }
       if (method === 'ironplc/step') {
-        return Promise.resolve(overrides?.stepResult ?? { ...defaultOk, total_scans: 1, variables: [{ index: 0, value: '42', name: 'x', type_name: 'DINT' }] });
+        return Promise.resolve(overrides?.stepResult ?? { ...defaultOk, totalScans: 1, variables: [{ index: 0, value: '42', name: 'x', typeName: 'DINT' }] });
       }
       if (method === 'ironplc/stop') {
         return Promise.resolve(defaultOk);
@@ -87,7 +87,7 @@ suite('RunSession', () => {
 
   test('start_when_compile_error_then_transitions_to_error', async () => {
     const { client } = createRunMockClient({
-      runResult: { ok: false, variables: [], total_scans: 0, error: 'Syntax error' },
+      runResult: { ok: false, variables: [], totalScans: 0, error: 'Syntax error' },
     });
     const { callbacks, states, errors } = createTrackingCallbacks();
     const session = new RunSession(client, callbacks);
@@ -212,7 +212,7 @@ suite('RunSession', () => {
 });
 
 suite('RunSession steps', () => {
-  const x: VariableInfo = { index: 0, value: '7', name: 'x', type_name: 'DINT' };
+  const x: VariableInfo = { index: 0, value: '7', name: 'x', typeName: 'DINT' };
 
   setup(() => mock.timers.enable({ apis: ['setInterval'] }));
   teardown(() => mock.timers.reset());
@@ -230,7 +230,7 @@ suite('RunSession steps', () => {
     const { session, answers } = await startWithHeldSteps();
 
     await passStepIntervals(3);
-    answers[0]({ ok: true, variables: [x], total_scans: 1 });
+    answers[0]({ ok: true, variables: [x], totalScans: 1 });
     await passStepIntervals(3);
 
     assert.strictEqual(answers.length, 2);
@@ -241,7 +241,7 @@ suite('RunSession steps', () => {
     const { session, answers, errors, updates } = await startWithHeldSteps();
 
     await passStepIntervals(3);
-    answers[0]({ ok: false, variables: [x], total_scans: 4, error: 'VM trap' });
+    answers[0]({ ok: false, variables: [x], totalScans: 4, error: 'VM trap' });
     await passStepIntervals(6);
 
     assert.strictEqual(session.getState(), 'error');
@@ -255,7 +255,7 @@ suite('RunSession steps', () => {
     const { session, answers, updates } = await startWithHeldSteps();
 
     await passStepIntervals(1);
-    answers[0]({ ok: true, total_scans: 1 });
+    answers[0]({ ok: true, totalScans: 1 });
     await passStepIntervals(4);
 
     assert.deepStrictEqual(updates, [{ variables: [], totalScans: 1 }]);

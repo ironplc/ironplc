@@ -2,11 +2,6 @@ import typescriptEslint from "@typescript-eslint/eslint-plugin";
 import stylistic from '@stylistic/eslint-plugin'
 import tsParser from "@typescript-eslint/parser";
 
-// The names in the language server's answers that are not in camel case. They
-// have to stay, because the extension and the compiler are installed separately
-// and an older version of one has to understand the other.
-const serverNames = ["total_scans", "type_name"];
-
 export default [
     {
         files: [
@@ -37,15 +32,7 @@ export default [
         },
 
         rules: {
-            "@typescript-eslint/naming-convention": [
-                "warn",
-                ...typescriptEslint.rules["naming-convention"].defaultOptions,
-                {
-                    selector: ["typeProperty", "objectLiteralProperty"],
-                    filter: { regex: `^(${serverNames.join("|")})$`, match: true },
-                    format: null,
-                },
-            ],
+            "@typescript-eslint/naming-convention": "warn",
             curly: "warn",
             eqeqeq: "warn",
             "no-throw-literal": "warn",

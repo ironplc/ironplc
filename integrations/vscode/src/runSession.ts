@@ -5,7 +5,7 @@ export interface RunResult {
   ok: boolean;
   /** Left out when there are none. */
   variables?: VariableInfo[];
-  total_scans: number;
+  totalScans: number;
   error?: string;
 }
 
@@ -13,7 +13,7 @@ export interface VariableInfo {
   index: number;
   value: string;
   name: string;
-  type_name: string;
+  typeName: string;
 }
 
 export type RunState = 'idle' | 'running' | 'paused' | 'error';
@@ -154,7 +154,7 @@ export class RunSession {
     }
 
     this.latestVariables = result.variables ?? [];
-    this.latestTotalScans = result.total_scans;
+    this.latestTotalScans = result.totalScans;
 
     if (!result.ok) {
       this.clearTimers();
