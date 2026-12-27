@@ -42,9 +42,10 @@ fn all_spec_requirements_have_tests() {
 /// Adding a new entry to this generator is fine; if you ever need to
 /// refresh the steel-thread golden, do it from a throwaway script with
 /// full awareness of what the format change is. It was last refreshed for
-/// the format_version 5 -> 6 bump (ADR-0087, the `LTIME` debug type tag),
-/// which changed only the version field because the file has no `LTIME`
-/// variable; the reader only accepts the current `FORMAT_VERSION`.
+/// the format_version 6 -> 7 bump (ADR-0089, the object table that ends the
+/// type section), which changed only the version field because the file
+/// has no type section; the reader only accepts the current
+/// `FORMAT_VERSION`.
 #[test]
 #[ignore]
 fn generate_golden_files() {

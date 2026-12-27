@@ -1,0 +1,45 @@
+=====
+P4140
+=====
+
+.. problem-summary:: P4140
+
+This error occurs when the length of a string, written as an expression
+(enabled by ``--allow-string-length-expression``), is not an integer constant
+expression that a length accepts, or its value is negative. The expression
+may use integer literals, integer constants, the operators ``+``, ``-`` and
+``*``, unary minus and parentheses.
+
+Example
+-------
+
+The following code will generate error P4140:
+
+.. playground::
+   :allows: string-length-expression
+
+   PROGRAM main
+   VAR
+       name : STRING[40 / 2];
+   END_VAR
+   END_PROGRAM
+
+Division is not accepted in a length. To fix this error, write the length
+with the operators that are:
+
+.. playground::
+   :allows: string-length-expression
+
+   PROGRAM main
+   VAR
+       name : STRING[2 * 10];
+   END_VAR
+   END_PROGRAM
+
+See Also
+--------
+
+- :doc:`/reference/compiler/problems/P4139` — Expression length without the
+  flag
+- :doc:`/reference/language/data-types/elementary/string` — lengths of
+  strings

@@ -40,6 +40,9 @@ pub enum ContainerError {
         element_type: u8,
         element_stride: u32,
     },
+    /// A held type of the object table has a kind or a scalar form that
+    /// names none.
+    InvalidHeldType(u8),
 }
 
 impl fmt::Display for ContainerError {
@@ -79,6 +82,9 @@ impl fmt::Display for ContainerError {
                     f,
                     "invalid array element stride {element_stride} for element type {element_type}"
                 )
+            }
+            ContainerError::InvalidHeldType(t) => {
+                write!(f, "invalid held type: {t}")
             }
         }
     }
@@ -171,6 +177,12 @@ mod tests {
         .to_string();
         assert!(msg.contains("stride 3"), "got: {msg}");
         assert!(msg.contains("type 6"), "got: {msg}");
+    }
+
+    #[test]
+    fn container_error_display_when_invalid_held_type_then_mentions_tag() {
+        let msg = ContainerError::InvalidHeldType(9).to_string();
+        assert!(msg.contains("held type: 9"), "got: {msg}");
     }
 
     #[test]

@@ -345,8 +345,7 @@ source using `POINTER TO` round-trips without being normalized to `REF_TO`.
   `ADR(string[3])` — slot indices cannot express data-region byte offsets;
   rejected via P2028/P2030. Lifting this needs a fat-pointer representation
   (slot index + byte offset), which
-  [Pointers and the Bytes of a Value](pointer-memory-model.md) compares with the
-  alternatives.
+  [Pointers and the Bytes of a Value](pointer-memory-model.md) designs.
 - **`BITADR`, `INDEXOF`, `__ADRINST`, address-to-integer conversions**
   (`LWORD_TO_PVOID` etc.).
 - **`MEMCPY`/`MEMSET`-style Tc2_System functions** that consume `ADR`

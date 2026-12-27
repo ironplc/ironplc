@@ -372,13 +372,17 @@ impl SignedInteger {
 pub enum IntegerRef {
     Literal(Integer),
     Constant(Box<ConstantRef>),
+    /// A constant expression such as `N * 2`, accepted only as a string
+    /// length. An extension, evaluated to a `Literal` before the type
+    /// environment is built.
+    Expression(Box<Expr>),
 }
 
 impl IntegerRef {
     pub fn as_integer(&self) -> Option<&Integer> {
         match self {
             IntegerRef::Literal(i) => Some(i),
-            IntegerRef::Constant(_) => None,
+            IntegerRef::Constant(_) | IntegerRef::Expression(_) => None,
         }
     }
 }
