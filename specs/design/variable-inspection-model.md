@@ -84,7 +84,8 @@ declared in programs, globals, functions and function block bodies.
 - Function block instances as fields of structures or of other function
   blocks — codegen does not lay these out yet. The format can express them
   (a field with a composite reference of kind `FUNCTION_BLOCK`) once it does.
-- Writing or forcing values.
+- Writing or forcing values, which
+  [Writing and Forcing Variables](variable-forcing.md) specifies.
 - Expression evaluation. Each child carries an `evaluateName` in IEC syntax
   so the v1 `evaluate` subset in [Debugger Support](debugger-support.md) can
   resolve it later.
