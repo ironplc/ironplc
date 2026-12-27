@@ -430,6 +430,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\na : ARRAY[16#0..16#F] OF INT;\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
+    // `INT(1..5) := INT#3`: rejected (P4137) when the flag is off.
+    FlagFixture {
+        key: "allow_typed_subrange_default",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nn : INT(1..5) := INT#3;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `RETURN(cond)`: the grammar accepts it unconditionally; a token-stream
     // rule rejects it (P4098) when the flag is off. A plain `RETURN;` is
     // always accepted.

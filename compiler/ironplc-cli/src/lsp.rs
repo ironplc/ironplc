@@ -16,12 +16,11 @@ use lsp_types::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::HashSet;
-use std::str::FromStr;
 
+use crate::lsp_custom_requests;
 use crate::lsp_libraries;
 use crate::lsp_project::{LspProject, UriKey};
 use crate::semantic_tokens::TOKEN_TYPE_LEGEND;
-use ironplc_project::disassemble;
 
 /// Start the LSP server.
 ///
@@ -340,11 +339,11 @@ impl<'a> LspServer<'a> {
         Err("terminated but no shutdown".to_owned())
     }
 
-    fn handle_request(&mut self, req: lsp_server::Request) -> &'static str {
+    fn handle_request(&mut self, req: lsp_server::Request) {
         let req_id = req.id.clone();
         let req = match Self::cast_request::<request::Shutdown>(req) {
             Ok(_params) => {
-                return request::Shutdown::METHOD;
+                return;
             }
             Err(req) => req,
         };
@@ -370,11 +369,11 @@ impl<'a> LspServer<'a> {
                     }
                 }
 
-                return request::SemanticTokensFullRequest::METHOD;
+                return;
             }
             Err(req) => req,
         };
-        let _req = match Self::cast_request::<request::DocumentSymbolRequest>(req) {
+        let req = match Self::cast_request::<request::DocumentSymbolRequest>(req) {
             Ok(params) => {
                 let uri = params.text_document.uri;
                 let symbols = self.project.document_symbols(&uri);
@@ -382,67 +381,14 @@ impl<'a> LspServer<'a> {
                 trace!("DocumentSymbolRequest Response {symbols:?}");
                 self.send_response::<request::DocumentSymbolRequest>(req_id, Some(symbols));
 
-                return request::DocumentSymbolRequest::METHOD;
+                return;
             }
             Err(req) => req,
         };
 
-        // Handle custom requests by method name
-        if _req.method == "ironplc/disassemble" {
-            let params: serde_json::Value = serde_json::from_value(_req.params).unwrap_or_default();
-            let uri_str = params["uri"].as_str().unwrap_or("");
-
-            let result = match lsp_types::Uri::from_str(uri_str) {
-                Ok(uri) => {
-                    let path_str = uri_to_file_path(&uri);
-                    let path = std::path::Path::new(&path_str);
-                    disassemble::disassemble_file(path)
-                }
-                Err(_) => serde_json::json!({"error": "Invalid URI"}),
-            };
-
-            let response = lsp_server::Response::new_ok(req_id, result);
-            self.sender
-                .send(lsp_server::Message::Response(response))
-                .unwrap();
-            return "ironplc/disassemble";
+        if let Some(response) = lsp_custom_requests::respond(&mut self.project, &req) {
+            self.sender.send(Message::Response(response)).unwrap();
         }
-
-        if _req.method == "ironplc/run" {
-            let params: serde_json::Value = serde_json::from_value(_req.params).unwrap_or_default();
-            let source = params["source"].as_str().unwrap_or("");
-            let cycle_time_us = params["cycleTimeUs"].as_u64().unwrap_or(100_000);
-
-            let result = self.project.run_load(source, cycle_time_us);
-            let response = lsp_server::Response::new_ok(req_id, result);
-            self.sender
-                .send(lsp_server::Message::Response(response))
-                .unwrap();
-            return "ironplc/run";
-        }
-
-        if _req.method == "ironplc/step" {
-            let params: serde_json::Value = serde_json::from_value(_req.params).unwrap_or_default();
-            let scans = params["scans"].as_u64().unwrap_or(1) as u32;
-
-            let result = self.project.run_step(scans);
-            let response = lsp_server::Response::new_ok(req_id, result);
-            self.sender
-                .send(lsp_server::Message::Response(response))
-                .unwrap();
-            return "ironplc/step";
-        }
-
-        if _req.method == "ironplc/stop" {
-            let result = self.project.run_stop();
-            let response = lsp_server::Response::new_ok(req_id, result);
-            self.sender
-                .send(lsp_server::Message::Response(response))
-                .unwrap();
-            return "ironplc/stop";
-        }
-
-        ""
     }
 
     fn cast_request<T>(request: lsp_server::Request) -> Result<T::Params, lsp_server::Request>
@@ -540,21 +486,6 @@ impl<'a> LspServer<'a> {
             .send(Message::Notification(notification))
             .unwrap()
     }
-}
-
-/// Converts a `file:` URI to a filesystem path string.
-///
-/// On Windows, file URIs have the form `file:///C:/path` where the URI path
-/// component is `/C:/path`. This function strips the leading `/` so the
-/// result is a valid Windows path like `C:/path`.
-fn uri_to_file_path(uri: &lsp_types::Uri) -> String {
-    let path = uri.path().as_str();
-    // On Windows, strip the leading / before the drive letter (e.g. /C:/foo -> C:/foo)
-    #[cfg(windows)]
-    if path.len() >= 3 && path.as_bytes()[0] == b'/' && path.as_bytes()[2] == b':' {
-        return path[1..].to_string();
-    }
-    path.to_string()
 }
 
 #[cfg(test)]
