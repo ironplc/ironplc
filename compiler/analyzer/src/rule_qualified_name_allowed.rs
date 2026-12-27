@@ -69,7 +69,7 @@ impl Visitor<Infallible> for RuleQualifiedNameAllowed {
     type Value = ();
 
     fn visit_type_name(&mut self, node: &TypeName) -> Result<Self::Value, Infallible> {
-        if let Some(prefix) = &node.qualifier {
+        if let Some(prefix) = node.prefix.first() {
             self.diagnostics.push(
                 Diagnostic::problem(
                     Problem::QualifiedTypeNameNotAllowed,

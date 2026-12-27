@@ -294,17 +294,20 @@ fn dotted_variable(value: &EnumeratedValue) -> SymbolicVariableKind {
         .as_ref()
         .expect("a dotted value always carries the name before the dot");
     // `a.b.c`, read as `Lib.Type.value`, names the variable `a.b.c`.
-    let record = match &written.qualifier {
-        Some(qualifier) => SymbolicVariableKind::Structured(StructuredVariable {
-            record: Box::new(SymbolicVariableKind::Named(NamedVariable {
-                name: qualifier.clone(),
-            })),
-            field: written.id.clone(),
-        }),
-        None => SymbolicVariableKind::Named(NamedVariable {
-            name: written.id.clone(),
-        }),
-    };
+    let mut names = written.prefix.iter().chain(std::iter::once(&written.id));
+    let first = names
+        .next()
+        .expect("a type name always has its own name")
+        .clone();
+    let record = names.fold(
+        SymbolicVariableKind::Named(NamedVariable { name: first }),
+        |record, field| {
+            SymbolicVariableKind::Structured(StructuredVariable {
+                record: Box::new(record),
+                field: field.clone(),
+            })
+        },
+    );
     SymbolicVariableKind::Structured(StructuredVariable {
         record: Box::new(record),
         field: value.value.clone(),

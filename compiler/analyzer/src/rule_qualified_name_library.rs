@@ -257,7 +257,7 @@ impl Visitor<Infallible> for RuleQualifiedNameLibrary<'_> {
     type Value = ();
 
     fn visit_type_name(&mut self, node: &TypeName) -> Result<Self::Value, Infallible> {
-        if let Some(prefix) = &node.qualifier {
+        if let Some(prefix) = node.prefix.last() {
             let declared_in = self.types_declared_in.get(&node.id).cloned();
             let declared = declared_in.is_some() || self.context.types().id_of(node).is_some();
             self.check_prefix(
