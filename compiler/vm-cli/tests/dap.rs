@@ -449,6 +449,36 @@ fn ironplcvmd_when_step_in_then_visits_the_called_functions_line() {
     );
 }
 
+/// A state machine that ends its program: each scan runs another arm.
+const CASE_PROGRAM: &str = "\
+PROGRAM main
+VAR
+  state : INT;
+  a : BOOL;
+END_VAR
+  CASE state OF
+    0:
+      a := TRUE;
+      state := 1;
+    1:
+      a := FALSE;
+      state := 2;
+    2:
+      state := 0;
+  END_CASE;
+END_PROGRAM
+";
+
+#[test]
+fn ironplcvmd_when_step_over_case_then_visits_only_the_arm_that_runs() {
+    // Three scans, one per state. Neither the last line of an arm tested
+    // before nor the last line of the CASE is on the way.
+    assert_eq!(
+        lines_when_stepping(CASE_PROGRAM, "next", 10),
+        vec![6, 8, 9, 15, 6, 11, 12, 15, 6, 14, 15]
+    );
+}
+
 // --- The Variables view: groups per call-stack frame. -----------------------
 
 /// A function block called through two instances, which calls a function and

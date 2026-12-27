@@ -15,13 +15,13 @@ use ironplc_ir::{Diagnostic, Label};
 
 use super::expr::{emit_assign, emit_constant, emit_expr, emit_truncate};
 use super::place::variable_name;
-use super::{constant, op_type, read};
+use super::{constant, op_type, read, same_span};
 use crate::compile::{CompileContext, OpType};
 use crate::compile_expr::{
     classify_with_named, emit_add, emit_classified_cmp_br, emit_eq, emit_ge, emit_le, ClassifiedCmp,
 };
 use crate::compile_partial_access::Bits;
-use crate::compile_stmt::{emit_return, record_position};
+use crate::compile_stmt::{emit_return, record_end_position, record_position};
 use crate::emit::{self, Emitter};
 
 /// Emits `stmts`, the statements one top-level statement lowered to, in
@@ -99,6 +99,9 @@ impl Emission<'_> {
                 call.len()
             } else {
                 self.stmt(emitter, ctx, first)?;
+                if encloses_statements(first) {
+                    record_end_position(emitter, ctx, first.span());
+                }
                 1
             };
             rest = &rest[emitted..];
@@ -178,7 +181,7 @@ impl Emission<'_> {
                 selector,
                 arms,
                 otherwise,
-            } => self.case(emitter, ctx, selector, arms, otherwise),
+            } => self.case(emitter, ctx, selector, arms, otherwise, span),
             StmtKind::For {
                 id,
                 control,
@@ -320,6 +323,7 @@ impl Emission<'_> {
         selector: &Expr,
         arms: &[CaseArm],
         otherwise: &[Stmt],
+        span: &SourceSpan,
     ) -> Result<(), Diagnostic> {
         let op = operation(selector)?;
         emit_expr(emitter, ctx, self.lowering, selector)?;
@@ -349,6 +353,9 @@ impl Emission<'_> {
             emitter.emit_jmp(end);
             emitter.bind_label(next_arm);
             emitter.reset_stack_depth(with_selector);
+            // Testing the next arm's labels belongs to the `CASE`, not to the
+            // last line of the arm before, which did not run.
+            record_position(emitter, ctx, span);
         }
         emitter.emit_pop();
         self.block(emitter, ctx, otherwise)?;
@@ -590,6 +597,36 @@ fn test_label(
             emit_le(emitter, op);
             emitter.emit_jmp_if_not(fail);
         }
+    }
+}
+
+/// Whether `stmt` is a statement of the source that encloses others, and so
+/// ends at a keyword of its own. An assignment or a call can lower to an `If`
+/// or a `Case` too, but what that runs has the span of the whole statement
+/// (REQ-LOW-lowering-063).
+fn encloses_statements(stmt: &Stmt) -> bool {
+    let has_own_span = |inner: &Stmt| !same_span(inner.span(), stmt.span());
+    match stmt.kind() {
+        StmtKind::If {
+            then, otherwise, ..
+        } => then.iter().chain(otherwise).any(has_own_span),
+        StmtKind::Case {
+            arms, otherwise, ..
+        } => arms
+            .iter()
+            .flat_map(CaseArm::body)
+            .chain(otherwise)
+            .any(has_own_span),
+        StmtKind::For { .. } | StmtKind::Loop { .. } => true,
+        StmtKind::Assign { .. }
+        | StmtKind::AssignBits { .. }
+        | StmtKind::AssignStr { .. }
+        | StmtKind::Copy { .. }
+        | StmtKind::FbCall { .. }
+        | StmtKind::Call { .. }
+        | StmtKind::Exit(_)
+        | StmtKind::Continue(_)
+        | StmtKind::Return => false,
     }
 }
 

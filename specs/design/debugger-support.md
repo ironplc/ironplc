@@ -351,6 +351,11 @@ impl Emitter {
 
 **When to emit entries.** One entry per statement start (assignment, IF, WHILE, FOR, CASE, RETURN, EXIT, function/FB call). Not per expression — stepping operates at the statement level. The instructions a loop runs after its body are the exception: a `FOR`'s increment and a `WHILE`'s test get an entry for the loop's line, and a `REPEAT`'s test one for the `UNTIL` line. On the line of the body's last statement, stepping over a one-line body would run every iteration at once.
 
+Two more kinds of instruction belong to no statement of a branch, and get an entry so that they are not on the line emitted last, which is in a branch that may not have run:
+
+- Testing the labels of a `CASE` arm, and dropping the selector, is on the line of the `CASE`. A step from the `CASE` therefore lands on the first statement of the arm that runs. The labels themselves are not a place to stop.
+- What runs after an `IF`, a `CASE` or a loop and before any other statement is on the line of the keyword that closes it (`END_IF`, `END_CASE`, `END_FOR`, ...): the return at the end of a body, or the jump over an `ELSE`. When another statement follows directly, no instruction is left for that line, and a step goes straight to the statement.
+
 #### Variable Debug Info Collection
 
 The `CompileContext` currently maps `Id → u16` (name → index) in a `HashMap`. It must also collect the reverse mapping plus scope metadata:
