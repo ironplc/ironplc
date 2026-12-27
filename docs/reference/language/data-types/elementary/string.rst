@@ -73,6 +73,10 @@ use a global constant for the maximum length instead of a literal:
        END_VAR
    END_FUNCTION_BLOCK
 
+With the ``--allow-string-length-expression`` flag, the length can also be a
+constant expression, such as ``STRING[MAX_NAME_LEN * 2]``. The expression may
+use integer literals, integer constants, ``+``, ``-``, ``*`` and parentheses.
+
 See Also
 --------
 

@@ -11,6 +11,7 @@ use crate::debug_section::{
 };
 use crate::header::FileHeader;
 use crate::id_types::{FunctionId, InstanceId, TaskId, VarIndex};
+use crate::object_table::ObjectTable;
 use crate::task_table::{ProgramInstanceEntry, TaskEntry, TaskTable};
 use crate::task_type::TaskType;
 use crate::type_section::{ArrayDescriptor, FbTypeDescriptor, TypeSection, UserFbDescriptor};
@@ -39,6 +40,7 @@ pub struct ContainerBuilder {
     array_descriptors: Vec<ArrayDescriptor>,
     array_descriptor_cache: HashMap<ArrayDescriptorKey, u16>,
     user_fb_types: Vec<UserFbDescriptor>,
+    object_table: ObjectTable,
     debug_var_names: Vec<VarNameEntry>,
     debug_func_names: Vec<FuncNameEntry>,
     debug_line_map: Vec<LineMapEntry>,
@@ -70,6 +72,7 @@ impl ContainerBuilder {
             array_descriptors: Vec::new(),
             array_descriptor_cache: HashMap::new(),
             user_fb_types: Vec::new(),
+            object_table: ObjectTable::default(),
             debug_var_names: Vec::new(),
             debug_func_names: Vec::new(),
             debug_line_map: Vec::new(),
@@ -288,6 +291,13 @@ impl ContainerBuilder {
         self
     }
 
+    /// Sets the object table of the type section: each variable a reference
+    /// can name.
+    pub fn object_table(mut self, table: ObjectTable) -> Self {
+        self.object_table = table;
+        self
+    }
+
     /// Adds an array descriptor to the type section, deduplicating
     /// identical descriptors.
     ///
@@ -366,11 +376,13 @@ impl ContainerBuilder {
         let type_section = if !self.fb_types.is_empty()
             || !self.array_descriptors.is_empty()
             || !self.user_fb_types.is_empty()
+            || !self.object_table.is_empty()
         {
             Some(TypeSection {
                 fb_types: self.fb_types,
                 array_descriptors: self.array_descriptors,
                 user_fb_types: self.user_fb_types,
+                object_table: self.object_table,
             })
         } else {
             None

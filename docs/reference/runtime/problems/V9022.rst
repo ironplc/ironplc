@@ -1,0 +1,33 @@
+=====
+V9022
+=====
+
+.. problem-summary:: V9022
+
+The container's object table does not describe storage the container has.
+The VM rejects the container when it is loaded, before any code runs, so no
+PLC instructions execute.
+
+The object table records variables a reference can name: where each is
+stored and how it is held. A table that names storage the container lacks
+cannot be relied on to say what a reference names, so the VM refuses it.
+The trap message says what is wrong with the table:
+
+* a held type names an element or a field type that is not before it in
+  the table
+* an array has no elements, or its elements do not fit
+* a field of a structure overlaps the field before it, or ends outside
+  the structure
+* an object names a held type the table does not have
+* a slot is listed out of order, twice, or is outside the variable table
+* a run of the data region overlaps the run before it, or ends outside
+  the data region
+
+Codegen writes a table that fits, so a container with this problem was
+built by hand or modified after it was compiled.
+
+To resolve:
+
+* Recompile the program so codegen writes the table.
+* If you build containers by hand, list each slot once, in order, and keep
+  each run inside the data region and clear of the others.

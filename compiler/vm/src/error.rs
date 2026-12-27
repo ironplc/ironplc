@@ -1,7 +1,7 @@
 use core::fmt;
 
 use ironplc_container::builtin::{bcd, str_to_num};
-use ironplc_container::{ConstantIndex, FbTypeId, FunctionId, TaskId, VarIndex};
+use ironplc_container::{ConstantIndex, FbTypeId, FunctionId, ObjectTableDefect, TaskId, VarIndex};
 
 /// Runtime traps that halt VM execution.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +84,12 @@ pub enum Trap {
         required: u16,
         available: u16,
     },
+    /// The container's object table, the record of the variables a
+    /// reference can name (ADR-0089), does not describe storage the
+    /// container has. `Vm::load` rejects the container before any code
+    /// runs. Codegen writes a table that fits, so the container was built
+    /// by hand or changed after it was compiled.
+    InvalidObjectTable(ObjectTableDefect),
     /// A `COPY_REGION` named a destination and a source whose array
     /// descriptors describe spans of different byte sizes.
     ///
@@ -296,6 +302,9 @@ impl fmt::Display for Trap {
                     "variable table too small: container requires {required} slots but {available} are available"
                 )
             }
+            Trap::InvalidObjectTable(defect) => {
+                write!(f, "invalid object table: {defect}")
+            }
             Trap::RegionSizeMismatch {
                 dst_bytes,
                 src_bytes,
@@ -490,6 +499,10 @@ mod tests {
         "variable table too small: container requires 2 slots but 1 are available"
     )]
     #[case(
+        Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange { data_offset: 8 }),
+        "invalid object table: the run at byte 8 ends outside the data region"
+    )]
+    #[case(
         Trap::StringCapacityExceeded { capacity: 4, length: 5 },
         "string value of 5 code units exceeds its capacity of 4"
     )]
@@ -562,6 +575,10 @@ mod tests {
     #[case(Trap::VariableTableTooSmall { required: 2, available: 1 }, "V9019")]
     #[case(Trap::CallStackUnderflow, "V9020")]
     #[case(Trap::StringCapacityExceeded { capacity: 4, length: 5 }, "V9021")]
+    #[case(
+        Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange { data_offset: 8 }),
+        "V9022"
+    )]
     fn v_code_when_variant_then_expected(#[case] trap: Trap, #[case] expected: &str) {
         assert_eq!(trap.v_code(), expected);
     }
@@ -660,6 +677,11 @@ mod tests {
                 length: 5,
             }
             .exit_code(),
+            3
+        );
+        assert_eq!(
+            Trap::InvalidObjectTable(ObjectTableDefect::RunOutOfRange { data_offset: 8 })
+                .exit_code(),
             3
         );
     }

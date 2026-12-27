@@ -299,6 +299,7 @@ mod end_to_end_stored_conversions;
 mod end_to_end_string;
 mod end_to_end_string_compare;
 mod end_to_end_string_escapes;
+mod end_to_end_string_length_expression;
 mod end_to_end_string_loop;
 mod end_to_end_string_operand_bounds;
 mod end_to_end_string_position_width;

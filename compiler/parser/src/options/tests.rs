@@ -112,6 +112,7 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_constant_initializer_expressions",
             "allow_radix_case_labels",
             "allow_paren_string_length",
+            "allow_string_length_expression",
             "allow_struct_initializer_expressions",
             "allow_fb_inheritance",
             "allow_enum_explicit_values",
