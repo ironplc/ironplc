@@ -42,7 +42,7 @@ use ironplc_dsl::textual::{
 };
 use ironplc_ir::lowered::{
     Arg, CompareOp, Encoding, Expr, Intrinsic, NarrowWidth, Param, Place, ScalarType, Signedness,
-    Stmt, StrExpr,
+    Stmt, StrExpr, TemporalKind,
 };
 
 use crate::typed::Class;
@@ -317,7 +317,9 @@ impl Lowering<'_> {
 
     /// The conversion of `args`, one number, to a `STRING`, the expression
     /// `expr`: the intrinsic that writes a number of its operation type, into
-    /// a string of the default capacity (REQ-LOW-lowering-168).
+    /// a string of the default capacity (REQ-LOW-lowering-168). A time or a
+    /// date is written as a literal of its kind, not as its count
+    /// (REQ-LOW-lowering-242).
     fn number_to_string(
         &mut self,
         frame: &BodyFrame,
@@ -327,17 +329,11 @@ impl Lowering<'_> {
         let [value] = args else {
             return Err(Unlowered::NotYet);
         };
-        let operated = self.typed(value)?.scalar()?;
-        let intrinsic = match operated {
-            ScalarType::I32(Signedness::Signed) => Intrinsic::I32ToString,
-            ScalarType::I32(Signedness::Unsigned) => Intrinsic::U32ToString,
-            ScalarType::F32 => Intrinsic::F32ToString,
-            ScalarType::I64(Signedness::Signed) => Intrinsic::I64ToString,
-            ScalarType::I64(Signedness::Unsigned) => Intrinsic::U64ToString,
-            ScalarType::F64 => Intrinsic::F64ToString,
-            ScalarType::Bool | ScalarType::Ref | ScalarType::Interface => {
-                return Err(Unlowered::NotYet)
-            }
+        let typed = self.typed(value)?;
+        let operated = typed.scalar()?;
+        let intrinsic = match typed.class.temporal() {
+            Some(kind) => temporal_to_string(kind, operated)?,
+            None => number_to_string_intrinsic(operated)?,
         };
         let args = self.intrinsic_args(frame, intrinsic, args)?;
         let capacity = u32::from(self.default_string_length());
@@ -551,6 +547,41 @@ fn cut(value: StrExpr, capacity: u32, span: SourceSpan) -> Lowered<StrExpr> {
         capacity,
         span,
     )?)
+}
+
+/// The intrinsic that writes a number operated at `operated` as decimal
+/// text.
+fn number_to_string_intrinsic(operated: ScalarType) -> Lowered<Intrinsic> {
+    match operated {
+        ScalarType::I32(Signedness::Signed) => Ok(Intrinsic::I32ToString),
+        ScalarType::I32(Signedness::Unsigned) => Ok(Intrinsic::U32ToString),
+        ScalarType::F32 => Ok(Intrinsic::F32ToString),
+        ScalarType::I64(Signedness::Signed) => Ok(Intrinsic::I64ToString),
+        ScalarType::I64(Signedness::Unsigned) => Ok(Intrinsic::U64ToString),
+        ScalarType::F64 => Ok(Intrinsic::F64ToString),
+        ScalarType::Bool | ScalarType::Ref | ScalarType::Interface => Err(Unlowered::NotYet),
+    }
+}
+
+/// The intrinsic that writes a time or date of `kind`, operated at
+/// `operated`, as a literal of its kind. A duration's sign is its storage's
+/// (ADR-0087, ADR-0088). The long date and time types have no conversion to
+/// a `STRING` (`specs/design/library-interfaces/twincat-time-to-string.md`).
+fn temporal_to_string(kind: TemporalKind, operated: ScalarType) -> Lowered<Intrinsic> {
+    match (kind, operated) {
+        (TemporalKind::Time, ScalarType::I32(Signedness::Signed)) => Ok(Intrinsic::TimeToString),
+        (TemporalKind::Time, ScalarType::I32(Signedness::Unsigned)) => {
+            Ok(Intrinsic::UTimeToString)
+        }
+        (TemporalKind::Time, ScalarType::I64(Signedness::Signed)) => Ok(Intrinsic::LTimeToString),
+        (TemporalKind::Time, ScalarType::I64(Signedness::Unsigned)) => {
+            Ok(Intrinsic::ULTimeToString)
+        }
+        (TemporalKind::TimeOfDay, ScalarType::I32(_)) => Ok(Intrinsic::TodToString),
+        (TemporalKind::Date, ScalarType::I32(_)) => Ok(Intrinsic::DateToString),
+        (TemporalKind::DateAndTime, ScalarType::I32(_)) => Ok(Intrinsic::DtToString),
+        _ => Err(Unlowered::NotYet),
+    }
 }
 
 /// The intrinsic that orders two strings of `encoding`.

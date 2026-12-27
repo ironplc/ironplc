@@ -166,6 +166,20 @@ const UNSIGNED_INT_TO_STRING_TYPES: &[Spelling] = &[
     ("LWORD", ElementaryTypeName::LWORD),
 ];
 
+/// Time and date types that convert to STRING, under every spelling: the
+/// durations and the short date and time types. The long date and time types
+/// (`LDATE`, `LTOD`, `LDT`) do not, as their text is not established
+/// (`specs/design/library-interfaces/twincat-time-to-string.md`).
+const TIME_DATE_TO_STRING_TYPES: &[Spelling] = &[
+    ("TIME", ElementaryTypeName::TIME),
+    ("LTIME", ElementaryTypeName::LTIME),
+    ("DATE", ElementaryTypeName::DATE),
+    ("TOD", ElementaryTypeName::TimeOfDay),
+    ("TIME_OF_DAY", ElementaryTypeName::TimeOfDay),
+    ("DT", ElementaryTypeName::DateAndTime),
+    ("DATE_AND_TIME", ElementaryTypeName::DateAndTime),
+];
+
 /// Integer and bit-string types that can be parsed from STRING. A bit-string
 /// target converts as the unsigned integer of its width.
 const STRING_TO_INT_TYPES: &[Spelling] = &[
@@ -444,7 +458,8 @@ fn get_time_date_conversions() -> Vec<FunctionSignature> {
 /// Covers the signed integers (SINT, INT, DINT, LINT), the unsigned integers
 /// and bit-strings (USINT, UINT, UDINT, ULINT, BYTE, WORD, DWORD, LWORD), and
 /// the reals (REAL, LREAL). Each type gets a *_TO_STRING function and a
-/// STRING_TO_* function.
+/// STRING_TO_* function. The durations and the short date and time types
+/// also get a *_TO_STRING function.
 fn get_string_conversion_functions() -> Vec<FunctionSignature> {
     let mut functions = Vec::new();
 
@@ -460,6 +475,11 @@ fn get_string_conversion_functions() -> Vec<FunctionSignature> {
 
     // Real → STRING
     for source in REAL_TYPES {
+        functions.push(build_conversion_function(source, &STRING));
+    }
+
+    // Time and date → STRING
+    for source in TIME_DATE_TO_STRING_TYPES {
         functions.push(build_conversion_function(source, &STRING));
     }
 
@@ -583,6 +603,33 @@ mod tests {
         ElementaryTypeName::LREAL,
         ElementaryTypeName::STRING
     )]
+    #[case::time_to_string("TIME_TO_STRING", ElementaryTypeName::TIME, ElementaryTypeName::STRING)]
+    #[case::ltime_to_string(
+        "LTIME_TO_STRING",
+        ElementaryTypeName::LTIME,
+        ElementaryTypeName::STRING
+    )]
+    #[case::date_to_string("DATE_TO_STRING", ElementaryTypeName::DATE, ElementaryTypeName::STRING)]
+    #[case::tod_to_string(
+        "TOD_TO_STRING",
+        ElementaryTypeName::TimeOfDay,
+        ElementaryTypeName::STRING
+    )]
+    #[case::time_of_day_to_string(
+        "TIME_OF_DAY_TO_STRING",
+        ElementaryTypeName::TimeOfDay,
+        ElementaryTypeName::STRING
+    )]
+    #[case::dt_to_string(
+        "DT_TO_STRING",
+        ElementaryTypeName::DateAndTime,
+        ElementaryTypeName::STRING
+    )]
+    #[case::date_and_time_to_string(
+        "DATE_AND_TIME_TO_STRING",
+        ElementaryTypeName::DateAndTime,
+        ElementaryTypeName::STRING
+    )]
     #[case::from_string(
         "STRING_TO_LREAL",
         ElementaryTypeName::STRING,
@@ -601,6 +648,21 @@ mod tests {
             sig.and_then(|sig| sig.builtin_function.clone()),
             Some(BuiltinFunction::Conversion { source, target })
         );
+    }
+
+    /// The long date and time types have no conversion to `STRING`: their
+    /// text is not established.
+    #[rstest]
+    #[case::ldate("LDATE_TO_STRING")]
+    #[case::ltod("LTOD_TO_STRING")]
+    #[case::ltime_of_day("LTIME_OF_DAY_TO_STRING")]
+    #[case::ldt("LDT_TO_STRING")]
+    #[case::ldate_and_time("LDATE_AND_TIME_TO_STRING")]
+    fn get_conversion_functions_when_long_date_or_time_to_string_then_not_declared(
+        #[case] name: &str,
+    ) {
+        let functions = get_conversion_functions();
+        assert!(!functions.iter().any(|f| f.name.original() == name));
     }
 
     #[test]

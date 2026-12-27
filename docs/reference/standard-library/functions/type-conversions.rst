@@ -436,6 +436,60 @@ Conversions from numeric types to string representation.
      - Double-precision to string
      - Supported
 
+Time and Date to String
+^^^^^^^^^^^^^^^^^^^^^^^
+
+Conversions from a duration, a time of day, a date or a date and time to
+the literal that writes it. Every profile writes the same text.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - Function
+     - Example value
+     - Result
+   * - ``TIME_TO_STRING``
+     - ``T#12H34M15S10MS``
+     - ``'T#12h34m15s10ms'``
+   * - ``LTIME_TO_STRING``
+     - ``LTIME#1D2US``
+     - ``'LTIME#1d2us'``
+   * - ``TOD_TO_STRING``, ``TIME_OF_DAY_TO_STRING``
+     - ``TOD#6:21:11.492``
+     - ``'TOD#06:21:11.492'``
+   * - ``DATE_TO_STRING``
+     - ``DATE#1996-5-6``
+     - ``'D#1996-05-06'``
+   * - ``DT_TO_STRING``, ``DATE_AND_TIME_TO_STRING``
+     - ``DT#1998-02-13-14:20``
+     - ``'DT#1998-02-13-14:20:00'``
+
+The text is the one TwinCAT 3 writes, which IEC 61131-3 allows:
+
+* the short keyword, ``T#``, ``LTIME#``, ``TOD#``, ``D#`` or ``DT#``,
+  whichever way the type is spelled;
+* for a duration, each unit that is not zero, largest first, in lower case:
+  ``d``, ``h``, ``m``, ``s`` and ``ms``, and also ``us`` and ``ns`` for an
+  ``LTIME``. A zero duration is ``T#0ms`` or ``LTIME#0ns``. Where ``TIME``
+  is signed, a negative duration has a ``-`` after the keyword, as in
+  ``T#-1s500ms``;
+* for a time of day, two digits each of hours, minutes and seconds, and
+  three of milliseconds;
+* for a date, a four-digit year and two digits each of month and day; a date
+  and time adds the time of day in seconds.
+
+TwinCAT has not been observed to write a duration with a zero unit in the
+middle, a zero duration, a ``TIME`` of a day or more, or a time of day with
+zero milliseconds, so the text IronPLC writes for these may differ from
+TwinCAT's. Versions of TwinCAT before 3.1.4024 write a ``TIME``'s hours as
+minutes, as in ``T#754m15s10ms``; IronPLC writes hours.
+
+Like every conversion to a ``STRING``, the result has the default string
+length, and a literal longer than the string it is stored in is cut. The long
+date and time types, ``LDATE``, ``LTOD`` and ``LDT``, have no conversion to a
+``STRING``.
+
 String to Numeric
 ^^^^^^^^^^^^^^^^^
 

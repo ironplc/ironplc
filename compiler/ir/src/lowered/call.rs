@@ -419,6 +419,24 @@ pub enum Intrinsic {
     U64ToString,
     /// `LREAL_TO_STRING`.
     F64ToString,
+    /// `TIME_TO_STRING` of a signed `TIME`: its literal, such as
+    /// `T#-1h5s`.
+    TimeToString,
+    /// `TIME_TO_STRING` of an unsigned `TIME`.
+    UTimeToString,
+    /// `LTIME_TO_STRING` of a signed `LTIME`: its literal, such as
+    /// `LTIME#1d2us`.
+    LTimeToString,
+    /// `LTIME_TO_STRING` of an unsigned `LTIME`.
+    ULTimeToString,
+    /// `TOD_TO_STRING`: the literal of a time of day, such as
+    /// `TOD#06:21:11.492`.
+    TodToString,
+    /// `DATE_TO_STRING`: the literal of a date, such as `D#1996-05-06`.
+    DateToString,
+    /// `DT_TO_STRING`: the literal of a date and time, such as
+    /// `DT#1996-05-06-15:36:30`.
+    DtToString,
 }
 
 const U32: Param = Param::Value(ScalarType::I32(Signedness::Unsigned));
@@ -648,6 +666,13 @@ impl Intrinsic {
             Intrinsic::I64ToString => Signature::fixed(&[I64], STRING),
             Intrinsic::U64ToString => Signature::fixed(&[U64], STRING),
             Intrinsic::F64ToString => Signature::fixed(&[F64], STRING),
+            Intrinsic::TimeToString => Signature::fixed(&[I32], STRING),
+            Intrinsic::UTimeToString
+            | Intrinsic::TodToString
+            | Intrinsic::DateToString
+            | Intrinsic::DtToString => Signature::fixed(&[U32], STRING),
+            Intrinsic::LTimeToString => Signature::fixed(&[I64], STRING),
+            Intrinsic::ULTimeToString => Signature::fixed(&[U64], STRING),
         }
     }
 
@@ -780,6 +805,13 @@ impl Intrinsic {
             Intrinsic::I64ToString => "i64_to_string",
             Intrinsic::U64ToString => "u64_to_string",
             Intrinsic::F64ToString => "f64_to_string",
+            Intrinsic::TimeToString => "time_to_string",
+            Intrinsic::UTimeToString => "utime_to_string",
+            Intrinsic::LTimeToString => "ltime_to_string",
+            Intrinsic::ULTimeToString => "ultime_to_string",
+            Intrinsic::TodToString => "tod_to_string",
+            Intrinsic::DateToString => "date_to_string",
+            Intrinsic::DtToString => "dt_to_string",
         }
     }
 }

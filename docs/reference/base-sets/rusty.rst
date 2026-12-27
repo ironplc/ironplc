@@ -14,8 +14,9 @@ It starts from the standard functions and function blocks of IEC 61131-3
 Edition 3, ``ATAN2`` and the ``CTU_INT``, ``CTD_INT`` and ``CTUD_INT``
 counters among them, and leaves out:
 
-* the conversions from a date or time type to a number or a bit string, such
-  as ``TIME_TO_DINT`` and ``DT_TO_DWORD``;
+* the conversions from a date or time type to a number, a bit string or a
+  ``STRING``, such as ``TIME_TO_DINT``, ``DT_TO_DWORD`` and
+  ``TIME_TO_STRING``;
 * the conversions from a number or a bit string to a date or time type, such
   as ``DWORD_TO_DT``. The conversions to ``TIME`` and ``LTIME``, such as
   ``DINT_TO_TIME``, stay;

@@ -544,7 +544,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x03A9–0x03AB | Array subscript checks |
 | 0x03AC–0x03AD | Real rounding, half to even |
 | 0x03AE–0x03B0 | 64-bit numeric to string conversions |
-| 0x03B1–0x03FF | Unassigned |
+| 0x03B1–0x03B7 | Time and date to string conversions |
+| 0x03B8–0x03FF | Unassigned |
 | 0x0402–0x0410 | `MUX` on I32 (base 0x0400 + arity) |
 | 0x0422–0x0430 | `MUX` on I64 (base 0x0420 + arity) |
 | 0x0442–0x0450 | `MUX` on F32 (base 0x0440 + arity) |
@@ -687,6 +688,13 @@ These are dispatched inline in the VM main loop rather than through the shared b
 | 0x03AE | CONV_I64_TO_STR | 1 | [I64] → [buf_idx] | Signed decimal to string |
 | 0x03AF | CONV_U64_TO_STR | 1 | [I64] → [buf_idx] | Unsigned decimal to string |
 | 0x03B0 | CONV_F64_TO_STR | 1 | [F64] → [buf_idx] | Float to decimal string |
+| 0x03B1 | CONV_TIME_TO_STR | 1 | [I32] → [buf_idx] | Signed `TIME` to its literal |
+| 0x03B2 | CONV_UTIME_TO_STR | 1 | [I32] → [buf_idx] | Unsigned `TIME` to its literal |
+| 0x03B3 | CONV_LTIME_TO_STR | 1 | [I64] → [buf_idx] | Signed `LTIME` to its literal |
+| 0x03B4 | CONV_ULTIME_TO_STR | 1 | [I64] → [buf_idx] | Unsigned `LTIME` to its literal |
+| 0x03B5 | CONV_TOD_TO_STR | 1 | [I32] → [buf_idx] | `TOD` to its literal |
+| 0x03B6 | CONV_DATE_TO_STR | 1 | [I32] → [buf_idx] | `DATE` to its literal |
+| 0x03B7 | CONV_DT_TO_STR | 1 | [I32] → [buf_idx] | `DT` to its literal |
 | 0x03A2 | CMP_STR | 2 | [data_offset, data_offset] → [I32] | Three-way compare by code unit; −1 / 0 / +1 |
 
 `CMP_STR` is how the compiler lowers `=`, `<>`, `<`, `<=`, `>`, `>=` on strings: emit `CMP_STR`, then compare its result to 0 with the ordinary integer comparison opcodes.

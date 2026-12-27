@@ -326,6 +326,33 @@ fn lower_statement_when_64_bit_conversion_to_string_then_intrinsic_of_number_typ
     );
 }
 
+/// REQ-LOW-lowering-242: a conversion of a time or a date to a `STRING`
+/// lowers to the intrinsic of its kind, and of its sign for a duration, not
+/// to the conversion of the count it is stored as.
+#[test]
+fn lower_statement_when_time_or_date_to_string_then_intrinsic_of_kind() {
+    let outcome = lower(
+        "PROGRAM main VAR s : STRING; t : TIME; l : LTIME; tod1 : TOD; d : DATE; dt1 : DT; END_VAR
+            s := TIME_TO_STRING(t);
+            s := LTIME_TO_STRING(l);
+            s := TIME_OF_DAY_TO_STRING(tod1);
+            s := DATE_TO_STRING(d);
+            s := DATE_AND_TIME_TO_STRING(dt1);
+         END_PROGRAM",
+        "main",
+    );
+    assert_eq!(
+        outcome.statements,
+        [
+            "assign-str v0^.f0 (call time_to_string string[254] (read i32s v0^.f1))",
+            "assign-str v0^.f0 (call ltime_to_string string[254] (read i64s v0^.f2))",
+            "assign-str v0^.f0 (call tod_to_string string[254] (read i32u v0^.f3))",
+            "assign-str v0^.f0 (call date_to_string string[254] (read i32u v0^.f4))",
+            "assign-str v0^.f0 (call dt_to_string string[254] (read i32u v0^.f5))",
+        ]
+    );
+}
+
 /// REQ-LOW-lowering-169: a comparison of two strings compares with zero the
 /// order the intrinsic of their encoding gives them, in the operator and the
 /// function form (REQ-LOW-lowering-101), whichever string is a literal.

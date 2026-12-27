@@ -145,7 +145,10 @@ Against the names of IronPLC's standard tables:
      - the conversions from a number, `BOOL` or a bit string to `TIME` and
        `LTIME`;
      - the `STRING_TO_<TYPE>` conversions, and the `<TYPE>_TO_STRING`
-       conversions other than the three in the next group.
+       conversions other than the three in the next group. Whether its
+       `<TYPE>` includes the date and time types, as in `TIME_TO_STRING`, is
+       not established, so the base set leaves those conversions out
+       (decided by the project owner, 2026-12-27).
    - **It says these do not exist:** `INT_TO_STRING`, `SINT_TO_STRING` and
      `WORD_TO_STRING`.
    - **It describes these without spelling the names:**

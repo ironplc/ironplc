@@ -405,6 +405,44 @@ declare_builtins! {
     /// Stack: pop f64, push buf_idx (temp buffer with result).
     CONV_F64_TO_STR = 0x03B0, args 1;
 
+    // --- Time and date to STRING ---
+    //
+    // Dispatched inline in the VM main loop, like CONV_I32_TO_STR, because
+    // they need the temp buffers. Each writes its value as a literal of its
+    // type (specs/design/library-interfaces/twincat-time-to-string.md).
+
+    /// Convert a signed TIME (milliseconds) to its literal, such as `T#-1h5s`.
+    /// Stack: pop i32, push buf_idx (temp buffer with result).
+    CONV_TIME_TO_STR = 0x03B1, args 1;
+
+    /// Convert an unsigned TIME (milliseconds) to its literal.
+    /// Stack: pop i32 (treated as u32), push buf_idx.
+    CONV_UTIME_TO_STR = 0x03B2, args 1;
+
+    /// Convert a signed LTIME (nanoseconds) to its literal, such as
+    /// `LTIME#1d2us`.
+    /// Stack: pop i64, push buf_idx.
+    CONV_LTIME_TO_STR = 0x03B3, args 1;
+
+    /// Convert an unsigned LTIME (nanoseconds) to its literal.
+    /// Stack: pop i64 (treated as u64), push buf_idx.
+    CONV_ULTIME_TO_STR = 0x03B4, args 1;
+
+    /// Convert a TOD (milliseconds since midnight) to its literal, such as
+    /// `TOD#06:21:11.492`.
+    /// Stack: pop i32 (treated as u32), push buf_idx.
+    CONV_TOD_TO_STR = 0x03B5, args 1;
+
+    /// Convert a DATE (seconds since 1970-01-01) to its literal, such as
+    /// `D#1996-05-06`.
+    /// Stack: pop i32 (treated as u32), push buf_idx.
+    CONV_DATE_TO_STR = 0x03B6, args 1;
+
+    /// Convert a DT (seconds since 1970-01-01) to its literal, such as
+    /// `DT#1996-05-06-15:36:30`.
+    /// Stack: pop i32 (treated as u32), push buf_idx.
+    CONV_DT_TO_STR = 0x03B7, args 1;
+
     // =========================================================================
     // STRING_TO_<numeric> under behavior policies (ADR-0049)
     //
@@ -794,6 +832,13 @@ pub fn allocates_temp_buf(func_id: u16) -> bool {
             | CONV_I64_TO_STR
             | CONV_U64_TO_STR
             | CONV_F64_TO_STR
+            | CONV_TIME_TO_STR
+            | CONV_UTIME_TO_STR
+            | CONV_LTIME_TO_STR
+            | CONV_ULTIME_TO_STR
+            | CONV_TOD_TO_STR
+            | CONV_DATE_TO_STR
+            | CONV_DT_TO_STR
     )
 }
 
@@ -809,6 +854,13 @@ mod tests {
         assert!(allocates_temp_buf(CONV_I64_TO_STR));
         assert!(allocates_temp_buf(CONV_U64_TO_STR));
         assert!(allocates_temp_buf(CONV_F64_TO_STR));
+        assert!(allocates_temp_buf(CONV_TIME_TO_STR));
+        assert!(allocates_temp_buf(CONV_UTIME_TO_STR));
+        assert!(allocates_temp_buf(CONV_LTIME_TO_STR));
+        assert!(allocates_temp_buf(CONV_ULTIME_TO_STR));
+        assert!(allocates_temp_buf(CONV_TOD_TO_STR));
+        assert!(allocates_temp_buf(CONV_DATE_TO_STR));
+        assert!(allocates_temp_buf(CONV_DT_TO_STR));
     }
 
     #[test]
