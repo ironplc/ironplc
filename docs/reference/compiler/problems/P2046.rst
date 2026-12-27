@@ -14,6 +14,11 @@ declare it.
 
 .. include:: /includes/library-prefix-libraries.rst
 
+With a prefix of more than one level, such as
+``SysFile.SysTypes.RTS_IEC_HANDLE``, it is the library the last level names
+that must declare the type. A level that names no library is
+:doc:`P2054 </reference/compiler/problems/P2054>`.
+
 The prefix is reported when:
 
 - it names no library the build knows (``Nonsense.E_Blink``)

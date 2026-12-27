@@ -7,6 +7,7 @@ use crate::parse_program;
 use dsl::common::*;
 use dsl::core::FileId;
 use dsl::textual::{CaseSelectionKind, StmtKind};
+use dsl::visitor::Visitor;
 use rstest::rstest;
 
 fn twincat() -> CompilerOptions {
@@ -18,9 +19,32 @@ fn parse(source: &str) -> Library {
         .unwrap_or_else(|d| panic!("Parse failed: {d:?}"))
 }
 
-/// The prefix `name` was written with, as written.
+/// The prefix `name` was written with, as written, its levels joined by `.`.
 fn prefix(name: &TypeName) -> Option<String> {
-    name.prefix.last().map(|q| q.original().to_string())
+    (!name.prefix.is_empty()).then(|| {
+        name.prefix
+            .iter()
+            .map(|level| level.original().to_string())
+            .collect::<Vec<_>>()
+            .join(".")
+    })
+}
+
+/// Every type name in `lib` written with a prefix, as written.
+fn prefixed_type_names(lib: &Library) -> Vec<String> {
+    struct Collect(Vec<String>);
+    impl Visitor<()> for Collect {
+        type Value = ();
+        fn visit_type_name(&mut self, node: &TypeName) -> Result<(), ()> {
+            if let Some(prefix) = prefix(node) {
+                self.0.push(format!("{prefix}.{}", node.id.original()));
+            }
+            Ok(())
+        }
+    }
+    let mut collect = Collect(Vec::new());
+    collect.walk(lib).unwrap();
+    collect.0
 }
 
 fn function_block(lib: &Library) -> &FunctionBlockDeclaration {
@@ -159,8 +183,37 @@ END_PROGRAM",
     );
 }
 
+#[rstest]
+#[case::variable("PROGRAM main VAR h : SysFile.SysTypes.RTS_IEC_HANDLE; END_VAR END_PROGRAM")]
+#[case::field("TYPE S : STRUCT h : SysFile.SysTypes.RTS_IEC_HANDLE; END_STRUCT; END_TYPE")]
+#[case::array_element("TYPE A : ARRAY[1..2] OF SysFile.SysTypes.RTS_IEC_HANDLE; END_TYPE")]
+#[case::alias("TYPE T : SysFile.SysTypes.RTS_IEC_HANDLE; END_TYPE")]
+#[case::function_result("FUNCTION F : SysFile.SysTypes.RTS_IEC_HANDLE F := 0; END_FUNCTION")]
+#[case::method_result(
+    "FUNCTION_BLOCK FB_A
+METHOD M : SysFile.SysTypes.RTS_IEC_HANDLE
+END_METHOD
+END_FUNCTION_BLOCK"
+)]
+fn parse_when_type_name_has_two_level_prefix_then_both_levels_recorded(#[case] source: &str) {
+    assert_eq!(
+        prefixed_type_names(&parse(source)),
+        ["SysFile.SysTypes.RTS_IEC_HANDLE"]
+    );
+}
+
+#[test]
+fn parse_when_type_name_has_three_level_prefix_then_every_level_recorded() {
+    let lib =
+        parse("PROGRAM main VAR h : Outer.SysFile.SysTypes.RTS_IEC_HANDLE; END_VAR END_PROGRAM");
+
+    assert_eq!(
+        prefixed_type_names(&lib),
+        ["Outer.SysFile.SysTypes.RTS_IEC_HANDLE"]
+    );
+}
+
 // A declaration names the type it declares, so the name takes no prefix.
-// A prefix of more than one name (`A.B.T`) is not a library prefix.
 #[rstest]
 #[case::enumeration("TYPE Lib.E : (a, b); END_TYPE")]
 #[case::structure("TYPE Lib.S : STRUCT x : INT; END_STRUCT; END_TYPE")]
@@ -168,9 +221,9 @@ END_PROGRAM",
 #[case::array("TYPE Lib.A : ARRAY[1..2] OF INT; END_TYPE")]
 #[case::string("TYPE Lib.Str : STRING[10]; END_TYPE")]
 #[case::function_block("FUNCTION_BLOCK Lib.FB_A END_FUNCTION_BLOCK")]
-#[case::two_name_prefix("PROGRAM main VAR x : Outer.Inner.FB_A; END_VAR END_PROGRAM")]
+#[case::two_level_prefix("TYPE Outer.Inner.E : (a, b); END_TYPE")]
 fn parse_when_name_takes_no_library_prefix_then_syntax_error(#[case] source: &str) {
-    let unprefixed = source.replace("Lib.", "").replace("Outer.Inner.", "Outer.");
+    let unprefixed = source.replace("Lib.", "").replace("Outer.Inner.", "");
     parse(&unprefixed);
 
     let result = parse_program(source, &FileId::default(), &twincat());

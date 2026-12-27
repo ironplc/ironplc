@@ -293,8 +293,50 @@ Decided by Garret Fick:
   referenced resolves without a prefix too, and only the reference itself
   could tell the two apart.
 
-A declaration names the type it declares without a prefix, and a prefix is one
-name: `A.B.T` is not a library prefix.
+A declaration names the type it declares without a prefix.
+
+#### A prefix of more than one level
+
+A prefix may have more than one level, each separated by a `.`, as TcUnit
+writes `SysFile.SysTypes.RTS_IEC_HANDLE`. A library lists the libraries it
+references, each with a namespace, and a further level names one of them:
+CODESYS's `SysFile` references "SysTypes2 Interfaces" with the namespace
+`SysTypes`, which declares `RTS_IEC_HANDLE`
+([ADR-0093](../adrs/0093-a-librarys-own-references-give-the-levels-of-a-library-prefix.md)).
+A bundled library lists its references in its manifest (`REQ-LF-sources-009`);
+a project loaded alongside references what its `.plcproj` references, with
+each reference's `<Namespace>`.
+
+- **REQ-CL-analyzer-016** A type name may carry a library prefix of any number
+  of levels, behind `--allow-qualified-names`. The first level names a library
+  or project by its name, as a one-level prefix does. Each further level names,
+  ignoring case, the namespace of a reference that the library of the level
+  before it records, or the referenced library's name when the reference has
+  no namespace; that reference's library is the level's library. The library
+  of the last level must declare the type (`REQ-CL-analyzer-008`).
+- **REQ-CL-analyzer-017** A level that names no library is reported: a first
+  level that names no library or project of the build, or a further level that
+  names no reference of the library before it (`P2054`).
+- **REQ-CL-analyzer-018** A first level that names the library the file
+  writing it belongs to is reported, as a one-level prefix is
+  (`REQ-CL-analyzer-009`).
+- **REQ-CL-sources-015** A project loaded alongside records the references its
+  `.plcproj` declares, with each one's namespace, for the levels after it.
+
+Decided by Garret Fick:
+
+- Every level is checked, not only the last: a level must name a library that
+  the level before it references.
+- A further level matches a reference's namespace, not the referenced
+  library's name: SysTypes2 Interfaces is written `SysTypes`.
+- A chain through a loaded project is checked by that project's `.plcproj`
+  references, as a chain through a bundled library is by its manifest.
+- Activating a library does not activate the libraries it references; that is
+  decided when a library with references is bundled.
+- A prefix of more than one level before a value, a constant or a call, and a
+  library prefix before a bare enumerated value, follow in their own change
+  (#2764).
+- The flag is `--allow-qualified-names`.
 
 #### A prefix on a function call
 

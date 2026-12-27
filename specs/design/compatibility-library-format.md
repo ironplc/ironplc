@@ -54,6 +54,7 @@ The manifest is `library.toml` with these fields:
 | | `vendor` | string | yes | Whose interface the library mirrors (e.g. `Beckhoff Automation GmbH`), or `IronPLC` for own libraries. Nominative — see *Non-affiliation*. |
 | | `default_version` | string | yes | The version used when a reference does not pin one; names one of the version subdirectories. |
 | **REQ-LF-sources-004** | `references` | array of string | yes | The **public references** the library was authored from — documentation URLs/citations. Facts, not a legal judgment. Non-empty. |
+| **REQ-LF-sources-009** | `library_references` | array of tables | no | The libraries this library itself references, as the vendor's library records them. Each has a `name`, the referenced library's identity, and an optional `namespace`, the name a library prefix writes for it when that differs from `name`. Absent for none. See [ADR-0093](../adrs/0093-a-librarys-own-references-give-the-levels-of-a-library-prefix.md). |
 
 Example:
 
@@ -65,6 +66,18 @@ references = [
   "https://infosys.beckhoff.com/english.php?content=../content/1033/tcplclib_tc2_system/31084171.html&id= — PI global constant",
 ]
 ```
+
+A library that references others lists them, for example:
+
+```toml
+[[library_references]]
+name = "SysTypes2 Interfaces"
+namespace = "SysTypes"
+```
+
+A library prefix reads these references to check its levels
+(`REQ-CL-analyzer-016`). Listing a reference does not activate the library it
+names.
 
 ## Declarations
 

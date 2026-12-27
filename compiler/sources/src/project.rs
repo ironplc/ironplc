@@ -7,7 +7,9 @@ use ironplc_parser::options::CompilerOptions;
 use log::{debug, info, trace};
 
 use crate::file_type::FileType;
-use crate::libraries::{is_definition, CompatLibrary, LibraryName, LibraryRegistry};
+use crate::libraries::{
+    is_definition, CompatLibrary, LibraryName, LibraryReference, LibraryRegistry,
+};
 use crate::source::Source;
 use crate::task_configuration::ProjectTaskFiles;
 
@@ -36,6 +38,9 @@ pub struct SourceProject {
     file_order: Vec<FileId>,
     /// The manifest each project came from, by the name the project goes by.
     project_manifests: HashMap<String, FileId>,
+    /// The references each project's `.plcproj` declares, by the name the
+    /// project goes by (`REQ-CL-sources-015`).
+    project_references: HashMap<String, Vec<LibraryReference>>,
 }
 
 /// The libraries of a project's sources, ready to analyze together.
@@ -79,6 +84,7 @@ impl SourceProject {
             file_projects: HashMap::new(),
             file_order: Vec::new(),
             project_manifests: HashMap::new(),
+            project_references: HashMap::new(),
         }
     }
 
@@ -92,6 +98,7 @@ impl SourceProject {
             file_projects: HashMap::new(),
             file_order: Vec::new(),
             project_manifests: HashMap::new(),
+            project_references: HashMap::new(),
         }
     }
 
@@ -141,6 +148,12 @@ impl SourceProject {
         self.project_manifests
             .entry(project.to_string())
             .or_insert(manifest);
+    }
+
+    /// The references each discovered project's `.plcproj` declares, by the
+    /// name the project goes by.
+    pub fn project_references(&self) -> &HashMap<String, Vec<LibraryReference>> {
+        &self.project_references
     }
 
     /// The project each recorded source file came from.
@@ -248,6 +261,7 @@ impl SourceProject {
         self.file_projects.clear();
         self.file_order.clear();
         self.project_manifests.clear();
+        self.project_references.clear();
         self.discover_and_add(dir)
     }
 
@@ -266,6 +280,7 @@ impl SourceProject {
         self.file_projects.clear();
         self.file_order.clear();
         self.project_manifests.clear();
+        self.project_references.clear();
         let mut errors = vec![];
         for dir in dirs {
             errors.extend(self.discover_and_add(dir));
@@ -320,6 +335,9 @@ impl SourceProject {
                 self.set_file_project(FileId::from_path(file_path), &project.name);
             }
             self.set_project_manifest(&project.name, FileId::from_path(&project.manifest));
+            self.project_references
+                .entry(project.name.clone())
+                .or_insert_with(|| project.references.clone());
         }
         errors
     }
@@ -338,6 +356,7 @@ impl SourceProject {
         self.file_projects.clear();
         self.file_order.clear();
         self.project_manifests.clear();
+        self.project_references.clear();
     }
 
     /// Parses every source and returns the libraries to analyze together.

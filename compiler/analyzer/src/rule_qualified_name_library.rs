@@ -25,6 +25,16 @@
 //! name that is not declared at all is reported by the rules that resolve
 //! names.
 //!
+//! A prefix on a type name may have more than one level
+//! (`SysFile.SysTypes.RTS_IEC_HANDLE`, ADR-0093). The first level names a
+//! library or project of the build. Each later level names a library that the
+//! one before it references, by the namespace the reference gives it (`SysFile`
+//! references SysTypes2 Interfaces as `SysTypes`), and a level that names none
+//! is reported (`REQ-CL-analyzer-016`, `REQ-CL-analyzer-017`). The library of
+//! the last level must declare the type, as a one-level prefix must, and a
+//! first level that names the file's own library is reported
+//! (`REQ-CL-analyzer-018`).
+//!
 //! Whether a prefix may be written at all is
 //! `rule_qualified_name_allowed`'s to report.
 //!
@@ -59,6 +69,13 @@
 //!     n : DINT;
 //! END_VAR
 //!     n := Tc2_Math.Blinks();    (* Blinks is in BROTLib *)
+//! END_PROGRAM
+//!
+//! (* SysFile references SysTypes2 Interfaces as SysTypes, not CmpErrors *)
+//! PROGRAM files
+//! VAR
+//!     h : SysFile.CmpErrors.RTS_IEC_HANDLE;
+//! END_VAR
 //! END_PROGRAM
 //!
 //! (* another file of the project BROTLib *)
@@ -197,53 +214,114 @@ impl RuleQualifiedNameLibrary<'_> {
             == Some(prefix)
     }
 
-    /// Reports `prefix`, written before `name`, unless it names the library
-    /// that declares `name` and is not the file's own library. `declared_in`
-    /// is the file of the source that declares `name`, if a source does;
-    /// `declared` is whether a source or IronPLC declares it.
+    /// The library that declares `name`: the library of `declared_in`, the
+    /// file of the source that declares it, or else the library definition
+    /// that declares it. `None` when no library does.
+    fn declaring_library(
+        &self,
+        name: &Id,
+        declared_in: Option<&FileId>,
+        kind: &NameKind,
+    ) -> Option<Id> {
+        let defined_by = match kind {
+            NameKind::Type => &self.types_defined_by,
+            NameKind::Function => &self.functions_defined_by,
+        };
+        declared_in
+            .and_then(|file| self.context.library_files().library_of(file))
+            .or_else(|| defined_by.get(name))
+            .cloned()
+    }
+
+    /// Reports `prefix`, the levels written before `name`, unless each level
+    /// names a library and the last names the library that declares `name`,
+    /// and the first is not the file's own library. `declared_in` is the file
+    /// of the source that declares `name`, if a source does; `declared` is
+    /// whether a source or IronPLC declares it.
     fn check_prefix(
         &mut self,
-        prefix: &Id,
+        prefix: &[Id],
         name: &Id,
         declared_in: Option<&FileId>,
         declared: bool,
         kind: NameKind,
     ) {
+        let (Some(first), Some(last)) = (prefix.first(), prefix.last()) else {
+            return;
+        };
         if !declared {
             return;
         }
-        let defined_by = match kind {
-            NameKind::Type => &self.types_defined_by,
-            NameKind::Function => &self.functions_defined_by,
+        let Some(named) = self.library_named(prefix) else {
+            return;
         };
-        let library = declared_in
-            .and_then(|file| self.context.library_files().library_of(file))
-            .or_else(|| defined_by.get(name))
-            .cloned();
+        let library = self.declaring_library(name, declared_in, &kind);
         let library = library.as_ref();
-        if library != Some(prefix) {
+        if library != Some(&named) {
             let label = match library {
                 Some(_) => format!("Not the library that declares the {}", kind.noun()),
                 None => format!("No library declares the {}", kind.noun()),
             };
             let mut diagnostic =
-                Diagnostic::problem(kind.mismatch(), Label::span(prefix.span.clone(), label))
-                    .with_context_id("prefix", prefix)
+                Diagnostic::problem(kind.mismatch(), Label::span(last.span.clone(), label))
+                    .with_context_id("prefix", last)
                     .with_context_id(kind.noun(), name);
             if let Some(library) = library {
                 diagnostic = diagnostic.with_context_id("library", library);
             }
             self.diagnostics.push(diagnostic);
-        } else if self.names_own_library(prefix) {
+        } else if self.names_own_library(first) {
             self.diagnostics.push(
                 Diagnostic::problem(
                     kind.own_library(),
-                    Label::span(prefix.span.clone(), "The library this file belongs to"),
+                    Label::span(first.span.clone(), "The library this file belongs to"),
                 )
-                .with_context_id("prefix", prefix)
+                .with_context_id("prefix", first)
                 .with_context_id(kind.noun(), name),
             );
         }
+    }
+
+    /// The library the last level of `prefix` names. A one-level prefix names
+    /// the library of its name. In a longer prefix, the first level must name
+    /// a library of the build, and each later level the namespace of a
+    /// reference of the library before it; a level that does not is reported,
+    /// and gives `None`.
+    fn library_named(&mut self, prefix: &[Id]) -> Option<Id> {
+        let (first, rest) = prefix.split_first()?;
+        if rest.is_empty() {
+            return Some(first.clone());
+        }
+        let files = self.context.library_files();
+        if !files.is_library(first) {
+            self.diagnostics.push(
+                Diagnostic::problem(
+                    Problem::QualifiedTypeNameLevelNotLibrary,
+                    Label::span(first.span.clone(), "No library or project of this name"),
+                )
+                .with_context_id("prefix", first),
+            );
+            return None;
+        }
+        let mut library = first.clone();
+        for level in rest {
+            let Some(referenced) = files.referenced(&library, level) else {
+                self.diagnostics.push(
+                    Diagnostic::problem(
+                        Problem::QualifiedTypeNameLevelNotLibrary,
+                        Label::span(
+                            level.span.clone(),
+                            "Not a namespace of a library the level before references",
+                        ),
+                    )
+                    .with_context_id("prefix", level)
+                    .with_context_id("library", &library),
+                );
+                return None;
+            };
+            library = referenced.clone();
+        }
+        Some(library)
     }
 }
 
@@ -257,11 +335,11 @@ impl Visitor<Infallible> for RuleQualifiedNameLibrary<'_> {
     type Value = ();
 
     fn visit_type_name(&mut self, node: &TypeName) -> Result<Self::Value, Infallible> {
-        if let Some(prefix) = node.prefix.last() {
+        if !node.prefix.is_empty() {
             let declared_in = self.types_declared_in.get(&node.id).cloned();
             let declared = declared_in.is_some() || self.context.types().id_of(node).is_some();
             self.check_prefix(
-                prefix,
+                &node.prefix,
                 &node.id,
                 declared_in.as_ref(),
                 declared,
@@ -276,7 +354,7 @@ impl Visitor<Infallible> for RuleQualifiedNameLibrary<'_> {
             let declared_in = self.functions_declared_in.get(&node.name).cloned();
             let declared = declared_in.is_some() || self.context.functions().contains(&node.name);
             self.check_prefix(
-                prefix,
+                std::slice::from_ref(prefix),
                 &node.name,
                 declared_in.as_ref(),
                 declared,

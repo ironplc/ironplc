@@ -83,6 +83,18 @@ A project does not write its own name before its own types and functions:
 that prefix is :doc:`P2047 </reference/compiler/problems/P2047>` or
 :doc:`P2049 </reference/compiler/problems/P2049>`.
 
+A prefix on a type name may have more than one level, as in
+``SysFile.SysTypes.RTS_IEC_HANDLE``. A library lists the libraries it
+references, each under a namespace: CODESYS's ``SysFile`` references the
+library ``SysTypes2 Interfaces`` under the namespace ``SysTypes``. The first
+level names a library or project. Each later level is the namespace of a
+library that the one before it references, and the last level's library must
+declare the type. A bundled library lists its references in its manifest, and
+a project in its ``.plcproj``. A level that names no such library is
+:doc:`P2054 </reference/compiler/problems/P2054>`. Referencing a library does
+not make the libraries it references available: only the libraries a project
+references are activated.
+
 ``Lib.F(x)`` is a call of the function ``F`` only when no variable, function
 block instance, type or program in scope is named ``Lib``, as TwinCAT looks
 for a name in scope before a library. Otherwise it keeps its meaning, a call

@@ -84,6 +84,7 @@ pub(super) fn merge_plcproj_projects(
                 name: named.name,
                 manifest: named.manifest,
                 files: contributed.clone(),
+                references: named.references,
             });
         }
         merged_errors.extend(project.errors);
@@ -176,6 +177,7 @@ fn parse_plcproj(plcproj_path: &Path, root_dir: &Path) -> Result<DiscoveredProje
             name: project_name(&doc, plcproj_path),
             manifest: plcproj_path.to_path_buf(),
             files: files.clone(),
+            references: library_references.clone(),
         }],
         files,
         library_references,
@@ -482,6 +484,34 @@ mod tests {
             .map(|reference| reference.name.as_str())
             .collect();
         assert_eq!(names, ["Tc2_System"]);
+    }
+
+    #[test]
+    fn discover_when_multiple_plcproj_reference_same_library_then_each_project_keeps_it() {
+        let result = discover(&tree("two_plcproj_same_library")).unwrap();
+
+        // Unlike the merged list, each project records its own references.
+        assert_eq!(result.projects.len(), 2);
+        for project in &result.projects {
+            let names: Vec<&str> = project
+                .references
+                .iter()
+                .map(|reference| reference.name.as_str())
+                .collect();
+            assert_eq!(names, ["Tc2_System"], "project {}", project.name);
+        }
+    }
+
+    #[test]
+    fn discover_when_plcproj_has_library_references_then_project_records_namespaces() {
+        let result = discover(&tree("plcproj_library_references")).unwrap();
+
+        let project = &result.projects[0];
+        assert_eq!(project.references, result.library_references);
+        assert_eq!(
+            project.references[0].namespace.as_deref(),
+            Some("Tc2_System")
+        );
     }
 
     // -- Merging sub-projects --
