@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use ironplc_parser::options::CompilerOptions;
+use ironplc_parser::options::{CompilerOptions, Profile};
 use spec_test_macro::spec_test;
 
 use super::{compile, OutputFormat, OutputOptions};
@@ -65,6 +65,31 @@ fn compile_when_oip_format_then_writes_wasm_and_json_and_no_iplc() {
             .unwrap();
     assert_eq!(manifest["oip"], 1);
     assert!(!dir.path().join("line.iplc").exists());
+}
+
+/// The output format is independent of the profile, `oip` included
+/// (ADR-0075, decision 13).
+#[test]
+fn compile_when_oip_format_and_any_profile_then_writes_module() {
+    for profile in Profile::ALL {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("main.st");
+        std::fs::write(&source, PROGRAM).unwrap();
+        compile(
+            &[source],
+            &dir.path().join("line.wasm"),
+            OutputOptions {
+                format: OutputFormat::Oip,
+                oip_fuel_per_scan: None,
+            },
+            CompilerOptions::from_profile(*profile),
+            &[],
+            &[],
+            true,
+        )
+        .unwrap_or_else(|error| panic!("{profile}: {error}"));
+        assert!(dir.path().join("line.wasm").exists(), "{profile}");
+    }
 }
 
 #[spec_test(REQ_OIP_cli_001)]

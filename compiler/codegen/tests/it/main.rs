@@ -261,6 +261,7 @@ mod end_to_end_nested;
 mod end_to_end_nested_block_stack;
 mod end_to_end_nested_element_copy;
 mod end_to_end_numeric_builtin_edges;
+mod end_to_end_oip_profile;
 mod end_to_end_operand_kinds;
 mod end_to_end_operation_width;
 mod end_to_end_operator_matrix;

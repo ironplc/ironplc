@@ -259,6 +259,33 @@ information from your build of :program:`ironplcc`.
    ``--allow-sub-millisecond-units``.
 
 
+**oip**
+   Open Industry Project-compatible dialect, for programs written in the
+   simulator's own editor. Experimental. Uses Edition 3 as a base, without
+   its ``PROPERTY`` and ``THIS^``, and enables the other forms that OIP
+   documents that it reads. It is about the language of your program, not
+   about ``--output-format oip``, which works with any dialect. See
+   :doc:`/reference/compiler/oip-profile`.
+
+   **Enables:** ``--allow-missing-semicolon``,
+   ``--allow-top-level-var-global``, ``--allow-constant-type-params``,
+   ``--allow-long-time-types``, ``--allow-ref-to``,
+   ``--allow-persistent-var``, ``--allow-ref-stack-variables``,
+   ``--allow-partial-access-syntax``, ``--allow-pragmas``,
+   ``--allow-mixed-located-var-declarations``,
+   ``--allow-structure-member-address``,
+   ``--allow-constant-initializer-expressions``,
+   ``--allow-typed-case-labels``, ``--allow-paren-string-length``,
+   ``--allow-string-length-expression``, ``--allow-fb-inheritance``,
+   ``--allow-enum-explicit-values``, ``--allow-continue``,
+   ``--allow-enum-base-type``, ``--allow-keywords-as-names``,
+   ``--allow-at-as-name``, ``--allow-typed-subrange-default``,
+   ``--allow-omitted-call-argument``, ``--allow-dotted-enum-value``,
+   ``--allow-qualified-names``, ``--allow-in-out-constant``,
+   ``--allow-input-constant``, ``--allow-array-element-fb-call``,
+   ``--allow-variable-length-arrays``, and ``--allow-sub-millisecond-units``.
+
+
 Editions are additive — enabling a later edition includes all features from
 earlier editions.
 

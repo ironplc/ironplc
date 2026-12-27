@@ -31,6 +31,8 @@ pub enum BaseSetName {
     Codesys,
     /// What a TwinCAT project has with no library reference.
     TwinCat,
+    /// What the Open Industry Project (OIP) has.
+    Oip,
 }
 
 impl BaseSetName {
@@ -41,6 +43,7 @@ impl BaseSetName {
         BaseSetName::Rusty,
         BaseSetName::Codesys,
         BaseSetName::TwinCat,
+        BaseSetName::Oip,
     ];
 
     /// The name as `--base-set` takes it, and as its file's `name` gives it.
@@ -51,6 +54,7 @@ impl BaseSetName {
             BaseSetName::Rusty => "rusty",
             BaseSetName::Codesys => "codesys",
             BaseSetName::TwinCat => "twincat",
+            BaseSetName::Oip => "oip",
         }
     }
 
@@ -66,6 +70,7 @@ impl BaseSetName {
             BaseSetName::Rusty => "What RuSTy provides, with its standard library.",
             BaseSetName::Codesys => "What a CODESYS project has with no library reference.",
             BaseSetName::TwinCat => "What a TwinCAT project has with no library reference.",
+            BaseSetName::Oip => "What the Open Industry Project (OIP) has.",
         }
     }
 
@@ -100,6 +105,7 @@ impl BaseSetName {
             BaseSetName::Rusty => include_str!("../resources/rusty/base-set.toml"),
             BaseSetName::Codesys => include_str!("../resources/codesys/base-set.toml"),
             BaseSetName::TwinCat => include_str!("../resources/twincat/base-set.toml"),
+            BaseSetName::Oip => include_str!("../resources/oip/base-set.toml"),
         }
     }
 }

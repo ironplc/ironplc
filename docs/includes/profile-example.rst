@@ -17,5 +17,5 @@ IronPLC gives the result of the platform you choose:
      - Stops with runtime error :doc:`V4006 </reference/runtime/problems/V4006>`
    * - ``rusty``
      - 0
-   * - ``codesys``, ``twincat``
+   * - ``codesys``, ``twincat``, ``oip``
      - 12

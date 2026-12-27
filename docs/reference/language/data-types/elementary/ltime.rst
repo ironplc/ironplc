@@ -52,8 +52,8 @@ whether the count is signed, so the behavior policy
    * - ``signed-ns``
      - ``LTIME#-106751d23h47m16s854.775808ms`` to
        ``LTIME#106751d23h47m16s854.775807ms``, about ±292 years
-     - the default, and the ``iec61131-3-ed2`` and ``iec61131-3-ed3``
-       profiles, as IEC 61131-3 Edition 3 and Siemens S7 store it
+     - the default, and the ``iec61131-3-ed2``, ``iec61131-3-ed3``
+       and ``oip`` profiles, as IEC 61131-3 Edition 3 and Siemens S7 store it
    * - ``unsigned-ns``
      - ``LTIME#0ms`` to ``LTIME#213503d23h34m33s709.551615ms``, about
        584 years

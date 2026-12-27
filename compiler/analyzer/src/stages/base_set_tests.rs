@@ -217,6 +217,28 @@ fn analyze_when_rusty_and_trunc_then_dint() {
     );
 }
 
+/// With `oip`, a conversion between a calendar type and a number, and a name
+/// OIP does not list, are undeclared, while its operators still work.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_027)]
+fn analyze_when_oip_and_calls_name_oip_lacks_then_p4017() {
+    let oip = CompilerOptions::from_profile(Profile::Oip);
+    for program in [
+        "PROGRAM main VAR d : DATE; n : DINT; END_VAR n := DATE_TO_DINT(d); END_PROGRAM",
+        "PROGRAM main VAR n : UDINT; t : TOD; END_VAR t := UDINT_TO_TOD(n); END_PROGRAM",
+        "PROGRAM main VAR a : REAL; END_VAR a := ATAN2(a, a); END_PROGRAM",
+    ] {
+        assert_eq!(
+            analysis_codes(program, &oip),
+            [code(Problem::FunctionCallUndeclared)],
+            "{program}"
+        );
+    }
+    let operators = "PROGRAM main VAR w : WORD; b : BOOL; i : INT; END_VAR \
+                     w := (w AND 255) OR (w XOR 1); b := NOT (b); i := i MOD 3; END_PROGRAM";
+    let codes = analysis_codes(operators, &oip);
+    assert!(codes.is_empty(), "{codes:?}");
+}
+
 /// A program that calls `TIME()`.
 const CALLS_TIME: &str = "PROGRAM main VAR t : TIME; END_VAR t := TIME(); END_PROGRAM";
 

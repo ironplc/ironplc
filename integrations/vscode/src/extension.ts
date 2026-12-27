@@ -256,7 +256,7 @@ function registerRunSupport(context: vscode.ExtensionContext) {
           outputChannel.appendLine('---');
           for (const v of variables) {
             const label = v.name || `var[${v.index}]`;
-            const typeSuffix = v.type_name ? ` : ${v.type_name}` : '';
+            const typeSuffix = v.typeName ? ` : ${v.typeName}` : '';
             outputChannel.appendLine(`  ${label}${typeSuffix} = ${v.value}`);
           }
         },

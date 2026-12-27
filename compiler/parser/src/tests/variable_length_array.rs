@@ -59,13 +59,13 @@ fn parse_when_star_mixed_or_malformed_then_syntax_error(#[case] array: &str) {
 }
 
 #[spec_test(REQ_VLA_parser_001)]
-fn from_dialect_when_edition_3_codesys_or_twincat_then_allows_variable_length_arrays() {
+fn from_dialect_when_edition_3_codesys_twincat_or_oip_then_allows_variable_length_arrays() {
     for dialect in Dialect::ALL {
         assert_eq!(
             CompilerOptions::from_dialect(*dialect).allow_variable_length_arrays,
             matches!(
                 dialect,
-                Dialect::Iec61131_3Ed3 | Dialect::Codesys | Dialect::TwinCat
+                Dialect::Iec61131_3Ed3 | Dialect::Codesys | Dialect::TwinCat | Dialect::Oip
             ),
             "{dialect}"
         );

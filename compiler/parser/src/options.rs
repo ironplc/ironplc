@@ -54,6 +54,13 @@ pub enum Dialect {
     /// Like CODESYS, it does not bind the implicit `__SYSTEM_UP_TIME` globals
     /// (an IronPLC runtime convention).
     TwinCat,
+    /// Dialect of the Open Industry Project (OIP), a plant simulator with
+    /// its own Structured Text engine: Edition 3 plus the forms OIP's
+    /// documentation says it reads. Edition 3's `PROPERTY` and `THIS^`, which
+    /// OIP refuses by name, are left out. This is the language a program is
+    /// written in; it is independent of `--output-format oip`, which writes a
+    /// module that OIP loads from a program of any dialect.
+    Oip,
 }
 
 impl Dialect {
@@ -64,6 +71,7 @@ impl Dialect {
         Dialect::Rusty,
         Dialect::Codesys,
         Dialect::TwinCat,
+        Dialect::Oip,
     ];
 
     /// A short human-readable name suitable for display in UIs and tool output.
@@ -74,6 +82,7 @@ impl Dialect {
             Dialect::Rusty => "RuSTy-compatible",
             Dialect::Codesys => "CODESYS-compatible",
             Dialect::TwinCat => "TwinCAT-compatible",
+            Dialect::Oip => "Open Industry Project-compatible",
         }
     }
 
@@ -93,6 +102,9 @@ impl Dialect {
             Dialect::TwinCat => {
                 "TwinCAT-compatible: Edition 2 base with the extensions TwinCAT accepts."
             }
+            Dialect::Oip => {
+                "Open Industry Project-compatible: Edition 3 base with the extensions OIP accepts. Experimental."
+            }
         }
     }
 
@@ -104,6 +116,7 @@ impl Dialect {
             Dialect::Rusty => "rusty",
             Dialect::Codesys => "codesys",
             Dialect::TwinCat => "twincat",
+            Dialect::Oip => "oip",
         }
     }
 }
@@ -413,17 +426,17 @@ define_compiler_options! {
 
     "Allow missing semicolons after keyword statements like END_IF and END_STRUCT",
     "--allow-missing-semicolon",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_missing_semicolon,
 
     "Allow VAR_GLOBAL declarations at the top level outside CONFIGURATION",
     "--allow-top-level-var-global",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_top_level_var_global,
 
     "Allow constant references in type parameters (e.g. STRING[MY_CONST]) and constant expressions as array bounds",
     "--allow-constant-type-params",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_constant_type_params,
 
     "Allow empty variable blocks (VAR END_VAR)",
@@ -438,12 +451,12 @@ define_compiler_options! {
 
     "Allow IEC 61131-3:2013 long-time-type keywords (LTIME, LDATE, LTOD, LDT)",
     "--allow-long-time-types",
-    [Iec61131_3Ed3, Codesys, TwinCat],
+    [Iec61131_3Ed3, Codesys, TwinCat, Oip],
     allow_long_time_types,
 
     "Allow REF_TO, REF(), and NULL (standardized in IEC 61131-3:2013)",
     "--allow-ref-to",
-    [Rusty, Codesys, Iec61131_3Ed3],
+    [Rusty, Codesys, Iec61131_3Ed3, Oip],
     allow_ref_to,
 
     "Allow Beckhoff TwinCAT/CODESYS REFERENCE TO reference types and the REF= binding operator",
@@ -463,7 +476,7 @@ define_compiler_options! {
 
     "Allow the PERSISTENT variable qualifier, alone or combined with RETAIN",
     "--allow-persistent-var",
-    [Codesys, TwinCat],
+    [Codesys, TwinCat, Oip],
     allow_persistent_var,
 
     "Allow a VAR_INST section in a method, whose variables keep their values between calls",
@@ -483,7 +496,7 @@ define_compiler_options! {
 
     "Allow REF() on stack-allocated variables (VAR_TEMP, FUNCTION VAR_INPUT/VAR_OUTPUT)",
     "--allow-ref-stack-variables",
-    [Rusty, Codesys],
+    [Rusty, Codesys, Oip],
     allow_ref_stack_variables,
 
     "Allow a reference to a variable of another type that is stored the same way (type punning)",
@@ -543,12 +556,12 @@ define_compiler_options! {
 
     "Allow IEC 61131-3:2013 partial-access bit syntax (.%Xn) as an alias for .n",
     "--allow-partial-access-syntax",
-    [Rusty, Iec61131_3Ed3, Codesys, TwinCat],
+    [Rusty, Iec61131_3Ed3, Codesys, TwinCat, Oip],
     allow_partial_access_syntax,
 
     "Allow curly-brace pragmas ({attribute 'name'}) as opaque, skipped trivia",
     "--allow-pragmas",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_pragmas,
 
     "Allow the AND_THEN and OR_ELSE short-circuit boolean operators (Beckhoff/CODESYS extension)",
@@ -558,17 +571,17 @@ define_compiler_options! {
 
     "Allow AT-located variables (e.g. AT%I*) mixed with plain variables in the same VAR/VAR_INPUT/VAR_OUTPUT block",
     "--allow-mixed-located-var-declarations",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_mixed_located_var_declarations,
 
     "Allow an incomplete address on an element of a structure, e.g. STRUCT start AT %I* : BOOL; END_STRUCT",
     "--allow-structure-member-address",
-    [Rusty, TwinCat],
+    [Rusty, TwinCat, Oip],
     allow_structure_member_address,
 
     "Allow constant expressions (not just bare literals) in VAR initializers, e.g. SCALE*4.0",
     "--allow-constant-initializer-expressions",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_constant_initializer_expressions,
 
     "Allow hex/binary/octal literals (16#D012, 2#1010) as CASE labels and as the bounds of a CASE subrange label",
@@ -578,7 +591,7 @@ define_compiler_options! {
 
     "Allow an integer written with its type as a CASE label or a bound of one, e.g. INT#5: or INT#5..INT#7:",
     "--allow-typed-case-labels",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_typed_case_labels,
 
     "Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE statement",
@@ -588,12 +601,12 @@ define_compiler_options! {
 
     "Allow STRING(n)/WSTRING(n) parenthesis length delimiter in addition to the standard STRING[n]/WSTRING[n] brackets",
     "--allow-paren-string-length",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_paren_string_length,
 
     "Allow a constant expression as the length of a string, e.g. STRING[MAX_LEN * 2]",
     "--allow-string-length-expression",
-    [Rusty],
+    [Rusty, Oip],
     allow_string_length_expression,
 
     "Allow general (non-constant) expressions as struct/FB-instance initializer values, e.g. (PT := pDevice^.Delta)",
@@ -603,7 +616,7 @@ define_compiler_options! {
 
     "Allow IEC 61131-3:2013 object-oriented syntax: EXTENDS/IMPLEMENTS/ABSTRACT on FUNCTION_BLOCK declarations, INTERFACE declarations, METHOD declarations, and SUPER",
     "--allow-fb-inheritance",
-    [Rusty, Iec61131_3Ed3, Codesys, TwinCat],
+    [Rusty, Iec61131_3Ed3, Codesys, TwinCat, Oip],
     allow_fb_inheritance,
 
     "Allow PROPERTY declarations, a value on a function block that runs a GET or SET accessor when it is read or written (also needs --allow-fb-inheritance)",
@@ -618,27 +631,27 @@ define_compiler_options! {
 
     "Allow explicit per-member values in an enumeration declaration, e.g. (Deutsch := 1, English := 2) (standardized in IEC 61131-3:2013)",
     "--allow-enum-explicit-values",
-    [Rusty, Iec61131_3Ed3, Codesys, TwinCat],
+    [Rusty, Iec61131_3Ed3, Codesys, TwinCat, Oip],
     allow_enum_explicit_values,
 
     "Allow the CONTINUE statement, which goes on with the next iteration of the innermost loop (standardized in IEC 61131-3:2013)",
     "--allow-continue",
-    [Rusty, Iec61131_3Ed3, Codesys, TwinCat],
+    [Rusty, Iec61131_3Ed3, Codesys, TwinCat, Oip],
     allow_continue,
 
     "Allow the base-type suffix on an enumeration declaration, e.g. (A, B) WORD, naming the elementary type the members are stored in",
     "--allow-enum-base-type",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_enum_base_type,
 
     "Allow the keywords ON, STEP, R_EDGE, F_EDGE, EN and ENO as names of variables and enumeration members",
     "--allow-keywords-as-names",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_keywords_as_names,
 
     "Allow the keyword AT as the name of a variable or enumeration member",
     "--allow-at-as-name",
-    [],
+    [Oip],
     allow_at_as_name,
 
     "Allow hex/binary/octal literals (16#FF, 2#1010) as the bounds of a subrange type or an array dimension",
@@ -648,7 +661,7 @@ define_compiler_options! {
 
     "Allow an integer written with its type as the default of a subrange, e.g. INT(1..5) := INT#3",
     "--allow-typed-subrange-default",
-    [Rusty, Codesys, TwinCat],
+    [Rusty, Codesys, TwinCat, Oip],
     allow_typed_subrange_default,
 
     "Allow RETURN(condition), a RETURN that happens only when the BOOL condition is TRUE",
@@ -662,7 +675,7 @@ define_compiler_options! {
 
     "Allow a call argument with no value (b :=, or Error=> ,), which is the same as leaving it out",
     "--allow-omitted-call-argument",
-    [Codesys, TwinCat],
+    [Codesys, TwinCat, Oip],
     allow_omitted_call_argument,
 
     "Allow a trailing comma before the closing parenthesis of a call's argument list",
@@ -677,12 +690,12 @@ define_compiler_options! {
 
     "Allow Type.value as the spelling of a qualified enumerated value, besides Type#value",
     "--allow-dotted-enum-value",
-    [Codesys, TwinCat],
+    [Codesys, TwinCat, Oip],
     allow_dotted_enum_value,
 
     "Allow a library prefix on a type name (TcUnit.FB_TestSuite) or a function call (Tc2_Math.LTRUNC(x))",
     "--allow-qualified-names",
-    [Codesys, TwinCat],
+    [Codesys, TwinCat, Oip],
     allow_qualified_names,
 
     "Allow a function block instance declared in VAR_TEMP, which starts again on every execution of the POU that declares it",
@@ -727,12 +740,12 @@ define_compiler_options! {
 
     "Allow a VAR_IN_OUT CONSTANT block, whose parameters the POU may read but not write",
     "--allow-in-out-constant",
-    [Codesys, TwinCat],
+    [Codesys, TwinCat, Oip],
     allow_in_out_constant,
 
     "Allow a VAR_INPUT CONSTANT block, whose inputs the POU may read but not write",
     "--allow-input-constant",
-    [Codesys, TwinCat],
+    [Codesys, TwinCat, Oip],
     allow_input_constant,
 
     "Allow the BIT data type for structure and function block members (one-bit Boolean)",
@@ -742,7 +755,7 @@ define_compiler_options! {
 
     "Allow calling an element of an array of function block instances, e.g. timers[i](IN := TRUE, PT := T#1S)",
     "--allow-array-element-fb-call",
-    [TwinCat],
+    [TwinCat, Oip],
     allow_array_element_fb_call,
 
     "Allow an element of an array, with literal subscripts, as the control variable of a FOR loop, e.g. FOR offset[1] := 0 TO 9 DO",
@@ -757,7 +770,7 @@ define_compiler_options! {
 
     "Allow variable-length array parameters in VAR_IN_OUT, e.g. ARRAY[*] OF INT, and LOWER_BOUND and UPPER_BOUND",
     "--allow-variable-length-arrays",
-    [Iec61131_3Ed3, Codesys, TwinCat],
+    [Iec61131_3Ed3, Codesys, TwinCat, Oip],
     allow_variable_length_arrays,
 
     "Allow a time-of-day or date-and-time literal that leaves out the seconds, e.g. TOD#12:30 or DT#2000-01-01-00:00",
@@ -767,38 +780,38 @@ define_compiler_options! {
 
     "Allow the microsecond (us) and nanosecond (ns) units in a duration literal, e.g. LTIME#1s5ms6us7ns",
     "--allow-sub-millisecond-units",
-    [Iec61131_3Ed3, Codesys, TwinCat],
+    [Iec61131_3Ed3, Codesys, TwinCat, Oip],
     allow_sub_millisecond_units,
 
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",
         StringToNumNonNumeric,
-        [Codesys => IgnoreTrailing, TwinCat => IgnoreTrailing],
+        [Codesys => IgnoreTrailing, TwinCat => IgnoreTrailing, Oip => IgnoreTrailing],
         policy_string_to_num_non_numeric,
 
         "What STRING_TO_<numeric> does when the string is not convertible",
         "--policy-string-to-num-failure",
         StringToNumFailure,
-        [Rusty => Zero, Codesys => Zero, TwinCat => Zero],
+        [Rusty => Zero, Codesys => Zero, TwinCat => Zero, Oip => Zero],
         policy_string_to_num_failure,
 
         "Whether F_TRIG reports a falling edge on its first call when CLK is FALSE",
         "--policy-f-trig-first-call",
         FTrigFirstCall,
-        [Rusty => NoEdge, Codesys => NoEdge, TwinCat => NoEdge],
+        [Rusty => NoEdge, Codesys => NoEdge, TwinCat => NoEdge, Oip => NoEdge],
         policy_f_trig_first_call,
 
         "What BCD_TO_INT does when a nibble of the bit string is above 9",
         "--policy-bcd-invalid-digit",
         BcdInvalidDigit,
-        [],
+        [Oip => Zero],
         policy_bcd_invalid_digit,
 
         "What INT_TO_BCD does when the value has more digits than the bit string holds",
         "--policy-bcd-overflow",
         BcdOverflow,
-        [],
+        [Oip => LowDigits],
         policy_bcd_overflow,
 
         "What an EN input and an ENO output that a function block declares do",

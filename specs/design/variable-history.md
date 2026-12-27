@@ -334,6 +334,10 @@ thousands of variables sends only the rows on screen. A name the source does
 not list is left out of the answer. Asking with `after` means that a step
 within a scan sends no scans and no points.
 
+The debug server adds which variables are forced, and in which of the recorded
+scans they were. [Writing and Forcing Variables](variable-forcing.md)
+specifies the fields (§4.4) and how the display shows them (§5.1).
+
 ### 3.3 The servers
 
 | Requirement | Server | Claim |

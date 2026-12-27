@@ -69,7 +69,7 @@ flag replaces the profile's selection.
 
 ``no-edge``
    ``Q`` stays ``FALSE`` until ``CLK`` has been ``TRUE``. Selected by
-   ``rusty``, ``codesys`` and ``twincat``.
+   ``rusty``, ``codesys``, ``twincat`` and ``oip``.
 
 Under both alternatives, a first call with ``CLK`` ``TRUE`` leaves ``Q``
 ``FALSE``, and every later call behaves as described under `Behavior`_.

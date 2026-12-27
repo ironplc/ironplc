@@ -22,6 +22,12 @@ The `test:unit` npm script must fail if coverage drops below the threshold. It u
 
 The `just ci` target must include `test-unit` and must run it before functional tests so that a coverage failure is caught early.
 
+## Lint
+
+The `lint` npm script must report nothing. A warning fails the build like an error does, because GitHub would otherwise show it as a comment on every pull request.
+
+Fix the code rather than the rule. When a line has to stay as it is, put an `eslint-disable-next-line` comment above it that says why.
+
 ## Structural Invariants
 
 These are checks that verify the extension's declared capabilities (languages, commands, custom editors) each have corresponding test coverage. They run as part of CI and fail the build when a new capability is added without a test.

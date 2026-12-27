@@ -132,6 +132,68 @@ fn rusty_dialect_enables_exactly_these_flags() {
     );
 }
 
+/// The Open Industry Project (OIP) dialect is Edition 3 plus the forms OIP's
+/// documentation says it reads. Each flag beyond Edition 3's names a form that
+/// documentation describes; the ones left off are not documented, or are
+/// refused by name.
+#[test]
+fn oip_dialect_enables_exactly_these_flags() {
+    assert_enabled_flags(
+        Dialect::Oip,
+        &[
+            "allow_missing_semicolon",
+            "allow_top_level_var_global",
+            "allow_constant_type_params",
+            "allow_long_time_types",
+            "allow_ref_to",
+            "allow_persistent_var",
+            "allow_ref_stack_variables",
+            "allow_partial_access_syntax",
+            "allow_pragmas",
+            "allow_mixed_located_var_declarations",
+            "allow_structure_member_address",
+            "allow_constant_initializer_expressions",
+            "allow_typed_case_labels",
+            "allow_paren_string_length",
+            "allow_string_length_expression",
+            "allow_fb_inheritance",
+            "allow_enum_explicit_values",
+            "allow_continue",
+            "allow_enum_base_type",
+            "allow_keywords_as_names",
+            "allow_at_as_name",
+            "allow_typed_subrange_default",
+            "allow_omitted_call_argument",
+            "allow_dotted_enum_value",
+            "allow_qualified_names",
+            "allow_in_out_constant",
+            "allow_input_constant",
+            "allow_array_element_fb_call",
+            "allow_variable_length_arrays",
+            "allow_sub_millisecond_units",
+        ],
+    );
+}
+
+/// OIP refuses these forms by name (`docs/st-conformance.md`, "Vendor
+/// extensions"), so its dialect must never enable them.
+#[test]
+fn oip_dialect_when_form_is_refused_by_oip_then_flag_off() {
+    let options = CompilerOptions::from_dialect(Dialect::Oip);
+    for flag in [
+        "allow_pointer_to",
+        "allow_reference_to",
+        "allow_var_inst",
+        "allow_short_circuit_operators",
+        "allow_property",
+        "allow_this_pointer",
+        "allow_bit_string_arithmetic",
+        "allow_integer_bit_shift",
+    ] {
+        assert_eq!(options.get_flag_by_key(flag), Some(false), "{flag}");
+    }
+}
+
 /// The CODESYS dialect is close to RuSTy, with two differences: it does
 /// *not* bind the `__SYSTEM_UP_TIME` globals (`allow_system_uptime_global`),
 /// which are an IronPLC/RuSTy runtime convention rather than a CODESYS
@@ -368,8 +430,8 @@ fn strict_profiles_select_default_policies(#[case] profile: Profile) {
 
 /// RuSTy rejects a string with trailing characters, but its documented
 /// "never fault" contract makes the failure result 0 rather than a trap. Its
-/// F_TRIG starts as though CLK had been FALSE. No vendor profile selects a BCD
-/// alternative: every profile traps a bad BCD conversion. A function block's
+/// F_TRIG starts as though CLK had been FALSE. It selects no BCD alternative,
+/// so a bad BCD conversion traps. A function block's
 /// own EN and ENO are variables like any other (observed).
 #[test]
 fn rusty_profile_selects_reject_and_zero() {
@@ -390,10 +452,35 @@ fn rusty_profile_selects_reject_and_zero() {
     );
 }
 
+/// OIP documents each selection that differs from the default: a leading
+/// numeric prefix converts and nonsense is 0, `F_TRIG` does not pulse at
+/// startup, its unsigned BCD decoders give 0 for a digit above nine, and its
+/// encoders keep the digits that fit. It documents a signed `LTIME`. The rest
+/// keep the default: OIP refuses to shift an integer, has no libraries, and
+/// does not document `EN` and `ENO` or the sign of a `TIME`.
+#[test]
+fn oip_profile_selects_documented_behavior() {
+    assert_selected_policies(
+        Profile::Oip,
+        &[
+            ("policy_string_to_num_non_numeric", "ignore-trailing"),
+            ("policy_string_to_num_failure", "zero"),
+            ("policy_f_trig_first_call", "no-edge"),
+            ("policy_bcd_invalid_digit", "zero"),
+            ("policy_bcd_overflow", "low-digits"),
+            ("policy_en_eno", "execution-control"),
+            ("policy_shr_negative", "trap"),
+            ("policy_library_global_conflict", "ambiguous"),
+            ("policy_ltime_storage", "signed-ns"),
+            ("policy_time_storage", "signed-ms"),
+        ],
+    );
+}
+
 /// CODESYS and TwinCAT (observed) stop parsing at the first invalid
 /// character and document 0 as the result for a string that is not valid
 /// in the target type. Their F_TRIG follows Edition 1: no edge on the
-/// first call. A bad BCD conversion traps, as in every profile. A TwinCAT
+/// first call. A bad BCD conversion traps. A TwinCAT
 /// function block's own EN and ENO are variables like any other (observed);
 /// no CODESYS behaviour is known, so CODESYS keeps the standard's. Both
 /// document that a project's global variables come before a library's.
