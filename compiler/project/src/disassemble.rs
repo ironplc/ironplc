@@ -12,8 +12,8 @@ use std::path::Path;
 use ironplc_container::opcode;
 use ironplc_container::opcode::{DecodeStop, DecodedInstruction, Instruction, Operand};
 use ironplc_container::{
-    ConstType, Container, FLAG_HAS_DEBUG_SECTION, FLAG_HAS_SYSTEM_TIME_OF_DAY,
-    FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
+    ConstType, Container, ScalarForm, ValueForm, FLAG_HAS_DEBUG_SECTION,
+    FLAG_HAS_SYSTEM_TIME_OF_DAY, FLAG_HAS_SYSTEM_UPTIME, FLAG_HAS_TYPE_SECTION,
 };
 use serde_json::{json, Value};
 
@@ -350,6 +350,7 @@ fn format_operand(
         Operand::CmpOp => (format_cmp_op(bytes[0]).to_string(), None),
         Operand::MaxLength => (format!("max_len: {}", read_u16(bytes, 0)), None),
         Operand::CharWidth => (format!("char_width: {}", bytes[0]), None),
+        Operand::ValueForm => (format!("form: {}", format_value_form(bytes[0])), None),
         Operand::NumFields => (format!("num_fields: {}", bytes[0]), None),
         Operand::FieldVarOffset => (format!("fields[{}]", read_u16(bytes, 0)), None),
         Operand::ParamVarOffset => (format!("params[{}]", read_u16(bytes, 0)), None),
@@ -364,6 +365,23 @@ fn instruction_json(offset: usize, opcode: &str, operands: String, comment: Stri
         "operands": operands,
         "comment": comment,
     })
+}
+
+/// Names the form an access through a reference states its value is held
+/// in: a scalar's width and sign, or a reference.
+fn format_value_form(form: u8) -> String {
+    let name = match ValueForm::from_u8(form) {
+        Ok(ValueForm::Scalar(ScalarForm::Bool)) => "BOOL",
+        Ok(ValueForm::Scalar(ScalarForm::S8)) => "S8",
+        Ok(ValueForm::Scalar(ScalarForm::U8)) => "U8",
+        Ok(ValueForm::Scalar(ScalarForm::S16)) => "S16",
+        Ok(ValueForm::Scalar(ScalarForm::U16)) => "U16",
+        Ok(ValueForm::Scalar(ScalarForm::B32)) => "B32",
+        Ok(ValueForm::Scalar(ScalarForm::B64)) => "B64",
+        Ok(ValueForm::Reference) => "REF",
+        Err(_) => return format!("UNKNOWN({form})"),
+    };
+    name.to_string()
 }
 
 /// Names the comparison operator a `CMP_BR_*` instruction branches on.

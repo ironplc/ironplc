@@ -27,11 +27,11 @@
 
 use std::collections::HashMap;
 
-use ironplc_container::VarIndex;
+use ironplc_container::{ValueForm, VarIndex};
 use ironplc_ir::lowered::Program;
 use ironplc_ir::lowered::{
     Arg, Callee, Expr, ExprKind, InPlaceCall, Place as LoweredPlace, PouId, Stmt, StmtKind,
-    StrExprKind, VarId,
+    StrExprKind, TypeId, VarId,
 };
 use ironplc_ir::SourceSpan;
 use ironplc_ir::{Diagnostic, Label};
@@ -48,6 +48,7 @@ use super::{
 use crate::compile::{CompileContext, StringVarInfo, UserFunctionInfo};
 use crate::compile_partial_access::Bits;
 use crate::emit::Emitter;
+use crate::objects::value_form;
 
 /// A call of a function or method, and the stores of its outputs.
 pub(super) struct Call<'s> {
@@ -73,8 +74,8 @@ enum Target<'s> {
 /// Where a callee leaves one of its outputs, in this backend's layout.
 #[derive(Clone)]
 enum Output {
-    /// A value, in the slot of the output's variable.
-    Scalar(VarIndex),
+    /// A value of the type given, in the slot of the output's variable.
+    Scalar(VarIndex, TypeId),
     /// A string, in the data region.
     String(StringVarInfo),
 }
@@ -128,12 +129,12 @@ impl Call<'_> {
     fn output_can_emit(&self, lowering: &Program, ctx: &CompileContext, stmt: &Stmt) -> bool {
         match stmt.kind() {
             StmtKind::Assign { place, value } => {
-                matches!(self.read_output(innermost(value)), Some(Output::Scalar(_)))
+                matches!(self.read_output(innermost(value)), Some(Output::Scalar(..)))
                     && operations_can_emit(value)
                     && reaches(lowering, ctx, place, value.ty())
             }
             StmtKind::AssignBits { place, value, .. } => {
-                matches!(self.read_output(innermost(value)), Some(Output::Scalar(_)))
+                matches!(self.read_output(innermost(value)), Some(Output::Scalar(..)))
                     && operations_can_emit(value)
                     && lowering
                         .types()
@@ -341,7 +342,7 @@ fn call_target<'s>(
         };
         let output = match target.string_outputs().get(parameter) {
             Some(string) => Output::String(string.clone()),
-            None => Output::Scalar(*slot),
+            None => Output::Scalar(*slot, temporary.ty()),
         };
         temporaries.push((whole(temporary)?, output));
     }
@@ -449,17 +450,18 @@ fn emit_output(
     match stmt.kind() {
         StmtKind::Assign { place, value } => {
             let read = innermost(value);
-            let slot = match call.read_output(read) {
-                Some(Output::Scalar(slot)) => *slot,
+            let (slot, form) = match call.read_output(read) {
+                Some(Output::Scalar(slot, ty)) => (*slot, list_output(ctx, lowering, *slot, *ty)),
                 Some(Output::String(_)) | None => return Err(no_output(span)),
             };
+            let form = form.ok_or_else(|| no_output(span))?;
             op_type(read.ty()).ok_or_else(|| no_output(span))?;
             resolve(lowering, ctx, place, span)?.emit_assign_fitting(
                 emitter,
                 ctx,
                 |emitter, ctx| {
                     emit_around(emitter, ctx, value, |emitter, ctx| {
-                        emit_load_output(emitter, ctx, slot);
+                        emit_load_output(emitter, ctx, slot, form);
                         Ok(())
                     })
                 },
@@ -484,10 +486,11 @@ fn emit_output(
             bits,
             value,
         } => {
-            let slot = match call.read_output(innermost(value)) {
-                Some(Output::Scalar(slot)) => *slot,
+            let (slot, form) = match call.read_output(innermost(value)) {
+                Some(Output::Scalar(slot, ty)) => (*slot, list_output(ctx, lowering, *slot, *ty)),
                 Some(Output::String(_)) | None => return Err(no_output(span)),
             };
+            let form = form.ok_or_else(|| no_output(span))?;
             op_type(innermost(value).ty()).ok_or_else(|| no_output(span))?;
             let storage = resolve(lowering, ctx, place, span)?;
             let width = storage.op_type().0;
@@ -495,7 +498,7 @@ fn emit_output(
             storage.emit_update(emitter, ctx, |emitter, ctx| {
                 selection.emit_insert(emitter, ctx, width, |emitter, ctx| {
                     emit_around(emitter, ctx, value, |emitter, ctx| {
-                        emit_load_output(emitter, ctx, slot);
+                        emit_load_output(emitter, ctx, slot, form);
                         Ok(())
                     })
                 })
@@ -526,10 +529,33 @@ fn emit_output(
 /// variables, as it does for a `VAR_IN_OUT` argument. Every body, the
 /// program's included, reads an output this one way. A slot holds its value
 /// whatever its type, so the read loads the same value `LOAD_VAR` would.
-fn emit_load_output(emitter: &mut Emitter, ctx: &mut CompileContext, slot: VarIndex) {
+///
+/// The read states `form`, how the output is held ([`list_output`]).
+fn emit_load_output(
+    emitter: &mut Emitter,
+    ctx: &mut CompileContext,
+    slot: VarIndex,
+    form: ValueForm,
+) {
     let reference = ctx.add_i64_constant(i64::from(slot.raw()));
     emitter.emit_load_const_i64(reference);
-    emitter.emit_load_indirect();
+    emitter.emit_load_indirect(form);
+}
+
+/// Lists the callee's variable `slot`, an output of the type `ty`, as one a
+/// reference names, so that the VM follows the reference
+/// [`emit_load_output`] makes to it; and gives how the output is held.
+/// `None` when the output is not one value in a slot.
+fn list_output(
+    ctx: &mut CompileContext,
+    lowering: &Program,
+    slot: VarIndex,
+    ty: TypeId,
+) -> Option<ValueForm> {
+    let types = lowering.types();
+    let form = value_form(types, ty)?;
+    ctx.objects.list_slot(types, slot, ty)?;
+    Some(form)
 }
 
 /// Emits `expr`, operations of one operand applied in turn to its innermost

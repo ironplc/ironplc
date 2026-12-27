@@ -266,6 +266,11 @@ impl<S> Place<S> {
         Place { form, ..self }
     }
 
+    /// Where the place is named.
+    pub(crate) fn span(&self) -> &SourceSpan {
+        &self.span
+    }
+
     /// How the value the place holds is held, for an access through a
     /// reference to state.
     fn value_form(&self) -> Result<ValueForm, Diagnostic> {

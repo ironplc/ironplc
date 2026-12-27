@@ -584,6 +584,11 @@ fn compile_program(
         );
     }
 
+    // Every body is compiled, so every reference the program makes has
+    // listed the variable it names. The VM checks each access through a
+    // reference against this table.
+    builder = builder.object_table(std::mem::take(&mut ctx.objects).into_table());
+
     // Add the SOURCE_FILE_TABLE (tag 6). `ctx.debug_source_files`
     // accumulated one entry per POU source file; insertion order is
     // the file's SourceFileId, which the line-map entries above

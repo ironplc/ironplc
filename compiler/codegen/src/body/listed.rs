@@ -7,7 +7,7 @@
 //! and an array or a structure by its run when the reference names an
 //! element or a field of it.
 
-use ironplc_ir::lowered::{Program, TypeId};
+use ironplc_ir::lowered::{Place as LoweredPlace, Program, TypeId};
 
 use crate::access::{Access, Named, Stored};
 use crate::compile::CompileContext;
@@ -46,12 +46,20 @@ pub(super) fn list_variable(ctx: &mut CompileContext, lowering: &Program, name: 
     }
 }
 
+/// Lists the runs of the variable that `place` is an element or a field
+/// of ([`list_runs`]).
+pub(super) fn list_runs_of(ctx: &mut CompileContext, lowering: &Program, place: &LoweredPlace) {
+    if let Some(access) = super::place::access(lowering, ctx, place) {
+        list_runs(ctx, lowering, &access);
+    }
+}
+
 /// Lists the runs of the variable that `access` is an element or a field
 /// of, to any depth, which a reference to that element or field names a
 /// byte of. A variable of a function block has a run in each instance of
 /// the block, and of each block that extends it, and all of them are
 /// listed: the body runs on any of them.
-pub(super) fn list_runs<S>(ctx: &mut CompileContext, lowering: &Program, access: &Access<S>) {
+fn list_runs<S>(ctx: &mut CompileContext, lowering: &Program, access: &Access<S>) {
     let mut access = access;
     let root = loop {
         match access {

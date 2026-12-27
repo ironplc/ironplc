@@ -174,7 +174,7 @@ pub(super) fn emit_assign(
         // A store through a reference that is not in a variable
         // (`pp^^ := v`): the value, then the reference, which
         // `STORE_INDIRECT` takes above it (REQ-LOW-codegen-203).
-        referenced @ Load::Referenced(_) => {
+        referenced @ Load::Referenced(..) => {
             push(emitter, ctx)?;
             referenced.emit_store_fitting(emitter, ctx)
         }
@@ -339,7 +339,10 @@ pub(super) fn emit_ref(
     place: &Place,
     span: &SourceSpan,
 ) -> Result<(), Diagnostic> {
+    // Each variable the reference can name is listed, so that the VM
+    // follows the reference to it.
     if let Some(name) = variable_name(lowering, ctx, place) {
+        super::listed::list_variable(ctx, lowering, &name);
         return emit_reference(emitter, ctx, &name);
     }
     let referable = super::place::referable(lowering, ctx, place).ok_or_else(|| {
@@ -348,6 +351,7 @@ pub(super) fn emit_ref(
             "A place this backend has no reference to",
         ))
     })?;
+    super::listed::list_runs_of(ctx, lowering, place);
     referable.emit_reference(emitter, ctx)
 }
 

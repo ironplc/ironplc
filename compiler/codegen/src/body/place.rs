@@ -31,7 +31,8 @@ use crate::compile_struct::walk_struct_chain;
 use crate::compile_subscript::Subscript;
 use crate::emit::Emitter;
 use crate::held_instances::layout_of_type;
-use ironplc_container::SlotIndex;
+use crate::objects::value_form;
+use ironplc_container::{SlotIndex, ValueForm};
 
 /// A subscript of a lowered place.
 #[derive(Clone, Copy)]
@@ -74,8 +75,10 @@ pub(super) enum Load<'l> {
     /// In what the reference at this location refers to: `refs[0]^`, whose
     /// reference is in an array element, and `pp^^`, whose reference `pp^`
     /// is what a reference variable refers to. The reference is loaded
-    /// from its location and then followed (REQ-LOW-codegen-203).
-    Referenced(Box<Load<'l>>),
+    /// from its location and then followed (REQ-LOW-codegen-203). The
+    /// form is how the value is held, which the access states; `None` for
+    /// a value that is not one value in a slot, which is not loaded.
+    Referenced(Box<Load<'l>>, Option<ValueForm>),
 }
 
 impl<'l> Load<'l> {
@@ -88,9 +91,10 @@ impl<'l> Load<'l> {
     ) -> Result<(), Diagnostic> {
         match self {
             Load::Stored(storage) => storage.emit_load(emitter, ctx),
-            Load::Referenced(reference) => {
+            Load::Referenced(reference, form) => {
+                let form = form.ok_or_else(|| no_form(reference.storage()))?;
                 reference.emit_load(emitter, ctx)?;
-                emitter.emit_load_indirect();
+                emitter.emit_load_indirect(form);
                 Ok(())
             }
         }
@@ -107,9 +111,10 @@ impl<'l> Load<'l> {
     ) -> Result<(), Diagnostic> {
         match self {
             Load::Stored(storage) => storage.emit_store_fitting(emitter, ctx),
-            Load::Referenced(reference) => {
+            Load::Referenced(reference, form) => {
+                let form = form.ok_or_else(|| no_form(reference.storage()))?;
                 reference.emit_load(emitter, ctx)?;
-                emitter.emit_store_indirect();
+                emitter.emit_store_indirect(form);
                 Ok(())
             }
         }
@@ -120,9 +125,18 @@ impl<'l> Load<'l> {
     pub(super) fn storage(&self) -> &Place<LoweredSubscript<'l>> {
         match self {
             Load::Stored(storage) => storage,
-            Load::Referenced(reference) => reference.storage(),
+            Load::Referenced(reference, _) => reference.storage(),
         }
     }
+}
+
+/// The internal error for an access through the reference in `storage` to
+/// a value that is not one value in a slot.
+fn no_form<S: Subscript>(storage: &Place<S>) -> Diagnostic {
+    Diagnostic::internal_error_at(Label::span(
+        storage.span().clone(),
+        "An access through a reference to a value of no known form",
+    ))
 }
 
 /// What this backend knows a reference as: a 64-bit slot, as a reference
@@ -151,9 +165,10 @@ pub(super) fn resolve_load<'l>(
     if let Access::Named(_) = deref.as_ref() {
         return storage(lowering, ctx, place, &access).map(Load::Stored);
     }
-    Ok(Load::Referenced(Box::new(reference_load(
-        lowering, ctx, deref,
-    )?)))
+    Ok(Load::Referenced(
+        Box::new(reference_load(lowering, ctx, deref)?),
+        value_form(lowering.types(), place.ty()),
+    ))
 }
 
 /// Where the reference `reference` is, to be loaded and followed: in the
@@ -165,15 +180,20 @@ fn reference_load<'l>(
     ctx: &CompileContext,
     reference: &LoweredAccess<'l>,
 ) -> Result<Load<'l>, Diagnostic> {
+    // What is loaded is a reference, however it is reached.
+    let held = Some(ValueForm::Reference);
     let Access::Deref(inner) = reference else {
-        return Place::resolve(lowering.types(), ctx, reference).map(Load::Stored);
+        let storage = Place::resolve(lowering.types(), ctx, reference)?;
+        return Ok(Load::Stored(storage.holding(held)));
     };
     if let Access::Named(_) = inner.as_ref() {
-        return Place::through_reference(ctx, inner, Some(REFERENCE_INFO)).map(Load::Stored);
+        let storage = Place::through_reference(ctx, inner, Some(REFERENCE_INFO))?;
+        return Ok(Load::Stored(storage.holding(held)));
     }
-    Ok(Load::Referenced(Box::new(reference_load(
-        lowering, ctx, inner,
-    )?)))
+    Ok(Load::Referenced(
+        Box::new(reference_load(lowering, ctx, inner)?),
+        held,
+    ))
 }
 
 /// Where codegen's layout stores `place`, which `access` names.
@@ -183,12 +203,13 @@ fn storage<'l>(
     place: &LoweredPlace,
     access: &LoweredAccess<'l>,
 ) -> Result<Place<LoweredSubscript<'l>>, Diagnostic> {
+    let held = value_form(lowering.types(), place.ty());
     // The whole of what a reference variable refers to: `p^`.
     if let Access::Deref(deref) = access {
         let target = type_info(lowering.types(), place.ty());
-        return Place::through_reference(ctx, deref, target);
+        return Ok(Place::through_reference(ctx, deref, target)?.holding(held));
     }
-    Place::resolve(lowering.types(), ctx, access)
+    Ok(Place::resolve(lowering.types(), ctx, access)?.holding(held))
 }
 
 /// The access that names the instance `place` is, when this backend
@@ -429,7 +450,7 @@ fn no_storage(span: &SourceSpan) -> Diagnostic {
 
 /// The access that names `place` in this backend's layout, with the lowered
 /// subscripts; `None` for a place this backend does not reach yet.
-fn access<'l>(
+pub(super) fn access<'l>(
     lowering: &'l Program,
     ctx: &CompileContext,
     place: &'l LoweredPlace,

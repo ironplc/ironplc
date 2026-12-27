@@ -35,6 +35,7 @@ mod fn_call;
 mod init;
 mod instance_copy;
 mod instance_path;
+mod listed;
 mod method;
 mod nested_instance;
 mod place;
@@ -308,7 +309,7 @@ fn reads(lowering: &Program, ctx: &CompileContext, place: &LoweredPlace, ty: Sca
     subscripts_can_emit(lowering, ctx, place)
         && match place::resolve_load(lowering, ctx, place, &SourceSpan::default()) {
             Ok(place::Load::Stored(storage)) => op_type(ty) == Some(storage.op_type()),
-            Ok(load @ place::Load::Referenced(_)) => {
+            Ok(load @ place::Load::Referenced(..)) => {
                 op_type(ScalarType::Ref) == Some(load.storage().op_type())
                     && lowering
                         .types()
