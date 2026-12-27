@@ -261,6 +261,19 @@ from the variable's type (REQ-LOW-lowering-103 in
 - **REQ-PTR-analyzer-425** `SIZEOF` of a type whose size IronPLC does not compute is not supported (P9997), reported once: a structure that needs padding, and a type that holds a `BIT`, a union, a reference or a function block.
 - **REQ-PTR-analyzer-426** In a statement, `SIZEOF` of the name of a type is accepted where `SIZEOF` of a variable is, and nowhere else: stored in a `BOOL` or an enumeration it is P4027.
 
+### How closely a structure is packed
+
+`{attribute 'pack_mode' := '1'}` above a structure sets how closely CODESYS and
+TwinCAT pack its members, and so its size
+([CODESYS](https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_pragma_attribute_pack_mode.html),
+[TwinCAT](https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529746059.html)).
+A pragma is trivia to the grammar, so the attribute is read from the tokens
+above the declaration and kept, as it is written, on the structure's
+declaration.
+
+- **REQ-PTR-parser-424** With `allow_pragmas` on, a structure's declaration has the value of the `{attribute 'pack_mode'}` above it.
+- **REQ-PTR-plc2plc-611** A structure's `{attribute 'pack_mode'}` round-trips.
+
 ### An elementary type's name
 
 An elementary type's name is a keyword that also

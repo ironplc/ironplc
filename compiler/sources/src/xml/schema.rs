@@ -167,6 +167,9 @@ pub struct DataTypeDecl {
     pub name: LocatedString,
     pub base_type: DataType,
     pub initial_value: Option<Value>,
+    /// The value of the attribute `pack_mode`, which CODESYS stores in the
+    /// type's `<addData>`.
+    pub pack_mode: Option<String>,
 }
 
 /// A data type reference (exactly one variant)

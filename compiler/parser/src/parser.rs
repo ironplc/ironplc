@@ -1097,6 +1097,7 @@ parser! {
         type_name: TypeName::from(""),
         elements,
         layout: MemberLayout::Sequential,
+        pack_mode: None,
       }
     }
     // A UNION is only a named type: the UNION and END_UNION tokens reach
@@ -1106,6 +1107,7 @@ parser! {
         type_name: TypeName::from(""),
         elements,
         layout: MemberLayout::Overlapping,
+        pack_mode: None,
       }
     }
     rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ tok(TokenType::Colon) _ init:(

@@ -180,11 +180,13 @@ fn parse_data_type_decl(node: roxmltree::Node) -> Result<DataTypeDecl, String> {
     let name = LocatedString::from_node(node, "name");
     let mut base_type = DataType::Bool;
     let mut initial_value = None;
+    let mut pack_mode = None;
 
     for child in node.children().filter(|n| n.is_element()) {
         match child.tag_name().name() {
             "baseType" => base_type = parse_type_element(child)?,
             "initialValue" => initial_value = Some(parse_value(child)?),
+            "addData" => pack_mode = parse_pack_mode(child),
             _ => {}
         }
     }
@@ -193,7 +195,18 @@ fn parse_data_type_decl(node: roxmltree::Node) -> Result<DataTypeDecl, String> {
         name,
         base_type,
         initial_value,
+        pack_mode,
     })
+}
+
+/// The value of the attribute `pack_mode` in the `<addData>` of a type:
+/// `<Attribute Name="pack_mode" Value="1"/>`. Empty if the attribute has no
+/// value.
+fn parse_pack_mode(add_data: roxmltree::Node) -> Option<String> {
+    add_data
+        .descendants()
+        .find(|node| node.attribute("Name") == Some("pack_mode"))
+        .map(|node| node.attribute("Value").unwrap_or_default().to_string())
 }
 
 fn parse_type_element(node: roxmltree::Node) -> Result<DataType, String> {

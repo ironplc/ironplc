@@ -2099,6 +2099,12 @@ pub struct StructureDeclaration {
     /// (`UNION`).
     #[recurse(ignore)]
     pub layout: MemberLayout,
+    /// The value of `{attribute 'pack_mode' := '1'}` above the declaration,
+    /// as written: how closely CODESYS and TwinCAT pack the elements. `None`
+    /// without the attribute, for which they have a default. It changes the
+    /// size of the structure, not how IronPLC stores one.
+    #[recurse(ignore)]
+    pub pack_mode: Option<String>,
 }
 
 /// Declares an element contained within a structure.

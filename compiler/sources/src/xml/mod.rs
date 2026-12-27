@@ -8,6 +8,9 @@ pub mod position;
 pub mod schema;
 pub mod transform;
 
+#[cfg(test)]
+mod pack_mode_tests;
+
 pub use position::parse_plcopen_xml;
 pub use schema::*;
 pub use transform::transform_project;

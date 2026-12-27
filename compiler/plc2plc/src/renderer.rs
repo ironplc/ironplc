@@ -492,6 +492,14 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         &mut self,
         node: &DataTypeDeclarationKind,
     ) -> Result<Self::Value, Diagnostic> {
+        if let DataTypeDeclarationKind::Structure(StructureDeclaration {
+            pack_mode: Some(pack_mode),
+            ..
+        }) = node
+        {
+            self.write_ws(&format!("{{attribute 'pack_mode' := '{pack_mode}'}}"));
+            self.newline();
+        }
         self.write_ws("TYPE");
         self.newline();
 

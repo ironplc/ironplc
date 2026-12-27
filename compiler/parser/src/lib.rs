@@ -145,7 +145,9 @@ pub fn parse_program(
         return Err(result.1.remove(0));
     }
 
+    let pack_modes = attribute::PackModes::of(&result.0);
     let library = parse_library(result.0).map(|elements| Library { elements })?;
+    let library = pack_modes.record(library);
 
     // The parser does not know how to assign the file identifier, so transform the input as
     // a post-processing step.

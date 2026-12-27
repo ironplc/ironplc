@@ -4,7 +4,9 @@
 //! 1000-line limit.
 
 use super::*;
-use ironplc_dsl::common::{FunctionBlockDeclaration, LibraryElementKind, TypeName};
+use ironplc_dsl::common::{
+    DataTypeDeclarationKind, FunctionBlockDeclaration, LibraryElementKind, TypeName,
+};
 use ironplc_dsl::core::{FileId, Id, Located, SourceSpan};
 use ironplc_dsl::fold::Fold;
 use ironplc_dsl::member_qualifier::AccessSpecifier;
@@ -163,6 +165,30 @@ END_TYPE]]></Declaration>
     let file_id = FileId::from_string("test.TcDUT");
     let result = parse(xml, &file_id, &CompilerOptions::default());
     assert!(result.is_ok(), "Expected Ok, got: {:?}", result.err());
+}
+
+#[test]
+fn parse_when_dut_has_pack_mode_then_structure_has_it() {
+    let xml = r#"<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <DUT Name="ST_Packed" Id="{00000000-0000-0000-0000-000000000000}">
+    <Declaration><![CDATA[{attribute 'pack_mode' := '1'}
+TYPE ST_Packed :
+STRUCT
+    value : INT;
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>"#;
+    let options = CompilerOptions::from_dialect(Dialect::TwinCat);
+
+    let library = parse(xml, &FileId::from_string("test.TcDUT"), &options).unwrap();
+
+    assert!(matches!(
+        library.elements.as_slice(),
+        [LibraryElementKind::DataTypeDeclaration(DataTypeDeclarationKind::Structure(structure))]
+            if structure.pack_mode.as_deref() == Some("1")
+    ));
 }
 
 #[test]

@@ -88,6 +88,7 @@ END_FUNCTION_BLOCK
                         )),
                     }],
                     layout: MemberLayout::Sequential,
+                    pack_mode: None,
                 },
             )),
             LibraryElementKind::FunctionBlockDeclaration(FunctionBlockDeclaration {

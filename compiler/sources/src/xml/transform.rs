@@ -102,7 +102,9 @@ fn transform_data_type_decl(
     match &decl.base_type {
         DataType::Enum(enum_type) => transform_enum_decl(&type_name, enum_type, file_id),
         DataType::Array(array_type) => transform_array_decl(&type_name, array_type, file_id),
-        DataType::Struct(struct_type) => transform_struct_decl(&type_name, struct_type, file_id),
+        DataType::Struct(struct_type) => {
+            transform_struct_decl(&type_name, struct_type, decl.pack_mode.clone(), file_id)
+        }
         DataType::SubrangeSigned(subrange) => {
             transform_subrange_signed_decl(&type_name, subrange, file_id)
         }
@@ -217,6 +219,7 @@ fn transform_dimensions(
 fn transform_struct_decl(
     type_name: &TypeName,
     struct_type: &StructType,
+    pack_mode: Option<String>,
     file_id: &FileId,
 ) -> Result<DataTypeDeclarationKind, Diagnostic> {
     let elements: Result<Vec<_>, _> = struct_type
@@ -238,6 +241,7 @@ fn transform_struct_decl(
         type_name: type_name.clone(),
         elements: elements?,
         layout: MemberLayout::Sequential,
+        pack_mode,
     }))
 }
 

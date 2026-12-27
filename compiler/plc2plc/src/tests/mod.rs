@@ -52,6 +52,7 @@ mod method_call_receiver;
 mod methods;
 mod mixed_vars;
 mod named_array_initializers;
+mod pack_mode;
 mod partial_access;
 mod persistent_var;
 mod pointer_to;
