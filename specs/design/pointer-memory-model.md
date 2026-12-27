@@ -1,6 +1,6 @@
 # Design: Pointers and the Bytes of a Value
 
-status: proposed
+status: approved
 date: 2026-12-26
 
 ## Overview
