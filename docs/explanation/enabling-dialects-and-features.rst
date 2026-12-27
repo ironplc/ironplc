@@ -141,7 +141,10 @@ information from your build of :program:`ironplcc`.
    ``--allow-fb-inheritance``, ``--allow-enum-explicit-values``,
    ``--allow-enum-base-type``, ``--allow-continue``,
    ``--allow-keywords-as-names``, ``--allow-radix-subrange-bounds``,
-   ``--allow-var-temp-fb-instances``, and ``--allow-program-methods``.
+   ``--allow-var-temp-fb-instances``, ``--allow-program-methods``,
+   ``--allow-typed-case-labels``, ``--allow-typed-subrange-default``,
+   ``--allow-structure-member-address``, and
+   ``--allow-string-length-expression``.
 
 
 **codesys**
@@ -188,8 +191,9 @@ information from your build of :program:`ironplcc`.
    ``--allow-subrange-return-type``, ``--allow-in-out-constant``,
    ``--allow-input-constant``, ``--allow-bit-type``,
    ``--allow-variable-length-arrays``,
-   ``--allow-time-of-day-without-seconds``, and
-   ``--allow-sub-millisecond-units``.
+   ``--allow-time-of-day-without-seconds``,
+   ``--allow-sub-millisecond-units``, ``--allow-typed-case-labels``, and
+   ``--allow-typed-subrange-default``.
 
 
 **twincat**
@@ -242,8 +246,10 @@ information from your build of :program:`ironplcc`.
    ``--allow-bit-type``, ``--allow-array-element-fb-call``,
    ``--allow-array-element-for-control``,
    ``--allow-function-fb-instances``, ``--allow-variable-length-arrays``,
-   ``--allow-time-of-day-without-seconds``, and
-   ``--allow-sub-millisecond-units``.
+   ``--allow-time-of-day-without-seconds``,
+   ``--allow-sub-millisecond-units``, ``--allow-typed-case-labels``,
+   ``--allow-typed-subrange-default``, and
+   ``--allow-structure-member-address``.
 
 
 Editions are additive — enabling a later edition includes all features from

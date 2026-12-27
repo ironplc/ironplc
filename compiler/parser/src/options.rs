@@ -735,6 +735,31 @@ define_compiler_options! {
     [Iec61131_3Ed3, Codesys, TwinCat],
     allow_sub_millisecond_units,
 
+    "Allow an integer written with its type as a CASE label or a bound of one, e.g. INT#5: or INT#5..INT#7:",
+    "--allow-typed-case-labels",
+    [Rusty, Codesys, TwinCat],
+    allow_typed_case_labels,
+
+    "Allow an integer written with its type as the default of a subrange, e.g. INT(1..5) := INT#3",
+    "--allow-typed-subrange-default",
+    [Rusty, Codesys, TwinCat],
+    allow_typed_subrange_default,
+
+    "Allow an incomplete address on an element of a structure, e.g. STRUCT start AT %I* : BOOL; END_STRUCT",
+    "--allow-structure-member-address",
+    [Rusty, TwinCat],
+    allow_structure_member_address,
+
+    "Allow a constant expression as the length of a string, e.g. STRING[MAX_LEN * 2]",
+    "--allow-string-length-expression",
+    [Rusty],
+    allow_string_length_expression,
+
+    "Allow the keyword AT as the name of a variable or enumeration member",
+    "--allow-at-as-name",
+    [],
+    allow_at_as_name,
+
     policies {
         "What STRING_TO_<numeric> treats as convertible when the string has non-numeric characters",
         "--policy-string-to-num-non-numeric",

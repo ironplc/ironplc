@@ -489,7 +489,11 @@ parser! {
     // because it is common to use variable names that are reserved names.
     // The keyword keeps its position like any other identifier, so a
     // diagnostic about the name points at it rather than at 1:1.
-    rule variable_identifier() -> Id = identifier() / t:(tok(TokenType::Step) / tok(TokenType::On) / tok(TokenType::REdge) / tok(TokenType::FEdge)) { Id::from(t.text.as_str()).with_position(t.span.clone()) }
+    rule variable_identifier() -> Id = identifier() / t:(tok(TokenType::Step) / tok(TokenType::On) / tok(TokenType::REdge) / tok(TokenType::FEdge) / at_as_name()) { Id::from(t.text.as_str()).with_position(t.span.clone()) }
+    // `AT` is a name only where no address follows it. `VAR AT %IX0.0 : BOOL;`
+    // is the standard's located variable without a name, and the optional
+    // name before a location cannot give the token back.
+    rule at_as_name() -> &'input Token = t:tok(TokenType::At) !(_ (tok(TokenType::DirectAddress) / tok(TokenType::DirectAddressIncomplete))) { t }
     // A type name may carry a library prefix, as in `BROTLib.E_Blink`. The
     // prefix is kept for the source text; the analyzer checks that it names
     // the library that declares the type. A declaration names the type it
@@ -881,9 +885,15 @@ parser! {
         default: spec.1,
       }
     }
-    rule subrange_spec_init__with_range() -> (SubrangeSpecificationKind, Option<SignedInteger>) = spec:subrange_specification__with_range() _ default:(tok(TokenType::Assignment) _ def:signed_integer() { def })? {
+    rule subrange_spec_init__with_range() -> (SubrangeSpecificationKind, Option<IntegerLiteral>) = spec:subrange_specification__with_range() _ default:(tok(TokenType::Assignment) _ def:subrange_default() { def })? {
       (spec, default)
     }
+    // The standard takes a signed integer. One written with its type
+    // (`INT#3`), in any radix, is an extension that
+    // rule_typed_subrange_default_allowed gates.
+    rule subrange_default() -> IntegerLiteral
+      = &(integer_literal_type() tok(TokenType::Hash)) typed:integer_literal() { typed }
+      / value:signed_integer() { IntegerLiteral { value, data_type: None } }
     // An integer type keyword followed by `(` can only start a subrange, so
     // trying this ahead of the elementary type alternatives changes no other
     // declaration's meaning.
@@ -899,8 +909,17 @@ parser! {
     // A bound may also be a radix integer (`16#0F`), an extension that
     // rule_token_radix_subrange_bound gates. It is unsigned, so it is never
     // negative.
-    rule subrange_bound() -> SignedIntegerRef = signed_integer_ref() / value:radix_integer() { SignedIntegerRef::Literal(SignedInteger { value, is_neg: false }) }
-    rule subrange() -> Subrange = start:subrange_bound() _ tok(TokenType::Range) _ end:subrange_bound() { Subrange{start, end} }
+    rule subrange_bound() -> SignedIntegerRef = signed_integer_ref() / value:radix_signed_integer() { SignedIntegerRef::Literal(value) }
+    // An integer written with its type, which is a CASE label or a bound of
+    // one under an extension that rule_typed_case_label_allowed gates. A bit
+    // string has no sign.
+    rule typed_integer() -> TypedInteger
+      = type_name:integer_literal_type() tok(TokenType::Hash) value:(radix_signed_integer() / signed_integer()) { TypedInteger { type_name: type_name.into(), value } }
+      / type_name:bit_string_literal_type() tok(TokenType::Hash) value:(radix_signed_integer() / signed_integer__unsigned()) { TypedInteger { type_name: type_name.into(), value } }
+    rule radix_signed_integer() -> SignedInteger = value:radix_integer() { SignedInteger { value, is_neg: false } }
+    rule signed_integer__unsigned() -> SignedInteger = value:integer() { SignedInteger { value, is_neg: false } }
+    rule case_label_bound() -> SignedIntegerRef = typed:typed_integer() { SignedIntegerRef::Typed(Box::new(typed)) } / subrange_bound()
+    rule case_label_range() -> Subrange = start:case_label_bound() _ tok(TokenType::Range) _ end:case_label_bound() { Subrange{start, end} }
     // An array bound may also be a constant expression (`N - 1`, `(N - 1)`),
     // an extension that xform_resolve_constant_expressions evaluates and gates
     // under allow_constant_type_params. A bound that is a whole literal or
@@ -1101,14 +1120,14 @@ parser! {
     }
     // A UNION is only a named type: the UNION and END_UNION tokens reach
     // the parser only with --allow-union (the keywords demote otherwise).
-    / tok(TokenType::Union) _ elements:semisep_oneplus(<structure_element_declaration()>) _ tok(TokenType::EndUnion) {
+    / tok(TokenType::Union) _ elements:semisep_oneplus(<union_element_declaration()>) _ tok(TokenType::EndUnion) {
       StructureDeclaration {
         type_name: TypeName::from(""),
         elements,
         layout: MemberLayout::Overlapping,
       }
     }
-    rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ tok(TokenType::Colon) _ init:(
+    rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ address:incompl_location()? _ tok(TokenType::Colon) _ init:(
       arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) }
       // handle the initial value
       / subrange_spec_init__inline()
@@ -1134,9 +1153,14 @@ parser! {
     ) {
         StructureElementDeclaration {
           name,
+          address,
           init,
         }
     }
+    // The address of a structure's element is an extension that
+    // rule_structure_member_address_allowed gates. No toolchain is known to
+    // take one on a union's element.
+    rule union_element_declaration() -> StructureElementDeclaration = !(structure_element_name() _ tok(TokenType::At)) element:structure_element_declaration() { element }
     rule structure_element_name() ->Id = identifier()
     rule structure_initialization() -> Vec<StructureElementInit> = tok(TokenType::LeftParen) _ elems:structure_element_initialization() ** (_ tok(TokenType::Comma) _) _ tok(TokenType::RightParen) { elems }
     // `constant()` and a qualified `Type#VALUE` are grammatically a strict
@@ -1227,7 +1251,7 @@ parser! {
     // The standard's grammar accepts either delimiter for a string type
     // declaration's default, and the declared width governs, so the literal
     // takes the declared width rather than the one its delimiter spelled.
-    rule string_type_declaration() -> StringDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ width:(tok(TokenType::String) { StringType::String } / tok(TokenType::WString) { StringType::WString }) _ tok(TokenType::LeftBracket) _ length:integer_ref() _ tok(TokenType::RightBracket) _ init:(tok(TokenType::Assignment) _ str:character_string_literal() {str})? {
+    rule string_type_declaration() -> StringDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ width:(tok(TokenType::String) { StringType::String } / tok(TokenType::WString) { StringType::WString }) _ tok(TokenType::LeftBracket) _ length:string_length(TokenType::RightBracket) _ tok(TokenType::RightBracket) _ init:(tok(TokenType::Assignment) _ str:character_string_literal() {str})? {
       StringDeclaration {
         type_name,
         length,
@@ -1235,7 +1259,7 @@ parser! {
         width,
       }
     }
-    rule string_type_declaration__parenthesis() -> StringDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ width:(tok(TokenType::String) { StringType::String } / tok(TokenType::WString) { StringType::WString }) _ tok(TokenType::LeftParen) _ length:integer_ref() _ tok(TokenType::RightParen) _ init:(tok(TokenType::Assignment) _ str:character_string_literal() {str})? {
+    rule string_type_declaration__parenthesis() -> StringDeclaration = type_name:declared_type_name() _ tok(TokenType::Colon) _ width:(tok(TokenType::String) { StringType::String } / tok(TokenType::WString) { StringType::WString }) _ tok(TokenType::LeftParen) _ length:string_length(TokenType::RightParen) _ tok(TokenType::RightParen) _ init:(tok(TokenType::Assignment) _ str:character_string_literal() {str})? {
       StringDeclaration {
         type_name,
         length,
@@ -1791,8 +1815,15 @@ parser! {
     // rule_token_no_paren_string_length rejects it (P4042) unless
     // allow_paren_string_length is set.
     rule string_length_spec() -> IntegerRef =
-      tok(TokenType::LeftBracket) _ i:integer_ref() _ tok(TokenType::RightBracket) { i }
-      / tok(TokenType::LeftParen) _ i:integer_ref() _ tok(TokenType::RightParen) { i }
+      tok(TokenType::LeftBracket) _ i:string_length(TokenType::RightBracket) _ tok(TokenType::RightBracket) { i }
+      / tok(TokenType::LeftParen) _ i:string_length(TokenType::RightParen) _ tok(TokenType::RightParen) { i }
+    // A length may also be a constant expression (`N * 2`), an extension that
+    // xform_resolve_constant_expressions evaluates and gates. A length that is
+    // a whole literal or name keeps its plain form, so the expression is
+    // tried only when the plain length is not followed by `end`.
+    rule string_length(end: TokenType) -> IntegerRef
+      = i:integer_ref() &(_ tok(end.clone())) { i }
+      / e:expression() { IntegerRef::Expression(Box::new(e)) }
     rule incompl_located_var_declarations() -> VarDeclarations = tok(TokenType::Var) _ qualifier:(tok(TokenType::Retain) {DeclarationQualifier::Retain} / tok(TokenType::NonRetain) {DeclarationQualifier::NonRetain})? _ declarations:semisep_or_empty(<incompl_located_var_decl()>) _ tok(TokenType::EndVar) {
       let declarations = declarations.into_iter().map(|decl| {
         let qualifier = qualifier
@@ -2799,7 +2830,7 @@ parser! {
       }
     }
     rule case_list() -> Vec<CaseSelectionKind> = cases_list:case_list_element() ++ (_ tok(TokenType::Comma) _) { cases_list }
-    rule case_list_element() -> CaseSelectionKind = sr:subrange() {CaseSelectionKind::Subrange(sr)} / si:signed_integer() {CaseSelectionKind::SignedInteger(si)} / ev:enumerated_value() {CaseSelectionKind::EnumeratedValue(ev)} / bsl:case_bit_string_literal() {CaseSelectionKind::BitStringLiteral(bsl)}
+    rule case_list_element() -> CaseSelectionKind = sr:case_label_range() {CaseSelectionKind::Subrange(sr)} / typed:typed_integer() {CaseSelectionKind::TypedInteger(typed)} / si:signed_integer() {CaseSelectionKind::SignedInteger(si)} / ev:enumerated_value() {CaseSelectionKind::EnumeratedValue(ev)} / bsl:case_bit_string_literal() {CaseSelectionKind::BitStringLiteral(bsl)}
     // A radix-prefixed bit-string literal used as a CASE label (e.g.
     // `16#D012:`, `2#1010:`) -- a real grammar gap, not a stdlib gap.
     // Deliberately narrower than the general bit_string_literal() rule,

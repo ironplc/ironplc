@@ -104,6 +104,15 @@ impl Layout {
     }
 }
 
+fn signed(value: &SignedInteger) -> i128 {
+    let magnitude = value.value.value as i128;
+    if value.is_neg {
+        -magnitude
+    } else {
+        magnitude
+    }
+}
+
 fn unsupported<T>(reason: impl Into<String>) -> Result<T, SizeError> {
     Err(SizeError::Unsupported(reason.into()))
 }
@@ -290,10 +299,8 @@ impl Sizer<'_> {
 
     fn bound(&self, bound: &SignedIntegerRef) -> Result<i128, SizeError> {
         let value = match bound {
-            SignedIntegerRef::Literal(literal) => {
-                let value = literal.value.value as i128;
-                Some(if literal.is_neg { -value } else { value })
-            }
+            SignedIntegerRef::Literal(literal) => Some(signed(literal)),
+            SignedIntegerRef::Typed(typed) => Some(signed(&typed.value)),
             SignedIntegerRef::Constant(constant) => {
                 self.constants.value(constant).map(|value| value as i128)
             }
@@ -328,6 +335,10 @@ impl Sizer<'_> {
                 self.constants.value(constant).ok_or_else(|| {
                     SizeError::Unsupported("a string length that is not known".into())
                 })?
+            }
+            // Evaluated by the pass that asks, in the order of the library.
+            Some(IntegerRef::Expression(_)) => {
+                return unsupported("a string length written as an expression")
             }
             None => u128::from(self.default_string_length),
         };

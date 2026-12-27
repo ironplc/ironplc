@@ -428,6 +428,11 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         Ok(())
     }
 
+    fn visit_typed_integer(&mut self, node: &TypedInteger) -> Result<Self::Value, Diagnostic> {
+        self.write_ws(&node.to_string());
+        Ok(())
+    }
+
     fn visit_real_literal(&mut self, node: &RealLiteral) -> Result<Self::Value, Diagnostic> {
         self.write_ws(&node.to_string());
         Ok(())
@@ -628,7 +633,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(init) = &node.default {
             self.write_ws(":=");
-            self.visit_signed_integer(init)?;
+            self.visit_integer_literal(init)?;
         }
 
         Ok(())
@@ -675,6 +680,10 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &StructureElementDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
         self.visit_id(&node.name)?;
+        if let Some(address) = &node.address {
+            self.write_ws("AT");
+            self.visit_address_assignment(address)?;
+        }
         self.write_ws(":");
         self.visit_initial_value_assignment_kind(&node.init)
     }
@@ -938,7 +947,7 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
 
         if let Some(iv) = &node.initial_value {
             self.write_ws(":=");
-            self.visit_signed_integer(iv)?;
+            self.visit_integer_literal(iv)?;
         }
 
         Ok(())

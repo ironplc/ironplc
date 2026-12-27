@@ -491,6 +491,34 @@ struct FileArgs {
     /// dialects.
     #[arg(long)]
     allow_sub_millisecond_units: bool,
+    /// Allow an integer written with its type as a `CASE` label or a bound of
+    /// one, such as `INT#5:` or `INT#5..INT#7:`.
+    /// This is an extension not part of IEC 61131-3:2003, which takes a plain
+    /// integer.
+    #[arg(long)]
+    allow_typed_case_labels: bool,
+    /// Allow an integer written with its type as the default of a subrange,
+    /// such as `INT(1..5) := INT#3`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// a plain integer.
+    #[arg(long)]
+    allow_typed_subrange_default: bool,
+    /// Allow an incomplete address on an element of a structure, such as
+    /// `STRUCT start AT %I* : BOOL; END_STRUCT`.
+    /// This is an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_structure_member_address: bool,
+    /// Allow a constant expression as the length of a string, such as
+    /// `STRING[MAX_LEN * 2]`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// an integer literal.
+    #[arg(long)]
+    allow_string_length_expression: bool,
+    /// Allow the keyword AT as the name of a variable or enumeration member.
+    /// No dialect enables this. IEC 61131-3 reserves its keywords, so this is
+    /// an extension.
+    #[arg(long)]
+    allow_at_as_name: bool,
 
     /// Allow a general (non-constant) expression as the value in a
     /// structured/call-style initializer's `name := value` pairs (e.g.
@@ -709,6 +737,11 @@ impl FileArgs {
         options.allow_var_inst |= self.allow_var_inst;
         options.allow_var_stat |= self.allow_var_stat;
         options.allow_keywords_as_names |= self.allow_keywords_as_names;
+        options.allow_typed_case_labels |= self.allow_typed_case_labels;
+        options.allow_typed_subrange_default |= self.allow_typed_subrange_default;
+        options.allow_structure_member_address |= self.allow_structure_member_address;
+        options.allow_string_length_expression |= self.allow_string_length_expression;
+        options.allow_at_as_name |= self.allow_at_as_name;
         options
     }
 }

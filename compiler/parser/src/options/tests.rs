@@ -120,6 +120,10 @@ fn rusty_dialect_enables_exactly_these_flags() {
             "allow_radix_subrange_bounds",
             "allow_var_temp_fb_instances",
             "allow_program_methods",
+            "allow_typed_case_labels",
+            "allow_typed_subrange_default",
+            "allow_structure_member_address",
+            "allow_string_length_expression",
         ],
     );
 }
@@ -194,6 +198,8 @@ fn codesys_dialect_enables_exactly_these_flags() {
             "allow_variable_length_arrays",
             "allow_time_of_day_without_seconds",
             "allow_sub_millisecond_units",
+            "allow_typed_case_labels",
+            "allow_typed_subrange_default",
         ],
     );
 }
@@ -272,6 +278,9 @@ fn twincat_dialect_enables_exactly_these_flags() {
             "allow_variable_length_arrays",
             "allow_time_of_day_without_seconds",
             "allow_sub_millisecond_units",
+            "allow_typed_case_labels",
+            "allow_typed_subrange_default",
+            "allow_structure_member_address",
         ],
     );
 }

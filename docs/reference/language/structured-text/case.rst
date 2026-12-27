@@ -33,6 +33,11 @@ such a bound (``16#01..16#0F``), is an extension; without the
 ``--allow-radix-case-labels`` flag it is reported as
 :doc:`P4041 </reference/compiler/problems/P4041>`.
 
+A label written with its type, such as ``INT#5``, or a subrange label with
+such a bound (``INT#5..INT#7``), is an extension; without the
+``--allow-typed-case-labels`` flag it is reported as
+:doc:`P4136 </reference/compiler/problems/P4136>`.
+
 Every integer label, and each bound of a subrange label, must be a value the
 selector's type can hold, whatever radix it is written in. A label outside
 that range is reported as :doc:`P2026 </reference/compiler/problems/P2026>`.

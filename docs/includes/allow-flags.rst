@@ -264,6 +264,14 @@
    produces :doc:`P4041 </reference/compiler/problems/P4041>`. A plain
    decimal label (``5:``) is standard syntax and is always allowed.
 
+``--allow-typed-case-labels``
+   Allow an integer written with its type, such as ``INT#5`` or
+   ``WORD#16#5``, as a ``CASE`` label or a bound of a subrange label
+   (``INT#5..INT#7:``). IEC 61131-3:2003 takes a plain integer. Without this
+   flag, such a label produces
+   :doc:`P4136 </reference/compiler/problems/P4136>`. Enabled by
+   ``--dialect=rusty``, ``--dialect=codesys``, and ``--dialect=twincat``.
+
 ``--allow-bit-string-case-selector``
    Allow a ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` as the selector of a
    ``CASE`` statement, compared as the unsigned integer of its width. IEC
@@ -295,6 +303,31 @@
    :doc:`P4096 </reference/compiler/problems/P4096>`. The bounds of a
    ``CASE`` subrange label are allowed by ``--allow-radix-case-labels``
    instead.
+
+``--allow-typed-subrange-default``
+   Allow an integer written with its type as the default of a :doc:`subrange
+   </reference/language/data-types/derived/subrange-types>`, such as
+   ``INT(1..5) := INT#3``. IEC 61131-3 takes a plain integer. Without this
+   flag, such a default produces
+   :doc:`P4137 </reference/compiler/problems/P4137>`. Enabled by
+   ``--dialect=rusty``, ``--dialect=codesys``, and ``--dialect=twincat``.
+
+``--allow-string-length-expression``
+   Allow a constant expression as the length of a :doc:`string
+   </reference/language/data-types/elementary/string>`, such as
+   ``STRING[MAX_LEN * 2]``. IEC 61131-3 takes an integer literal. Without
+   this flag, such a length produces
+   :doc:`P4139 </reference/compiler/problems/P4139>`. Enabled by
+   ``--dialect=rusty``.
+
+``--allow-structure-member-address``
+   Allow an incomplete address on an element of a :doc:`structure
+   </reference/language/data-types/derived/structure-types>`, such as
+   ``STRUCT start AT %I* : BOOL; END_STRUCT``. IEC 61131-3:2003 gives one
+   only to a variable. IronPLC does not connect the element to an input or
+   output: it is an ordinary element. Without this flag, such an element
+   produces :doc:`P4138 </reference/compiler/problems/P4138>`. Enabled by
+   ``--dialect=rusty`` and ``--dialect=twincat``.
 
 ``--allow-struct-initializer-expressions``
    Allow a general (non-constant) expression — such as a pointer
@@ -523,6 +556,14 @@
    ``CONTINUE`` was added in Edition 3. Without this flag, ``CONTINUE`` is an
    ordinary identifier, so a ``CONTINUE;`` statement is a syntax error and a
    variable may be named ``continue``.
+
+``--allow-at-as-name``
+   Allow the keyword ``AT`` as the name of a variable or an enumeration
+   member, as in ``VAR at : INT; END_VAR``. ``AT`` before an address
+   (``start AT %IX0.0 : BOOL``) is still the keyword. IEC 61131-3 reserves its
+   keywords. Without this flag, such a name produces
+   :doc:`P4141 </reference/compiler/problems/P4141>`. No dialect enables this
+   flag.
 
 ``--allow-keywords-as-names``
    Allow the keywords ``ON``, ``STEP``, ``R_EDGE``, ``F_EDGE``, ``EN`` and

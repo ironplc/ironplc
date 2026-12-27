@@ -662,6 +662,49 @@ The element is otherwise checked as a variable is: its element type is held
 to an integer (P4091), and the loop writes the array. Lowering counts with
 the element in place (REQ-LOW-lowering-237).
 
+#### 3.16 Integers Written With Their Type
+
+```
+CASE nState OF
+    INT#5..INT#7: bRun := TRUE;
+END_CASE
+nLevel : INT(1..5) := INT#3;
+```
+
+Beckhoff and CODESYS both document that "you can use typed constants wherever
+you can use normal constants", and that a `CASE` label is a constant, a
+literal or a constant expression. IEC 61131-3 Ed. 2 has a `signed_integer`,
+which has no type, in both places. The parser accepts the type in every
+dialect. `rule_typed_case_label_allowed` enforces `--allow-typed-case-labels`
+(P4136) and `rule_typed_subrange_default_allowed` enforces
+`--allow-typed-subrange-default` (P4137), both on for `rusty`, `codesys` and
+`twincat`. RuSTy parses an expression in both places. The flags are separate
+because a `CASE` label and a subrange's default are separate productions,
+which an edition can extend one at a time.
+
+A typed label is the value it states: it must be a value of its own type and
+one the selector's type can hold (P2026), but the two types need not be the
+same.
+
+#### 3.17 An Incomplete Address on a Structure's Element
+
+```
+TYPE ST_Io : STRUCT
+    bStart AT %I* : BOOL;
+END_STRUCT END_TYPE
+```
+
+Beckhoff's *AT-Declaration* page describes `AT` on "structure or function
+block components". CODESYS's *Structure* page says "the AT declaration is not
+permitted here". RuSTy parses an address on a structure's element, complete
+or not, and collects it in its hardware map.
+`rule_structure_member_address_allowed` enforces
+`--allow-structure-member-address` (P4138), on for `rusty` and `twincat`. A
+complete address on an element is still a syntax error: it would put every
+variable of the type at one address, which IronPLC does not implement. No
+toolchain is known to take an address on a union's element, so that is a
+syntax error too.
+
 ## Parser Integration
 
 ### Dialect Gating: Token Transforms as the Gate

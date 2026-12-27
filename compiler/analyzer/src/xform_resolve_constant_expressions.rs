@@ -4,7 +4,9 @@
 //! positions like STRING lengths or array bounds (e.g., `STRING[MY_CONST]`),
 //! this pass substitutes the constant's value so downstream analysis sees
 //! only concrete integer literals. An array bound may also be a constant
-//! expression (`ARRAY[0..N - 1]`), which this pass evaluates the same way.
+//! expression (`ARRAY[0..N - 1]`), which this pass evaluates the same way,
+//! and so may a string length (`STRING[N * 2]`), under a flag of its own,
+//! `--allow-string-length-expression`.
 //!
 //! This is an extension — the IEC 61131-3 standard requires integer
 //! literals in these positions. The `--allow-constant-type-params` flag
@@ -82,6 +84,7 @@ pub fn apply(
         type_sizes,
         scope: ScopeTracker::default(),
         allow_constant_type_params: options.allow_constant_type_params,
+        allow_string_length_expression: options.allow_string_length_expression,
         diagnostics: vec![],
     };
 
@@ -211,6 +214,45 @@ impl ConstantValues for ConstantTable<'_> {
     }
 }
 
+/// What an expression in a type parameter gives, which decides the operands
+/// it may have and the problem that reports one it may not.
+#[derive(Clone, Copy, PartialEq)]
+enum Parameter {
+    ArrayBound,
+    StringLength,
+}
+
+impl Parameter {
+    fn describe(self) -> &'static str {
+        match self {
+            Parameter::ArrayBound => "an array bound",
+            Parameter::StringLength => "a string length",
+        }
+    }
+
+    /// The problem of an expression that is not a constant one the
+    /// parameter accepts.
+    fn not_constant(self) -> Problem {
+        match self {
+            Parameter::ArrayBound => Problem::ArrayBoundNotConstantExpression,
+            Parameter::StringLength => Problem::StringLengthNotConstantExpression,
+        }
+    }
+
+    fn not_constant_at(self, expr: &Expr) -> Diagnostic {
+        Diagnostic::problem(
+            self.not_constant(),
+            Label::span(
+                expr.span(),
+                format!(
+                    "Not an integer constant expression {} accepts",
+                    self.describe()
+                ),
+            ),
+        )
+    }
+}
+
 struct ConstantResolver {
     constants: HashMap<String, ConstantInfo>,
     /// The constants of each global variable list (GVL), by the GVL's name.
@@ -228,6 +270,10 @@ struct ConstantResolver {
     /// When false, a constant reference in a type parameter is rejected outright
     /// (P4029) rather than resolved.
     allow_constant_type_params: bool,
+    /// Whether the `--allow-string-length-expression` extension is enabled.
+    /// When false, a string length written as an expression is rejected
+    /// outright (P4139) rather than evaluated.
+    allow_string_length_expression: bool,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -278,7 +324,8 @@ impl ConstantResolver {
         true
     }
 
-    /// Evaluates an array bound written as a constant expression (`N - 1`).
+    /// Evaluates an array bound or a string length written as a constant
+    /// expression (`N - 1`).
     ///
     /// The operands are integer literals and the integer constants this pass
     /// collected (with the same POU scoping as a bound that is a bare name);
@@ -287,9 +334,11 @@ impl ConstantResolver {
     /// accept in a bound; `/`, `MOD` and `**` have not been, so they are
     /// rejected rather than accepted on IronPLC's own authority (ADR-0036).
     /// With `--allow-sizeof`, `SIZEOF` of a type's name is the type's size
-    /// (see `declared_size`), as TcUnit sizes a buffer from a record.
+    /// (see `declared_size`), as TcUnit sizes a buffer from a record. RuSTy,
+    /// which accepts a string length as an expression, does not evaluate
+    /// `SIZEOF` in one, so it is accepted in an array bound only.
     /// Anything else does not reduce to a constant.
-    fn evaluate_bound(&self, expr: &Expr) -> Result<i128, Diagnostic> {
+    fn evaluate(&self, expr: &Expr, parameter: Parameter) -> Result<i128, Diagnostic> {
         if let Some(reference) = ConstantReference::of(&expr.kind) {
             return self
                 .find(&reference, expr.span())
@@ -297,34 +346,61 @@ impl ConstantResolver {
         }
         match &expr.kind {
             ExprKind::Const(ConstantKind::IntegerLiteral(lit)) => Ok(integer_value(lit)),
-            ExprKind::Expression(inner) => self.evaluate_bound(inner),
+            ExprKind::Expression(inner) => self.evaluate(inner, parameter),
             ExprKind::UnaryOp(unary) if unary.op == UnaryOp::Neg => {
-                let value = self.evaluate_bound(&unary.term)?;
+                let value = self.evaluate(&unary.term, parameter)?;
                 value
                     .checked_neg()
                     .ok_or_else(|| fold_error_to_diagnostic(FoldError::Overflow, expr.span()))
             }
             ExprKind::BinaryOp(binary) => match binary.op {
                 Operator::Add | Operator::Sub | Operator::Mul => {
-                    let left = self.evaluate_bound(&binary.left)?;
-                    let right = self.evaluate_bound(&binary.right)?;
+                    let left = self.evaluate(&binary.left, parameter)?;
+                    let right = self.evaluate(&binary.right, parameter)?;
                     fold_integer_binary(&binary.op, left, right)
                         .map_err(|e| fold_error_to_diagnostic(e, expr.span()))
                 }
                 Operator::Div | Operator::Mod | Operator::Pow => Err(Diagnostic::problem(
-                    Problem::ArrayBoundNotConstantExpression,
+                    parameter.not_constant(),
                     Label::span(
                         expr.span(),
-                        format!("Operator {} is not accepted in an array bound", binary.op),
+                        format!(
+                            "Operator {} is not accepted in {}",
+                            binary.op,
+                            parameter.describe()
+                        ),
                     ),
                 )),
             },
-            ExprKind::Function(_) => match sizeof_operand(&expr.kind) {
-                Some(operand) => self.type_size(operand, expr),
-                None => Err(not_constant_bound(expr)),
-            },
-            _ => Err(not_constant_bound(expr)),
+            ExprKind::Function(_) if parameter == Parameter::ArrayBound => {
+                match sizeof_operand(&expr.kind) {
+                    Some(operand) => self.type_size(operand, expr),
+                    None => Err(parameter.not_constant_at(expr)),
+                }
+            }
+            _ => Err(parameter.not_constant_at(expr)),
         }
+    }
+
+    /// The value of `expr`, a string length written as an expression.
+    fn string_length(&self, expr: &Expr) -> Result<Integer, Diagnostic> {
+        if !self.allow_string_length_expression {
+            return Err(Diagnostic::problem(
+                Problem::StringLengthExpressionNotAllowed,
+                Label::span(expr.span(), "Expression used as a string length"),
+            ));
+        }
+        let value = self.evaluate(expr, Parameter::StringLength)?;
+        let value = u128::try_from(value).map_err(|_| {
+            Diagnostic::problem(
+                Problem::StringLengthNotConstantExpression,
+                Label::span(expr.span(), format!("Length {value} is negative")),
+            )
+        })?;
+        Ok(Integer {
+            value,
+            span: expr.span(),
+        })
     }
 
     /// The size of the type `operand`, as `SIZEOF(operand)`, the whole of
@@ -333,7 +409,7 @@ impl ConstantResolver {
     /// is not supported.
     fn type_size(&self, operand: SizeofOperand, expr: &Expr) -> Result<i128, Diagnostic> {
         let Some(sizes) = &self.type_sizes else {
-            return Err(not_constant_bound(expr));
+            return Err(Parameter::ArrayBound.not_constant_at(expr));
         };
         // A type declaration names the constants declared outside every POU,
         // which are those known before the fold entered a scope.
@@ -359,16 +435,6 @@ impl ConstantResolver {
     }
 }
 
-fn not_constant_bound(expr: &Expr) -> Diagnostic {
-    Diagnostic::problem(
-        Problem::ArrayBoundNotConstantExpression,
-        Label::span(
-            expr.span(),
-            "Array bound is not an integer constant expression",
-        ),
-    )
-}
-
 impl<E> Fold<E> for ConstantResolver {
     fn fold_integer_ref(&mut self, node: IntegerRef) -> Result<IntegerRef, E> {
         match node {
@@ -390,12 +456,20 @@ impl<E> Fold<E> for ConstantResolver {
                     }
                 }
             }
+            IntegerRef::Expression(ref expr) => match self.string_length(expr) {
+                Ok(length) => Ok(IntegerRef::Literal(length)),
+                Err(diagnostic) => {
+                    self.diagnostics.push(diagnostic);
+                    Ok(node)
+                }
+            },
         }
     }
 
     fn fold_signed_integer_ref(&mut self, node: SignedIntegerRef) -> Result<SignedIntegerRef, E> {
         match node {
-            SignedIntegerRef::Literal(_) => Ok(node),
+            // A typed integer is a CASE label's bound, which is no reference.
+            SignedIntegerRef::Literal(_) | SignedIntegerRef::Typed(_) => Ok(node),
             SignedIntegerRef::Constant(ref constant) => {
                 if self.reject_if_not_allowed(&constant.name) {
                     return Ok(node);
@@ -429,7 +503,7 @@ impl<E> Fold<E> for ConstantResolver {
                     );
                     return Ok(node);
                 }
-                match self.evaluate_bound(expr) {
+                match self.evaluate(expr, Parameter::ArrayBound) {
                     Ok(value) => {
                         let span = expr.span();
                         Ok(SignedIntegerRef::Literal(SignedInteger {
@@ -488,6 +562,9 @@ mod bound_expression_tests;
 
 #[cfg(test)]
 mod sizeof_bound_tests;
+
+#[cfg(test)]
+mod string_length_tests;
 
 #[cfg(test)]
 mod tests;

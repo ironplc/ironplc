@@ -372,13 +372,17 @@ impl SignedInteger {
 pub enum IntegerRef {
     Literal(Integer),
     Constant(Box<ConstantRef>),
+    /// A constant expression such as `N * 2`, accepted only as a string
+    /// length. An extension, evaluated to a `Literal` before the type
+    /// environment is built.
+    Expression(Box<Expr>),
 }
 
 impl IntegerRef {
     pub fn as_integer(&self) -> Option<&Integer> {
         match self {
             IntegerRef::Literal(i) => Some(i),
-            IntegerRef::Constant(_) => None,
+            IntegerRef::Constant(_) | IntegerRef::Expression(_) => None,
         }
     }
 }
@@ -396,12 +400,16 @@ pub enum SignedIntegerRef {
     /// bound. An extension under the same flag as `Constant`, evaluated to a
     /// `Literal` before the type environment is built.
     Expression(Box<Expr>),
+    /// An integer written with its type (`INT#5`), accepted only as a bound
+    /// of a `CASE` label. An extension.
+    Typed(Box<TypedInteger>),
 }
 
 impl SignedIntegerRef {
     pub fn as_signed_integer(&self) -> Option<&SignedInteger> {
         match self {
             SignedIntegerRef::Literal(si) => Some(si),
+            SignedIntegerRef::Typed(typed) => Some(&typed.value),
             SignedIntegerRef::Constant(_) | SignedIntegerRef::Expression(_) => None,
         }
     }
@@ -521,6 +529,32 @@ impl fmt::Display for IntegerLiteral {
             Some(dt) => write!(f, "{}#{}", dt, self.value),
             None => write!(f, "{}", self.value),
         }
+    }
+}
+
+/// An integer written with its type, such as `INT#5` or `WORD#16#5`, as a
+/// `CASE` label or a bound of one.
+///
+/// Edition 2 takes a plain integer there, so this is not an
+/// [`IntegerLiteral`], whose type is optional: the type is what makes it an
+/// extension, and what the rule that gates it looks for.
+#[derive(Clone, Debug, PartialEq, Recurse)]
+pub struct TypedInteger {
+    /// An integer or bit-string type.
+    #[recurse(ignore)]
+    pub type_name: ElementaryTypeName,
+    pub value: SignedInteger,
+}
+
+impl Located for TypedInteger {
+    fn span(&self) -> SourceSpan {
+        self.value.value.span()
+    }
+}
+
+impl fmt::Display for TypedInteger {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}#{}", self.type_name.as_id(), self.value)
     }
 }
 
@@ -1912,7 +1946,9 @@ impl fmt::Display for EnumeratedValue {
 pub struct SubrangeDeclaration {
     pub type_name: TypeName,
     pub spec: SubrangeSpecificationKind,
-    pub default: Option<SignedInteger>,
+    /// The value written after `:=`, if any. One written with its type
+    /// (`INT#3`) is an extension.
+    pub default: Option<IntegerLiteral>,
 }
 
 /// Subrange specification: either a reference to a named subrange type
@@ -2107,6 +2143,9 @@ pub struct StructureDeclaration {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub struct StructureElementDeclaration {
     pub name: Id,
+    /// The incomplete address the element is declared at (`AT %I*`), an
+    /// extension. The I/O configuration completes it.
+    pub address: Option<AddressAssignment>,
     pub init: InitialValueAssignmentKind,
 }
 
@@ -3250,8 +3289,9 @@ pub struct ArrayInitialValueAssignment {
 pub struct SubrangeInitialValueAssignment {
     pub spec: SubrangeSpecificationKind,
     /// The value written after `:=`, if any. Without one, the variable
-    /// starts at the lower bound of the range.
-    pub initial_value: Option<SignedInteger>,
+    /// starts at the lower bound of the range. One written with its type
+    /// (`INT#3`) is an extension.
+    pub initial_value: Option<IntegerLiteral>,
 }
 
 impl SubrangeInitialValueAssignment {

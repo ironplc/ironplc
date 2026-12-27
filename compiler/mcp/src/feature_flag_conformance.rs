@@ -607,6 +607,42 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nt : TIME := T#1ms1000us;\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
+    // `INT#5:`: rejected (P4136) when the flag is off.
+    FlagFixture {
+        key: "allow_typed_case_labels",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nn : INT;\nEND_VAR\nCASE n OF\nINT#5: n := 1;\nEND_CASE;\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `INT(1..5) := INT#3`: rejected (P4137) when the flag is off.
+    FlagFixture {
+        key: "allow_typed_subrange_default",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nn : INT(1..5) := INT#3;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `AT %I*` on a structure's element: rejected (P4138) when the flag is
+    // off.
+    FlagFixture {
+        key: "allow_structure_member_address",
+        prereqs: &[],
+        source: "TYPE Io : STRUCT start AT %I* : BOOL; END_STRUCT; END_TYPE\nPROGRAM main\nVAR\nio : Io;\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `STRING[2 * 5]`: rejected (P4139) when the flag is off.
+    FlagFixture {
+        key: "allow_string_length_expression",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\ns : STRING[2 * 5];\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // A variable named `at`: rejected (P4141) when the flag is off.
+    FlagFixture {
+        key: "allow_at_as_name",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nat : INT;\nEND_VAR\nat := 1;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `Type.value`: rejected (P4104) when the flag is off.
     FlagFixture {
         key: "allow_dotted_enum_value",

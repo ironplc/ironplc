@@ -129,11 +129,26 @@ hex, binary, or octal:
        Byte_Range : INT (16#00 .. 16#FF);
    END_TYPE
 
+Typed Default (Language Extension)
+----------------------------------
+
+.. include:: ../../../../includes/requires-dialect-extension.rst
+
+With the ``--allow-typed-subrange-default`` flag, the default can be written
+with its type:
+
+.. code-block::
+
+   TYPE
+       Level : INT (1 .. 5) := INT#3;
+   END_TYPE
+
 Related Problem Codes
 ---------------------
 
 - :doc:`/reference/compiler/problems/P2026` — Constant outside the subrange
 - :doc:`/reference/compiler/problems/P4096` — Radix bound without the flag
+- :doc:`/reference/compiler/problems/P4137` — Typed default without the flag
 
 See Also
 --------
