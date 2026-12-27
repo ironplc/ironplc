@@ -25,6 +25,7 @@ use crate::stack::OperandStack;
 use crate::str_to_num;
 use crate::string_array;
 use crate::string_ops;
+use crate::temporal_to_str::temporal_text;
 use crate::variable_table::{VariableScope, VariableTable};
 use ironplc_container::opcode;
 use ironplc_container::Slot;
@@ -1629,6 +1630,18 @@ pub(crate) fn execute_with_hook<H: DebugHook>(
                     opcode::builtin::CONV_F64_TO_STR => {
                         let val = stack.pop()?.as_f64();
                         let slot = num_to_str(val, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
+                        stack.push(slot)?;
+                    }
+                    opcode::builtin::CONV_TIME_TO_STR
+                    | opcode::builtin::CONV_UTIME_TO_STR
+                    | opcode::builtin::CONV_LTIME_TO_STR
+                    | opcode::builtin::CONV_ULTIME_TO_STR
+                    | opcode::builtin::CONV_TOD_TO_STR
+                    | opcode::builtin::CONV_DATE_TO_STR
+                    | opcode::builtin::CONV_DT_TO_STR => {
+                        let text = temporal_text(func_id, stack.pop()?)
+                            .ok_or(Trap::InvalidBuiltinFunction(FunctionId::new(func_id)))?;
+                        let slot = num_to_str(text, &mut temp_alloc, temp_buf, max_temp_buf_bytes)?;
                         stack.push(slot)?;
                     }
                     opcode::builtin::CMP_STR => {

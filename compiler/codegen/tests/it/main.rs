@@ -320,6 +320,7 @@ mod end_to_end_system_uptime;
 mod end_to_end_tc2_math;
 mod end_to_end_tc2_standard;
 mod end_to_end_tc2_utilities;
+mod end_to_end_temporal_to_string;
 mod end_to_end_temporal_widening;
 mod end_to_end_this_value;
 mod end_to_end_time_function;

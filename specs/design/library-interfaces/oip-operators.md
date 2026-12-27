@@ -115,6 +115,12 @@ Against the names of IronPLC's standard tables:
      time or calendar type and `STRING`, and between the short and long time
      types.
 
+   The conversions from `TIME`, `LTIME`, `TOD`, `DATE` and `DT` (in every
+   spelling) to `STRING` have since joined IronPLC's tables, so the base set
+   keeps them. They write the text every profile writes
+   ([twincat-time-to-string.md](twincat-time-to-string.md)); whether OIP writes
+   the same text is not established.
+
    `LOWER_BOUND` and `UPPER_BOUND` are part of the dialect in IronPLC
    (`--allow-variable-length-arrays`), not of a base set.
 6. **Names only through a library.** None.

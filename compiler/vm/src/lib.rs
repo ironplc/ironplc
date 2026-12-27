@@ -40,6 +40,7 @@ pub(crate) mod str_to_num;
 pub(crate) mod str_to_real;
 pub(crate) mod string_array;
 pub(crate) mod string_ops;
+mod temporal_to_str;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub(crate) mod variable_table;

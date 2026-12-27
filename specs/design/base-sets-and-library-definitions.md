@@ -369,9 +369,9 @@ manual documents or describes, `ATAN2` and the `_INT` counters among them. It
 leaves out:
 
 - `CONCAT_DATE_TOD` and the BCD conversions;
-- the conversions from a date or time type to a number or a bit string, and
-  from a number or a bit string to a date or time type other than `TIME` and
-  `LTIME`;
+- the conversions from a date or time type to a number, a bit string or a
+  `STRING`, and from a number or a bit string to a date or time type other
+  than `TIME` and `LTIME`;
 - `SINT_TO_STRING` and `WORD_TO_STRING`.
 
 The manual says that `INT_TO_STRING` does not exist either, but RuSTy has it

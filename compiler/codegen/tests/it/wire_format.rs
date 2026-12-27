@@ -247,6 +247,13 @@ fn builtin_func_ids_when_number_to_string_builtins_then_pinned_values() {
     assert_eq!(opcode::builtin::CONV_I64_TO_STR, 0x03AE);
     assert_eq!(opcode::builtin::CONV_U64_TO_STR, 0x03AF);
     assert_eq!(opcode::builtin::CONV_F64_TO_STR, 0x03B0);
+    assert_eq!(opcode::builtin::CONV_TIME_TO_STR, 0x03B1);
+    assert_eq!(opcode::builtin::CONV_UTIME_TO_STR, 0x03B2);
+    assert_eq!(opcode::builtin::CONV_LTIME_TO_STR, 0x03B3);
+    assert_eq!(opcode::builtin::CONV_ULTIME_TO_STR, 0x03B4);
+    assert_eq!(opcode::builtin::CONV_TOD_TO_STR, 0x03B5);
+    assert_eq!(opcode::builtin::CONV_DATE_TO_STR, 0x03B6);
+    assert_eq!(opcode::builtin::CONV_DT_TO_STR, 0x03B7);
 }
 
 #[test]

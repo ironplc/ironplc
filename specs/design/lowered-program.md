@@ -1392,6 +1392,13 @@ for every code unit `CONCAT`, `INSERT` and `REPLACE` join, and for every one
 **REQ-LOW-lowering-168** The result of a conversion to a string has the
 default capacity.
 
+**REQ-LOW-lowering-242** A conversion of a `TIME`, `LTIME`, `TOD`, `DATE` or
+`DT` to a `STRING` calls the intrinsic of its kind, and for a duration of its
+sign (`TimeToString`, `UTimeToString`, `LTimeToString`, `ULTimeToString`,
+`TodToString`, `DateToString`, `DtToString`), not the conversion of the count
+it is stored as. The long date and time types have no conversion to a
+`STRING`.
+
 The bytecode backend cannot meet REQ-LOW-codegen-055 yet, and lowering cannot
 fix that. The VM's pool of temporary buffers is sized once, by two container
 header fields, `num_temp_bufs` and `max_temp_buf_bytes`
@@ -2729,6 +2736,18 @@ say, and the number is one its target type holds; a conversion to a `STRING`
 writes an integer's decimal digits, after a `-` when it is negative, and a
 `REAL` or `LREAL` as the shortest decimal that reads back as it, without an
 exponent.
+
+**REQ-LOW-codegen-236** A conversion of a time or a date to a `STRING` writes
+its literal, the same under every profile: the short keyword (`T#`, `LTIME#`,
+`TOD#`, `D#`, `DT#`); for a duration, a `-` when it is negative, then each
+unit that is not zero, largest first and in lower case (`d`, `h`, `m`, `s`,
+`ms`, and `us` and `ns` for an `LTIME`), or `0ms` (`0ns`) when it is zero;
+`hh:mm:ss.sss` for a time of day; `yyyy-MM-dd` for a date; and
+`yyyy-MM-dd-hh:mm:ss` for a date and time. The text is the one
+[twincat-time-to-string.md](library-interfaces/twincat-time-to-string.md)
+establishes, which IEC 61131-3 allows; where that spec does not establish a
+case (zero units, zero, days in a `TIME`, `.000`), the text is IronPLC's
+choice.
 
 **REQ-LOW-codegen-233** A conversion to a `STRING` writes the whole text of
 its number into its result and cuts it only at the result's capacity: the

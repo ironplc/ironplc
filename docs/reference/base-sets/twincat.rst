@@ -109,6 +109,21 @@ Data Types
        member starts at ``0``, and ``sVersion`` starts empty. No value is
        checked on assignment.
 
+Conversions of Times and Dates to STRING
+----------------------------------------
+
+``TIME_TO_STRING``, ``LTIME_TO_STRING``, ``TOD_TO_STRING``,
+``DATE_TO_STRING`` and ``DT_TO_STRING`` write the text TwinCAT 3 writes for
+the values it has been observed with, as in ``T#12h34m15s10ms`` and
+``DT#1996-05-06-15:36:30``. See
+:doc:`/reference/standard-library/functions/type-conversions` for the text.
+
+TwinCAT has not been observed to write a duration with a zero unit in the
+middle, a zero duration, a ``TIME`` of a day or more, or a time of day with
+zero milliseconds, so the text IronPLC writes for these may differ from
+TwinCAT's. Versions of TwinCAT before 3.1.4024 write a ``TIME``'s hours as
+minutes, as in ``T#754m15s10ms``; IronPLC writes hours.
+
 Examples
 --------
 
@@ -123,6 +138,16 @@ Examples
            iMajor := 1, iMinor := 2, iBuild := 0, iRevision := 0,
            nFlags := 1, sVersion := '1.2.0');
    END_VAR
+
+Conversions from STRING
+-----------------------
+
+.. include:: ../../includes/string-to-num-ignore-trailing.rst
+
+.. include:: ../../includes/string-to-num-codesys-range.rst
+
+Beckhoff documents the same conversion: characters after the digits are
+allowed, as in ``'34abc'``, which converts to 34, and none before them.
 
 Independence
 ------------

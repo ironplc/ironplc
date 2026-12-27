@@ -5,8 +5,10 @@
 # specs/design/library-interfaces/rusty-operators.md: it keeps the names of
 # the Edition 3 tables that RuSTy's manual documents or describes. It leaves
 # out what the manual does not: CONCAT_DATE_TOD, the BCD conversions, the
-# conversions from a date or time type to a number or a bit string, and those
-# from a number or a bit string to one other than TIME and LTIME. It also
+# conversions from a date or time type to a number, a bit string or a STRING,
+# and those from a number or a bit string to one other than TIME and LTIME.
+# Whether the manual's <TYPE>_TO_STRING covers the date and time types is not
+# established, so those conversions are left out. It also
 # leaves out SINT_TO_STRING and WORD_TO_STRING, which the manual says do not
 # exist. The manual says the same of INT_TO_STRING, but RuSTy has it (the
 # maintainer, 2026-12-25), so it is kept. TRUNC is kept with RuSTy's result
