@@ -393,7 +393,7 @@ cannot prove a model "never saw" an original in training, so clean provenance is
 demonstrated by a **factual, durable record** rather than an unprovable claim:
 
 - The manifest lists the **public references** the library was authored from
-  (**REQ-CL-sources-007**) — inputs, not a legal judgment.
+  (REQ-CL-sources-007) — inputs, not a legal judgment.
 - The clean-room spec authored from those references is committed and **merged as
   its own non-squashed git entry**, and the reviewer is recorded by git history.
 
@@ -574,7 +574,7 @@ Prior open questions are now decided:
 - **Tier C** (vendored third-party, e.g. OSCAT) is **not** shipped through this
   mechanism — it is a separate distribution mechanism (see *Non-Goals*).
 - **Dialects never auto-activate libraries** — dialect and vendor are independent
-  axes (**REQ-CL-analyzer-006**).
+  axes (REQ-CL-analyzer-006).
 - **Qualified access** — names inject **flat**. A prefix the source writes on a
   type name or a function call is accepted when it names the library that
   declares the type or function (*A prefix on a type name*, *A prefix on a
@@ -627,7 +627,7 @@ Implications for this design:
 - A `<SystemLibrary>true</SystemLibrary>` child marks CODESYS/visualization
   system libraries (e.g. `Recipe Management`, `VisuElems`). These are not
   vendor-authored ST we would bundle; the first increment skips them.
-- The version is commonly `*`, so **REQ-CL-sources-003** name matching is the
+- The version is commonly `*`, so REQ-CL-sources-003 name matching is the
   load-bearing rule; version matching is the residual open question above.
 
 ## References

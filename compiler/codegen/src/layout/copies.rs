@@ -26,7 +26,7 @@ use ironplc_ir::lowered::{PouId, Program, Section, TypeKind, VarId};
 use super::calls::Calling;
 use super::declarations::{held, held_type, loaded_at, Layout};
 use super::names::ScopeId;
-use super::pous::{copy_slots, frame, instance_type, named_field};
+use super::pous::{copy_slots, frame, instance_type, named, named_field};
 use super::region::Region;
 use super::{MethodCopy, MethodLayout, Relocation};
 use crate::access::Stored;
@@ -72,6 +72,14 @@ impl Layout {
                 _ => None,
             };
             calling.add(section, var, current, string);
+            self.debug.local(
+                types,
+                current,
+                function_id,
+                Some(section),
+                &named(lowering, var)?.name,
+                held(lowering, var)?,
+            );
             relocation.slots.insert(
                 Stored::Var(var),
                 self.counter.slot(usize::from(current.raw())),
@@ -83,6 +91,13 @@ impl Layout {
         let mut return_op_type = DEFAULT_OP_TYPE;
         if let Some(result) = frame.result {
             return_op_type = loaded_at(held_type(lowering, result));
+            self.debug.result(
+                types,
+                current,
+                function_id,
+                &named(lowering, result)?.name,
+                held(lowering, result)?,
+            );
             relocation.slots.insert(Stored::Var(result), current);
         }
         current = self.counter.after(current);

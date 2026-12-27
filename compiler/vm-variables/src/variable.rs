@@ -124,6 +124,11 @@ impl Variable {
         }
     }
 
+    /// The slot the debug section records for the variable.
+    pub(crate) fn var_index(&self) -> VarIndex {
+        self.var_index
+    }
+
     /// The variable's name, as declared (REQ-VA-vm-variables-004).
     pub fn name(&self) -> &str {
         &self.name

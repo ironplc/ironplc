@@ -413,6 +413,12 @@ pub enum Intrinsic {
     U32ToString,
     /// `REAL_TO_STRING`.
     F32ToString,
+    /// `LINT_TO_STRING`.
+    I64ToString,
+    /// `ULINT_TO_STRING` and `LWORD_TO_STRING`.
+    U64ToString,
+    /// `LREAL_TO_STRING`.
+    F64ToString,
 }
 
 const U32: Param = Param::Value(ScalarType::I32(Signedness::Unsigned));
@@ -639,6 +645,9 @@ impl Intrinsic {
             Intrinsic::I32ToString => Signature::fixed(&[I32], STRING),
             Intrinsic::U32ToString => Signature::fixed(&[U32], STRING),
             Intrinsic::F32ToString => Signature::fixed(&[F32], STRING),
+            Intrinsic::I64ToString => Signature::fixed(&[I64], STRING),
+            Intrinsic::U64ToString => Signature::fixed(&[U64], STRING),
+            Intrinsic::F64ToString => Signature::fixed(&[F64], STRING),
         }
     }
 
@@ -768,6 +777,9 @@ impl Intrinsic {
             Intrinsic::I32ToString => "i32_to_string",
             Intrinsic::U32ToString => "u32_to_string",
             Intrinsic::F32ToString => "f32_to_string",
+            Intrinsic::I64ToString => "i64_to_string",
+            Intrinsic::U64ToString => "u64_to_string",
+            Intrinsic::F64ToString => "f64_to_string",
         }
     }
 }

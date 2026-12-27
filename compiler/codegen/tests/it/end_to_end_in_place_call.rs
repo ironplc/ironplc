@@ -202,7 +202,7 @@ fn run_when_call_in_place_then_backends_agree(
     assert_eq!(actual, expected);
 }
 
-/// REQ-LOW-codegen-228: a call with outputs in a function's body reads the
+/// REQ-LOW-codegen-234: a call with outputs in a function's body reads the
 /// output through a reference to the called function's variable, so the
 /// call runs as it does in a program.
 #[test]

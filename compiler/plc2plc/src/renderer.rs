@@ -673,6 +673,10 @@ impl Visitor<Diagnostic> for LibraryRenderer<'_> {
         node: &StructureElementDeclaration,
     ) -> Result<Self::Value, Diagnostic> {
         self.visit_id(&node.name)?;
+        if let Some(address) = &node.address {
+            self.write_ws("AT");
+            self.visit_address_assignment(address)?;
+        }
         self.write_ws(":");
         self.visit_initial_value_assignment_kind(&node.init)
     }

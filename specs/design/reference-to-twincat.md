@@ -333,48 +333,48 @@ bare operand with its dereference.
 
 | Req | Claim | Test fn | Crate |
 |-----|-------|---------|-------|
-| **REQ-RTO-parser-001** | `codesys` enables `allow_reference_to` | `options_spec_req_rto_001_*` | parser |
-| **REQ-RTO-parser-002** | `rusty` does not enable `allow_reference_to` | `options_spec_req_rto_002_*` | parser |
-| **REQ-RTO-parser-003** | Both flags coexist (ADR-0038) | `options_spec_req_rto_003_*` | parser |
-| **REQ-RTO-parser-100** | `REFERENCE` lexes as `Reference` | `lexer_spec_req_rto_100_*` | parser |
-| **REQ-RTO-parser-101** | Flag off → `REFERENCE` demoted | `xform_spec_req_rto_101_*` | parser |
-| **REQ-RTO-parser-102** | Flag on → `REFERENCE` kept | `xform_spec_req_rto_102_*` | parser |
-| **REQ-RTO-parser-103** | `REFERENCE` identifier in standard mode | `parser_spec_req_rto_103_*` | parser |
-| **REQ-RTO-parser-200** | `REFERENCE TO` var decl tagged | `parser_spec_req_rto_200_*` | parser |
-| **REQ-RTO-parser-201** | `REFERENCE TO` type decl tagged | `parser_spec_req_rto_201_*` | parser |
-| **REQ-RTO-parser-202** | `REF_TO` tagged `RefTo` | `parser_spec_req_rto_202_*` | parser |
-| **REQ-RTO-parser-210** | `REF=` parses as reference binding | `parser_spec_req_rto_210_*` | parser |
-| **REQ-RTO-parser-211** | `REF=` to a method call keeps the call | `parser_spec_req_rto_211_*` | parser |
-| **REQ-RTO-parser-212** | `REF=` to a function call keeps the call | `parser_spec_req_rto_212_*` | parser |
-| **REQ-RTO-parser-220** | `ARRAY OF REFERENCE TO` tagged | `parser_spec_req_rto_220_*` | parser |
-| **REQ-RTO-parser-240** | `REFERENCE TO` return type tagged | `parser_spec_req_rto_240_*` | parser |
-| **REQ-RTO-parser-241** | Flag off → `REFERENCE TO` return type rejected | `parser_spec_req_rto_241_*` | parser |
-| **REQ-RTO-parser-242** | `REF_TO` return type in place rejected | `parser_spec_req_rto_242_*` | parser |
-| **REQ-RTO-analyzer-300** | `REFERENCE TO T` resolves to Reference | `analyzer_spec_req_rto_300_*` | analyzer |
-| **REQ-RTO-analyzer-301** | Reference bind type mismatch rejected | `analyzer_spec_req_rto_301_*` | analyzer |
-| **REQ-RTO-analyzer-310** | Undeclared reference return target rejected | `analyzer_spec_req_rto_310_*` | analyzer |
-| **REQ-RTO-analyzer-320** | `REF=` to a non-reference call rejected | `analyzer_spec_req_rto_320_*` | analyzer |
-| **REQ-RTO-analyzer-321** | `REF=` to a mismatched reference call rejected | `analyzer_spec_req_rto_321_*` | analyzer |
-| **REQ-RTO-codegen-400** | Read through `^` yields value | `codegen_spec_req_rto_400_*` | codegen |
-| **REQ-RTO-codegen-401** | Write through `^` stores value | `codegen_spec_req_rto_401_*` | codegen |
-| **REQ-RTO-codegen-402** | Unbound deref traps NullDereference | `codegen_spec_req_rto_402_*` | codegen |
-| **REQ-RTO-codegen-420** | `ARRAY OF REFERENCE TO` element access | `codegen_spec_req_rto_420_*` | codegen |
-| **REQ-RTO-codegen-421** | Named array type target subscript | `codegen_spec_req_rto_421_*` | codegen |
-| **REQ-RTO-codegen-440** | `REF=` to a call's reference reads and writes the target | `codegen_spec_req_rto_440_*` | codegen |
-| **REQ-RTO-codegen-442** | `REF=` to a method's field reference reads the field | `codegen_spec_req_rto_442_*` | codegen |
-| **REQ-RTO-codegen-441** | `REF=` to an own method's reference | `codegen_spec_req_rto_441_*` | codegen |
-| **REQ-RTO-plc2plc-600** | `REFERENCE TO` declaration renders | `plc2plc_spec_req_rto_600_*` | plc2plc |
-| **REQ-RTO-plc2plc-601** | `REF=` binding renders | `plc2plc_spec_req_rto_601_*` | plc2plc |
-| **REQ-RTO-plc2plc-602** | `REF_TO` still renders (regression) | `plc2plc_spec_req_rto_602_*` | plc2plc |
-| **REQ-RTO-plc2plc-603** | Reference return types render | `plc2plc_spec_req_rto_603_*` | plc2plc |
-| **REQ-RTO-plc2plc-604** | `REF=` to a call renders | `plc2plc_spec_req_rto_604_*` | plc2plc |
-| **REQ-RTO-codegen-500** | A bare read auto-dereferences | `codegen_spec_req_rto_500_*` | codegen |
-| **REQ-RTO-codegen-501** | A bare write auto-dereferences | `codegen_spec_req_rto_501_*` | codegen |
-| **REQ-RTO-analyzer-502** | The target of `REF=` is not auto-dereferenced | `analyzer_spec_req_rto_502_*` | analyzer |
-| **REQ-RTO-codegen-503** | `__ISVALIDREF` reflects binding state | `codegen_spec_req_rto_503_*` | codegen |
-| **REQ-RTO-codegen-504** | Aliasing observed through implicit deref | `codegen_spec_req_rto_504_*` | codegen |
-| **REQ-RTO-analyzer-505** | `__ISVALIDREF` recognized only when flag set | `analyzer_spec_req_rto_505_*` | analyzer |
-| **REQ-RTO-codegen-510** | Arithmetic on a bare reference uses the deref value | `codegen_spec_req_rto_510_*` | codegen |
+| REQ-RTO-parser-001 | `codesys` enables `allow_reference_to` | `options_spec_req_rto_001_*` | parser |
+| REQ-RTO-parser-002 | `rusty` does not enable `allow_reference_to` | `options_spec_req_rto_002_*` | parser |
+| REQ-RTO-parser-003 | Both flags coexist (ADR-0038) | `options_spec_req_rto_003_*` | parser |
+| REQ-RTO-parser-100 | `REFERENCE` lexes as `Reference` | `lexer_spec_req_rto_100_*` | parser |
+| REQ-RTO-parser-101 | Flag off → `REFERENCE` demoted | `xform_spec_req_rto_101_*` | parser |
+| REQ-RTO-parser-102 | Flag on → `REFERENCE` kept | `xform_spec_req_rto_102_*` | parser |
+| REQ-RTO-parser-103 | `REFERENCE` identifier in standard mode | `parser_spec_req_rto_103_*` | parser |
+| REQ-RTO-parser-200 | `REFERENCE TO` var decl tagged | `parser_spec_req_rto_200_*` | parser |
+| REQ-RTO-parser-201 | `REFERENCE TO` type decl tagged | `parser_spec_req_rto_201_*` | parser |
+| REQ-RTO-parser-202 | `REF_TO` tagged `RefTo` | `parser_spec_req_rto_202_*` | parser |
+| REQ-RTO-parser-210 | `REF=` parses as reference binding | `parser_spec_req_rto_210_*` | parser |
+| REQ-RTO-parser-211 | `REF=` to a method call keeps the call | `parser_spec_req_rto_211_*` | parser |
+| REQ-RTO-parser-212 | `REF=` to a function call keeps the call | `parser_spec_req_rto_212_*` | parser |
+| REQ-RTO-parser-220 | `ARRAY OF REFERENCE TO` tagged | `parser_spec_req_rto_220_*` | parser |
+| REQ-RTO-parser-240 | `REFERENCE TO` return type tagged | `parser_spec_req_rto_240_*` | parser |
+| REQ-RTO-parser-241 | Flag off → `REFERENCE TO` return type rejected | `parser_spec_req_rto_241_*` | parser |
+| REQ-RTO-parser-242 | `REF_TO` return type in place rejected | `parser_spec_req_rto_242_*` | parser |
+| REQ-RTO-analyzer-300 | `REFERENCE TO T` resolves to Reference | `analyzer_spec_req_rto_300_*` | analyzer |
+| REQ-RTO-analyzer-301 | Reference bind type mismatch rejected | `analyzer_spec_req_rto_301_*` | analyzer |
+| REQ-RTO-analyzer-310 | Undeclared reference return target rejected | `analyzer_spec_req_rto_310_*` | analyzer |
+| REQ-RTO-analyzer-320 | `REF=` to a non-reference call rejected | `analyzer_spec_req_rto_320_*` | analyzer |
+| REQ-RTO-analyzer-321 | `REF=` to a mismatched reference call rejected | `analyzer_spec_req_rto_321_*` | analyzer |
+| REQ-RTO-codegen-400 | Read through `^` yields value | `codegen_spec_req_rto_400_*` | codegen |
+| REQ-RTO-codegen-401 | Write through `^` stores value | `codegen_spec_req_rto_401_*` | codegen |
+| REQ-RTO-codegen-402 | Unbound deref traps NullDereference | `codegen_spec_req_rto_402_*` | codegen |
+| REQ-RTO-codegen-420 | `ARRAY OF REFERENCE TO` element access | `codegen_spec_req_rto_420_*` | codegen |
+| REQ-RTO-codegen-421 | Named array type target subscript | `codegen_spec_req_rto_421_*` | codegen |
+| REQ-RTO-codegen-440 | `REF=` to a call's reference reads and writes the target | `codegen_spec_req_rto_440_*` | codegen |
+| REQ-RTO-codegen-442 | `REF=` to a method's field reference reads the field | `codegen_spec_req_rto_442_*` | codegen |
+| REQ-RTO-codegen-441 | `REF=` to an own method's reference | `codegen_spec_req_rto_441_*` | codegen |
+| REQ-RTO-plc2plc-600 | `REFERENCE TO` declaration renders | `plc2plc_spec_req_rto_600_*` | plc2plc |
+| REQ-RTO-plc2plc-601 | `REF=` binding renders | `plc2plc_spec_req_rto_601_*` | plc2plc |
+| REQ-RTO-plc2plc-602 | `REF_TO` still renders (regression) | `plc2plc_spec_req_rto_602_*` | plc2plc |
+| REQ-RTO-plc2plc-603 | Reference return types render | `plc2plc_spec_req_rto_603_*` | plc2plc |
+| REQ-RTO-plc2plc-604 | `REF=` to a call renders | `plc2plc_spec_req_rto_604_*` | plc2plc |
+| REQ-RTO-codegen-500 | A bare read auto-dereferences | `codegen_spec_req_rto_500_*` | codegen |
+| REQ-RTO-codegen-501 | A bare write auto-dereferences | `codegen_spec_req_rto_501_*` | codegen |
+| REQ-RTO-analyzer-502 | The target of `REF=` is not auto-dereferenced | `analyzer_spec_req_rto_502_*` | analyzer |
+| REQ-RTO-codegen-503 | `__ISVALIDREF` reflects binding state | `codegen_spec_req_rto_503_*` | codegen |
+| REQ-RTO-codegen-504 | Aliasing observed through implicit deref | `codegen_spec_req_rto_504_*` | codegen |
+| REQ-RTO-analyzer-505 | `__ISVALIDREF` recognized only when flag set | `analyzer_spec_req_rto_505_*` | analyzer |
+| REQ-RTO-codegen-510 | Arithmetic on a bare reference uses the deref value | `codegen_spec_req_rto_510_*` | codegen |
 
 ## Out of scope (this document)
 

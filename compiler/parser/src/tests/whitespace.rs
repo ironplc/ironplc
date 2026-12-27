@@ -308,6 +308,11 @@ END_CONFIGURATION"
     in_program,
     CompilerOptions::default
 )]
+#[case::typed_case_labels(
+    "CASE v· OF INT#1·..·INT#3·,·INT#5·:·b := 1; END_CASE;",
+    in_program,
+    CompilerOptions::default
+)]
 #[case::conditional_return("RETURN·(·r·)·;", in_program, opts_with_conditional_return)]
 #[case::for_statement(
     "FOR v·:=·0· TO 3· DO b := 1;· END_FOR;",
@@ -364,9 +369,9 @@ END_CONFIGURATION"
 // invariance instead. It is the one gap in the #1437 family that `self_ref`
 // already permitted -- `self_ref_chain` below covers the rest of the same
 // construct.
-#[case::typed_case_labels(
-    "CASE v· OF INT#1·..·INT#3·,·INT#5·:·b := 1; END_CASE;",
-    in_program,
+#[case::structure_member_address(
+    "TYPE A : STRUCT x AT·%I*·:·BOOL·;· END_STRUCT; END_TYPE",
+    verbatim,
     CompilerOptions::default
 )]
 #[case::typed_subrange_default(

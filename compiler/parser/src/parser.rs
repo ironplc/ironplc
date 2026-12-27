@@ -1116,14 +1116,14 @@ parser! {
     }
     // A UNION is only a named type: the UNION and END_UNION tokens reach
     // the parser only with --allow-union (the keywords demote otherwise).
-    / tok(TokenType::Union) _ elements:semisep_oneplus(<structure_element_declaration()>) _ tok(TokenType::EndUnion) {
+    / tok(TokenType::Union) _ elements:semisep_oneplus(<union_element_declaration()>) _ tok(TokenType::EndUnion) {
       StructureDeclaration {
         type_name: TypeName::from(""),
         elements,
         layout: MemberLayout::Overlapping,
       }
     }
-    rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ tok(TokenType::Colon) _ init:(
+    rule structure_element_declaration() -> StructureElementDeclaration = name:structure_element_name() _ address:incompl_location()? _ tok(TokenType::Colon) _ init:(
       arr:array_spec_init() { InitialValueAssignmentKind::Array(arr) }
       // handle the initial value
       / subrange_spec_init__inline()
@@ -1149,9 +1149,14 @@ parser! {
     ) {
         StructureElementDeclaration {
           name,
+          address,
           init,
         }
     }
+    // The address of a structure's element is an extension that
+    // rule_structure_member_address_allowed gates. No toolchain is known to
+    // take one on a union's element.
+    rule union_element_declaration() -> StructureElementDeclaration = !(structure_element_name() _ tok(TokenType::At)) element:structure_element_declaration() { element }
     rule structure_element_name() ->Id = identifier()
     rule structure_initialization() -> Vec<StructureElementInit> = tok(TokenType::LeftParen) _ elems:structure_element_initialization() ** (_ tok(TokenType::Comma) _) _ tok(TokenType::RightParen) { elems }
     // `constant()` and a qualified `Type#VALUE` are grammatically a strict

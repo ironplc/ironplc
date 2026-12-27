@@ -2,7 +2,7 @@
 
 status: accepted
 date: 2026-12-03
-amended: 2026-12-15 (postscript extends the storage of a block's fields to its string fields); 2026-12-17 (postscript extends the storage of a body's own variables to its function block instances)
+amended: 2026-12-15 (postscript extends the storage of a block's fields to its string fields); 2026-12-17 (postscript extends the storage of a body's own variables to its function block instances); 2026-12-27 (cross-reference to a requirement that was renumbered)
 
 ## Context and Problem Statement
 
@@ -136,7 +136,7 @@ after the instance's fields as a structure or array field's is, sized by the
 field's capacity, and the setup block stores its offset in the field's slot
 and writes its header. The body reaches the string through its copy slot, as
 the one element of a one-element array of strings, so no VM or container
-change was needed (REQ-LOW-codegen-228, REQ-LOW-codegen-229 in
+change was needed (REQ-LOW-codegen-235, REQ-LOW-codegen-229 in
 [Lowered Program](../design/lowered-program.md)). A structure or array field
 that holds a string still has no run of its own.
 

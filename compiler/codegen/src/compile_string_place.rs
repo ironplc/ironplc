@@ -55,7 +55,7 @@ enum StringAddress<S> {
     /// A string field of a function block, which a body of the block reaches
     /// at the data offset the field's copy slot, `var_index`, holds, as the
     /// one element of the one-element array of strings `desc_index`
-    /// describes (REQ-LOW-codegen-228). `STR_LOAD_ARRAY_ELEM` and
+    /// describes (REQ-LOW-codegen-235). `STR_LOAD_ARRAY_ELEM` and
     /// `STR_STORE_ARRAY_ELEM` at index 0.
     BlockField {
         var_index: VarIndex,

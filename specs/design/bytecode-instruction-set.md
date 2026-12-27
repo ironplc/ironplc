@@ -543,7 +543,8 @@ Builtins are monomorphized by the compiler: a generic IEC 61131-3 signature (`AN
 | 0x0340–0x03A8 | Numeric, bitwise shift/rotate, selection, conversion, and string-conversion builtins |
 | 0x03A9–0x03AB | Array subscript checks |
 | 0x03AC–0x03AD | Real rounding, half to even |
-| 0x03AE–0x03FF | Unassigned |
+| 0x03AE–0x03B0 | 64-bit numeric to string conversions |
+| 0x03B1–0x03FF | Unassigned |
 | 0x0402–0x0410 | `MUX` on I32 (base 0x0400 + arity) |
 | 0x0422–0x0430 | `MUX` on I64 (base 0x0420 + arity) |
 | 0x0442–0x0450 | `MUX` on F32 (base 0x0440 + arity) |
@@ -683,6 +684,9 @@ These are dispatched inline in the VM main loop rather than through the shared b
 | 0x039D | CONV_I32_TO_STR | 1 | [I32] → [buf_idx] | Signed decimal to string |
 | 0x039E | CONV_U32_TO_STR | 1 | [I32] → [buf_idx] | Unsigned decimal to string |
 | 0x03A0 | CONV_F32_TO_STR | 1 | [F32] → [buf_idx] | Float to decimal string |
+| 0x03AE | CONV_I64_TO_STR | 1 | [I64] → [buf_idx] | Signed decimal to string |
+| 0x03AF | CONV_U64_TO_STR | 1 | [I64] → [buf_idx] | Unsigned decimal to string |
+| 0x03B0 | CONV_F64_TO_STR | 1 | [F64] → [buf_idx] | Float to decimal string |
 | 0x03A2 | CMP_STR | 2 | [data_offset, data_offset] → [I32] | Three-way compare by code unit; −1 / 0 / +1 |
 
 `CMP_STR` is how the compiler lowers `=`, `<>`, `<`, `<=`, `>`, `>=` on strings: emit `CMP_STR`, then compare its result to 0 with the ordinary integer comparison opcodes.

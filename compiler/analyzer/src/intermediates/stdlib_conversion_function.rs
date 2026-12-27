@@ -146,21 +146,24 @@ const TIME_DATE_TARGETS: &[Spelling] = &[
     ("LWORD", ElementaryTypeName::LWORD),
 ];
 
-/// Numeric types that convert to STRING (W32 signed).
+/// Signed integer types that convert to STRING.
 const SIGNED_INT_TO_STRING_TYPES: &[Spelling] = &[
     ("SINT", ElementaryTypeName::SINT),
     ("INT", ElementaryTypeName::INT),
     ("DINT", ElementaryTypeName::DINT),
+    ("LINT", ElementaryTypeName::LINT),
 ];
 
-/// Numeric types that convert to STRING (W32 unsigned / bit-string).
+/// Unsigned integer and bit-string types that convert to STRING.
 const UNSIGNED_INT_TO_STRING_TYPES: &[Spelling] = &[
     ("USINT", ElementaryTypeName::USINT),
     ("UINT", ElementaryTypeName::UINT),
     ("UDINT", ElementaryTypeName::UDINT),
+    ("ULINT", ElementaryTypeName::ULINT),
     ("BYTE", ElementaryTypeName::BYTE),
     ("WORD", ElementaryTypeName::WORD),
     ("DWORD", ElementaryTypeName::DWORD),
+    ("LWORD", ElementaryTypeName::LWORD),
 ];
 
 /// Integer and bit-string types that can be parsed from STRING. A bit-string
@@ -438,10 +441,10 @@ fn get_time_date_conversions() -> Vec<FunctionSignature> {
 
 /// Returns string ↔ numeric conversion function definitions.
 ///
-/// Covers all W32 numeric types: signed integers (SINT, INT, DINT),
-/// unsigned integers and bit-strings (USINT, UINT, UDINT, BYTE, WORD, DWORD),
-/// and REAL. Each type gets a *_TO_STRING function, and a subset gets
-/// STRING_TO_* functions.
+/// Covers the signed integers (SINT, INT, DINT, LINT), the unsigned integers
+/// and bit-strings (USINT, UINT, UDINT, ULINT, BYTE, WORD, DWORD, LWORD), and
+/// the reals (REAL, LREAL). Each type gets a *_TO_STRING function and a
+/// STRING_TO_* function.
 fn get_string_conversion_functions() -> Vec<FunctionSignature> {
     let mut functions = Vec::new();
 
@@ -455,8 +458,10 @@ fn get_string_conversion_functions() -> Vec<FunctionSignature> {
         functions.push(build_conversion_function(source, &STRING));
     }
 
-    // REAL → STRING
-    functions.push(build_conversion_function(&REAL, &STRING));
+    // Real → STRING
+    for source in REAL_TYPES {
+        functions.push(build_conversion_function(source, &STRING));
+    }
 
     // STRING → integer and bit-string types
     for target in STRING_TO_INT_TYPES {
@@ -562,6 +567,22 @@ mod tests {
         ElementaryTypeName::LDateAndTime
     )]
     #[case::to_string("BYTE_TO_STRING", ElementaryTypeName::BYTE, ElementaryTypeName::STRING)]
+    #[case::lint_to_string("LINT_TO_STRING", ElementaryTypeName::LINT, ElementaryTypeName::STRING)]
+    #[case::ulint_to_string(
+        "ULINT_TO_STRING",
+        ElementaryTypeName::ULINT,
+        ElementaryTypeName::STRING
+    )]
+    #[case::lword_to_string(
+        "LWORD_TO_STRING",
+        ElementaryTypeName::LWORD,
+        ElementaryTypeName::STRING
+    )]
+    #[case::lreal_to_string(
+        "LREAL_TO_STRING",
+        ElementaryTypeName::LREAL,
+        ElementaryTypeName::STRING
+    )]
     #[case::from_string(
         "STRING_TO_LREAL",
         ElementaryTypeName::STRING,

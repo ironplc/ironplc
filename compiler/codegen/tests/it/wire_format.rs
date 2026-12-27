@@ -237,6 +237,19 @@ fn builtin_func_ids_when_round_even_builtins_then_pinned_values() {
 }
 
 #[test]
+fn builtin_func_ids_when_number_to_string_builtins_then_pinned_values() {
+    // The conversions to a STRING: permanent compiler/VM ABI, like every
+    // func_id a container encodes. 0x039F and 0x03A1 are retired and never
+    // reused.
+    assert_eq!(opcode::builtin::CONV_I32_TO_STR, 0x039D);
+    assert_eq!(opcode::builtin::CONV_U32_TO_STR, 0x039E);
+    assert_eq!(opcode::builtin::CONV_F32_TO_STR, 0x03A0);
+    assert_eq!(opcode::builtin::CONV_I64_TO_STR, 0x03AE);
+    assert_eq!(opcode::builtin::CONV_U64_TO_STR, 0x03AF);
+    assert_eq!(opcode::builtin::CONV_F64_TO_STR, 0x03B0);
+}
+
+#[test]
 fn builtin_func_ids_when_string_to_u32_policy_block_then_pinned_values() {
     // The STRING_TO_<numeric> policy block (ADR-0049): each row is a
     // permanent compiler/VM commitment, laid out as

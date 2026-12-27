@@ -1,5 +1,5 @@
 //! Tests of lowering a statement that calls a function and discards its
-//! result (REQ-LOW-lowering-223).
+//! result (REQ-LOW-lowering-240).
 
 use crate::test_support::lower;
 
@@ -26,7 +26,7 @@ FUNCTION Split : INT
   Split := x MOD 10;
 END_FUNCTION";
 
-/// REQ-LOW-lowering-223: a statement that calls a user-defined function is a
+/// REQ-LOW-lowering-240: a statement that calls a user-defined function is a
 /// `Call` statement, whose result nothing reads.
 #[test]
 fn lower_statement_when_function_called_as_statement_then_call_statement() {
@@ -42,7 +42,7 @@ fn lower_statement_when_function_called_as_statement_then_call_statement() {
     assert_eq!(outcome.statements, ["call pou1 (read i32s v0^.f0)"]);
 }
 
-/// REQ-LOW-lowering-223: a statement that calls a function whose result is a
+/// REQ-LOW-lowering-240: a statement that calls a function whose result is a
 /// string or a structure passes a `Ref` to a new temporary for the result,
 /// and nothing copies it out.
 #[test]
@@ -66,7 +66,7 @@ fn lower_statement_when_string_and_structure_results_discarded_then_ref_to_tempo
     );
 }
 
-/// REQ-LOW-lowering-092, REQ-LOW-lowering-223: the outputs of a function
+/// REQ-LOW-lowering-092, REQ-LOW-lowering-240: the outputs of a function
 /// called as a statement are stored after the `Call` statement.
 #[test]
 fn lower_statement_when_function_with_output_called_as_statement_then_output_stored() {
@@ -85,7 +85,7 @@ fn lower_statement_when_function_with_output_called_as_statement_then_output_sto
     );
 }
 
-/// REQ-LOW-lowering-223: a statement that calls a standard function lowers
+/// REQ-LOW-lowering-240: a statement that calls a standard function lowers
 /// to no statement.
 #[test]
 fn lower_statement_when_standard_function_called_as_statement_then_no_statement() {
@@ -99,7 +99,7 @@ fn lower_statement_when_standard_function_called_as_statement_then_no_statement(
     assert_eq!(outcome.statements, ["", "assign v0^.f0 (const i32s 1)"]);
 }
 
-/// REQ-LOW-lowering-223: a standard function called as a statement whose
+/// REQ-LOW-lowering-240: a standard function called as a statement whose
 /// argument calls a user-defined function is not lowered yet, so the call's
 /// effect is not dropped.
 #[test]
