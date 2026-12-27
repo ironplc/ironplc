@@ -42,6 +42,7 @@ use string_value::read_string_value;
 
 pub use datetime::temporal_literal;
 pub use encode::{EncodeError, Encoded, EncodedString};
+pub use string_value::string_literal;
 pub use value::{DecodeError, Value, ValueType};
 
 /// Shown for a string variable whose debug section carries no STRING layout
