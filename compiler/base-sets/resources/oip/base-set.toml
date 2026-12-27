@@ -3,8 +3,8 @@
 # specs/design/library-interfaces/oip-operators.md. It is the Edition 3 tables
 # less what OIP does not have: ATAN2, the CTU_INT, CTD_INT and CTUD_INT
 # counters, the conversions between a calendar type and a number or a bit
-# string, which OIP refuses, and the function forms of AND, OR, XOR, NOT and
-# MOD, which OIP has only as operators.
+# string (not a STRING), which OIP refuses, and the function forms of AND,
+# OR, XOR, NOT and MOD, which OIP has only as operators.
 #
 # IronPLC is not a product of, affiliated with, or endorsed by the Open
 # Industry Project.
@@ -67,7 +67,9 @@ keep = [
     "CONCAT_DATE_TOD",
     "COS",
     "DATE_AND_TIME_TO_DATE",
+    "DATE_AND_TIME_TO_STRING",
     "DATE_AND_TIME_TO_TIME_OF_DAY",
+    "DATE_TO_STRING",
     "DELETE",
     "DINT_TO_BOOL",
     "DINT_TO_BYTE",
@@ -90,6 +92,7 @@ keep = [
     "DIV_LTIME",
     "DIV_TIME",
     "DT_TO_DATE",
+    "DT_TO_STRING",
     "DT_TO_TOD",
     "DWORD_BCD_TO_UDINT",
     "DWORD_BCD_TO_UINT",
@@ -186,6 +189,7 @@ keep = [
     "LTIME_TO_LWORD",
     "LTIME_TO_REAL",
     "LTIME_TO_SINT",
+    "LTIME_TO_STRING",
     "LTIME_TO_UDINT",
     "LTIME_TO_UINT",
     "LTIME_TO_ULINT",
@@ -291,6 +295,7 @@ keep = [
     "SUB_TOD_TIME",
     "SUB_TOD_TOD",
     "TAN",
+    "TIME_OF_DAY_TO_STRING",
     "TIME_TO_BYTE",
     "TIME_TO_DINT",
     "TIME_TO_DWORD",
@@ -300,11 +305,13 @@ keep = [
     "TIME_TO_LWORD",
     "TIME_TO_REAL",
     "TIME_TO_SINT",
+    "TIME_TO_STRING",
     "TIME_TO_UDINT",
     "TIME_TO_UINT",
     "TIME_TO_ULINT",
     "TIME_TO_USINT",
     "TIME_TO_WORD",
+    "TOD_TO_STRING",
     "TRUNC",
     "UDINT_TO_BCD_BYTE",
     "UDINT_TO_BCD_DWORD",

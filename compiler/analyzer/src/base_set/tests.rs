@@ -178,7 +178,8 @@ fn bundled_when_rusty_then_keeps_edition_3_names_but_those_rusty_lacks() {
 
 /// Whether the Open Industry Project (OIP) lacks this Edition 3 name, per
 /// `specs/design/library-interfaces/oip-operators.md`: the conversions between
-/// a calendar type and a number or bit string, the function forms of its
+/// a calendar type and a number or bit string (not a `STRING`, which OIP
+/// has), the function forms of its
 /// operators, and four names it does not list.
 fn oip_lacks(name: &str) -> bool {
     if [
@@ -189,8 +190,9 @@ fn oip_lacks(name: &str) -> bool {
         return true;
     }
     let is_calendar = |name: &str| is_date_or_time(name) && !["TIME", "LTIME"].contains(&name);
-    name.split_once("_TO_")
-        .is_some_and(|(source, target)| is_calendar(source) != is_calendar(target))
+    name.split_once("_TO_").is_some_and(|(source, target)| {
+        target != "STRING" && is_calendar(source) != is_calendar(target)
+    })
 }
 
 /// The `oip` base set keeps every Edition 3 name but those OIP lacks.
@@ -213,6 +215,7 @@ fn bundled_when_oip_then_keeps_edition_3_names_but_those_oip_lacks() {
         "TIME_TO_DINT",
         "DT_TO_DATE",
         "BCD_TO_INT",
+        "DATE_TO_STRING",
     ] {
         assert!(base_set.keeps(kept), "oip does not keep {kept}");
     }
