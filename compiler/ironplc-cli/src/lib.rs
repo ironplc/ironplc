@@ -15,6 +15,8 @@ mod semantic_tokens;
 
 #[cfg(test)]
 mod test_helpers;
+#[cfg(test)]
+mod variable_history_tests;
 
 // Spec conformance requirements generated from the design docs this crate
 // owns requirements in (see build.rs). The completeness meta-test is in

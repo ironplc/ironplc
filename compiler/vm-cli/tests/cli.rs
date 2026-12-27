@@ -15,15 +15,16 @@ use spec_test_macro::spec_test;
 use std::process::Command;
 use tempfile::TempDir;
 
-/// Spec-conformance requirements generated from `specs/design/vm-cli.md`.
-/// Referenced by `#[spec_test(REQ_VC_NNN)]`. See vm-cli/build.rs.
+/// Spec-conformance requirements generated from the design documents this
+/// crate owns requirements in. Referenced by `#[spec_test(REQ_VC_NNN)]`. See
+/// vm-cli/build.rs.
 #[allow(dead_code)]
 mod spec_requirements {
     include!(concat!(env!("OUT_DIR"), "/spec_requirements.rs"));
 }
 
-/// Meta-test: every requirement in `specs/design/vm-cli.md` has a
-/// `#[spec_test(REQ_VC_NNN)]` somewhere in src/ or tests/. The build script
+/// Meta-test: every requirement those documents have for this crate has a
+/// `#[spec_test(...)]` somewhere in src/ or tests/. The build script
 /// populates `UNTESTED` from files it scans.
 #[test]
 fn all_spec_requirements_have_tests() {

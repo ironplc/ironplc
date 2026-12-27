@@ -17,13 +17,19 @@
 //! without breaking a caller. Every IronPLC surface that reads or writes a
 //! variable's value goes through this crate.
 //!
-//! See `specs/design/vm-variable-access.md` (`REQ-VA-vm-variables-*`).
+//! A [`History`] records what the variables hold at the end of each scan, and
+//! answers what changed over the last ones.
+//!
+//! See `specs/design/vm-variable-access.md` (`REQ-VA-vm-variables-*`) and
+//! `specs/design/variable-history.md` (`REQ-VH-vm-variables-*`).
 
 mod error;
+mod history;
 mod variable;
 mod variables;
 
 pub use error::{AccessError, ReadOnlyReason};
+pub use history::{Changes, CurrentValue, History, Point, RecordedScan};
 pub use ironplc_container::debug_format::{Value, ValueType};
 /// The `time` crate, whose types the date and time-of-day values are.
 pub use time;

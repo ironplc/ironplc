@@ -124,6 +124,11 @@ impl Variable {
         }
     }
 
+    /// The slot the debug section records for the variable.
+    pub(crate) fn var_index(&self) -> VarIndex {
+        self.var_index
+    }
+
     /// The variable's name, as declared (REQ-VA-vm-variables-004).
     pub fn name(&self) -> &str {
         &self.name
@@ -200,12 +205,7 @@ impl Variable {
     /// (REQ-VA-vm-variables-031).
     pub fn read(&self, vm: &impl VariableView) -> Result<Value, AccessError> {
         match &self.storage {
-            Storage::Slot(value_type) => value_type
-                .decode_slot(self.read_slot(vm)?)
-                .map_err(|error| self.decode_error(error)),
-            Storage::Enumerated(members) => members
-                .decode_slot(self.read_slot(vm)?)
-                .map_err(|error| self.decode_error(error)),
+            Storage::Slot(_) | Storage::Enumerated(_) => self.decode_slot(self.read_slot(vm)?),
             Storage::String {
                 data_offset,
                 capacity,
@@ -266,6 +266,42 @@ impl Variable {
             // the storage it was made for.
             _ => Err(self.unsupported()),
         }
+    }
+
+    /// The value `slot` holds, for a variable whose value is in its slot.
+    pub(crate) fn decode_slot(&self, slot: Slot) -> Result<Value, AccessError> {
+        match &self.storage {
+            Storage::Slot(value_type) => value_type.decode_slot(slot),
+            Storage::Enumerated(members) => members.decode_slot(slot),
+            Storage::String { .. } | Storage::Unsupported => Err(DecodeError::NotInSlot),
+        }
+        .map_err(|error| self.decode_error(error))
+    }
+
+    /// The encoding of a string's content, or `None` for a variable that is
+    /// not a string.
+    pub(crate) fn char_width(&self) -> Option<CharWidth> {
+        match self.storage {
+            Storage::String { char_width, .. } => Some(char_width),
+            _ => None,
+        }
+    }
+
+    /// The bytes of a string's content in `data_region`, without its header,
+    /// or `None` for a variable that is not a string, or for one whose
+    /// storage is not what the container records.
+    pub(crate) fn string_content<'a>(&self, data_region: &'a [u8]) -> Option<&'a [u8]> {
+        let Storage::String {
+            data_offset,
+            capacity,
+            char_width,
+        } = self.storage
+        else {
+            return None;
+        };
+        self.stored_string(data_region, data_offset, capacity, char_width)
+            .ok()
+            .map(|stored| stored.content)
     }
 
     /// The variable's slot.

@@ -193,7 +193,7 @@ parsing the text.
 | **REQ-VH-vm-variables-012** | `REAL`, `LREAL` | The value; none for a NaN or an infinity |
 | **REQ-VH-vm-variables-013** | `TIME`, `LTIME` | Milliseconds, with a fraction |
 | **REQ-VH-vm-variables-014** | Enumerations | The number the member stands for; none for a number that is no member's |
-| **REQ-VH-vm-variables-015** | `DATE`, `LDATE`, `DATE_AND_TIME`, `LDATE_AND_TIME` | Whole seconds since 1970-01-01 |
+| **REQ-VH-vm-variables-015** | `DATE`, `LDATE`, `DATE_AND_TIME`, `LDATE_AND_TIME` | Whole seconds since 1970-01-01; none after 9999-12-31, the last day a `Value` holds |
 | **REQ-VH-vm-variables-009** | `TIME_OF_DAY`, `LTIME_OF_DAY` | Whole milliseconds since midnight |
 | **REQ-VH-vm-variables-016** | `STRING`, `WSTRING` | A number that stands for the content (below) |
 | **REQ-VH-vm-variables-017** | Any type the API does not read | None, and no history |
@@ -252,8 +252,10 @@ debug server's loop, in a release build: a six-variable program went from about
 in every scan, from about 27,000 to 25,000. That is 7 to 11% of a debug
 session's free run. Strings are not in that figure. Each is compared with its
 last recorded content in every scan, and stored when it has changed, so the
-cost grows with the length of the program's strings. `ironplcvm` and the VM itself record nothing
-and are unchanged.
+cost grows with the length of the program's strings. In a release build, a
+string of about 40 characters that stays the same takes about 30 ns in every
+scan, and a short one with a new content about 250 ns. `ironplcvm` and the VM
+itself record nothing and are unchanged.
 
 The debugger therefore always records. A setting to turn it off would save
 little, and a history switched on after the interesting stop is empty.
