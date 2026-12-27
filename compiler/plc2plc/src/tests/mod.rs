@@ -71,6 +71,7 @@ mod short_circuit;
 mod string_length_expression;
 mod string_literals;
 mod struct_init_expressions;
+mod structure_member_address;
 mod sub_millisecond_units;
 mod subrange_return_type;
 mod tc2_math_calls;

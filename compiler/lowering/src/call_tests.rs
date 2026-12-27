@@ -665,7 +665,7 @@ fn lower_statement_when_sizeof_of_layout_then_unsupported() {
     assert_eq!(outcome.statements, ["unsupported"; 2]);
 }
 
-/// REQ-LOW-lowering-202: `SEL` and `MUX` of `BOOL`s select between the
+/// REQ-LOW-lowering-239: `SEL` and `MUX` of `BOOL`s select between the
 /// signed 32-bit integers the `BOOL`s convert to, and the integer selected
 /// is compared with zero. The selector is lowered as it is.
 #[test]

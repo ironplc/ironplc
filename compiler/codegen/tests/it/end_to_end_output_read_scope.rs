@@ -1,6 +1,6 @@
 //! End-to-end tests of a scalar output of a function or method, bound with
 //! `=>`, read by a call in the body of a function block, a method or a
-//! function (REQ-LOW-codegen-228). The VM checks a `LOAD_VAR` against the
+//! function (REQ-LOW-codegen-234). The VM checks a `LOAD_VAR` against the
 //! scope of the body that runs it, which in those bodies does not cover the
 //! callee's variables, so the output is read through a reference to the
 //! callee's variable, as it is in a program's body.
@@ -54,7 +54,7 @@ END_FUNCTION_BLOCK
     )
 }
 
-/// REQ-LOW-codegen-228: the issue's program, every argument named.
+/// REQ-LOW-codegen-234: the issue's program, every argument named.
 #[test]
 fn end_to_end_when_block_reads_function_output_by_name_then_output_stored() {
     let source = outer("y := F(a := x, P := 1.0, c => c);\ncl := c;");
@@ -149,7 +149,7 @@ fn instructions(container: &Container, id: u16) -> Vec<(u8, Vec<u8>)> {
         .collect()
 }
 
-/// REQ-LOW-codegen-228: the read of an output after `CALL` is
+/// REQ-LOW-codegen-234: the read of an output after `CALL` is
 /// `LOAD_CONST_I64` of the reference to the callee's variable, then
 /// `LOAD_INDIRECT`, then the store to its target.
 #[test]

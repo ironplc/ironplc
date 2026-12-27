@@ -2113,6 +2113,9 @@ pub struct StructureDeclaration {
 #[derive(Clone, Debug, PartialEq, Recurse)]
 pub struct StructureElementDeclaration {
     pub name: Id,
+    /// The incomplete address the element is declared at (`AT %I*`), an
+    /// extension. The I/O configuration completes it.
+    pub address: Option<AddressAssignment>,
     pub init: InitialValueAssignmentKind,
 }
 

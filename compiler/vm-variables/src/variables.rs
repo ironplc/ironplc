@@ -1,9 +1,11 @@
-//! Finding a variable by name.
+//! Finding and listing variables.
 
 use std::collections::{HashMap, HashSet};
 
+use ironplc_container::debug_format::{RenderedValue, VariableRenderer, VALUE_UNAVAILABLE};
 use ironplc_container::debug_section::{read_only_reason, var_section, DebugSection, VarNameEntry};
-use ironplc_container::{Container, ProgramInstanceEntry, VarIndex};
+use ironplc_container::{Container, FunctionId, ProgramInstanceEntry, VarIndex};
+use ironplc_vm::VariableView;
 
 use crate::error::{AccessError, ReadOnlyReason};
 use crate::variable::Variable;
@@ -13,13 +15,18 @@ use crate::variable::Variable;
 /// Built once from the container's debug section; each [`find`](Self::find)
 /// returns an owned [`Variable`] handle, and [`iter`](Self::iter) lists them
 /// all. [`find_in`](Self::find_in) and [`iter_in`](Self::iter_in) do the same
-/// for the program variables of one program instance.
+/// for the program variables of one program instance, and
+/// [`iter_function`](Self::iter_function) lists those of a function or
+/// function block.
 #[derive(Clone, Debug)]
 pub struct Variables {
     variables: Vec<Variable>,
     /// The program variables of each program instance, by the instance's
     /// position in the task table.
     instances: Vec<Vec<Variable>>,
+    /// The variables of each function, method and function block.
+    functions: HashMap<FunctionId, Vec<Variable>>,
+    renderer: VariableRenderer,
 }
 
 impl Variables {
@@ -66,9 +73,20 @@ impl Variables {
                 first_of_each_name(own).map(handle).collect()
             })
             .collect();
+        let mut functions: HashMap<FunctionId, Vec<Variable>> = HashMap::new();
+        for entry in &debug.var_names {
+            if entry.function_id != FunctionId::GLOBAL_SCOPE {
+                functions
+                    .entry(entry.function_id)
+                    .or_default()
+                    .push(handle(entry));
+            }
+        }
         Ok(Variables {
             variables,
             instances,
+            functions,
+            renderer: VariableRenderer::from_debug_section(Some(debug)),
         })
     }
 
@@ -109,6 +127,36 @@ impl Variables {
     /// not have (REQ-VA-vm-variables-066).
     pub fn iter_in(&self, instance: usize) -> impl Iterator<Item = &Variable> {
         self.of_instance(instance).iter()
+    }
+
+    /// The variables the function, method or function block `function` declares,
+    /// in the order the container's debug section records them
+    /// (REQ-VA-vm-variables-070). Nothing for a function it records none for
+    /// (REQ-VA-vm-variables-071).
+    ///
+    /// The program's variables are not a function's; those are listed with
+    /// [`iter_in`](Self::iter_in). A function's or function block's variables
+    /// hold the values of its latest call, so they mean something only while
+    /// it has a frame on the call stack.
+    pub fn iter_function(&self, function: FunctionId) -> impl Iterator<Item = &Variable> {
+        self.functions.get(&function).into_iter().flatten()
+    }
+
+    /// The value of `variable`, one of these variables, as display text
+    /// (REQ-VA-vm-variables-072). A variable `vm` has no slot for is
+    /// unavailable (REQ-VA-vm-variables-073).
+    ///
+    /// It covers every type, the ones [`Variable::read`] does not support
+    /// among them, and reads a VM in any state.
+    pub fn render(&self, variable: &Variable, vm: &impl VariableView) -> RenderedValue {
+        let index = variable.var_index();
+        match vm.read_variable_raw(index) {
+            Ok(raw) => self.renderer.render(index.raw(), raw, vm.data_region()),
+            Err(_) => RenderedValue {
+                text: VALUE_UNAVAILABLE.to_string(),
+                valid: false,
+            },
+        }
     }
 
     /// The program variables of the program instance at position `instance`,

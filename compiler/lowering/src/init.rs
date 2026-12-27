@@ -24,7 +24,7 @@
 //! A function's or method's prologue stores the value of each `VAR`,
 //! `VAR_TEMP` and `VAR_OUTPUT` the analyzer flags as starting again on every
 //! call, in declaration order, then of its result, as codegen's prologue
-//! does (REQ-LOW-lowering-195). A program's or function block's prologue
+//! does (REQ-LOW-lowering-238). A program's or function block's prologue
 //! stores the value of each of its `VAR_TEMP`, which the analyzer flags the
 //! same way, in declaration order (REQ-LOW-lowering-201).
 
@@ -192,7 +192,7 @@ impl<'a> Lowering<'a> {
     /// The prologue of `body`, whose frame is `frame`: the store of the
     /// value each of its declarations that starts again on every call starts
     /// with, in declaration order, then a function's or method's result's
-    /// (REQ-LOW-lowering-195, REQ-LOW-lowering-201).
+    /// (REQ-LOW-lowering-238, REQ-LOW-lowering-201).
     pub(crate) fn lower_prologue(
         &mut self,
         body: Body<'a>,

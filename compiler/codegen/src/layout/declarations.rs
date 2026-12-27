@@ -436,6 +436,14 @@ impl Layout {
                     let string = layout.insert_string(&mut storage, scope, name.stored, held_ty)?;
                     let section = lowering.variables().get(var)?.section();
                     calling.add(section, var, current, string);
+                    layout.debug.local(
+                        types,
+                        current,
+                        method_id,
+                        Some(section),
+                        &name.name,
+                        held_ty,
+                    );
                     layout.insert(scope, name.stored, current, held_type(lowering, var));
                     current = layout.counter.after(current);
                 }
@@ -445,9 +453,16 @@ impl Layout {
                 let return_var_index = current;
                 let mut return_op_type = DEFAULT_OP_TYPE;
                 if let Some(result) = frame.result {
-                    let held = held_type(lowering, result);
-                    return_op_type = loaded_at(held);
-                    layout.insert(scope, Stored::Var(result), current, held);
+                    let slot = held_type(lowering, result);
+                    return_op_type = loaded_at(slot);
+                    layout.debug.result(
+                        types,
+                        current,
+                        method_id,
+                        &named(lowering, result)?.name,
+                        held(lowering, result)?,
+                    );
+                    layout.insert(scope, Stored::Var(result), current, slot);
                 }
                 current = layout.counter.after(current);
                 current = layout.insert_frame_storage(&mut storage, scope, own, current)?;

@@ -44,7 +44,7 @@ fn problem_codes(body: &str) -> Vec<String> {
     rule_codes(super::apply, &program(body), &edition3_options())
 }
 
-#[spec_test(REQ_IC_analyzer_135)]
+#[spec_test(REQ_IC_analyzer_159)]
 #[rstest]
 #[case::variable("n := s;")]
 #[case::field("t.f := s;")]
@@ -60,7 +60,7 @@ fn apply_when_value_does_not_fit_target_then_p4035(#[case] body: &str) {
     );
 }
 
-#[spec_test(REQ_IC_analyzer_135)]
+#[spec_test(REQ_IC_analyzer_159)]
 #[rstest]
 #[case::field("t.f := INT_TO_REAL(i);")]
 #[case::array_element("a[1] := INT_TO_REAL(i);")]
@@ -72,7 +72,7 @@ fn apply_when_function_result_does_not_fit_target_then_p4027(#[case] body: &str)
     );
 }
 
-#[spec_test(REQ_IC_analyzer_135)]
+#[spec_test(REQ_IC_analyzer_159)]
 #[rstest]
 #[case::widened_into_field("t.r := i;")]
 #[case::widened_into_field_of_nested_structure("o.inner.r := i;")]
@@ -108,7 +108,7 @@ fn apply_when_value_does_not_fit_field_then_target_context_names_field() {
     assert_eq!(target.map(String::as_str), Some("target=items[1].f"));
 }
 
-#[spec_test(REQ_IC_analyzer_135)]
+#[spec_test(REQ_IC_analyzer_159)]
 #[test]
 fn apply_when_value_does_not_fit_member_of_this_then_p4035() {
     let program = "
