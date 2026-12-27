@@ -31,6 +31,13 @@ Besides the standard functions, the base set declares this one.
 :doc:`system uptime variables </reference/extension-library/variables/system-uptime>`,
 so a program that selects this base set has them.
 
+Conversions from STRING
+-----------------------
+
+.. include:: ../../includes/string-to-num-ignore-trailing.rst
+
+.. include:: ../../includes/string-to-num-codesys-range.rst
+
 Independence
 ------------
 
@@ -43,3 +50,5 @@ See Also
 * :doc:`/explanation/system-clock-and-uptime` — how programs read time
 * `CODESYS: functions <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_operands_functions.html>`_
   — the vendor documentation of ``TIME()``
+* `CODESYS: Operators (overview) <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_struct_reference_operators.html>`_
+  — the vendor documentation of the conversions

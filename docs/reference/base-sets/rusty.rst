@@ -79,6 +79,14 @@ UTC, which the manual uses for dates.
 :doc:`__SYSTEM_TIME_OF_DAY </reference/extension-library/variables/system-time-of-day>`,
 so a program that selects this base set has that variable.
 
+Conversions from STRING
+-----------------------
+
+``STRING_TO_<number>`` converts only a string that is one literal, as the
+default does, and a string that is not converts to 0. The profile selects
+``reject`` and ``zero`` (see
+:ref:`String to Numeric Policies <string-to-numeric-policies>`).
+
 Independence
 ------------
 

@@ -139,6 +139,16 @@ Examples
            nFlags := 1, sVersion := '1.2.0');
    END_VAR
 
+Conversions from STRING
+-----------------------
+
+.. include:: ../../includes/string-to-num-ignore-trailing.rst
+
+.. include:: ../../includes/string-to-num-codesys-range.rst
+
+Beckhoff documents the same conversion: characters after the digits are
+allowed, as in ``'34abc'``, which converts to 34, and none before them.
+
 Independence
 ------------
 
@@ -162,3 +172,5 @@ See Also
   — the vendor documentation of the version structure
 * `Beckhoff TwinCAT 3: functions <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529365899.html>`_
   — the vendor documentation of ``TIME()``
+* `Beckhoff TwinCAT 3: Type conversion (overview) <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/63050398781277579.html>`_
+  — the vendor documentation of the conversions

@@ -528,13 +528,17 @@ selects it at compile time with two behavior policies; see
    * - ``STRING_TO_LREAL``
      - String to double-precision
 
+.. _string-to-numeric-policies:
+
 String to Numeric Policies
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Real PLC platforms disagree about what ``STRING_TO_INT('12abc')`` returns,
 and IronPLC does not guess. Two behavior policies select the result at
 compile time. A profile selects the alternatives its platform documents,
-and the ``--policy-*`` flags replace the profile's selection. The
+and the ``--policy-*`` flags replace the profile's selection. The page of
+each platform's base set, under :doc:`/reference/base-sets/index`, says which
+alternatives its profile selects. The
 alternatives are encoded in the compiled program, so the same
 :file:`.iplc` behaves the same on every runtime.
 
@@ -544,18 +548,16 @@ alternatives are encoded in the compiled program, so the same
 
    ``reject`` *(default)*
       The whole string, less surrounding whitespace, must be one literal.
-      ``'12abc'`` is a failure. The strict choice, also what RuSTy does.
+      ``'12abc'`` is a failure. The strict choice.
 
    ``ignore-trailing``
       The literal at the start of the string is converted and the rest is
       ignored. ``'12abc'`` converts to 12; ``'abc12'`` is a failure.
-      CODESYS and TwinCAT stop at the first invalid character.
 
    ``ignore-surrounding``
       Characters that cannot start a literal are skipped, then the literal
       is converted and the rest is ignored. ``'abc12'`` and ``'x=12;'`` both
-      convert to 12. Rockwell Logix ``STOD`` skips leading non-numeric
-      characters this way.
+      convert to 12.
 
 ``--policy-string-to-num-failure``
    What happens when the string is not convertible: not a literal under the
@@ -569,8 +571,7 @@ alternatives are encoded in the compiled program, so the same
       offending string.
 
    ``zero``
-      The conversion produces zero and the program continues. CODESYS,
-      TwinCAT and RuSTy return 0.
+      The conversion produces zero and the program continues.
 
 Under every alternative the accepted literal is the IEC 61131-3 literal of
 the target type. For an integer target that is decimal digits with optional
@@ -581,7 +582,7 @@ and fraction (``'9.876'``, ``'5'``, ``'.5'``) and an optional exponent
 (``'1.2E-34'``), optionally signed. A typed prefix (``'UDINT#5'``) is not
 accepted, and neither are the words ``inf`` and ``nan``. A decimal point is
 not part of an integer literal: ``STRING_TO_INT('12.5')`` is a failure under
-``reject`` and 12 under ``ignore-trailing``, which is what CODESYS documents.
+``reject`` and 12 under ``ignore-trailing``.
 
 .. list-table:: Results of ``STRING_TO_UDINT`` by policy
    :header-rows: 1
@@ -618,30 +619,8 @@ not part of an integer literal: ``STRING_TO_INT('12.5')`` is a failure under
      - 0
      - 0
 
-The profiles select the following alternatives:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 40 30 30
-
-   * - Profile
-     - Non-numeric
-     - Failure
-   * - ``iec61131-3-ed2``, ``iec61131-3-ed3``
-     - ``reject``
-     - ``trap``
-   * - ``rusty``
-     - ``reject``
-     - ``zero``
-   * - ``codesys``, ``twincat``, ``oip``
-     - ``ignore-trailing``
-     - ``zero``
-
-For a literal that does not fit the target type, the CODESYS documentation
-says the result depends on the processor. IronPLC does not emulate an
-undefined result: under the ``codesys`` and ``twincat`` profiles the failure
-policy applies and the result is zero. That is IronPLC's choice, not a
-CODESYS behavior.
+The ``iec61131-3-ed2`` and ``iec61131-3-ed3`` profiles select the defaults,
+``reject`` and ``trap``.
 
 A literal outside the target's range is a failure under every non-numeric
 alternative, never a wrap: ``STRING_TO_SINT('300')`` halts with V4006 or
@@ -796,6 +775,4 @@ References
 ----------
 
 * IEC 61131-3 §2.5.1.5.1, Table 22
-* `CODESYS: Operators (overview) <https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_struct_reference_operators.html>`_
-* `Beckhoff TwinCAT 3: Type conversion (overview) <https://infosys.beckhoff.com/content/1033/tc3_plc_intro/63050398781277579.html>`_
 * `Fernhill SCADA: Conversion Functions <https://www.fernhillsoftware.com/help/iec-61131/common-elements/conversion-functions/index.html>`_
