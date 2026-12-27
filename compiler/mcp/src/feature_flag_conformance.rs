@@ -337,6 +337,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nhostName : STRING(255);\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
+    // `STRING[2 * 5]`: rejected (P4139) when the flag is off.
+    FlagFixture {
+        key: "allow_string_length_expression",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\ns : STRING[2 * 5];\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
     // A general expression (pointer deref + member access) as a struct/FB
     // initializer value. The parser accepts it unconditionally; a semantic
     // rule rejects it (P4043) when the flag is off. Requires allow_ref_to for

@@ -1,0 +1,39 @@
+=====
+P4139
+=====
+
+.. problem-summary:: P4139
+
+This error occurs when the length of a string is an expression, such as
+``STRING[MAX_LEN * 2]``, without the ``--allow-string-length-expression``
+compiler flag.
+
+IEC 61131-3 takes an integer literal as the length of a string.
+
+Example
+-------
+
+The following code will generate error P4139:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       name : STRING[2 * 20];
+   END_VAR
+   END_PROGRAM
+
+To fix this error, write the length as a literal:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       name : STRING[40];
+   END_VAR
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-string-length-expression``
+.. include:: /includes/enabled-by-flag.rst
