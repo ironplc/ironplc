@@ -348,6 +348,13 @@ struct FileArgs {
     #[arg(long)]
     allow_radix_subrange_bounds: bool,
 
+    /// Allow an integer written with its type as the default of a subrange,
+    /// such as `INT(1..5) := INT#3`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// a plain integer.
+    #[arg(long)]
+    allow_typed_subrange_default: bool,
+
     /// Allow RETURN(condition), a RETURN that happens only when the BOOL
     /// condition is TRUE. This is an extension not part of the IEC 61131-3
     /// standard.
@@ -683,6 +690,7 @@ impl FileArgs {
         options.allow_bit_string_case_selector |= self.allow_bit_string_case_selector;
         options.allow_paren_string_length |= self.allow_paren_string_length;
         options.allow_radix_subrange_bounds |= self.allow_radix_subrange_bounds;
+        options.allow_typed_subrange_default |= self.allow_typed_subrange_default;
         options.allow_conditional_return |= self.allow_conditional_return;
         options.allow_pou_header_semicolon |= self.allow_pou_header_semicolon;
         options.allow_omitted_call_argument |= self.allow_omitted_call_argument;

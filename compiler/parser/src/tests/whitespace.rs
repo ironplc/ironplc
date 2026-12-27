@@ -364,6 +364,11 @@ END_CONFIGURATION"
 // invariance instead. It is the one gap in the #1437 family that `self_ref`
 // already permitted -- `self_ref_chain` below covers the rest of the same
 // construct.
+#[case::typed_subrange_default(
+    "TYPE A : INT·(·0·..·15·)·:=·INT#3·; END_TYPE",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::self_ref_caret("THIS·^.count := 1;", in_method, opts_with_fb_inheritance)]
 #[case::this_pointer_value("p·:=·THIS·;", in_method, opts_with_fb_inheritance)]
 #[case::method_call_expression(

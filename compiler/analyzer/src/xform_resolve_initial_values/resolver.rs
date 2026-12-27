@@ -276,7 +276,7 @@ impl<'a> Resolver<'a> {
                     SpecificationKind::Inline(_) => self.implicit(&place),
                 };
                 match &subrange.default {
-                    Some(default) => self.signed_integer(default, &place),
+                    Some(default) => self.integer(default, &place),
                     None => base,
                 }
             }
@@ -434,7 +434,7 @@ impl<'a> Resolver<'a> {
             // before code generation (see `compile_interface`).
             InitialValueAssignmentKind::Interface(_) => None,
             InitialValueAssignmentKind::Subrange(subrange) => match &subrange.initial_value {
-                Some(value) => self.signed_integer(value, place),
+                Some(value) => self.integer(value, place),
                 None => self.default_of(place),
             },
             InitialValueAssignmentKind::Simple(simple) => match &simple.initial_value {
@@ -688,12 +688,8 @@ impl<'a> Resolver<'a> {
 
     /// The value the signed integer `value`, a subrange's value, gives
     /// `place`.
-    fn signed_integer(&mut self, value: &SignedInteger, place: &Place) -> Option<Value> {
-        let literal = ConstantKind::IntegerLiteral(IntegerLiteral {
-            value: value.clone(),
-            data_type: None,
-        });
-        self.constant(&literal, place)
+    fn integer(&mut self, value: &IntegerLiteral, place: &Place) -> Option<Value> {
+        self.constant(&ConstantKind::IntegerLiteral(value.clone()), place)
     }
 
     /// The value the enumerated value `value` gives `place`.

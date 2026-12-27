@@ -885,9 +885,15 @@ parser! {
         default: spec.1,
       }
     }
-    rule subrange_spec_init__with_range() -> (SubrangeSpecificationKind, Option<SignedInteger>) = spec:subrange_specification__with_range() _ default:(tok(TokenType::Assignment) _ def:signed_integer() { def })? {
+    rule subrange_spec_init__with_range() -> (SubrangeSpecificationKind, Option<IntegerLiteral>) = spec:subrange_specification__with_range() _ default:(tok(TokenType::Assignment) _ def:subrange_default() { def })? {
       (spec, default)
     }
+    // The standard takes a signed integer. One written with its type
+    // (`INT#3`), in any radix, is an extension that
+    // rule_typed_subrange_default_allowed gates.
+    rule subrange_default() -> IntegerLiteral
+      = &(integer_literal_type() tok(TokenType::Hash)) typed:integer_literal() { typed }
+      / value:signed_integer() { IntegerLiteral { value, data_type: None } }
     // An integer type keyword followed by `(` can only start a subrange, so
     // trying this ahead of the elementary type alternatives changes no other
     // declaration's meaning.

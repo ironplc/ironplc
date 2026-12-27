@@ -450,7 +450,10 @@ impl RuleConstantRange<'_> {
             InitialValueAssignmentKind::Subrange(subrange) => {
                 if let Some(value) = &subrange.initial_value {
                     if let Some(declared) = self.subrange_representation(&subrange.spec) {
-                        self.check_constant(&integer_constant(value), &declared);
+                        self.check_constant(
+                            &ConstantKind::IntegerLiteral(value.clone()),
+                            &declared,
+                        );
                     }
                 }
             }
@@ -785,7 +788,7 @@ impl Visitor<Infallible> for RuleConstantRange<'_> {
     fn visit_subrange_declaration(&mut self, node: &SubrangeDeclaration) -> Result<(), Infallible> {
         if let Some(default) = &node.default {
             if let Some(declared) = self.representation_of(&node.type_name) {
-                self.check_constant(&integer_constant(default), &declared);
+                self.check_constant(&ConstantKind::IntegerLiteral(default.clone()), &declared);
             }
         }
         node.recurse_visit(self)
@@ -940,3 +943,6 @@ mod subrange_return_type_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod typed_subrange_default_tests;

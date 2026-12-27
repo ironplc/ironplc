@@ -296,6 +296,14 @@
    ``CASE`` subrange label are allowed by ``--allow-radix-case-labels``
    instead.
 
+``--allow-typed-subrange-default``
+   Allow an integer written with its type as the default of a :doc:`subrange
+   </reference/language/data-types/derived/subrange-types>`, such as
+   ``INT(1..5) := INT#3``. IEC 61131-3 takes a plain integer. Without this
+   flag, such a default produces
+   :doc:`P4137 </reference/compiler/problems/P4137>`. Enabled by
+   ``--dialect=rusty``, ``--dialect=codesys``, and ``--dialect=twincat``.
+
 ``--allow-struct-initializer-expressions``
    Allow a general (non-constant) expression — such as a pointer
    dereference plus member access (``pDevice^.Delta``) — as the value in a
