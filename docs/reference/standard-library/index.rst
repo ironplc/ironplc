@@ -2,13 +2,34 @@
 Standard Library
 ================
 
-IronPLC provides the standard functions and function blocks defined by
-IEC 61131-3. These are available in all programming languages.
+IEC 61131-3 defines a set of standard functions and function blocks. Which of
+them a program has depends on the selected
+:doc:`base set </reference/base-sets/index>`.
 
 .. tip::
 
    Examples on supported function pages are interactive — you can edit and run
    them directly in the `IronPLC Playground <https://playground.ironplc.com>`_.
+
+.. _standard-library-availability:
+
+Availability
+------------
+
+A base set is the standard functions and function blocks a program has without
+naming a library. Platforms differ here, so the profile selects the base set of
+its platform. ``--base-set`` replaces that selection.
+
+The ``twincat`` base set, for example, has ``ABS`` but not ``LEN`` or ``TON``.
+In TwinCAT, the string functions and the function blocks come from a library,
+so a program has them only when it references
+:doc:`Tc2_Standard </reference/compatibility-libraries/tc2-standard>`.
+
+The pages in this section show each name as IEC 61131-3 declares it. A base
+set or a library may declare it differently. See
+:doc:`/reference/base-sets/index` for what each base set has, and
+:doc:`/explanation/enabling-dialects-and-features` for how to choose a profile
+or a base set.
 
 Functions
 ---------
