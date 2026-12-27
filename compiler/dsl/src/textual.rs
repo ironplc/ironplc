@@ -3,7 +3,7 @@
 //! See section 3.
 use crate::common::{
     AddressAssignment, BitStringLiteral, ConstantKind, EnumeratedValue, GenericTypeName, Integer,
-    IntegerLiteral, SignedInteger, Subrange, TypeName, VarDecl,
+    IntegerLiteral, SignedInteger, Subrange, TypeName, TypedInteger, VarDecl,
 };
 use crate::core::{Id, Located, SourceSpan};
 use crate::type_id::TypeId;
@@ -1352,6 +1352,9 @@ pub struct CaseStatementGroup {
 pub enum CaseSelectionKind {
     Subrange(Subrange),
     SignedInteger(SignedInteger),
+    /// An integer written with its type (`INT#5:`), an extension to
+    /// Edition 2.
+    TypedInteger(TypedInteger),
     EnumeratedValue(EnumeratedValue),
     /// A radix-prefixed bit-string literal used as a `CASE` label (e.g.
     /// `16#D012:`, `2#1010:`).

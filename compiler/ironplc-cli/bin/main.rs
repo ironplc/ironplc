@@ -337,6 +337,13 @@ struct FileArgs {
     #[arg(long)]
     allow_radix_case_labels: bool,
 
+    /// Allow an integer written with its type as a `CASE` label or a bound of
+    /// one, such as `INT#5:` or `INT#5..INT#7:`.
+    /// This is an extension not part of IEC 61131-3:2003, which takes a plain
+    /// integer.
+    #[arg(long)]
+    allow_typed_case_labels: bool,
+
     /// Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE
     /// statement. This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
@@ -347,6 +354,13 @@ struct FileArgs {
     /// extension not part of the IEC 61131-3 standard.
     #[arg(long)]
     allow_paren_string_length: bool,
+
+    /// Allow a constant expression as the length of a string, such as
+    /// `STRING[MAX_LEN * 2]`.
+    /// This is an extension not part of the IEC 61131-3 standard, which takes
+    /// an integer literal.
+    #[arg(long)]
+    allow_string_length_expression: bool,
 
     /// Allow hex/binary/octal literals (e.g. 16#FF, 2#1010) as the bounds
     /// of a subrange type or an array dimension. This is an extension not
@@ -559,6 +573,12 @@ struct FileArgs {
     #[arg(long)]
     allow_keywords_as_names: bool,
 
+    /// Allow the keyword AT as the name of a variable or enumeration member.
+    /// No dialect enables this. IEC 61131-3 reserves its keywords, so this is
+    /// an extension.
+    #[arg(long)]
+    allow_at_as_name: bool,
+
     /// What STRING_TO_<numeric> treats as convertible when the string has
     /// non-numeric characters. A behavior policy: the profile selects an
     /// alternative and this flag replaces it.
@@ -702,8 +722,10 @@ impl FileArgs {
         options.allow_constant_initializer_expressions |=
             self.allow_constant_initializer_expressions;
         options.allow_radix_case_labels |= self.allow_radix_case_labels;
+        options.allow_typed_case_labels |= self.allow_typed_case_labels;
         options.allow_bit_string_case_selector |= self.allow_bit_string_case_selector;
         options.allow_paren_string_length |= self.allow_paren_string_length;
+        options.allow_string_length_expression |= self.allow_string_length_expression;
         options.allow_radix_subrange_bounds |= self.allow_radix_subrange_bounds;
         options.allow_typed_subrange_default |= self.allow_typed_subrange_default;
         options.allow_conditional_return |= self.allow_conditional_return;
@@ -740,6 +762,7 @@ impl FileArgs {
         options.allow_var_inst |= self.allow_var_inst;
         options.allow_var_stat |= self.allow_var_stat;
         options.allow_keywords_as_names |= self.allow_keywords_as_names;
+        options.allow_at_as_name |= self.allow_at_as_name;
         options
     }
 }

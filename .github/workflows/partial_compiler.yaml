@@ -220,6 +220,10 @@ jobs:
             artifact: ironplcc-x86_64-linux-musl.tar.gz
             rust_target: x86_64-unknown-linux-musl
             verify: true
+          - os: ubuntu-24.04-arm
+            artifact: ironplcc-aarch64-linux-musl.tar.gz
+            rust_target: aarch64-unknown-linux-musl
+            verify: true
           - os: macos-latest
             artifact: ironplcc-x86_64-macos.tar.gz
             rust_target: x86_64-apple-darwin

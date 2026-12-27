@@ -1,0 +1,51 @@
+=====
+P4136
+=====
+
+.. problem-summary:: P4136
+
+This error occurs when a ``CASE`` label, or a bound of a subrange label, is an
+integer written with its type, such as ``INT#5:`` or ``INT#5..INT#7:``,
+without the ``--allow-typed-case-labels`` compiler flag.
+
+IEC 61131-3:2003 takes a plain integer as a label. Other toolchains take an
+integer written with its type wherever they take an integer.
+
+Example
+-------
+
+The following code will generate error P4136:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       state : INT;
+       alarm : BOOL;
+   END_VAR
+       CASE state OF
+           INT#5: alarm := TRUE;
+       END_CASE;
+   END_PROGRAM
+
+To fix this error, write the label without the type:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       state : INT;
+       alarm : BOOL;
+   END_VAR
+       CASE state OF
+           5: alarm := TRUE;
+       END_CASE;
+   END_PROGRAM
+
+Or enable the extension:
+
+.. |flag| replace:: ``--allow-typed-case-labels``
+.. include:: /includes/enabled-by-flag.rst
+
+See :doc:`/reference/language/structured-text/case` for the ``CASE``
+statement.

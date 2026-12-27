@@ -128,7 +128,7 @@ fn resolve_signed_integer_ref<'a>(
         let span = match sir {
             SignedIntegerRef::Constant(constant) => constant.span(),
             SignedIntegerRef::Expression(expr) => expr.span(),
-            SignedIntegerRef::Literal(_) => context.span(),
+            SignedIntegerRef::Literal(_) | SignedIntegerRef::Typed(_) => context.span(),
         };
         Diagnostic::problem(
             Problem::ArrayDimensionInvalid,

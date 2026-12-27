@@ -246,6 +246,11 @@ END_CONFIGURATION"
     CompilerOptions::default
 )]
 #[case::string_length("TYPE S : STRING·[·10·]; END_TYPE", verbatim, CompilerOptions::default)]
+#[case::string_length_expression(
+    "PROGRAM main VAR s·:·STRING·[·N·*·2·]·; END_VAR s := 'a'; END_PROGRAM",
+    verbatim,
+    CompilerOptions::default
+)]
 #[case::array_element_string_length(
     "TYPE A : ARRAY[0..3] OF STRING·[·10·]; END_TYPE",
     verbatim,
@@ -305,6 +310,11 @@ END_CONFIGURATION"
 #[case::statement_separator("v := 1·;·b := 2;", in_program, CompilerOptions::default)]
 #[case::if_statement(
     "IF r· THEN v := 1;· ELSE v := 2;· END_IF;",
+    in_program,
+    CompilerOptions::default
+)]
+#[case::typed_case_labels(
+    "CASE v· OF INT#1·..·INT#3·,·INT#5·:·b := 1; END_CASE;",
     in_program,
     CompilerOptions::default
 )]

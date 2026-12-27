@@ -273,6 +273,14 @@
    produces :doc:`P4041 </reference/compiler/problems/P4041>`. A plain
    decimal label (``5:``) is standard syntax and is always allowed.
 
+``--allow-typed-case-labels``
+   Allow an integer written with its type, such as ``INT#5`` or
+   ``WORD#16#5``, as a ``CASE`` label or a bound of a subrange label
+   (``INT#5..INT#7:``). IEC 61131-3:2003 takes a plain integer. Without this
+   flag, such a label produces
+   :doc:`P4136 </reference/compiler/problems/P4136>`. Enabled by
+   ``--dialect=rusty``, ``--dialect=codesys``, and ``--dialect=twincat``.
+
 ``--allow-bit-string-case-selector``
    Allow a ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` as the selector of a
    ``CASE`` statement, compared as the unsigned integer of its width. IEC
@@ -294,6 +302,14 @@
    type can appear, including as an array element type
    (``ARRAY[1..10] OF STRING(255)``), a function return type, and a
    ``TYPE`` alias.
+
+``--allow-string-length-expression``
+   Allow a constant expression as the length of a :doc:`string
+   </reference/language/data-types/elementary/string>`, such as
+   ``STRING[MAX_LEN * 2]``. IEC 61131-3 takes an integer literal. Without
+   this flag, such a length produces
+   :doc:`P4139 </reference/compiler/problems/P4139>`. Enabled by
+   ``--dialect=rusty``.
 
 ``--allow-radix-subrange-bounds``
    Allow a hex, binary, or octal literal (e.g. ``16#FF``, ``2#1010``,
@@ -576,6 +592,14 @@
    output that a function or function block declares, in its body, as a
    call's ``EN :=`` and ``ENO =>`` arguments, and as ``instance.ENO``.
    Anywhere else they are a syntax error.
+
+``--allow-at-as-name``
+   Allow the keyword ``AT`` as the name of a variable or an enumeration
+   member, as in ``VAR at : INT; END_VAR``. ``AT`` before an address
+   (``start AT %IX0.0 : BOOL``) is still the keyword. IEC 61131-3 reserves its
+   keywords. Without this flag, such a name produces
+   :doc:`P4141 </reference/compiler/problems/P4141>`. No dialect enables this
+   flag.
 
 ``--allow-conditional-return``
    Allow :doc:`RETURN(condition) </reference/language/structured-text/return>`,

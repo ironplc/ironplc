@@ -674,6 +674,25 @@ The element is otherwise checked as a variable is: its element type is held
 to an integer (P4091), and the loop writes the array. Lowering counts with
 the element in place (REQ-LOW-lowering-237).
 
+#### 3.16 A `CASE` Label Written With Its Type
+
+```
+CASE nState OF
+    INT#5..INT#7: bRun := TRUE;
+END_CASE
+```
+
+Beckhoff and CODESYS both document that "you can use typed constants wherever
+you can use normal constants", and that a `CASE` label is a constant, a
+literal or a constant expression. IEC 61131-3 Ed. 2 has a `signed_integer`,
+which has no type. RuSTy parses an expression as a label. The parser accepts
+the type in every dialect, and `rule_typed_case_label_allowed` enforces
+`--allow-typed-case-labels` (P4136), on for `rusty`, `codesys` and `twincat`.
+
+A typed label is the value it states: it must be a value of its own type and
+one the selector's type can hold (P2026), but the two types need not be the
+same.
+
 #### 3.17 A Subrange's Default Written With Its Type
 
 ```

@@ -1,6 +1,7 @@
 //! Semantic rule that gates using one of the keywords `ON`, `STEP`, `R_EDGE`
 //! or `F_EDGE` as a name (e.g. `TYPE M : (Off, On); END_TYPE`) behind
-//! `--allow-keywords-as-names`.
+//! `--allow-keywords-as-names`, and using `AT` as one behind
+//! `--allow-at-as-name`.
 //!
 //! IEC 61131-3 reserves its keywords: they "shall not be used for any other
 //! purpose, e.g., variable names" (2003, 2.1.3; 2013, 6.1.3). Other vendors'
@@ -13,11 +14,11 @@
 //! these keywords keeps its keyword role (`RESOURCE r ON PLC`, an SFC
 //! `STEP`, an `R_EDGE` input) in the same program that may use it as a name,
 //! so there is no token to demote or reject pre-parse. The parser's
-//! `variable_identifier` accepts the four as names, and this rule is what
-//! enforces the flag.
+//! `variable_identifier` accepts the five as names, and this rule is what
+//! enforces the flags.
 //!
 //! The lexer never produces an identifier spelled as a keyword, so a name
-//! spelled as one of the four can only have come from that carve-out, and
+//! spelled as one of the five can only have come from that carve-out, and
 //! a visit over every [`Id`] finds each use without listing the positions
 //! that take a name.
 //!
@@ -46,17 +47,20 @@ use crate::{
 /// The keywords the parser also accepts as names, in lower case.
 const KEYWORDS_ACCEPTED_AS_NAMES: [&str; 4] = ["on", "step", "r_edge", "f_edge"];
 
+/// The keyword that `--allow-at-as-name` accepts as a name. It has a flag of
+/// its own because the toolchains that do not reserve the others do reserve
+/// it.
+const AT: &str = "at";
+
 pub fn apply(
     lib: &ironplc_dsl::common::Library,
     _context: &SemanticContext,
     options: &CompilerOptions,
 ) -> SemanticResult {
-    if options.allow_keywords_as_names {
-        return Ok(());
-    }
-
     run_rule(
         RuleKeywordName {
+            allow_keywords: options.allow_keywords_as_names,
+            allow_at: options.allow_at_as_name,
             diagnostics: Vec::new(),
         },
         lib,
@@ -64,6 +68,8 @@ pub fn apply(
 }
 
 struct RuleKeywordName {
+    allow_keywords: bool,
+    allow_at: bool,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -77,9 +83,17 @@ impl Visitor<Infallible> for RuleKeywordName {
     type Value = ();
 
     fn visit_id(&mut self, node: &Id) -> Result<Self::Value, Infallible> {
-        if KEYWORDS_ACCEPTED_AS_NAMES.contains(&node.lower_case().as_str()) {
+        let name = node.lower_case();
+        let problem = if name.as_str() == AT {
+            (!self.allow_at).then_some(Problem::AtAsNameNotAllowed)
+        } else if KEYWORDS_ACCEPTED_AS_NAMES.contains(&name.as_str()) {
+            (!self.allow_keywords).then_some(Problem::KeywordAsNameNotAllowed)
+        } else {
+            None
+        };
+        if let Some(problem) = problem {
             self.diagnostics.push(Diagnostic::problem(
-                Problem::KeywordAsNameNotAllowed,
+                problem,
                 Label::span(node.span(), "Keyword used as a name"),
             ));
         }
@@ -165,5 +179,36 @@ END_FUNCTION_BLOCK"
 TYPE
 M : (Off, OnState, StepOne);
 END_TYPE"
+    );
+
+    const AT_SOURCE: &str = "
+PROGRAM main
+VAR
+    at : INT;
+END_VAR
+    at := 1;
+END_PROGRAM";
+
+    rule_err!(
+        apply_when_at_names_variable_and_flag_disabled_then_error_per_use,
+        AT_SOURCE,
+        [Problem::AtAsNameNotAllowed; 2]
+    );
+
+    // The flag for the other keywords does not cover `AT`.
+    rule_err!(
+        apply_when_at_names_variable_and_only_keywords_flag_enabled_then_error,
+        AT_SOURCE,
+        [Problem::AtAsNameNotAllowed; 2],
+        opts_flag()
+    );
+
+    rule_ok!(
+        apply_when_at_names_variable_and_flag_enabled_then_ok,
+        AT_SOURCE,
+        CompilerOptions {
+            allow_at_as_name: true,
+            ..CompilerOptions::default()
+        }
     );
 }

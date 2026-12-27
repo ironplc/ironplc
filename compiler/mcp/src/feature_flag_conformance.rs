@@ -321,6 +321,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "PROGRAM main\nVAR\nx : DINT;\ny : DINT;\nEND_VAR\nCASE x OF\n16#D012: y := 1;\nEND_CASE;\nEND_PROGRAM",
         project_files: &[],
     },
+    // `INT#5:`: rejected (P4136) when the flag is off.
+    FlagFixture {
+        key: "allow_typed_case_labels",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nn : INT;\nEND_VAR\nCASE n OF\nINT#5: n := 1;\nEND_CASE;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // `CASE b OF` on a BYTE: rejected (P4133) when the flag is off.
     FlagFixture {
         key: "allow_bit_string_case_selector",
@@ -335,6 +342,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_paren_string_length",
         prereqs: &[],
         source: "PROGRAM main\nVAR\nhostName : STRING(255);\nEND_VAR\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // `STRING[2 * 5]`: rejected (P4139) when the flag is off.
+    FlagFixture {
+        key: "allow_string_length_expression",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\ns : STRING[2 * 5];\nEND_VAR\nEND_PROGRAM",
         project_files: &[],
     },
     // A general expression (pointer deref + member access) as a struct/FB
@@ -401,6 +415,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         key: "allow_keywords_as_names",
         prereqs: &[],
         source: "TYPE\nM : (Off, On);\nEND_TYPE\nPROGRAM main\nEND_PROGRAM",
+        project_files: &[],
+    },
+    // A variable named `at`: rejected (P4141) when the flag is off.
+    FlagFixture {
+        key: "allow_at_as_name",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nat : INT;\nEND_VAR\nat := 1;\nEND_PROGRAM",
         project_files: &[],
     },
     // The Beckhoff TwinCAT/CODESYS PERSISTENT variable qualifier. With the

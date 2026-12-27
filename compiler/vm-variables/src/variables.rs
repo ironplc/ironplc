@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use ironplc_container::debug_format::{RenderedValue, VariableRenderer, VALUE_UNAVAILABLE};
 use ironplc_container::debug_section::{read_only_reason, var_section, DebugSection, VarNameEntry};
-use ironplc_container::{Container, FunctionId, ProgramInstanceEntry, VarIndex};
+use ironplc_container::{Container, FunctionId, ProgramInstanceEntry, Slot, VarIndex};
 use ironplc_vm::VariableView;
 
 use crate::error::{AccessError, ReadOnlyReason};
@@ -157,6 +157,12 @@ impl Variables {
                 valid: false,
             },
         }
+    }
+
+    /// The text of the value `slot` holds for the variable at `index`, one of
+    /// these variables, whose whole value is in its slot.
+    pub(crate) fn render_slot(&self, index: VarIndex, slot: Slot) -> RenderedValue {
+        self.renderer.render(index.raw(), slot.as_u64(), &[])
     }
 
     /// The program variables of the program instance at position `instance`,

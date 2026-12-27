@@ -32,6 +32,8 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact: ironplcc-x86_64-linux-musl.tar.gz
+          - os: ubuntu-24.04-arm
+            artifact: ironplcc-aarch64-linux-musl.tar.gz
           - os: macos-latest
             artifact: ironplcc-aarch64-macos.tar.gz
     runs-on: ${{ inputs.skip-macos && startsWith(matrix.os, 'macos') && 'ubuntu-latest' || matrix.os }}

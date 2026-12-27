@@ -14,7 +14,7 @@ use spec_test_macro::spec_test;
 
 use crate::common::{compile, start, var_index};
 
-const PROGRAM: &str = "
+pub const PROGRAM: &str = "
 CONFIGURATION Plant
   VAR_GLOBAL
     Gain : DINT := 7;
@@ -83,7 +83,7 @@ fn in_first_instance(container: &Container, slot: VarIndex) -> bool {
 /// `Other_Eye`, the second the rest, with `Other_Eye` and `Other_Count`
 /// renamed `Eye` and `Count`. Each instance then has an `Eye` and a `Count`,
 /// in its own range, and only the first has `Belt`.
-fn two_instances(container: &Container) -> Container {
+pub fn two_instances(container: &Container) -> Container {
     let slot_of = |name| var_index(container, name).raw();
     let split = slot_of("Other_Eye");
     assert!(slot_of("Eye") < split);

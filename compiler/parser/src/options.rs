@@ -576,6 +576,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_radix_case_labels,
 
+    "Allow an integer written with its type as a CASE label or a bound of one, e.g. INT#5: or INT#5..INT#7:",
+    "--allow-typed-case-labels",
+    [Rusty, Codesys, TwinCat],
+    allow_typed_case_labels,
+
     "Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE statement",
     "--allow-bit-string-case-selector",
     [Codesys, TwinCat],
@@ -585,6 +590,11 @@ define_compiler_options! {
     "--allow-paren-string-length",
     [Rusty, Codesys, TwinCat],
     allow_paren_string_length,
+
+    "Allow a constant expression as the length of a string, e.g. STRING[MAX_LEN * 2]",
+    "--allow-string-length-expression",
+    [Rusty],
+    allow_string_length_expression,
 
     "Allow general (non-constant) expressions as struct/FB-instance initializer values, e.g. (PT := pDevice^.Delta)",
     "--allow-struct-initializer-expressions",
@@ -625,6 +635,11 @@ define_compiler_options! {
     "--allow-keywords-as-names",
     [Rusty, Codesys, TwinCat],
     allow_keywords_as_names,
+
+    "Allow the keyword AT as the name of a variable or enumeration member",
+    "--allow-at-as-name",
+    [],
+    allow_at_as_name,
 
     "Allow hex/binary/octal literals (16#FF, 2#1010) as the bounds of a subrange type or an array dimension",
     "--allow-radix-subrange-bounds",
