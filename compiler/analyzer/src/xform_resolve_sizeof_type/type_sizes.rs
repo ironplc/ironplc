@@ -40,7 +40,7 @@ const MAX_DEPTH: usize = 32;
 
 /// Why a type has no size here: the part of the type that IronPLC does not
 /// size, to follow "SIZEOF of".
-pub(super) type Unsized = String;
+pub(crate) type UnsizedPart = String;
 
 /// A type's size and the alignment its natural layout gives it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,12 +55,13 @@ impl Layout {
     }
 }
 
-fn unsupported<T>(reason: impl Into<Unsized>) -> Result<T, Unsized> {
+fn unsupported<T>(reason: impl Into<UnsizedPart>) -> Result<T, UnsizedPart> {
     Err(reason.into())
 }
 
 /// The type declarations of a library, by name, for sizing.
-pub(super) struct DeclaredSizes {
+#[derive(Debug, Default)]
+pub(crate) struct TypeSizes {
     /// The declarations, with the string lengths and array bounds that name
     /// constants resolved to literals. One that is not a literal is not
     /// known here.
@@ -69,10 +70,11 @@ pub(super) struct DeclaredSizes {
     default_string_length: u16,
 }
 
-impl DeclaredSizes {
-    /// The type declarations `lib` holds, compiled with `options`.
-    pub(super) fn of(lib: &Library, options: &CompilerOptions) -> Self {
-        let types = resolved_type_declarations(lib, options)
+impl TypeSizes {
+    /// The sizes of what `declarations` (see [`type_declarations`]) declares,
+    /// compiled with `options`.
+    pub(super) fn of(declarations: &Library, options: &CompilerOptions) -> Self {
+        let types = resolved(declarations.clone(), options)
             .elements
             .into_iter()
             .filter_map(|element| match element {
@@ -82,7 +84,7 @@ impl DeclaredSizes {
                 _ => None,
             })
             .collect();
-        DeclaredSizes {
+        TypeSizes {
             types,
             default_string_length: options.policy_default_string_length,
         }
@@ -94,12 +96,12 @@ impl DeclaredSizes {
     }
 
     /// The size in bytes TwinCAT gives `type_name`.
-    pub(super) fn size_of(&self, type_name: &TypeName) -> Result<i128, Unsized> {
+    pub(crate) fn size_of(&self, type_name: &TypeName) -> Result<i128, UnsizedPart> {
         let layout = self.named(type_name, 0)?;
         i128::try_from(layout.size).or_else(|_| too_large())
     }
 
-    fn named(&self, type_name: &TypeName, depth: usize) -> Result<Layout, Unsized> {
+    fn named(&self, type_name: &TypeName, depth: usize) -> Result<Layout, UnsizedPart> {
         if let Ok(elementary) = ElementaryTypeName::try_from(&type_name.id) {
             return self.elementary(&elementary);
         }
@@ -110,7 +112,11 @@ impl DeclaredSizes {
         }
     }
 
-    fn declaration(&self, decl: &DataTypeDeclarationKind, depth: usize) -> Result<Layout, Unsized> {
+    fn declaration(
+        &self,
+        decl: &DataTypeDeclarationKind,
+        depth: usize,
+    ) -> Result<Layout, UnsizedPart> {
         if depth > MAX_DEPTH {
             return unsupported("types that name one another too deeply");
         }
@@ -150,7 +156,7 @@ impl DeclaredSizes {
         &self,
         init: &InitialValueAssignmentKind,
         depth: usize,
-    ) -> Result<Layout, Unsized> {
+    ) -> Result<Layout, UnsizedPart> {
         match init {
             InitialValueAssignmentKind::Simple(init) => self.named(&init.type_name, depth),
             InitialValueAssignmentKind::SimpleExpr(init) => self.named(&init.type_name, depth),
@@ -179,7 +185,7 @@ impl DeclaredSizes {
         }
     }
 
-    fn array(&self, spec: &ArraySpecificationKind, depth: usize) -> Result<Layout, Unsized> {
+    fn array(&self, spec: &ArraySpecificationKind, depth: usize) -> Result<Layout, UnsizedPart> {
         let subranges = match spec {
             SpecificationKind::Named(other) => return self.named(other, depth),
             SpecificationKind::Inline(subranges) => subranges,
@@ -214,7 +220,7 @@ impl DeclaredSizes {
 
     /// The layout of an elementary type: the bytes of the width it states,
     /// and one byte for a `BOOL`.
-    fn elementary(&self, elementary: &ElementaryTypeName) -> Result<Layout, Unsized> {
+    fn elementary(&self, elementary: &ElementaryTypeName) -> Result<Layout, UnsizedPart> {
         match elementary {
             ElementaryTypeName::BOOL => Ok(Layout::scalar(1)),
             ElementaryTypeName::STRING => self.string(&StringType::String, None),
@@ -230,7 +236,11 @@ impl DeclaredSizes {
         }
     }
 
-    fn string(&self, width: &StringType, length: Option<&IntegerRef>) -> Result<Layout, Unsized> {
+    fn string(
+        &self,
+        width: &StringType,
+        length: Option<&IntegerRef>,
+    ) -> Result<Layout, UnsizedPart> {
         let length = match length {
             Some(IntegerRef::Literal(literal)) => literal.value,
             Some(IntegerRef::Constant(_)) => {
@@ -249,7 +259,7 @@ impl DeclaredSizes {
         Ok(Layout { size, align: unit })
     }
 
-    fn structure(&self, decl: &StructureDeclaration, depth: usize) -> Result<Layout, Unsized> {
+    fn structure(&self, decl: &StructureDeclaration, depth: usize) -> Result<Layout, UnsizedPart> {
         let mut size: u128 = 0;
         let mut align: u128 = 1;
         for element in &decl.elements {
@@ -273,12 +283,9 @@ impl DeclaredSizes {
     }
 }
 
-/// The type declarations of `lib`, with the lengths and bounds that name
-/// constants resolved by the pass that resolves them everywhere else. A type
-/// declaration names only constants declared outside every POU.
-///
-/// What that pass reports is dropped: it reports the same of `lib`.
-fn resolved_type_declarations(lib: &Library, options: &CompilerOptions) -> Library {
+/// The type declarations of `lib` and the declarations of the constants that
+/// they can name, which are those outside every POU.
+pub(super) fn type_declarations(lib: &Library) -> Library {
     let elements = lib
         .elements
         .iter()
@@ -293,22 +300,29 @@ fn resolved_type_declarations(lib: &Library, options: &CompilerOptions) -> Libra
         })
         .cloned()
         .collect();
+    Library { elements }
+}
+
+/// `declarations` with the lengths and bounds that name constants resolved by
+/// the pass that resolves them everywhere else. What that pass reports is
+/// dropped, as it reports the same of the whole library.
+fn resolved(declarations: Library, options: &CompilerOptions) -> Library {
     let options = CompilerOptions {
         allow_constant_type_params: true,
         ..*options
     };
-    xform_resolve_constant_expressions::apply(Library { elements }, &options)
+    xform_resolve_constant_expressions::apply(declarations, &options)
         .map(|(resolved, _)| resolved)
         .unwrap_or_default()
 }
 
-fn too_large<T>() -> Result<T, Unsized> {
+fn too_large<T>() -> Result<T, UnsizedPart> {
     unsupported("a type too large to size")
 }
 
-fn bound(bound: &SignedIntegerRef) -> Result<i128, Unsized> {
+fn bound(bound: &SignedIntegerRef) -> Result<i128, UnsizedPart> {
     let SignedIntegerRef::Literal(literal) = bound else {
-        return unsupported("an array whose bound uses SIZEOF or is not a known constant");
+        return unsupported("an array bound that is not known");
     };
     let value = i128::try_from(literal.value.value).or_else(|_| too_large())?;
     Ok(if literal.is_neg { -value } else { value })

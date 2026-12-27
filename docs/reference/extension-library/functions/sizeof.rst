@@ -80,7 +80,6 @@ than a size that might differ from TwinCAT's, for:
 - a structure that needs padding, such as
   ``STRUCT a : DINT; b : BYTE; END_STRUCT``
 - a type that holds a ``BIT``, a ``UNION``, a pointer or a function block
-- an array type whose own bound uses ``SIZEOF``
 
 A variable hides a type of the same name: ``SIZEOF`` is then of the variable.
 ``SIZEOF`` of a variable that is a structure is not implemented; use the name

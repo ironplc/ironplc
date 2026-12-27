@@ -232,13 +232,18 @@ TwinCAT and CODESYS take a type's name as the operand of `SIZEOF`, as well as
 a variable: `SIZEOF(ST_Rec)`, `SIZEOF(BOOL)`. The size is a constant, which
 TcUnit relies on to size a buffer from a record.
 
-One pass replaces `SIZEOF` of a type's name by the type's size, an integer
-literal, wherever it is written. It runs before the passes that need a
-constant's value, so none of them knows that a type has a size, and a bound, an
-initializer and a statement cannot disagree about it. It also decides what a
-name means. The name of a type the program declares parses as a variable's
-does, and a variable hides a type of its name
-([Variable Binding](variable-binding.md), section 2.1).
+One pass decides what a name means and what the size is. The name of a type the
+program declares parses as a variable's does, and a variable hides a type of
+its name ([Variable Binding](variable-binding.md), section 2.1).
+
+- Where a constant is needed, in an array's bound or an initializer, the pass
+  replaces `SIZEOF` by the size, an integer literal. It runs before the passes
+  that need a constant's value, so none of them knows that a type has a size.
+- Anywhere else `SIZEOF` stays a call, and its argument becomes
+  `ExprKind::TypeName`. A literal would be looser than the call: a `BOOL` and
+  an enumeration accept one, and not the result of `SIZEOF`. Lowering asks the
+  analyzer for the size, so a statement and a constant cannot disagree about
+  it.
 
 The size is the one TwinCAT gives the type, so that a buffer sized from it
 holds what TwinCAT's does. It is computed from the declarations, because a
@@ -247,12 +252,14 @@ members need no padding, since then its size is the same under every
 `pack_mode`, which IronPLC does not read. Any other type whose size TwinCAT and
 IronPLC might not agree on is reported rather than sized.
 
-`SIZEOF` of a variable is not replaced. It is a constant only to lowering
-(REQ-LOW-lowering-103 in [lowered-program.md](lowered-program.md)).
+`SIZEOF` of a variable is a constant only to lowering, which computes its size
+from the variable's type (REQ-LOW-lowering-103 in
+[lowered-program.md](lowered-program.md)).
 
-- **REQ-PTR-analyzer-423** With `allow_sizeof` on, `SIZEOF` of the name of a type is the type's size in bytes, an integer literal, in an array's bound, in an initializer and in a statement.
+- **REQ-PTR-analyzer-423** With `allow_sizeof` on, `SIZEOF` of the name of a type is the type's size in bytes, in an array's bound, in an initializer and in a statement.
 - **REQ-PTR-analyzer-424** The name means a variable where a variable of that name is in scope, one of the enclosing block or an inherited one included, and `SIZEOF` is then of the variable.
 - **REQ-PTR-analyzer-425** `SIZEOF` of a type whose size IronPLC does not compute is not supported (P9997), reported once: a structure that needs padding, and a type that holds a `BIT`, a union, a reference or a function block.
+- **REQ-PTR-analyzer-426** In a statement, `SIZEOF` of the name of a type is accepted where `SIZEOF` of a variable is, and nowhere else: stored in a `BOOL` or an enumeration it is P4027.
 
 ### An elementary type's name
 

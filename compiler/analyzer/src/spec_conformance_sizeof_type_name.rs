@@ -112,3 +112,17 @@ fn analyze_when_sizeof_padded_structure_name_then_not_supported_once_each() {
 
     assert_eq!(analyze_dialect_codes(&source), [NOT_SUPPORTED_CODE; 3]);
 }
+
+/// REQ-PTR-analyzer-426
+#[spec_test(REQ_PTR_analyzer_426)]
+fn analyze_when_sizeof_type_name_stored_in_bool_then_return_type_mismatch() {
+    let source = "TYPE Rec : STRUCT x : DINT; END_STRUCT; END_TYPE
+         PROGRAM main VAR flag : BOOL; END_VAR
+         flag := SIZEOF(BOOL); flag := SIZEOF(Rec); flag := SIZEOF(flag);
+         END_PROGRAM";
+
+    assert_eq!(
+        analyze_dialect_codes(source),
+        [Problem::FunctionCallReturnTypeMismatch.code(); 3]
+    );
+}

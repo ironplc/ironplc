@@ -55,14 +55,14 @@ use crate::{
     system_globals::system_globals,
     type_environment::TypeEnvironment,
     xform_bind_call_arguments, xform_fold_constant_expressions, xform_fold_initializer_expressions,
-    xform_fold_sizeof_type, xform_insert_implicit_conversions, xform_insert_implicit_deref,
-    xform_mark_unwritten_constants, xform_remove_unsigned_abs, xform_resolve_adr,
-    xform_resolve_constant_expressions, xform_resolve_decl_types, xform_resolve_expr_types,
-    xform_resolve_initial_values, xform_resolve_late_bound_expr_kind,
-    xform_resolve_late_bound_type_initializer,
+    xform_insert_implicit_conversions, xform_insert_implicit_deref, xform_mark_unwritten_constants,
+    xform_remove_unsigned_abs, xform_resolve_adr, xform_resolve_constant_expressions,
+    xform_resolve_decl_types, xform_resolve_expr_types, xform_resolve_initial_values,
+    xform_resolve_late_bound_expr_kind, xform_resolve_late_bound_type_initializer,
     xform_resolve_list_variables::{self, ListNames},
-    xform_resolve_self_method_calls, xform_resolve_symbol_and_function_environment,
-    xform_resolve_type_decl_environment, xform_toposort_declarations,
+    xform_resolve_self_method_calls, xform_resolve_sizeof_type,
+    xform_resolve_symbol_and_function_environment, xform_resolve_type_decl_environment,
+    xform_toposort_declarations,
 };
 
 /// Analyze runs semantic analysis on the set of files as a self-contained and complete unit.
@@ -251,11 +251,12 @@ pub(crate) fn resolve_types_with_library_files(
         xform_resolve_list_variables::apply(lib, &list_names)
     });
 
-    // Replace SIZEOF of a type's name by the type's size, before any pass
-    // that needs a constant's value, so that to each it is a literal.
-    library = run_best_effort(library, &mut diagnostics, |lib| {
-        xform_fold_sizeof_type::apply(lib, options)
-    });
+    // Resolve SIZEOF of a type's name before any pass that needs a
+    // constant's value, so that to each of those the size is a literal.
+    let (resolved, type_sizes, sizeof_diagnostics) =
+        xform_resolve_sizeof_type::apply(library, options);
+    library = resolved;
+    diagnostics.extend(sizeof_diagnostics);
 
     // Resolve constant references in type parameters (STRING lengths, array bounds).
     // Must run before toposort so that concrete integer values are available.
@@ -456,7 +457,8 @@ pub(crate) fn resolve_types_with_library_files(
         reachable,
         *options,
     )
-    .with_type_defaults(type_defaults);
+    .with_type_defaults(type_defaults)
+    .with_type_sizes(type_sizes);
     context.add_diagnostics(diagnostics);
 
     Ok((library, context))

@@ -10,19 +10,19 @@ fn twincat() -> CompilerOptions {
 
 /// The size of the type `T` that `types` declares, under the twincat
 /// profile. `N` is a constant of 9.
-fn size_of_t(types: &str) -> Result<i128, Unsized> {
+fn size_of_t(types: &str) -> Result<i128, UnsizedPart> {
     size_of_t_with(types, &twincat())
 }
 
 /// The size of the type `T` that `types` declares, under `options`.
-fn size_of_t_with(types: &str, options: &CompilerOptions) -> Result<i128, Unsized> {
+fn size_of_t_with(types: &str, options: &CompilerOptions) -> Result<i128, UnsizedPart> {
     let source = format!("VAR_GLOBAL CONSTANT N : INT := 9; END_VAR {types}");
     let options = CompilerOptions {
         allow_top_level_var_global: true,
         ..*options
     };
     let lib = parse_program(&source, &FileId::default(), &options).unwrap();
-    DeclaredSizes::of(&lib, &options).size_of(&TypeName::from("T"))
+    TypeSizes::of(&lib, &options).size_of(&TypeName::from("T"))
 }
 
 #[rstest]
@@ -110,7 +110,6 @@ TYPE T : STRUCT f : FB; END_STRUCT; END_TYPE"
 #[case::pointer_type("TYPE T : POINTER TO INT; END_TYPE")]
 #[case::unknown_bound_constant("TYPE T : ARRAY[0..M] OF BYTE; END_TYPE")]
 #[case::unknown_length_constant("TYPE T : STRING(M); END_TYPE")]
-#[case::bound_that_uses_sizeof("TYPE T : ARRAY[1..SIZEOF(LREAL)] OF INT; END_TYPE")]
 #[case::reversed_array_bounds("TYPE T : ARRAY[3..1] OF INT; END_TYPE")]
 #[case::string_too_large("TYPE T : STRING(340282366920938463463374607431768211455); END_TYPE")]
 #[case::array_too_large(
@@ -169,7 +168,7 @@ fn declares_when_name_then_whether_type_declares_it(#[case] name: &str, #[case] 
     };
     let lib = parse_program(source, &FileId::default(), &options).unwrap();
 
-    let sizes = DeclaredSizes::of(&lib, &options);
+    let sizes = TypeSizes::of(&lib, &options);
 
     assert_eq!(sizes.declares(&Id::from(name)), expected);
 }
