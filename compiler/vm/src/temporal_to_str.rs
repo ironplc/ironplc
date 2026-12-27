@@ -123,7 +123,10 @@ impl Display for Duration {
         let units: &[(u64, &str)] = &[
             (SECONDS_PER_DAY * MILLIS_PER_SECOND * NANOS_PER_MILLI, "d"),
             (SECONDS_PER_HOUR * MILLIS_PER_SECOND * NANOS_PER_MILLI, "h"),
-            (SECONDS_PER_MINUTE * MILLIS_PER_SECOND * NANOS_PER_MILLI, "m"),
+            (
+                SECONDS_PER_MINUTE * MILLIS_PER_SECOND * NANOS_PER_MILLI,
+                "m",
+            ),
             (MILLIS_PER_SECOND * NANOS_PER_MILLI, "s"),
             (NANOS_PER_MILLI, "ms"),
             (NANOS_PER_MICRO, "us"),
@@ -215,7 +218,10 @@ mod tests {
     #[case::negative(-1_500, "T#-1s500ms")]
     #[case::most_negative(i32::MIN, "T#-24d20h31m23s648ms")]
     fn temporal_text_when_signed_time_then_literal(#[case] millis: i32, #[case] expected: &str) {
-        assert_eq!(text(builtin::CONV_TIME_TO_STR, Slot::from_i32(millis)), expected);
+        assert_eq!(
+            text(builtin::CONV_TIME_TO_STR, Slot::from_i32(millis)),
+            expected
+        );
     }
 
     #[rstest]
@@ -248,7 +254,10 @@ mod tests {
     #[case::most_negative(i64::MIN, "LTIME#-106751d23h47m16s854ms775us808ns")]
     #[case::zero(0, "LTIME#0ns")]
     fn temporal_text_when_signed_ltime_then_literal(#[case] nanos: i64, #[case] expected: &str) {
-        assert_eq!(text(builtin::CONV_LTIME_TO_STR, Slot::from_i64(nanos)), expected);
+        assert_eq!(
+            text(builtin::CONV_LTIME_TO_STR, Slot::from_i64(nanos)),
+            expected
+        );
     }
 
     #[rstest]

@@ -31,7 +31,6 @@ pub(crate) mod intrinsic;
 pub(crate) mod intrinsic_id;
 mod load_check;
 mod num_to_str;
-mod temporal_to_str;
 #[cfg(feature = "profiling")]
 mod profile;
 pub(crate) mod region;
@@ -41,6 +40,7 @@ pub(crate) mod str_to_num;
 pub(crate) mod str_to_real;
 pub(crate) mod string_array;
 pub(crate) mod string_ops;
+mod temporal_to_str;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub(crate) mod variable_table;

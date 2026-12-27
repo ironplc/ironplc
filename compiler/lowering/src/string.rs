@@ -570,9 +570,7 @@ fn number_to_string_intrinsic(operated: ScalarType) -> Lowered<Intrinsic> {
 fn temporal_to_string(kind: TemporalKind, operated: ScalarType) -> Lowered<Intrinsic> {
     match (kind, operated) {
         (TemporalKind::Time, ScalarType::I32(Signedness::Signed)) => Ok(Intrinsic::TimeToString),
-        (TemporalKind::Time, ScalarType::I32(Signedness::Unsigned)) => {
-            Ok(Intrinsic::UTimeToString)
-        }
+        (TemporalKind::Time, ScalarType::I32(Signedness::Unsigned)) => Ok(Intrinsic::UTimeToString),
         (TemporalKind::Time, ScalarType::I64(Signedness::Signed)) => Ok(Intrinsic::LTimeToString),
         (TemporalKind::Time, ScalarType::I64(Signedness::Unsigned)) => {
             Ok(Intrinsic::ULTimeToString)

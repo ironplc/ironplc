@@ -166,7 +166,12 @@ fn bundled_when_rusty_then_keeps_edition_3_names_but_those_rusty_lacks() {
     for kept in ["ATAN2", "CTU_INT", "INT_TO_STRING", "DINT_TO_TIME"] {
         assert!(base_set.keeps(kept), "rusty does not keep {kept}");
     }
-    for left_out in ["BCD_TO_INT", "TIME_TO_DINT", "DWORD_TO_LDT", "TIME_TO_STRING"] {
+    for left_out in [
+        "BCD_TO_INT",
+        "TIME_TO_DINT",
+        "DWORD_TO_LDT",
+        "TIME_TO_STRING",
+    ] {
         assert!(!base_set.keeps(left_out), "rusty keeps {left_out}");
     }
 }
