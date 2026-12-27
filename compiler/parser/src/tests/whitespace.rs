@@ -313,6 +313,11 @@ END_CONFIGURATION"
     in_program,
     CompilerOptions::default
 )]
+#[case::typed_case_labels(
+    "CASE v· OF INT#1·..·INT#3·,·INT#5·:·b := 1; END_CASE;",
+    in_program,
+    CompilerOptions::default
+)]
 #[case::conditional_return("RETURN·(·r·)·;", in_program, opts_with_conditional_return)]
 #[case::for_statement(
     "FOR v·:=·0· TO 3· DO b := 1;· END_FOR;",

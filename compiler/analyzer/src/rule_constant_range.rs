@@ -724,6 +724,9 @@ impl RuleConstantRange<'_> {
                 CaseSelectionKind::SignedInteger(value) => {
                     self.check_constant(&integer_constant(value), selector)
                 }
+                CaseSelectionKind::TypedInteger(typed) => {
+                    self.check_constant(&integer_constant(&typed.value), selector)
+                }
                 CaseSelectionKind::BitStringLiteral(literal) => {
                     self.check_constant(&ConstantKind::BitStringLiteral(literal.clone()), selector)
                 }
@@ -876,6 +879,17 @@ impl Visitor<Infallible> for OwnTypes<'_, '_> {
         node.recurse_visit(self)
     }
 
+    /// A `CASE` label written with its type is checked against that type
+    /// too: `SINT#200` is not a value whatever the selector is.
+    fn visit_typed_integer(&mut self, node: &TypedInteger) -> Result<(), Infallible> {
+        let named = TypeName::from_id(&node.type_name.as_id());
+        if let Some(named) = self.rule.representation_of(&named) {
+            self.rule
+                .check_constant(&integer_constant(&node.value), &named);
+        }
+        Ok(())
+    }
+
     fn visit_bit_string_literal(&mut self, node: &BitStringLiteral) -> Result<(), Infallible> {
         self.rule
             .check_prefixed(&ConstantKind::BitStringLiteral(node.clone()));
@@ -943,6 +957,9 @@ mod subrange_return_type_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod typed_case_labels_tests;
 
 #[cfg(test)]
 mod typed_subrange_default_tests;

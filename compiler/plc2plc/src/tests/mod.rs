@@ -79,6 +79,7 @@ mod tc2_utilities_calls;
 mod this_super;
 mod time_and_sizeof;
 mod twincat_base_set_types;
+mod typed_case_labels;
 mod typed_integer_literal;
 mod typed_subrange_default;
 mod unary_plus;

@@ -273,6 +273,14 @@
    produces :doc:`P4041 </reference/compiler/problems/P4041>`. A plain
    decimal label (``5:``) is standard syntax and is always allowed.
 
+``--allow-typed-case-labels``
+   Allow an integer written with its type, such as ``INT#5`` or
+   ``WORD#16#5``, as a ``CASE`` label or a bound of a subrange label
+   (``INT#5..INT#7:``). IEC 61131-3:2003 takes a plain integer. Without this
+   flag, such a label produces
+   :doc:`P4136 </reference/compiler/problems/P4136>`. Enabled by
+   ``--dialect=rusty``, ``--dialect=codesys``, and ``--dialect=twincat``.
+
 ``--allow-bit-string-case-selector``
    Allow a ``BYTE``, ``WORD``, ``DWORD`` or ``LWORD`` as the selector of a
    ``CASE`` statement, compared as the unsigned integer of its width. IEC

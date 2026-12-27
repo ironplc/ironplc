@@ -329,6 +329,7 @@ mod end_to_end_trunc;
 mod end_to_end_twincat_base_set;
 mod end_to_end_twincat_members;
 mod end_to_end_type_alias;
+mod end_to_end_typed_case_labels;
 mod end_to_end_types;
 mod end_to_end_unary_plus;
 mod end_to_end_user_fb;

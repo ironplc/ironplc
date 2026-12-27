@@ -4,7 +4,7 @@
 //! and `REPEAT` become a `Loop` that leaves when its condition says to
 //! (`specs/design/lowered-program.md`, "Desugaring"). `FOR` stays a `For`.
 
-use ironplc_dsl::common::{EnumeratedValue, Integer, SignedIntegerRef};
+use ironplc_dsl::common::{EnumeratedValue, Integer};
 use ironplc_dsl::core::{Located, SourceSpan};
 use ironplc_dsl::diagnostic::{Diagnostic, Label};
 use ironplc_dsl::textual::{
@@ -74,14 +74,18 @@ impl Lowering<'_> {
             CaseSelectionKind::SignedInteger(value) => {
                 CaseLabel::Value(label_value(value.is_neg, &value.value, ty)?)
             }
+            CaseSelectionKind::TypedInteger(typed) => {
+                CaseLabel::Value(label_value(typed.value.is_neg, &typed.value.value, ty)?)
+            }
             CaseSelectionKind::BitStringLiteral(literal) => {
                 CaseLabel::Value(label_value(false, &literal.value, ty)?)
             }
             CaseSelectionKind::Subrange(range) => {
                 // A bound that names a constant is not lowered yet.
-                let (SignedIntegerRef::Literal(low), SignedIntegerRef::Literal(high)) =
-                    (&range.start, &range.end)
-                else {
+                let (Some(low), Some(high)) = (
+                    range.start.as_signed_integer(),
+                    range.end.as_signed_integer(),
+                ) else {
                     return Err(Unlowered::NotYet);
                 };
                 CaseLabel::Range(

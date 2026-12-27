@@ -337,6 +337,13 @@ struct FileArgs {
     #[arg(long)]
     allow_radix_case_labels: bool,
 
+    /// Allow an integer written with its type as a `CASE` label or a bound of
+    /// one, such as `INT#5:` or `INT#5..INT#7:`.
+    /// This is an extension not part of IEC 61131-3:2003, which takes a plain
+    /// integer.
+    #[arg(long)]
+    allow_typed_case_labels: bool,
+
     /// Allow a BYTE, WORD, DWORD or LWORD as the selector of a CASE
     /// statement. This is an extension not part of the IEC 61131-3 standard.
     #[arg(long)]
@@ -695,6 +702,7 @@ impl FileArgs {
         options.allow_constant_initializer_expressions |=
             self.allow_constant_initializer_expressions;
         options.allow_radix_case_labels |= self.allow_radix_case_labels;
+        options.allow_typed_case_labels |= self.allow_typed_case_labels;
         options.allow_bit_string_case_selector |= self.allow_bit_string_case_selector;
         options.allow_paren_string_length |= self.allow_paren_string_length;
         options.allow_string_length_expression |= self.allow_string_length_expression;

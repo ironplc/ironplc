@@ -70,7 +70,17 @@ pub fn apply(tokens: &[Token], options: &CompilerOptions) -> Result<(), Vec<Diag
                 if allowed {
                     continue;
                 }
-                let before = i.checked_sub(1).map(|j| significant[j]);
+                // `WORD#16#1` is an integer written with its type, which the
+                // rule for a typed label gates. After `..`, the type comes
+                // first, so only the bound before it can look like a radix
+                // integer.
+                let is_typed = i
+                    .checked_sub(2)
+                    .is_some_and(|j| significant[j].token_type == TokenType::Hash);
+                let before = i
+                    .checked_sub(1)
+                    .filter(|_| !(in_case && is_typed))
+                    .map(|j| significant[j]);
                 let after = significant.get(i + 1).copied();
                 for bound in [before, after].into_iter().flatten() {
                     if is_radix(&bound.token_type) {
