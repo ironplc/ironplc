@@ -32,3 +32,19 @@ END_FUNCTION_BLOCK
     // the spelling.
     assert!(rendered.contains("( Off , On )"), "{rendered}");
 }
+
+#[test]
+fn write_to_string_when_at_names_variable_then_round_trips() {
+    assert_round_trips(
+        "
+PROGRAM main
+VAR
+    at : INT;
+    AT %IX0.0 : BOOL;
+END_VAR
+    at := at + 1;
+END_PROGRAM
+",
+        &CompilerOptions::default(),
+    );
+}

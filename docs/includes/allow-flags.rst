@@ -539,6 +539,14 @@
    call's ``EN :=`` and ``ENO =>`` arguments, and as ``instance.ENO``.
    Anywhere else they are a syntax error.
 
+``--allow-at-as-name``
+   Allow the keyword ``AT`` as the name of a variable or an enumeration
+   member, as in ``VAR at : INT; END_VAR``. ``AT`` before an address
+   (``start AT %IX0.0 : BOOL``) is still the keyword. IEC 61131-3 reserves its
+   keywords. Without this flag, such a name produces
+   :doc:`P4141 </reference/compiler/problems/P4141>`. No dialect enables this
+   flag.
+
 ``--allow-conditional-return``
    Allow :doc:`RETURN(condition) </reference/language/structured-text/return>`,
    a ``RETURN`` that happens only when the ``BOOL`` condition is ``TRUE``, as

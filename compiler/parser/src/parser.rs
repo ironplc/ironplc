@@ -489,7 +489,11 @@ parser! {
     // because it is common to use variable names that are reserved names.
     // The keyword keeps its position like any other identifier, so a
     // diagnostic about the name points at it rather than at 1:1.
-    rule variable_identifier() -> Id = identifier() / t:(tok(TokenType::Step) / tok(TokenType::On) / tok(TokenType::REdge) / tok(TokenType::FEdge)) { Id::from(t.text.as_str()).with_position(t.span.clone()) }
+    rule variable_identifier() -> Id = identifier() / t:(tok(TokenType::Step) / tok(TokenType::On) / tok(TokenType::REdge) / tok(TokenType::FEdge) / at_as_name()) { Id::from(t.text.as_str()).with_position(t.span.clone()) }
+    // `AT` is a name only where no address follows it. `VAR AT %IX0.0 : BOOL;`
+    // is the standard's located variable without a name, and the optional
+    // name before a location cannot give the token back.
+    rule at_as_name() -> &'input Token = t:tok(TokenType::At) !(_ (tok(TokenType::DirectAddress) / tok(TokenType::DirectAddressIncomplete))) { t }
     // A type name may carry a library prefix, as in `BROTLib.E_Blink`. The
     // prefix is kept for the source text; the analyzer checks that it names
     // the library that declares the type. A declaration names the type it

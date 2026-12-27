@@ -611,6 +611,11 @@ define_compiler_options! {
     [Rusty, Codesys, TwinCat],
     allow_keywords_as_names,
 
+    "Allow the keyword AT as the name of a variable or enumeration member",
+    "--allow-at-as-name",
+    [],
+    allow_at_as_name,
+
     "Allow hex/binary/octal literals (16#FF, 2#1010) as the bounds of a subrange type or an array dimension",
     "--allow-radix-subrange-bounds",
     [Rusty, Codesys, TwinCat],
