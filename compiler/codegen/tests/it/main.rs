@@ -99,6 +99,7 @@ mod end_to_end_array_string;
 mod end_to_end_array_string_paren_length;
 mod end_to_end_array_subrange_element;
 mod end_to_end_assignment_targets;
+mod end_to_end_at_as_name;
 mod end_to_end_atan2;
 mod end_to_end_bare_name_method_calls;
 mod end_to_end_bcd;

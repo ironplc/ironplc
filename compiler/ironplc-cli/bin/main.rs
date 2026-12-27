@@ -559,6 +559,12 @@ struct FileArgs {
     #[arg(long)]
     allow_keywords_as_names: bool,
 
+    /// Allow the keyword AT as the name of a variable or enumeration member.
+    /// No dialect enables this. IEC 61131-3 reserves its keywords, so this is
+    /// an extension.
+    #[arg(long)]
+    allow_at_as_name: bool,
+
     /// What STRING_TO_<numeric> treats as convertible when the string has
     /// non-numeric characters. A behavior policy: the profile selects an
     /// alternative and this flag replaces it.
@@ -740,6 +746,7 @@ impl FileArgs {
         options.allow_var_inst |= self.allow_var_inst;
         options.allow_var_stat |= self.allow_var_stat;
         options.allow_keywords_as_names |= self.allow_keywords_as_names;
+        options.allow_at_as_name |= self.allow_at_as_name;
         options
     }
 }

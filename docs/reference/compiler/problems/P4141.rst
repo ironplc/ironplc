@@ -1,0 +1,43 @@
+=====
+P4141
+=====
+
+.. problem-summary:: P4141
+
+This error occurs when the keyword ``AT`` names a variable or an enumeration
+member without the ``--allow-at-as-name`` compiler flag.
+
+IEC 61131-3 reserves its keywords: a keyword is not to be used for any other
+purpose, such as a variable name. ``AT`` gives a variable its address
+(``start AT %IX0.0 : BOOL;``). ``--allow-keywords-as-names`` does not cover
+``AT``, because toolchains that do not reserve the keywords of that flag
+reserve this one.
+
+Example
+-------
+
+The following code will generate error P4141:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       at : INT;
+   END_VAR
+       at := FIND('hello world', 'world');
+   END_PROGRAM
+
+To fix this error, choose a name that is not a keyword:
+
+.. code-block::
+
+   PROGRAM main
+   VAR
+       position : INT;
+   END_VAR
+       position := FIND('hello world', 'world');
+   END_PROGRAM
+
+Or pass the ``--allow-at-as-name`` flag to enable the extension. No profile's
+dialect includes it. See
+:doc:`/explanation/enabling-dialects-and-features`.

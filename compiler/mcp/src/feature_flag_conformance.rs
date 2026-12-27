@@ -401,6 +401,13 @@ const FLAG_FIXTURES: &[FlagFixture] = &[
         source: "TYPE\nM : (Off, On);\nEND_TYPE\nPROGRAM main\nEND_PROGRAM",
         project_files: &[],
     },
+    // A variable named `at`: rejected (P4141) when the flag is off.
+    FlagFixture {
+        key: "allow_at_as_name",
+        prereqs: &[],
+        source: "PROGRAM main\nVAR\nat : INT;\nEND_VAR\nat := 1;\nEND_PROGRAM",
+        project_files: &[],
+    },
     // The Beckhoff TwinCAT/CODESYS PERSISTENT variable qualifier. With the
     // flag off, PERSISTENT demotes to a plain identifier, so it collides with
     // the following declaration name and fails to parse. With the flag on,
