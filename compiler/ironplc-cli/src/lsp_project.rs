@@ -15,8 +15,9 @@ use lsp_types::{
 };
 use lsp_types::{SemanticToken, Uri};
 
-use crate::lsp_runner::{RunResult, VmRunner};
+use crate::lsp_runner::{RunResult, VmRunner, NO_PROGRAM};
 use crate::semantic_tokens::to_semantic_tokens;
+use ironplc_cli_support::variable_history::HistoryId;
 use ironplc_project::Project;
 use ironplc_sources::{FileType, Support};
 
@@ -119,6 +120,8 @@ pub struct LspProject {
     wrapped: Box<dyn Project + Send>,
     /// Active VM runner session for step-through execution.
     runner: Option<VmRunner>,
+    /// Identifies the history of the program run last.
+    history_id: HistoryId,
     /// Compiler options used for compilation (cached for runner).
     compiler_options: ironplc_parser::options::CompilerOptions,
     /// Key for the most recently changed text document. Used as a
@@ -133,6 +136,7 @@ impl LspProject {
         Self {
             wrapped: project,
             runner: None,
+            history_id: HistoryId::default(),
             compiler_options: ironplc_parser::options::CompilerOptions::default(),
             last_changed_uri_key: None,
         }
@@ -145,6 +149,7 @@ impl LspProject {
         Self {
             wrapped: project,
             runner: None,
+            history_id: HistoryId::default(),
             compiler_options: options,
             last_changed_uri_key: None,
         }
@@ -393,8 +398,14 @@ impl LspProject {
     pub(crate) fn run_load(&mut self, source: &str, cycle_time_us: u64) -> RunResult {
         // Tear down any existing session
         self.runner = None;
+        self.history_id = self.history_id.next();
 
-        match VmRunner::load(source, cycle_time_us, &self.compiler_options) {
+        match VmRunner::load(
+            source,
+            cycle_time_us,
+            &self.compiler_options,
+            self.history_id,
+        ) {
             Ok((runner, result)) => {
                 self.runner = Some(runner);
                 result
@@ -407,8 +418,13 @@ impl LspProject {
     pub(crate) fn run_step(&mut self, scans: u32) -> RunResult {
         match self.runner.as_mut() {
             Some(runner) => runner.step(scans),
-            None => RunResult::failed(0, "No program loaded. Send ironplc/run first."),
+            None => RunResult::failed(0, NO_PROGRAM),
         }
+    }
+
+    /// The program that runs, if any.
+    pub(crate) fn runner(&self) -> Option<&VmRunner> {
+        self.runner.as_ref()
     }
 
     /// Stop the current execution session and release resources.
