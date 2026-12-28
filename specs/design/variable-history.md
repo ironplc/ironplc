@@ -333,6 +333,7 @@ as `historyId` does:
   it is later than the client's `after`, that is everything the client has, and
   the answer covers every recorded scan.
 - `value` is the text of the variable's current value and `current` its number.
+- `number` and `current` are absent for a value without a number (§2.1).
 
 The client names the variables it wants, so that a stop in a program with
 thousands of variables sends only the rows on screen. A name the source does
