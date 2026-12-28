@@ -13,7 +13,8 @@
 //! types. Our v1 surface is a handful of small `serde` structs — trivial to own
 //! and not worth an alpha dependency on the public build.
 //!
-//! The types are consumed by the request-dispatch loop in [`super::server`].
+//! The types are consumed by the request dispatch in [`super::server`] and
+//! [`super::session`].
 #![allow(dead_code)]
 
 use ironplc_container::{SourceColumn, SourceLine};
