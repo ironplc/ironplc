@@ -22,6 +22,8 @@ import {
 import { registerCustomRequests } from './customRequests';
 import { sourceExtensionsFromLanguages } from './debugAdapterLogic';
 import { buildInitializationOptions } from './initializationOptions';
+import { registerFileStatusItem } from './fileStatusItem';
+import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
 
 /**
  * Reactive code lens provider for PROGRAM declarations. Shows "Run Program"
@@ -158,6 +160,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   const config = vscode.workspace.getConfiguration('ironplc');
   client = createClient(result.path, config);
+  registerFileStatusItem(context, client);
 
   client.start().catch((err) => {
     // Surface the path we actually used so the user can verify it (a common
@@ -365,6 +368,8 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
       { scheme: 'file', language: 'twincat-gvl' },
       { scheme: 'file', language: 'twincat-dut' },
       { scheme: 'file', language: 'twincat-tto' },
+      // Opening a project file loads the project it names.
+      ...MANIFEST_LANGUAGE_IDS.map(language => ({ scheme: 'file', language })),
     ],
     initializationOptions: buildInitializationOptions(
       <T>(key: string, defaultValue: T) => config.get<T>(key, defaultValue),

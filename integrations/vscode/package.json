@@ -43,6 +43,11 @@
     "onLanguage:twincat-dut",
     "onLanguage:twincat-tto",
     "onLanguage:plcopen-xml",
+    "onLanguage:sln",
+    "onLanguage:twincat-plcproj",
+    "workspaceContains:**/*.plcproj",
+    "workspaceContains:**/*.tsproj",
+    "workspaceContains:**/*.tspproj",
     "onDebugResolve:ironplc"
   ],
   "main": "./out/extension.js",
@@ -293,6 +298,26 @@
           ".TcTTO"
         ],
         "configuration": "./decl/plcopen-xml-language-configuration.json"
+      },
+      {
+        "id": "twincat-plcproj",
+        "aliases": [
+          "TwinCAT PLC Project (.plcproj)",
+          "TwinCAT PLC Project"
+        ],
+        "extensions": [
+          ".plcproj"
+        ],
+        "configuration": "./decl/plcopen-xml-language-configuration.json"
+      },
+      {
+        "id": "sln",
+        "aliases": [
+          "Visual Studio Solution"
+        ],
+        "extensions": [
+          ".sln"
+        ]
       },
       {
         "id": "plcopen-xml",

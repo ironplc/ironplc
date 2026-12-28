@@ -146,8 +146,22 @@ show that in the editor.
 A manifest is read from disk, not from the editor's text, and it is not read
 again when it changes. The user reloads the window after changing one.
 
+The VS Code extension starts the language server when an opened folder holds a
+`.plcproj`, `.tsproj` or `.tspproj` at any depth, and when a `.sln` or
+`.plcproj` is opened. A `.sln` alone does not start it, because most `.sln`
+files belong to other Visual Studio projects, whose users would otherwise be
+told that their solution is not a TwinCAT project.
+
+The extension shows that a TwinCAT file is not part of the loaded project as a
+status bar item while the file is the active editor. It is not a diagnostic:
+the file has no problem, and TwinCAT does not report one either.
+
 ## Alternatives Considered
 
+- **Report a TwinCAT file outside the project as a diagnostic.** Harder to miss
+  than a status bar item, but reports a problem in a file that TwinCAT ignores
+  without comment, and departs from
+  [ADR-0071](../adrs/0071-twincat-files-are-read-through-their-project.md).
 - **Keep exact matching and report the mismatch as an error.** This was the
   earlier position: the manifest is wrong, and the fix is upstream. It rejects
   projects that work for every TwinCAT user, and the mismatch recurs in any

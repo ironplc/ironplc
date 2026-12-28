@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
 
 /**
  * Pure decision logic for the IronPLC debug adapter integration. Everything
@@ -74,6 +75,7 @@ export function debugServerNotFoundHint(): string {
 
 /** A subset of a VS Code `contributes.languages` entry. */
 export interface LanguageContribution {
+  id?: string;
   extensions?: string[];
 }
 
@@ -83,6 +85,7 @@ export interface LanguageContribution {
  * is the single source of truth: every language the extension registers (ST,
  * the TwinCAT dialects, and any future OOP/dialect additions) contributes its
  * extensions here automatically, so there is no hand-maintained copy to drift.
+ * The project files are not sources, and are left out.
  * Extensions are lowercased for case-insensitive matching (e.g. `.TcPOU`).
  */
 export function sourceExtensionsFromLanguages(
@@ -90,6 +93,9 @@ export function sourceExtensionsFromLanguages(
 ): string[] {
   const extensions = new Set<string>();
   for (const language of languages) {
+    if (language.id !== undefined && MANIFEST_LANGUAGE_IDS.includes(language.id)) {
+      continue;
+    }
     for (const ext of language.extensions ?? []) {
       extensions.add(ext.toLowerCase());
     }
