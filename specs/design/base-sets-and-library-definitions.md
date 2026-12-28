@@ -1,7 +1,7 @@
 # Design: Base Sets and Library Definitions
 
-status: implemented
-date: 2026-12-18
+status: partially implemented
+date: 2026-12-28
 
 ## Overview
 
@@ -145,10 +145,14 @@ selected base set and no other. The file says:
 - which of those tables' names it keeps, each written out;
 - the declaration its target gives a kept function, where that differs from
   the tables' ([ADR-0078](../adrs/0078-a-base-set-declares-a-kept-name-its-target-declares-differently-with-an-entry.md));
-- which ST source files it adds.
+- which ST source files it adds;
+- which names stand for a list of its own functions, one of which the
+  argument's type selects
+  ([ADR-0094](../adrs/0094-a-base-set-declares-an-overloaded-name-as-a-list-of-its-own-functions.md)).
 
 That is everything it can say. It changes a kept name's declaration only
-through an entry, and none of its keys depends on a compiler option.
+through an entry. Only its overloads depend on a compiler option: they are
+declared when `--allow-base-set-overloads` is on (*Overloads*, below).
 The edition and the two extensibility choices replace the four library flags
 ADR-0075 removes. A name of the tables it does not keep is undeclared in the
 compilation until an activated library declares it.
@@ -162,6 +166,7 @@ compilation until an activated library declares it.
 | `extensible_compare` | Whether `GT`, `GE`, `EQ`, `LE` and `LT` take more than two inputs. |
 | `keep` | The tables' names the compilation has, each written out. There are no patterns, so the file is the complete list a reviewer checks against the target's documentation. |
 | `[[function]]` | A function entry, in the format of a library definition's (*Format*, below): the declaration of a function the base set keeps, which replaces the tables' declaration of it. Absent for none. |
+| `[[overload]]` | An overload entry: a `name` and a written-out list of `implementations`, each a function the base set has. The argument's type selects one (*Overloads*, below). Absent for none. |
 | `sources` | ST files in the base set's directory, declaring the vendor functions, function blocks and data types the target has with no library reference whose names are not the tables'. Absent for none. |
 | `system_globals` | The globals the compiler provides that the ST sources read: `uptime` (`__SYSTEM_UP_TIME` and `__SYSTEM_UP_LTIME`) and `time-of-day` (`__SYSTEM_TIME_OF_DAY`). A compilation that selects the base set has them, whether or not its `--allow-system-*` flags are on. Absent for none. |
 
@@ -171,7 +176,7 @@ compilation until an activated library declares it.
 | `iec61131-3-ed3` | 3 | true | true | every name of the Edition 3 tables | none |
 | `rusty` | 3 | true | true | the names RuSTy provides, with an entry for `TRUNC` | `TIME` |
 | `codesys` | 2 | false | false | every name of the Edition 2 tables, until fact 4 | `TIME` |
-| `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT` | `BOOL_TO_STRING`, `ST_LibVersion` and `TIME` |
+| `twincat` | 2 | false (it keeps no `CONCAT`) | false | the names TwinCAT has with no library reference, with entries for `TRUNC` and `EXPT`, and an overload `TO_STRING` | `BOOL_TO_STRING`, `ST_LibVersion` and `TIME` |
 | `oip` | 3 | true | true | the names the Open Industry Project (OIP) documents | none |
 
 For example, the `twincat` base set's `base-set.toml` might start:
@@ -232,6 +237,93 @@ the base set does not keep, fails the compilation with an internal error.
 - **REQ-BSD-analyzer-021** Every bundled base set's function entries fit their
   operations and name functions the base set keeps. A base set entry for a
   name the base set does not keep fails the compilation.
+
+### Overloads
+
+> **Not yet built.** This section specifies
+> [ADR-0094](../adrs/0094-a-base-set-declares-an-overloaded-name-as-a-list-of-its-own-functions.md);
+> the compiler does not implement it yet.
+
+A target can have a name whose argument's type selects what it does, as
+TwinCAT's `TO_STRING` does
+([twincat-to-string.md](library-interfaces/twincat-to-string.md)). A base set
+declares such a name with an overload entry, which lists, written out, the
+functions the name stands for:
+
+```toml
+[[overload]]
+name = "TO_STRING"
+implementations = ["BOOL_TO_STRING", "SINT_TO_STRING", "INT_TO_STRING"]  # and the others
+```
+
+Each implementation is a function the base set has: a name it keeps, with or
+without a function entry, or a function its ST sources declare. An overload
+never names a library's function, and the overload's own name is not a
+function the base set has. All implementations take the same number of
+inputs, and no two take the same input types. Two spellings of one type, such
+as `DT_TO_STRING` and `DATE_AND_TIME_TO_STRING`, take the same input, so an
+overload lists one of them. A base set that breaks one of these rules fails
+the compilation with an internal error.
+
+The compiler option `--allow-base-set-overloads` makes the overloads
+available. With it on, each overload's name is declared; with it off, the name
+is undeclared. The option does nothing else. The `twincat` dialect turns it
+on, and no other dialect does. So `--profile twincat --dialect iec61131-3-ed2`
+selects the `twincat` base set without its overloads.
+
+The analyzer selects an implementation once it knows the arguments' types. A
+call of an overload is a call of the implementation whose input types are
+exactly the arguments' types:
+
+- A subrange argument selects by its base type. An argument whose type is
+  declared as another elementary type, as `TYPE Count : UINT; END_TYPE`
+  declares `Count`, selects by that type.
+- An argument never converts to find a match: a `UINT` does not select a
+  `UDINT` implementation.
+- An untyped integer literal is a `DINT`, or a `LINT` where its value does not
+  fit a `DINT`. An untyped real literal is an `LREAL`. The spec records that
+  TwinCAT's choice is not established.
+- A call takes its inputs by position. The spec does not establish whether
+  TwinCAT accepts a named input.
+- A call with no match is a problem of its own, which names the overload and
+  the argument's type.
+
+The analyzer then replaces the overload's name with the implementation's.
+From there the call is an ordinary call of the implementation: lowering, the
+lowered program, codegen and the VM see nothing new, and no backend has work
+to do. `plc2plc` writes the call as the program wrote it.
+
+Only a base set declares overloads. A program cannot declare its own, and a
+program's own function with an overload's name is a duplicate (P4016), as a
+program's `TIME` is.
+
+The claims below are what the implementation tests. Each takes its
+`REQ-BSD-*` marker in the change that builds and tests it, because a marker
+with no test fails the build.
+
+- A `base-set.toml` may hold `[[overload]]` tables, each with a `name` and a
+  non-empty `implementations` list. An `overload` key that is not a list of
+  tables, an overload with any other key, or one with no implementations does
+  not parse, and the error names the base set.
+- Every bundled base set's overloads name only functions the base set has,
+  whose input counts agree and whose input types differ, and no overload has
+  the name of a function the base set has.
+- A base set whose overload names a function it does not have, mixes input
+  counts, lists two implementations of one input type, or has the name of a
+  function the base set has, fails the compilation.
+- With `--allow-base-set-overloads` off, a call of an overload's name is
+  P4017. With it on, the call binds.
+- A call of an overload selects the implementation whose input type is the
+  argument's type: a subrange selects by its base
+  type, a declared elementary type by that type, an untyped integer literal
+  as a `DINT` (a `LINT` beyond `DINT`'s range) and an untyped real literal as
+  an `LREAL`. A `UINT` argument does not select a `UDINT` implementation.
+- A call of an overload whose argument's type no implementation takes is the
+  overload's problem code, naming the overload and the type.
+- With `--allow-base-set-overloads` on, a program's own function with an
+  overload's name is P4016.
+- The `twincat` dialect turns on `allow_base_set_overloads`, and no other
+  dialect does.
 
 ### The `twincat` base set
 
@@ -295,6 +387,16 @@ every integer type and `REAL` convert implicitly. TwinCAT also takes bit
 string arguments, which do not convert to `LREAL` implicitly, so under the
 `twincat` profile they are errors.
 
+TwinCAT's `TO_STRING` takes an operand of an elementary type and gives what
+the typed conversion of the operand's type gives
+([twincat-to-string.md](library-interfaces/twincat-to-string.md)). The
+`twincat` base set declares it with an overload (*Overloads*, above; not yet
+built) of 20 implementations: `BOOL_TO_STRING` from its ST source, and the
+kept `<T>_TO_STRING` for `SINT`, `INT`, `DINT`, `LINT`, `USINT`, `UINT`,
+`UDINT`, `ULINT`, `REAL`, `LREAL`, `BYTE`, `WORD`, `DWORD`, `LWORD`, `TIME`,
+`LTIME`, `DATE`, `TOD` and `DT`. `TO_STRING` of an enumeration, which TwinCAT
+also takes, has no implementation.
+
 - **REQ-BSD-analyzer-007** With `twincat` selected and `Tc2_Standard` not
   activated, `LEN(STR := s)` is P4017, and a variable of type `TON` is
   reported as an undeclared type.
@@ -306,6 +408,12 @@ string arguments, which do not convert to `LREAL` implicitly, so under the
   error.
 - **REQ-BSD-codegen-004** With `twincat` selected, `TRUNC(REAL#2.7)` is `2`
   and `EXPT(2, 10)` is `1024.0`.
+- Not yet built; this claim takes its marker with *Overloads*. With the
+  `twincat` profile, `TO_STRING` of a `UINT`, of a `UINT` subrange, of `TRUE`
+  and of `T#12ms` gives the text of `UINT_TO_STRING`, `BOOL_TO_STRING` and
+  `TIME_TO_STRING` of the same value: `TO_STRING(UINT#42)` is `'42'`,
+  `TO_STRING(TRUE)` is `'TRUE'` and `TO_STRING(T#12ms)` is `'T#12ms'`.
+  `TO_STRING(342)` is `'342'`.
 - **REQ-BSD-project-001** With `twincat` selected, `BOOL_TO_STRING` and
   `ST_LibVersion` are declared, with or without a discovered project file.
 - **REQ-BSD-sources-005** Discovering a `.plcproj` activates no library its
@@ -729,7 +837,13 @@ link.
   same short note, shared through `docs/includes/`, linking to the base sets
   page.
 - **Problem codes.** `P9004.rst`, and on `P4017.rst`, that under the `twincat`
-  profile a `Tc2_Standard` member needs the reference.
+  profile a `Tc2_Standard` member needs the reference. A page for the
+  overload problem code (*Overloads*), and on `P4017.rst`, that an overload's
+  name needs `--allow-base-set-overloads`.
+- **Overloads.** The base sets page lists each base set's overloads and their
+  implementations, and the choices the spec leaves unestablished (literal
+  types, positional inputs). The flag's page comes from `options.rs`, as every
+  flag's does.
 - **Playground examples** on the standard library pages keep running under the
   default profile.
 
@@ -752,6 +866,10 @@ TcUnit 1.3.1 references `Tc2_Standard`, `Tc2_System`, `Tc2_Utilities`,
   `Tc2_Standard` and no P4023. `LEN(STR := s)` binds to the `Tc2_Standard`
   definition's `LEN`, and runs the operation `LEN(s)` runs today, on `s`
   converted to `STRING(255)`. The other references are diagnosed as before.
+- Once overloads are built, the same check reports no P4017 for
+  `TO_STRING(TcUnitTestResults.TestSuiteResults[PrintingTestSuiteResultNumber].NumberOfTests)`
+  in `FB_AdsTestResultLogger`: the operand is a `UINT` subrange, so the call
+  selects `UINT_TO_STRING`.
 - `ironplcc check --profile iec61131-3-ed2 TcUnit` reports each standard name
   `Tc2_Standard` declares as a duplicate, besides TwinCAT syntax the
   `iec61131-3-ed2` dialect does not accept.
