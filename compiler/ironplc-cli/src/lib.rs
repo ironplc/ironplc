@@ -9,6 +9,7 @@ pub mod logger;
 pub mod lsp;
 mod lsp_custom_requests;
 mod lsp_libraries;
+mod lsp_profile;
 pub mod lsp_project;
 pub mod lsp_runner;
 mod semantic_tokens;

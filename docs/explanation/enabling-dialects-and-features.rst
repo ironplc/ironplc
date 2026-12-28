@@ -26,8 +26,9 @@ Choose a Profile
 ---------------------------------
 
 Run ``ironplcc profiles`` to list the profiles, with the dialect and base
-set each selects. If you do not choose one, IronPLC uses
-``iec61131-3-ed2``, strict IEC 61131-3:2003.
+set each selects.
+
+.. include:: /includes/automatic-profile.rst
 
 Command Line
 ^^^^^^^^^^^^

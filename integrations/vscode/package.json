@@ -143,10 +143,11 @@
           "default": []
         },
         "ironplc.profile": {
-          "markdownDescription": "The target: its language dialect, behavior policies and base set (the standard functions and function blocks a program has with no library reference). `ironplc.dialect` and `ironplc.baseSet` change what it selects. Reload the window after changing this setting.",
+          "markdownDescription": "The target: its language dialect, behavior policies and base set (the standard functions and function blocks a program has with no library reference). `ironplc.dialect` and `ironplc.baseSet` change what it selects. Leave empty to choose automatically: `twincat` when the workspace has a TwinCAT project (`.sln` or `.plcproj`), otherwise `iec61131-3-ed2`. Reload the window after changing this setting.",
           "type": "string",
-          "default": "iec61131-3-ed2",
+          "default": "",
           "enum": [
+            "",
             "iec61131-3-ed2",
             "iec61131-3-ed3",
             "rusty",
@@ -155,6 +156,7 @@
             "oip"
           ],
           "enumItemLabels": [
+            "Automatic",
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy",
@@ -163,6 +165,7 @@
             "Open Industry Project (experimental)"
           ],
           "enumDescriptions": [
+            "twincat when the workspace has a TwinCAT project, otherwise iec61131-3-ed2",
             "IEC 61131-3:2003 (Edition 2)",
             "IEC 61131-3:2013 (Edition 3)",
             "RuSTy",

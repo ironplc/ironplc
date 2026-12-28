@@ -19,6 +19,7 @@ use std::collections::HashSet;
 
 use crate::lsp_custom_requests;
 use crate::lsp_libraries;
+use crate::lsp_profile;
 use crate::lsp_project::{LspProject, UriKey};
 use crate::semantic_tokens::TOKEN_TYPE_LEGEND;
 
@@ -58,21 +59,20 @@ fn to_lower_camel_case(snake: &str) -> String {
 
 /// Extract parse options from LSP initialization options.
 ///
-/// Reads `"profile"` to select the target, then `"dialect"`, which when
-/// present replaces the profile's dialect flags. Then overlays individual
-/// `--allow-*` flags, `--policy-*` selections and `"baseSet"`. An unknown or
-/// missing profile falls back to the default ([`Profile::Iec61131_3Ed2`]);
-/// an unknown or empty dialect or base set is ignored.
-fn extract_compiler_options(initialize_params: &InitializeParams) -> CompilerOptions {
+/// Starts from `profile`, which [`lsp_profile::selected_profile`] chose, then
+/// reads `"dialect"`, which when present replaces the profile's dialect
+/// flags. Then overlays individual `--allow-*` flags, `--policy-*` selections
+/// and `"baseSet"`. An unknown or empty dialect or base set is ignored.
+fn extract_compiler_options(
+    initialize_params: &InitializeParams,
+    profile: Profile,
+) -> CompilerOptions {
     if let Some(ref opts) = initialize_params.initialization_options {
         let named = |key: &str| {
             opts.get(key)
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
         };
-        let profile = named("profile")
-            .and_then(|s| s.parse::<Profile>().ok())
-            .unwrap_or_default();
         let dialect = named("dialect").and_then(|s| s.parse::<Dialect>().ok());
         debug!(
             "Using {} profile and {} dialect from initializationOptions",
@@ -127,7 +127,7 @@ fn extract_compiler_options(initialize_params: &InitializeParams) -> CompilerOpt
         }
         options
     } else {
-        CompilerOptions::default()
+        CompilerOptions::from_profile(profile)
     }
 }
 
@@ -158,7 +158,9 @@ fn start_with_connection(
     let project = match project_override {
         Some(project) => project,
         None => {
-            let compiler_options = extract_compiler_options(&initialize_params);
+            let selected_profile = lsp_profile::selected_profile(&initialize_params);
+            let compiler_options =
+                extract_compiler_options(&initialize_params, selected_profile.profile);
             LspProject::with_options(
                 Box::new(lsp_libraries::file_backed_project(
                     &initialize_params,
@@ -166,6 +168,7 @@ fn start_with_connection(
                 )),
                 compiler_options,
             )
+            .with_selected_profile(selected_profile)
         }
     };
 
@@ -754,6 +757,14 @@ mod test {
         assert_eq!(result["constants"][0]["value"], "42");
     }
 
+    /// The options of `params`, whose profile is the one they name.
+    fn extract_compiler_options(
+        params: &InitializeParams,
+    ) -> ironplc_parser::options::CompilerOptions {
+        let selected = crate::lsp_profile::selected_profile(params);
+        super::extract_compiler_options(params, selected.profile)
+    }
+
     /// Builds `InitializeParams` carrying the given `initializationOptions`.
     #[allow(deprecated)]
     fn params_with_init_options(init: serde_json::Value) -> InitializeParams {
@@ -788,7 +799,7 @@ mod test {
                 let params = params_with_init_options(
                     serde_json::json!({ "dialect": "codesys", key.clone(): alt }),
                 );
-                let options = super::extract_compiler_options(&params);
+                let options = extract_compiler_options(&params);
                 assert_eq!(
                     options.get_policy_by_key(pd.option_key),
                     Some(*alt),
@@ -804,7 +815,7 @@ mod test {
         let params = params_with_init_options(
             serde_json::json!({ "profile": "twincat", "policyDefaultStringLength": 1000 }),
         );
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert_eq!(options.policy_default_string_length, 1000);
     }
 
@@ -814,7 +825,7 @@ mod test {
         let params = params_with_init_options(
             serde_json::json!({ "profile": "twincat", "policyDefaultStringLength": 70000 }),
         );
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert_eq!(options.policy_default_string_length, 80);
     }
 
@@ -823,7 +834,7 @@ mod test {
         let params = params_with_init_options(
             serde_json::json!({ "profile": "codesys", "policyStringToNumFailure": "wrap" }),
         );
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert_eq!(
             options.get_policy_by_key("policy_string_to_num_failure"),
             Some("zero")
@@ -835,7 +846,7 @@ mod test {
         for fd in ironplc_parser::options::CompilerOptions::FEATURE_DESCRIPTORS {
             let key = super::to_lower_camel_case(fd.option_key);
             let params = params_with_init_options(serde_json::json!({ key.clone(): true }));
-            let options = super::extract_compiler_options(&params);
+            let options = extract_compiler_options(&params);
             assert_eq!(
                 options.get_flag_by_key(fd.option_key),
                 Some(true),
@@ -873,7 +884,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_long_time_types);
         assert!(options.allow_ref_to);
     }
@@ -896,7 +907,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(!options.allow_long_time_types);
     }
 
@@ -918,7 +929,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(!options.allow_long_time_types);
         assert!(options.allow_ref_to);
         assert!(options.allow_c_style_comments);
@@ -943,7 +954,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_long_time_types);
         assert!(options.allow_ref_to);
         assert!(options.allow_c_style_comments);
@@ -970,7 +981,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_long_time_types);
         assert!(options.allow_c_style_comments);
         assert!(options.allow_pragmas);
@@ -1006,7 +1017,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(!options.allow_long_time_types);
     }
 
@@ -1028,7 +1039,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_missing_semicolon);
     }
 
@@ -1050,7 +1061,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_empty_var_blocks);
     }
 
@@ -1072,7 +1083,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_sizeof);
     }
 
@@ -1094,7 +1105,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_pragmas);
     }
 
@@ -1118,7 +1129,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_mixed_located_var_declarations);
     }
 
@@ -1142,7 +1153,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_constant_initializer_expressions);
     }
 
@@ -1164,7 +1175,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_reference_to);
     }
 
@@ -1186,7 +1197,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_pointer_to);
     }
 
@@ -1208,7 +1219,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_adr);
     }
 
@@ -1230,7 +1241,7 @@ mod test {
             },
         };
 
-        let options = super::extract_compiler_options(&params);
+        let options = extract_compiler_options(&params);
         assert!(options.allow_fb_inheritance);
     }
 

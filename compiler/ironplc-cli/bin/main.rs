@@ -10,6 +10,7 @@ use ironplc_parser::options::{
     BehaviorPolicy, CompilerOptions, Dialect, EnEno, FTrigFirstCall, LibraryGlobalConflict,
     LtimeStorage, Profile, ShrNegative, StringToNumFailure, StringToNumNonNumeric, TimeStorage,
 };
+use ironplc_sources::discovery::select_profile;
 use ironplc_sources::LibraryName;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -64,7 +65,7 @@ impl clap::ValueEnum for ClapDialect {
 
 /// Newtype around [`Profile`] used only as a `clap::ValueEnum` adapter, for
 /// the same orphan-rule reason as [`ClapDialect`].
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct ClapProfile(Profile);
 
 impl clap::ValueEnum for ClapProfile {
@@ -123,10 +124,11 @@ struct FileArgs {
     files: Vec<PathBuf>,
 
     /// Select the target: its language dialect, behavior policies and base
-    /// set. Defaults to strict IEC 61131-3:2003 (Edition 2). --dialect,
-    /// --allow-*, --policy-* and --base-set then change what it selected.
-    #[arg(long, default_value = "iec61131-3-ed2")]
-    profile: ClapProfile,
+    /// set. Defaults to twincat when a path is a TwinCAT project (.sln or
+    /// .plcproj), and otherwise to iec61131-3-ed2. --dialect, --allow-*,
+    /// --policy-* and --base-set then change what it selected.
+    #[arg(long)]
+    profile: Option<ClapProfile>,
 
     /// Replace the profile's language dialect: its edition and extensions.
     /// The profile's behavior policies and base set stay. Individual
@@ -649,8 +651,9 @@ struct FileArgs {
 
 impl FileArgs {
     fn compiler_options(&self) -> CompilerOptions {
+        let selected = select_profile(self.profile.map(|profile| profile.0), &self.files);
         let mut options =
-            CompilerOptions::from_selection(self.profile.0, self.dialect.map(Dialect::from));
+            CompilerOptions::from_selection(selected.profile, self.dialect.map(Dialect::from));
         if let Some(base_set) = self.base_set {
             options.base_set = base_set;
         }

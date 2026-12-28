@@ -105,13 +105,24 @@ ironplc.profile
 ---------------
 
 :Type: Enum
-:Default: ``iec61131-3-ed2``
-:Values: ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``, ``oip``
+:Default: Empty (chosen automatically)
+:Values: Empty, ``iec61131-3-ed2``, ``iec61131-3-ed3``, ``rusty``, ``codesys``, ``twincat``, ``oip``
 
 Selects the platform your code was written for. A profile selects a dialect,
 the behavior policies and a base set. Set this first; the two settings below
 change one part of what it selects. Run ``ironplcc profiles`` to see what
 each profile selects.
+
+.. include:: /includes/automatic-profile.rst
+
+If any folder of the workspace is a TwinCAT project, ``twincat`` applies to
+the whole workspace. Setting only ``ironplc.dialect`` or ``ironplc.baseSet``
+does not count as choosing a profile: each changes its own part of the one
+IronPLC chose.
+
+The status bar shows the active profile, with ``(auto)`` when a TwinCAT
+project chose it. Select it to open this setting. Reload the window after you
+change the setting.
 
 This setting corresponds to the ``--profile`` command-line option documented
 in :doc:`/reference/compiler/ironplcc`.

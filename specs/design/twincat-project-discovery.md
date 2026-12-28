@@ -14,7 +14,8 @@ Windows-style path:
 - a `.plcproj` names its source files through `<Compile Include>`.
 
 This document covers how IronPLC resolves those declared paths to files on disk,
-and that a TwinCAT file is read only through a `.plcproj` that names it.
+that a TwinCAT file is read only through a `.plcproj` that names it, and that a
+TwinCAT project selects the `twincat` profile when the user names none.
 It does not cover which manifest a directory names, or the library references a
 `.plcproj` declares (see [Compatibility Libraries](compatibility-libraries.md)).
 
@@ -111,6 +112,29 @@ read TwinCAT text as before.
 
 [TwinCAT Task Files](twincat-task-files.md) covers what IronPLC reads from a
 task file (`.TcTTO`).
+
+## Selecting the Profile
+
+A TwinCAT manifest says which product a project is written for, so a compilation
+that reads one uses the `twincat` profile when the user names none
+([ADR-0095](../adrs/0095-a-twincat-project-selects-the-twincat-profile.md)).
+
+- **REQ-TPD-sources-009** A compilation given no profile uses the `twincat`
+  profile when at least one path it reads is a TwinCAT project: a `.sln` or
+  `.plcproj` that resolves, or a folder holding exactly one. With no such path
+  it uses the default profile. A `.sln` that names no TwinCAT project is not
+  one.
+- **REQ-TPD-sources-010** A profile the user names is used whatever the paths
+  are, the default profile included.
+- **REQ-TPD-cli-002** The language server applies this to the workspace folders
+  together. Its `profile` initialization option names the user's profile. A
+  missing, empty or unknown one names none.
+- **REQ-TPD-cli-003** The language server's `ironplc/profile` request answers
+  with the profile's name (`profile`), its human-readable name (`displayName`)
+  and what chose it (`source`): `given`, `project` or `default`.
+- **REQ-TPD-cli-004** `ironplcc` applies this to the paths of every command that
+  takes `--profile`. A `--dialect`, `--allow-*`, `--policy-*` or `--base-set`
+  option names no profile: it changes its own part of the one selected.
 
 ## Alternatives Considered
 

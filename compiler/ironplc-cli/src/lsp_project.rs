@@ -18,6 +18,7 @@ use lsp_types::{SemanticToken, Uri};
 use crate::lsp_runner::{RunResult, VmRunner};
 use crate::semantic_tokens::to_semantic_tokens;
 use ironplc_project::Project;
+use ironplc_sources::discovery::SelectedProfile;
 use ironplc_sources::{FileType, Support};
 
 /// Converts a `file://` URI to the file system path it names.
@@ -39,6 +40,24 @@ fn to_path_buf(uri: &Uri) -> Result<PathBuf, ()> {
     } else {
         Ok(PathBuf::from(decoded.as_ref()))
     }
+}
+
+/// The paths of the workspace folders `folders`. A folder whose URI names no
+/// path is logged and left out.
+pub(crate) fn folder_paths(folders: &[WorkspaceFolder]) -> Vec<PathBuf> {
+    folders
+        .iter()
+        .filter_map(|folder| match to_path_buf(&folder.uri) {
+            Ok(path) => Some(path),
+            Err(_) => {
+                error!(
+                    "URL must be convertible to a file path {}",
+                    folder.uri.as_str()
+                );
+                None
+            }
+        })
+        .collect()
 }
 
 /// Removes the leading `/` of a URI path that starts with a drive letter
@@ -126,6 +145,8 @@ pub struct LspProject {
     /// back to a URI (e.g. `BuiltIn`) still surface in the editor
     /// instead of being silently dropped.
     last_changed_uri_key: Option<UriKey>,
+    /// The profile `compiler_options` started from, and what chose it.
+    selected_profile: SelectedProfile,
 }
 
 impl LspProject {
@@ -135,6 +156,7 @@ impl LspProject {
             runner: None,
             compiler_options: ironplc_parser::options::CompilerOptions::default(),
             last_changed_uri_key: None,
+            selected_profile: SelectedProfile::default(),
         }
     }
 
@@ -147,25 +169,26 @@ impl LspProject {
             runner: None,
             compiler_options: options,
             last_changed_uri_key: None,
+            selected_profile: SelectedProfile::default(),
         }
+    }
+
+    /// Records the profile the project's options started from, which the
+    /// `ironplc/profile` request answers with (`REQ-TPD-cli-003`).
+    pub(crate) fn with_selected_profile(mut self, selected_profile: SelectedProfile) -> Self {
+        self.selected_profile = selected_profile;
+        self
+    }
+
+    /// The profile the project's options started from, and what chose it.
+    pub(crate) fn selected_profile(&self) -> SelectedProfile {
+        self.selected_profile
     }
 
     /// Initializes the project from every given workspace folder, merged
     /// into one compilation unit -- see `Project::initialize_many`.
     pub(crate) fn initialize_many(&mut self, folders: &[WorkspaceFolder]) {
-        let paths: Vec<PathBuf> = folders
-            .iter()
-            .filter_map(|folder| match to_path_buf(&folder.uri) {
-                Ok(path) => Some(path),
-                Err(_) => {
-                    error!(
-                        "URL must be convertible to a file path {}",
-                        folder.uri.as_str()
-                    );
-                    None
-                }
-            })
-            .collect();
+        let paths = folder_paths(folders);
         let refs: Vec<&Path> = paths.iter().map(|p| p.as_path()).collect();
         self.wrapped.initialize_many(&refs);
     }

@@ -116,9 +116,12 @@ Options
 
 ``--profile`` *PROFILE*
    Select the platform the code was written for. A profile selects a
-   dialect, the behavior policies and a base set. Defaults to
-   ``iec61131-3-ed2``, strict IEC 61131-3:2003. Run
-   :program:`ironplcc profiles` for the values. See
+   dialect, the behavior policies and a base set. Run
+   :program:`ironplcc profiles` for the values.
+
+   .. include:: /includes/automatic-profile.rst
+
+   One TwinCAT project among the paths is enough. See
    :doc:`/explanation/enabling-dialects-and-features` for details.
 
 ``--dialect`` *DIALECT*
