@@ -93,6 +93,7 @@ mod end_to_end_array_of_instances_held;
 mod end_to_end_array_of_instances_starting_values;
 mod end_to_end_array_of_struct;
 mod end_to_end_array_of_struct_initializer;
+mod end_to_end_array_of_struct_ref;
 mod end_to_end_array_of_struct_string;
 mod end_to_end_array_ref_to;
 mod end_to_end_array_string;
