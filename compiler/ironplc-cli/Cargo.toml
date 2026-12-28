@@ -38,6 +38,7 @@ env_logger = "0.11.10"
 log = "0.4.29"
 crossbeam-channel = "0.5"
 encoding_rs = "0.8"
+percent-encoding = "2.3"
 
 [build-dependencies]
 ironplc-spec-requirements-gen = { path = "../spec_requirements_gen" }
@@ -49,6 +50,7 @@ ironplc-test = { path = "../test", version = "0.266.0" }
 ironplc-ir = { path = "../ir", version = "0.266.0" }
 assert_cmd = { version = "2.2" }
 predicates = { version = "3.1" }
+rstest = "0.29"
 tempfile = "3"
 ctor = "1.0"
 

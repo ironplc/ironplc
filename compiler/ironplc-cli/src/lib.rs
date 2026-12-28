@@ -11,6 +11,7 @@ mod lsp_custom_requests;
 mod lsp_libraries;
 pub mod lsp_project;
 pub mod lsp_runner;
+mod lsp_uri;
 mod semantic_tokens;
 
 #[cfg(test)]
