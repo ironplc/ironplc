@@ -44,8 +44,8 @@ use std::convert::Infallible;
 
 use crate::{
     builtin_function::{BuiltinFunction, StringFunction},
-    call_assignment_check::mixed_inputs_help,
-    call_binding::{bind, mixes_inputs, BindProblem},
+    call_assignment_check::{mixed_inputs_help, POSITIONAL_AFTER_NAMED_HELP},
+    call_binding::{bind, mix_problem, BindProblem},
     callee_resolution::{CallParameters, ParameterSection},
     function_environment::FunctionSignature,
     intermediates::operator_function_form::is_two_input_comparison,
@@ -119,9 +119,9 @@ impl RuleFunctionCallDeclared<'_> {
         }
     }
 
-    /// Reports a call `node` of the function `signature` that passes more
-    /// inputs by position, before its named ones, than the function has
-    /// (P4018).
+    /// Reports a call `node` of the function `signature` that names some
+    /// inputs and passes others by position, and so supplies more inputs than
+    /// the function has (P4018).
     fn check_positional_prefix_count(&mut self, node: &Function, signature: &FunctionSignature) {
         let inputs = node.inputs().count();
         let parameters = CallParameters::of_function(signature, inputs);
@@ -247,26 +247,39 @@ impl Visitor<Infallible> for RuleFunctionCallDeclared<'_> {
                     .count();
 
                 // A call is either formal or non-formal, or, where the
-                // dialect accepts it, positional inputs then named ones.
-                // With another mix, the count below would be checked against
-                // a misreading of the arguments, so the mix is the one
-                // diagnostic, as for a function block invocation.
-                if mixes_inputs(&node.param_assignment, self.options) {
+                // dialect accepts it, positional inputs then named ones, or
+                // named first inputs then positional ones. With another mix,
+                // the count below would be checked against a misreading of
+                // the arguments, so the mix is the one diagnostic, as for a
+                // function block invocation.
+                let parameters = CallParameters::of_function(signature, node.inputs().count());
+                let mix = mix_problem(&parameters, &node.param_assignment, self.options);
+                if let Some(problem) = mix {
+                    let (problem, help) = match problem {
+                        BindProblem::PositionalAfterNamed => (
+                            Problem::PositionalAfterNamedCallNotAllowed,
+                            POSITIONAL_AFTER_NAMED_HELP,
+                        ),
+                        _ => (
+                            Problem::FunctionCallMixedArgTypes,
+                            mixed_inputs_help(self.options),
+                        ),
+                    };
                     self.diagnostics.push(
                         Diagnostic::problem(
-                            Problem::FunctionCallMixedArgTypes,
+                            problem,
                             Label::span(node.name.span(), "Function call"),
                         )
                         .with_context("function", &node.name.original().to_string())
-                        .with_help(mixed_inputs_help(self.options)),
+                        .with_help(help),
                     );
                     return node.recurse_visit(self);
                 }
-                // Positional inputs then named ones: a call that binds is in
+                // Named and positional inputs both: a call that binds is in
                 // normal form, all named, so this one does not bind, and
                 // the binding pass reported a name named twice or no
-                // parameter. What remains is more positional inputs than
-                // the function has.
+                // parameter. What remains is more inputs than the function
+                // has.
                 if call_input_count > 0 && call_named_count > 0 {
                     self.check_positional_prefix_count(node, signature);
                     return node.recurse_visit(self);
@@ -359,6 +372,9 @@ fn two_input_help(signature: &FunctionSignature) -> Option<&'static str> {
 
 #[cfg(test)]
 mod own_method_tests;
+
+#[cfg(test)]
+mod positional_after_named_tests;
 
 #[cfg(test)]
 mod positional_prefix_tests;

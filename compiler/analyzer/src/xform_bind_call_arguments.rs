@@ -203,7 +203,9 @@ fn function_call_problem(problem: &BindProblem) -> Option<Diagnostic> {
             )
             .with_context_id("source", &output.src),
         ),
-        BindProblem::Mixed | BindProblem::PositionalCount { .. } => None,
+        BindProblem::Mixed
+        | BindProblem::PositionalAfterNamed
+        | BindProblem::PositionalCount { .. } => None,
     }
 }
 

@@ -240,9 +240,54 @@ FUNCTION_BLOCK Caller
 VAR
 FB_INSTANCE : Callee;
 END_VAR
-FB_INSTANCE(IN1 := TRUE, FALSE);
+FB_INSTANCE(IN2 := TRUE, FALSE);
 END_FUNCTION_BLOCK",
         [Problem::FunctionCallMixedArgTypes]
+    );
+
+    // Named first inputs, then positional ones, is its own extension
+    // (`allow_positional_after_named_call`), so without it the call reports
+    // that extension's code rather than a mix.
+    rule_err!(
+        apply_when_named_first_input_then_positional_then_positional_after_named_not_allowed,
+        "
+FUNCTION_BLOCK Callee
+VAR_INPUT
+IN1: BOOL;
+IN2: BOOL;
+END_VAR
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK Caller
+VAR
+FB_INSTANCE : Callee;
+END_VAR
+FB_INSTANCE(IN1 := TRUE, FALSE);
+END_FUNCTION_BLOCK",
+        [Problem::PositionalAfterNamedCallNotAllowed]
+    );
+
+    rule_ok!(
+        #[spec_test(REQ_CB_analyzer_075)]
+        apply_when_named_first_input_then_positional_allowed_then_ok,
+        "
+FUNCTION_BLOCK Callee
+VAR_INPUT
+IN1: BOOL;
+IN2: BOOL;
+END_VAR
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK Caller
+VAR
+FB_INSTANCE : Callee;
+END_VAR
+FB_INSTANCE(IN1 := TRUE, FALSE);
+END_FUNCTION_BLOCK",
+        ironplc_parser::options::CompilerOptions {
+            allow_positional_after_named_call: true,
+            ..ironplc_parser::options::CompilerOptions::default()
+        }
     );
 
     rule_err!(

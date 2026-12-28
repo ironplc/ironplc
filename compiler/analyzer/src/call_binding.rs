@@ -14,8 +14,11 @@
 //! - Named and positional inputs may not be mixed, except that with
 //!   `allow_positional_prefix_call`, as CODESYS and TwinCAT do, positional
 //!   inputs may come before the named ones: they bind as a positional call's
-//!   first inputs do, and the named ones bind by name
-//!   ([`mixes_inputs`]). No parameter may be named twice.
+//!   first inputs do, and the named ones bind by name. With
+//!   `allow_positional_after_named_call`, as TwinCAT does, named inputs that
+//!   name the first inputs, in order, may come before positional ones, which
+//!   bind to the inputs after them ([`mix_problem`]). No parameter may be
+//!   named twice.
 //!
 //! A call that binds is written in **normal form**: one named input for each
 //! input or `VAR_IN_OUT` it supplies, in the order the callee declares them,
@@ -43,6 +46,10 @@ pub(crate) enum BindProblem<'a> {
     /// only problem reported: with the call's shape in doubt, any other would
     /// be noise derived from a misreading of the arguments.
     Mixed,
+    /// The call names its first inputs, in order, and passes the rest by
+    /// position, which needs `allow_positional_after_named_call`. Like
+    /// [`BindProblem::Mixed`], it is the only problem reported.
+    PositionalAfterNamed,
     /// A named input names no `VAR_INPUT` or `VAR_IN_OUT`.
     UnknownInput(&'a Id),
     /// A positional call does not supply exactly one argument for each
@@ -76,23 +83,81 @@ impl Binding {
     }
 }
 
-/// Whether `args` mixes named and positional inputs in a way `options` does
-/// not accept: any mix, or, with `allow_positional_prefix_call`, a positional
-/// input after a named one. Output assignments may come anywhere.
-pub(crate) fn mixes_inputs(args: &[ParamAssignmentKind], options: &CompilerOptions) -> bool {
+/// Why `args`, the arguments of a call to a callee with `parameters`, mix
+/// named and positional inputs in a way `options` does not accept, if they
+/// do. Output assignments may come anywhere. A mix is accepted:
+///
+/// - with `allow_positional_prefix_call`, when every positional input comes
+///   before the named ones;
+/// - with `allow_positional_after_named_call`, when the named inputs come
+///   first and name the callee's first inputs, in the order positional
+///   inputs bind to them, as in `FIND(STR1 := s, '.')`
+///   ([`named_first_inputs`]). Without the flag, that call is
+///   [`BindProblem::PositionalAfterNamed`].
+///
+/// Any other mix is [`BindProblem::Mixed`].
+pub(crate) fn mix_problem<'a>(
+    parameters: &CallParameters,
+    args: &[ParamAssignmentKind],
+    options: &CompilerOptions,
+) -> Option<BindProblem<'a>> {
     let first_named = args
         .iter()
-        .position(|arg| matches!(arg, ParamAssignmentKind::NamedInput(_)));
-    let Some(first_named) = first_named else {
-        return false;
-    };
+        .position(|arg| matches!(arg, ParamAssignmentKind::NamedInput(_)))?;
     let positional =
         |arg: &ParamAssignmentKind| matches!(arg, ParamAssignmentKind::PositionalInput(_));
-    if options.allow_positional_prefix_call {
-        args[first_named..].iter().any(positional)
-    } else {
-        args.iter().any(positional)
+    if !args.iter().any(positional) {
+        return None;
     }
+    if options.allow_positional_prefix_call && !args[first_named..].iter().any(positional) {
+        return None;
+    }
+    if named_first_inputs(parameters, args) {
+        if options.allow_positional_after_named_call {
+            return None;
+        }
+        return Some(BindProblem::PositionalAfterNamed);
+    }
+    Some(BindProblem::Mixed)
+}
+
+/// The number of named inputs in `args` before its first positional input.
+/// Output assignments do not count.
+fn named_before_positional(args: &[ParamAssignmentKind]) -> usize {
+    args.iter()
+        .filter(|arg| !matches!(arg, ParamAssignmentKind::Output(_)))
+        .take_while(|arg| matches!(arg, ParamAssignmentKind::NamedInput(_)))
+        .count()
+}
+
+/// Whether the inputs of `args` are one or more named inputs, then one or
+/// more positional ones, and the named inputs name the first inputs of
+/// `parameters`, in the order positional inputs bind to them. This is the
+/// shape TcUnit, built by TwinCAT, writes: `FIND(STR1 := s, '.')` and
+/// `File.Write(BufferPointer := ADR(Buffer), Xml.Length)`. Every reading of
+/// where a positional input after a named one binds agrees on this shape:
+/// the input after the named ones.
+fn named_first_inputs(parameters: &CallParameters, args: &[ParamAssignmentKind]) -> bool {
+    let inputs: Vec<&ParamAssignmentKind> = args
+        .iter()
+        .filter(|arg| !matches!(arg, ParamAssignmentKind::Output(_)))
+        .collect();
+    let named = named_before_positional(args);
+    if named == 0 || named == inputs.len() {
+        return false;
+    }
+    let rest_positional = inputs[named..]
+        .iter()
+        .all(|arg| matches!(arg, ParamAssignmentKind::PositionalInput(_)));
+    let order: Vec<&CallParameter> = parameters.positional().collect();
+    rest_positional
+        && named <= order.len()
+        && inputs[..named]
+            .iter()
+            .zip(order)
+            .all(|(arg, parameter)| {
+                matches!(arg, ParamAssignmentKind::NamedInput(input) if input.name == parameter.name)
+            })
 }
 
 /// Binds `args` to `parameters` with the call forms `options` accepts, or
@@ -103,8 +168,8 @@ pub(crate) fn bind<'a>(
     args: &'a [ParamAssignmentKind],
     options: &CompilerOptions,
 ) -> Result<Binding, Vec<BindProblem<'a>>> {
-    if mixes_inputs(args, options) {
-        return Err(vec![BindProblem::Mixed]);
+    if let Some(problem) = mix_problem(parameters, args, options) {
+        return Err(vec![problem]);
     }
     let has_named = args
         .iter()
@@ -118,32 +183,34 @@ pub(crate) fn bind<'a>(
     let mut bound: Vec<Option<usize>> = vec![None; declared.len()];
     let mut problems = Vec::new();
 
-    // The positional inputs bind first, to the first inputs, so a named
-    // input that names one of those is named twice. A positional call
-    // supplies every input; positional inputs before named ones, no more
-    // than there are.
+    // The positional inputs bind first, to the inputs after the named ones
+    // before them, if any: to the first inputs, so a named input after them
+    // that names one of those is named twice. A positional call supplies
+    // every input; a call that also names inputs, no more than there are.
     let mut count_problem = None;
     if has_positional {
         let inputs = parameters.positional_indices();
+        let skipped = named_before_positional(args);
         let positional: Vec<usize> = args
             .iter()
             .enumerate()
             .filter(|(_, arg)| matches!(arg, ParamAssignmentKind::PositionalInput(_)))
             .map(|(at, _)| at)
             .collect();
+        let supplied = skipped + positional.len();
         let binds = if has_named {
-            positional.len() <= inputs.len()
+            supplied <= inputs.len()
         } else {
-            positional.len() == inputs.len()
+            supplied == inputs.len()
         };
         if binds {
-            for (position, at) in inputs.into_iter().zip(positional) {
+            for (position, at) in inputs.into_iter().skip(skipped).zip(positional) {
                 bound[position] = Some(at);
             }
         } else {
             count_problem = Some(BindProblem::PositionalCount {
                 required: inputs.len(),
-                actual: positional.len(),
+                actual: supplied,
             });
         }
     }
@@ -201,8 +268,9 @@ pub(crate) fn normal_form(
         .map(|parameter| &parameter.name)
         .collect();
     // A positional argument binds to the input at its position among the
-    // positional arguments; name it after that input.
-    let mut positional = 0;
+    // positional arguments, counted on from the named inputs before them;
+    // name it after that input.
+    let mut positional = named_before_positional(&args);
     let mut named_args: Vec<Option<ParamAssignmentKind>> = Vec::with_capacity(args.len());
     for arg in args {
         named_args.push(Some(match arg {
@@ -536,6 +604,55 @@ END_PROGRAM"
         assert_eq!(
             vec!["PositionalCount { required: 2, actual: 3 }"],
             problems_with("inst(x, y, z, io := r);", &positional_prefix())
+        );
+    }
+
+    /// The options that bind named first inputs before positional ones.
+    fn positional_after_named() -> CompilerOptions {
+        CompilerOptions {
+            allow_positional_after_named_call: true,
+            ..CompilerOptions::default()
+        }
+    }
+
+    #[spec_test(REQ_CB_analyzer_075)]
+    fn normal_form_when_positional_after_named_allowed_then_positional_binds_after_named() {
+        assert_eq!(
+            vec!["a := x", "b := y", "q => r"],
+            normalized_with("inst(a := x, q => r, y);", &positional_after_named())
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_076)]
+    fn bind_when_positional_after_named_not_allowed_then_positional_after_named() {
+        assert_eq!(vec!["PositionalAfterNamed"], problems("inst(a := x, y);"));
+        assert_eq!(
+            vec!["PositionalAfterNamed"],
+            problems_with("inst(a := x, y);", &positional_prefix())
+        );
+    }
+
+    #[spec_test(REQ_CB_analyzer_077)]
+    fn bind_when_positional_after_named_allowed_and_named_not_first_inputs_then_only_mixed() {
+        for call in [
+            "inst(b := y, x);",
+            "inst(io := z, x);",
+            "inst(a := x, y, b := y);",
+            "inst(a := x, y, io := z, d => z);",
+        ] {
+            assert_eq!(
+                vec!["Mixed"],
+                problems_with(call, &positional_after_named()),
+                "{call}"
+            );
+        }
+    }
+
+    #[spec_test(REQ_CB_analyzer_078)]
+    fn bind_when_positional_after_named_allowed_and_more_than_inputs_then_positional_count() {
+        assert_eq!(
+            vec!["PositionalCount { required: 2, actual: 3 }"],
+            problems_with("inst(a := x, y, z);", &positional_after_named())
         );
     }
 

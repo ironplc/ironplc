@@ -688,6 +688,11 @@ define_compiler_options! {
     [Codesys, TwinCat],
     allow_positional_prefix_call,
 
+    "Allow a call that passes its first inputs by name, in declaration order, and the rest by position, e.g. FIND(STR1 := s, '.')",
+    "--allow-positional-after-named-call",
+    [TwinCat],
+    allow_positional_after_named_call,
+
     "Allow Type.value as the spelling of a qualified enumerated value, besides Type#value",
     "--allow-dotted-enum-value",
     [Codesys, TwinCat, Oip],

@@ -55,6 +55,7 @@ mod named_array_initializers;
 mod partial_access;
 mod persistent_var;
 mod pointer_to;
+mod positional_after_named_call;
 mod positional_prefix_call;
 mod pou_header_semicolon;
 mod program_members;
