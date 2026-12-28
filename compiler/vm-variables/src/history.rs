@@ -22,12 +22,14 @@ const MAX_ROW_BYTES: usize = 16 * 1024 * 1024;
 /// (REQ-VH-vm-variables-022).
 const MAX_CONTENT_BYTES: usize = 16 * 1024 * 1024;
 
-/// The number of a scan, as the program counts them: the first one is 1, and
-/// 0 stands for the values the program starts with.
+/// The number of a scan, as the program counts them: the first one is 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ScanNumber(u64);
 
 impl ScanNumber {
+    /// Stands for the values the program starts with.
+    pub const INITIAL_VALUES: ScanNumber = ScanNumber(0);
+
     /// The scan with the number `raw`.
     pub const fn new(raw: u64) -> Self {
         ScanNumber(raw)

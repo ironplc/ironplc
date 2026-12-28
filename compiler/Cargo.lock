@@ -988,8 +988,17 @@ name = "ironplc-cli-support"
 version = "0.266.0"
 dependencies = [
  "env_logger",
+ "ironplc-codegen",
+ "ironplc-container",
+ "ironplc-dsl",
+ "ironplc-parser",
+ "ironplc-project",
+ "ironplc-test",
  "ironplc-vm",
+ "ironplc-vm-variables",
  "log",
+ "serde",
+ "serde_json",
  "tempfile",
  "time",
 ]
