@@ -50,8 +50,8 @@
 //! value in the field's slot, as it stores a call's input (`fb_call.rs`): the
 //! source's offset, or the offset the source's slot holds when the source is
 //! such a field too. This backend compiles no read of what such a field
-//! holds, in the block's body, a method or a caller, so no program tells the
-//! offset from a copy.
+//! holds, in the block's body, a method or a caller, and makes no reference
+//! to one (`whole_referable`), so no program tells the offset from a copy.
 //!
 //! A `Copy` of a whole instance to another is `instance_copy.rs`'s, into a
 //! field that holds one too. An instance it does not copy, one it does not
@@ -77,6 +77,7 @@ use crate::compile_element_region::ElementRegion;
 use crate::compile_expr::emit_load_var;
 use crate::compile_place::Place;
 use crate::emit::Emitter;
+use crate::layout::instance_array_shape;
 
 /// Where an aggregate's data region is found, and the descriptor that sizes
 /// it.
@@ -364,6 +365,39 @@ pub(super) fn whole_region(ctx: &CompileContext, name: &Named) -> Option<(VarInd
     }
     let info = ctx.array_var(name).filter(|info| !info.is_ref)?;
     Some((info.var_index, info.desc_index))
+}
+
+/// Whether a reference to `place`, the whole of the variable `name`, names
+/// the variable: any variable but a structure or an array of values this
+/// backend keeps no data region for.
+///
+/// A reference to a structure or an array names the variable's slot, and an
+/// access through the reference reads and writes the region whose offset
+/// the slot holds. A structure or array field of the current instance that
+/// has no run of its own, one that holds a string, has no region in this
+/// layout: its slot holds zero, or the offset of the value a call stored
+/// for an input (`fb_call.rs`), so an access through a reference to it
+/// would read and write another variable. This backend makes no reference
+/// to one (P9999), as it compiles no other use of what such a field holds
+/// (REQ-LOW-codegen-240).
+///
+/// An array of instances is reached as its elements are
+/// (`instance_arrays.rs`), and this backend follows no reference to one, so
+/// a reference to one names its slot whether it has a run or not.
+pub(super) fn whole_referable(
+    lowering: &Program,
+    ctx: &CompileContext,
+    place: &LoweredPlace,
+    name: &Named,
+) -> bool {
+    let types = lowering.types();
+    let values = matches!(
+        types.kind(place.ty()),
+        Some(TypeKind::Structure { .. } | TypeKind::Array { .. })
+    ) && instance_array_shape(types, place.ty()).is_none();
+    // A function's `VAR_IN_OUT` parameter passes on the reference its
+    // caller made.
+    !values || ctx.in_out_ref_slot(name).is_some() || whole_region(ctx, name).is_some()
 }
 
 /// The data region of `place`, when it is a structure or array field, to any

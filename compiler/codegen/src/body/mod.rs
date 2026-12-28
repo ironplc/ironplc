@@ -184,9 +184,10 @@ pub(super) fn expr_can_emit(lowering: &Program, ctx: &CompileContext, expr: &Exp
         ExprKind::Read(place) => reads(lowering, ctx, place, expr.ty()),
         // A reference to a variable, or to what a `VAR_IN_OUT` parameter
         // refers to.
-        ExprKind::RefTo(place) => {
-            place::variable_name(lowering, ctx, place).is_some() || referable(lowering, ctx, place)
-        }
+        ExprKind::RefTo(place) => match place::variable_name(lowering, ctx, place) {
+            Some(name) => aggregate::whole_referable(lowering, ctx, place, &name),
+            None => referable(lowering, ctx, place),
+        },
         ExprKind::Truncate { value, .. }
         | ExprKind::Convert(value)
         | ExprKind::ConvertChecked(value)
