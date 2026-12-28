@@ -1301,6 +1301,7 @@ dependencies = [
  "ironplc-project",
  "ironplc-spec-requirements-gen",
  "ironplc-vm",
+ "proptest",
  "spec_test_macro",
  "time",
 ]

@@ -238,6 +238,8 @@ mod spec_conformance_input_constant;
 #[cfg(test)]
 mod spec_conformance_keyword_function_forms;
 #[cfg(test)]
+mod spec_conformance_library_prefix_chains;
+#[cfg(test)]
 mod spec_conformance_pointer_to;
 #[cfg(test)]
 mod spec_conformance_sizeof_type_name;

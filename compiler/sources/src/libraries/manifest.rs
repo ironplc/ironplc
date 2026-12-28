@@ -26,6 +26,23 @@ pub struct LibraryManifest {
     pub default_version: String,
     /// The public references the library was authored from. Non-empty.
     pub references: Vec<String>,
+    /// The libraries this library itself references (`library_references`,
+    /// `REQ-LF-sources-009`). Empty when the manifest lists none.
+    pub library_references: Vec<ManifestLibraryReference>,
+}
+
+/// A library that a library itself references, as its manifest lists it.
+///
+/// A library prefix reads these to check the level after the library's own
+/// (ADR-0093): `SysFile.SysTypes.T` names the reference of `SysFile` whose
+/// namespace is `SysTypes`. Listing a reference does not activate it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestLibraryReference {
+    /// The referenced library's identity (`SysTypes2 Interfaces`).
+    pub name: String,
+    /// The name a library prefix writes for it (`SysTypes`), or `None` when
+    /// that is `name`.
+    pub namespace: Option<String>,
 }
 
 impl LibraryManifest {
@@ -72,12 +89,44 @@ impl LibraryManifest {
             references.push(reference.to_string());
         }
 
+        let library_references = Self::library_references(&table, file_id)?;
+
         Ok(LibraryManifest {
             name,
             vendor,
             default_version,
             references,
+            library_references,
         })
+    }
+
+    /// Read the optional `library_references` array of tables.
+    fn library_references(
+        table: &toml::Table,
+        file_id: &FileId,
+    ) -> Result<Vec<ManifestLibraryReference>, Diagnostic> {
+        let Some(value) = table.get("library_references") else {
+            return Ok(Vec::new());
+        };
+        let shape = || {
+            Self::invalid(
+                file_id,
+                "manifest field `library_references` must be an array of tables",
+            )
+        };
+        let entries = value.as_array().ok_or_else(shape)?;
+        entries
+            .iter()
+            .map(|entry| {
+                let entry = entry.as_table().ok_or_else(shape)?;
+                let name = Self::required_string(entry, "name", file_id)?;
+                let namespace = match entry.get("namespace") {
+                    None => None,
+                    Some(_) => Some(Self::required_string(entry, "namespace", file_id)?),
+                };
+                Ok(ManifestLibraryReference { name, namespace })
+            })
+            .collect()
     }
 
     /// Read a required, non-empty string field from the manifest table.
@@ -138,6 +187,77 @@ references = [ "https://example.com/reference" ]
         assert_eq!(manifest.vendor, "Beckhoff Automation GmbH");
         assert_eq!(manifest.default_version, "1.0.0");
         assert_eq!(manifest.references, vec!["https://example.com/reference"]);
+    }
+
+    #[test]
+    fn from_toml_when_no_library_references_then_empty() {
+        let content = r#"
+name = "Tc2_System"
+vendor = "Beckhoff Automation GmbH"
+default_version = "1.0.0"
+references = [ "https://example.com/reference" ]
+"#;
+        let manifest = LibraryManifest::from_toml(content, &file_id()).unwrap();
+        assert!(manifest.library_references.is_empty());
+    }
+
+    #[test]
+    fn from_toml_when_library_references_then_names_and_namespaces() {
+        let content = r#"
+name = "SysDir"
+vendor = "System"
+default_version = "1.0.0"
+references = [ "https://example.com/reference" ]
+
+[[library_references]]
+name = "CmpErrors2 Interfaces"
+namespace = "CmpErrors"
+
+[[library_references]]
+name = "SysTypes"
+"#;
+        let manifest = LibraryManifest::from_toml(content, &file_id()).unwrap();
+        assert_eq!(
+            manifest.library_references,
+            vec![
+                ManifestLibraryReference {
+                    name: "CmpErrors2 Interfaces".into(),
+                    namespace: Some("CmpErrors".into()),
+                },
+                ManifestLibraryReference {
+                    name: "SysTypes".into(),
+                    namespace: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn from_toml_when_library_reference_has_no_name_then_error() {
+        let content = r#"
+name = "SysDir"
+vendor = "System"
+default_version = "1.0.0"
+references = [ "https://example.com/reference" ]
+
+[[library_references]]
+namespace = "CmpErrors"
+"#;
+        let err = LibraryManifest::from_toml(content, &file_id()).unwrap_err();
+        assert_eq!(err.code, Problem::LibraryManifestInvalid.code());
+    }
+
+    #[test]
+    fn from_toml_when_library_references_not_tables_then_error() {
+        let content = r#"
+name = "SysDir"
+vendor = "System"
+default_version = "1.0.0"
+references = [ "https://example.com/reference" ]
+library_references = [ "SysTypes" ]
+"#;
+        let err = LibraryManifest::from_toml(content, &file_id()).unwrap_err();
+        assert_eq!(err.code, Problem::LibraryManifestInvalid.code());
     }
 
     #[test]

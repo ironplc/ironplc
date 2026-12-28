@@ -26,7 +26,7 @@ pub(crate) mod var_table;
 
 pub(crate) use bodies::{BlockLayout, FunctionLayout, MethodCopy, MethodLayout, Relocation};
 pub(crate) use members::field_slots;
-pub(crate) use region::{elements, slots, string_shape, FieldRuns};
+pub(crate) use region::{elements, instance_array_shape, slots, string_shape, FieldRuns};
 pub(crate) use shape::ArrayShape;
 
 /// The type of a program's variable, for a unit test of what is built

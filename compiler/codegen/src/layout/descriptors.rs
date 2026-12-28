@@ -317,9 +317,18 @@ impl<'a> Descriptors<'a> {
                 } else {
                     None
                 };
-                let region_ref = string_ref
-                    .as_ref()
-                    .map_or(desc_index, |string| string.desc_index);
+                // The whole array is sized as a variable of its type is. An
+                // array of structures is a flat array of the slots its
+                // structures take, never `desc_index`, which counts one
+                // slot for each structure; one whose size is not known has
+                // no descriptor. Any other array is its one-slot elements.
+                let region_ref = if let Some(string) = &string_ref {
+                    Some(string.desc_index)
+                } else if matches!(types.kind(element)?, TypeKind::Structure { .. }) {
+                    slots(types, target).map(|total| self.add(slot_array(total)))
+                } else {
+                    Some(desc_index)
+                };
                 let array = ArrayVarInfo {
                     var_index,
                     desc_index,
@@ -338,7 +347,7 @@ impl<'a> Descriptors<'a> {
                 Some(Reached {
                     array: Some(array),
                     string_ref,
-                    region_ref: Some(region_ref),
+                    region_ref,
                     ..Reached::default()
                 })
             }

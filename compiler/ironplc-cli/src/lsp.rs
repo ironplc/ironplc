@@ -4,7 +4,7 @@
 use crossbeam_channel::{Receiver, Sender};
 use ironplc_parser::options::{BaseSetName, CompilerOptions, Dialect, Profile};
 use log::{debug, trace};
-use lsp_server::{Connection, ExtractError, Message, RequestId};
+use lsp_server::{Connection, ErrorCode, ExtractError, Message, RequestId};
 use lsp_types::{
     notification::{self, Notification, PublishDiagnostics},
     request::{self, Request},
@@ -386,9 +386,16 @@ impl<'a> LspServer<'a> {
             Err(req) => req,
         };
 
-        if let Some(response) = lsp_custom_requests::respond(&mut self.project, &req) {
-            self.sender.send(Message::Response(response)).unwrap();
-        }
+        // The protocol requires a response to every request: without one, the
+        // client waits forever.
+        let response = lsp_custom_requests::respond(&mut self.project, &req).unwrap_or_else(|| {
+            lsp_server::Response::new_err(
+                req_id,
+                ErrorCode::MethodNotFound as i32,
+                format!("Unknown request method: {}", req.method),
+            )
+        });
+        self.sender.send(Message::Response(response)).unwrap();
     }
 
     fn cast_request<T>(request: lsp_server::Request) -> Result<T::Params, lsp_server::Request>
@@ -494,15 +501,15 @@ mod profile_tests;
 #[cfg(test)]
 mod test {
     use core::time::Duration;
-    use lsp_server::{Connection, Message, RequestId};
-    use lsp_server::{Notification, Response};
+    use lsp_server::{Connection, ErrorCode, Message, RequestId};
+    use lsp_server::{Notification, Response, ResponseError};
     use lsp_types::DidChangeTextDocumentParams;
     use lsp_types::Uri;
     use lsp_types::VersionedTextDocumentIdentifier;
     use lsp_types::{notification, WorkDoneProgressParams};
     use lsp_types::{
         request, ClientCapabilities, InitializeParams, InitializeResult, InitializedParams,
-        PublishDiagnosticsParams, TextDocumentContentChangeEvent,
+        PublishDiagnosticsParams, SetTraceParams, TextDocumentContentChangeEvent, TraceValue,
     };
     use serde::de::DeserializeOwned;
     use serde::Serialize;
@@ -654,6 +661,13 @@ mod test {
             // `Err(..)` for a failure, so `expect` asserts success here.
             let result = response.response_result.as_ref().unwrap().clone();
             serde_json::from_value::<T>(result).unwrap()
+        }
+
+        /// Receives the response to `request_id`, which must be an error.
+        fn receive_error(&mut self, request_id: RequestId) -> ResponseError {
+            self.receive();
+            let response = self.responses.remove(&request_id).unwrap();
+            response.response_result.unwrap_err()
         }
 
         fn receive_notification<T: DeserializeOwned>(&mut self) -> T {
@@ -1351,6 +1365,35 @@ mod test {
         let step_id = server.send_raw_request("ironplc/step", serde_json::json!({"scans": 1}));
         let result: serde_json::Value = server.receive_response(step_id);
         assert_eq!(result["ok"], false);
+    }
+
+    #[test]
+    fn handle_request_when_method_unknown_then_method_not_found_error() {
+        let proj = Box::new(FileBackedProject::default());
+        let mut server = TestServer::new(proj);
+
+        let req_id = server.send_raw_request("ironplc/notARequest", serde_json::json!({}));
+        let error = server.receive_error(req_id);
+
+        assert_eq!(error.code, ErrorCode::MethodNotFound as i32);
+        assert!(error.message.contains("ironplc/notARequest"));
+    }
+
+    #[test]
+    fn handle_notification_when_method_unknown_then_no_response() {
+        let proj = Box::new(FileBackedProject::default());
+        let mut server = TestServer::new(proj);
+
+        // The server does not handle `$/setTrace`.
+        server.send_notification::<notification::SetTrace>(SetTraceParams {
+            value: TraceValue::Off,
+        });
+
+        // The server answers in order and `receive_response` reads exactly one
+        // message, so it fails if the notification was answered first.
+        let stop_id = server.send_raw_request("ironplc/stop", serde_json::json!({}));
+        let result: serde_json::Value = server.receive_response(stop_id);
+        assert_eq!(result["ok"], true);
     }
 
     #[test]

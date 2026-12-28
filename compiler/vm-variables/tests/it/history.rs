@@ -8,7 +8,9 @@ use ironplc_container::debug_format::VariableRenderer;
 use ironplc_container::debug_section::{function_id, iec_type_tag, var_section, VarNameEntry};
 use ironplc_container::{Container, ContainerBuilder, Slot, VarIndex};
 use ironplc_vm::{VariableView, VmBuffers};
-use ironplc_vm_variables::{AccessError, History, RecordedScan, ScanNumber, Variables};
+use ironplc_vm_variables::{
+    AccessError, ChartNumber, CurrentValue, History, RecordedScan, ScanNumber, Variables,
+};
 
 use crate::common::{compile, start, storage, var_index, variable};
 use crate::instances;
@@ -302,6 +304,35 @@ fn capacity_when_scans_do_not_fit_then_keeps_as_many_as_do() {
         }
         assert_eq!(recorded(&history), (6..=last).collect::<Vec<_>>());
     }
+}
+
+/// REQ-VH-vm-variables-007: what the VM holds now, not what was recorded.
+#[test]
+fn current_when_no_scan_recorded_value_then_text_and_number() {
+    let container = compile(PROGRAM);
+    let renderer = VariableRenderer::new(&container);
+    let mut history = History::new(&container, scans(5)).unwrap();
+    let mut bufs = VmBuffers::from_container(&container);
+    let mut vm = start(&container, &mut bufs);
+    vm.run_round(Duration::ZERO).unwrap();
+    record(&mut history, &*vm, 1);
+    vm.run_round(Duration::ZERO).unwrap();
+
+    for (name, number) in [
+        ("count", Some(2.0)),
+        ("odd", Some(0.0)),
+        ("level", Some(0.5)),
+        ("elapsed", Some(100.0)),
+        ("timer", None),
+    ] {
+        let index = var_index(&container, name);
+        let slot = vm.read_variable_raw(index).unwrap();
+        let CurrentValue { number: now, text } = history.current(&variable(&container, name), &*vm);
+        assert_eq!(now.map(ChartNumber::get), number, "{name}");
+        let expected = renderer.render(index.raw(), slot, vm.data_region()).text;
+        assert_eq!(text, expected, "{name}");
+    }
+    assert_eq!(recorded(&history), [1]);
 }
 
 #[test]

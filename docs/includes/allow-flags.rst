@@ -647,8 +647,10 @@
    :doc:`P4104 </reference/compiler/problems/P4104>`.
 
 ``--allow-qualified-names``
-   Allow a library prefix on a type name, as in ``TcUnit.FB_TestSuite`` or
-   ``BROTLib.E_Blink.slow``, and on a function call, as in
+   Allow a library prefix on a type name, as in ``TcUnit.FB_TestSuite``,
+   ``BROTLib.E_Blink.slow`` or, through a library's own references,
+   ``SysFile.SysTypes.RTS_IEC_HANDLE``
+   (:doc:`P2054 </reference/compiler/problems/P2054>`), and on a function call, as in
    ``Tc2_Math.LTRUNC(x)``, or ``TcUnit.RUN();`` with
    ``--allow-function-call-statement``. IEC 61131-3 Edition 2 names a type or
    a function by its bare identifier. The prefix must name the library or project that

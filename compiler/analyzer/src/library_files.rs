@@ -13,6 +13,10 @@
 //! files: the record names the definitions the build activated, and the
 //! analyzer declares their entries.
 //!
+//! The record also says which libraries each library references, each by the
+//! namespace a library prefix writes for it, so that a prefix of more than
+//! one level can be checked (ADR-0093).
+//!
 //! Names compare as identifiers do, ignoring case.
 
 use std::collections::HashMap;
@@ -24,6 +28,9 @@ use ironplc_dsl::core::{FileId, Id};
 pub struct LibraryFiles {
     libraries: HashMap<FileId, Id>,
     definitions: Vec<String>,
+    /// The libraries each library references, by the library's name: each
+    /// reference's namespace, then the referenced library's name.
+    references: HashMap<Id, Vec<(Id, Id)>>,
 }
 
 impl LibraryFiles {
@@ -59,6 +66,37 @@ impl LibraryFiles {
     /// were activated.
     pub fn definitions(&self) -> &[String] {
         &self.definitions
+    }
+
+    /// Records that the library named `library` references the library named
+    /// `referenced`, which a library prefix writes as `namespace`, or as
+    /// `referenced` when the reference has no namespace (ADR-0093).
+    pub fn insert_reference(&mut self, library: &str, referenced: &str, namespace: Option<&str>) {
+        self.references.entry(Id::from(library)).or_default().push((
+            Id::from(namespace.unwrap_or(referenced)),
+            Id::from(referenced),
+        ));
+    }
+
+    /// The library that `library` references by the namespace `namespace`,
+    /// or `None` when it references none by that namespace. A library
+    /// referenced twice by one namespace is the first reference's.
+    pub fn referenced(&self, library: &Id, namespace: &Id) -> Option<&Id> {
+        self.references
+            .get(library)?
+            .iter()
+            .find(|(written, _)| written == namespace)
+            .map(|(_, referenced)| referenced)
+    }
+
+    /// Whether `name` names a library of the build: one a recorded file
+    /// belongs to, or an activated library definition.
+    pub fn is_library(&self, name: &Id) -> bool {
+        self.libraries.values().any(|library| library == name)
+            || self
+                .definitions
+                .iter()
+                .any(|definition| Id::from(definition.as_str()) == *name)
     }
 }
 
@@ -112,6 +150,54 @@ mod tests {
             files.library_of(&FileId::from_string("libs/Tc2_System.st")),
             Some(&Id::from("tc2_system"))
         );
+    }
+
+    #[test]
+    fn referenced_when_namespace_recorded_then_referenced_library() {
+        let mut files = LibraryFiles::new();
+        files.insert_reference("SysFile", "SysTypes2 Interfaces", Some("SysTypes"));
+
+        assert_eq!(
+            files.referenced(&Id::from("sysfile"), &Id::from("SYSTYPES")),
+            Some(&Id::from("SysTypes2 Interfaces"))
+        );
+    }
+
+    #[test]
+    fn referenced_when_no_namespace_then_named_by_library_name() {
+        let mut files = LibraryFiles::new();
+        files.insert_reference("App", "Lib", None);
+
+        assert_eq!(
+            files.referenced(&Id::from("App"), &Id::from("Lib")),
+            Some(&Id::from("Lib"))
+        );
+    }
+
+    #[test]
+    fn referenced_when_namespace_not_recorded_then_none() {
+        let mut files = LibraryFiles::new();
+        files.insert_reference("SysFile", "SysTypes2 Interfaces", Some("SysTypes"));
+
+        assert_eq!(
+            files.referenced(&Id::from("SysFile"), &Id::from("CmpErrors")),
+            None
+        );
+        assert_eq!(
+            files.referenced(&Id::from("SysFile"), &Id::from("SysTypes2 Interfaces")),
+            None
+        );
+    }
+
+    #[test]
+    fn is_library_when_file_or_definition_recorded_then_true() {
+        let mut files = LibraryFiles::new();
+        files.insert(FileId::from_string("libs/Tc2_System.st"), "Tc2_System");
+        files.activate_definition("Tc2_Standard");
+
+        assert!(files.is_library(&Id::from("tc2_system")));
+        assert!(files.is_library(&Id::from("Tc2_Standard")));
+        assert!(!files.is_library(&Id::from("Nonsense")));
     }
 
     #[test]

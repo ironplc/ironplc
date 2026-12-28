@@ -1519,7 +1519,8 @@ of its own too (REQ-LOW-codegen-235). It calls an instance
 that a field of the block holds (REQ-LOW-codegen-221), but not one in its
 `VAR_TEMP`, which has no storage yet. The backend compiles no read inside a
 structure or array field that holds a string there, and no call of an
-instance in `VAR_TEMP`. So for a `Copy` to such a field, it stores the
+instance in `VAR_TEMP`, and it makes no reference to such a field
+(REQ-LOW-codegen-240). So for a `Copy` to such a field, it stores the
 source's slot in the destination's, and no program tells that from a
 copy. A `Copy` from such a field into a variable that has a data region of
 its own, or the field passed as a structure or array input, is not supported
@@ -1540,6 +1541,21 @@ body and its methods read and write the field's fields and elements in the
 run of the instance they work on, as a program reads and writes its own
 structure or array. Each instance keeps its own run, and the run keeps its
 values from call to call.
+
+**REQ-LOW-codegen-240** The bytecode backend makes no reference to a
+structure or array field of the current function block instance that holds a
+string, which has no run of its own (REQ-LOW-codegen-219): `REF(names)` in
+the block's body, in a method of the block and in the body of a block that
+extends it, and the field bound to a `VAR_IN_OUT` of a call, `g(x := names)`,
+which assigns a `RefTo` of it (REQ-LOW-lowering-232), are not supported yet
+(P9999). A reference to a structure or an array names the variable's slot,
+and an access through the reference reads and writes the region whose offset
+the slot holds. The slot of such a field holds no offset of the field's own:
+it holds zero, where the data region starts, or the offset of the caller's
+variable, which a call stores there for an input. So an access through a
+reference to the field would read and write another variable. A reference to
+a structure or array field that has a run of its own, and to a structure or
+array in the block's `VAR_TEMP` (REQ-LOW-codegen-206), names that variable.
 
 **REQ-LOW-codegen-220** The bytecode backend copies a whole structure or
 array into or out of a structure or array field of an instance it calls as
@@ -2246,8 +2262,12 @@ body of the block spans the whole run. A copy of an inherited method is the
 method's body compiled against the inheriting block's slots: each field of
 the method's block is the inheriting block's copy slot at the same position,
 and the copy's own variables take slots, and its strings runs of the data
-region, of their own. A copy calls the inheriting block's copies of the
-methods it calls on its instance, which are laid out too.
+region, of their own. The copy reaches whatever a field holds as the
+inheriting block's body does: an array, a structure, a string or an
+instance, through that block's copy slot of the field. It takes a scratch
+slot of its own where its method takes one (REQ-LOW-codegen-220). A copy
+calls the inheriting block's copies of the methods it calls on its instance,
+which are laid out too.
 
 **REQ-LOW-codegen-222** The bytecode backend emits a call on the instance
 the calling body runs on, of a method of the calling block or of its copy of

@@ -127,7 +127,7 @@ impl<S: Clone> StringPlace<S> {
             }
         }
         if let Some(name) = variable.name() {
-            if let Some(field) = ctx.string_fields.get(&name.stored) {
+            if let Some(field) = ctx.string_field(name) {
                 return Ok(Some(StringPlace {
                     address: StringAddress::BlockField {
                         var_index: ctx.var_index(name)?,

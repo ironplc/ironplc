@@ -494,15 +494,13 @@ parser! {
     // is the standard's located variable without a name, and the optional
     // name before a location cannot give the token back.
     rule at_as_name() -> &'input Token = t:tok(TokenType::At) !(_ (tok(TokenType::DirectAddress) / tok(TokenType::DirectAddressIncomplete))) { t }
-    // A type name may carry a library prefix, as in `BROTLib.E_Blink`. The
-    // prefix is kept for the source text; the analyzer checks that it names
-    // the library that declares the type. A declaration names the type it
-    // declares without one (see `declared_type_name`).
-    rule type_name() -> TypeName = q:(q:identifier() _ tok(TokenType::Period) _ { q })? i:identifier() {
-      match q {
-        Some(q) => TypeName::prefixed(vec![q], i),
-        None => TypeName::from_id(&i),
-      }
+    // A type name may carry a library prefix, as in `BROTLib.E_Blink`, of
+    // any number of levels, as in `SysFile.SysTypes.RTS_IEC_HANDLE`. The
+    // prefix is kept for the source text; the analyzer checks each level
+    // (ADR-0093). A declaration names the type it declares without one (see
+    // `declared_type_name`).
+    rule type_name() -> TypeName = p:(q:identifier() _ tok(TokenType::Period) _ { q })* i:identifier() {
+      TypeName::prefixed(p, i)
     } / generic_type_name()
     // The name a declaration gives the type it declares, which takes no
     // library prefix.

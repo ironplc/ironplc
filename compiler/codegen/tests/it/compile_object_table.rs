@@ -7,7 +7,6 @@ use ironplc_container::{
     ValueForm, VarIndex,
 };
 use ironplc_parser::options::{CompilerOptions, Dialect};
-use ironplc_vm::error::Trap;
 use rstest::rstest;
 use spec_test_macro::spec_test;
 
@@ -471,37 +470,4 @@ fn compile_when_in_out_parameter_passed_on_then_only_the_callers_variable_listed
     );
     assert_eq!(table.runs, vec![]);
     assert_eq!(Snapshot::run(source, &options()).read_as::<i64>("x"), 2);
-}
-
-/// REQ-PMM-vm-009, end to end: an array of strings of a function block
-/// has no run of its own, so a reference to it leads to no variable. The
-/// program stops, and does not read the string of the program that lies
-/// at the offset the array's slot holds.
-#[test]
-fn run_when_reference_made_to_block_variable_with_no_run_then_invalid_reference() {
-    let source = "TYPE Names : ARRAY[0..1] OF STRING[5]; END_TYPE
-         FUNCTION_BLOCK FB
-           VAR names : Names; pn : REF_TO Names; t : STRING[5]; END_VAR
-           VAR_OUTPUT seen : STRING[5]; END_VAR
-           pn := REF(names);
-           t := pn^[0];
-           seen := t;
-         END_FUNCTION_BLOCK
-         PROGRAM main
-           VAR first : STRING[5] := 'zzzzz'; f : FB; r : STRING[5]; END_VAR
-           f();
-           r := f.seen;
-         END_PROGRAM";
-
-    let (snapshot, fault) =
-        Snapshot::try_run(source, &CompilerOptions::from_dialect(Dialect::Codesys));
-
-    let fault = fault.expect("the scan traps");
-    assert!(
-        matches!(fault.trap, Trap::InvalidReference(_)),
-        "trapped with {:?}",
-        fault.trap
-    );
-    assert_eq!(snapshot.read("first"), "zzzzz");
-    assert_eq!(snapshot.read("r"), "");
 }

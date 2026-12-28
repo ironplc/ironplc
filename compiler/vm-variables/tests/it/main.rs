@@ -25,14 +25,17 @@ fn all_spec_requirements_have_tests() {
 }
 
 mod calendar;
+mod chart_number;
 mod enumerations;
 mod errors;
 mod finding;
 mod functions;
 mod history;
+mod history_model;
 mod instances;
 mod listing;
 mod read_only;
 mod reading;
+mod string_history;
 mod values;
 mod writing;

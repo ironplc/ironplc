@@ -1062,9 +1062,14 @@ impl<'p> CompileContext<'p> {
 
     /// The slot of the scope being compiled that a copy into the structure or
     /// array a field of a function block instance holds takes the field's
-    /// data offset in, when the layout gives it one.
+    /// data offset in, when the layout gives it one. A copy of an inherited
+    /// method has its own: its scope is the method's, whose slot is out of
+    /// the copy's reach (REQ-LOW-codegen-222).
     pub(crate) fn region_scratch(&self) -> Option<VarIndex> {
-        self.region_scratch.get(&self.scope).copied()
+        match &self.copy {
+            Some(copy) => copy.relocation.region_scratch,
+            None => self.region_scratch.get(&self.scope).copied(),
+        }
     }
 
     /// Returns the slot holding the reference when `name` is a `VAR_IN_OUT`
@@ -1077,6 +1082,24 @@ impl<'p> CompileContext<'p> {
         self.slot(name)
     }
 
+    /// What the layout keeps `name` under for the body being compiled:
+    /// `name` itself, but in a copy of an inherited method, where the body
+    /// names a field of the method's block, the same field of the block the
+    /// copy runs for. The layout keeps what that block's field holds in
+    /// slots of that block's run, the only ones the VM lets the copy reach
+    /// (REQ-LOW-codegen-222).
+    ///
+    /// Every lookup of what the layout keeps for a name goes through here.
+    /// One that does not answers for the method's block in a copy, with a
+    /// slot outside the copy's reach, which stops the program with V9005.
+    fn key(&self, name: &Named) -> Stored {
+        let relocated = self
+            .copy
+            .as_ref()
+            .and_then(|copy| copy.relocation.fields.get(&name.stored));
+        relocated.copied().unwrap_or(name.stored)
+    }
+
     /// The slot of the variable `name`.
     fn slot(&self, name: &Named) -> Option<VarIndex> {
         let relocated = self
@@ -1084,7 +1107,7 @@ impl<'p> CompileContext<'p> {
             .as_ref()
             .and_then(|copy| copy.relocation.slots.get(&name.stored));
         relocated
-            .or_else(|| self.variables.get(&name.stored))
+            .or_else(|| self.variables.get(&self.key(name)))
             .copied()
     }
 
@@ -1101,7 +1124,7 @@ impl<'p> CompileContext<'p> {
 
     /// Whether `name` is a `VAR_IN_OUT` of the body being compiled.
     pub(crate) fn is_in_out(&self, name: &Named) -> bool {
-        self.in_out_params.get(&name.stored).is_some()
+        self.in_out_params.get(&self.key(name)).is_some()
     }
 
     /// Where the string variable `name` is held; `None` when it is no string.
@@ -1110,7 +1133,7 @@ impl<'p> CompileContext<'p> {
             .copy
             .as_ref()
             .and_then(|copy| copy.relocation.strings.get(&name.stored));
-        relocated.or_else(|| self.string_vars.get(&name.stored))
+        relocated.or_else(|| self.string_vars.get(&self.key(name)))
     }
 
     /// How the strings the reference variable `name` refers to are reached
@@ -1119,24 +1142,24 @@ impl<'p> CompileContext<'p> {
         &self,
         name: &Named,
     ) -> Option<&crate::compile_reference::StringRefInfo> {
-        self.string_refs.get(&name.stored)
+        self.string_refs.get(&self.key(name))
     }
 
     /// The descriptor that sizes the whole array or structure the reference
     /// variable `name` refers to; `None` when it refers to no such target.
     pub(crate) fn region_ref(&self, name: &Named) -> Option<u16> {
-        self.region_refs.get(&name.stored).copied()
+        self.region_refs.get(&self.key(name)).copied()
     }
 
     /// The layout of the array variable `name`; `None` when it is no array.
     pub(crate) fn array_var(&self, name: &Named) -> Option<&crate::compile_array::ArrayVarInfo> {
-        self.array_vars.get(&name.stored)
+        self.array_vars.get(&self.key(name))
     }
 
     /// The layout of the structure variable `name`; `None` when it is no
     /// structure.
     pub(crate) fn struct_var(&self, name: &Named) -> Option<&crate::compile_struct::StructVarInfo> {
-        self.struct_vars.get(&name.stored)
+        self.struct_vars.get(&self.key(name))
     }
 
     /// The layout of the variable `name`, an array of structures; `None`
@@ -1145,19 +1168,32 @@ impl<'p> CompileContext<'p> {
         &self,
         name: &Named,
     ) -> Option<&crate::compile_array_struct::StructArrayVarInfo> {
-        self.struct_array_vars.get(&name.stored)
+        self.struct_array_vars.get(&self.key(name))
     }
 
     /// The layout of the function block instance `name`; `None` when it is
     /// no instance.
     pub(crate) fn fb_instance(&self, name: &Named) -> Option<&FbInstanceInfo> {
-        self.fb_instances.get(&name.stored)
+        self.fb_instances.get(&self.key(name))
     }
 
     /// The layout of the array of function block instances `name`; `None`
     /// when it is no such array.
     pub(crate) fn fb_array(&self, name: &Named) -> Option<&FbArrayInfo> {
-        self.fb_arrays.get(&name.stored)
+        self.fb_arrays.get(&self.key(name))
+    }
+
+    /// The copy slot through which the body being compiled reaches the
+    /// instance the field `name` of its block holds; `None` when it is no
+    /// such field.
+    pub(crate) fn held_slot(&self, name: &Named) -> Option<&HeldSlot> {
+        self.held_slots.get(&self.key(name))
+    }
+
+    /// How the body being compiled reaches the string the field `name` of
+    /// its block holds; `None` when it is no such field.
+    pub(crate) fn string_field(&self, name: &Named) -> Option<&StringField> {
+        self.string_fields.get(&self.key(name))
     }
 
     /// The user-defined function `pou`.
@@ -1193,7 +1229,7 @@ impl<'p> CompileContext<'p> {
 
     /// Looks up type information for a variable by identifier.
     pub(crate) fn var_type_info(&self, name: &Named) -> Option<VarTypeInfo> {
-        self.var_types.get(&name.stored).copied()
+        self.var_types.get(&self.key(name)).copied()
     }
 
     /// Returns the index of an existing constant matching `matches`, or

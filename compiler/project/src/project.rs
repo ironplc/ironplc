@@ -47,7 +47,8 @@ struct Analyzed {
 
 /// The library each source file of an analysis belongs to: the files of each
 /// compatibility library, bundled or pre-parsed, and the files each project
-/// brought; and the activated library definitions.
+/// brought; the activated library definitions; and the libraries each of
+/// them references, from a library's manifest or a project's `.plcproj`.
 fn library_files(
     source_project: &SourceProject,
     loaded_libraries: &[CompatLibrary],
@@ -58,12 +59,28 @@ fn library_files(
         for file in &loaded.files {
             files.insert(file.clone(), &loaded.manifest.name);
         }
+        for reference in &loaded.manifest.library_references {
+            files.insert_reference(
+                &loaded.manifest.name,
+                &reference.name,
+                reference.namespace.as_deref(),
+            );
+        }
     }
     for preparsed in preparsed_libraries {
         files.insert(preparsed.file_id.clone(), preparsed.name.as_str());
     }
     for (file, project) in source_project.file_projects() {
         files.insert(file.clone(), project);
+    }
+    for (project, references) in source_project.project_references() {
+        for reference in references {
+            files.insert_reference(
+                project,
+                reference.name.as_str(),
+                reference.namespace.as_deref(),
+            );
+        }
     }
     for definition in source_project.activated_definitions() {
         files.activate_definition(definition.as_str());
