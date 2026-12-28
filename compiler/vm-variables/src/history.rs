@@ -59,6 +59,16 @@ pub struct Point {
     pub text: String,
 }
 
+/// What a variable holds now, whether or not a scan has recorded it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CurrentValue {
+    /// The number a chart draws the value at, or `None` for a value that has
+    /// none.
+    pub number: Option<ChartNumber>,
+    /// The text of the value.
+    pub text: String,
+}
+
 /// The values the variables of a program had at the end of its last scans.
 ///
 /// It covers the variables [`Variables::iter`] lists whose type
@@ -229,6 +239,30 @@ impl History {
                 text,
             })
         })
+    }
+
+    /// The value `vm` holds for `variable` now.
+    ///
+    /// A string whose content no recorded scan holds has the number the content
+    /// would take if the scan completed now. Asking changes nothing in the
+    /// history (REQ-VH-vm-variables-007).
+    pub fn current(&self, variable: &Variable, vm: &impl VariableView) -> CurrentValue {
+        let index = variable.var_index();
+        let number = match self.columns.get(&index) {
+            Some(Column::Slot(_)) => vm
+                .read_variable_raw(index)
+                .ok()
+                .and_then(|slot| ChartNumber::of_slot(variable, Slot::from_u64(slot))),
+            Some(Column::Content(position)) => self
+                .strings
+                .get(*position)
+                .map(|string| ChartNumber::of_content(string.number(vm.data_region()))),
+            None => None,
+        };
+        CurrentValue {
+            number,
+            text: self.variables.render(variable, vm).text,
+        }
     }
 
     /// The number and the text of the value `row` holds for `variable`, or

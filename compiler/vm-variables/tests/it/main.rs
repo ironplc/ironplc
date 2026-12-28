@@ -31,6 +31,7 @@ mod errors;
 mod finding;
 mod functions;
 mod history;
+mod history_model;
 mod instances;
 mod listing;
 mod read_only;
