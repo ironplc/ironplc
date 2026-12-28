@@ -251,10 +251,14 @@ Measured by copying every slot into a 200-scan buffer after each scan in the
 debug server's loop, in a release build: a six-variable program went from about
 2.3 to 2.1 million scans a second, and one with 1,000 variables, each assigned
 in every scan, from about 27,000 to 25,000. That is 7 to 11% of a debug
-session's free run. Strings are not in that figure. Each is compared with its
-last recorded content in every scan, and stored when it has changed, so the
-cost grows with the length of the program's strings. `ironplcvm` and the VM itself record nothing
-and are unchanged.
+session's free run.
+
+Strings are not in that figure. Each is compared with its recorded contents in
+every scan, the newest first, so the cost grows with the length of the
+program's strings. In a release build, a string of about 40 characters that
+stays the same takes about 35 ns a scan. One with a new content in every scan
+takes about 0.9 µs, because it is compared with 200 others. `ironplcvm` and the
+VM itself record nothing and are unchanged.
 
 The debugger therefore always records. A setting to turn it off would save
 little, and a history switched on after the interesting stop is empty.

@@ -35,5 +35,6 @@ mod instances;
 mod listing;
 mod read_only;
 mod reading;
+mod string_history;
 mod values;
 mod writing;
