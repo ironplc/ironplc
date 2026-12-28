@@ -5,6 +5,7 @@ use ironplc_container::debug_format::Value;
 use ironplc_container::Slot;
 use time::{Date, Time};
 
+use crate::string_contents::ContentNumber;
 use crate::variable::Variable;
 
 /// Nanoseconds, the unit of [`Value::Duration`], in a millisecond.
@@ -13,7 +14,8 @@ const NANOS_PER_MILLISECOND: f64 = 1e6;
 /// The number a chart draws a value at. It is always finite.
 ///
 /// What it counts depends on the type of the variable: a `TIME` is in
-/// milliseconds and a `DATE` in seconds since 1970-01-01. An integer beyond
+/// milliseconds, a `DATE` in seconds since 1970-01-01, and a string has the
+/// number that stands for its content. An integer beyond
 /// 2^53 is rounded to the nearest number an `f64` holds.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub struct ChartNumber(f64);
@@ -22,6 +24,11 @@ impl ChartNumber {
     /// The number itself.
     pub const fn get(self) -> f64 {
         self.0
+    }
+
+    /// The number that stands for a string's content.
+    pub(crate) fn of_content(number: ContentNumber) -> Self {
+        ChartNumber(number.raw() as f64)
     }
 
     /// The number of the value `slot` holds for `variable`, or `None` for a

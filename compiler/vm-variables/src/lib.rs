@@ -26,6 +26,7 @@
 mod chart_number;
 mod error;
 mod history;
+mod string_contents;
 mod variable;
 mod variables;
 

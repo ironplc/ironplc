@@ -278,6 +278,32 @@ impl Variable {
         .map_err(|error| self.decode_error(error))
     }
 
+    /// How a string stores its characters, or `None` for a variable that is not
+    /// a string.
+    pub(crate) fn char_width(&self) -> Option<CharWidth> {
+        match self.storage {
+            Storage::String { char_width, .. } => Some(char_width),
+            _ => None,
+        }
+    }
+
+    /// The bytes of a string's content in `data_region`, without its header,
+    /// or `None` for a variable that is not a string, or whose storage is not
+    /// what the container records.
+    pub(crate) fn string_content<'a>(&self, data_region: &'a [u8]) -> Option<&'a [u8]> {
+        let Storage::String {
+            data_offset,
+            capacity,
+            char_width,
+        } = self.storage
+        else {
+            return None;
+        };
+        self.stored_string(data_region, data_offset, capacity, char_width)
+            .ok()
+            .map(|stored| stored.content)
+    }
+
     /// The variable's slot.
     fn read_slot(&self, vm: &impl VariableView) -> Result<Slot, AccessError> {
         vm.read_variable_raw(self.var_index)
