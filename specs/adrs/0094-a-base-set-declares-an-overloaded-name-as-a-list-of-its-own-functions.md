@@ -59,8 +59,7 @@ selects?
 
 ## Decision Outcome
 
-Chosen option: **A — an overload entry, made available by
-`--allow-base-set-overloads`**.
+Chosen option: **B — an overload entry, with no option**.
 
 - **An entry lists implementations.** `base-set.toml` may hold
   `[[overload]]` tables. Each gives a `name` and a list of `implementations`,
@@ -81,12 +80,11 @@ Chosen option: **A — an overload entry, made available by
   such as `DT_TO_STRING` and `DATE_AND_TIME_TO_STRING`, take the same input,
   so an overload lists one of them. A base set that fails a check fails the
   compilation with an internal error: base sets are IronPLC's own files.
-- **The option makes the entries available.** With
-  `--allow-base-set-overloads` on, the base set's overload names are declared;
-  with it off, they are undeclared (P4017). The option has no other effect.
-  The `twincat` dialect turns it on, so the `twincat` profile has `TO_STRING`.
-  The option gates selecting an implementation by type; the names still come
-  only from the base set's file.
+- **Selecting the base set is enough.** A compilation that selects a base set
+  has its overloads, under every dialect and every option, as it has its kept
+  names, its ST sources and its `system_globals`. A compilation whose base set
+  has no overload of a name has no such name (P4017). So the `twincat` profile
+  has `TO_STRING`, and the IEC profiles do not.
 - **The argument's type selects.** Once the arguments' types are known, a call
   of an overload is a call of the implementation whose input types are
   exactly the arguments' types:
@@ -122,14 +120,10 @@ Chosen option: **A — an overload entry, made available by
   every implementation a reviewer checks.
 - Good, because a later `TO_<type>` is one more entry, with no compiler
   change.
-- Bad, because whether a base set's names are declared now depends on an
-  option. `--profile twincat --dialect iec61131-3-ed2` selects the `twincat`
-  base set without `TO_STRING`.
-- Bad, because this narrows ADR-0042 rule 1, under which a vendor name is
-  "never behind an `--allow-*` flag": `TO_STRING` is a vendor name in a base
-  set, available only with the option on.
-- Bad, because it narrows the design's statement that none of a base set's
-  keys depends on a compiler option.
+- Good, because a base set's keys still depend on no compiler option, and no
+  vendor name is behind an `--allow-*` option (ADR-0042, rule 1).
+- Bad, because no option turns the overloads off: `--base-set twincat` under
+  another dialect still has `TO_STRING`, as it has the rest of the base set.
 - Bad, because `TO_STRING` of an enumeration has no match, where TwinCAT
   gives the component's name or number.
 
@@ -154,12 +148,12 @@ Tests show:
   overload names a missing function, mixes input counts, lists two
   implementations of one input type, or has the name of a function the base
   set has, fails;
-- with `twincat` selected and the option on, `TO_STRING` of a `UINT`, of a
+- with `twincat` selected, `TO_STRING` of a `UINT`, of a
   `UINT` subrange, of a `BOOL` and of a `TIME` gives the text of the typed
   conversion of that type, when checking and when running;
-- with the option off, `TO_STRING` is P4017;
+- with an IEC base set selected, `TO_STRING` is P4017;
 - `TO_STRING` of a type with no implementation is the new problem code;
-- a program's own `FUNCTION TO_STRING` is P4016 with the option on.
+- with `twincat` selected, a program's own `FUNCTION TO_STRING` is P4016.
 
 ## Pros and Cons of the Options
 
@@ -169,8 +163,15 @@ Tests show:
   the compiler only selects among them.
 - Good, because the option says, as the other `--allow-*` options do, which
   capability a compilation has.
-- Bad, because a base set's names now depend on an option (the two
-  narrowings above).
+- Bad, because an `--allow-*` option is a compiler option, which governs the
+  program's own source. Overloads are a capability of the base set alone, and
+  an option for them would reach past the base set into user code.
+- Bad, because a base set's names would depend on an option, which narrows
+  ADR-0042 rule 1 (a vendor name is "never behind an `--allow-*` flag") and
+  the design's statement that none of a base set's keys depends on a compiler
+  option.
+- Bad, because `--profile twincat --dialect iec61131-3-ed2` would select the
+  `twincat` base set without `TO_STRING`.
 
 ### B — An overload entry, with no option
 
@@ -195,12 +196,12 @@ Tests show:
 
 ## More Information
 
-- The maintainer chose option A, with the option off meaning P4017, exact
-  matching with the literal rule above, and `TO_STRING` alone as the first
-  overload, on 2026-12-28.
-- This record narrows ADR-0042 rule 1 and the
-  [Base Sets and Library Definitions](../design/base-sets-and-library-definitions.md)
-  design's statement that none of a base set's keys depends on a compiler
-  option. The design specifies the entries.
+- The maintainer chose an overload entry, exact matching with the literal rule
+  above, and `TO_STRING` alone as the first overload, on 2026-12-28. The
+  maintainer first chose option A, and then option B the same day: selecting
+  the base set already decides which names a compilation has, and a compiler
+  option would reach past the base set into user code.
+- The [Base Sets and Library Definitions](../design/base-sets-and-library-definitions.md)
+  design specifies the entries.
 - [twincat-to-string.md](../design/library-interfaces/twincat-to-string.md)
   is the clean-room spec of `TO_STRING`.

@@ -151,8 +151,7 @@ selected base set and no other. The file says:
   ([ADR-0094](../adrs/0094-a-base-set-declares-an-overloaded-name-as-a-list-of-its-own-functions.md)).
 
 That is everything it can say. It changes a kept name's declaration only
-through an entry. Only its overloads depend on a compiler option: they are
-declared when `--allow-base-set-overloads` is on (*Overloads*, below).
+through an entry, and none of its keys depends on a compiler option.
 The edition and the two extensibility choices replace the four library flags
 ADR-0075 removes. A name of the tables it does not keep is undeclared in the
 compilation until an activated library declares it.
@@ -265,11 +264,10 @@ as `DT_TO_STRING` and `DATE_AND_TIME_TO_STRING`, take the same input, so an
 overload lists one of them. A base set that breaks one of these rules fails
 the compilation with an internal error.
 
-The compiler option `--allow-base-set-overloads` makes the overloads
-available. With it on, each overload's name is declared; with it off, the name
-is undeclared. The option does nothing else. The `twincat` dialect turns it
-on, and no other dialect does. So `--profile twincat --dialect iec61131-3-ed2`
-selects the `twincat` base set without its overloads.
+A compilation that selects a base set has its overloads, under every dialect
+and every option, as it has the base set's kept names and ST sources. No
+option turns them on or off. A compilation whose base set has no overload of a
+name has no such name.
 
 The analyzer selects an implementation once it knows the arguments' types. A
 call of an overload is a call of the implementation whose input types are
@@ -311,8 +309,8 @@ with no test fails the build.
 - A base set whose overload names a function it does not have, mixes input
   counts, lists two implementations of one input type, or has the name of a
   function the base set has, fails the compilation.
-- With `--allow-base-set-overloads` off, a call of an overload's name is
-  P4017. With it on, the call binds.
+- With `twincat` selected, a call of `TO_STRING` binds, under every dialect.
+  With an IEC base set selected, it is P4017.
 - A call of an overload selects the implementation whose input type is the
   argument's type: a subrange selects by its base
   type, a declared elementary type by that type, an untyped integer literal
@@ -320,10 +318,8 @@ with no test fails the build.
   an `LREAL`. A `UINT` argument does not select a `UDINT` implementation.
 - A call of an overload whose argument's type no implementation takes is the
   overload's problem code, naming the overload and the type.
-- With `--allow-base-set-overloads` on, a program's own function with an
-  overload's name is P4016.
-- The `twincat` dialect turns on `allow_base_set_overloads`, and no other
-  dialect does.
+- A program's own function with the name of an overload of the selected base
+  set is P4016.
 
 ### The `twincat` base set
 
@@ -838,12 +834,10 @@ link.
   page.
 - **Problem codes.** `P9004.rst`, and on `P4017.rst`, that under the `twincat`
   profile a `Tc2_Standard` member needs the reference. A page for the
-  overload problem code (*Overloads*), and on `P4017.rst`, that an overload's
-  name needs `--allow-base-set-overloads`.
+  overload problem code (*Overloads*).
 - **Overloads.** The base sets page lists each base set's overloads and their
   implementations, and the choices the spec leaves unestablished (literal
-  types, positional inputs). The flag's page comes from `options.rs`, as every
-  flag's does.
+  types, positional inputs).
 - **Playground examples** on the standard library pages keep running under the
   default profile.
 
