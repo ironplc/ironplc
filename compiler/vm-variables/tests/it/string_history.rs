@@ -55,6 +55,13 @@ impl Recording<'_, '_> {
             .collect()
     }
 
+    /// The number and the text of what the string `name` holds now.
+    fn current(&self, name: &str) -> (f64, String) {
+        let string = variable(self.container, name);
+        let current = self.history.current(&string, &*self.vm);
+        (current.number.unwrap().get(), current.text)
+    }
+
     /// The numbers of the recorded scans.
     fn scans(&self) -> Vec<u64> {
         let scans = self.history.scans(None);
@@ -157,6 +164,24 @@ fn number_when_no_recorded_scan_holds_content_then_forgotten() {
                 Some(number),
                 "scan {scan}"
             );
+        }
+    });
+}
+
+/// REQ-VH-vm-variables-007: the number the content has, or is about to take.
+#[test]
+fn current_when_string_then_number_the_next_scan_gives_it() {
+    // Keeping one scan, each recorded scan forgets the content of the last.
+    with_recording(PROGRAM, 1, |mut recording| {
+        for (scan, text, number) in [(1, "a", 0.0), (2, "b", 1.0), (3, "b", 1.0), (4, "a", 2.0)] {
+            recording.assign("name", text);
+            let expected = (number, format!("'{text}'"));
+            // Asking again gives the same, so asking takes no number.
+            assert_eq!(recording.current("name"), expected);
+            assert_eq!(recording.current("name"), expected);
+            recording.record(scan);
+            assert_eq!(recording.current("name"), expected);
+            assert_eq!(recording.changes("name"), [(scan, expected.0, expected.1)]);
         }
     });
 }

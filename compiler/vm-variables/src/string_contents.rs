@@ -67,13 +67,20 @@ impl StringContents {
         self.size
     }
 
+    /// The number of the content the string has in `data_region`, or the one it
+    /// would take when no recorded scan holds it (REQ-VH-vm-variables-007).
+    pub(crate) fn number(&self, data_region: &[u8]) -> ContentNumber {
+        self.position(self.variable.string_content(data_region))
+            .and_then(|position| self.held.get(position))
+            .map_or(self.next, |held| held.number)
+    }
+
     /// Records the content the string has in `data_region` as that of `scan`,
     /// the newest scan, and returns its number.
     pub(crate) fn record(&mut self, data_region: &[u8], scan: ScanNumber) -> ContentNumber {
         let bytes = self.variable.string_content(data_region);
-        // The newest first, because a string rarely changes.
-        let mut newest_first = self.held.iter_mut().rev();
-        if let Some(held) = newest_first.find(|held| held.bytes.as_deref() == bytes) {
+        let position = self.position(bytes);
+        if let Some(held) = position.and_then(|position| self.held.get_mut(position)) {
             held.last_scan = scan;
             return held.number;
         }
@@ -87,6 +94,14 @@ impl StringContents {
         let number = content.number;
         self.held.push(content);
         number
+    }
+
+    /// The position in `held` of the content with `bytes`. It looks at the
+    /// newest first, because a string rarely changes.
+    fn position(&self, bytes: Option<&[u8]>) -> Option<usize> {
+        self.held
+            .iter()
+            .rposition(|held| held.bytes.as_deref() == bytes)
     }
 
     /// Forgets the contents that no scan after `scan` holds
