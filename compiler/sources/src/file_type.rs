@@ -5,7 +5,7 @@ use std::path::Path;
 /// The manifests that name a TwinCAT project: the two files a user
 /// actually opens.
 ///
-/// `.tsproj` is deliberately absent. It is part of the resolution chain --
+/// `.tsproj` and `.tspproj` are deliberately absent. Each is part of the resolution chain --
 /// a `.sln` reaches its `.plcproj` files through one -- but it is not an
 /// entry point, because nobody opens a solution by naming its system
 /// project.

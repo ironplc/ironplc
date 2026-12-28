@@ -1,7 +1,6 @@
 //! Adapts data types between what is required by the compiler
 //! and the language server protocol.
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use ironplc_analyzer::extractors::TypeSymbolKind;
@@ -11,15 +10,16 @@ use ironplc_dsl::diagnostic::LineColumn;
 use log::error;
 use lsp_types::{
     CodeDescription, Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, DocumentSymbol,
-    DocumentSymbolResponse, Location, NumberOrString, SymbolKind, WorkspaceFolder,
+    DocumentSymbolResponse, Location, NumberOrString, SymbolKind,
 };
 use lsp_types::{SemanticToken, Uri};
+
+mod loading;
 
 use crate::lsp_runner::{RunResult, VmRunner};
 use crate::lsp_uri::{to_path_buf, UriKey};
 use crate::semantic_tokens::to_semantic_tokens;
 use ironplc_project::Project;
-use ironplc_sources::{FileType, Support};
 
 /// The LSP project provides a view onto a project that accepts
 /// and returns LSP types.
@@ -34,6 +34,12 @@ pub struct LspProject {
     /// still surface in the editor
     /// instead of being silently dropped.
     last_changed_uri_key: Option<UriKey>,
+    /// Problems found while loading the project from disk: a manifest that
+    /// does not resolve, a library that is not bundled, a listed file that
+    /// is missing. Analysis cannot find these again, so they are kept and
+    /// reported with every analysis until a project is loaded again
+    /// (`REQ-TPD-cli-003`).
+    load_diagnostics: Vec<ironplc_dsl::diagnostic::Diagnostic>,
 }
 
 impl LspProject {
@@ -43,6 +49,7 @@ impl LspProject {
             runner: None,
             compiler_options: ironplc_parser::options::CompilerOptions::default(),
             last_changed_uri_key: None,
+            load_diagnostics: Vec::new(),
         }
     }
 
@@ -55,45 +62,21 @@ impl LspProject {
             runner: None,
             compiler_options: options,
             last_changed_uri_key: None,
+            load_diagnostics: Vec::new(),
         }
-    }
-
-    /// Initializes the project from every given workspace folder, merged
-    /// into one compilation unit -- see `Project::initialize_many`.
-    pub(crate) fn initialize_many(&mut self, folders: &[WorkspaceFolder]) {
-        let paths: Vec<PathBuf> = folders
-            .iter()
-            .filter_map(|folder| match to_path_buf(&folder.uri) {
-                Ok(path) => Some(path),
-                Err(_) => {
-                    error!(
-                        "URL must be convertible to a file path {}",
-                        folder.uri.as_str()
-                    );
-                    None
-                }
-            })
-            .collect();
-        let refs: Vec<&Path> = paths.iter().map(|p| p.as_path()).collect();
-        self.wrapped.initialize_many(&refs);
     }
 
     /// Records the editor's text for the document at `uri`.
     ///
-    /// A file read only through a manifest, such as a TwinCAT file, is
-    /// ignored when the opened project does not list it: it is not read, and
-    /// nothing is reported for it (ADR-0071, `REQ-TPD-cli-001`).
+    /// A file that is not read (see `is_read`) is ignored, and nothing is
+    /// reported for it.
     pub(crate) fn change_text_document(&mut self, uri: &Uri, content: String) {
         let path = to_path_buf(uri);
         if let Ok(path) = path {
-            let file_id = FileId::from_path(&path);
-            if matches!(
-                FileType::from_path(&path).support(),
-                Support::ThroughManifest(_)
-            ) && self.wrapped.find(&file_id).is_none()
-            {
+            if !self.is_read(&path) {
                 return;
             }
+            let file_id = FileId::from_path(&path);
             self.wrapped.change_text_document(&file_id, content);
             self.last_changed_uri_key = Some(UriKey::from_uri(uri));
         } else {
@@ -125,8 +108,8 @@ impl LspProject {
     }
 
     /// Run semantic analysis on the whole workspace and return all
-    /// resulting diagnostics grouped by the URI key that should
-    /// display each one.
+    /// resulting diagnostics, and those found while loading it, grouped
+    /// by the URI key that should display each one.
     ///
     /// Every diagnostic appears under each URI that its primary or
     /// secondary labels reference, so a cross-file diagnostic shows
@@ -139,7 +122,8 @@ impl LspProject {
     /// emitting empty notifications to clear URIs that previously
     /// had diagnostics but no longer do.
     pub(crate) fn semantic_all(&mut self) -> HashMap<UriKey, Vec<lsp_types::Diagnostic>> {
-        let diagnostics = self.wrapped.semantic();
+        let mut diagnostics = self.load_diagnostics.clone();
+        diagnostics.extend(self.wrapped.semantic());
         if diagnostics.is_empty() {
             return HashMap::new();
         }

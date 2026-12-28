@@ -16,8 +16,8 @@
 //! Rules 2 and 3 read the given directory and nothing below it. A project
 //! is defined by its manifest, and the manifest names everything else by
 //! reference, so the nesting a real layout has is traversed by reference
-//! rather than by search: a `.sln` names its `.tsproj` files, a `.tsproj`
-//! names its `.plcproj` files, and a `.plcproj` names its sources.
+//! rather than by search: a `.sln` names its `.tsproj` (or `.tspproj`)
+//! files, a `.tsproj` names its `.plcproj` files, and a `.plcproj` names its sources.
 //! Searching a tree instead would have to guess when it turned up more
 //! than one candidate, and guessing is how a stale project file left
 //! behind by a rename gets compiled instead of the live one.
@@ -280,8 +280,9 @@ fn detect_twincat(path: &Path) -> Detection {
     }
 }
 
-/// Whether `path` names a TwinCAT project manifest.
-fn is_twincat_manifest(path: &Path) -> bool {
+/// Whether `path` names a TwinCAT project manifest a user opens: a `.sln` or
+/// a `.plcproj`, by its extension alone.
+pub fn is_twincat_manifest(path: &Path) -> bool {
     path.extension().is_some_and(|extension| {
         TWINCAT_MANIFESTS
             .iter()

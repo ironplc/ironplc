@@ -18,8 +18,8 @@ Causes
 ------
 
 - A ``.sln`` or ``.plcproj`` that cannot be read.
-- A ``.sln`` that names a ``.tsproj`` that does not exist.
-- A ``.tsproj`` that is not well-formed XML.
+- A ``.sln`` that names a ``.tsproj`` or ``.tspproj`` that does not exist.
+- A ``.tsproj`` or ``.tspproj`` that is not well-formed XML.
 - A ``.sln``, ``.tsproj`` or ``.xti`` reference that matches more than one
   file or folder differing only in case (see
   :ref:`File Names and Case <twincat-file-names-and-case>`).
