@@ -23,11 +23,13 @@
 //! See `specs/design/vm-variable-access.md` (`REQ-VA-vm-variables-*`) and
 //! `specs/design/variable-history.md`.
 
+mod chart_number;
 mod error;
 mod history;
 mod variable;
 mod variables;
 
+pub use chart_number::ChartNumber;
 pub use error::{AccessError, ReadOnlyReason};
 pub use history::{History, Point, RecordedScan, ScanNumber};
 pub use ironplc_container::debug_format::{RenderedValue, Value, ValueType};

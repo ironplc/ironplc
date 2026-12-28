@@ -8,6 +8,7 @@ use std::time::Duration;
 use ironplc_container::{Container, Slot, VarIndex};
 use ironplc_vm::VariableView;
 
+use crate::chart_number::ChartNumber;
 use crate::error::AccessError;
 use crate::variable::Variable;
 use crate::variables::Variables;
@@ -46,6 +47,9 @@ pub struct RecordedScan {
 pub struct Point {
     /// The first recorded scan at whose end the variable held the value.
     pub scan: ScanNumber,
+    /// The number a chart draws the value at, or `None` for a value that has
+    /// none, where a chart has a gap.
+    pub number: Option<ChartNumber>,
     /// The text of the value.
     pub text: String,
 }
@@ -161,30 +165,31 @@ impl History {
     ///
     /// With `after`, only the points of later scans
     /// (REQ-VH-vm-variables-004).
-    pub fn changes(
-        &self,
-        variable: &Variable,
+    pub fn changes<'a>(
+        &'a self,
+        variable: &'a Variable,
         after: Option<ScanNumber>,
-    ) -> impl Iterator<Item = Point> + '_ {
+    ) -> impl Iterator<Item = Point> + 'a {
         let index = variable.var_index();
         let column = self.columns.get(&index).copied();
-        let text = move |row: &Row| {
-            let slot = *row.slots.get(column?)?;
-            Some(self.variables.render_slot(index, slot).text)
-        };
+        let slot = move |row: &Row| row.slots.get(column?).copied();
+        let text = move |slot| self.variables.render_slot(index, slot).text;
         let first = self.first_after(after);
         let mut before = first
             .checked_sub(1)
-            .and_then(|position| text(self.rows.get(position)?));
+            .and_then(|position| slot(self.rows.get(position)?))
+            .map(text);
         self.rows.range(first..).filter_map(move |row| {
             // The texts are compared and not the slots, which can differ in
             // bits the declared type does not have.
-            let now = text(row);
-            let changed = now != before;
-            before.clone_from(&now);
-            now.filter(|_| changed).map(|text| Point {
+            let slot = slot(row)?;
+            let now = text(slot);
+            let changed = before.as_ref() != Some(&now);
+            before = Some(now.clone());
+            changed.then(|| Point {
                 scan: row.recorded.scan,
-                text,
+                number: ChartNumber::of_slot(variable, slot),
+                text: now,
             })
         })
     }
