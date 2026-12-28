@@ -359,9 +359,9 @@ IEC-named operators, for the `keep` list. Its `references` are the pages those
 specs cite. The `keep` list leaves out the names of the Edition 2 tables that
 TwinCAT does not document as operators: the counters of other widths, the
 time functions with `CONCAT_DATE_TOD`, and the BCD conversions. TwinCAT also
-documents conversions the tables do not have, such as
-`TIME_OF_DAY_TO_STRING`; a base set keeps only names of its tables
-(REQ-BSD-analyzer-006), so those are not declared. If a spec shows that TwinCAT declares an IEC-named operator
+documents conversions the tables do not have, such as `LTOD_TO_STRING`; a base
+set keeps only names of its tables (REQ-BSD-analyzer-006), so those are not
+declared. If a spec shows that TwinCAT declares an IEC-named operator
 differently from IEC 61131-3, such as with other input names, a base set
 cannot express it, and that operator needs a design of its own (*Open
 questions*, fact 3). TwinCAT declares `TRUNC` and `EXPT` differently, and
