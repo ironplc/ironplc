@@ -8,6 +8,9 @@
 # only through a reference to that library, so this base set keeps none of
 # them (REQ-BSD-analyzer-018). TRUNC and EXPT are kept with TwinCAT's
 # declarations, given by the [[function]] entries at the end (ADR-0078).
+# TO_STRING is the [[overload]] entry at the end (ADR-0094), from the
+# clean-room spec at specs/design/library-interfaces/twincat-to-string.md:
+# the operand's type selects the typed conversion.
 # Its ST sources declare TwinCAT's operators and data types that are not
 # names of the tables, from the clean-room spec at
 # specs/design/library-interfaces/tc2-builtins.md.
@@ -30,6 +33,7 @@ references = [
     "https://infosys.beckhoff.com/english.php?content=../content/1033/tc3_plc_intro/714823819.html&id=",
     "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74418699.html",
     "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529365899.html",
+    "https://infosys.beckhoff.com/content/1033/tc3_plc_intro/2529090443.html",
 ]
 edition = 2
 extensible_concat = false
@@ -674,3 +678,32 @@ name = "EXPT"
 operation = "EXPT"
 returns = "LREAL"
 inputs = [{ name = "IN1", type = "LREAL" }, { name = "IN2", type = "LREAL" }]
+
+# TwinCAT's TO_STRING names only its target type: the operand's type selects
+# the typed conversion (tc3_plc_intro/2529090443.html). One implementation
+# for each type, so DT_TO_STRING and TOD_TO_STRING stand for their long
+# spellings too. BOOL_TO_STRING is declared by an ST source.
+[[overload]]
+name = "TO_STRING"
+implementations = [
+    "BOOL_TO_STRING",
+    "SINT_TO_STRING",
+    "INT_TO_STRING",
+    "DINT_TO_STRING",
+    "LINT_TO_STRING",
+    "USINT_TO_STRING",
+    "UINT_TO_STRING",
+    "UDINT_TO_STRING",
+    "ULINT_TO_STRING",
+    "REAL_TO_STRING",
+    "LREAL_TO_STRING",
+    "BYTE_TO_STRING",
+    "WORD_TO_STRING",
+    "DWORD_TO_STRING",
+    "LWORD_TO_STRING",
+    "TIME_TO_STRING",
+    "LTIME_TO_STRING",
+    "DATE_TO_STRING",
+    "TOD_TO_STRING",
+    "DT_TO_STRING",
+]

@@ -30,9 +30,11 @@ use crate::variable_type;
 use ironplc_parser::options::CompilerOptions;
 
 mod omitted_input;
+mod overloaded_call;
 
 /// Returns the library with every expression's type, and the unqualified
-/// enumerated values whose type is ambiguous (`P2043`).
+/// enumerated values whose type is ambiguous (`P2043`) and the calls of a
+/// base set's overload that no implementation takes (`P4144`).
 pub fn apply(
     lib: Library,
     symbols: &SymbolEnvironment,
@@ -49,6 +51,7 @@ pub fn apply(
         options: *options,
         named_enumerations,
         ambiguous: Vec::new(),
+        overload_problems: Vec::new(),
         calls: Vec::new(),
     };
 
@@ -57,6 +60,7 @@ pub fn apply(
         .ambiguous
         .iter()
         .map(enumerated_value_type::ambiguous)
+        .chain(resolver.overload_problems)
         .collect();
     Ok((library, diagnostics))
 }
@@ -114,6 +118,8 @@ struct ExprTypeResolver<'a> {
     /// The unqualified enumerated values left ambiguous so far. A value
     /// leaves the list when the place it is used in gives it a type.
     ambiguous: Vec<EnumeratedValue>,
+    /// The calls of a base set's overload that no implementation takes.
+    overload_problems: Vec<Diagnostic>,
     /// The calls the fold is inside, innermost last: an
     /// [`ExprKind::CallOutput`] reads an output of the innermost.
     calls: Vec<CallFrame>,
@@ -712,6 +718,15 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
             }
         }
 
+        // A call of a base set's overload that `fold_function` left as one
+        // selected no implementation (ADR-0094), so it has the error type.
+        if let ExprKind::Function(f) = &expr.kind {
+            if self.function_environment.overload(&f.name).is_some() {
+                expr.expr_type = Some(ExprType::Error);
+                return Ok(expr);
+            }
+        }
+
         // An input a call of a standard function omits has the type its
         // parameter has in the call, which the call's own type depends on.
         if let ExprKind::Function(f) = &mut expr.kind {
@@ -737,7 +752,12 @@ impl Fold<Diagnostic> for ExprTypeResolver<'_> {
         self.calls.push(CallFrame::Function(node.name.clone()));
         let folded = node.recurse_fold(self);
         self.calls.pop();
-        folded
+        // A call of a base set's overload, in an expression or a statement,
+        // is a call of the implementation its argument selects (ADR-0094),
+        // once the argument's type is known.
+        let mut folded = folded?;
+        self.resolve_overload(&mut folded);
+        Ok(folded)
     }
 
     fn fold_method_call(&mut self, node: MethodCall) -> Result<MethodCall, Diagnostic> {

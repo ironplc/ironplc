@@ -225,3 +225,4 @@ P4140,StringLengthNotConstantExpression,String length expression is not a consta
 P4141,AtAsNameNotAllowed,The keyword AT as a name requires choosing a dialect or --allow-at-as-name flag
 P4142,PropertyNotAllowed,PROPERTY declaration requires choosing a dialect or --allow-property flag
 P4143,ThisPointerNotAllowed,THIS as a pointer requires choosing a dialect or --allow-this-pointer flag
+P4144,OverloadNoImplementation,No implementation of the overload takes the argument's type

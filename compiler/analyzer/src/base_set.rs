@@ -33,6 +33,12 @@ use crate::{
     type_environment::{TypeEnvironment, TypeEnvironmentBuilder},
 };
 
+pub(crate) mod overload;
+
+/// The start of the file id of a base set's ST source, which tells a function
+/// the base set declares from a program's own.
+pub(crate) const SOURCE_FILE_PREFIX: &str = "base-sets/";
+
 /// The environments [`standard_environments`] builds, and the duplicates
 /// it found.
 type StandardEnvironments = (TypeEnvironment, FunctionEnvironment, Vec<Diagnostic>);
@@ -108,6 +114,12 @@ pub(crate) fn standard_environments(
     // definition's are (REQ-BSD-analyzer-021).
     declare_entries(&base_set, &mut types, &mut functions)?;
 
+    // A base set's overloads stand for functions it has (ADR-0094). Their
+    // names are declared here, before any declaration of the program's, so
+    // that one named like them is a duplicate (REQ-BSD-analyzer-033); they
+    // are checked once the base set's ST sources are declared.
+    overload::declare(&base_set, &mut functions)?;
+
     let mut duplicates = Vec::new();
     for name in definitions {
         let definition = LibraryDefinition::bundled(name)
@@ -182,7 +194,7 @@ pub(crate) fn base_set_sources(options: &CompilerOptions) -> Result<Vec<Library>
             let text = name
                 .source(file)
                 .ok_or_else(|| internal(format!("base set {name} bundles no source {file}")))?;
-            let file_id = FileId::from_string(&format!("base-sets/{name}/{file}"));
+            let file_id = FileId::from_string(&format!("{SOURCE_FILE_PREFIX}{name}/{file}"));
             ironplc_parser::parse_program(text, &file_id, options).map_err(|err| {
                 internal(format!(
                     "base set {name} source {file} does not parse: {err:?}"

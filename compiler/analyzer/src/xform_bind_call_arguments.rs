@@ -100,6 +100,19 @@ impl Fold<Infallible> for CallArgumentBinder<'_> {
             .iter()
             .filter(|arg| arg.input_expr().is_some())
             .count();
+        // A call of a base set's overload takes its input by position
+        // (REQ-BSD-analyzer-034): which input names TwinCAT accepts is not
+        // established.
+        if self.functions.overload(&node.name).is_some() {
+            self.diagnostics
+                .extend(node.param_assignment.iter().filter_map(|arg| match arg {
+                    ParamAssignmentKind::NamedInput(input) => Some(Diagnostic::problem(
+                        Problem::FunctionCallNamedArgUndeclared,
+                        Label::span(input.name.span.clone(), "Overloaded function input"),
+                    )),
+                    _ => None,
+                }));
+        }
         let parameters = CallParameters::of_function(signature, inputs);
         if let Err(problems) = bind(&parameters, &node.param_assignment, self.options) {
             self.diagnostics

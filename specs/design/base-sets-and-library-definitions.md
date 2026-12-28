@@ -1,6 +1,6 @@
 # Design: Base Sets and Library Definitions
 
-status: partially implemented
+status: implemented
 date: 2026-12-28
 
 ## Overview
@@ -239,10 +239,6 @@ the base set does not keep, fails the compilation with an internal error.
 
 ### Overloads
 
-> **Not yet built.** This section specifies
-> [ADR-0094](../adrs/0094-a-base-set-declares-an-overloaded-name-as-a-list-of-its-own-functions.md);
-> the compiler does not implement it yet.
-
 A target can have a name whose argument's type selects what it does, as
 TwinCAT's `TO_STRING` does
 ([twincat-to-string.md](library-interfaces/twincat-to-string.md)). A base set
@@ -283,43 +279,44 @@ exactly the arguments' types:
   TwinCAT's choice is not established.
 - A call takes its inputs by position. The spec does not establish whether
   TwinCAT accepts a named input.
-- A call with no match is a problem of its own, which names the overload and
+- An argument whose type did not resolve, because a declaration it reads did
+  not, selects nothing, and only that declaration's problem is reported.
+- A call with no match is P4144, which names the overload and
   the argument's type.
 
 The analyzer then replaces the overload's name with the implementation's.
 From there the call is an ordinary call of the implementation: lowering, the
 lowered program, codegen and the VM see nothing new, and no backend has work
-to do. `plc2plc` writes the call as the program wrote it.
+to do. `plc2plc` writes the call as the program wrote it; `echo` with types,
+which writes the analyzed program, writes the implementation.
 
 Only a base set declares overloads. A program cannot declare its own, and a
 program's own function with an overload's name is a duplicate (P4016), as a
 program's `TIME` is.
 
-The claims below are what the implementation tests. Each takes its
-`REQ-BSD-*` marker in the change that builds and tests it, because a marker
-with no test fails the build.
-
-- A `base-set.toml` may hold `[[overload]]` tables, each with a `name` and a
-  non-empty `implementations` list. An `overload` key that is not a list of
-  tables, an overload with any other key, or one with no implementations does
-  not parse, and the error names the base set.
-- Every bundled base set's overloads name only functions the base set has,
-  whose input counts agree and whose input types differ, and no overload has
-  the name of a function the base set has.
-- A base set whose overload names a function it does not have, mixes input
-  counts, lists two implementations of one input type, or has the name of a
-  function the base set has, fails the compilation.
-- With `twincat` selected, a call of `TO_STRING` binds, under every dialect.
-  With an IEC base set selected, it is P4017.
-- A call of an overload selects the implementation whose input type is the
-  argument's type: a subrange selects by its base
-  type, a declared elementary type by that type, an untyped integer literal
-  as a `DINT` (a `LINT` beyond `DINT`'s range) and an untyped real literal as
-  an `LREAL`. A `UINT` argument does not select a `UDINT` implementation.
-- A call of an overload whose argument's type no implementation takes is the
-  overload's problem code, naming the overload and the type.
-- A program's own function with the name of an overload of the selected base
-  set is P4016.
+- **REQ-BSD-base-sets-006** A `base-set.toml` may hold `[[overload]]` tables,
+  each with a `name` and a non-empty `implementations` list. An `overload` key
+  that is not a list of tables, an overload with any other key, or one with no
+  implementations does not parse, and the error names the base set.
+- **REQ-BSD-analyzer-028** Every bundled base set's overloads name only
+  functions the base set has, whose input counts agree and whose input types
+  differ, and no overload has the name of a function the base set has.
+- **REQ-BSD-analyzer-029** A base set whose overload names a function it does
+  not have, mixes input counts, lists two implementations of one input type, or
+  has the name of a function the base set has, fails the compilation.
+- **REQ-BSD-analyzer-030** With `twincat` selected, a call of `TO_STRING`
+  binds, under every dialect. With an IEC base set selected, it is P4017.
+- **REQ-BSD-analyzer-031** A call of an overload selects the implementation
+  whose input type is the argument's type: a subrange selects by its base type,
+  a declared elementary type by that type, an untyped integer literal as a
+  `DINT` (a `LINT` beyond `DINT`'s range) and an untyped real literal as an
+  `LREAL`. A `UINT` argument does not select a `UDINT` implementation.
+- **REQ-BSD-analyzer-032** A call of an overload whose argument's type no
+  implementation takes is P4144, naming the overload and the type.
+- **REQ-BSD-analyzer-033** A program's own function with the name of an
+  overload of the selected base set is P4016.
+- **REQ-BSD-analyzer-034** A call of an overload that names its input, as
+  `TO_STRING(IN := x)` does, is P4023.
 
 ### The `twincat` base set
 
@@ -386,8 +383,8 @@ string arguments, which do not convert to `LREAL` implicitly, so under the
 TwinCAT's `TO_STRING` takes an operand of an elementary type and gives what
 the typed conversion of the operand's type gives
 ([twincat-to-string.md](library-interfaces/twincat-to-string.md)). The
-`twincat` base set declares it with an overload (*Overloads*, above; not yet
-built) of 20 implementations: `BOOL_TO_STRING` from its ST source, and the
+`twincat` base set declares it with an overload (*Overloads*, above) of 20
+implementations: `BOOL_TO_STRING` from its ST source, and the
 kept `<T>_TO_STRING` for `SINT`, `INT`, `DINT`, `LINT`, `USINT`, `UINT`,
 `UDINT`, `ULINT`, `REAL`, `LREAL`, `BYTE`, `WORD`, `DWORD`, `LWORD`, `TIME`,
 `LTIME`, `DATE`, `TOD` and `DT`. `TO_STRING` of an enumeration, which TwinCAT
@@ -404,12 +401,11 @@ also takes, has no implementation.
   error.
 - **REQ-BSD-codegen-004** With `twincat` selected, `TRUNC(REAL#2.7)` is `2`
   and `EXPT(2, 10)` is `1024.0`.
-- Not yet built; this claim takes its marker with *Overloads*. With the
-  `twincat` profile, `TO_STRING` of a `UINT`, of a `UINT` subrange, of `TRUE`
-  and of `T#12ms` gives the text of `UINT_TO_STRING`, `BOOL_TO_STRING` and
-  `TIME_TO_STRING` of the same value: `TO_STRING(UINT#42)` is `'42'`,
-  `TO_STRING(TRUE)` is `'TRUE'` and `TO_STRING(T#12ms)` is `'T#12ms'`.
-  `TO_STRING(342)` is `'342'`.
+- **REQ-BSD-codegen-009** With the `twincat` profile, `TO_STRING` of a `UINT`,
+  of a `UINT` subrange, of `TRUE` and of `T#12ms` gives the text of
+  `UINT_TO_STRING`, `BOOL_TO_STRING` and `TIME_TO_STRING` of the same value:
+  `TO_STRING(UINT#42)` is `'42'`, `TO_STRING(TRUE)` is `'TRUE'` and
+  `TO_STRING(T#12ms)` is `'T#12ms'`. `TO_STRING(342)` is `'342'`.
 - **REQ-BSD-project-001** With `twincat` selected, `BOOL_TO_STRING` and
   `ST_LibVersion` are declared, with or without a discovered project file.
 - **REQ-BSD-sources-005** Discovering a `.plcproj` activates no library its
@@ -833,8 +829,8 @@ link.
   same short note, shared through `docs/includes/`, linking to the base sets
   page.
 - **Problem codes.** `P9004.rst`, and on `P4017.rst`, that under the `twincat`
-  profile a `Tc2_Standard` member needs the reference. A page for the
-  overload problem code (*Overloads*).
+  profile a `Tc2_Standard` member needs the reference. A page for
+  P4144 (*Overloads*).
 - **Overloads.** The base sets page lists each base set's overloads and their
   implementations, and the choices the spec leaves unestablished (literal
   types, positional inputs).
@@ -860,10 +856,12 @@ TcUnit 1.3.1 references `Tc2_Standard`, `Tc2_System`, `Tc2_Utilities`,
   `Tc2_Standard` and no P4023. `LEN(STR := s)` binds to the `Tc2_Standard`
   definition's `LEN`, and runs the operation `LEN(s)` runs today, on `s`
   converted to `STRING(255)`. The other references are diagnosed as before.
-- Once overloads are built, the same check reports no P4017 for
+- The same check reports no P4017 for
   `TO_STRING(TcUnitTestResults.TestSuiteResults[PrintingTestSuiteResultNumber].NumberOfTests)`
-  in `FB_AdsTestResultLogger`: the operand is a `UINT` subrange, so the call
-  selects `UINT_TO_STRING`.
+  in `FB_AdsTestResultLogger`. The operand is a `UINT` subrange, so the call
+  selects `UINT_TO_STRING` once its structure resolves; until TcUnit's
+  `T_MaxString` is declared, the structure does not, and the call reports
+  nothing of its own.
 - `ironplcc check --profile iec61131-3-ed2 TcUnit` reports each standard name
   `Tc2_Standard` declares as a duplicate, besides TwinCAT syntax the
   `iec61131-3-ed2` dialect does not accept.
