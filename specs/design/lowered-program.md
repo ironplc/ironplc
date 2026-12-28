@@ -2244,8 +2244,12 @@ body of the block spans the whole run. A copy of an inherited method is the
 method's body compiled against the inheriting block's slots: each field of
 the method's block is the inheriting block's copy slot at the same position,
 and the copy's own variables take slots, and its strings runs of the data
-region, of their own. A copy calls the inheriting block's copies of the
-methods it calls on its instance, which are laid out too.
+region, of their own. The copy reaches whatever a field holds as the
+inheriting block's body does: an array, a structure, a string or an
+instance, through that block's copy slot of the field. It takes a scratch
+slot of its own where its method takes one (REQ-LOW-codegen-220). A copy
+calls the inheriting block's copies of the methods it calls on its instance,
+which are laid out too.
 
 **REQ-LOW-codegen-222** The bytecode backend emits a call on the instance
 the calling body runs on, of a method of the calling block or of its copy of

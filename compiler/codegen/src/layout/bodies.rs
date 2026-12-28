@@ -100,12 +100,21 @@ pub(crate) struct MethodCopy {
     pub(crate) relocation: Relocation,
 }
 
-/// Where a copy of an inherited method keeps what the method's body names:
-/// the slot of each of its variables, and of each field of the method's
-/// block, which is the block's copy slot of that field, and the run of the
-/// data region of each of its strings.
+/// Where a copy of an inherited method keeps what the method's body names.
 #[derive(Default)]
 pub(crate) struct Relocation {
+    /// The slot of each of the copy's own variables and of its result.
     pub(crate) slots: HashMap<Stored, VarIndex>,
+    /// The run of the data region of each of the copy's own strings.
     pub(crate) strings: HashMap<Stored, StringVarInfo>,
+    /// Each field of the method's block, as the field of the block the copy
+    /// runs for that holds it. Whatever the layout keeps for a field, the
+    /// copy reaches as it keeps it for that block's field: its copy slot,
+    /// and how the array, structure, string or instance it holds is reached.
+    pub(crate) fields: HashMap<Stored, Stored>,
+    /// The copy's own slot for the data offset of the structure, array or
+    /// string a field of an instance holds, when every scope takes one
+    /// (`field_storage.rs`). The method's is in the run of the method's
+    /// block.
+    pub(crate) region_scratch: Option<VarIndex>,
 }

@@ -190,7 +190,7 @@ pub(crate) fn slot_of<'c>(
             },
         ));
     }
-    let held = ctx.held_slots.get(&name.stored)?;
+    let held = ctx.held_slot(name)?;
     Some((
         held.var_index,
         InstanceBlock {

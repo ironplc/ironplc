@@ -14,11 +14,16 @@
 //! strings takes a run of the data region of its own. A field of the
 //! method's block is the field the inheriting block's copy slot at the same
 //! position holds: a block's copy slots begin with those of the block it
-//! extends, in that block's order. A copy is laid out only for a method
-//! whose variables and result are each an elementary value or a string,
-//! which a slot or a run of the data region holds; a call of any other
-//! inherited method on the instance the calling body runs on is not
-//! supported yet (P9999).
+//! extends, in that block's order. The copy reaches it as the inheriting
+//! block's body does, whatever it holds: an array, a structure, a string or
+//! an instance is reached through the field's copy slot, and only the
+//! inheriting block's is within the copy's reach. For the same reason the
+//! copy takes a scratch slot of its own where its method takes one.
+//!
+//! A copy is laid out only for a method whose variables and result are each
+//! an elementary value or a string, which a slot or a run of the data
+//! region holds; a call of any other inherited method on the instance the
+//! calling body runs on is not supported yet (P9999).
 
 use ironplc_container::{FunctionId, VarIndex};
 use ironplc_ir::lowered::{PouId, Program, Section, TypeKind, VarId};
@@ -101,8 +106,9 @@ impl Layout {
             relocation.slots.insert(Stored::Var(result), current);
         }
         current = self.counter.after(current);
-        // Each field of the method's block, in the inheriting block's copy
-        // slot at the same position.
+        (relocation.region_scratch, current) = self.copy_region_scratch(current);
+        // Each field of the method's block is the field of the inheriting
+        // block whose copy slot is at the same position.
         let declaring = lowering.pous().method_of(method)?;
         let (declaring_type, block_type) = (
             instance_type(types, declaring)?,
@@ -111,12 +117,10 @@ impl Layout {
         let inherited = copy_slots(lowering, declaring)?;
         let own = copy_slots(lowering, block)?;
         for ((from_idx, from), (to_idx, to)) in inherited.into_iter().zip(own) {
-            let slot = *self
-                .slots
-                .get(&named_field(block_type, to_idx, to).stored)?;
-            relocation
-                .slots
-                .insert(named_field(declaring_type, from_idx, from).stored, slot);
+            relocation.fields.insert(
+                named_field(declaring_type, from_idx, from).stored,
+                named_field(block_type, to_idx, to).stored,
+            );
         }
         let info = UserMethodInfo {
             function_id,
