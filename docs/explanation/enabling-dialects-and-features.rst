@@ -247,6 +247,7 @@ information from your build of :program:`ironplcc`.
    ``--allow-conditional-return``, ``--allow-pou-header-semicolon``,
    ``--allow-omitted-call-argument``, ``--allow-trailing-call-comma``,
    ``--allow-positional-prefix-call``,
+   ``--allow-positional-after-named-call``,
    ``--allow-dotted-enum-value``, ``--allow-qualified-names``,
    ``--allow-var-temp-fb-instances``, ``--allow-program-methods``,
    ``--allow-unary-plus``, ``--allow-function-call-statement``,

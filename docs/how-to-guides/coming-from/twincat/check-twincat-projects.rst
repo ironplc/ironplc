@@ -18,8 +18,8 @@ the :file:`.sln` itself:
    ironplcc check path/to/my-solution/MySolution.sln
 
 IronPLC follows the solution layout the same way TwinCAT XAE does. It
-reads the :file:`.sln` to find the :file:`.tsproj` files, each
-:file:`.tsproj` to find the :file:`.plcproj` PLC projects, and each
+reads the :file:`.sln` to find the :file:`.tsproj` (or :file:`.tspproj`)
+files, each of those to find the :file:`.plcproj` PLC projects, and each
 :file:`.plcproj` to find the :file:`.TcPOU`, :file:`.TcGVL`,
 :file:`.TcDUT`, :file:`.TcIO`, and :file:`.TcTTO` files to analyze. A
 solution that contains more than one PLC project is checked as a whole, so
@@ -50,16 +50,24 @@ IronPLC activates its bundled compatibility libraries automatically — see
 Check with the VS Code Extension
 -----------------------------------
 
-1. Open your TwinCAT solution folder in VS Code.
+1. Open the folder that holds your :file:`.sln` or :file:`.plcproj` in VS
+   Code. IronPLC loads the project and lists its problems in the Problems
+   panel, without a source file being opened first.
 2. Open any TwinCAT source file the project lists. The extension highlights
-   errors and warnings in the editor as you type. Files outside the
-   project get no diagnostics.
+   errors in the editor as you type.
 3. Check that the status bar shows ``IronPLC: twincat (auto)``. IronPLC
    chose the ``twincat`` profile because the folder is a TwinCAT project.
 
-If the status bar shows another profile, either the folder you opened does not
-hold the :file:`.sln` or :file:`.plcproj` itself, or ``ironplc.profile`` is
-set. See :doc:`/reference/editor/settings`.
+If the status bar shows another profile, ``ironplc.profile`` is set or no
+TwinCAT project is loaded. See :doc:`/reference/editor/settings`.
+
+If the project does not load, the Problems panel says why, on the project file
+that has the problem. Reload the window after correcting it: IronPLC reads the
+project files when it starts.
+
+IronPLC checks only the files the loaded project lists. When you open another
+TwinCAT file, the status bar shows :guilabel:`Not in TwinCAT project`, or
+:guilabel:`No TwinCAT project` when none is loaded.
 
 -------------------------------------------
 See Also

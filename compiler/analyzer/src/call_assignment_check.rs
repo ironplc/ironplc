@@ -46,7 +46,9 @@ pub(crate) struct AssignmentCheckLabels<'a> {
 /// ([`crate::call_binding::bind`]):
 ///
 /// - named and positional inputs may not be mixed, except positional ones
-///   before named ones where `options` accepts it (P4001)
+///   before named ones, or named first inputs before positional ones, where
+///   `options` accepts it (P4001); named first inputs before positional ones
+///   where `options` does not accept them (P4145)
 /// - every named input must match a declared input (P4002)
 /// - a positional call must supply every declared input, and no more (P4003)
 /// - every output assignment (`=>`) must match a declared output (P4004)
@@ -79,6 +81,11 @@ pub(crate) fn check_assignments(
             BindProblem::Mixed => Diagnostic::problem(Problem::FunctionCallMixedArgTypes, label())
                 .with_context(labels.context_key, &owner)
                 .with_help(mixed_inputs_help(options)),
+            BindProblem::PositionalAfterNamed => {
+                Diagnostic::problem(Problem::PositionalAfterNamedCallNotAllowed, label())
+                    .with_context(labels.context_key, &owner)
+                    .with_help(POSITIONAL_AFTER_NAMED_HELP)
+            }
             BindProblem::UnknownInput(name) => {
                 let diagnostic =
                     Diagnostic::problem(Problem::FunctionInvocationMissingInput, label())
@@ -116,10 +123,28 @@ pub(crate) fn check_assignments(
 /// `options` does not accept: how to write the call in this dialect, and the
 /// flag that takes positional inputs before named ones.
 pub(crate) fn mixed_inputs_help(options: &CompilerOptions) -> &'static str {
-    if options.allow_positional_prefix_call {
-        "Pass the positional inputs before the named ones, or name every input."
-    } else {
-        "Name every input, or pass every input by position. CODESYS and TwinCAT also take \
+    match (
+        options.allow_positional_prefix_call,
+        options.allow_positional_after_named_call,
+    ) {
+        (true, true) => {
+            "Pass the positional inputs before the named ones, name the first inputs in \
+declaration order before the positional ones, or name every input."
+        }
+        (true, false) => "Pass the positional inputs before the named ones, or name every input.",
+        (false, true) => {
+            "Name the first inputs in declaration order before the positional ones, or name \
+every input."
+        }
+        (false, false) => {
+            "Name every input, or pass every input by position. CODESYS and TwinCAT also take \
 positional inputs before named ones (--allow-positional-prefix-call)."
+        }
     }
 }
+
+/// The help for a call that names its first inputs and passes the rest by
+/// position without `allow_positional_after_named_call` (P4145).
+pub(crate) const POSITIONAL_AFTER_NAMED_HELP: &str = "Name every input, or pass every input by \
+position. TwinCAT also takes named first inputs before positional ones \
+(--allow-positional-after-named-call).";

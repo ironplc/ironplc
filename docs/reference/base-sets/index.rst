@@ -46,7 +46,8 @@ program references may declare it differently.
    * - ``twincat``
      - ``--profile twincat``
      - The operators TwinCAT has in every project, and
-       ``BOOL_TO_STRING``, ``TIME()`` and ``ST_LibVersion``. See :doc:`twincat`.
+       ``BOOL_TO_STRING``, ``TIME()``, ``ST_LibVersion`` and the overloaded
+       ``TO_STRING``. See :doc:`twincat`.
    * - ``oip``
      - ``--profile oip`` (experimental)
      - The functions and function blocks of Edition 3 that the Open Industry

@@ -4,7 +4,6 @@ import { existsSync } from 'fs';
 import {
   LanguageClient,
   LanguageClientOptions,
-  State,
   TransportKind,
   ServerOptions,
 } from 'vscode-languageclient/node';
@@ -23,7 +22,9 @@ import {
 import { registerCustomRequests } from './customRequests';
 import { sourceExtensionsFromLanguages } from './debugAdapterLogic';
 import { buildInitializationOptions } from './initializationOptions';
-import { ActiveProfile, describeProfile } from './profileStatus';
+import { registerFileStatusItem } from './fileStatusItem';
+import { MANIFEST_LANGUAGE_IDS } from './projectManifests';
+import { registerProfileStatusItem } from './profileStatusItem';
 
 /**
  * Reactive code lens provider for PROGRAM declarations. Shows "Run Program"
@@ -160,7 +161,8 @@ export function activate(context: vscode.ExtensionContext) {
 
   const config = vscode.workspace.getConfiguration('ironplc');
   client = createClient(result.path, config);
-  registerProfileStatus(context, client);
+  registerFileStatusItem(context, client);
+  registerProfileStatusItem(context, client);
 
   client.start().catch((err) => {
     // Surface the path we actually used so the user can verify it (a common
@@ -169,36 +171,6 @@ export function activate(context: vscode.ExtensionContext) {
   });
   context.subscriptions.push(IplcEditorProvider.register(context, client));
   console.debug('Extension "ironplc" is active!');
-}
-
-/**
- * Shows the profile the language server checks the workspace with in the
- * status bar while the server runs. Selecting it opens the setting.
- */
-function registerProfileStatus(context: vscode.ExtensionContext, languageClient: LanguageClient) {
-  const item = vscode.window.createStatusBarItem('ironplc.profile', vscode.StatusBarAlignment.Right, 100);
-  item.name = 'IronPLC Profile';
-  item.command = {
-    title: 'Open the IronPLC profile setting',
-    command: 'workbench.action.openSettings',
-    arguments: ['ironplc.profile'],
-  };
-  context.subscriptions.push(item);
-
-  context.subscriptions.push(languageClient.onDidChangeState((change) => {
-    if (change.newState !== State.Running) {
-      item.hide();
-      return;
-    }
-    languageClient.sendRequest<ActiveProfile>('ironplc/profile').then((active) => {
-      const status = describeProfile(active);
-      item.text = status.text;
-      item.tooltip = status.tooltip;
-      item.show();
-    }, (err) => {
-      console.error('Extension "ironplc" cannot read the active profile:', err);
-    });
-  }));
 }
 
 function registerRunSupport(context: vscode.ExtensionContext) {
@@ -398,6 +370,8 @@ function createClient(compilerFilePath: string, config: vscode.WorkspaceConfigur
       { scheme: 'file', language: 'twincat-gvl' },
       { scheme: 'file', language: 'twincat-dut' },
       { scheme: 'file', language: 'twincat-tto' },
+      // Opening a project file loads the project it names.
+      ...MANIFEST_LANGUAGE_IDS.map(language => ({ scheme: 'file', language })),
     ],
     initializationOptions: buildInitializationOptions(
       <T>(key: string, defaultValue: T) => config.get<T>(key, defaultValue),

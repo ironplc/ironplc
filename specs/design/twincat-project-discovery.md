@@ -8,7 +8,8 @@ date: 2026-12-10
 A TwinCAT project is a chain of manifests, each naming the next by a relative,
 Windows-style path:
 
-- a `.sln` names its `.tsproj` files;
+- a `.sln` names its `.tsproj` files, or its `.tspproj` files (a *standalone
+  PLC project*, whose content has the same shape);
 - a `.tsproj` names its `.plcproj` files through `PrjFilePath`, or names an
   `.xti` file that does (a PLC project saved as an *independent project file*);
 - a `.plcproj` names its source files through `<Compile Include>`.
@@ -77,6 +78,14 @@ named by a manifest are unaffected.
   and reports holds no `..` that an earlier component absorbs, so a file an
   `.xti` names through `..\..\` is reported at the path it has beside the
   `.tsproj`.
+- **REQ-TPD-sources-009** A `.sln` entry that names a `.tspproj` file, a
+  standalone PLC project, is followed as an entry that names a `.tsproj` file
+  is. The two hold the same `<TcSmProject>` content, so everything this
+  document says of a `.tsproj` applies to a `.tspproj`.
+- **REQ-TPD-sources-010** A project file that a `.sln`, `.tsproj` or `.xti`
+  names and that does not exist is reported on the manifest that names it, not
+  at the path that does not exist, so that an editor can open the file the
+  problem is on.
 
 A declared path that matches nothing, exactly or ignoring case, is reported as
 before (P6004 for a `<Compile Include>`, P6012 for a `.sln`, `.tsproj` or
@@ -106,6 +115,9 @@ TwinCAT files in this sense.
 - **REQ-TPD-cli-001** The language server does not read a TwinCAT file that the
   project it opened does not list, when the editor opens or changes it, and
   reports no diagnostics for it.
+- **REQ-TPD-cli-002** The language server answers the `ironplc/fileStatus`
+  request with whether it checks the file, so that an editor can show that a
+  TwinCAT file is not part of the loaded project.
 
 The playground and the MCP server take source text with no project, so they
 read TwinCAT text as before.
@@ -113,31 +125,68 @@ read TwinCAT text as before.
 [TwinCAT Task Files](twincat-task-files.md) covers what IronPLC reads from a
 task file (`.TcTTO`).
 
+## Loading a Project in an Editor
+
+The language server loads the project of each folder the editor opened when it
+starts. It looks for a manifest in the opened folder itself and not in the
+folders below it, as the command line does. An editor user has no command
+output to read, so a project that does not load, or loads with problems, must
+show that in the editor.
+
+- **REQ-TPD-cli-003** The language server reports a problem found while loading
+  a project as a diagnostic on the file the problem concerns, which can be a
+  manifest, and keeps reporting it until a project is loaded again.
+- **REQ-TPD-cli-004** The language server publishes the problems of the project
+  it loaded when it starts, without waiting for a document to be opened.
+- **REQ-TPD-cli-005** When no source file is loaded, opening a `.sln` or
+  `.plcproj` in the editor loads the project it names, in place of the folders
+  the editor opened. When a source file is loaded, opening a manifest changes
+  nothing: the project the user is working on is not replaced by looking at
+  another project's manifest.
+
+A manifest is read from disk, not from the editor's text, and it is not read
+again when it changes. The user reloads the window after changing one.
+
+The VS Code extension starts the language server when an opened folder holds a
+`.plcproj`, `.tsproj` or `.tspproj` at any depth, and when a `.sln` or
+`.plcproj` is opened. A `.sln` alone does not start it, because most `.sln`
+files belong to other Visual Studio projects, whose users would otherwise be
+told that their solution is not a TwinCAT project.
+
+The extension shows that a TwinCAT file is not part of the loaded project as a
+status bar item while the file is the active editor. It is not a diagnostic:
+the file has no problem, and TwinCAT does not report one either.
+
 ## Selecting the Profile
 
 A TwinCAT manifest says which product a project is written for, so a compilation
 that reads one uses the `twincat` profile when the user names none
 ([ADR-0095](../adrs/0095-a-twincat-project-selects-the-twincat-profile.md)).
 
-- **REQ-TPD-sources-009** A compilation given no profile uses the `twincat`
+- **REQ-TPD-sources-011** A compilation given no profile uses the `twincat`
   profile when at least one path it reads is a TwinCAT project: a `.sln` or
   `.plcproj` that resolves, or a folder holding exactly one. With no such path
   it uses the default profile. A `.sln` that names no TwinCAT project is not
   one.
-- **REQ-TPD-sources-010** A profile the user names is used whatever the paths
+- **REQ-TPD-sources-012** A profile the user names is used whatever the paths
   are, the default profile included.
-- **REQ-TPD-cli-002** The language server applies this to the workspace folders
-  together. Its `profile` initialization option names the user's profile. A
+- **REQ-TPD-cli-006** The language server applies this to the workspace folders
+  together, and again when it loads the project of an opened manifest
+  (REQ-TPD-cli-005). Its `profile` initialization option names the user's profile. A
   missing, empty or unknown one names none.
-- **REQ-TPD-cli-003** The language server's `ironplc/profile` request answers
+- **REQ-TPD-cli-007** The language server's `ironplc/profile` request answers
   with the profile's name (`profile`), its human-readable name (`displayName`)
   and what chose it (`source`): `given`, `project` or `default`.
-- **REQ-TPD-cli-004** `ironplcc` applies this to the paths of every command that
+- **REQ-TPD-cli-008** `ironplcc` applies this to the paths of every command that
   takes `--profile`. A `--dialect`, `--allow-*`, `--policy-*` or `--base-set`
   option names no profile: it changes its own part of the one selected.
 
 ## Alternatives Considered
 
+- **Report a TwinCAT file outside the project as a diagnostic.** Harder to miss
+  than a status bar item, but reports a problem in a file that TwinCAT ignores
+  without comment, and departs from
+  [ADR-0071](../adrs/0071-twincat-files-are-read-through-their-project.md).
 - **Keep exact matching and report the mismatch as an error.** This was the
   earlier position: the manifest is wrong, and the fix is upstream. It rejects
   projects that work for every TwinCAT user, and the mismatch recurs in any

@@ -16,11 +16,13 @@ use lsp_types::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::HashSet;
+use std::path::Path;
 
 use crate::lsp_custom_requests;
 use crate::lsp_libraries;
 use crate::lsp_profile;
-use crate::lsp_project::{LspProject, UriKey};
+use crate::lsp_project::{LspProject, NewProject};
+use crate::lsp_uri::UriKey;
 use crate::semantic_tokens::TOKEN_TYPE_LEGEND;
 
 /// Start the LSP server.
@@ -131,6 +133,21 @@ fn extract_compiler_options(
     }
 }
 
+/// The empty project to load `paths` into, with the options that
+/// `initialize_params` and the paths select.
+fn new_project(initialize_params: &InitializeParams, paths: &[&Path]) -> NewProject {
+    let selected_profile = lsp_profile::selected_profile(initialize_params, paths);
+    let compiler_options = extract_compiler_options(initialize_params, selected_profile.profile);
+    NewProject {
+        project: Box::new(lsp_libraries::file_backed_project(
+            initialize_params,
+            compiler_options,
+        )),
+        compiler_options,
+        selected_profile,
+    }
+}
+
 /// Start the LSP server using the connection for communication.
 ///
 /// When `project_override` is `None`, the project is constructed from
@@ -158,17 +175,8 @@ fn start_with_connection(
     let project = match project_override {
         Some(project) => project,
         None => {
-            let selected_profile = lsp_profile::selected_profile(&initialize_params);
-            let compiler_options =
-                extract_compiler_options(&initialize_params, selected_profile.profile);
-            LspProject::with_options(
-                Box::new(lsp_libraries::file_backed_project(
-                    &initialize_params,
-                    compiler_options,
-                )),
-                compiler_options,
-            )
-            .with_selected_profile(selected_profile)
+            let params = initialize_params.clone();
+            LspProject::with_factory(Box::new(move |paths| new_project(&params, paths)))
         }
     };
 
@@ -183,6 +191,9 @@ fn start_with_connection(
             debug!("Initialize server without a workspace folder");
         }
     }
+    // The user sees what is wrong with the project they opened without
+    // opening one of its files first (`REQ-TPD-cli-004`).
+    server.publish_workspace_diagnostics(None);
 
     match server.run(&connection.receiver) {
         Ok(shutdown_request) => connection
@@ -253,12 +264,16 @@ impl<'a> LspServer<'a> {
     /// diagnostics for every affected file. Sends an empty-clear
     /// notification for every URI that previously had diagnostics
     /// but no longer does. The version field is attached only to the
-    /// notification for `edited_uri` (the document that triggered
-    /// this round of analysis); other URIs receive `version: None`,
-    /// which the LSP spec permits and signals "out of band" to the
-    /// client.
-    fn publish_workspace_diagnostics(&mut self, edited_uri: &Uri, edited_version: Option<i32>) {
-        let edited_key = UriKey::from_uri(edited_uri);
+    /// notification for `edited` (the document that triggered this round
+    /// of analysis, if one did, and its version); other URIs receive
+    /// `version: None`, which the LSP spec permits and signals "out of
+    /// band" to the client.
+    fn publish_workspace_diagnostics(&mut self, edited: Option<(&Uri, i32)>) {
+        let edited = edited.map(|(uri, version)| (UriKey::from_uri(uri), version));
+        let version_of = |key: &UriKey| match &edited {
+            Some((edited_key, version)) if key == edited_key => Some(*version),
+            _ => None,
+        };
         let by_key = self.project.semantic_all();
         let mut new_published: HashSet<UriKey> = HashSet::new();
 
@@ -266,11 +281,7 @@ impl<'a> LspServer<'a> {
             if diagnostics.is_empty() {
                 continue;
             }
-            let version = if key == edited_key {
-                edited_version
-            } else {
-                None
-            };
+            let version = version_of(&key);
             let uri = key.to_uri();
             new_published.insert(key);
             self.send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
@@ -289,11 +300,7 @@ impl<'a> LspServer<'a> {
             .cloned()
             .collect();
         for key in stale {
-            let version = if key == edited_key {
-                edited_version
-            } else {
-                None
-            };
+            let version = version_of(&key);
             self.send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
                 uri: key.to_uri(),
                 diagnostics: vec![],
@@ -307,12 +314,14 @@ impl<'a> LspServer<'a> {
         // initial "no problems" state for a freshly-opened file and
         // the LSP test harness — which expects one notification per
         // edit — would block.
-        if !new_published.contains(&edited_key) && !self.published_uris.contains(&edited_key) {
-            self.send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
-                uri: edited_uri.clone(),
-                diagnostics: vec![],
-                version: edited_version,
-            });
+        if let Some((edited_key, version)) = &edited {
+            if !new_published.contains(edited_key) && !self.published_uris.contains(edited_key) {
+                self.send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
+                    uri: edited_key.to_uri(),
+                    diagnostics: vec![],
+                    version: Some(*version),
+                });
+            }
         }
 
         self.published_uris = new_published;
@@ -442,8 +451,8 @@ impl<'a> LspServer<'a> {
                     let version = params.text_document.version;
 
                     self.project
-                        .change_text_document(&uri, contents.as_str().to_string());
-                    self.publish_workspace_diagnostics(&uri, Some(version));
+                        .open_text_document(&uri, contents.as_str().to_string());
+                    self.publish_workspace_diagnostics(Some((&uri, version)));
 
                     return notification::DidOpenTextDocument::METHOD;
                 }
@@ -463,7 +472,7 @@ impl<'a> LspServer<'a> {
 
                     self.project
                         .change_text_document(&uri, contents.as_str().to_string());
-                    self.publish_workspace_diagnostics(&uri, Some(version));
+                    self.publish_workspace_diagnostics(Some((&uri, version)));
 
                     return notification::DidChangeTextDocument::METHOD;
                 }
@@ -499,6 +508,8 @@ impl<'a> LspServer<'a> {
 }
 
 #[cfg(test)]
+mod loading_tests;
+#[cfg(test)]
 mod profile_tests;
 
 #[cfg(test)]
@@ -519,12 +530,15 @@ mod test {
     use std::collections::HashMap;
     use std::str::FromStr;
 
-    use crate::lsp_project::{LspProject, UriKey};
+    use crate::lsp_project::LspProject;
+    use crate::lsp_uri::UriKey;
     use ironplc_project::{FileBackedProject, Project};
+    use ironplc_test::fixtures;
+    use rstest::rstest;
 
     use super::start_with_connection;
 
-    struct TestServer {
+    pub(super) struct TestServer {
         server_thread: Option<std::thread::JoinHandle<()>>,
         client_connection: Connection,
         request_id_counter: i32,
@@ -545,8 +559,16 @@ mod test {
     }
 
     impl TestServer {
+        pub(super) fn new(project: Box<dyn Project + Send>) -> Self {
+            Self::with_folders(project, None)
+        }
+
+        /// A server whose client opened `workspace_folders`.
         #[allow(deprecated)]
-        fn new(project: Box<dyn Project + Send>) -> Self {
+        pub(super) fn with_folders(
+            project: Box<dyn Project + Send>,
+            workspace_folders: Option<Vec<lsp_types::WorkspaceFolder>>,
+        ) -> Self {
             let project = LspProject::new(project);
             let (server_connection, client_connection) = Connection::memory();
 
@@ -576,7 +598,7 @@ mod test {
                     notebook_document: None,
                 },
                 trace: None,
-                workspace_folders: None,
+                workspace_folders,
                 client_info: None,
                 locale: None,
                 work_done_progress_params: WorkDoneProgressParams {
@@ -611,7 +633,7 @@ mod test {
         }
 
         /// Sends a message from the client, such as VSCode, to the server.
-        fn send_notification<N>(&mut self, params: N::Params)
+        pub(super) fn send_notification<N>(&mut self, params: N::Params)
         where
             N: lsp_types::notification::Notification,
             N::Params: Serialize,
@@ -623,7 +645,11 @@ mod test {
                 .unwrap();
         }
 
-        fn send_raw_request(&mut self, method: &str, params: serde_json::Value) -> RequestId {
+        pub(super) fn send_raw_request(
+            &mut self,
+            method: &str,
+            params: serde_json::Value,
+        ) -> RequestId {
             self.request_id_counter += 1;
             let message = lsp_server::Request {
                 id: RequestId::from(self.request_id_counter),
@@ -657,7 +683,7 @@ mod test {
             }
         }
 
-        fn receive_response<T: DeserializeOwned>(&mut self, request_id: RequestId) -> T {
+        pub(super) fn receive_response<T: DeserializeOwned>(&mut self, request_id: RequestId) -> T {
             self.receive();
             let response = self.responses.get(&request_id).unwrap();
             // `response_result` is `Ok(value)` for a successful response and
@@ -685,7 +711,10 @@ mod test {
         /// is clearing, so callers know exactly how many to expect.
         /// HashMap iteration order in `semantic_all` is non-deterministic,
         /// so tests must look notifications up by URI rather than position.
-        fn receive_publishes(&mut self, n: usize) -> HashMap<UriKey, PublishDiagnosticsParams> {
+        pub(super) fn receive_publishes(
+            &mut self,
+            n: usize,
+        ) -> HashMap<UriKey, PublishDiagnosticsParams> {
             let mut out = HashMap::new();
             for _ in 0..n {
                 let p = self.receive_notification::<PublishDiagnosticsParams>();
@@ -761,7 +790,7 @@ mod test {
     fn extract_compiler_options(
         params: &InitializeParams,
     ) -> ironplc_parser::options::CompilerOptions {
-        let selected = crate::lsp_profile::selected_profile(params);
+        let selected = crate::lsp_profile::selected_profile(params, &[]);
         super::extract_compiler_options(params, selected.profile)
     }
 
@@ -1257,7 +1286,7 @@ mod test {
         server.send_notification::<notification::DidChangeTextDocument>(
             DidChangeTextDocumentParams {
                 text_document: VersionedTextDocumentIdentifier {
-                    uri: Uri::from_str("file://example.net/test.st").unwrap(),
+                    uri: Uri::from_str("file:///workspace/test.st").unwrap(),
                     version: 1,
                 },
                 content_changes: vec![TextDocumentContentChangeEvent {
@@ -1416,7 +1445,7 @@ mod test {
         server.send_notification::<notification::DidChangeTextDocument>(
             DidChangeTextDocumentParams {
                 text_document: VersionedTextDocumentIdentifier {
-                    uri: Uri::from_str("file://example.net/test.st").unwrap(),
+                    uri: Uri::from_str("file:///workspace/test.st").unwrap(),
                     version: 1,
                 },
                 content_changes: vec![TextDocumentContentChangeEvent {
@@ -1623,5 +1652,51 @@ mod test {
         assert!(n.contains_key(&clean_key));
         assert!(!n[&broken_key].diagnostics.is_empty());
         assert!(n[&clean_key].diagnostics.is_empty());
+    }
+
+    /// A folder name that a raw path and a client's URI spell differently must
+    /// not move a file's error to another file, or clear it. The URIs are the
+    /// ones VS Code sends.
+    #[rstest]
+    #[case::space("file:///my%20plc")]
+    #[case::encoded_drive("file:///c%3A/plc")]
+    // Windows does not allow `:` in a folder name.
+    #[cfg_attr(not(windows), case::folder_named_as_drive("file:///plc/c%3A"))]
+    #[case::percent("file:///100%25")]
+    #[case::hash("file:///a%23b")]
+    #[case::question("file:///a%3Fb")]
+    #[case::non_ascii("file:///T%C3%BCr")]
+    #[case::unc("file://server/share")]
+    fn multi_file_when_folder_is_encoded_then_error_stays_on_broken_file(#[case] folder: &str) {
+        let mut server = TestServer::new(Box::new(FileBackedProject::default()));
+        let broken = Uri::from_str(&format!("{folder}/broken.st")).unwrap();
+        let clean = Uri::from_str(&format!("{folder}/clean.st")).unwrap();
+
+        server.send_notification::<notification::DidChangeTextDocument>(change_doc(
+            &broken,
+            1,
+            fixtures::SYNTAX_ERROR_PROGRAM,
+        ));
+        let opened = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(opened.uri.as_str(), broken.as_str());
+        assert!(!opened.diagnostics.is_empty());
+        assert_eq!(opened.version, Some(1));
+
+        server.send_notification::<notification::DidChangeTextDocument>(change_doc(
+            &clean,
+            1,
+            fixtures::VALID_PROGRAM,
+        ));
+        let errors = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(errors.uri.as_str(), broken.as_str());
+        assert!(!errors.diagnostics.is_empty());
+        let empty = server.receive_notification::<PublishDiagnosticsParams>();
+        assert_eq!(empty.uri.as_str(), clean.as_str());
+        assert!(empty.diagnostics.is_empty());
+
+        // Nothing else is published for either file: the next message the
+        // server sends is the reply to this request.
+        let id = server.send_raw_request("ironplc/stop", serde_json::json!({}));
+        server.receive_response::<serde_json::Value>(id);
     }
 }

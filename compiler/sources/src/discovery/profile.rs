@@ -45,8 +45,8 @@ pub struct SelectedProfile {
 ///
 /// `given`, the profile the user named, always wins. Otherwise one path that
 /// is a TwinCAT project selects `twincat` for the whole compilation, and with
-/// none the default profile stays (`REQ-TPD-sources-009`,
-/// `REQ-TPD-sources-010`).
+/// none the default profile stays (`REQ-TPD-sources-011`,
+/// `REQ-TPD-sources-012`).
 ///
 /// Only a manifest that resolves counts. A `.sln` that names no TwinCAT
 /// project belongs to some other product, and says nothing about IEC 61131-3

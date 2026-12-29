@@ -12,6 +12,7 @@ mod lsp_libraries;
 mod lsp_profile;
 pub mod lsp_project;
 pub mod lsp_runner;
+mod lsp_uri;
 mod semantic_tokens;
 
 #[cfg(test)]

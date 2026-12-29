@@ -33,11 +33,11 @@ fn ironplcc(args: &[&str]) -> Assert {
         .assert()
 }
 
-/// REQ-TPD-cli-004: a TwinCAT project is read with the `twincat` profile when
+/// REQ-TPD-cli-008: a TwinCAT project is read with the `twincat` profile when
 /// the command names none, and an option for one part of a profile changes
 /// only that part.
-#[spec_test(REQ_TPD_cli_004)]
-fn cli_spec_req_tpd_004_twincat_project_uses_twincat_profile() {
+#[spec_test(REQ_TPD_cli_008)]
+fn cli_spec_req_tpd_008_twincat_project_uses_twincat_profile() {
     let output_dir = tempfile::tempdir().unwrap();
     let output = output_dir.path().join("main.iplc");
 

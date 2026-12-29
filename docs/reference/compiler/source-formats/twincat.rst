@@ -246,8 +246,11 @@ names a file that does not exist reports
 broken manifest rather than looking for the sources another way: the
 manifest is the record of which files belong to the project.
 
-A :file:`.tsproj` is part of the chain but is not an entry point. Name the
-:file:`.sln` above it or a :file:`.plcproj` below it.
+A standalone PLC project has a :file:`.tspproj` file in place of the
+:file:`.tsproj`. IronPLC follows it the same way.
+
+A :file:`.tsproj` or :file:`.tspproj` is part of the chain but is not an entry
+point. Name the :file:`.sln` above it or a :file:`.plcproj` below it.
 
 .. _twincat-file-names-and-case:
 

@@ -577,9 +577,12 @@ dr := co_refract_forward(old_alt, P := P, T := T, clamped => c);
 
 TwinCAT builds a call whose positional inputs come before its named ones,
 though its manual says a call may not mix the two. The call parses as any call
-does; `--allow-positional-prefix-call` decides whether it binds. [Call
-Binding](call-binding.md#normal-form) records how it binds and the evidence for
-what TwinCAT and CODESYS accept.
+does; `--allow-positional-prefix-call` decides whether it binds. TwinCAT also
+builds a call that names its first inputs, in order, and passes the rest by
+position, as TcUnit does in `FIND(STR1 := s, '.')`;
+`--allow-positional-after-named-call` decides whether that binds. [Call
+Binding](call-binding.md#normal-form) records how each binds and the evidence
+for what TwinCAT and CODESYS accept.
 
 #### 3.12 Function Without a Return Type
 

@@ -1,0 +1,54 @@
+=====
+P4144
+=====
+
+.. problem-summary:: P4144
+
+This error occurs when a call of an overloaded function passes an argument
+whose type none of the function's conversions takes.
+
+An overloaded function, such as ``TO_STRING`` under the ``twincat`` profile,
+stands for one function for each type it takes, and the argument's type
+selects one. The argument never converts to another type to find one. See
+:doc:`/reference/base-sets/twincat`.
+
+Example
+-------
+
+The following code will generate error P4144 with ``--profile twincat``:
+
+.. code-block::
+
+   TYPE
+       Color : (Red, Green);
+   END_TYPE
+
+   PROGRAM main
+   VAR
+       c : Color;
+       s : STRING;
+   END_VAR
+       s := TO_STRING(c);
+   END_PROGRAM
+
+``TO_STRING`` has no conversion for the enumeration ``Color``.
+
+To fix this error, pass a value of a type the function takes, or write the
+text yourself:
+
+.. code-block::
+
+   TYPE
+       Color : (Red, Green);
+   END_TYPE
+
+   PROGRAM main
+   VAR
+       c : Color;
+       s : STRING;
+   END_VAR
+       CASE c OF
+           Red: s := 'Red';
+           Green: s := 'Green';
+       END_CASE;
+   END_PROGRAM

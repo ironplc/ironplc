@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { MANIFEST_LANGUAGE_IDS } from '../projectManifests';
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf-8'));
 
@@ -18,13 +19,15 @@ for (const lang of packageJson.contributes.languages) {
   }
 }
 
-// Check that languages with extensions have a grammar assigned
+// Check that languages with extensions have a grammar assigned. The project
+// files are exempt: they hold no PLC source, and their languages exist to start
+// IronPLC when one is opened.
 const languagesWithGrammars = new Set<string>(
   packageJson.contributes.grammars.map((g: { language: string }) => g.language),
 );
 for (const lang of packageJson.contributes.languages) {
   if (lang.extensions && lang.extensions.length > 0) {
-    if (!languagesWithGrammars.has(lang.id)) {
+    if (!languagesWithGrammars.has(lang.id) && !MANIFEST_LANGUAGE_IDS.includes(lang.id)) {
       failures.push(`Language '${lang.id}' has no grammar assigned`);
     }
   }

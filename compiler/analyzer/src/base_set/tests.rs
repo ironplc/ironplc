@@ -376,3 +376,100 @@ fn declare_entries_when_not_kept_or_not_fitting_then_internal_error() {
     let fitting = base_set_with_trunc_entry("\"TRUNC\"", "DINT");
     assert!(super::declare_entries(&fitting, &mut types, &mut functions).is_ok());
 }
+
+/// Every bundled base set's overloads name functions it has, with agreeing
+/// input counts and differing input types: analysis of a program under each
+/// passes the check. The `twincat` base set's `TO_STRING` stands for its 20
+/// typed conversions to `STRING`.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_028)]
+fn check_when_each_bundled_base_set_then_overloads_pass() {
+    let program = ironplc_parser::parse_program(
+        "PROGRAM main END_PROGRAM",
+        &ironplc_dsl::core::FileId::default(),
+        &CompilerOptions::default(),
+    )
+    .unwrap();
+    for name in BaseSetName::ALL {
+        let options = options_with(*name);
+        let resolved = crate::stages::resolve_types(&[&program], &options);
+        let (_, context) = resolved.unwrap_or_else(|err| panic!("{name}: {err:?}"));
+        let overloads = context.functions().overloads().count();
+        assert_eq!(overloads, bundled(*name).overloads().len(), "{name}");
+    }
+    let to_string = bundled(BaseSetName::TwinCat);
+    let to_string = &to_string.overloads()[0];
+    assert_eq!(to_string.name, "TO_STRING");
+    assert_eq!(to_string.implementations.len(), 20);
+}
+
+/// The base set's file for the tests of the overload check: it keeps the
+/// names `keep` and has one overload `name` of `implementations`.
+fn base_set_with_overload(keep: &str, name: &str, implementations: &str) -> BaseSet {
+    BaseSet::from_toml(
+        &format!(
+            "name = \"x\"\nreferences = [\"r\"]\nedition = 2\n\
+             extensible_concat = true\nextensible_compare = true\nkeep = [{keep}]\n\
+             [[overload]]\nname = \"{name}\"\nimplementations = [{implementations}]\n"
+        ),
+        "x",
+    )
+    .unwrap()
+}
+
+/// Declares the overload of `base_set` beside the `iec61131-3-ed2` names and
+/// checks it.
+fn declare_and_check(base_set: &BaseSet) -> Result<(), ironplc_dsl::diagnostic::Diagnostic> {
+    let (_, mut functions, _) =
+        standard_environments(&options_with(BaseSetName::Iec61131_3Ed2), &[]).unwrap();
+    super::overload::declare(base_set, &mut functions)?;
+    super::overload::check("x", &functions)
+}
+
+/// An overload that names a function the base set does not have, mixes
+/// input counts, lists two implementations of one input type, or has the
+/// name of a function the base set has, fails.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_029)]
+fn check_when_overload_breaks_a_rule_then_internal_error() {
+    let fitting = base_set_with_overload(
+        "\"ABS\"",
+        "TO_TEXT",
+        "\"INT_TO_STRING\", \"REAL_TO_STRING\"",
+    );
+    assert!(declare_and_check(&fitting).is_ok());
+
+    for (name, implementations) in [
+        ("TO_TEXT", "\"INT_TO_STRING\", \"NOPE_TO_STRING\""),
+        ("TO_TEXT", "\"INT_TO_STRING\", \"SEL\""),
+        ("TO_TEXT", "\"INT_TO_STRING\", \"INT_TO_REAL\""),
+        ("ABS", "\"INT_TO_STRING\""),
+    ] {
+        let broken = base_set_with_overload("\"ABS\"", name, implementations);
+        assert!(
+            declare_and_check(&broken).is_err(),
+            "{name}: {implementations}"
+        );
+    }
+}
+
+/// A program's own function is not one the base set has, so an overload
+/// cannot name it.
+#[spec_test_macro::spec_test(REQ_BSD_analyzer_029)]
+fn check_when_overload_names_program_function_then_internal_error() {
+    use crate::function_environment::FunctionSignature;
+    use ironplc_dsl::core::{FileId, SourceSpan};
+
+    let (_, mut functions, _) =
+        standard_environments(&options_with(BaseSetName::Iec61131_3Ed2), &[]).unwrap();
+    let mut program_function = functions.get(&Id::from("INT_TO_STRING")).unwrap().clone();
+    program_function.name = Id::from("MY_TO_STRING");
+    program_function.span = SourceSpan::range(0, 1).with_file_id(&FileId::from_string("main.st"));
+    functions
+        .insert(FunctionSignature {
+            builtin_function: None,
+            ..program_function
+        })
+        .unwrap();
+    let base_set = base_set_with_overload("\"ABS\"", "TO_TEXT", "\"MY_TO_STRING\"");
+    super::overload::declare(&base_set, &mut functions).unwrap();
+    assert!(super::overload::check("x", &functions).is_err());
+}

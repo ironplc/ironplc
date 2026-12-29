@@ -337,6 +337,12 @@ pub(crate) fn resolve_types_with_library_files(
         )
     });
 
+    // Hard failure: a base set's overloads name functions it has, which
+    // include the functions its ST sources declare, now in the environment
+    // (REQ-BSD-analyzer-028). Base sets are IronPLC's own files.
+    crate::base_set::overload::check(options.base_set.as_str(), &function_environment)
+        .map_err(|err| vec![err])?;
+
     // Decide what each bare identifier in an expression is: a variable, or an
     // enumerated value. It needs the symbol environment: a name is a variable
     // when the environment resolves it to one the current scope may use,
@@ -351,15 +357,6 @@ pub(crate) fn resolve_types_with_library_files(
             &function_environment,
         )
     });
-
-    // The set of declarations reachable from PROGRAM roots, which codegen
-    // uses to skip unused functions. Computed now that a call written
-    // `Lib.F(args)` is known to call the function `F`: before name
-    // resolution it reads as a method call, which is no dependency of its
-    // caller. A prefixed call makes the function reachable and closes a
-    // recursive cycle (P4005) as an unprefixed call does. The declarations
-    // keep the order the first sort gave them.
-    let reachable = xform_toposort_declarations::reachable(&library)?;
 
     // Write a call of the enclosing function block's own or inherited method
     // by its bare name as the call through `THIS^` it is, so every later pass
@@ -419,6 +416,18 @@ pub(crate) fn resolve_types_with_library_files(
             options,
         )
     });
+
+    // The set of declarations reachable from PROGRAM roots, which codegen
+    // uses to skip unused functions. Computed now that a call written
+    // `Lib.F(args)` is known to call the function `F`: before name
+    // resolution it reads as a method call, which is no dependency of its
+    // caller. A prefixed call makes the function reachable and closes a
+    // recursive cycle (P4005) as an unprefixed call does. It also follows
+    // expression typing, which writes a call of a base set's overload as a
+    // call of the implementation it selects (ADR-0094), so that an
+    // implementation an ST source declares is reachable through the call.
+    // The declarations keep the order the first sort gave them.
+    let reachable = xform_toposort_declarations::reachable(&library)?;
 
     // Fold constant binary and unary expressions.
     library = run_reverting_on_error(library, &mut diagnostics, |lib| {
@@ -601,6 +610,8 @@ mod atan2_tests;
 
 #[cfg(test)]
 mod base_set_tests;
+#[cfg(test)]
+mod overload_tests;
 
 #[cfg(test)]
 mod bit_type_tests;

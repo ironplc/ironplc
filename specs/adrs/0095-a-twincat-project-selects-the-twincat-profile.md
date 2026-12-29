@@ -76,8 +76,8 @@ The maintainer made these decisions on 2026-12-28.
 
 ### Confirmation
 
-`REQ-TPD-sources-009`, `REQ-TPD-sources-010` and `REQ-TPD-cli-002` to
-`REQ-TPD-cli-004` in
+`REQ-TPD-sources-011`, `REQ-TPD-sources-012` and `REQ-TPD-cli-006` to
+`REQ-TPD-cli-008` in
 [TwinCAT Project Discovery](../design/twincat-project-discovery.md) each have a
 conformance test in their owning crate.
 
