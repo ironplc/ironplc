@@ -487,12 +487,23 @@ mod tests {
     }
 
     #[test]
-    fn load_when_tc2_utilities_then_provides_lreal_to_fmtstr() {
+    fn load_when_tc2_utilities_then_provides_formatting_functions() {
         let registry = LibraryRegistry::bundled();
         let loaded = registry.load(&LibraryName::from("Tc2_Utilities")).unwrap();
         assert_eq!(loaded.manifest.name, "Tc2_Utilities");
         assert_eq!(loaded.manifest.default_version, "1.0.0");
-        assert_eq!(function_names(&loaded.library), ["LREAL_TO_FMTSTR"]);
+        let mut names = function_names(&loaded.library);
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "BYTE_TO_HEXSTR",
+                "DWORD_TO_HEXSTR",
+                "LREAL_TO_FMTSTR",
+                "LWORD_TO_HEXSTR",
+                "WORD_TO_HEXSTR"
+            ]
+        );
     }
 
     /// The names of the data type declarations in a library, as written.

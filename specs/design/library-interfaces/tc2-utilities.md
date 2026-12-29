@@ -65,14 +65,17 @@ functions also `LEN`, `LEFT`, `RIGHT` and `FIND`) are declared only when
 `Tc2_Standard` is active, because the twincat base set leaves them to
 `Tc2_Standard`
 ([ADR-0075](../../adrs/0075-a-profile-selects-the-dialect-the-behavior-policies-and-the-base-set.md)).
-A bundled library cannot yet declare that it needs another one, so a
-project that uses these functions must reference `Tc2_System` and, under
-the twincat profile, `Tc2_Standard` as well. Real TwinCAT projects that use
-`Tc2_Utilities` reference both; TcUnit 1.3.1 does. Without them, the
-problems are reported inside the library's own source. This is an
-accepted limitation, tracked as
-[#3113](https://github.com/ironplc/ironplc/issues/3113); `LREAL_TO_FMTSTR`
-already has the `Tc2_Standard` half of it.
+A bundled library cannot yet declare that it needs another one, and every
+file of an activated library is analyzed whether or not the project calls
+its functions. So a project that references `Tc2_Utilities` must reference
+`Tc2_System` and, under the twincat profile, `Tc2_Standard` as well, even
+if it uses only `LREAL_TO_FMTSTR` or `TIMESTRUCT`. Real TwinCAT projects
+that use `Tc2_Utilities` reference both; TcUnit 1.3.1 does. Without them,
+the problems are reported inside the library's own source. A project that
+referenced `Tc2_Utilities` alone stops compiling when the hexadecimal
+formatters are added; the project owner accepted this. It is a known
+limitation, tracked as
+[#3113](https://github.com/ironplc/ironplc/issues/3113).
 
 Two consequences follow:
 
@@ -669,8 +672,9 @@ The implementation is opened once `Tc2_System` declares `T_MaxString`.
    referencing `Tc2_Standard`, `Tc2_System` and `Tc2_Utilities` compiles
    source calling each of the four functions by name — and the same
    source **fails** `check` without the `Tc2_Utilities` reference.
-3. Shadowing: a user-defined function named `BYTE_TO_HEXSTR` takes
-   precedence over the library's.
+3. A user-defined function named `BYTE_TO_HEXSTR` is reported as a
+   duplicate of the library's (P4016), not an override of it
+   (`REQ-CL-analyzer-007`).
 4. `plc2plc` round-trips user source calling the functions unchanged.
 5. `library.toml`'s `references` gains the four page URLs below, and the
    documentation page for the library lists the functions.
