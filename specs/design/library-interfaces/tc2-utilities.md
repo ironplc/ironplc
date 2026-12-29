@@ -613,7 +613,13 @@ IronPLC's own vectors, for the cases the documentation does not show:
 | A call of each function with `Tc2_System` and `Tc2_Utilities` active (and `Tc2_Standard` under the `twincat` profile) | `check` passes |
 | The same program without `Tc2_System` | `check` fails: `T_MaxString` is undeclared |
 | A project that does not reference `Tc2_Utilities` calling `F_LTrim` | `check` fails: the function is undeclared (dormant by default) |
-| A user-defined function named `F_LTrim` | the user's function is called, not the library's |
+| A user-defined function named `F_LTrim` | `check` fails: the user's function is a duplicate of the library's (P4016) |
+
+A user's function with the name of a library function is a duplicate
+because an activated library's declarations merge as ordinary source
+(`REQ-CL-analyzer-007`). The project owner has recorded that this is not
+the intended final behavior: it changes when a behavior policy for it is
+implemented, and that change is made to this specification first.
 
 ---
 
@@ -653,8 +659,9 @@ compiler/sources/resources/libs/Tc2_Utilities/
    `Tc2_Utilities` (no `--library` flag) compiles source calling
    `LREAL_TO_FMTSTR` — and the same source **fails** `check` without the
    reference (dormant by default).
-4. Shadowing: a user-defined function named `LREAL_TO_FMTSTR` takes
-   precedence over the library's.
+4. A user-defined function named `LREAL_TO_FMTSTR` is reported as a
+   duplicate of the library's (P4016), not an override of it
+   (`REQ-CL-analyzer-007`).
 5. `plc2plc` round-trips user source calling the function unchanged.
 6. Every `TIMESTRUCT` test vector above is pinned: the runtime rows by an
    end-to-end test, the qualified-name and dormancy rows by analysis
