@@ -43,8 +43,9 @@ Bundled Libraries
      - Provides
      - Activation
    * - :doc:`Tc2_System <tc2-system>`
-     - System constants (``PI``, ``MAX_STRING_LENGTH``) and the string
-       type ``T_MaxString``
+     - System constants (``PI``, ``MAX_STRING_LENGTH``,
+       ``ADSLOG_MSGTYPE_*``), the string type ``T_MaxString`` and the
+       logging function ``ADSLOGSTR``
      - Reference
    * - :doc:`Tc2_Math <tc2-math>`
      - ``LREAL`` math functions (``LTRUNC``, ``LMOD``, ``MODABS``,
