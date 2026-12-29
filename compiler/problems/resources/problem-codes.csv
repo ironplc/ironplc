@@ -226,3 +226,4 @@ P4141,AtAsNameNotAllowed,The keyword AT as a name requires choosing a dialect or
 P4142,PropertyNotAllowed,PROPERTY declaration requires choosing a dialect or --allow-property flag
 P4143,ThisPointerNotAllowed,THIS as a pointer requires choosing a dialect or --allow-this-pointer flag
 P4144,OverloadNoImplementation,No implementation of the overload takes the argument's type
+P4145,PositionalAfterNamedCallNotAllowed,A call that names its first inputs and passes the rest by position requires choosing a dialect or --allow-positional-after-named-call flag

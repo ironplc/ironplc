@@ -226,11 +226,28 @@ may come before the named ones. They bind as a positional call's do, to the
 first inputs in declaration order, and the named ones bind by name. An input
 neither supplies is omitted as it is from a formal call ([Omitted
 inputs](#omitted-inputs)). A named input that names an input a positional one
-binds to names it twice. A positional input after a named one is still a mix,
-and output assignments may come anywhere, as in any call.
+binds to names it twice. Output assignments may come anywhere, as in any
+call.
+
+TwinCAT also takes a call that names its first inputs and passes the rest by
+position, as TcUnit 1.3.1 does in `FIND(STR1 := TestSuiteName, '.')` and
+`File.Write(BufferPointer := ADR(Buffer), Xml.Length)`. With
+`allow_positional_after_named_call`, which the TwinCAT dialect enables, named
+inputs may come before positional ones when they name the first inputs a
+positional call binds to, in that order. The positional inputs bind to the
+inputs after them, in declaration order, and an input neither supplies is
+omitted as from a formal call. Without the flag that call is P4145, so the
+problem names the flag that takes it. Any other positional input after a named
+one is still a mix (P4001), as in `F(b := 1, 2)` for a function with inputs
+`a`, `b` and `c`: whether `2` binds to `a`, to `c` or to `b` a second time
+depends on a binding rule no source records, and on TcUnit's calls every
+reading agrees.
 
 Both vendors' manuals say a call may not mix the two forms, and their one
-example passes a positional input after a named one. TwinCAT builds the
+example passes a positional input after a named one. TcUnit 1.3.1, a released
+library saved by TwinCAT 3.1.4022, is the evidence that TwinCAT builds named
+first inputs before positional ones; it is the only evidence, so the shape it
+writes is the one accepted. TwinCAT builds the
 prefix form: AstroBROT's `FB_CO_REFRACT`, built by TwinCAT 3.1.4024 in the
 library's own CI, calls `co_refract_forward` this way. STruC++, checking its
 rules against CODESYS 3.5.22.20, found that CODESYS rejects a positional input
@@ -266,7 +283,8 @@ that name. Any other name is P4002 or P4004.
 **REQ-CB-analyzer-023** A call that mixes named and positional inputs is
 P4001, and nothing else is reported for it, unless every positional input comes
 before the named ones and `allow_positional_prefix_call` is set
-(REQ-CB-analyzer-063).
+(REQ-CB-analyzer-063), or the named inputs name the first inputs, in order,
+before the positional ones (REQ-CB-analyzer-075, REQ-CB-analyzer-076).
 
 **REQ-CB-analyzer-024** A function, function block or method call that names
 a parameter twice is P4024.
@@ -312,7 +330,8 @@ c := 3, q => t)`.
 
 **REQ-CB-analyzer-064** With `allow_positional_prefix_call`, a call with a
 positional input after a named one is P4001, and nothing else is reported for
-it.
+it, unless the named inputs name the first inputs, in order, before the
+positional ones (REQ-CB-analyzer-075, REQ-CB-analyzer-076).
 
 **REQ-CB-analyzer-065** With `allow_positional_prefix_call`, a named input that
 names an input a positional input before it binds to is P4024.
@@ -326,6 +345,27 @@ dialect: with `allow_positional_prefix_call`, that positional inputs come
 before named ones; without it, to name every input or none, and that CODESYS
 and TwinCAT take positional inputs before named ones
 (`--allow-positional-prefix-call`).
+
+**REQ-CB-analyzer-075** With `allow_positional_after_named_call`, a function,
+function block or method call whose inputs are named inputs, then positional
+ones, binds when the named inputs name the first inputs a positional call
+binds to, in that order: the named ones by name, and the positional ones to
+the inputs after them, in declaration order. With inputs `a`, `b` and `c` and
+an output `q`, `F(a := 1, 2, q => t)` binds as `F(a := 1, b := 2, q => t)`.
+
+**REQ-CB-analyzer-076** Without `allow_positional_after_named_call`, the call
+of REQ-CB-analyzer-075 is P4145, and nothing else is reported for it. Its help
+names `--allow-positional-after-named-call`.
+
+**REQ-CB-analyzer-077** With `allow_positional_after_named_call`, a call with
+a positional input after a named one that is not the call of
+REQ-CB-analyzer-075, such as `F(b := 1, 2)` or `F(a := 1, 2, c := 3)`, is
+P4001, and nothing else is reported for it.
+
+**REQ-CB-analyzer-078** With `allow_positional_after_named_call`, a call of
+REQ-CB-analyzer-075 whose named and positional inputs together are more than
+the inputs a positional call binds to is P4018 for a function call and P4003
+for a function block or method call.
 
 **REQ-CB-analyzer-054** `MIN` and `MAX` are extensible, as IEC 61131-3 table
 31 declares them and as `ADD`, `MUL` and `MUX` are here: their declared inputs
@@ -496,6 +536,12 @@ computes what its normal form does, and an input it omits is omitted as from
 a formal call: with `a : INT; b : INT := 1; c : INT := 2` and `F := a * 100 +
 b * 10 + c`, `F(4, c := 7)` is 417 and `F(4, 5, c := 7)` 457; and the function block call
 `fb(4, c := 7)` leaves `b` with the value the previous call gave it.
+
+**REQ-CB-codegen-064** A call with named first inputs before positional ones
+computes what its normal form does: with the `F` of REQ-CB-codegen-063,
+`F(a := 4, 5)` is 452 and `F(a := 4, b := 5, 6)` 456; the function block call
+`fb(a := 4, 5)` leaves `c` with the value the previous call gave it; and the
+method call `inst.W(p := 3, 4)` passes 3 to `p` and 4 to `size`.
 
 **REQ-CB-codegen-050** An input a function block call omits keeps the value
 the previous call gave it.

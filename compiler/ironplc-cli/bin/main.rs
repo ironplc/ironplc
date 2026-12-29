@@ -405,6 +405,12 @@ struct FileArgs {
     #[arg(long)]
     allow_positional_prefix_call: bool,
 
+    /// Allow a call that passes its first inputs by name, in declaration
+    /// order, and the rest by position, as in `FIND(STR1 := s, '.')`. This is
+    /// an extension not part of the IEC 61131-3 standard.
+    #[arg(long)]
+    allow_positional_after_named_call: bool,
+
     /// Allow `Type.value` as the spelling of a qualified enumerated value,
     /// besides the standard `Type#value`. This is an extension not part of the
     /// IEC 61131-3 standard.
@@ -734,6 +740,7 @@ impl FileArgs {
         options.allow_omitted_call_argument |= self.allow_omitted_call_argument;
         options.allow_trailing_call_comma |= self.allow_trailing_call_comma;
         options.allow_positional_prefix_call |= self.allow_positional_prefix_call;
+        options.allow_positional_after_named_call |= self.allow_positional_after_named_call;
         options.allow_dotted_enum_value |= self.allow_dotted_enum_value;
         options.allow_qualified_names |= self.allow_qualified_names;
         options.allow_var_temp_fb_instances |= self.allow_var_temp_fb_instances;

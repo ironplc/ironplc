@@ -573,6 +573,63 @@ rule_err!(
     positional_prefix()
 );
 
+/// A program that calls `call` on an instance of a block whose method `W`
+/// has two inputs, as TcUnit's `FB_FileControl.Write` does.
+fn write_call(call: &str) -> String {
+    format!(
+        "
+FUNCTION_BLOCK FB
+METHOD W : DINT
+VAR_INPUT p : DINT; size : DINT; END_VAR
+W := p + size;
+END_METHOD
+END_FUNCTION_BLOCK
+PROGRAM main
+VAR inst : FB; r : DINT; END_VAR
+{call}
+END_PROGRAM"
+    )
+}
+
+/// The options that bind named first inputs before positional ones.
+fn positional_after_named() -> CompilerOptions {
+    CompilerOptions {
+        allow_positional_after_named_call: true,
+        ..fb_inheritance_options()
+    }
+}
+
+rule_ok!(
+    #[spec_test(REQ_CB_analyzer_075)]
+    apply_when_method_positional_after_named_allowed_then_ok,
+    &write_call("r := inst.W(p := 1, 2);"),
+    positional_after_named()
+);
+
+rule_err!(
+    #[spec_test(REQ_CB_analyzer_076)]
+    apply_when_method_positional_after_named_not_allowed_then_positional_after_named_not_allowed,
+    &write_call("r := inst.W(p := 1, 2);"),
+    [Problem::PositionalAfterNamedCallNotAllowed],
+    fb_inheritance_options()
+);
+
+rule_err!(
+    #[spec_test(REQ_CB_analyzer_077)]
+    apply_when_method_positional_after_named_not_first_input_then_only_mixed,
+    &write_call("r := inst.W(size := 2, 1);"),
+    [Problem::FunctionCallMixedArgTypes],
+    positional_after_named()
+);
+
+rule_err!(
+    #[spec_test(REQ_CB_analyzer_078)]
+    apply_when_method_positional_after_named_more_than_inputs_then_requires_formal,
+    &write_call("r := inst.W(p := 1, 2, 3);"),
+    [Problem::FunctionInvocationRequiresFormal],
+    positional_after_named()
+);
+
 // --- Receivers that follow fields, subscripts and dereferences ---
 
 /// TwinCAT, which has `POINTER TO`, `REFERENCE TO` and methods.
