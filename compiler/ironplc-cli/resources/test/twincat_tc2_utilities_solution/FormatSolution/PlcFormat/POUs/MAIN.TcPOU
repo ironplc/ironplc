@@ -16,7 +16,8 @@ count := count + 1;
 hex := CONCAT(STR1 := '0x', STR2 := BYTE_TO_HEXSTR(in := count, iPrecision := 2, bLoCase := FALSE));
 hex := WORD_TO_HEXSTR(in := BYTE_TO_WORD(count), iPrecision := 4, bLoCase := FALSE);
 hex := DWORD_TO_HEXSTR(in := BYTE_TO_DWORD(count), iPrecision := 8, bLoCase := FALSE);
-hex := LWORD_TO_HEXSTR(in := BYTE_TO_LWORD(count), iPrecision := 16, bLoCase := FALSE);]]></ST>
+hex := LWORD_TO_HEXSTR(in := BYTE_TO_LWORD(count), iPrecision := 16, bLoCase := FALSE);
+display := F_LTrim(in := F_RTrim(in := display));]]></ST>
     </Implementation>
   </POU>
 </TcPlcObject>

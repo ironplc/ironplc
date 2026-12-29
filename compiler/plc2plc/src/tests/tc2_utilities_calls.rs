@@ -2,10 +2,11 @@
 //! functions.
 //!
 //! The compatibility-library mechanism must leave user source untouched
-//! (`REQ-CL-plc2plc-001`): calls to `LREAL_TO_FMTSTR` and the `*_TO_HEXSTR`
-//! functions render back under the exact vendor names — including formal
-//! (named) argument passing with the vendor's documented parameter names —
-//! and no library declaration is ever emitted as user source. See
+//! (`REQ-CL-plc2plc-001`): calls to `LREAL_TO_FMTSTR`, the `*_TO_HEXSTR`
+//! functions and the string functions render back under the exact vendor
+//! names — including formal (named) argument passing with the vendor's
+//! documented parameter names — and no library declaration is ever emitted
+//! as user source. See
 //! specs/design/library-interfaces/tc2-utilities.md.
 
 use super::common::*;
@@ -71,4 +72,28 @@ END_PROGRAM
     }
     // Nothing of the library implementation leaks into rendered user source.
     assert!(!rendered.contains("0123456789ABCDEF"));
+}
+
+#[test]
+fn write_to_string_when_source_calls_string_functions_by_name_then_round_trips() {
+    let source = "
+PROGRAM main
+VAR
+    name : STRING;
+END_VAR
+name := F_LTrim(in := F_RTrim(in := name));
+name := F_ToLCase(in := name);
+name := F_ToUCase(name);
+END_PROGRAM
+";
+    let rendered = assert_round_trips(source, &CompilerOptions::default());
+
+    // `Id` equality is case-insensitive, so the round trip alone does not
+    // pin the spelling: these check the vendor casing survives verbatim.
+    for name in ["F_LTrim", "F_RTrim", "F_ToLCase", "F_ToUCase"] {
+        assert!(
+            rendered.contains(name),
+            "rendered source must keep {name}:\n{rendered}"
+        );
+    }
 }

@@ -499,6 +499,10 @@ mod tests {
             [
                 "BYTE_TO_HEXSTR",
                 "DWORD_TO_HEXSTR",
+                "F_LTrim",
+                "F_RTrim",
+                "F_ToLCase",
+                "F_ToUCase",
                 "LREAL_TO_FMTSTR",
                 "LWORD_TO_HEXSTR",
                 "WORD_TO_HEXSTR"

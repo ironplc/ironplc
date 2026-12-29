@@ -1,19 +1,21 @@
 name = "Tc2_Utilities"
 vendor = "Beckhoff Automation GmbH"
 default_version = "1.0.0"
-# Five functions and one data type mirroring the TwinCAT Tc2_Utilities PLC
+# Nine functions and one data type mirroring the TwinCAT Tc2_Utilities PLC
 # library interface: LREAL_TO_FMTSTR, fixed-point decimal formatting with
 # clamped precision 0..15 and a round-or-truncate switch; BYTE_TO_HEXSTR,
 # WORD_TO_HEXSTR, DWORD_TO_HEXSTR and LWORD_TO_HEXSTR, hexadecimal digits
-# zero-padded to a minimum count, in upper or lower case; and TIMESTRUCT,
-# a broken-down calendar date and time (eight WORD members). The function
-# bodies and the type declaration are IronPLC-authored ST, authored per
+# zero-padded to a minimum count, in upper or lower case; F_LTrim, F_RTrim,
+# F_ToLCase and F_ToUCase, trimming spaces and code page 1252 case
+# conversion; and TIMESTRUCT, a broken-down calendar date and time (eight
+# WORD members). The function bodies and the type declaration are
+# IronPLC-authored ST, authored per
 # specs/steering/compatibility-library-authoring.md from the clean-room
 # spec at specs/design/library-interfaces/tc2-utilities.md, which is the
 # sole input to this implementation. Reference-activated only (a .plcproj
 # reference or --library Tc2_Utilities), matching how real TwinCAT projects
-# declare their Tc2_Utilities dependency. The *_TO_HEXSTR functions return
-# Tc2_System's T_MaxString, so Tc2_System must be referenced too
+# declare their Tc2_Utilities dependency. The *_TO_HEXSTR and string
+# functions use Tc2_System's T_MaxString, so Tc2_System must be referenced too
 # (https://github.com/ironplc/ironplc/issues/3113). No bindings table.
 references = [
   "https://infosys.beckhoff.com/ -- TwinCAT Tc2_Utilities PLC library: LREAL_TO_FMTSTR function page (section TwinCAT 3 -> PLC libraries -> Tc2_Utilities -> Functions -> Formatting)",
@@ -22,4 +24,9 @@ references = [
   "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/934165003.html -- TwinCAT Tc2_Utilities PLC library: WORD_TO_HEXSTR function page",
   "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/35088395.html -- TwinCAT Tc2_Utilities PLC library: DWORD_TO_HEXSTR function page",
   "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/35094539.html -- TwinCAT Tc2_Utilities PLC library: LWORD_TO_HEXSTR function page",
+  "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/35126795.html -- TwinCAT Tc2_Utilities PLC library: F_LTrim function page",
+  "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/35128331.html -- TwinCAT Tc2_Utilities PLC library: F_RTrim function page",
+  "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/35131403.html -- TwinCAT Tc2_Utilities PLC library: F_ToLCase function page",
+  "https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/35132939.html -- TwinCAT Tc2_Utilities PLC library: F_ToUCase function page",
+  "https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1252.TXT -- Unicode's mapping of Windows code page 1252 (the upper- and lower-case letter pairs F_ToLCase and F_ToUCase convert)",
 ]
