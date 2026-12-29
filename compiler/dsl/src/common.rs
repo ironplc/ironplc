@@ -3776,7 +3776,7 @@ mod tests {
     fn span_when_direct_variable_identifier_has_name_then_is_name_span() {
         let identifier = VariableIdentifier::new_direct(
             Some(Id::from("tempSensor").with_position(SourceSpan::range(37, 47))),
-            AddressAssignment::try_from("%I*")
+            AddressAssignment::from_str("%I*")
                 .unwrap()
                 .with_position(SourceSpan::range(50, 53)),
         );
@@ -3790,7 +3790,7 @@ mod tests {
     fn span_when_direct_variable_identifier_has_no_name_then_is_address_span() {
         let identifier = VariableIdentifier::new_direct(
             None,
-            AddressAssignment::try_from("%IX0.0")
+            AddressAssignment::from_str("%IX0.0")
                 .unwrap()
                 .with_position(SourceSpan::range(50, 56)),
         );

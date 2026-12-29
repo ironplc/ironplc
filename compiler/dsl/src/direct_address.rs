@@ -6,6 +6,7 @@
 use lazy_static::lazy_static;
 use regex::Regex;
 use std::fmt;
+use std::str::FromStr;
 
 use dsl_macro_derive::Recurse;
 
@@ -39,10 +40,10 @@ impl TryFrom<Option<char>> for LocationPrefix {
     }
 }
 
-impl TryFrom<&str> for LocationPrefix {
-    type Error = &'static str;
+impl FromStr for LocationPrefix {
+    type Err = &'static str;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let c = value.chars().nth(0);
         LocationPrefix::try_from(c)
     }
@@ -87,10 +88,10 @@ impl TryFrom<Option<char>> for SizePrefix {
     }
 }
 
-impl TryFrom<&str> for SizePrefix {
-    type Error = &'static str;
+impl FromStr for SizePrefix {
+    type Err = &'static str;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let c = value.chars().nth(0);
         SizePrefix::try_from(c)
     }
@@ -113,7 +114,7 @@ pub struct AddressAssignment {
 impl AddressAssignment {
     /// Returns this address with `position` as its source position.
     ///
-    /// [`AddressAssignment::try_from`] parses the address out of the token
+    /// [`AddressAssignment::from_str`] parses the address out of the token
     /// text alone, which carries no position, so the caller puts the token's
     /// span back.
     pub fn with_position(mut self, position: SourceSpan) -> Self {
@@ -132,15 +133,15 @@ lazy_static! {
         Regex::new(r"^%([IQM])([XBWDL])?([0-9](_?[0-9])*(\.[0-9](_?[0-9])*)*)$").unwrap();
 }
 
-impl TryFrom<&str> for AddressAssignment {
-    type Error = &'static str;
+impl FromStr for AddressAssignment {
+    type Err = &'static str;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         // The letters of a direct address are not case-sensitive (`%ix0.0`).
         let value = value.to_ascii_uppercase();
 
         if let Some(cap) = DIRECT_ADDRESS_UNASSIGNED.captures(&value) {
-            let location_prefix = LocationPrefix::try_from(&cap[1])?;
+            let location_prefix = LocationPrefix::from_str(&cap[1])?;
             return Ok(AddressAssignment {
                 location: location_prefix,
                 size: SizePrefix::Unspecified,
@@ -150,9 +151,9 @@ impl TryFrom<&str> for AddressAssignment {
         }
 
         if let Some(cap) = DIRECT_ADDRESS.captures(&value) {
-            let location_prefix = LocationPrefix::try_from(&cap[1])?;
+            let location_prefix = LocationPrefix::from_str(&cap[1])?;
             // The size letter is optional (`%I1`); without it the size is `Nil`.
-            let size_prefix = SizePrefix::try_from(cap.get(2).map_or("", |m| m.as_str()))?;
+            let size_prefix = SizePrefix::from_str(cap.get(2).map_or("", |m| m.as_str()))?;
             let pos = cap[3]
                 .split('.')
                 .map(|v| v.replace('_', "").parse::<u32>())
@@ -214,15 +215,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn try_from_when_no_size_prefix_then_size_is_nil() {
-        let address = AddressAssignment::try_from("%I1").unwrap();
+    fn from_str_when_no_size_prefix_then_size_is_nil() {
+        let address = AddressAssignment::from_str("%I1").unwrap();
         assert_eq!(address.location, LocationPrefix::I);
         assert_eq!(address.size, SizePrefix::Nil);
         assert_eq!(address.address, vec![1]);
     }
 
     #[test]
-    fn try_from_when_non_ascii_digit_then_err() {
-        assert!(AddressAssignment::try_from("%IX\u{0663}").is_err());
+    fn from_str_when_non_ascii_digit_then_err() {
+        assert!(AddressAssignment::from_str("%IX\u{0663}").is_err());
     }
 }
