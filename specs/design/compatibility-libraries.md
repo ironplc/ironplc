@@ -338,6 +338,33 @@ Decided by Garret Fick:
   (#2764).
 - The flag is `--allow-qualified-names`.
 
+#### The namespace a project gives a library
+
+A reference in a `.plcproj` may give the library a `<Namespace>` that differs
+from its name, and the project's source then writes the namespace: TcUnit
+references the library "Base Interfaces" with the namespace `IBaseLibrary`,
+and writes `IBaseLibrary.TypeClass`. The first level of a prefix is therefore
+read in the file that writes it, for a one-level prefix and for a longer one,
+before a type name and before a function call. A library's own files read it
+by the library's references in the same way.
+
+- **REQ-CL-analyzer-019** The first level of a library prefix names, ignoring
+  case, the library that the library or project of the file writing it
+  references by that namespace, or by that name when the reference has no
+  namespace. A first level that is no such namespace names the library or
+  project of that name, as in a file that belongs to no library or project.
+- **REQ-CL-analyzer-020** A first level that names a library by its name is
+  reported when the library or project of the file writing it references that
+  library by a namespace that differs from the name: `P2046` for a one-level
+  prefix on a type name, `P2048` on a function call, and `P2054` for the first
+  level of a longer prefix.
+
+Decided by Garret Fick on 2026-12-29:
+
+- Where the namespace differs from the library's name, only the namespace is
+  accepted, as for a further level. Whether XAE also accepts the name was not
+  tried; accepting it later breaks no program that compiles.
+
 #### A prefix on a function call
 
 A function call may carry the library it comes from as well
@@ -578,8 +605,7 @@ distribution mechanism, out of scope here.
   calls.** A prefix on a type name and on a function call is accepted (*A
   prefix on a type name*, *A prefix on a function call*). Still deferred: a
   prefix on a global (`Tc2_System.PI`), where `a.b` already reads as a
-  structured variable; and a project's `<Namespace>` when it differs from the
-  library's name. A `Tc2_Standard` prefix is proposed in
+  structured variable. A `Tc2_Standard` prefix is proposed in
   [Base Sets and Library Definitions](base-sets-and-library-definitions.md): with
   `Tc2_Standard` activated, `Tc2_Standard.TON` names its `TON` and
   `Tc2_Standard.LEN(STR := s)` calls its `LEN`.

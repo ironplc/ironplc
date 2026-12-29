@@ -35,6 +35,15 @@
 //! first level that names the file's own library is reported
 //! (`REQ-CL-analyzer-018`).
 //!
+//! The first level is read in the file that writes it. The project or
+//! library the file belongs to references libraries, each by a namespace
+//! (a `.plcproj` reference's `<Namespace>`), and the first level names the
+//! library of that namespace: TcUnit references "Base Interfaces" as
+//! `IBaseLibrary` and writes `IBaseLibrary.TypeClass`. A library referenced
+//! by a namespace that differs from its name is not named by its name
+//! (`REQ-CL-analyzer-019`, `REQ-CL-analyzer-020`). Any other first level
+//! names the library or project of its own name.
+//!
 //! Whether a prefix may be written at all is
 //! `rule_qualified_name_allowed`'s to report.
 //!
@@ -206,12 +215,38 @@ struct RuleQualifiedNameLibrary<'a> {
 }
 
 impl RuleQualifiedNameLibrary<'_> {
-    /// Whether `prefix` names the library of the file it is written in.
-    fn names_own_library(&self, prefix: &Id) -> bool {
+    /// The library of the file `prefix` is written in, if it has one.
+    fn own_library(&self, prefix: &Id) -> Option<&Id> {
         self.context
             .library_files()
             .library_of(&prefix.span.file_id)
-            == Some(prefix)
+    }
+
+    /// Whether the first level `first` names the library of the file it is
+    /// written in.
+    fn names_own_library(&self, first: &Id) -> bool {
+        self.first_level(first).ok().as_ref() == self.own_library(first)
+    }
+
+    /// The library the first level of a prefix names. The library or project
+    /// of the file it is written in references libraries, each by a
+    /// namespace, and the level names the one of that namespace. A level
+    /// that is no such namespace names the library or project of its own
+    /// name, unless the file's library references that one by another
+    /// namespace: then only the namespace names it, and the error is that
+    /// namespace (`REQ-CL-analyzer-019`, `REQ-CL-analyzer-020`).
+    fn first_level(&self, first: &Id) -> Result<Id, Id> {
+        let files = self.context.library_files();
+        let Some(own) = self.own_library(first) else {
+            return Ok(first.clone());
+        };
+        if let Some(referenced) = files.referenced(own, first) {
+            return Ok(referenced.clone());
+        }
+        match files.namespace_of(own, first) {
+            Some(namespace) => Err(namespace.clone()),
+            None => Ok(first.clone()),
+        }
     }
 
     /// The library that declares `name`: the library of `declared_in`, the
@@ -252,7 +287,7 @@ impl RuleQualifiedNameLibrary<'_> {
         if !declared {
             return;
         }
-        let Some(named) = self.library_named(prefix) else {
+        let Some(named) = self.library_named(prefix, &kind) else {
             return;
         };
         let library = self.declaring_library(name, declared_in, &kind);
@@ -282,18 +317,40 @@ impl RuleQualifiedNameLibrary<'_> {
         }
     }
 
-    /// The library the last level of `prefix` names. A one-level prefix names
-    /// the library of its name. In a longer prefix, the first level must name
-    /// a library of the build, and each later level the namespace of a
-    /// reference of the library before it; a level that does not is reported,
-    /// and gives `None`.
-    fn library_named(&mut self, prefix: &[Id]) -> Option<Id> {
+    /// The library the last level of `prefix` names. The first level names a
+    /// library as [`Self::first_level`] says, and in a longer prefix that
+    /// must be a library of the build. Each later level names the namespace
+    /// of a reference of the library before it. A level that names no
+    /// library is reported, and gives `None`. `kind` is the kind of name the
+    /// prefix is written before.
+    fn library_named(&mut self, prefix: &[Id], kind: &NameKind) -> Option<Id> {
         let (first, rest) = prefix.split_first()?;
+        let named = match self.first_level(first) {
+            Ok(named) => named,
+            Err(namespace) => {
+                let problem = match rest.is_empty() {
+                    true => kind.mismatch(),
+                    false => Problem::QualifiedTypeNameLevelNotLibrary,
+                };
+                self.diagnostics.push(
+                    Diagnostic::problem(
+                        problem,
+                        Label::span(
+                            first.span.clone(),
+                            "This project references the library by another namespace",
+                        ),
+                    )
+                    .with_context_id("prefix", first)
+                    .with_context_id("namespace", &namespace),
+                );
+                return None;
+            }
+        };
         if rest.is_empty() {
-            return Some(first.clone());
+            return Some(named);
         }
         let files = self.context.library_files();
-        if !files.is_library(first) {
+        if !files.is_library(&named) {
             self.diagnostics.push(
                 Diagnostic::problem(
                     Problem::QualifiedTypeNameLevelNotLibrary,
@@ -303,7 +360,7 @@ impl RuleQualifiedNameLibrary<'_> {
             );
             return None;
         }
-        let mut library = first.clone();
+        let mut library = named;
         for level in rest {
             let Some(referenced) = files.referenced(&library, level) else {
                 self.diagnostics.push(

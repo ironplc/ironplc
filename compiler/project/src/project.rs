@@ -697,6 +697,57 @@ mod test {
         );
     }
 
+    /// The diagnostics of a project whose `.plcproj` references `Tc2_Math`
+    /// with the namespace `Maths`, and whose one file calls `call`.
+    fn semantic_with_tc2_math_as_maths(call: &str) -> Vec<ironplc_dsl::diagnostic::Diagnostic> {
+        use std::fs;
+        use tempfile::TempDir;
+
+        let dir = TempDir::new().unwrap();
+        fs::write(
+            dir.path().join("main.st"),
+            format!("PROGRAM main VAR a : LREAL; END_VAR a := {call}; END_PROGRAM"),
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("proj.plcproj"),
+            r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Compile Include="main.st" />
+    <PlaceholderReference Include="Tc2_Math">
+      <DefaultResolution>Tc2_Math, * (Beckhoff Automation GmbH)</DefaultResolution>
+      <Namespace>Maths</Namespace>
+    </PlaceholderReference>
+  </ItemGroup>
+</Project>"#,
+        )
+        .unwrap();
+
+        let mut project =
+            FileBackedProject::with_options(CompilerOptions::from_dialect(Dialect::TwinCat));
+        let errors = project.initialize(dir.path());
+        assert!(errors.is_empty(), "unexpected discovery errors: {errors:?}");
+        project.semantic()
+    }
+
+    /// `REQ-CL-analyzer-019`: the `<Namespace>` of a `.plcproj` reference is
+    /// the prefix the project's source writes for the library.
+    #[test]
+    fn semantic_when_plcproj_namespace_differs_from_library_name_then_namespace_is_prefix() {
+        let result = semantic_with_tc2_math_as_maths("Maths.LTRUNC(2.8)");
+
+        assert!(result.is_empty(), "expected clean analysis: {result:?}");
+    }
+
+    /// `REQ-CL-analyzer-020`: the library's name is then not the prefix.
+    #[test]
+    fn semantic_when_plcproj_namespace_differs_from_library_name_then_name_is_reported() {
+        let result = semantic_with_tc2_math_as_maths("Tc2_Math.LTRUNC(2.8)");
+
+        let codes: Vec<_> = result.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["P2048"]);
+    }
+
     const TC2_MATH_PROGRAM: &str =
         "PROGRAM main VAR a : LREAL; b : LREAL; c : LREAL; d : LREAL; e : LREAL; END_VAR \
          a := LTRUNC(2.8); b := LMOD(400.56, 360.0); c := MODABS(-400.56, 360.0); d := FRAC(2.8); \

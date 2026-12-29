@@ -22,6 +22,8 @@ that must declare the type. A level that names no library is
 The prefix is reported when:
 
 - it names no library the build knows (``Nonsense.E_Blink``)
+- it names a library by its name, and the project references that library by
+  a different ``<Namespace>``
 - it names a library that does not declare the type (``Tc2_Math.E_Blink``
   when ``E_Blink`` is in ``BROTLib``)
 - no library declares the type: a type IronPLC provides itself, such as
